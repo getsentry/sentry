@@ -7,11 +7,6 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {useDiscoverQuery} from 'sentry/utils/discover/discoverQuery';
 import {EventView} from 'sentry/utils/discover/eventView';
 import type {QueryFieldValue} from 'sentry/utils/discover/fields';
-import {
-  getIsMetricsDataFromResults,
-  useMEPDataContext,
-} from 'sentry/utils/performance/contexts/metricsEnhancedPerformanceDataContext';
-import {MEPSettingProvider} from 'sentry/utils/performance/contexts/metricsEnhancedSetting';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -39,11 +34,7 @@ function TransactionOverview() {
     trackAnalytics('performance_views.transaction_summary.view', {organization});
   }, [selection, organization, api, addAlert]);
 
-  return (
-    <MEPSettingProvider>
-      <EAPOverviewContentWrapper />
-    </MEPSettingProvider>
-  );
+  return <EAPOverviewContentWrapper />;
 }
 
 function EAPOverviewContentWrapper() {
@@ -54,7 +45,6 @@ function EAPOverviewContentWrapper() {
     () => generateTransactionOverviewEventView({location, transactionName}),
     [location, transactionName]
   );
-  const mepContext = useMEPDataContext();
 
   const queryData = useDiscoverQuery({
     eventView: getEAPTotalsEventView(organization, eventView),
@@ -72,11 +62,6 @@ function EAPOverviewContentWrapper() {
     location,
     referrer: 'api.insights.transaction-summary',
   });
-
-  useEffect(() => {
-    const isMetricsData = getIsMetricsDataFromResults(queryData.data);
-    mepContext.setIsMetricsData(isMetricsData);
-  }, [mepContext, queryData.data]);
 
   const {data: tableData} = queryData;
   const {data: totalCountTableData} = totalCountQueryData;

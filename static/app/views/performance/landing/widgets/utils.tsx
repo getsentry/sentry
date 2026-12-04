@@ -1,6 +1,4 @@
 import {localStorageWrapper} from 'sentry/utils/localStorage';
-import {isEmptyObject} from 'sentry/utils/object/isEmptyObject';
-import type {MetricsEnhancedSettingContext} from 'sentry/utils/performance/contexts/useMEPSettingContext';
 import type {ProjectPerformanceType} from 'sentry/views/performance/utils';
 
 import {PerformanceWidgetSetting} from './widgetDefinitions';
@@ -26,40 +24,6 @@ function setWidgetStorageObject(localObject: Record<string, string>) {
     getContainerLocalStorageObjectKey,
     JSON.stringify(localObject)
   );
-}
-
-const mepQueryParamBase: Record<string, string> = {};
-
-export function getMEPQueryParams(mepContext: MetricsEnhancedSettingContext) {
-  let queryParams: Record<string, string> = {};
-  const base = mepQueryParamBase;
-  if (mepContext.shouldQueryProvideMEPAutoParams) {
-    queryParams = {...queryParams, ...base, dataset: 'metricsEnhanced'};
-  }
-  if (mepContext.shouldQueryProvideMEPTransactionParams) {
-    queryParams = {...queryParams, ...base, dataset: 'discover'};
-  }
-  if (mepContext.shouldQueryProvideMEPMetricParams) {
-    queryParams = {...queryParams, ...base, dataset: 'metrics'};
-  }
-
-  // Disallow any performance request from using aggregates since they aren't currently possible in all visualizations and we don't want to mix modes.
-  return isEmptyObject(queryParams) ? undefined : queryParams;
-}
-
-export const WIDGET_MAP_DENY_LIST = [PerformanceWidgetSetting.MOST_RELATED_ISSUES];
-
-/**
- * Some widgets, such as Related Issues, are inherently not possible w/ metrics at the moment since they use event.type:error under the hood.
- */
-export function getMEPParamsIfApplicable(
-  mepContext: MetricsEnhancedSettingContext,
-  widget: PerformanceWidgetSetting
-) {
-  if (WIDGET_MAP_DENY_LIST.includes(widget)) {
-    return;
-  }
-  return getMEPQueryParams(mepContext);
 }
 
 const getContainerLocalStorageObjectKey = 'landing-chart-container';

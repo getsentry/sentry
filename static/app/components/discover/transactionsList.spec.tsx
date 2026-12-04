@@ -4,16 +4,13 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 import {EventView} from 'sentry/utils/discover/eventView';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
-import {MEPSettingProvider} from 'sentry/utils/performance/contexts/metricsEnhancedSetting';
 
 import {TransactionsList} from './transactionsList';
 
 function WrapperComponent(props: any) {
   return (
     <OrganizationContext value={props.organization}>
-      <MEPSettingProvider>
-        <TransactionsList {...props} />
-      </MEPSettingProvider>
+      <TransactionsList {...props} />
     </OrganizationContext>
   );
 }

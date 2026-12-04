@@ -10,7 +10,7 @@ describe('DetectorTransactionsConfig', () => {
   describe('getSeriesQueryOptions', () => {
     const organization = OrganizationFixture();
 
-    it('prefixes event.type:transaction and uses METRICS_ENHANCED dataset', () => {
+    it('queries the transactions dataset with the detector filters', () => {
       const key = DetectorTransactionsConfig.getSeriesQueryOptions({
         organization,
         aggregate: 'count()',
@@ -27,14 +27,14 @@ describe('DetectorTransactionsConfig', () => {
       const {url, options} = parseQueryKey(key);
       expect(url).toBe(`/organizations/${organization.slug}/events-stats/`);
       const params = options?.query!;
-      expect(params.dataset).toBe(DiscoverDatasets.METRICS_ENHANCED);
+      expect(params.dataset).toBe(DiscoverDatasets.TRANSACTIONS);
       expect(params.query).toBe('transaction.duration:>0');
       expect(params.interval).toBe('1m');
       expect(params.environment).toEqual(['prod']);
       expect(params.project).toEqual(['1']);
     });
 
-    it('on-demand success (apdex) returns METRICS_ENHANCED and prefixed query', () => {
+    it('queries transactions for a legacy metrics detector', () => {
       const orgWithFeature = OrganizationFixture({
         features: ['on-demand-metrics-extraction', 'on-demand-metrics-ui'],
       });
@@ -54,7 +54,8 @@ describe('DetectorTransactionsConfig', () => {
 
       const {options} = parseQueryKey(key);
       const params = options.query!;
-      expect(params.dataset).toBe(DiscoverDatasets.METRICS_ENHANCED);
+      expect(params.dataset).toBe(DiscoverDatasets.TRANSACTIONS);
+      expect(params.useOnDemandMetrics).toBeUndefined();
       expect(params.query).toBe('transaction.duration:>0');
       expect(params.interval).toBe('1m');
     });

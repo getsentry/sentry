@@ -21,8 +21,8 @@ import type {TableData, TableDataRow} from 'sentry/utils/discover/discoverQuery'
 import {DiscoverQuery} from 'sentry/utils/discover/discoverQuery';
 import type {EventView} from 'sentry/utils/discover/eventView';
 import {getAggregateAlias} from 'sentry/utils/discover/fields';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {getPaginationProps} from 'sentry/utils/pagination';
-import {MEPConsumer} from 'sentry/utils/performance/contexts/useMEPSettingContext';
 import {VisuallyCompleteWithData} from 'sentry/utils/performanceForSentry';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -37,7 +37,6 @@ import {
 import {useDomainViewFilters} from 'sentry/views/insights/pages/useFilters';
 
 import {getLandingDisplayFromParam} from './landing/utils';
-import {getMEPQueryParams} from './landing/widgets/utils';
 import {
   modalCss,
   type TransactionThresholdMetric,
@@ -435,62 +434,52 @@ export function Table({
   });
 
   const sortedEventView = getSortedEventView();
+  sortedEventView.dataset = DiscoverDatasets.TRANSACTIONS;
 
   const prependColumnWidths = ['max-content'];
   return (
     <div data-test-id="performance-table">
-      <MEPConsumer>
-        {value => {
+      <DiscoverQuery
+        eventView={sortedEventView}
+        orgSlug={organization.slug}
+        location={location}
+        setError={error => setError(error?.message)}
+        referrer="api.insights.landing-table"
+        transactionName={transactionData?.name}
+        transactionThreshold={transactionData?.threshold}
+      >
+        {({pageLinks, isLoading, tableData}) => {
+          const grid = getGrid(tableData?.meta);
           return (
-            <DiscoverQuery
-              eventView={sortedEventView}
-              orgSlug={organization.slug}
-              location={location}
-              setError={error => setError(error?.message)}
-              referrer="api.insights.landing-table"
-              transactionName={transactionData?.name}
-              transactionThreshold={transactionData?.threshold}
-              queryExtras={value ? getMEPQueryParams(value) : undefined}
-            >
-              {({pageLinks, isLoading, tableData}) => {
-                const grid = getGrid(tableData?.meta);
-                return (
-                  <TrackHasDataAnalytics isLoading={isLoading} tableData={tableData}>
-                    <VisuallyCompleteWithData
-                      id="PerformanceTable"
-                      hasData={
-                        !isLoading && !!tableData?.data && tableData.data.length > 0
-                      }
-                      isLoading={isLoading}
-                    >
-                      <DataGrid
-                        isLoading={isLoading}
-                        data={tableData ? tableData.data : []}
-                        columnOrder={columnOrder}
-                        bodyStyle={{overflow: 'visible'}}
-                        grid={{
-                          ...grid,
-                          renderHeadCell: renderHeadCellWithTitle,
-                          renderPrependColumns: renderPrependCellWithData(
-                            grid.renderBodyCell
-                          ),
-                          prependColumnWidths,
-                        }}
-                      />
-                    </VisuallyCompleteWithData>
-                    <Pagination
-                      {...getPaginationProps(pageLinks)}
-                      onPageChange={(_cursor, delta) =>
-                        paginationAnalyticsEvent(delta === -1 ? 'Previous' : 'Next')
-                      }
-                    />
-                  </TrackHasDataAnalytics>
-                );
-              }}
-            </DiscoverQuery>
+            <TrackHasDataAnalytics isLoading={isLoading} tableData={tableData}>
+              <VisuallyCompleteWithData
+                id="PerformanceTable"
+                hasData={!isLoading && !!tableData?.data && tableData.data.length > 0}
+                isLoading={isLoading}
+              >
+                <DataGrid
+                  isLoading={isLoading}
+                  data={tableData ? tableData.data : []}
+                  columnOrder={columnOrder}
+                  bodyStyle={{overflow: 'visible'}}
+                  grid={{
+                    ...grid,
+                    renderHeadCell: renderHeadCellWithTitle,
+                    renderPrependColumns: renderPrependCellWithData(grid.renderBodyCell),
+                    prependColumnWidths,
+                  }}
+                />
+              </VisuallyCompleteWithData>
+              <Pagination
+                {...getPaginationProps(pageLinks)}
+                onPageChange={(_cursor, delta) =>
+                  paginationAnalyticsEvent(delta === -1 ? 'Previous' : 'Next')
+                }
+              />
+            </TrackHasDataAnalytics>
           );
         }}
-      </MEPConsumer>
+      </DiscoverQuery>
     </div>
   );
 }

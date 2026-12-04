@@ -5,3 +5,5 @@ export const EAP_QUERY_PARAMS = {
   dataset: DiscoverDatasets.SPANS,
   sampling: DEFAULT_SAMPLING_MODE,
 };
+
+export const TRANSACTION_QUERY_PARAMS = {dataset: DiscoverDatasets.TRANSACTIONS};

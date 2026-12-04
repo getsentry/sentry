@@ -17,10 +17,6 @@ import type {EventView} from 'sentry/utils/discover/eventView';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
 import {usePageAlert} from 'sentry/utils/performance/contexts/pageAlert';
-import {
-  canUseMetricsData,
-  useMEPSettingContext,
-} from 'sentry/utils/performance/contexts/useMEPSettingContext';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
@@ -64,7 +60,6 @@ import type {
 } from 'sentry/views/performance/landing/widgets/types';
 import {
   eventsRequestQueryProps,
-  getMEPParamsIfApplicable,
   QUERY_LIMIT_PARAM,
   TOTAL_EXPANDABLE_ROWS_HEIGHT,
 } from 'sentry/views/performance/landing/widgets/utils';
@@ -76,7 +71,7 @@ import {
 } from 'sentry/views/performance/utils';
 import {getPerformanceDuration} from 'sentry/views/performance/utils/getPerformanceDuration';
 
-import {EAP_QUERY_PARAMS} from './settings';
+import {EAP_QUERY_PARAMS, TRANSACTION_QUERY_PARAMS} from './settings';
 
 type DataType = {
   chart: WidgetDataResult & ReturnType<typeof transformEventsRequestToArea>;
@@ -108,7 +103,6 @@ export function LineChartListWidget(props: PerformanceWidgetProps) {
   const api = useApi();
   const location = useLocation();
   const navigate = useNavigate();
-  const mepSetting = useMEPSettingContext();
   const [selectedListIndex, setSelectListIndex] = useState(0);
   const {organization, InteractiveTitle} = props;
   const {setPageDanger} = usePageAlert();
@@ -116,24 +110,6 @@ export function LineChartListWidget(props: PerformanceWidgetProps) {
     props.chartSetting
   );
   const useEap = useInsightsEap();
-  const canUseMetrics = canUseMetricsData(organization);
-
-  // Some am1 customers have on demand metrics, so we still need to keep metrics here.
-  let metricsDataset = canUseMetrics
-    ? DiscoverDatasets.METRICS
-    : DiscoverDatasets.TRANSACTIONS;
-
-  const spanDataset = DiscoverDatasets.SPANS;
-
-  if (useEap) {
-    metricsDataset = DiscoverDatasets.SPANS;
-  }
-
-  const spanQueryParams: Record<string, string> = {...EAP_QUERY_PARAMS};
-
-  const metricsQueryParams: Record<string, string> = useEap
-    ? {...EAP_QUERY_PARAMS}
-    : {dataset: metricsDataset};
 
   let emptyComponent: any;
   if (props.chartSetting === PerformanceWidgetSetting.MOST_TIME_SPENT_DB_QUERIES) {
@@ -174,7 +150,7 @@ export function LineChartListWidget(props: PerformanceWidgetProps) {
       fields: field,
       component: provided => {
         const eventView = provided.eventView.clone();
-        let extraQueryParams = getMEPParamsIfApplicable(mepSetting, props.chartSetting);
+        let extraQueryParams: Record<string, string> = {};
         eventView.sorts = [{kind: 'desc', field}];
         if (props.chartSetting === PerformanceWidgetSetting.MOST_RELATED_ISSUES) {
           eventView.fields = [
@@ -186,12 +162,6 @@ export function LineChartListWidget(props: PerformanceWidgetProps) {
           ];
           eventView.additionalConditions.setFilterValues('event.type', ['error']);
           eventView.additionalConditions.setFilterValues('!tags[transaction]', ['']);
-          // oxlint-disable-next-line react/memo-dependencies
-          if (canUseMetrics) {
-            eventView.additionalConditions.setFilterValues('!transaction', [
-              UNPARAMETERIZED_TRANSACTION,
-            ]);
-          }
           const mutableSearch = new MutableSearch(eventView.query);
           mutableSearch.removeFilter('transaction.duration');
           removeTransactionOpFilter({eventView, mutableSearch, useEap});
@@ -211,8 +181,8 @@ export function LineChartListWidget(props: PerformanceWidgetProps) {
           ];
 
           // Change data set to spans
-          eventView.dataset = spanDataset;
-          extraQueryParams = {...extraQueryParams, ...spanQueryParams};
+          eventView.dataset = DiscoverDatasets.SPANS;
+          extraQueryParams = {...extraQueryParams, ...EAP_QUERY_PARAMS};
 
           // Update query
           const mutableSearch = new MutableSearch(eventView.query);
@@ -237,8 +207,8 @@ export function LineChartListWidget(props: PerformanceWidgetProps) {
           ];
 
           // Change data set to spans
-          eventView.dataset = spanDataset;
-          extraQueryParams = {...extraQueryParams, ...spanQueryParams};
+          eventView.dataset = DiscoverDatasets.SPANS;
+          extraQueryParams = {...extraQueryParams, ...EAP_QUERY_PARAMS};
 
           // Update query
           const mutableSearch = new MutableSearch(eventView.query);
@@ -262,8 +232,8 @@ export function LineChartListWidget(props: PerformanceWidgetProps) {
           ];
 
           // Change data set to spans
-          eventView.dataset = spanDataset;
-          extraQueryParams = {...extraQueryParams, ...spanQueryParams};
+          eventView.dataset = DiscoverDatasets.SPANS;
+          extraQueryParams = {...extraQueryParams, ...EAP_QUERY_PARAMS};
 
           // Update query
           const mutableSearch = new MutableSearch(eventView.query);
@@ -285,8 +255,8 @@ export function LineChartListWidget(props: PerformanceWidgetProps) {
           ];
 
           // Change data set to spans
-          eventView.dataset = spanDataset;
-          extraQueryParams = {...extraQueryParams, ...spanQueryParams};
+          eventView.dataset = DiscoverDatasets.SPANS;
+          extraQueryParams = {...extraQueryParams, ...EAP_QUERY_PARAMS};
 
           // Update query
           const mutableSearch = MutableSearch.fromQueryObject(BASE_FILTERS);
@@ -295,8 +265,9 @@ export function LineChartListWidget(props: PerformanceWidgetProps) {
           eventView.query = mutableSearch.formatString();
         } else if (isSlowestType || isFramesType) {
           eventView.additionalConditions.setFilterValues('count()', ['>1']);
-          extraQueryParams = {...extraQueryParams, ...metricsQueryParams};
-          eventView.dataset = metricsDataset;
+          const queryParams = useEap ? EAP_QUERY_PARAMS : TRANSACTION_QUERY_PARAMS;
+          extraQueryParams = queryParams;
+          eventView.dataset = queryParams.dataset;
           eventView.fields = [
             {field: 'transaction'},
             {field: 'project.id'},
@@ -305,6 +276,7 @@ export function LineChartListWidget(props: PerformanceWidgetProps) {
           ];
         } else {
           // Most related errors
+          eventView.dataset = DiscoverDatasets.TRANSACTIONS;
           eventView.fields = [{field: 'transaction'}, {field: 'project.id'}, {field}];
         }
         // Don't retrieve list items with 0 in the field.
@@ -333,198 +305,201 @@ export function LineChartListWidget(props: PerformanceWidgetProps) {
       },
       transform: transformDiscoverToList,
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [props.chartSetting, mepSetting.memoizationKey]
+    [
+      field,
+      isFramesType,
+      isSlowestType,
+      location,
+      props.chartSetting,
+      props.fields,
+      useEap,
+    ]
   );
 
   const {view} = useDomainViewFilters();
 
-  const chartQuery = useMemo<QueryDefinition<DataType, WidgetDataResult>>(
-    () => {
-      return {
-        enabled: widgetData => {
-          return !!widgetData?.list?.data?.length;
-        },
-        fields: field,
-        component: provided => {
-          const eventView = props.eventView.clone();
-          let extraQueryParams: Record<string, string | boolean | number> =
-            getMEPParamsIfApplicable(mepSetting, props.chartSetting)!;
-          const pageFilterDatetime = {
-            start: provided.start,
-            end: provided.end,
-            period: provided.period,
-          };
+  const chartQuery = useMemo<QueryDefinition<DataType, WidgetDataResult>>(() => {
+    return {
+      enabled: widgetData => {
+        return !!widgetData?.list?.data?.length;
+      },
+      fields: field,
+      component: provided => {
+        const eventView = props.eventView.clone();
+        let extraQueryParams: Record<string, string | boolean | number> =
+          props.chartSetting === PerformanceWidgetSetting.MOST_RELATED_ISSUES
+            ? {}
+            : {dataset: DiscoverDatasets.TRANSACTIONS};
+        const pageFilterDatetime = {
+          start: provided.start,
+          end: provided.end,
+          period: provided.period,
+        };
 
-          // Chart options
-          let currentSeriesNames = [field];
-          let includePreviousParam = true;
-          let yAxis = provided.yAxis;
-          let interval = getInterval(pageFilterDatetime);
-          let partialDataParam = true;
+        // Chart options
+        let currentSeriesNames = [field];
+        let includePreviousParam = true;
+        let yAxis = provided.yAxis;
+        let interval = getInterval(pageFilterDatetime);
+        let partialDataParam = true;
 
-          if (
-            !provided.widgetData.list.data[selectedListIndex]?.transaction &&
-            !provided.widgetData.list.data[selectedListIndex]?.[
-              SpanFields.NORMALIZED_DESCRIPTION
-            ] &&
-            !provided.widgetData.list.data[selectedListIndex]?.[SpanFields.SPAN_DOMAIN]
-          ) {
+        if (
+          !provided.widgetData.list.data[selectedListIndex]?.transaction &&
+          !provided.widgetData.list.data[selectedListIndex]?.[
+            SpanFields.NORMALIZED_DESCRIPTION
+          ] &&
+          !provided.widgetData.list.data[selectedListIndex]?.[SpanFields.SPAN_DOMAIN]
+        ) {
+          return null;
+        }
+        eventView.additionalConditions.setFilterValues('transaction', [
+          provided.widgetData.list.data[selectedListIndex].transaction as string,
+        ]);
+        if (props.chartSetting === PerformanceWidgetSetting.MOST_RELATED_ISSUES) {
+          if (!provided.widgetData.list.data[selectedListIndex]?.issue) {
             return null;
           }
-          eventView.additionalConditions.setFilterValues('transaction', [
-            provided.widgetData.list.data[selectedListIndex].transaction as string,
+          eventView.fields = [
+            {field: 'issue'},
+            {field: 'issue.id'},
+            {field: 'transaction'},
+            {field},
+          ];
+          eventView.additionalConditions.setFilterValues('issue', [
+            provided.widgetData.list.data[selectedListIndex].issue as string,
           ]);
-          if (props.chartSetting === PerformanceWidgetSetting.MOST_RELATED_ISSUES) {
-            if (!provided.widgetData.list.data[selectedListIndex]?.issue) {
-              return null;
-            }
-            eventView.fields = [
-              {field: 'issue'},
-              {field: 'issue.id'},
-              {field: 'transaction'},
-              {field},
-            ];
-            eventView.additionalConditions.setFilterValues('issue', [
-              provided.widgetData.list.data[selectedListIndex].issue as string,
-            ]);
-            eventView.additionalConditions.setFilterValues('event.type', ['error']);
-
-            if (canUseMetrics) {
-              eventView.additionalConditions.setFilterValues('!transaction', [
-                UNPARAMETERIZED_TRANSACTION,
-              ]);
-            }
-
-            if (useEap) {
-              eventView.additionalConditions.removeFilter('span.op');
-              eventView.additionalConditions.removeFilter('!span.op');
-            } else {
-              eventView.additionalConditions.removeFilter('transaction.op'); // Remove transaction op incase it's applied from the performance view.
-              eventView.additionalConditions.removeFilter('!transaction.op'); // Remove transaction op incase it's applied from the performance view.
-            }
-            const mutableSearch = new MutableSearch(eventView.query);
-            mutableSearch.removeFilter('transaction.duration');
-            eventView.query = mutableSearch.formatString();
-          } else if (
-            props.chartSetting === PerformanceWidgetSetting.MOST_TIME_SPENT_DB_QUERIES ||
-            props.chartSetting ===
-              PerformanceWidgetSetting.MOST_TIME_CONSUMING_RESOURCES ||
-            props.chartSetting === PerformanceWidgetSetting.MOST_TIME_CONSUMING_DOMAINS
-          ) {
-            // Update request params
-            eventView.dataset = spanDataset;
-            extraQueryParams = {
-              ...extraQueryParams,
-              ...spanQueryParams,
-              excludeOther: false,
-              per_page: 50,
-            };
-            eventView.fields = [];
-
-            // Update chart options
-            partialDataParam = false;
-            yAxis = `avg(${SpanFields.SPAN_SELF_TIME})`;
-            interval = getInterval(pageFilterDatetime, STARFISH_CHART_INTERVAL_FIDELITY);
-            includePreviousParam = false;
-            currentSeriesNames = [`avg(${SpanFields.SPAN_SELF_TIME})`];
-
-            // Update search query
-            removeTransactionFilterForSpanQuery({eventView, useEap});
-            eventView.additionalConditions.removeFilter('transaction');
-
-            if (
-              props.chartSetting === PerformanceWidgetSetting.MOST_TIME_CONSUMING_DOMAINS
-            ) {
-              const spanDomain =
-                provided.widgetData.list.data[selectedListIndex]?.[
-                  SpanFields.SPAN_DOMAIN
-                ];
-              if (spanDomain === null || spanDomain === undefined) {
-                return null;
-              }
-              eventView.additionalConditions.addFilterValue(
-                SpanFields.SPAN_DOMAIN,
-                spanDomain.toString(),
-                false
-              );
-            } else {
-              const spanGroup =
-                provided.widgetData.list.data[selectedListIndex]?.[SpanFields.SPAN_GROUP];
-              if (spanGroup === null || spanGroup === undefined) {
-                return null;
-              }
-              eventView.additionalConditions.addFilterValue(
-                SpanFields.SPAN_GROUP,
-                spanGroup.toString()
-              );
-            }
-
-            const mutableSearch = new MutableSearch(eventView.query);
-            mutableSearch.removeFilter('transaction');
-            eventView.query = mutableSearch.formatString();
-          } else if (
-            props.chartSetting ===
-            PerformanceWidgetSetting.HIGHEST_CACHE_MISS_RATE_TRANSACTIONS
-          ) {
-            // Update request params
-            eventView.dataset = spanDataset;
-            extraQueryParams = {
-              ...extraQueryParams,
-              ...spanQueryParams,
-              excludeOther: false,
-              per_page: 50,
-            };
-            eventView.fields = [];
-
-            // Update chart options
-            partialDataParam = false;
-            yAxis = `${SpanFunction.CACHE_MISS_RATE}()`;
-            interval = getInterval(pageFilterDatetime, STARFISH_CHART_INTERVAL_FIDELITY);
-            includePreviousParam = false;
-            currentSeriesNames = [`${SpanFunction.CACHE_MISS_RATE}()`];
-
-            // Update search query
-            removeTransactionFilterForSpanQuery({eventView, useEap});
-
-            const mutableSearch = new MutableSearch(eventView.query);
-            mutableSearch.removeFilter('transaction');
-            eventView.query = mutableSearch.formatString();
-          } else {
-            eventView.fields = [{field: 'transaction'}, {field}];
-          }
+          eventView.additionalConditions.setFilterValues('event.type', ['error']);
 
           if (useEap) {
-            eventView.dataset = DiscoverDatasets.SPANS;
-            extraQueryParams = {...extraQueryParams, ...spanQueryParams};
+            eventView.additionalConditions.removeFilter('span.op');
+            eventView.additionalConditions.removeFilter('!span.op');
+          } else {
+            eventView.additionalConditions.removeFilter('transaction.op'); // Remove transaction op incase it's applied from the performance view.
+            eventView.additionalConditions.removeFilter('!transaction.op'); // Remove transaction op incase it's applied from the performance view.
+          }
+          const mutableSearch = new MutableSearch(eventView.query);
+          mutableSearch.removeFilter('transaction.duration');
+          eventView.query = mutableSearch.formatString();
+        } else if (
+          props.chartSetting === PerformanceWidgetSetting.MOST_TIME_SPENT_DB_QUERIES ||
+          props.chartSetting === PerformanceWidgetSetting.MOST_TIME_CONSUMING_RESOURCES ||
+          props.chartSetting === PerformanceWidgetSetting.MOST_TIME_CONSUMING_DOMAINS
+        ) {
+          // Update request params
+          eventView.dataset = DiscoverDatasets.SPANS;
+          extraQueryParams = {
+            ...extraQueryParams,
+            ...EAP_QUERY_PARAMS,
+            excludeOther: false,
+            per_page: 50,
+          };
+          eventView.fields = [];
+
+          // Update chart options
+          partialDataParam = false;
+          yAxis = `avg(${SpanFields.SPAN_SELF_TIME})`;
+          interval = getInterval(pageFilterDatetime, STARFISH_CHART_INTERVAL_FIDELITY);
+          includePreviousParam = false;
+          currentSeriesNames = [`avg(${SpanFields.SPAN_SELF_TIME})`];
+
+          // Update search query
+          removeTransactionFilterForSpanQuery({eventView, useEap});
+          eventView.additionalConditions.removeFilter('transaction');
+
+          if (
+            props.chartSetting === PerformanceWidgetSetting.MOST_TIME_CONSUMING_DOMAINS
+          ) {
+            const spanDomain =
+              provided.widgetData.list.data[selectedListIndex]?.[SpanFields.SPAN_DOMAIN];
+            if (spanDomain === null || spanDomain === undefined) {
+              return null;
+            }
+            eventView.additionalConditions.addFilterValue(
+              SpanFields.SPAN_DOMAIN,
+              spanDomain.toString(),
+              false
+            );
+          } else {
+            const spanGroup =
+              provided.widgetData.list.data[selectedListIndex]?.[SpanFields.SPAN_GROUP];
+            if (spanGroup === null || spanGroup === undefined) {
+              return null;
+            }
+            eventView.additionalConditions.addFilterValue(
+              SpanFields.SPAN_GROUP,
+              spanGroup.toString()
+            );
           }
 
-          return (
-            <EventsRequest
-              {...pick(provided, eventsRequestQueryProps)}
-              // oxlint-disable-next-line react/memo-dependencies
-              api={api}
-              includeAllArgs={false}
-              yAxis={yAxis}
-              limit={1}
-              includePrevious={includePreviousParam}
-              includeTransformedData
-              partial={partialDataParam}
-              currentSeriesNames={currentSeriesNames}
-              query={eventView.getQueryWithAdditionalConditions()}
-              interval={interval}
-              hideError
-              onError={setPageDanger}
-              queryExtras={extraQueryParams}
-            />
-          );
-        },
-        transform: transformEventsRequestToArea,
-      };
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [props.chartSetting, selectedListIndex, mepSetting.memoizationKey]
-  );
+          const mutableSearch = new MutableSearch(eventView.query);
+          mutableSearch.removeFilter('transaction');
+          eventView.query = mutableSearch.formatString();
+        } else if (
+          props.chartSetting ===
+          PerformanceWidgetSetting.HIGHEST_CACHE_MISS_RATE_TRANSACTIONS
+        ) {
+          // Update request params
+          eventView.dataset = DiscoverDatasets.SPANS;
+          extraQueryParams = {
+            ...extraQueryParams,
+            ...EAP_QUERY_PARAMS,
+            excludeOther: false,
+            per_page: 50,
+          };
+          eventView.fields = [];
+
+          // Update chart options
+          partialDataParam = false;
+          yAxis = `${SpanFunction.CACHE_MISS_RATE}()`;
+          interval = getInterval(pageFilterDatetime, STARFISH_CHART_INTERVAL_FIDELITY);
+          includePreviousParam = false;
+          currentSeriesNames = [`${SpanFunction.CACHE_MISS_RATE}()`];
+
+          // Update search query
+          removeTransactionFilterForSpanQuery({eventView, useEap});
+
+          const mutableSearch = new MutableSearch(eventView.query);
+          mutableSearch.removeFilter('transaction');
+          eventView.query = mutableSearch.formatString();
+        } else {
+          eventView.fields = [{field: 'transaction'}, {field}];
+        }
+
+        if (useEap) {
+          eventView.dataset = DiscoverDatasets.SPANS;
+          extraQueryParams = {...extraQueryParams, ...EAP_QUERY_PARAMS};
+        }
+
+        return (
+          <EventsRequest
+            {...pick(provided, eventsRequestQueryProps)}
+            api={api}
+            includeAllArgs={false}
+            yAxis={yAxis}
+            limit={1}
+            includePrevious={includePreviousParam}
+            includeTransformedData
+            partial={partialDataParam}
+            currentSeriesNames={currentSeriesNames}
+            query={eventView.getQueryWithAdditionalConditions()}
+            interval={interval}
+            hideError
+            onError={setPageDanger}
+            queryExtras={extraQueryParams}
+          />
+        );
+      },
+      transform: transformEventsRequestToArea,
+    };
+  }, [
+    api,
+    field,
+    props.chartSetting,
+    props.eventView,
+    selectedListIndex,
+    setPageDanger,
+    useEap,
+  ]);
 
   const Queries = {list: listQuery, chart: chartQuery};
 

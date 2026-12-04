@@ -132,7 +132,7 @@ describe('Events ActionCreator', () => {
     await doEventsRequest<false>(api, {
       ...opts,
       includeAllArgs: false,
-      queryExtras: {useOnDemandMetrics: 'true'},
+      queryExtras: {dataset: 'transactions'},
       partial: true,
     });
 
@@ -142,7 +142,7 @@ describe('Events ActionCreator', () => {
         query: expect.objectContaining({
           project: [parseInt(project.id, 10)],
           environment: [],
-          useOnDemandMetrics: 'true',
+          dataset: 'transactions',
         }),
       })
     );

@@ -20,7 +20,6 @@ import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {PageAlert, usePageAlert} from 'sentry/utils/performance/contexts/pageAlert';
 import {PerformanceDisplayContext} from 'sentry/utils/performance/contexts/performanceDisplayContext';
-import {canUseMetricsData} from 'sentry/utils/performance/contexts/useMEPSettingContext';
 import {getSelectedProjectList} from 'sentry/utils/project/useSelectedProjectsHaveField';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -96,7 +95,7 @@ export function Am1FrontendOverviewPage({
   const {teams} = useUserTeams();
   const {selection} = usePageFilters();
 
-  const withStaticFilters = canUseMetricsData(organization);
+  const withStaticFilters = false;
   const eventView = generateFrontendOtherPerformanceEventView(
     location,
     withStaticFilters

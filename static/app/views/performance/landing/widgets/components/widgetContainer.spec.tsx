@@ -8,7 +8,6 @@ import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
-import {MEPSettingProvider} from 'sentry/utils/performance/contexts/metricsEnhancedSetting';
 import {PageAlert, PageAlertProvider} from 'sentry/utils/performance/contexts/pageAlert';
 import {PerformanceDisplayContext} from 'sentry/utils/performance/contexts/performanceDisplayContext';
 import {QUERY_LIMIT_PARAM} from 'sentry/views/performance/landing/widgets/utils';
@@ -43,18 +42,16 @@ function WrappedComponent({data, withStaticFilters = false, ...rest}: any) {
 
   return (
     <OrganizationContext value={data.organization}>
-      <MEPSettingProvider forceTransactions>
-        <PerformanceDisplayContext value={{performanceType: ProjectPerformanceType.ANY}}>
-          <WidgetContainer
-            chartHeight={100}
-            allowedCharts={allowedCharts}
-            rowChartSettings={[]}
-            withStaticFilters={withStaticFilters}
-            {...data}
-            {...rest}
-          />
-        </PerformanceDisplayContext>
-      </MEPSettingProvider>
+      <PerformanceDisplayContext value={{performanceType: ProjectPerformanceType.ANY}}>
+        <WidgetContainer
+          chartHeight={100}
+          allowedCharts={allowedCharts}
+          rowChartSettings={[]}
+          withStaticFilters={withStaticFilters}
+          {...data}
+          {...rest}
+        />
+      </PerformanceDisplayContext>
     </OrganizationContext>
   );
 }
@@ -341,12 +338,10 @@ describe('Performance > Widgets > WidgetContainer', () => {
     const data = initializeData();
 
     wrapper = render(
-      <MEPSettingProvider forceTransactions>
-        <WrappedComponent
-          data={data}
-          defaultChartSetting={PerformanceWidgetSetting.MOST_TIME_SPENT_DB_QUERIES}
-        />
-      </MEPSettingProvider>
+      <WrappedComponent
+        data={data}
+        defaultChartSetting={PerformanceWidgetSetting.MOST_TIME_SPENT_DB_QUERIES}
+      />
     );
 
     expect(await screen.findByTestId('performance-widget-title')).toHaveTextContent(
@@ -388,12 +383,10 @@ describe('Performance > Widgets > WidgetContainer', () => {
     const data = initializeData();
 
     wrapper = render(
-      <MEPSettingProvider forceTransactions>
-        <WrappedComponent
-          data={data}
-          defaultChartSetting={PerformanceWidgetSetting.MOST_TIME_CONSUMING_DOMAINS}
-        />
-      </MEPSettingProvider>
+      <WrappedComponent
+        data={data}
+        defaultChartSetting={PerformanceWidgetSetting.MOST_TIME_CONSUMING_DOMAINS}
+      />
     );
 
     expect(await screen.findByTestId('performance-widget-title')).toHaveTextContent(
@@ -432,12 +425,10 @@ describe('Performance > Widgets > WidgetContainer', () => {
     const data = initializeData();
 
     wrapper = render(
-      <MEPSettingProvider forceTransactions>
-        <WrappedComponent
-          data={data}
-          defaultChartSetting={PerformanceWidgetSetting.MOST_TIME_CONSUMING_RESOURCES}
-        />
-      </MEPSettingProvider>
+      <WrappedComponent
+        data={data}
+        defaultChartSetting={PerformanceWidgetSetting.MOST_TIME_CONSUMING_RESOURCES}
+      />
     );
 
     expect(await screen.findByTestId('performance-widget-title')).toHaveTextContent(
@@ -500,14 +491,12 @@ describe('Performance > Widgets > WidgetContainer', () => {
     const data = initializeData();
 
     wrapper = render(
-      <MEPSettingProvider forceTransactions>
-        <WrappedComponent
-          data={data}
-          defaultChartSetting={
-            PerformanceWidgetSetting.HIGHEST_CACHE_MISS_RATE_TRANSACTIONS
-          }
-        />
-      </MEPSettingProvider>
+      <WrappedComponent
+        data={data}
+        defaultChartSetting={
+          PerformanceWidgetSetting.HIGHEST_CACHE_MISS_RATE_TRANSACTIONS
+        }
+      />
     );
 
     expect(await screen.findByTestId('performance-widget-title')).toHaveTextContent(
@@ -544,12 +533,10 @@ describe('Performance > Widgets > WidgetContainer', () => {
     const data = initializeData();
 
     wrapper = render(
-      <MEPSettingProvider forceTransactions>
-        <WrappedComponent
-          data={data}
-          defaultChartSetting={PerformanceWidgetSetting.HIGHEST_OPPORTUNITY_PAGES}
-        />
-      </MEPSettingProvider>
+      <WrappedComponent
+        data={data}
+        defaultChartSetting={PerformanceWidgetSetting.HIGHEST_OPPORTUNITY_PAGES}
+      />
     );
 
     expect(await screen.findByTestId('performance-widget-title')).toHaveTextContent(

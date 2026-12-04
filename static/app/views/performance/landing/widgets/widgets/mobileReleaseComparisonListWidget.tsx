@@ -21,7 +21,6 @@ import {tooltipFormatterUsingAggregateOutputType} from 'sentry/utils/discover/ch
 import {DiscoverQuery} from 'sentry/utils/discover/discoverQuery';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {usePageAlert} from 'sentry/utils/performance/contexts/pageAlert';
-import {useMEPSettingContext} from 'sentry/utils/performance/contexts/useMEPSettingContext';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useApi} from 'sentry/utils/useApi';
@@ -55,7 +54,6 @@ import type {
 } from 'sentry/views/performance/landing/widgets/types';
 import {
   eventsRequestQueryProps,
-  getMEPParamsIfApplicable,
   QUERY_LIMIT_PARAM,
   TOTAL_EXPANDABLE_ROWS_HEIGHT,
 } from 'sentry/views/performance/landing/widgets/utils';
@@ -105,15 +103,11 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
   const api = useApi();
   const theme = useTheme();
   const pageFilter = usePageFilters();
-  const mepSetting = useMEPSettingContext();
   const {isLoading: isLoadingReleases, primaryRelease} = useReleaseSelection();
   const location = useLocation();
   const [selectedListIndex, setSelectListIndex] = useState(0);
   const {InteractiveTitle} = props;
   const {setPageDanger} = usePageAlert();
-  const dataset = DiscoverDatasets.SPANS;
-
-  const queryParams: Record<string, string> = {...EAP_QUERY_PARAMS};
   const segmentOp = 'span.op';
 
   const field = props.fields[0]!;
@@ -127,7 +121,6 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
         }
 
         const eventView = provided.eventView.clone();
-        let extraQueryParams = queryParams;
 
         // Set fields
         const sortField: string = (
@@ -142,10 +135,7 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
         eventView.fields = [{field: 'transaction'}, {field}, {field: sortField}];
         eventView.sorts = [{field: sortField, kind: 'desc'}];
 
-        // Change data set to metrics
-        // oxlint-disable-next-line react/memo-dependencies
-        eventView.dataset = dataset;
-        extraQueryParams = {...extraQueryParams, ...queryParams};
+        eventView.dataset = DiscoverDatasets.SPANS;
 
         // Update query
         const mutableSearch = new MutableSearch(eventView.query);
@@ -160,14 +150,13 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
             limit={QUERY_LIMIT_PARAM}
             cursor="0:0:1"
             noPagination
-            queryExtras={extraQueryParams}
+            queryExtras={EAP_QUERY_PARAMS}
           />
         );
       },
       transform: transformDiscoverToList,
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [props.chartSetting, mepSetting.memoizationKey, primaryRelease]
+    [field, isLoadingReleases, location, props.chartSetting, primaryRelease]
   );
 
   const chartQuery = useMemo<QueryDefinition<DataType, WidgetDataResult>>(
@@ -183,7 +172,6 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
           }
 
           const eventView = props.eventView.clone();
-          let extraQueryParams = getMEPParamsIfApplicable(mepSetting, props.chartSetting);
           const pageFilterDatetime = {
             start: provided.start,
             end: provided.end,
@@ -201,8 +189,7 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
             provided.widgetData.list.data[selectedListIndex]!.transaction as string,
           ]);
 
-          eventView.dataset = dataset;
-          extraQueryParams = {...extraQueryParams, ...queryParams};
+          eventView.dataset = DiscoverDatasets.SPANS;
 
           eventView.fields = [{field}, {field: 'release'}];
           const mutableSearch = new MutableSearch(eventView.query);
@@ -228,7 +215,7 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
               interval={interval}
               hideError
               onError={setPageDanger}
-              queryExtras={extraQueryParams}
+              queryExtras={EAP_QUERY_PARAMS}
               topEvents={2}
               referrer="performance-line-chart-widget"
             />
@@ -238,7 +225,7 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
       };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [props.chartSetting, selectedListIndex, mepSetting.memoizationKey, primaryRelease]
+    [props.chartSetting, selectedListIndex, primaryRelease]
   );
 
   const Queries = {list: listQuery, chart: chartQuery};

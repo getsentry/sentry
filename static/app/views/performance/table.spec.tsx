@@ -7,7 +7,6 @@ import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
-import {MEPSettingProvider} from 'sentry/utils/performance/contexts/metricsEnhancedSetting';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 
 import {Table} from './table';
@@ -23,19 +22,17 @@ const initializeData = (settings = {}, features: string[] = []) => {
 function WrappedComponent({data, ...rest}: any) {
   return (
     <OrganizationContext value={data.organization}>
-      <MEPSettingProvider>
-        <Table
-          organization={data.organization}
-          location={
-            // oxlint-disable-next-line react/capitalized-calls -- Test fixture factory, not a component.
-            LocationFixture({...data.initialRouterConfig.location})
-          }
-          setError={jest.fn()}
-          summaryConditions=""
-          {...data}
-          {...rest}
-        />
-      </MEPSettingProvider>
+      <Table
+        organization={data.organization}
+        location={
+          // oxlint-disable-next-line react/capitalized-calls -- Test fixture factory, not a component.
+          LocationFixture({...data.initialRouterConfig.location})
+        }
+        setError={jest.fn()}
+        summaryConditions=""
+        {...data}
+        {...rest}
+      />
     </OrganizationContext>
   );
 }
@@ -287,7 +284,7 @@ describe('Performance > Table', () => {
       expect(indicatorContainer).not.toBeInTheDocument();
     });
 
-    it('sends MEP param when setting enabled', async () => {
+    it('queries transactions even when the legacy metrics feature is enabled', async () => {
       const data = initializeData({query: 'event.type:transaction transaction:/api*'}, [
         'dynamic-sampling',
       ]);
@@ -299,7 +296,6 @@ describe('Performance > Table', () => {
           setError={jest.fn()}
           summaryConditions=""
           projects={data.projects}
-          isMEPEnabled
         />
       );
 
@@ -324,7 +320,7 @@ describe('Performance > Table', () => {
               'count_miserable(user)',
               'user_misery()',
             ],
-            dataset: 'metrics',
+            dataset: 'transactions',
             per_page: 50,
             project: ['1', '2'],
             query: 'event.type:transaction transaction:/api*',

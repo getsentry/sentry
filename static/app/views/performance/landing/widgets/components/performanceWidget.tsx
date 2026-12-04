@@ -8,7 +8,6 @@ import {Placeholder} from 'sentry/components/placeholder';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getDynamicText} from 'sentry/utils/getDynamicText';
-import {MEPDataProvider} from 'sentry/utils/performance/contexts/metricsEnhancedPerformanceDataContext';
 import {useApi} from 'sentry/utils/useApi';
 import type {
   GenericPerformanceWidgetProps,
@@ -72,24 +71,22 @@ export function GenericPerformanceWidget<T extends WidgetDataConstraint>(
 
   return (
     <Fragment>
-      <MEPDataProvider chartSetting={props.chartSetting}>
-        <QueryHandler
-          eventView={props.eventView}
-          widgetData={widgetData}
-          setWidgetDataForKey={setWidgetDataForKey}
-          removeWidgetDataForKey={removeWidgetDataForKey}
-          queryProps={props}
-          queries={queries}
-          api={api}
-        />
-        <DataDisplay<T>
-          chartHeight={200}
-          containerType="panel"
-          {...props}
-          {...widgetProps}
-          totalHeight={totalHeight}
-        />
-      </MEPDataProvider>
+      <QueryHandler
+        eventView={props.eventView}
+        widgetData={widgetData}
+        setWidgetDataForKey={setWidgetDataForKey}
+        removeWidgetDataForKey={removeWidgetDataForKey}
+        queryProps={props}
+        queries={queries}
+        api={api}
+      />
+      <DataDisplay<T>
+        chartHeight={200}
+        containerType="panel"
+        {...props}
+        {...widgetProps}
+        totalHeight={totalHeight}
+      />
     </Fragment>
   );
 }

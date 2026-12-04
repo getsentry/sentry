@@ -9,13 +9,6 @@ import type {ResponseMeta} from 'sentry/types/api';
 import type {EventView, ImmutableEventView, LocationQuery} from './eventView';
 import {isAPIPayloadSimilar} from './eventView';
 
-interface DiscoverQueryExtras {
-  useOnDemandMetrics?: boolean;
-}
-
-interface _DiscoverQueryExtras {
-  queryExtras?: DiscoverQueryExtras;
-}
 export class QueryError extends Error {
   private originalError: any; // For debugging in case parseError picks a value that doesn't make sense.
   constructor(errorMessage: string, originalError?: any) {
@@ -249,9 +242,7 @@ export function GenericDiscoverQuery<T, P>(props: Props<T, P>) {
   return <_GenericDiscoverQuery<T, P> {...(props as any)} />;
 }
 
-export type DiscoverQueryRequestParams = Partial<
-  EventQuery & LocationQuery & _DiscoverQueryExtras
->;
+export type DiscoverQueryRequestParams = Partial<EventQuery & LocationQuery>;
 
 export async function doDiscoverQuery<T>(
   api: Client,

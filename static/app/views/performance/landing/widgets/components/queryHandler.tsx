@@ -1,10 +1,6 @@
 import {Fragment, useEffect, useLayoutEffect} from 'react';
 
 import {getUtcToLocalDateObject} from 'sentry/utils/dates';
-import {
-  getIsMetricsDataFromResults,
-  useMEPDataContext,
-} from 'sentry/utils/performance/contexts/metricsEnhancedPerformanceDataContext';
 import type {
   QueryDefinitionWithKey,
   QueryHandlerProps,
@@ -98,18 +94,12 @@ function QueryResultSaver<T extends WidgetDataConstraint>(
     results: any;
   } & QueryHandlerProps<T>
 ) {
-  const mepContext = useMEPDataContext();
   const {results, query} = props;
 
   const transformed = query.transform(props.queryProps, results, props.query);
 
   useLayoutEffect(() => {
-    const isMetricsData = getIsMetricsDataFromResults(
-      results,
-      props.queryProps.fields[0]
-    );
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-    mepContext.setIsMetricsData(isMetricsData);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Store results when the query lifecycle changes.
     props.setWidgetDataForKey(query.queryKey, transformed);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [transformed?.hasData, transformed?.isLoading, transformed?.isErrored]);

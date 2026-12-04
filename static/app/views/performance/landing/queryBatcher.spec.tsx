@@ -4,7 +4,6 @@ import {initializeData as _initializeData} from 'sentry-test/performance/initial
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
 import {OrganizationContext} from 'sentry/utils/organizationContext';
-import {MEPSettingProvider} from 'sentry/utils/performance/contexts/metricsEnhancedSetting';
 import {PerformanceDisplayContext} from 'sentry/utils/performance/contexts/performanceDisplayContext';
 import {ProjectPerformanceType} from 'sentry/views/performance/utils';
 
@@ -22,6 +21,7 @@ const initializeData = () => {
 };
 
 const BASIC_QUERY_PARAMS = {
+  dataset: 'transactions',
   interval: '1h',
   partial: '1',
   query: 'transaction.op:pageload',
@@ -31,21 +31,19 @@ const BASIC_QUERY_PARAMS = {
 function WrappedComponent({data, ...rest}: any) {
   return (
     <OrganizationContext value={data.organization}>
-      <MEPSettingProvider>
-        <PerformanceDisplayContext value={{performanceType: ProjectPerformanceType.ANY}}>
-          <WidgetContainer
-            chartHeight={100}
-            allowedCharts={[
-              PerformanceWidgetSetting.TPM_AREA,
-              PerformanceWidgetSetting.FAILURE_RATE_AREA,
-              PerformanceWidgetSetting.APDEX_AREA,
-            ]}
-            rowChartSettings={[]}
-            {...data}
-            {...rest}
-          />
-        </PerformanceDisplayContext>
-      </MEPSettingProvider>
+      <PerformanceDisplayContext value={{performanceType: ProjectPerformanceType.ANY}}>
+        <WidgetContainer
+          chartHeight={100}
+          allowedCharts={[
+            PerformanceWidgetSetting.TPM_AREA,
+            PerformanceWidgetSetting.FAILURE_RATE_AREA,
+            PerformanceWidgetSetting.APDEX_AREA,
+          ]}
+          rowChartSettings={[]}
+          {...data}
+          {...rest}
+        />
+      </PerformanceDisplayContext>
     </OrganizationContext>
   );
 }

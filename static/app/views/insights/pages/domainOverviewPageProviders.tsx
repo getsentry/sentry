@@ -4,8 +4,6 @@ import {NoProjectMessage} from 'sentry/components/noProjectMessage';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import type {DatePageFilterProps} from 'sentry/components/pageFilters/date/datePageFilter';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {MEPSettingProvider} from 'sentry/utils/performance/contexts/metricsEnhancedSetting';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {OVERVIEW_PAGE_TITLE} from './settings';
@@ -21,14 +19,13 @@ export function DomainOverviewPageProviders({
   maxPickableDays,
 }: DomainOverviewPageProvidersProps) {
   const organization = useOrganization();
-  const location = useLocation();
   const {view} = useDomainViewFilters();
 
   return (
     <NoProjectMessage organization={organization}>
       <PageFiltersContainer maxPickableDays={maxPickableDays} storageNamespace={view}>
         <SentryDocumentTitle title={OVERVIEW_PAGE_TITLE} orgSlug={organization.slug}>
-          <MEPSettingProvider location={location}>{children}</MEPSettingProvider>
+          {children}
         </SentryDocumentTitle>
       </PageFiltersContainer>
     </NoProjectMessage>

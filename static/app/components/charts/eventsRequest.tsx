@@ -199,10 +199,6 @@ type EventsRequestPartialProps = {
    */
   referrer?: string;
   /**
-   * Sample rate used for data extrapolation in OnDemandMetricsRequest
-   */
-  sampleRate?: number;
-  /**
    * The type of sampling mode used for EAP dataset requests
    */
   sampling?: SamplingMode;
@@ -219,11 +215,6 @@ type EventsRequestPartialProps = {
    * in the `results` child render function.
    */
   topEvents?: number;
-  /**
-   * Whether or not to use on demand metrics
-   * This is a temporary flag to allow us to test on demand metrics
-   */
-  useOnDemandMetrics?: boolean;
   /**
    * The yAxis being plotted. If multiple yAxis are requested,
    * the child render function will be called with `results`

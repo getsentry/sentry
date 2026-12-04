@@ -9,7 +9,6 @@ import {axisLabelFormatter} from 'sentry/utils/discover/charts';
 import {DiscoverQuery} from 'sentry/utils/discover/discoverQuery';
 import {aggregateOutputType} from 'sentry/utils/discover/fields';
 import {usePageAlert} from 'sentry/utils/performance/contexts/pageAlert';
-import {useMEPSettingContext} from 'sentry/utils/performance/contexts/useMEPSettingContext';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useInsightsEap} from 'sentry/views/insights/common/utils/useEap';
@@ -24,11 +23,10 @@ import type {
 } from 'sentry/views/performance/landing/widgets/types';
 import {
   eventsRequestQueryProps,
-  getMEPQueryParams,
   QUERY_LIMIT_PARAM,
 } from 'sentry/views/performance/landing/widgets/utils';
 
-import {EAP_QUERY_PARAMS} from './settings';
+import {EAP_QUERY_PARAMS, TRANSACTION_QUERY_PARAMS} from './settings';
 
 type DataType = {
   chart: WidgetDataResult & ReturnType<typeof transformEventsRequestToArea>;
@@ -41,12 +39,9 @@ export function SingleFieldAreaWidget(props: PerformanceWidgetProps) {
   const {InteractiveTitle} = props;
   const globalSelection = props.eventView.getPageFilters();
   const {setPageDanger} = usePageAlert();
-  const mepSetting = useMEPSettingContext();
   const useEap = useInsightsEap();
 
-  const queryExtras = useEap
-    ? {...getMEPQueryParams(mepSetting), ...EAP_QUERY_PARAMS}
-    : getMEPQueryParams(mepSetting);
+  const queryExtras = useEap ? EAP_QUERY_PARAMS : TRANSACTION_QUERY_PARAMS;
 
   if (props.fields.length !== 1) {
     throw new Error(`Single field area can only accept a single field (${props.fields})`);
@@ -82,7 +77,7 @@ export function SingleFieldAreaWidget(props: PerformanceWidgetProps) {
       transform: transformEventsRequestToArea,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [props.chartSetting, mepSetting.memoizationKey]
+    [props.chartSetting, queryExtras]
   );
 
   const overallQuery = useMemo<QueryDefinition<DataType, WidgetDataResult>>(
@@ -108,7 +103,7 @@ export function SingleFieldAreaWidget(props: PerformanceWidgetProps) {
       transform: transformDiscoverToSingleValue,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [props.chartSetting, mepSetting.memoizationKey]
+    [props.chartSetting, queryExtras]
   );
 
   const Queries = {chart: chartQuery, overall: overallQuery};
