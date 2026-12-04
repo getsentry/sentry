@@ -16,7 +16,6 @@ from sentry.silo.base import SiloMode
 from sentry.snuba.dataset import Dataset
 from sentry.testutils.cases import APITestCase, ProfilesSnubaTestCase, SpanTestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
-from sentry.testutils.helpers.roles import granular_roles_granting
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.utils.samples import load_data
 from sentry.utils.snuba import bulk_snuba_queries, raw_snql_query
@@ -767,12 +766,10 @@ class OrganizationProfilingChunksTest(APITestCase):
             token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
 
-    @granular_roles_granting("telemetry:read")
     def test_telemetry_read_token_passes_permission(self) -> None:
         self._use_token(["telemetry:read"])
-        features = {**self.features, "organizations:granular-permission-scopes": True}
 
-        with self.feature(features):
+        with self.feature(self.features):
             response = self.client.get(self.url, {"project": [self.project.id]})
 
         # Past the permission check, so the request fails validation instead.

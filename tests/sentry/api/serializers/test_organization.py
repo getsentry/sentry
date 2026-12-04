@@ -73,7 +73,6 @@ ungranted_scopes = [
     "membership:write",
     "membership:invite",
     "membership:admin",
-    "telemetry:read",
 ]
 non_default_owner_scopes = [
     "org:ci",

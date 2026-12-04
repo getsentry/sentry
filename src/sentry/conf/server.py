@@ -2121,12 +2121,12 @@ GRANULAR_SCOPES = frozenset(
         "dashboard:write",
         "saved_query:read",
         "saved_query:write",
+        "telemetry:read",
         # Accepted by endpoints, but not granted by any role yet.
         "membership:read",
         "membership:write",
         "membership:invite",
         "membership:admin",
-        "telemetry:read",
     ]
 )
 
@@ -2200,6 +2200,7 @@ SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
             "saved_query:read",
             "seer:read",
             "team:read",
+            "telemetry:read",
             "user_preference:read",
         ]
     ),
@@ -2353,6 +2354,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "replay:read",
             "seer:read",
             "seer:write",
+            "telemetry:read",
         },
     },
     {
@@ -2396,6 +2398,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "replay:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
         },
         "is_retired": True,
     },
@@ -2433,6 +2436,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "replay:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2479,6 +2483,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "replay:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2569,6 +2574,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "replay:read",
             "seer:read",
             "seer:write",
+            "telemetry:read",
         },
     },
     {
@@ -2612,6 +2618,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "replay:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
         },
         "is_retired": True,
     },
@@ -2649,6 +2656,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "replay:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2695,6 +2703,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "replay:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
             "service_account:read",
             "service_account:write",
         },
