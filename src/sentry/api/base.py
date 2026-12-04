@@ -521,7 +521,12 @@ class Endpoint(APIView):
         self, request: Request, response: Response, *args: Any, **kwargs: Any
     ) -> Response:
         response = super().finalize_response(request, response, *args, **kwargs)
-        add_deprecated_fields_header(type(self), request, response)
+        try:
+            add_deprecated_fields_header(type(self), request, response)
+        except Exception:
+            # this runs after dispatch's error handling, so a raise here would 500 the request.
+            # a deprecation must never fail the request it's attached to
+            logger.exception("api.deprecated_fields.failed")
         return response
 
     def has_pagination(self, response: Response) -> bool:
