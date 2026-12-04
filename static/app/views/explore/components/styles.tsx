@@ -57,7 +57,14 @@ function StuckAwareExploreBodySearch({
     offset: Number.parseInt(pageContentTop, 10) ?? 0,
   });
 
-  return <Layout.Body ref={mergedRef} data-stuck={isStuck ? '' : undefined} {...props} />;
+  return (
+    <Layout.Body
+      ref={mergedRef}
+      data-stuck={isStuck ? '' : undefined}
+      background="primary"
+      {...props}
+    />
+  );
 }
 
 export const ExploreBodySearch = styled(StuckAwareExploreBodySearch)`
@@ -66,7 +73,6 @@ export const ExploreBodySearch = styled(StuckAwareExploreBodySearch)`
   position: sticky;
   top: var(${TOP_BAR_HEIGHT_CSS_VAR}, 0px);
   z-index: ${p => p.theme.zIndex.header};
-  background-color: ${p => p.theme.tokens.background.primary};
 
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
   padding-bottom: ${p => p.theme.space.xl};
