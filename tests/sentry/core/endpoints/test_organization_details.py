@@ -17,6 +17,7 @@ from django.utils import timezone
 from rest_framework import status
 
 from sentry import audit_log
+from sentry.api.helpers.deprecation import DEPRECATED_FIELDS_HEADER
 from sentry.api.serializers.models.organization import TrustedRelaySerializer
 from sentry.api.utils import generate_locality_url
 from sentry.auth.authenticators.recovery_code import RecoveryCodeInterface
@@ -118,6 +119,14 @@ class OrganizationDetailsTest(OrganizationDetailsTestBase):
         assert response.data["orgRole"] == "owner"
         assert len(response.data["teams"]) == 0
         assert len(response.data["projects"]) == 0
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    def test_deprecated_role_is_listed_in_the_header(self) -> None:
+        # the header comes from the declared response, so this fails if GET stops declaring role
+        response = self.get_success_response(self.organization.slug)
+
+        assert response.data["role"] == "owner"
+        assert response[DEPRECATED_FIELDS_HEADER] == 'role;date="2027-03-01"'
 
     def test_include_feature_flag_query_param(self) -> None:
         response = self.get_success_response(
@@ -457,6 +466,13 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         org = Organization.objects.get(id=self.organization.id)
         assert org.name == "hello world"
         assert org.slug == "foobar"
+
+    @override_settings(SENTRY_SELF_HOSTED=False)
+    def test_deprecated_role_is_listed_in_the_header(self) -> None:
+        response = self.get_success_response(self.organization.slug, name="hello world")
+
+        assert response.data["role"] == "owner"
+        assert response[DEPRECATED_FIELDS_HEADER] == 'role;date="2027-03-01"'
 
     def test_include_feature_flag_query_param(self) -> None:
         response = self.get_success_response(
