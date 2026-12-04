@@ -5,6 +5,8 @@ import {color} from '@sentry/scraps/tokens/color';
 
 import {darkTheme} from './dark';
 
+export const midnightNeutralHighlight = color.neutral.dark.opaque600;
+
 const background = {
   ...darkTheme.tokens.background,
   /**
