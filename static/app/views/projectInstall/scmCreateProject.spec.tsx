@@ -471,6 +471,7 @@ describe('ScmCreateProject', () => {
         wasNameManuallyModified: false,
       },
     });
+    const {createRequest} = mockProjectCreation('javascript', 'javascript');
     renderGlobalModal();
     render(<ScmCreateProject />, {
       organization,
@@ -489,6 +490,9 @@ describe('ScmCreateProject', () => {
 
     expect(projectName).toHaveValue('javascript');
     expect(screen.getByText(`#${adminTeam.slug}`)).toBeInTheDocument();
+    // Choosing a framework only updates the selection. It must not submit the
+    // create-project form.
+    expect(createRequest).not.toHaveBeenCalled();
   });
 
   it('restores the wizard when the return params arrive after mount', async () => {

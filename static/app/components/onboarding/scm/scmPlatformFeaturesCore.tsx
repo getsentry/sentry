@@ -248,6 +248,13 @@ export function ScmPlatformFeaturesCore({
     if (platformInfo && shouldSuggestFramework(platformKey)) {
       const baseSdk = toSelectedSdk(platformInfo);
 
+      // The platform search keeps focus after a pick. On mobile Chrome that
+      // leaves the keyboard open under the modal scroll lock, so the prompt
+      // looks frozen. Dismiss focus before the dialog opens.
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+
       const {FrameworkSuggestionModal, modalCss} =
         // oxlint-disable-next-line react/todo
         await import('sentry/components/onboarding/frameworkSuggestionModal');

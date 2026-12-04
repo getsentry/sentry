@@ -26,6 +26,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {PlatformIntegration} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {useIsShortViewport} from 'sentry/utils/useIsShortViewport';
 import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 
 import {
@@ -164,6 +165,7 @@ export function FrameworkSuggestionModal({
 }: FrameworkSuggestionModalProps) {
   const isCreatingProjectAndRules = useIsCreatingProjectAndRules();
   const createProjectAndRulesError = useCreateProjectAndRulesError();
+  const isShortViewport = useIsShortViewport();
 
   const frameworks = platforms.filter(
     platform =>
@@ -354,17 +356,6 @@ export function FrameworkSuggestionModal({
     },
   });
 
-  useEffect(() => {
-    const documentElement = document.querySelector('[role="dialog"] [role="document"]');
-    if (
-      !(documentElement instanceof HTMLElement) ||
-      listEntriesWithVanilla.length <= COLLAPSE_COUNT
-    ) {
-      return;
-    }
-    documentElement.style.minHeight = '631px';
-  }, [listEntriesWithVanilla.length]);
-
   return (
     <form.AppForm form={form}>
       <Container
@@ -382,7 +373,7 @@ export function FrameworkSuggestionModal({
         <CloseButton onClick={closeModal} />
       </Container>
       <Body>
-        <TopFrameworksImage frameworks={listEntries} />
+        {isShortViewport ? null : <TopFrameworksImage frameworks={listEntries} />}
         <Heading>{t('Do you use a framework?')}</Heading>
         <Description>{languageDescriptions[selectedPlatform.key]}</Description>
         <ProjectCreationErrorAlert error={createProjectAndRulesError} />
@@ -405,7 +396,15 @@ export function FrameworkSuggestionModal({
                       : listEntriesWithVanilla.slice(0, COLLAPSE_COUNT);
                     return (
                       <Fragment>
-                        <PlatformList>
+                        <PlatformList
+                          css={
+                            isShortViewport
+                              ? css`
+                                  max-height: min(42svh, 320px);
+                                `
+                              : undefined
+                          }
+                        >
                           {items.map((platform, index) => (
                             <PlatformListItem key={platform.id}>
                               <RadioLabel index={index}>
@@ -535,18 +534,22 @@ const PlatformList = styled(List)`
   gap: 0;
   display: block; /* Needed to prevent list item from stretching if the list is scrollable (Safari) */
   overflow-y: auto;
-  max-height: 631px;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
 `;
 
 const StyledPanel = styled(Panel)`
   display: flex;
   flex-direction: column;
+  flex: 1;
   min-height: 0;
 `;
 
 const StyledPanelBody = styled(PanelBody)`
   display: flex;
   flex-direction: column;
+  flex: 1;
   min-height: 0;
 `;
 
@@ -592,20 +595,27 @@ const RadioBox = styled(Radio)`
 // Style the modals document and section elements as flex containers
 // to allow the list of frameworks to dynamically grow and shrink with the dialog / screen height
 export const modalCss = css`
+  /* 96px = the global modal's 64px top margin plus its 16px vertical padding on small screens. */
+  --framework-modal-max-height: min(
+    80vh,
+    calc(100svh - 96px - env(safe-area-inset-bottom, 0px))
+  );
   [role='document'] {
     display: flex;
     flex-direction: column;
-    max-height: 80vh;
-    min-height: 550px;
+    max-height: var(--framework-modal-max-height);
+    min-height: min(550px, var(--framework-modal-max-height));
   }
   [role='document'] > form {
     display: flex;
     flex-direction: column;
+    flex: 1 1 auto;
     min-height: 0;
   }
   section {
     display: flex;
     flex-direction: column;
+    flex: 1 1 auto;
     min-height: 0;
   }
   max-width: 400px;

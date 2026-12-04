@@ -15,6 +15,7 @@ import {useOverlayContext} from '@sentry/scraps/overlayContext';
 import {Heading} from '@sentry/scraps/text';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
+import {useMedia} from '@sentry/scraps/useMedia';
 import {useScrollLock} from '@sentry/scraps/useScrollLock';
 
 import {useRegisterOverlayHost} from '../overlayHosts';
@@ -102,6 +103,32 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     [closeModal, closeEvents]
   );
 
+  // Only touch devices get the viewport fixes below; desktop keeps the original layout.
+  const isTouchDevice = useMedia('(pointer: coarse)');
+
+  // The portal is a query container with no height of its own. Safari before 18.4
+  // makes a query container the containing block of its fixed descendants, which
+  // would size the backdrop and dialog to the empty portal. While a modal is open,
+  // give the portal the viewport's box so that containing block is the viewport.
+  useLayoutEffect(() => {
+    if (!visible || !isTouchDevice) {
+      return;
+    }
+    const viewportBox = {
+      position: 'fixed',
+      inset: '0',
+      'z-index': `${theme.zIndex.modal}`,
+    };
+    for (const [property, value] of Object.entries(viewportBox)) {
+      portal.style.setProperty(property, value);
+    }
+    return () => {
+      for (const property of Object.keys(viewportBox)) {
+        portal.style.removeProperty(property);
+      }
+    };
+  }, [portal, visible, isTouchDevice, theme.zIndex.modal]);
+
   const scrollLock = useScrollLock(document.body);
   // Portals retain the app's React context but leave its DOM query containers.
   // Use the portal's breakpoint here so responsive props agree with its CSS
@@ -163,6 +190,37 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     return reset;
   }, [portal, handleEscapeClose, visible, scrollLock, triggerElement, getAppElement]);
 
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // The overlay is fixed, so it is sized to the layout viewport. The on-screen
+  // keyboard and pinch zoom only change the visual viewport, which would leave
+  // the dialog under the keyboard or off screen. Track the visible area.
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    const container = containerRef.current;
+    if (!visible || !isTouchDevice || !viewport || !container) {
+      return;
+    }
+    const fitToVisualViewport = () => {
+      container.style.setProperty('top', `${viewport.offsetTop}px`);
+      container.style.setProperty('left', `${viewport.offsetLeft}px`);
+      container.style.setProperty('height', `${viewport.height}px`);
+      container.style.setProperty('width', `${viewport.width}px`);
+      container.style.setProperty('bottom', 'auto');
+      container.style.setProperty('right', 'auto');
+    };
+    fitToVisualViewport();
+    viewport.addEventListener('resize', fitToVisualViewport);
+    viewport.addEventListener('scroll', fitToVisualViewport);
+    return () => {
+      viewport.removeEventListener('resize', fitToVisualViewport);
+      viewport.removeEventListener('scroll', fitToVisualViewport);
+      for (const property of ['top', 'left', 'height', 'width', 'bottom', 'right']) {
+        container.style.removeProperty(property);
+      }
+    };
+  }, [visible, isTouchDevice]);
+
   const pathname = location?.pathname;
   // A modal can open before this host mounts. Keep it open on mount and close
   // it only when the pathname changes later.
@@ -178,8 +236,6 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
 
   const allowBackdropClickClose =
     closeEvents === 'all' || closeEvents === 'backdrop-click';
-
-  const containerRef = useRef<HTMLDivElement>(null);
   const clickClose = (e: React.MouseEvent) =>
     containerRef.current === e.target &&
     allowBackdropClickClose &&
@@ -221,6 +277,9 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
         overflowY="auto"
         css={css`
           z-index: ${theme.zIndex.modal};
+          @media (pointer: coarse) {
+            overscroll-behavior: contain;
+          }
         `}
         style={{pointerEvents: visible ? 'auto' : 'none'}}
         onClick={backdrop ? clickClose : undefined}

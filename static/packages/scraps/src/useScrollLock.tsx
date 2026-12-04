@@ -32,15 +32,21 @@ class Lock {
           paddingRight: document.body.style.paddingRight,
         };
 
-        // Measure scrollbar width before fixing body removes it.
-        const scrollbarWidth = window.innerWidth - document.body.clientWidth;
         const existingPaddingRight =
           Number.parseFloat(getComputedStyle(document.body).paddingRight) || 0;
+        // Fixing the body removes the root scrollbar, so the width it gives back
+        // is the scrollbar width. Measure layout widths: on iOS, innerWidth
+        // follows the pinch-zoomed visual viewport instead.
+        const widthBeforeLock = document.documentElement.clientWidth;
         document.body.style.position = 'fixed';
         document.body.style.top = `-${this.scroll.y}px`;
         document.body.style.left = '0';
         document.body.style.right = '0';
         document.body.style.width = '100%';
+        const scrollbarWidth = Math.max(
+          0,
+          document.documentElement.clientWidth - widthBeforeLock
+        );
         document.documentElement.style.setProperty(
           '--scrollbar-size',
           `${scrollbarWidth}px`
