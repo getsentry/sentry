@@ -5,6 +5,7 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import {FeedbackItemUsername} from './feedbackItemUsername';
+import {MessageSection} from './messageSection';
 
 describe('FeedbackItemUsername', () => {
   let seerSetupMock: any;
@@ -101,7 +102,7 @@ describe('FeedbackItemUsername', () => {
     await userEvent.click(username);
 
     await waitFor(() => {
-      expect(window.getSelection()?.toString()).toBe('Foo Bar•foo@bar.com');
+      expect(window.getSelection()?.toString()).toBe('Foo Bar foo@bar.com');
     });
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('Foo Bar <foo@bar.com>');
@@ -112,7 +113,7 @@ describe('FeedbackItemUsername', () => {
       ConfigStore.set('isSelfHosted', false);
     });
 
-    it('should display summary and include it in email subject when AI summary is enabled', async () => {
+    it('uses the available summary as the card title and email subject', async () => {
       seerSetupMock = mockSeerSetup();
 
       const issue = FeedbackIssueFixture({
@@ -123,15 +124,19 @@ describe('FeedbackItemUsername', () => {
         },
       });
 
-      render(<FeedbackItemUsername feedbackIssue={issue} />);
+      render(<MessageSection feedbackItem={issue} eventData={undefined} />);
 
       await waitFor(() => {
         expect(seerSetupMock).toHaveBeenCalled();
       });
 
-      expect(screen.getByText('Login issue with payment flow')).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', {name: 'Login issue with payment flow'})
+      ).toBeVisible();
 
-      const mailtoButton = screen.getByRole('button');
+      const mailtoButton = screen.getByRole('button', {
+        name: 'Email Foo Bar <foo@bar.com>',
+      });
       expect(mailtoButton).toHaveAttribute(
         'href',
         expect.stringContaining('Login%20issue%20with%20payment%20flow')
@@ -159,17 +164,17 @@ describe('FeedbackItemUsername', () => {
           metadata: {name: 'Foo Bar', contact_email: 'foo@bar.com', summary},
         });
 
-        render(<FeedbackItemUsername feedbackIssue={issue} />);
+        render(<MessageSection feedbackItem={issue} eventData={undefined} />);
 
         await waitFor(() => {
           expect(seerSetupMock).toHaveBeenCalled();
         });
 
-        if (summary) {
-          expect(screen.queryByText(summary)).not.toBeInTheDocument();
-        }
+        expect(screen.queryByRole('heading', {level: 2})).not.toBeInTheDocument();
 
-        const mailtoButton = screen.getByRole('button');
+        const mailtoButton = screen.getByRole('button', {
+          name: 'Email Foo Bar <foo@bar.com>',
+        });
         expect(mailtoButton).toHaveAttribute(
           'href',
           expect.not.stringContaining('Login%20issue%20with%20payment%20flow')
