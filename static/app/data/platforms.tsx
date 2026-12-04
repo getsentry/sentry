@@ -220,7 +220,7 @@ export const platforms: PlatformIntegration[] = [
     name: 'Laravel Go',
     type: 'framework',
     language: 'go',
-    link: 'https://docs.sentry.io/platforms/go/',
+    link: 'https://docs.sentry.io/platforms/go/guides/laravel/',
   },
   {
     link: 'https://docs.sentry.io/platforms/go/guides/martini/',
