@@ -10,6 +10,7 @@ from django.test import SimpleTestCase
 from django.utils import timezone
 
 from sentry.api.event_search import (
+    CROSS_ATTRIBUTE_KEY,
     MAX_REGEX_FILTERS_PER_QUERY,
     MAX_REGEX_PATTERN_LENGTH,
     AggregateFilter,
@@ -1848,6 +1849,194 @@ def test_parses_a_long_literal_that_starts_with_the_regex_delimiter(query: str) 
     assert [(f.key.name, f.value.is_regex) for f in filters if isinstance(f, SearchFilter)] == [
         ("url", False)
     ]
+
+
+cross_attribute_config = SearchConfig.create_from(default_config, allow_cross_attribute=True)
+
+
+@pytest.mark.parametrize(
+    ["query", "expected_operator", "expected_value"],
+    [
+        pytest.param("*:foo", "=", "foo", id="plain"),
+        pytest.param("!*:foo", "!=", "foo", id="negated"),
+        pytest.param("*:=foo", "=", "foo", id="explicit equals"),
+        pytest.param("*:!=foo", "!=", "foo", id="explicit not equals"),
+        pytest.param("*:*foo*", "=", "*foo*", id="wildcards"),
+        pytest.param('*:"foo bar"', "=", "foo bar", id="quoted"),
+        pytest.param('*:">5"', "=", ">5", id="quoted operator-looking value"),
+        pytest.param(
+            f"*:{WILDCARD_UNICODE}Contains{WILDCARD_UNICODE}foo", "=", "*foo*", id="contains"
+        ),
+        pytest.param("*:[foo, bar]", "IN", ["foo", "bar"], id="list"),
+        pytest.param("!*:[foo, *bar*]", "NOT IN", ["foo", "*bar*"], id="negated list"),
+        pytest.param("*:5", "=", "5", id="numeric-looking value"),
+        pytest.param("*:5ms", "=", "5ms", id="duration-looking value"),
+        pytest.param("*:true", "=", "true", id="boolean-looking value"),
+        pytest.param("*:2024-01-01", "=", "2024-01-01", id="date-looking value"),
+    ],
+)
+def test_parses_a_cross_attribute_filter_when_the_config_allows_it(
+    query: str, expected_operator: str, expected_value: str | list[str]
+) -> None:
+    filters = parse_search_query(query, config=cross_attribute_config)
+
+    assert filters == [
+        SearchFilter(SearchKey(CROSS_ATTRIBUTE_KEY), expected_operator, SearchValue(expected_value))
+    ]
+
+
+@pytest.mark.parametrize(
+    ["query", "expected_operator"],
+    [
+        pytest.param("*://^foo$//", "=", id="plain"),
+        pytest.param("!*://^foo$//", "!=", id="negated"),
+    ],
+)
+def test_parses_a_cross_attribute_regex_filter_when_the_config_allows_both(
+    query: str, expected_operator: str
+) -> None:
+    config = SearchConfig.create_from(cross_attribute_config, allow_regex=True)
+
+    filters = parse_search_query(query, config=config)
+
+    assert filters == [
+        SearchFilter(
+            SearchKey(CROSS_ATTRIBUTE_KEY),
+            expected_operator,
+            SearchValue("^foo$", use_raw_value=True, is_regex=True),
+        )
+    ]
+
+
+def test_parses_a_cross_attribute_regex_value_as_a_literal_when_regex_is_off() -> None:
+    filters = parse_search_query("*://^foo$//", config=cross_attribute_config)
+
+    assert filters == [SearchFilter(SearchKey(CROSS_ATTRIBUTE_KEY), "=", SearchValue("//^foo$//"))]
+
+
+def test_parses_a_cross_attribute_filter_alongside_other_filters_and_free_text() -> None:
+    filters = parse_search_query(
+        "error (*:foo OR level:warn) !*:[a, b] timeout", config=cross_attribute_config
+    )
+
+    assert filters == [
+        SearchFilter(SearchKey("message"), "=", SearchValue("error")),
+        ParenExpression(
+            [
+                SearchFilter(SearchKey(CROSS_ATTRIBUTE_KEY), "=", SearchValue("foo")),
+                "OR",
+                SearchFilter(SearchKey("level"), "=", SearchValue("warn")),
+            ]
+        ),
+        SearchFilter(SearchKey(CROSS_ATTRIBUTE_KEY), "NOT IN", SearchValue(["a", "b"])),
+        SearchFilter(SearchKey("message"), "=", SearchValue("timeout")),
+    ]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        pytest.param("*:foo", id="plain"),
+        pytest.param("!*:foo", id="negated"),
+        pytest.param("*:[foo, bar]", id="list"),
+        pytest.param("*://^foo$//", id="regex"),
+        pytest.param("error *:foo timeout", id="between free text"),
+    ],
+)
+def test_parses_a_cross_attribute_filter_as_free_text_when_the_config_does_not_allow_it(
+    query: str,
+) -> None:
+    config = SearchConfig.create_from(default_config, allow_regex=True)
+
+    filters = parse_search_query(query, config=config)
+
+    assert filters == [SearchFilter(SearchKey("message"), "=", SearchValue(query))]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        pytest.param("*foo:bar", id="key starting with an asterisk"),
+        pytest.param("**:bar", id="double asterisk key"),
+        pytest.param("*[*]:bar", id="array includes"),
+        pytest.param("*():>5", id="aggregate"),
+    ],
+)
+def test_parses_other_asterisk_keys_as_free_text_when_the_config_allows_cross_attribute(
+    query: str,
+) -> None:
+    filters = parse_search_query(query, config=cross_attribute_config)
+
+    assert filters == [SearchFilter(SearchKey("message"), "=", SearchValue(query))]
+
+
+@pytest.mark.parametrize(
+    ["query", "operator"],
+    [
+        pytest.param("*:>5", ">", id="numeric"),
+        pytest.param("*:<=foo", "<=", id="text"),
+        pytest.param("*:>=5ms", ">=", id="duration"),
+        pytest.param("*:<2024-01-01", "<", id="date"),
+    ],
+)
+def test_rejects_a_comparison_operator_when_the_key_is_cross_attribute(
+    query: str, operator: str
+) -> None:
+    with pytest.raises(InvalidSearchQuery) as err:
+        parse_search_query(query, config=cross_attribute_config)
+
+    assert str(err.value) == (
+        "*: Comparison operators aren't supported when searching all attributes. "
+        f'To search for a value that starts with {operator}, quote it: *:"{operator}..."'
+    )
+
+
+@pytest.mark.parametrize(
+    ["query", "expected_message"],
+    [
+        pytest.param("*:", "Empty string after '*:'", id="empty value"),
+        pytest.param(
+            "has:*",
+            'Invalid format for "has" search: was expecting a field or tag instead',
+            id="has",
+        ),
+    ],
+)
+def test_rejects_an_unsupported_cross_attribute_form_when_the_config_allows_it(
+    query: str, expected_message: str
+) -> None:
+    with pytest.raises(InvalidSearchQuery) as err:
+        parse_search_query(query, config=cross_attribute_config)
+
+    assert str(err.value) == expected_message
+
+
+def test_rejects_a_cross_attribute_filter_when_the_key_is_blocked() -> None:
+    config = SearchConfig.create_from(cross_attribute_config, blocked_keys={CROSS_ATTRIBUTE_KEY})
+
+    with pytest.raises(InvalidSearchQuery) as err:
+        parse_search_query("*:foo", config=config)
+
+    assert str(err.value) == "Invalid key for this search: *"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        pytest.param("*:foo", id="plain"),
+        pytest.param("!*:[foo, bar]", id="negated list"),
+        pytest.param("*://^foo$//", id="regex"),
+    ],
+)
+def test_round_trips_a_cross_attribute_filter_through_to_query_string(query: str) -> None:
+    config = SearchConfig.create_from(cross_attribute_config, allow_regex=True)
+    filters = parse_search_query(query, config=config)
+    assert len(filters) == 1
+    assert isinstance(filters[0], SearchFilter)
+
+    round_tripped = parse_search_query(filters[0].to_query_string(), config=config)
+
+    assert round_tripped == filters
 
 
 @pytest.mark.parametrize(
