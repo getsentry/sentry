@@ -565,14 +565,14 @@ class OrganizationMember(ReplicatedCellModel):
             organizationmember=self, is_active=True
         ).values("team", "role")
 
+    def get_org_role_scopes(self) -> frozenset[str]:
+        """The scopes the member's org role grants, before per-member filters such as replay access."""
+        return self.organization.get_scopes(organization_roles.get(self.role))
+
     def get_scopes(self) -> frozenset[str]:
         from sentry.replays.permissions import filter_replay_scopes
 
-        # include org roles from team membership
-        role = organization_roles.get(self.role)
-        scopes = self.organization.get_scopes(role)
-
-        return filter_replay_scopes(self, frozenset(scopes))
+        return filter_replay_scopes(self, self.get_org_role_scopes())
 
     def validate_invitation(
         self, user_to_approve: User | RpcUser, allowed_roles: Iterable[OrganizationRole]
@@ -670,9 +670,7 @@ class OrganizationMember(ReplicatedCellModel):
         Return a list of org-level roles which that member could invite
         Must check if member member has member:admin first before checking
         """
-        # Compare unfiltered role scopes: get_scopes() can remove replay scopes, which every
-        # role grants, so no role would be a subset of a member without replay access.
-        member_scopes = self.organization.get_scopes(organization_roles.get(self.role))
+        member_scopes = self.get_org_role_scopes()
 
         # NOTE: We must fetch scopes using self.organization.get_scopes(role) instead of r.scopes
         # because this accounts for the org option that allows/restricts members from having the
