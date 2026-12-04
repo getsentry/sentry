@@ -1,20 +1,29 @@
 from __future__ import annotations
 
 import time
+from datetime import timedelta
 from typing import Any
 from unittest import mock
 
 from django.conf import settings
+from django.db import IntegrityError
 from django.http import HttpRequest
 from django.http.response import HttpResponseBase
 from django.test import override_settings
 from django.urls import path, reverse
+from django.utils import timezone
+from django.views.generic import RedirectView
 
-from sentry.auth.email_verification import hash_email
+from sentry.auth.email_verification import PENDING_VERIFICATION_SESSION_KEY, hash_email
+from sentry.auth.registration import PENDING_USER_ID_SESSION_KEY, create_pending_password_signup
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import control_silo_test
+from sentry.users.models.pending_user import PendingUser
+from sentry.users.models.user import User
+from sentry.users.models.useremail import UserEmail
 from sentry.utils.signing import sign
 from sentry.web.frontend.base import control_silo_view
+from sentry.web.frontend.password_signup_verification import PasswordSignupVerificationView
 from sentry.web.frontend.signup_email_verification import BaseSignupVerificationView
 
 SIGNUP_URL = "https://test.sentry.io/signup/"
@@ -26,11 +35,17 @@ class _TestVerificationView(BaseSignupVerificationView):
         return self.redirect(SIGNUP_URL)
 
 
-# Wire up two test URLs, under different names, both served by the same view class.
+# The two stub verification routes use different names for the same view class.
 # signup_method is derived from request.resolver_match.url_name, so hitting each one
 # should produce a different signup_method — that's what distinguishes it from a
 # hardcoded class attribute.
 urlpatterns = [
+    path("auth/login/", RedirectView.as_view(url="/"), name="sentry-login"),
+    path(
+        "auth/signup/verify-email/password/<signed_data>/",
+        PasswordSignupVerificationView.as_view(),
+        name="test-password-signup-verification",
+    ),
     path(
         "auth/signup/verify-email/test/<signed_data>/",
         _TestVerificationView.as_view(),
@@ -128,3 +143,75 @@ class BaseSignupVerificationViewTest(TestCase):
                 "signup_method": "test-signup-verify-email-alt",
             },
         )
+
+
+@control_silo_test
+@override_settings(ROOT_URLCONF="tests.sentry.web.frontend.test_signup_email_verification")
+class PasswordSignupVerificationViewTest(TestCase):
+    email = "test@example.com"
+    password = "example-password"
+
+    def _start_signup(self) -> PendingUser:
+        return create_pending_password_signup(
+            email=self.email, name="Test User", password=self.password
+        )
+
+    def _verify(self, pending_user_id: int | None = None) -> HttpResponseBase:
+        session = self.client.session
+        session[PENDING_VERIFICATION_SESSION_KEY] = self.email
+        if pending_user_id is not None:
+            session[PENDING_USER_ID_SESSION_KEY] = pending_user_id
+
+        session["_next"] = "/account/settings/"
+        session.save()
+        assert session.session_key is not None
+        self.client.cookies[settings.SESSION_COOKIE_NAME] = session.session_key
+        return self.client.get(
+            reverse("test-password-signup-verification", args=[_make_signed_blob(self.email)])
+        )
+
+    def test_no_pending_user_in_session(self) -> None:
+        response = self._verify()
+        assert response.status_code == 400
+        assert "Could not find your signup data" in response.content.decode()
+
+    def test_pending_user_missing(self) -> None:
+        response = self._verify(pending_user_id=99999)
+        assert response.status_code == 400
+        assert "Could not find your signup data" in response.content.decode()
+
+    def test_pending_user_expired(self) -> None:
+        pending = self._start_signup()
+        pending.update(expires_at=timezone.now() - timedelta(minutes=1))
+
+        response = self._verify(pending.id)
+        assert response.status_code == 400
+        assert "expired" in response.content.decode()
+
+    def test_verifies_account_and_consumes_pending_signup(self) -> None:
+        pending = self._start_signup()
+
+        response = self._verify(pending.id)
+
+        assert response.status_code == 302
+        assert response["Location"] == "/account/settings/"
+        user = User.objects.get(email=self.email)
+        assert user.check_password(self.password)
+        assert UserEmail.objects.get(user=user, email=self.email).is_verified
+        assert not PendingUser.objects.filter(id=pending.id).exists()
+        session = self.client.session
+        assert session["_auth_user_id"] == str(user.id)
+        assert PENDING_VERIFICATION_SESSION_KEY not in session
+        assert PENDING_USER_ID_SESSION_KEY not in session
+
+    @mock.patch(
+        "sentry.web.frontend.password_signup_verification.complete_pending_password_signup",
+        side_effect=IntegrityError("duplicate key value violates unique constraint"),
+    )
+    def test_duplicate_account_renders_error(self, mock_create: mock.MagicMock) -> None:
+        pending = self._start_signup()
+
+        response = self._verify(pending.id)
+
+        assert response.status_code == 400
+        assert "already exists" in response.content.decode()
