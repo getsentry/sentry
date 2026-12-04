@@ -1,5 +1,7 @@
 from unittest.mock import patch
 
+from sentry.models.activity import Activity
+from sentry.models.groupassignee import GroupAssignee
 from sentry.notifications.platform.strategies.issue_subscribers import (
     IssueSubscribersActivityStrategy,
 )
@@ -48,6 +50,31 @@ class IssueSubscribersActivityStrategyTest(TestCase):
             and t.resource_id == self.user.email
             for t in email_targets
         )
+
+    def test_team_reassignment_excludes_members_of_previous_team(self) -> None:
+        subteam = self.create_team(organization=self.organization)
+        self.project.add_team(subteam)
+        shared_member = self.create_user()
+        self.create_member(
+            organization=self.organization, user=shared_member, teams=[self.team, subteam]
+        )
+        new_member = self.create_user()
+        self.create_member(organization=self.organization, user=new_member, teams=[subteam])
+        GroupAssignee.objects.assign(self.group, self.team)
+        GroupAssignee.objects.assign(self.group, subteam)
+        activity = Activity.objects.filter(
+            group=self.group, type=ActivityType.ASSIGNED.value
+        ).latest("id")
+
+        strategy = IssueSubscribersActivityStrategy(activity=activity)
+        emails = {
+            t.resource_id
+            for t in strategy.get_targets()
+            if t.provider_key == NotificationProviderKey.EMAIL
+        }
+
+        assert new_member.email in emails
+        assert shared_member.email not in emails
 
     def test_excludes_activity_author_by_default(self) -> None:
         self.create_group_subscription(

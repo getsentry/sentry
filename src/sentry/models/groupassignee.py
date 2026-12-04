@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextvars
 import logging
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, TypedDict
 
 from django.conf import settings
@@ -33,6 +34,7 @@ from sentry.utils import metrics
 from sentry.utils.safe import safe_execute
 
 if TYPE_CHECKING:
+    from sentry.models.activity import Activity
     from sentry.models.group import Group
     from sentry.models.team import Team
     from sentry.users.models.user import User
@@ -145,12 +147,40 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
             if user_id is not None
         }
 
-    def _get_previous_assignee_user_ids(self, previous_assignee: GroupAssignee) -> set[int]:
-        if previous_assignee.team is not None:
-            return self._get_member_user_ids(previous_assignee.team)
-        if previous_assignee.user_id is not None:
-            return {previous_assignee.user_id}
-        return set()
+    def _get_assigned_user_ids(self, data: Mapping[str, Any]) -> set[int]:
+        from sentry.models.team import Team
+
+        assignee_id = int(data["assignee"])
+        if data.get("assigneeType") != "team":
+            return {assignee_id}
+        team = Team.objects.get_or_none(id=assignee_id)
+        return self._get_member_user_ids(team) if team is not None else set()
+
+    def get_already_assigned_user_ids(self, activity: Activity) -> set[int]:
+        """
+        For an assignment to a team, the members of the team who were already assigned the issue
+        through its previous assignee, and so were already notified about it.
+        """
+        from sentry.models.activity import Activity
+
+        data = activity.data or {}
+        if activity.type != ActivityType.ASSIGNED.value or data.get("assigneeType") != "team":
+            return set()
+
+        # By the time the notifications go out the GroupAssignee row holds the new assignee, so
+        # the previous assignee comes from the issue's assignment history.
+        previous = (
+            Activity.objects.filter(
+                group_id=activity.group_id,
+                type__in=[ActivityType.ASSIGNED.value, ActivityType.UNASSIGNED.value],
+                id__lt=activity.id,
+            )
+            .order_by("-id")
+            .first()
+        )
+        if previous is None or previous.type != ActivityType.ASSIGNED.value:
+            return set()
+        return self._get_assigned_user_ids(previous.data) & self._get_assigned_user_ids(data)
 
     def assign(
         self,
@@ -256,12 +286,6 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
                 logger.exception("groupassignee.inbox.invalid_integration")
             else:
                 is_team = assignee_type == "team"
-                # Users the previous assignee covered were already notified about the issue.
-                already_assigned_user_ids = (
-                    self._get_previous_assignee_user_ids(assignee)
-                    if is_team and not created
-                    else set()
-                )
                 safe_execute(
                     create_inbox_items,
                     event_type=ISSUE_TEAM_ASSIGNED if is_team else ISSUE_USER_ASSIGNED,
@@ -272,7 +296,7 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
                     ),
                     user_ids=[] if is_team else [assigned_to.id],
                     team_ids=[assigned_to.id] if is_team else [],
-                    exclude_user_ids=already_assigned_user_ids,
+                    exclude_user_ids=self.get_already_assigned_user_ids(activity),
                     actor=InboxActor.user(acting_user.id)
                     if acting_user is not None
                     else SYSTEM_ACTOR,
