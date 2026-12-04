@@ -633,7 +633,7 @@ function getOutOfRangeParenPartners(
   parsedQuery: ParseResult,
   start: number,
   end: number
-): Array<TokenResult<Token.L_PAREN | Token.R_PAREN>> {
+) {
   const isInRange = (token: TokenResult<Token>) => isTokenInRange(token, start, end);
   const openParens: Array<TokenResult<Token.L_PAREN>> = [];
   const partners: Array<TokenResult<Token.L_PAREN | Token.R_PAREN>> = [];
