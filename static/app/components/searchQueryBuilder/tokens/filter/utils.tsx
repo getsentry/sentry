@@ -214,6 +214,157 @@ export function unescapeAsteriskSearchValue(value: string): string {
   return unescapedValue;
 }
 
+const REGEX_METACHARACTERS = '\\.+*?()|[]{}^$';
+const REGEX_WILDCARD = '.*';
+const SEARCH_WILDCARD = /(?<!\\)(\\\\)*\*/;
+const UNESCAPED_TRAILING_DOLLAR = /(?<!\\)(\\\\)*\$$/;
+
+function isRegexConvertibleOperator(operator: TermOperator) {
+  return (
+    operator === TermOperator.DEFAULT ||
+    operator === TermOperator.CONTAINS ||
+    operator === TermOperator.STARTS_WITH ||
+    operator === TermOperator.ENDS_WITH
+  );
+}
+
+export function searchValueToRegexPattern(
+  value: string,
+  operator: TermOperator
+): string | null {
+  if (!isRegexConvertibleOperator(operator)) {
+    return null;
+  }
+
+  const text = value.replaceAll('\\"', '"');
+  if (!text) {
+    return '';
+  }
+
+  const isEqual = operator === TermOperator.DEFAULT;
+  const hasWildcard = isEqual && SEARCH_WILDCARD.test(text);
+  const parts: string[] = [];
+
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index]!;
+    const next = text[index + 1];
+
+    if (char === '\\') {
+      if (next === '*') {
+        parts.push('\\*');
+        index += 1;
+        continue;
+      }
+
+      if (isEqual ? hasWildcard : next === undefined || ['\\', '%', '_'].includes(next)) {
+        return null;
+      }
+
+      parts.push('\\\\');
+      continue;
+    }
+
+    if (char === '*' && isEqual) {
+      if (parts.at(-1) !== REGEX_WILDCARD) {
+        parts.push(REGEX_WILDCARD);
+      }
+      continue;
+    }
+
+    parts.push(REGEX_METACHARACTERS.includes(char) ? `\\${char}` : char);
+  }
+
+  let leading = isEqual || operator === TermOperator.STARTS_WITH;
+  let trailing = isEqual || operator === TermOperator.ENDS_WITH;
+
+  if (isEqual) {
+    if (parts[0] === REGEX_WILDCARD) {
+      parts.shift();
+      leading = false;
+    }
+
+    if (parts.at(-1) === REGEX_WILDCARD) {
+      parts.pop();
+      trailing = false;
+    }
+
+    if (!parts.length) {
+      return REGEX_WILDCARD;
+    }
+  }
+
+  return `${leading ? '^' : ''}${parts.join('')}${trailing ? '$' : ''}`;
+}
+
+export function regexPatternToSearchValue(
+  pattern: string,
+  operator: TermOperator
+): string | null {
+  if (!isRegexConvertibleOperator(operator)) {
+    return null;
+  }
+
+  let body = pattern;
+
+  const leading = body.startsWith('^');
+  if (leading) {
+    body = body.slice(1);
+  }
+
+  const trailing = UNESCAPED_TRAILING_DOLLAR.test(body);
+  if (trailing) {
+    body = body.slice(0, -1);
+  }
+
+  const parts: Array<string | null> = [];
+
+  for (let index = 0; index < body.length; index++) {
+    const char = body[index]!;
+    const next = body[index + 1];
+
+    if (char === '\\') {
+      if (next === undefined || !REGEX_METACHARACTERS.includes(next)) {
+        return null;
+      }
+      parts.push(next === '*' ? '\\*' : next);
+      index += 1;
+      continue;
+    }
+
+    if (char === '.' && next === '*') {
+      parts.push(null);
+      index += 1;
+      continue;
+    }
+
+    if (REGEX_METACHARACTERS.includes(char)) {
+      return null;
+    }
+
+    parts.push(char);
+  }
+
+  if (operator === TermOperator.DEFAULT) {
+    if (!leading) {
+      parts.unshift(null);
+    }
+    if (!trailing) {
+      parts.push(null);
+    }
+  }
+
+  const value = parts
+    .filter((part, index) => part !== null || parts[index - 1] !== null)
+    .map(part => part ?? '*')
+    .join('');
+
+  if (value.endsWith('\\') || searchValueToRegexPattern(value, operator) !== pattern) {
+    return null;
+  }
+
+  return value;
+}
+
 export function formatFilterValue({
   token,
   valueType,
