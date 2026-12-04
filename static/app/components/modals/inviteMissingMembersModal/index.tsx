@@ -8,7 +8,7 @@ import {useMutation} from '@tanstack/react-query';
 import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {InfoTip} from '@sentry/scraps/info';
-import {Container, Flex, Grid} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import type {TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -329,7 +329,7 @@ export function InviteMissingMembersModal({
               sendingInvites={sendingInvites}
             />
           </Container>
-          <Grid flow="column" align="center" gap="md">
+          <Flex align="center" gap="md">
             <Button
               size="sm"
               onClick={() => {
@@ -353,7 +353,7 @@ export function InviteMissingMembersModal({
             >
               {inviteButtonLabel()}
             </Button>
-          </Grid>
+          </Flex>
         </Flex>
       </Footer>
     </Fragment>
