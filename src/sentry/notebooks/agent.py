@@ -8,6 +8,7 @@ from typing import Any
 
 from django.db import router, transaction
 from django.utils import timezone
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 from urllib3.exceptions import HTTPError
 
 from sentry.models.organization import Organization
@@ -180,6 +181,7 @@ def start_execution_run(
         },
         record_in_history=False,
         on_run_created=mark_dispatched,
+        billing_feature=billing.SEER_BILLING_FEATURE_INVESTIGATIONS,
     )
     if dispatch_won is True:
         record_execution_started(execution)
