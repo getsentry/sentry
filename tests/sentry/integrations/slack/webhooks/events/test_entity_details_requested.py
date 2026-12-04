@@ -13,7 +13,7 @@ from . import BaseEventTest
 SLACK_USER_ID = "U0123456"
 
 
-@with_feature(["organizations:slack-work-objects", "organizations:investigations"])
+@with_feature(["organizations:investigations-first-class-slack", "organizations:investigations"])
 @patch("slack_sdk.web.client.WebClient.entity_presentDetails")
 class EntityDetailsRequestedEventTest(BaseEventTest):
     def setUp(self) -> None:
@@ -90,7 +90,7 @@ class EntityDetailsRequestedEventTest(BaseEventTest):
     def test_org_without_flag(self, mock_present: MagicMock) -> None:
         self.link_identity(SLACK_USER_ID)
 
-        with self.feature({"organizations:slack-work-objects": False}):
+        with self.feature({"organizations:investigations-first-class-slack": False}):
             self.request_details()
 
         assert mock_present.call_args.kwargs["error"] == {"status": "not_found"}

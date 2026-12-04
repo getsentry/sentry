@@ -160,7 +160,10 @@ def get_breached_metric_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) 
         # Renders run inside Slack's webhook timeout, so repeat shares and retries reuse the chart.
         # A closed period's chart won't change; an open one's is refreshed after a short TTL.
         ended = open_period.date_ended.timestamp() if open_period.date_ended else "open"
-        cache_key = f"slack-work-object:investigation-chart:{notebook.id}:{open_period.id}:{ended}"
+        cache_key = (
+            f"slack-work-object:investigation-chart:{notebook.id}:{open_period.id}:{ended}"
+            f":{size['width']}x{size['height']}"
+        )
         chart_url = cache.get(cache_key)
         if chart_url is not None:
             return chart_url

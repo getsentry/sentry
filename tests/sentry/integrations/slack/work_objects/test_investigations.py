@@ -307,17 +307,21 @@ class BuildInvestigationEntityTest(TestCase):
         self, mock_chart: MagicMock, mock_enabled: MagicMock
     ) -> None:
         mock_enabled.return_value = True
-        self.notebook, _ = self.breached_metric_notebook()
+        self.notebook, _ = create_breached_metric_notebook(self)
 
         self.payload()
         self.payload()
         assert mock_chart.call_count == 1
 
+        # The flexpane renders a bigger chart, so it doesn't reuse the unfurl's.
+        build_investigation_details(notebook=self.notebook, integration=self.integration)
+        assert mock_chart.call_count == 2
+
         GroupOpenPeriod.objects.filter(id=self.notebook.source["ref"]["openPeriodId"]).update(
             date_ended=timezone.now()
         )
         self.payload()
-        assert mock_chart.call_count == 2
+        assert mock_chart.call_count == 3
 
     @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
     @patch(

@@ -1,6 +1,7 @@
 from typing import Any
 
 from sentry.integrations.slack.work_objects.base import (
+    WORK_OBJECTS_FEATURE,
     SlackWorkObjectLinkType,
     create_external_ref,
     get_work_object_from_external_ref,
@@ -10,8 +11,6 @@ from sentry.integrations.slack.work_objects.base import (
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import cell_silo_test
-
-WORK_OBJECTS_FEATURE = "organizations:slack-work-objects"
 
 
 def test_create_external_ref() -> None:
@@ -100,7 +99,6 @@ class GetWorkObjectFromExternalRefTest(TestCase):
             object_id=str(object_id),
         ).to_dict()
 
-    @with_feature("organizations:investigations-first-class-slack")
     def test_round_trips(self) -> None:
         assert get_work_object_from_external_ref(
             external_ref=self.ref(self.organization.id, self.notebook.id),
@@ -139,7 +137,6 @@ class GetWorkObjectFromExternalRefTest(TestCase):
                 is None
             )
 
-    @with_feature("organizations:investigations-first-class-slack")
     def test_rejects_org_not_on_this_integration(self) -> None:
         assert (
             get_work_object_from_external_ref(
@@ -149,7 +146,6 @@ class GetWorkObjectFromExternalRefTest(TestCase):
             is None
         )
 
-    @with_feature("organizations:investigations-first-class-slack")
     def test_rejects_object_from_another_org(self) -> None:
         # A forged ref pairing our org with another org's investigation.
         assert (
