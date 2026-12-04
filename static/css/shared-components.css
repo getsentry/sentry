@@ -336,11 +336,21 @@ pre.plain {
 .theme-dark .splash-loader code {
   color: #ea95b9;
 }
+.theme-system .splash-loader code {
+  @media (prefers-color-scheme: dark) {
+    color: #ea95b9;
+  }
+}
 .splash-loader small {
   color: #69686e;
 }
 .theme-dark .splash-loader small {
   color: #b4b1b6;
+}
+.theme-system .splash-loader small {
+  @media (prefers-color-scheme: dark) {
+    color: #b4b1b6;
+  }
 }
 
 scraps-bleep {
