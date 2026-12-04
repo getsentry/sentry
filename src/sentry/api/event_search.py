@@ -84,6 +84,7 @@ filter = date_filter
        / regex_filter
        / array_includes_filter
        / text_in_filter
+       / cross_attribute_filter
        / text_filter
 
 # filter for dates
@@ -140,8 +141,12 @@ is_filter = negation? &"is:" search_key sep search_value
 # in filter key:[val1, val2]
 text_in_filter = negation? text_filter_key sep wildcard_op? text_in_list
 
+# `*` takes no operator, so `*:>5` searches for the literal `>5`. The empty match fills
+# text_filter's operator slot, so visit_text_filter can handle both
+cross_attribute_filter = negation? cross_attribute_key sep wildcard_op? "" search_value
+
 # standard key:val filter
-text_filter = negation? text_filter_key sep wildcard_op? operator? search_value
+text_filter = negation? text_key sep wildcard_op? operator? search_value
 
 key         = ~r"[a-zA-Z0-9_.-]+"
 escaped_key = ~r"[a-zA-Z0-9_.:-]+"
@@ -169,6 +174,7 @@ explicit_tag_key_aggregate_param = explicit_tag_key / explicit_number_tag_key / 
 
 search_key             = explicit_number_flag_key / explicit_number_tag_key / explicit_boolean_tag_key / key / quoted_key
 text_key               = explicit_flag_key / explicit_string_flag_key / explicit_tag_key / explicit_string_tag_key / explicit_array_tag_key / search_key
+text_filter_key        = cross_attribute_key / text_key
 value                  = ~r"[^()\t\n ]*"
 quoted_value           = '"' ('\\"' / ~r'[^"]')* '"'
 in_value               = (&in_value_termination in_value_char)+
@@ -252,18 +258,14 @@ end_value = ~r"[\t\n )]|$"
 
 CROSS_ATTRIBUTE_KEY = "*"
 
-event_search_grammar = Grammar(_event_search_rules + "text_filter_key = text_key\n")
+event_search_grammar = Grammar(_event_search_rules + 'cross_attribute_key = !""\n')
 
 
 # Elsewhere `*:value` is free text, which can merge with neighboring words, so a visitor
 # can't turn it into a filter afterwards: opting in needs its own grammar
 @functools.cache
 def cross_attribute_search_grammar() -> Grammar:
-    return Grammar(
-        _event_search_rules
-        + "text_filter_key = cross_attribute_key / text_key\n"
-        + f'cross_attribute_key = "{CROSS_ATTRIBUTE_KEY}"\n'
-    )
+    return Grammar(_event_search_rules + f'cross_attribute_key = "{CROSS_ATTRIBUTE_KEY}"\n')
 
 
 MAX_REGEX_PATTERN_LENGTH = 64
@@ -756,6 +758,9 @@ class SearchFilter(NamedTuple):
             return f"{self.key.name}:{self.value.to_query_string()}"
         elif self.operator == "NOT IN":
             return f"!{self.key.name}:{self.value.to_query_string()}"
+        elif self.key.name == CROSS_ATTRIBUTE_KEY:
+            negation = "!" if self.operator == "!=" else ""
+            return f"{negation}{self.key.name}:{self.value.to_query_string()}"
         else:
             return f"{self.key.name}:{self.operator}{self.value.to_query_string()}"
 
@@ -1573,12 +1578,6 @@ class SearchVisitor(NodeVisitor[list[QueryToken]]):
         (negation, search_key, _sep, wildcard_op, operator, search_value) = children
         self._raise_if_regex_pattern_is_too_long_to_scan(node, search_key)
         operator_s = get_operator_value(operator)
-        if search_key.name == CROSS_ATTRIBUTE_KEY and operator_s not in ("=", "!="):
-            raise InvalidSearchQuery(
-                f"{CROSS_ATTRIBUTE_KEY}: Comparison operators aren't supported when searching "
-                f"all attributes. To search for a value that starts with {operator_s}, quote it: "
-                f'{CROSS_ATTRIBUTE_KEY}:"{operator_s}..."'
-            )
 
         # XXX: We check whether the text in the node itself is actually empty, so
         # we can tell the difference between an empty quoted string and no string
@@ -1600,6 +1599,20 @@ class SearchVisitor(NodeVisitor[list[QueryToken]]):
             search_value = search_value._replace(raw_value=wildcarded_value)
 
         return self._handle_basic_filter(search_key, operator_s, search_value)
+
+    def visit_cross_attribute_filter(
+        self,
+        node: Node,
+        children: tuple[
+            Node | tuple[Node],  # ! if present
+            SearchKey,
+            Node,  # :
+            Node | Sequence[Node],  # wildcard_op if present
+            Node,  # always empty
+            SearchValue,
+        ],
+    ) -> SearchFilter:
+        return self.visit_text_filter(node, children)
 
     def visit_regex_filter(
         self,

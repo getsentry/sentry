@@ -1859,13 +1859,25 @@ cross_attribute_config = SearchConfig.create_from(default_config, allow_cross_at
     [
         pytest.param("*:foo", "=", "foo", id="plain"),
         pytest.param("!*:foo", "!=", "foo", id="negated"),
-        pytest.param("*:=foo", "=", "foo", id="explicit equals"),
-        pytest.param("*:!=foo", "!=", "foo", id="explicit not equals"),
+        pytest.param("*:=foo", "=", "=foo", id="equals sign"),
+        pytest.param("*:!=foo", "=", "!=foo", id="not equals sign"),
+        pytest.param("*:>5", "=", ">5", id="greater than sign"),
+        pytest.param("*:<=foo", "=", "<=foo", id="less than or equal sign"),
+        pytest.param("*:>=5ms", "=", ">=5ms", id="greater than or equal sign"),
+        pytest.param("*:<2024-01-01", "=", "<2024-01-01", id="less than sign"),
+        pytest.param("*:>", "=", ">", id="lone operator sign"),
+        pytest.param("!*:>5", "!=", ">5", id="negated operator sign"),
         pytest.param("*:*foo*", "=", "*foo*", id="wildcards"),
         pytest.param('*:"foo bar"', "=", "foo bar", id="quoted"),
         pytest.param('*:">5"', "=", ">5", id="quoted operator-looking value"),
         pytest.param(
             f"*:{WILDCARD_UNICODE}Contains{WILDCARD_UNICODE}foo", "=", "*foo*", id="contains"
+        ),
+        pytest.param(
+            f"*:{WILDCARD_UNICODE}Contains{WILDCARD_UNICODE}>5",
+            "=",
+            "*>5*",
+            id="contains an operator sign",
         ),
         pytest.param("*:[foo, bar]", "IN", ["foo", "bar"], id="list"),
         pytest.param("!*:[foo, *bar*]", "NOT IN", ["foo", "*bar*"], id="negated list"),
@@ -1908,6 +1920,18 @@ def test_parses_a_cross_attribute_regex_filter_when_the_config_allows_both(
     ]
 
 
+def test_rejects_a_cross_attribute_regex_pattern_too_long_to_scan() -> None:
+    config = SearchConfig.create_from(cross_attribute_config, allow_regex=True)
+
+    with pytest.raises(InvalidSearchQuery) as err:
+        parse_search_query(f"*://{'a' * 2000}//", config=config)
+
+    assert str(err.value) == (
+        f"*: Regex patterns are limited to {MAX_REGEX_PATTERN_LENGTH} characters. "
+        'To search for a literal value that starts with //, quote it: "//..."'
+    )
+
+
 def test_parses_a_cross_attribute_regex_value_as_a_literal_when_regex_is_off() -> None:
     filters = parse_search_query("*://^foo$//", config=cross_attribute_config)
 
@@ -1938,6 +1962,7 @@ def test_parses_a_cross_attribute_filter_alongside_other_filters_and_free_text()
     [
         pytest.param("*:foo", id="plain"),
         pytest.param("!*:foo", id="negated"),
+        pytest.param("*:>5", id="operator sign"),
         pytest.param("*:[foo, bar]", id="list"),
         pytest.param("*://^foo$//", id="regex"),
         pytest.param("error *:foo timeout", id="between free text"),
@@ -1968,27 +1993,6 @@ def test_parses_other_asterisk_keys_as_free_text_when_the_config_allows_cross_at
     filters = parse_search_query(query, config=cross_attribute_config)
 
     assert filters == [SearchFilter(SearchKey("message"), "=", SearchValue(query))]
-
-
-@pytest.mark.parametrize(
-    ["query", "operator"],
-    [
-        pytest.param("*:>5", ">", id="numeric"),
-        pytest.param("*:<=foo", "<=", id="text"),
-        pytest.param("*:>=5ms", ">=", id="duration"),
-        pytest.param("*:<2024-01-01", "<", id="date"),
-    ],
-)
-def test_rejects_a_comparison_operator_when_the_key_is_cross_attribute(
-    query: str, operator: str
-) -> None:
-    with pytest.raises(InvalidSearchQuery) as err:
-        parse_search_query(query, config=cross_attribute_config)
-
-    assert str(err.value) == (
-        "*: Comparison operators aren't supported when searching all attributes. "
-        f'To search for a value that starts with {operator}, quote it: *:"{operator}..."'
-    )
 
 
 @pytest.mark.parametrize(
@@ -2024,6 +2028,9 @@ def test_rejects_a_cross_attribute_filter_when_the_key_is_blocked() -> None:
     "query",
     [
         pytest.param("*:foo", id="plain"),
+        pytest.param("!*:foo", id="negated"),
+        pytest.param("*:>5", id="operator sign"),
+        pytest.param("!*:!=foo", id="negated not equals sign"),
         pytest.param("!*:[foo, bar]", id="negated list"),
         pytest.param("*://^foo$//", id="regex"),
     ],
