@@ -103,7 +103,7 @@ describe('AvatarList', () => {
     expect(screen.getByText('A')).toBeInTheDocument();
     expect(screen.getByText('B')).toBeInTheDocument();
     expect(screen.queryByText('C')).not.toBeInTheDocument();
-    expect(screen.getByTestId('avatarList-collapsedavatars')).toHaveTextContent('+8');
+    expect(screen.getByText('+8')).toBeInTheDocument();
   });
 
   it('counts each team once beside the total users', () => {
@@ -118,7 +118,7 @@ describe('AvatarList', () => {
     ];
 
     render(<AvatarList users={users} teams={teams} totalUsers={10} />);
-    expect(screen.getByTestId('avatarList-collapsedavatars')).toHaveTextContent('+7');
+    expect(screen.getByText('+7')).toBeInTheDocument();
   });
 
   it('keeps a +1 chip when the one hidden user is only on the server, beside teams', () => {
@@ -135,7 +135,7 @@ describe('AvatarList', () => {
     render(<AvatarList users={users} teams={teams} totalUsers={4} />);
     expect(screen.getByText('A')).toBeInTheDocument();
     expect(screen.getByText('X')).toBeInTheDocument();
-    expect(screen.getByTestId('avatarList-collapsedavatars')).toHaveTextContent('+1');
+    expect(screen.getByText('+1')).toBeInTheDocument();
   });
 
   it('keeps a +1 chip when the one hidden person is only on the server', () => {
@@ -147,7 +147,7 @@ describe('AvatarList', () => {
     render(<AvatarList users={users} maxVisibleAvatars={2} totalUsers={3} />);
     expect(screen.getByText('A')).toBeInTheDocument();
     expect(screen.getByText('B')).toBeInTheDocument();
-    expect(screen.getByTestId('avatarList-collapsedavatars')).toHaveTextContent('+1');
+    expect(screen.getByText('+1')).toBeInTheDocument();
   });
 
   it('folds a single loaded hidden person when totalUsers equals the loaded count', () => {
@@ -188,7 +188,7 @@ describe('AvatarList', () => {
     expect(screen.getByText('A')).toBeInTheDocument();
     expect(screen.getByText('B')).toBeInTheDocument();
     expect(screen.queryByText('C')).not.toBeInTheDocument();
-    expect(screen.getByTestId('avatarList-collapsedavatars')).toHaveTextContent('+2');
+    expect(screen.getByText('+2')).toBeInTheDocument();
   });
 
   it('asks for the variant of each visible user only', () => {
@@ -213,7 +213,7 @@ describe('AvatarList', () => {
     expect(getAvatarVariant).toHaveBeenCalledWith(users[1]);
     expect(getAvatarVariant).not.toHaveBeenCalledWith(users[2]);
     expect(getAvatarVariant).not.toHaveBeenCalledWith(users[3]);
-    expect(screen.getByTestId('avatarList-collapsedavatars')).toHaveTextContent('+2');
+    expect(screen.getByText('+2')).toBeInTheDocument();
     for (const avatar of screen.getAllByTestId('letter_avatar-avatar')) {
       expect(avatar).not.toHaveAttribute('variant');
     }
@@ -253,7 +253,7 @@ describe('AvatarList', () => {
     ];
 
     render(<AvatarList users={users} maxVisibleAvatars={2} totalUsers={10} />);
-    await userEvent.hover(screen.getByTestId('avatarList-collapsedavatars'));
+    await userEvent.hover(screen.getByText('+8'));
     expect(await screen.findByText('8 others')).toBeInTheDocument();
   });
 
@@ -264,7 +264,7 @@ describe('AvatarList', () => {
     ];
 
     render(<AvatarList users={users} maxVisibleAvatars={2} totalUsers={3} />);
-    await userEvent.hover(screen.getByTestId('avatarList-collapsedavatars'));
+    await userEvent.hover(screen.getByText('+1'));
     expect(await screen.findByText('1 other')).toBeInTheDocument();
   });
 });

@@ -1106,7 +1106,7 @@ describe('EntityHeader', () => {
         />
       );
 
-      expect(screen.getByTestId('avatarList-collapsedavatars')).toHaveTextContent('+8');
+      expect(screen.getByText('+8')).toBeInTheDocument();
     });
 
     it('asks for the status of each person it names and draws', () => {
