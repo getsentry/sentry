@@ -27,7 +27,7 @@ Use `<SegmentedControl>` as an alternative to tabs or radio buttons when you nee
 ```jsx
 const [value, setValue] = useState('one');
 
-<SegmentedControl value={value} onChange={setValue}>
+<SegmentedControl aria-label="Example options" value={value} onChange={setValue}>
   <SegmentedControl.Item key="one">Option 1</SegmentedControl.Item>
   <SegmentedControl.Item key="two">Option 2</SegmentedControl.Item>
   <SegmentedControl.Item key="three">Option 3</SegmentedControl.Item>
@@ -43,7 +43,7 @@ export function BasicDemo() {
   return (
     <Fragment>
       <p>Selected: {value}</p>
-      <SegmentedControl value={value} onChange={setValue}>
+      <SegmentedControl aria-label="Example options" value={value} onChange={setValue}>
         <SegmentedControl.Item key="one">One</SegmentedControl.Item>
         <SegmentedControl.Item key="two">Two</SegmentedControl.Item>
         <SegmentedControl.Item key="three">Three</SegmentedControl.Item>
@@ -59,7 +59,7 @@ export function BasicDemo() {
 ```jsx
 const [value, setValue] = useState('two');
 
-<SegmentedControl value={value} onChange={setValue}>
+<SegmentedControl aria-label="Example options" value={value} onChange={setValue}>
   <SegmentedControl.Item key="one">One</SegmentedControl.Item>
   <SegmentedControl.Item key="two">Two</SegmentedControl.Item>
   <SegmentedControl.Item key="three">Three</SegmentedControl.Item>
@@ -74,17 +74,32 @@ export function SizesDemo() {
   const [value, setValue] = useState('two');
   return (
     <Storybook.Grid>
-      <SegmentedControl size="md" value={value} onChange={setValue}>
+      <SegmentedControl
+        aria-label="Size options"
+        size="md"
+        value={value}
+        onChange={setValue}
+      >
         <SegmentedControl.Item key="one">Medium</SegmentedControl.Item>
         <SegmentedControl.Item key="two">Default</SegmentedControl.Item>
         <SegmentedControl.Item key="three">Size</SegmentedControl.Item>
       </SegmentedControl>
-      <SegmentedControl size="sm" value={value} onChange={setValue}>
+      <SegmentedControl
+        aria-label="Size options"
+        size="sm"
+        value={value}
+        onChange={setValue}
+      >
         <SegmentedControl.Item key="one">Small</SegmentedControl.Item>
         <SegmentedControl.Item key="two">Size</SegmentedControl.Item>
         <SegmentedControl.Item key="three">Here</SegmentedControl.Item>
       </SegmentedControl>
-      <SegmentedControl size="xs" value={value} onChange={setValue}>
+      <SegmentedControl
+        aria-label="Size options"
+        size="xs"
+        value={value}
+        onChange={setValue}
+      >
         <SegmentedControl.Item key="one">Extra</SegmentedControl.Item>
         <SegmentedControl.Item key="two">Small</SegmentedControl.Item>
         <SegmentedControl.Item key="three">Size</SegmentedControl.Item>
@@ -98,13 +113,13 @@ export function SizesDemo() {
 </Storybook.Demo>
 
 ```jsx
-<SegmentedControl size="md" value={value} onChange={setValue}>
+<SegmentedControl aria-label="Size options" size="md" value={value} onChange={setValue}>
   {/* items */}
 </SegmentedControl>
-<SegmentedControl size="sm" value={value} onChange={setValue}>
+<SegmentedControl aria-label="Size options" size="sm" value={value} onChange={setValue}>
   {/* items */}
 </SegmentedControl>
-<SegmentedControl size="xs" value={value} onChange={setValue}>
+<SegmentedControl aria-label="Size options" size="xs" value={value} onChange={setValue}>
   {/* items */}
 </SegmentedControl>
 ```
@@ -117,12 +132,22 @@ export function PrioritiesDemo() {
   const [value, setValue] = useState('two');
   return (
     <Storybook.SideBySide>
-      <SegmentedControl priority="default" value={value} onChange={setValue}>
+      <SegmentedControl
+        aria-label="Priority options"
+        priority="default"
+        value={value}
+        onChange={setValue}
+      >
         <SegmentedControl.Item key="one">Default</SegmentedControl.Item>
         <SegmentedControl.Item key="two">Priority</SegmentedControl.Item>
         <SegmentedControl.Item key="three">Here</SegmentedControl.Item>
       </SegmentedControl>
-      <SegmentedControl priority="primary" value={value} onChange={setValue}>
+      <SegmentedControl
+        aria-label="Priority options"
+        priority="primary"
+        value={value}
+        onChange={setValue}
+      >
         <SegmentedControl.Item key="one">Primary</SegmentedControl.Item>
         <SegmentedControl.Item key="two">Priority</SegmentedControl.Item>
         <SegmentedControl.Item key="three">Here</SegmentedControl.Item>
@@ -136,10 +161,10 @@ export function PrioritiesDemo() {
 </Storybook.Demo>
 
 ```jsx
-<SegmentedControl priority="default" value={value} onChange={setValue}>
+<SegmentedControl aria-label="Priority options" priority="default" value={value} onChange={setValue}>
   {/* items */}
 </SegmentedControl>
-<SegmentedControl priority="primary" value={value} onChange={setValue}>
+<SegmentedControl aria-label="Priority options" priority="primary" value={value} onChange={setValue}>
   {/* items */}
 </SegmentedControl>
 ```
@@ -151,7 +176,7 @@ Items can include icons using the `icon` prop:
 export function IconsDemo() {
   const [value, setValue] = useState('two');
   return (
-    <SegmentedControl value={value} onChange={setValue}>
+    <SegmentedControl aria-label="Example options" value={value} onChange={setValue}>
       <SegmentedControl.Item key="one" icon={<IconStats />}>
         With Icon
       </SegmentedControl.Item>
@@ -168,7 +193,7 @@ export function IconsDemo() {
 </Storybook.Demo>
 
 ```jsx
-<SegmentedControl value={value} onChange={setValue}>
+<SegmentedControl aria-label="Example options" value={value} onChange={setValue}>
   <SegmentedControl.Item key="list" icon={<IconList />}>
     List
   </SegmentedControl.Item>
@@ -189,7 +214,7 @@ Disable individual items using the `disabled` prop on `<SegmentedControl.Item>`:
 export function DisabledDemo() {
   const [value, setValue] = useState('two');
   return (
-    <SegmentedControl value={value} onChange={setValue}>
+    <SegmentedControl aria-label="Example options" value={value} onChange={setValue}>
       <SegmentedControl.Item key="one">Enabled</SegmentedControl.Item>
       <SegmentedControl.Item key="two">Active</SegmentedControl.Item>
       <SegmentedControl.Item key="three" disabled>
@@ -204,7 +229,7 @@ export function DisabledDemo() {
 </Storybook.Demo>
 
 ```jsx
-<SegmentedControl value={value} onChange={setValue}>
+<SegmentedControl aria-label="Example options" value={value} onChange={setValue}>
   <SegmentedControl.Item key="one">Enabled</SegmentedControl.Item>
   <SegmentedControl.Item key="two" disabled>
     Disabled
@@ -217,7 +242,7 @@ export function DisabledDemo() {
 Add tooltips to items for additional context:
 
 ```jsx
-<SegmentedControl value={value} onChange={setValue}>
+<SegmentedControl aria-label="View mode" value={value} onChange={setValue}>
   <SegmentedControl.Item key="one" tooltip="Show list view">
     List
   </SegmentedControl.Item>
@@ -236,7 +261,7 @@ The most common use case is switching between different view modes:
 ```jsx
 const [view, setView] = useState('list');
 
-<SegmentedControl value={view} onChange={setView}>
+<SegmentedControl aria-label="View mode" value={view} onChange={setView}>
   <SegmentedControl.Item key="list" icon={<IconList />}>
     List
   </SegmentedControl.Item>
@@ -254,7 +279,7 @@ const [view, setView] = useState('list');
 Use for selecting time ranges or periods:
 
 ```jsx
-<SegmentedControl value={range} onChange={setRange}>
+<SegmentedControl aria-label="Time range" value={range} onChange={setRange}>
   <SegmentedControl.Item key="1h">1H</SegmentedControl.Item>
   <SegmentedControl.Item key="24h">24H</SegmentedControl.Item>
   <SegmentedControl.Item key="7d">7D</SegmentedControl.Item>
@@ -267,7 +292,7 @@ Use for selecting time ranges or periods:
 Control visualization or display modes:
 
 ```jsx
-<SegmentedControl value={mode} onChange={setMode} size="sm">
+<SegmentedControl aria-label="View mode" value={mode} onChange={setMode} size="sm">
   <SegmentedControl.Item key="auto">Auto</SegmentedControl.Item>
   <SegmentedControl.Item key="light">Light</SegmentedControl.Item>
   <SegmentedControl.Item key="dark">Dark</SegmentedControl.Item>
@@ -308,12 +333,12 @@ Choose the right component for your use case:
 
 **Labels**
 
-- Provide a group label or context for the segmented control
+- Give the group an accessible name with `aria-label`. If visible text names the group, reference its ID with `aria-labelledby`.
 - Icon-only items must have `aria-label`
 
 ```jsx
 <div>
-  <label id="view-label">View Mode</label>
+  <span id="view-label">View mode</span>
   <SegmentedControl value={view} onChange={setView} aria-labelledby="view-label">
     <SegmentedControl.Item key="list">List</SegmentedControl.Item>
     <SegmentedControl.Item key="grid">Grid</SegmentedControl.Item>

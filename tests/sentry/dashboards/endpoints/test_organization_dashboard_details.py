@@ -204,6 +204,18 @@ class OrganizationDashboardDetailsGetTest(OrganizationDashboardDetailsTestCase):
         assert response.data["filters"] == {}
         assert "period" not in response.data
 
+    def test_null_environment_filter_is_returned_as_empty_list(self) -> None:
+        dashboard = Dashboard.objects.create(
+            title="Dashboard With Null Environment",
+            created_by_id=self.user.id,
+            organization=self.organization,
+            filters={"environment": None},
+        )
+
+        response = self.do_request("get", self.url(dashboard.id))
+        assert response.status_code == 200, response.content
+        assert response.data["environment"] == []
+
     def test_dashboard_filters_are_returned_in_response(self) -> None:
         filters = {"environment": ["alpha"], "period": "24hr", "release": ["test-release"]}
         dashboard = Dashboard.objects.create(

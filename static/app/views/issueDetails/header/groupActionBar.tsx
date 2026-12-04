@@ -4,6 +4,7 @@ import color from 'color';
 
 import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
+import {resolveTheme} from '@sentry/scraps/theme';
 
 import {ImpactBadge} from 'sentry/components/issues/impact/impactBadge';
 import {useAssessedImpact} from 'sentry/components/issues/impact/utils';
@@ -94,7 +95,7 @@ const ActionBar = styled(Flex)`
     background: linear-gradient(
       to right,
       ${p => p.theme.tokens.background.primary},
-      ${p => color(p.theme.tokens.content.success).lighten(0.5).alpha(0.15).string()}
+      ${p => color(resolveTheme(p.theme).tokens.content.success).lighten(0.5).alpha(0.15).string()}
     );
   }
 `;

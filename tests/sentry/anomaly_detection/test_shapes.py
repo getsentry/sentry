@@ -71,6 +71,20 @@ def test_hours_without_enough_history_have_no_shape() -> None:
     assert all(result[REQUESTS].at(DAY0 - DAY + index * HOUR) is None for index in range(48))
 
 
+def test_zero_median_hours_are_quiet_for_counts_only() -> None:
+    rate = SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.FAILURE_RATE, "/api/task")
+    series = {
+        REQUESTS: _hourly(DAY0, lambda hour: 0.0 if hour.hour == 3 else 10.0),
+        rate: _hourly(DAY0, lambda hour: 0.0 if hour.hour == 3 else 0.1),
+    }
+    result = compute(series, DAY0, [1]).series
+
+    # A count's empty hour is stored at the smallest factor; a rate's has no shape.
+    assert result[REQUESTS].at(DAY0 + 3 * HOUR) == pytest.approx(10.0 / 256, rel=0.05)
+    assert result[rate].at(DAY0 + 3 * HOUR) is None
+    assert result[rate].at(DAY0 + 4 * HOUR) == pytest.approx(0.1)
+
+
 def test_user_medians_cover_each_day_with_its_own_history() -> None:
     start = DAY0 - LOOKBACK
     # Increasing values make each median the middle of its window.

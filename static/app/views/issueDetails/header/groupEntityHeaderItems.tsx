@@ -25,7 +25,6 @@ import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {useReplayCountForIssues} from 'sentry/utils/replayCount/useReplayCountForIssues';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeDistributionsDrawerLocation} from 'sentry/views/issueDetails/groupDistributions/distributionsDrawerQuery';
 import {useGroupEventAttachments} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
@@ -197,11 +196,12 @@ export function getGroupMetadataItems({
 export function useGroupMetadataItems({
   group,
   project,
+  query = {},
 }: {
   group: Group;
   project: Project;
+  query?: Query;
 }) {
-  const location = useLocation();
   const organization = useOrganization();
   const {baseUrl} = useGroupDetailsRoute();
   const issueTypeConfig = getConfigForIssueType(group, project);
@@ -229,7 +229,7 @@ export function useGroupMetadataItems({
     isQuickFixable:
       areAiFeaturesAllowed(organization) && Boolean(isIssueQuickFixable(group)),
     isUnhandled: Boolean(group.isUnhandled),
-    query: location.query,
+    query,
     replayCount,
     replaysEnabled: issueTypeConfig.pages.replays.enabled,
     status: getBadgeProperties(group.status, group.substatus),

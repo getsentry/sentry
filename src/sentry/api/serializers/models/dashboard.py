@@ -648,7 +648,8 @@ class DashboardFiltersMixin:
         dashboard_filters = obj.get_filters()
         page_filters: PageFilters = {
             "projects": dashboard_filters.get("projects", []),
-            "environment": dashboard_filters.get("environment", []),
+            # Saved filters can hold an explicit null environment.
+            "environment": dashboard_filters.get("environment") or [],
             "expired": dashboard_filters.get("expired", False),
         }
         start, end, period = (

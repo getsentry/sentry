@@ -15,18 +15,13 @@ from sentry.inbox.event_data import (
 )
 from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_type_registry
 from sentry.inbox.response_types import InboxIssueSubjectResponse
-from sentry.inbox.types import (
-    InboxEventSummary,
-    InboxEventType,
-    InboxItemType,
-    InboxNotifier,
-    InboxSubject,
-)
+from sentry.inbox.types import InboxEventType, InboxItemType, InboxNotifier, InboxSubject
 from sentry.models.activity import Activity, ActivityIntegration
 from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
+from sentry.models.pullrequest import parse_pull_request_url
 from sentry.models.team import TeamStatus
 from sentry.notifications.platform.templates.activity.base import build_activity_notification_data
 from sentry.notifications.types import NotificationSettingEnum
@@ -115,6 +110,15 @@ class IssueItemType(InboxItemType[Group]):
         ]
 
 
+# Why Sentry assigned the issue, for assignments made automatically.
+_AUTOMATIC_ASSIGNMENT_REASONS: dict[ActivityIntegration, str] = {
+    ActivityIntegration.CODEOWNERS: "via Codeowners",
+    ActivityIntegration.PROJECT_OWNERSHIP: "via ownership rules",
+    ActivityIntegration.SUSPECT_COMMITTER: "via suspect commit",
+    ActivityIntegration.SEER_SUGGESTED: "via Seer",
+}
+
+
 @dataclass(frozen=True, kw_only=True)
 class IssueAssignedData(InboxEventData):
     assignment_source: ActivityIntegration | None
@@ -128,6 +132,18 @@ class IssueAssignedData(InboxEventData):
 
 
 @dataclass(frozen=True, kw_only=True)
+class IssueAssignedEventType(InboxEventType[Group, IssueAssignedData]):
+    def get_summary(self, *, data: IssueAssignedData, actor_name: str | None) -> str:
+        summary = "Assigned to your team" if self.recipient == "team" else "Assigned to you"
+        source = data.assignment_source
+        if source is not None and (reason := _AUTOMATIC_ASSIGNMENT_REASONS.get(source)):
+            return f"{summary} {reason}"
+        if actor_name is None:
+            return summary
+        return f"{summary} by {actor_name}"
+
+
+@dataclass(frozen=True, kw_only=True)
 class IssueMentionedData(InboxEventData):
     comment_id: int  # ID of the note activity, exposed as commentId by the activity API.
 
@@ -136,6 +152,14 @@ class IssueMentionedData(InboxEventData):
 
     def get_url(self, subject_url: str) -> str:
         return urlsplit(subject_url)._replace(fragment=f"activity-{self.comment_id}").geturl()
+
+
+@dataclass(frozen=True, kw_only=True)
+class IssueMentionedEventType(InboxEventType[Group, IssueMentionedData]):
+    def get_summary(self, *, data: IssueMentionedData, actor_name: str | None) -> str:
+        recipient = "your team" if self.recipient == "team" else "you"
+        action = f"{actor_name} mentioned" if actor_name else "Mentioned"
+        return f"{action} {recipient}"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -153,6 +177,16 @@ class IssuePRReadyForReviewData(InboxEventData):
 
     def get_url(self, subject_url: str) -> str:
         return urlsplit(subject_url)._replace(fragment=f"activity-{self.activity_id}").geturl()
+
+
+@dataclass(frozen=True, kw_only=True)
+class IssuePRReadyForReviewEventType(InboxEventType[Group, IssuePRReadyForReviewData]):
+    def get_summary(self, *, data: IssuePRReadyForReviewData, actor_name: str | None) -> str:
+        if len(data.pr_urls) > 1:
+            return f"{len(data.pr_urls)} pull requests ready for review"
+        if data.pr_urls and (pr := parse_pull_request_url(data.pr_urls[0])):
+            return f"{pr.repo_full_name}#{pr.number} ready for review"
+        return "Pull request ready for review"
 
 
 @dataclass(frozen=True)
@@ -184,43 +218,38 @@ def _get_comment_activity_id(data: IssueMentionedData) -> int:
 ISSUE = IssueItemType()
 inbox_item_type_registry.register(ISSUE.subject_type)(ISSUE)
 
-ISSUE_USER_ASSIGNED = InboxEventType(
+ISSUE_USER_ASSIGNED = IssueAssignedEventType(
     event_type="issue.user_assigned",
-    summary=InboxEventSummary.ISSUE_USER_ASSIGNED,
     item_type=ISSUE,
     data_class=IssueAssignedData,
     notification_setting=NotificationSettingEnum.INBOX_ASSIGNMENTS,
     notifier=IssueActivityNotifier[IssueAssignedData](get_activity_id=_get_activity_id),
 )
-ISSUE_TEAM_ASSIGNED = InboxEventType(
+ISSUE_TEAM_ASSIGNED = IssueAssignedEventType(
     recipient="team",
     event_type="issue.team_assigned",
-    summary=InboxEventSummary.ISSUE_TEAM_ASSIGNED,
     item_type=ISSUE,
     data_class=IssueAssignedData,
     notification_setting=NotificationSettingEnum.INBOX_ASSIGNMENTS,
     notifier=IssueActivityNotifier[IssueAssignedData](get_activity_id=_get_activity_id),
 )
-ISSUE_USER_MENTIONED = InboxEventType(
+ISSUE_USER_MENTIONED = IssueMentionedEventType(
     event_type="issue.user_mentioned",
-    summary=InboxEventSummary.ISSUE_USER_MENTIONED,
     item_type=ISSUE,
     data_class=IssueMentionedData,
     notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
     notifier=IssueActivityNotifier[IssueMentionedData](get_activity_id=_get_comment_activity_id),
 )
-ISSUE_TEAM_MENTIONED = InboxEventType(
+ISSUE_TEAM_MENTIONED = IssueMentionedEventType(
     recipient="team",
     event_type="issue.team_mentioned",
-    summary=InboxEventSummary.ISSUE_TEAM_MENTIONED,
     item_type=ISSUE,
     data_class=IssueMentionedData,
     notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
     notifier=IssueActivityNotifier[IssueMentionedData](get_activity_id=_get_comment_activity_id),
 )
-ISSUE_PR_READY_FOR_REVIEW = InboxEventType(
+ISSUE_PR_READY_FOR_REVIEW = IssuePRReadyForReviewEventType(
     event_type="issue.pr_ready_for_review",
-    summary=InboxEventSummary.ISSUE_PR_READY_FOR_REVIEW,
     item_type=ISSUE,
     data_class=IssuePRReadyForReviewData,
     notification_setting=NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,

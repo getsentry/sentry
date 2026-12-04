@@ -24,7 +24,6 @@ import type {
   InvestigationOrchestration,
   InvestigationOrchestrationCommandResponse,
   InvestigationOrchestrationCommandVariables,
-  InvestigationTitleGeneration,
   InvestigationViewer,
   ManualInvestigationSource,
   MetricOpenPeriodInvestigationSource,
@@ -267,19 +266,6 @@ export function investigationExecutionDetailQueryOptions({
         blockId,
         executionId,
       },
-      staleTime: 0,
-    }
-  );
-}
-
-export function investigationTitleGenerationQueryOptions(
-  organizationSlug: string,
-  investigationId: string
-) {
-  return apiOptions.as<InvestigationTitleGeneration>()(
-    '/organizations/$organizationIdOrSlug/notebooks/$notebookId/title-generation/',
-    {
-      path: {organizationIdOrSlug: organizationSlug, notebookId: investigationId},
       staleTime: 0,
     }
   );
