@@ -95,7 +95,7 @@ def _report_context_depth(depth: int) -> None:
         if min_depth <= 0 or depth < min_depth:
             return
         tags = {"depth": str(depth), "caller": _current_caller()}
-        metrics.incr("outbox.context.opened", tags=tags, sample_rate=1.0)
+        metrics.incr("outbox.context.depth", tags=tags, sample_rate=1.0)
     except Exception:
         logger.exception("outbox.context_depth_metric.failed")
 

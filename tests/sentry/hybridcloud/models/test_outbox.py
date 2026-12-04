@@ -576,11 +576,11 @@ def _drain_timer_tags(mock_timer: Mock) -> list[dict[str, str]]:
     ]
 
 
-def _context_opened_tags(mock_incr: Mock) -> list[dict[str, str]]:
+def _context_depth_tags(mock_incr: Mock) -> list[dict[str, str]]:
     return [
         c.kwargs["tags"]
         for c in mock_incr.call_args_list
-        if c.args and c.args[0] == "outbox.context.opened"
+        if c.args and c.args[0] == "outbox.context.depth"
     ]
 
 
@@ -596,7 +596,7 @@ class OutboxContextDepthTest(TestCase):
             with outbox_context(flush=False):
                 with outbox_context(flush=False):
                     pass
-            assert _context_opened_tags(mock_incr) == []
+            assert _context_depth_tags(mock_incr) == []
 
             with override_options({"hybridcloud.outbox.context_depth_metric.min_depth": 2}):
                 with outbox_context(flush=False):
@@ -609,7 +609,7 @@ class OutboxContextDepthTest(TestCase):
                         pass
 
         caller = "PUT:sentry-api-0-organization-details"
-        assert _context_opened_tags(mock_incr) == [
+        assert _context_depth_tags(mock_incr) == [
             {"depth": "2", "caller": caller},
             {"depth": "3", "caller": caller},
             {"depth": "2", "caller": caller},
