@@ -2,7 +2,7 @@ import {Fragment, useMemo} from 'react';
 
 import {IssueStackTrace} from 'sentry/components/stackTrace/issueStackTrace';
 import {getOrderedExceptions} from 'sentry/components/stackTrace/issueStackTrace/utils';
-import {IssueThreadStackTrace} from 'sentry/components/stackTrace/native/issueThreadStackTrace';
+import {IssueThreadStackTrace} from 'sentry/components/stackTrace/issueThreadStackTrace';
 import type {Event} from 'sentry/types/event';
 import {EntryType} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';

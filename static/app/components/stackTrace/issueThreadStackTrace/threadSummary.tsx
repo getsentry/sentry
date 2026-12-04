@@ -10,20 +10,20 @@ import {Button, ButtonBar} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
-import {ThreadSelector} from 'sentry/components/events/interfaces/threads/threadSelector';
-import {getLockReason} from 'sentry/components/events/interfaces/threads/threadSelector/lockReason';
-import {
-  getMappedThreadState,
-  getThreadStateHelpText,
-  ThreadStates,
-} from 'sentry/components/events/interfaces/threads/threadSelector/threadStates';
 import {Pill} from 'sentry/components/pill';
 import {Pills} from 'sentry/components/pills';
 import {QuestionTooltip} from 'sentry/components/questionTooltip';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 
+import {getLockReason} from './threadSelector/lockReason';
+import {
+  getMappedThreadState,
+  getThreadStateHelpText,
+  ThreadStates,
+} from './threadSelector/threadStates';
 import {useActiveThread, useIssueThreadStackTraceContext} from './context';
+import {ThreadSelector} from './threadSelector';
 
 function ThreadStateIcon({state}: {state: ThreadStates | undefined}) {
   if (state === null || state === undefined) {

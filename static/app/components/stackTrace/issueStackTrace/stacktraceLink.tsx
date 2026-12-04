@@ -8,6 +8,9 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {CopyFrameLink} from 'sentry/components/stackTrace/frame/copyFrameLink';
+import {useStacktraceLink} from 'sentry/components/stackTrace/frame/useStacktraceLink';
+import {hasFileExtension} from 'sentry/components/stackTrace/frame/utils';
 import {t} from 'sentry/locale';
 import type {Event, Frame} from 'sentry/types/event';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -17,10 +20,7 @@ import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnaly
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 
-import {CopyFrameLink} from './copyFrameLink';
 import {StacktraceLinkModal} from './stacktraceLinkModal';
-import {useStacktraceLink} from './useStacktraceLink';
-import {hasFileExtension} from './utils';
 
 const scmProviders = ['github', 'gitlab', 'bitbucket'];
 
@@ -269,10 +269,7 @@ to { opacity: 1; }
 `;
 
 const FadeInStacktraceLinkWrapper = styled(Flex)`
-  a,
-  button {
-    animation: ${fadeIn} 0.2s ease-in-out forwards;
-  }
+  animation: ${fadeIn} 0.2s ease-in-out forwards;
 `;
 
 function SetupCodeMappingButton({

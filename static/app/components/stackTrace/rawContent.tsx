@@ -1,8 +1,9 @@
-import {trimPackage} from 'sentry/components/events/interfaces/frame/utils';
 import type {ExceptionValue, Frame} from 'sentry/types/event';
 import type {StacktraceType} from 'sentry/types/stacktrace';
 import {stripAnsi} from 'sentry/utils/ansiEscapeCodes';
 import {defined} from 'sentry/utils/defined';
+
+import {trimPackage} from './frame/utils';
 
 function getJavaScriptFrame(
   frame: Frame,

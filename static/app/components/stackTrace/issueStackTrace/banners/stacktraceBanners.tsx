@@ -1,11 +1,11 @@
 import {useMemo} from 'react';
 
 import {usePrompt} from 'sentry/actionCreators/prompts';
-import {useStacktraceLink} from 'sentry/components/events/interfaces/frame/useStacktraceLink';
+import {useStacktraceLink} from 'sentry/components/stackTrace/frame/useStacktraceLink';
 import {
   hasFileExtension,
   isUnlinkableFilename,
-} from 'sentry/components/events/interfaces/frame/utils';
+} from 'sentry/components/stackTrace/frame/utils';
 import type {Event, Frame} from 'sentry/types/event';
 import type {StacktraceType} from 'sentry/types/stacktrace';
 import {trackAnalytics} from 'sentry/utils/analytics';

@@ -1,6 +1,6 @@
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {FrameRegisters} from 'sentry/components/events/interfaces/frame/frameRegisters';
+import {FrameRegisters} from 'sentry/components/stackTrace/frame/frameRegisters';
 
 describe('FrameRegisters', () => {
   const defaultProps = {deviceArch: undefined, meta: undefined};

@@ -8,7 +8,6 @@ import {
 } from 'react';
 import type {ReactNode} from 'react';
 
-import {findBestThread} from 'sentry/components/events/interfaces/threads/threadSelector/findBestThread';
 import {StackTraceDisplayOptionsProvider} from 'sentry/components/stackTrace/displayOptionsContext';
 import type {Event, Thread} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
@@ -18,6 +17,7 @@ import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {setActiveThreadId as setCopyIssueDetailsActiveThreadId} from 'sentry/views/issueDetails/hooks/useCopyIssueDetails';
 
+import {findBestThread} from './threadSelector/findBestThread';
 import {
   getActiveThreadStackTraceModel,
   type ActiveThreadStackTraceModel,

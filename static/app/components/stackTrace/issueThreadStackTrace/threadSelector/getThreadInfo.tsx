@@ -1,5 +1,5 @@
 import {getFileName} from 'sentry/components/events/interfaces/debugMeta/utils';
-import {trimPackage} from 'sentry/components/events/interfaces/frame/utils';
+import {trimPackage} from 'sentry/components/stackTrace/frame/utils';
 import type {Event, ExceptionType, Frame, Thread} from 'sentry/types/event';
 import type {EntryData} from 'sentry/types/group';
 import type {StacktraceType} from 'sentry/types/stacktrace';

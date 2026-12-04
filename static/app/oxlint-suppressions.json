@@ -205,10 +205,6 @@
   "components/events/highlights/highlightsIconSummary.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "components/events/interfaces/crashContent/exception/mechanism.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
   "components/events/interfaces/csp/help/index.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
@@ -217,18 +213,6 @@
   },
   "components/events/interfaces/debugMeta/debugImageDetails/candidates.tsx": {
     "@sentry/scraps/prefer-container-responsive-props": {"count": 2}
-  },
-  "components/events/interfaces/frame/assembly.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/events/interfaces/frame/frameRegisters/index.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/events/interfaces/frame/openInContextLine.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/events/interfaces/frame/stacktraceLink.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
   "components/events/interfaces/performance/anrRootCause.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
@@ -248,12 +232,6 @@
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-container-responsive-props": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "components/events/interfaces/threads/threadSelector/index.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/events/interfaces/threads/threadSelector/option.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/events/meta/annotatedText/annotatedTextErrors.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -906,6 +884,9 @@
   "components/stackTrace/exceptionGroup.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
+  "components/stackTrace/frame/assembly.tsx": {
+    "@sentry/scraps/prefer-primitives": {"count": 1}
+  },
   "components/stackTrace/frame/frameContent.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
@@ -913,11 +894,27 @@
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 7}
   },
+  "components/stackTrace/frame/frameRegisters/index.tsx": {
+    "@sentry/scraps/prefer-primitives": {"count": 1}
+  },
   "components/stackTrace/frame/frameVariablesGrid.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
   "components/stackTrace/frame/frameVariablesTree.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
+    "@sentry/scraps/prefer-primitives": {"count": 2}
+  },
+  "components/stackTrace/issueStackTrace/openInContextLine.tsx": {
+    "@sentry/scraps/prefer-primitives": {"count": 1}
+  },
+  "components/stackTrace/issueThreadStackTrace/threadSelector/index.tsx": {
+    "@sentry/scraps/prefer-primitives": {"count": 1}
+  },
+  "components/stackTrace/issueThreadStackTrace/threadSelector/option.tsx": {
+    "@sentry/scraps/prefer-primitives": {"count": 1}
+  },
+  "components/stackTrace/mechanism.tsx": {
+    "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "components/stackTrace/stackTrace.spec.tsx": {

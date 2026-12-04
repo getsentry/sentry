@@ -5,6 +5,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {SymbolicatorStatus} from 'sentry/components/events/interfaces/types';
 import {StackTraceDisplayOptionsProvider} from 'sentry/components/stackTrace/displayOptionsContext';
+import {IssueThreadStackTrace} from 'sentry/components/stackTrace/issueThreadStackTrace';
 import * as Storybook from 'sentry/stories';
 import {ImageStatus} from 'sentry/types/debugImage';
 import {
@@ -16,7 +17,6 @@ import {
 } from 'sentry/types/event';
 import type {StacktraceType} from 'sentry/types/stacktrace';
 
-import {IssueThreadStackTrace} from './issueThreadStackTrace';
 import {NativeStackTraceFrames} from './nativeStackTraceFrames';
 import {NativeStackTraceProvider} from './nativeStackTraceProvider';
 

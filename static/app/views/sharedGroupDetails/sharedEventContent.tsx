@@ -10,7 +10,7 @@ import {Template} from 'sentry/components/events/interfaces/template';
 import {EventPackageData} from 'sentry/components/events/packageData';
 import {EventUserFeedback} from 'sentry/components/events/userFeedback';
 import {IssueStackTrace} from 'sentry/components/stackTrace/issueStackTrace';
-import {IssueThreadStackTrace} from 'sentry/components/stackTrace/native/issueThreadStackTrace';
+import {IssueThreadStackTrace} from 'sentry/components/stackTrace/issueThreadStackTrace';
 import {t} from 'sentry/locale';
 import type {Entry, Event} from 'sentry/types/event';
 import {EntryType} from 'sentry/types/event';

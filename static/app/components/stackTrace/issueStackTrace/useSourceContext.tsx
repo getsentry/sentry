@@ -1,9 +1,8 @@
 import {useQuery} from '@tanstack/react-query';
 
+import {buildStacktraceLinkQuery} from 'sentry/components/stackTrace/frame/useStacktraceLink';
 import type {Event, Frame} from 'sentry/types/event';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-
-import {buildStacktraceLinkQuery} from './useStacktraceLink';
 
 export interface SourceContextResponse {
   context: Array<[number, string]>;
