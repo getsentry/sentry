@@ -497,7 +497,7 @@ function Chart({
           options={intervalOptions}
         />
       </Tooltip>
-      {isHeatMap ? null : <Widget.WidgetShareMenu chartRef={chartRef} title={title} />}
+      <Widget.WidgetShareMenu chartRef={chartRef} title={title} />
       <ChartContextMenu
         key="context"
         visualizeYAxes={visualizes}
@@ -545,6 +545,7 @@ function Chart({
           (isHeatMap && defined(heatMapYAxis) ? (
             <SpansHeatMap
               chartIndex={index}
+              chartRef={chartRef}
               query={query}
               yAxis={heatMapYAxis}
               yBounds={heatMapYBounds}

@@ -1,4 +1,4 @@
-import {useCallback} from 'react';
+import {Fragment, useCallback, useRef} from 'react';
 import {useQueryStates} from 'nuqs';
 
 import {Container, Flex} from '@sentry/scraps/layout';
@@ -6,6 +6,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
+import type {ReactEchartsRef} from 'sentry/types/echarts';
 import {getUtcDateString} from 'sentry/utils/dates';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {WidgetLoadingPanel} from 'sentry/views/dashboards/widgets/common/widgetLoadingPanel';
@@ -61,6 +62,7 @@ export function MetricsHeatMap({
   const metricName = useMetricName();
   const metricQueries = useMultiMetricsQueryParams();
   const [, setZoomQueryParams] = useQueryStates(ZOOM_QUERY_PARSERS, {history: 'push'});
+  const chartRef = useRef<ReactEchartsRef>(null);
 
   const {series: heatMapSeries, isPending, isPartial, isFetching, error} = heatMapData;
 
@@ -123,6 +125,7 @@ export function MetricsHeatMap({
     visualization = (
       <Container position="relative" height="100%">
         <HeatMapWidgetVisualization
+          ref={chartRef}
           plottables={[new HeatMap(heatMapSeries)]}
           onZoom={handleZoom}
         />
@@ -146,7 +149,14 @@ export function MetricsHeatMap({
     <WidgetWrapper>
       <Widget
         Title={<Widget.WidgetTitle title={chartTitle} />}
-        Actions={actions}
+        Actions={
+          <Fragment>
+            {actions}
+            {hasChart ? (
+              <Widget.WidgetShareMenu chartRef={chartRef} title={chartTitle} />
+            ) : null}
+          </Fragment>
+        }
         Visualization={visualization}
         Footer={footer}
         height={STACKED_GRAPH_HEIGHT}
