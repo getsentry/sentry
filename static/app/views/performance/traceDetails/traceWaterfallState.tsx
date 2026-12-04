@@ -38,11 +38,24 @@ function TraceError({trace}: TraceWaterfallStateProps) {
     <LoadingContainer animate error>
       <ErrorTitle>{t('Woof, we failed to load your trace')}</ErrorTitle>
       <div>
-        {getTraceErrorMessage(
-          trace.error instanceof RequestError ? trace.error.status : undefined
-        )}
+        {isOutsideRetentionError(trace.error)
+          ? t(
+              "This trace is near or past the end of your organization's data retention period, so we can't load it."
+            )
+          : getTraceErrorMessage(
+              trace.error instanceof RequestError ? trace.error.status : undefined
+            )}
       </div>
     </LoadingContainer>
+  );
+}
+
+function isOutsideRetentionError(error: unknown) {
+  return (
+    error instanceof RequestError &&
+    error.status === 400 &&
+    typeof error.responseJSON?.detail === 'string' &&
+    error.responseJSON.detail.includes('outside of retention')
   );
 }
 
