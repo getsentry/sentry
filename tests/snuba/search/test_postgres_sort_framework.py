@@ -7,7 +7,9 @@ from typing import Any
 from unittest import mock
 
 import pytest
+from django.db.utils import OperationalError
 from django.utils import timezone
+from psycopg2.errors import QueryCanceled
 
 from sentry.grouping.grouptype import ErrorGroupType
 from sentry.issues.issue_search import convert_query_values, parse_search_query
@@ -22,6 +24,7 @@ from sentry.search.snuba.executors import (
     InvalidQueryForExecutor,
     PostgresSnubaQueryExecutor,
     PostgresSortStrategy,
+    _fetch_candidate_ids,
     _progress_native_order_by,
     resolve_progress_signal,
 )
@@ -43,6 +46,13 @@ def _patch_pg_strategies(
         "postgres_sort_strategies",
         new_callable=lambda: property(lambda self: strategies),
     )
+
+
+def _query_canceled() -> OperationalError:
+    """The error Django raises when Postgres cancels a query for exceeding statement_timeout."""
+    error = OperationalError("canceling statement due to statement timeout")
+    error.__cause__ = QueryCanceled("canceling statement due to statement timeout")
+    return error
 
 
 def _ts_strategy(**overrides: Any) -> PostgresSortStrategy:
@@ -370,6 +380,41 @@ class TestFallbackBehavior(PostgresSortTestBase):
                 referrer=Referrer.TESTING_TEST.value,
             )
             assert result is None
+
+    @override_options({"snuba.search.candidate-query-timeout-ms": 5000})
+    def test_fetch_candidate_ids_with_timeout(self) -> None:
+        qs = Group.objects.filter(project=self.project)
+        candidate_ids = _fetch_candidate_ids(qs, 10, source="test", sort_by="date")
+        assert candidate_ids is not None
+        assert set(candidate_ids) == {g.id for g in self.groups}
+
+    @override_options({"snuba.search.candidate-query-timeout-ms": 5000})
+    def test_fetch_candidate_ids_other_operational_error_raises(self) -> None:
+        qs = Group.objects.filter(project=self.project)
+        with mock.patch(
+            "sentry.search.snuba.executors.statement_timeout",
+            side_effect=OperationalError("server closed the connection unexpectedly"),
+        ):
+            with pytest.raises(OperationalError):
+                _fetch_candidate_ids(qs, 10, source="test", sort_by="date")
+
+    @override_options({"snuba.search.candidate-query-timeout-ms": 5000})
+    def test_candidate_query_timeout_falls_back_to_chunked_path(self) -> None:
+        # Timed-out candidate queries are treated like too many candidates, so the Snuba
+        # chunked path answers the query instead of the request failing.
+        with (
+            _patch_pg_strategies({"postgres_only": _ts_strategy()}),
+            mock.patch(
+                "sentry.search.snuba.executors.statement_timeout", side_effect=_query_canceled()
+            ),
+            mock.patch.object(
+                PostgresSnubaQueryExecutor,
+                "snuba_search",
+                return_value=([(g.id, 1) for g in self.groups], len(self.groups)),
+            ) as snuba_spy,
+        ):
+            list(self.make_query("postgres_only"))
+        assert snuba_spy.call_args.kwargs["group_ids"] == []
 
     def test_overflow_fallback_uses_chunked_path_not_shortcut(self) -> None:
         # A Postgres sort with no Snuba equivalent that overflows falls back to `date`,
