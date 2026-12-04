@@ -12,6 +12,7 @@ from sentry import features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase, UnknownEnvironments
+from sentry.api.event_search import CROSS_ATTRIBUTE_KEY
 from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_UNAUTHORIZED
 from sentry.apidocs.parameters import GlobalParams, OrganizationParams, VisibilityParams
@@ -291,8 +292,14 @@ class OrganizationEventsValidateEndpoint(OrganizationEventsEndpointBase):
                     parsed_terms = []
             query_columns = resolver.collect_terms(parsed_terms)
             query_field_validity, query_attributes_to_lookup, valid = self.validate_columns(
-                query_columns, resolver
+                [column for column in query_columns if column != CROSS_ATTRIBUTE_KEY], resolver
             )
+            if CROSS_ATTRIBUTE_KEY in query_columns:
+                query_field_validity.append(
+                    AttributeValidation(
+                        attrType="string", error=None, name=CROSS_ATTRIBUTE_KEY, valid=True
+                    )
+                )
             response["query"]["fields"] = query_field_validity
             if not valid:
                 response["valid"] = valid
