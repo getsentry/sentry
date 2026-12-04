@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+import atexit
 import logging
+import os
+import threading
 import time
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
+
+import sentry_sdk
+from django.conf import settings
 
 from sentry import options
 from sentry.dependency_health.classify import SkipReason, SpanCall, classify_span
@@ -23,6 +29,12 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+FLUSH_BACKOFF_SECONDS = 10.0
+# A failed flush drops its counts, so pending keys only pile up if the flush thread is stuck.
+# Past this many, drop whole batches so memory can't keep growing.
+MAX_PENDING_KEYS = 50_000
+# Wake the flush thread at least this often so a lowered interval kicks in quickly.
+MAX_FLUSH_WAIT_SECONDS = 10.0
 ERROR_LOG_EVERY_SECONDS = 60.0
 MAX_FUTURE_SECONDS = 60
 # The detector has usually scored a window by this long after it ends, so later counts miss it.
@@ -34,6 +46,7 @@ HTTP_CLIENT_OP = "http.client"
 class CollectConfig:
     window_seconds: int
     rollout: float
+    flush_interval_seconds: float
 
     def includes(self, org_id: int) -> bool:
         return org_id % 100 < self.rollout * 100
@@ -50,6 +63,7 @@ def collect_config() -> CollectConfig | None:
     return CollectConfig(
         window_seconds=window_seconds,
         rollout=options.get("dependency_health.collect.rollout"),
+        flush_interval_seconds=options.get("dependency_health.collect.flush_interval_seconds"),
     )
 
 
@@ -96,14 +110,132 @@ class BatchCounts:
     volume: Counter[str] = field(default_factory=Counter)
     skipped: Counter[SkipReason] = field(default_factory=Counter)
     late: int = 0
+    dropped: int = 0
+
+    def merge(self, other: BatchCounts) -> None:
+        if len(self.fields) + len(self.volume) < MAX_PENDING_KEYS:
+            self.fields.update(other.fields)
+            self.volume.update(other.volume)
+        else:
+            # Each call adds 1 to exactly one field.
+            self.dropped += other.fields.total()
+        self.skipped.update(other.skipped)
+        self.late += other.late
+        self.dropped += other.dropped
 
 
+class CountFlusher:
+    """Holds a process's counts until a background thread writes them to Redis.
+
+    Callers never wait on Redis, and counting keeps going during a flush.
+    """
+
+    def __init__(self, background: bool = True) -> None:
+        self._background = background
+        self._interval = 1.0
+        self._next_error_log_at = 0.0
+        self._next_drop_log_at = 0.0
+        self._reset()
+        if background:
+            atexit.register(self.stop)
+
+    def add(self, counts: BatchCounts, config: CollectConfig) -> None:
+        with self._lock:
+            self._interval = config.flush_interval_seconds
+            self._pending.merge(counts)
+            if (
+                self._background
+                and not self._stop.is_set()
+                and (self._thread is None or not self._thread.is_alive())
+            ):
+                if self._thread is not None:
+                    metrics.incr("dependency_health.collect.flush_thread_restarted")
+                self._start_thread()
+
+    def _reset(self) -> None:
+        self._lock = threading.Lock()
+        self._flush_lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._pending = BatchCounts()
+
+    def _start_thread(self) -> None:
+        self._thread = threading.Thread(
+            target=self._run, name="dependency-health-flush", daemon=True
+        )
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            # Don't hold up shutdown for a flush stuck on Redis.
+            self._thread.join(timeout=1.0)
+
+    def _run(self) -> None:
+        # The SDK gives this thread the scope of whatever task or batch started it. Clear it so
+        # that caller's tags and span don't end up on every flush.
+        sentry_sdk.get_isolation_scope().clear()
+        sentry_sdk.get_current_scope().clear()
+        stop = self._stop
+        while not stop.wait(min(max(self._interval, 0.1), MAX_FLUSH_WAIT_SECONDS)):
+            try:
+                ok = self.flush()
+            except Exception:
+                logger.exception("dependency_health.collect.flush_thread_error")
+                ok = False
+            if not ok and stop.wait(FLUSH_BACKOFF_SECONDS):
+                return
+
+    def flush(self) -> bool:
+        """Write and clear the pending counts. A failed write loses them and returns False."""
+        with self._flush_lock:
+            with self._lock:
+                counts, self._pending = self._pending, BatchCounts()
+
+            for reason, count in counts.skipped.items():
+                metrics.incr(
+                    "dependency_health.collect.skipped", amount=count, tags={"reason": reason}
+                )
+            if counts.late:
+                metrics.incr("dependency_health.collect.late", amount=counts.late)
+            if counts.dropped:
+                metrics.incr("dependency_health.collect.dropped", amount=counts.dropped)
+                if time.monotonic() >= self._next_drop_log_at:
+                    self._next_drop_log_at = time.monotonic() + ERROR_LOG_EVERY_SECONDS
+                    logger.error(
+                        "dependency_health.collect.dropped", extra={"dropped": counts.dropped}
+                    )
+            if not counts.fields and not counts.volume:
+                return True
+
+            try:
+                with metrics.timer("dependency_health.collect.flush"):
+                    write_counts(
+                        settings.SENTRY_DEPENDENCY_HEALTH_REDIS_CLUSTER, counts.fields, counts.volume
+                    )
+            except Exception:
+                metrics.incr("dependency_health.collect.flush_error")
+                if time.monotonic() >= self._next_error_log_at:
+                    self._next_error_log_at = time.monotonic() + ERROR_LOG_EVERY_SECONDS
+                    logger.exception("dependency_health.collect.flush_error")
+                return False
+            metrics.incr("dependency_health.collect.flushed_fields", amount=len(counts.fields))
+            return True
+
+
+count_flusher = CountFlusher()
+# A forked child doesn't get the parent's threads, and it could get a lock the flush thread
+# was holding. Give it a fresh flusher.
+os.register_at_fork(after_in_child=count_flusher._reset)
 _next_error_log_at = 0.0
 
 
 def count_spans(
-    config: CollectConfig, spans: Iterable[DependencyHealthSpanEvent], now: float
-) -> BatchCounts:
+    flusher: CountFlusher,
+    config: CollectConfig,
+    spans: Iterable[DependencyHealthSpanEvent],
+    now: float,
+) -> None:
     global _next_error_log_at
     counts = BatchCounts()
     errors = 0
@@ -118,7 +250,7 @@ def count_spans(
             errors += 1
     if errors:
         metrics.incr("dependency_health.collect.count_error", amount=errors)
-    return counts
+    flusher.add(counts, config)
 
 
 def count_span(
