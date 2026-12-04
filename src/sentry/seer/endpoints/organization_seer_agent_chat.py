@@ -574,6 +574,9 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     else None
                 ),
                 request=request,
+                enable_turn_queue=features.has(
+                    "organizations:seer-explorer-turn-queue", organization, actor=request.user
+                ),
             )
             return Response({"run_id": run.seer_run_state_id, "sentry_run_id": str(run.uuid)})
         except SeerPermissionError as e:
