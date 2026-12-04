@@ -169,7 +169,7 @@ function PullRequestRow({
   const content = (
     <Flex align="center" gap="md" padding="sm md" minWidth="0">
       <IconPullRequest size="sm" variant="muted" />
-      <Stack gap="2xs" minWidth="0">
+      <Stack gap="2xs" minWidth="0" flexGrow={1}>
         <Text bold ellipsis>
           {title}
         </Text>
