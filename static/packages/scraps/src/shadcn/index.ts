@@ -187,6 +187,11 @@ const COMPONENTS = [
   ['Stack', 'stack', 'a vertical or horizontal stack with optional separators'],
   ['StatusIndicator', 'statusIndicator', 'a pulsing status dot'],
   ['Surface', 'surface', 'layered backgrounds and overlay elevation'],
+  [
+    'Text',
+    'text',
+    'body text with token-based sizes, color variants, and responsive typography props',
+  ],
 ] as const;
 
 function uiItem([component, file, summary]: (typeof COMPONENTS)[number]) {

@@ -599,6 +599,39 @@ import {Surface} from '@/components/ui/scraps/surface';
 </Surface>;
 ```
 
+### Text
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps/text
+```
+
+`as` picks the element (`span` by default, or `p`, `div`, `label`, `time`,
+`legend`). `size`, `variant`, and the other props set typography from Scraps
+tokens. `size`, `align`, `density`, and `display` also take responsive objects:
+`screen:` keys such as `{zero: 'sm', 'screen:md': 'lg'}` follow the viewport,
+and bare keys such as `md` follow the nearest query container
+(`container-type`).
+
+```tsx
+import {Text} from '@/components/ui/scraps/text';
+
+<Text as="p" size="lg">
+  Paragraph text
+</Text>
+<Text as="label" htmlFor="email" bold>
+  Email
+</Text>
+<Text as="time" dateTime="2026-01-01" variant="muted" size="sm" tabular>
+  Jan 1, 2026
+</Text>
+<Text variant="danger" monospace>
+  Error code 500
+</Text>
+<Text as="div" ellipsis>
+  A long line that truncates with an ellipsis
+</Text>
+```
+
 ## Date and duration formatting
 
 Components and plain formatters share the same presentation options:

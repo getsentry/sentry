@@ -444,6 +444,20 @@
       ]
     },
     {
+      "name": "scraps/text",
+      "type": "registry:ui",
+      "title": "Scraps Text",
+      "description": "The Text component from Sentry's Scraps design system: body text with token-based sizes, color variants, and responsive typography props. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/text.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/text.tsx"
+        }
+      ]
+    },
+    {
       "name": "scraps/theme-provider",
       "type": "registry:component",
       "title": "Scraps Theme Provider",
