@@ -66,7 +66,12 @@ describe('InviteMissingMembersModal', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('disables invite button if no members selected', async () => {
+  it('shows a validation error instead of inviting when no members are selected', async () => {
+    const createMemberMock = MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/members/`,
+      method: 'POST',
+      body: {},
+    });
     render(<InviteMissingMembersModal {...modalProps} missingMembers={missingMembers} />);
 
     expect(
@@ -75,11 +80,23 @@ describe('InviteMissingMembersModal', () => {
 
     await userEvent.click(screen.getByLabelText('Deselect All'));
 
-    expect(screen.getByLabelText('Send Invites')).toBeDisabled();
     expect(screen.getByText('Invite missing members')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText('Send Invites'));
+
+    expect(
+      await screen.findByText('Select at least one member to invite')
+    ).toBeInTheDocument();
+    expect(createMemberMock).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
+
+    expect(
+      screen.queryByText('Select at least one member to invite')
+    ).not.toBeInTheDocument();
   });
 
-  it('enables and disables invite button when toggling one checkbox', async () => {
+  it('updates the invite button label when toggling one checkbox', async () => {
     render(<InviteMissingMembersModal {...modalProps} missingMembers={missingMembers} />);
 
     expect(
@@ -89,12 +106,10 @@ describe('InviteMissingMembersModal', () => {
     await userEvent.click(screen.getByLabelText('Deselect All'));
     await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
 
-    expect(screen.getByLabelText('Send Invites')).toBeEnabled();
     expect(screen.getByText('Invite 1 missing member')).toBeInTheDocument();
 
     await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
 
-    expect(screen.getByLabelText('Send Invites')).toBeDisabled();
     expect(screen.getByText('Invite missing members')).toBeInTheDocument();
   });
 
@@ -107,12 +122,10 @@ describe('InviteMissingMembersModal', () => {
 
     await userEvent.click(screen.getByLabelText('Deselect All'));
 
-    expect(screen.getByLabelText('Send Invites')).toBeDisabled();
     expect(screen.getByText('Invite missing members')).toBeInTheDocument();
 
     await userEvent.click(screen.getByLabelText('Select All'));
 
-    expect(screen.getByLabelText('Send Invites')).toBeEnabled();
     expect(screen.getByText('Invite all 5 missing members')).toBeInTheDocument();
   });
 
