@@ -8,6 +8,12 @@ import {darkTheme} from './dark';
 export const midnightNeutralHighlight = color.neutral.dark.opaque600;
 export const midnightInputInset = color.neutral.light.transparent600;
 
+const accentTint = color.blue.light.opaque900;
+const accentHover = `${accentTint}14`;
+const accentActive = `${accentTint}29`;
+const accentSelectedActive = `${accentTint}40`;
+const accentBorder = `${accentTint}56`;
+
 const background = {
   ...darkTheme.tokens.background,
   /**
@@ -52,6 +58,7 @@ const background = {
   overlay: color.neutral.dark.opaque400,
   transparent: {
     ...darkTheme.tokens.background.transparent,
+    accent: {...darkTheme.tokens.background.transparent.accent, muted: accentActive},
     warning: {
       ...darkTheme.tokens.background.transparent.warning,
       /**
@@ -89,6 +96,10 @@ const border = {
    * block elements such as table rows or list items wrapped in a container.
    */
   secondary: color.neutral.dark.opaque400,
+  transparent: {
+    ...darkTheme.tokens.border.transparent,
+    accent: {...darkTheme.tokens.border.transparent.accent, muted: accentBorder},
+  },
   success: {
     ...darkTheme.tokens.border.success,
     /**
@@ -615,6 +626,15 @@ const interactive = {
     },
     accent: {
       ...darkTheme.tokens.interactive.transparent.accent,
+      border: accentBorder,
+      background: {rest: `${accentTint}00`, hover: accentHover, active: accentActive},
+      selected: {
+        background: {
+          rest: accentHover,
+          hover: accentActive,
+          active: accentSelectedActive,
+        },
+      },
       content: {
         ...darkTheme.tokens.interactive.transparent.accent.content,
         /**
