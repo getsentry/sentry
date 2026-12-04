@@ -18,7 +18,7 @@ from sentry.spans.consumers.process.factory import DEPENDENCY_HEALTH_SPAN_DECODE
 from sentry.testutils.helpers.options import override_options
 from sentry.utils import redis
 
-CONFIG = CollectConfig(window_seconds=30, rollout=1.0, redis_cluster="default")
+CONFIG = CollectConfig(window_seconds=30, rollout=1.0)
 COLLECT_OPTIONS = {
     "dependency_health.collect": True,
     "dependency_health.collect.rollout": 1.0,
@@ -78,9 +78,7 @@ def test_collect_config() -> None:
             "dependency_health.window_seconds": 10,
         }
     ):
-        assert collect_config() == CollectConfig(
-            window_seconds=10, rollout=0.25, redis_cluster="default"
-        )
+        assert collect_config() == CollectConfig(window_seconds=10, rollout=0.25)
 
 
 @pytest.mark.parametrize(
