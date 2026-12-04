@@ -4268,6 +4268,14 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Disable per region to measure how many issues split when outer frames leave the grouping hash.
+register(
+    "sentry_sdk.add_full_stack",
+    default=True,
+    type=Bool,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Enable HTTP/2 transport in Sentry SDK
 register(
     "sdk_http2_experiment.enabled",
