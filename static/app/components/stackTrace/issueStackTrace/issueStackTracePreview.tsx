@@ -91,7 +91,11 @@ export function IssueStackTracePreview({
   }
 
   return (
-    <StackTraceViewStateProvider platform={event.platform}>
+    <StackTraceViewStateProvider
+      platform={event.platform}
+      defaultView={stacktrace.frames?.some(frame => frame.inApp) ? 'app' : 'full'}
+      defaultIsNewestFirst={isStacktraceNewestFirst()}
+    >
       <StackTraceProvider
         event={event}
         stacktrace={stacktrace}

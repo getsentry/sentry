@@ -1,3 +1,4 @@
+import {isStacktraceNewestFirst} from 'sentry/components/events/interfaces/utils';
 import {StackTraceDisplayOptionsProvider} from 'sentry/components/stackTrace/displayOptionsContext';
 import {FrameContent} from 'sentry/components/stackTrace/frame/frameContent';
 import type {Event} from 'sentry/types/event';
@@ -29,6 +30,7 @@ export function NativeStackTracePreview({
     <StackTraceDisplayOptionsProvider
       platform={platform}
       defaultView={stacktrace.frames?.some(frame => frame.inApp) ? 'app' : 'full'}
+      defaultIsNewestFirst={isStacktraceNewestFirst()}
     >
       <NativeStackTraceProvider
         collapseAll={collapseAll}
