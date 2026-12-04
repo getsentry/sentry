@@ -86,6 +86,7 @@ ACCESS_TOKEN_PROVIDERS = (
     IntegrationProviderSlug.GITLAB.value,
     IntegrationProviderSlug.LINEAR.value,
     IntegrationProviderSlug.SUPABASE.value,
+    IntegrationProviderSlug.PLANETSCALE.value,
 )
 
 # Not tuned: a caller uses the token within seconds, and a wider margin only means minting
@@ -745,6 +746,7 @@ class DatabaseBackedIntegrationService(IntegrationService):
         if force_refresh and integration.provider not in (
             IntegrationProviderSlug.LINEAR.value,
             IntegrationProviderSlug.SUPABASE.value,
+            IntegrationProviderSlug.PLANETSCALE.value,
         ):
             return None
 
