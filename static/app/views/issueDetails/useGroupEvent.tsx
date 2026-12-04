@@ -1,9 +1,9 @@
 import {useQuery} from '@tanstack/react-query';
 
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
 
 import {useEventQuery} from './hooks/useEventQuery';
 import {

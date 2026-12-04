@@ -10,7 +10,6 @@ from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
     OperationStatus,
-    OperationStep,
 )
 from sentry.models.grouphash import GroupHash
 from sentry.models.project import Project
@@ -32,18 +31,14 @@ def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperat
     unconfirmed after 25 hours need attention. Snuba query errors propagate and
     leave the operation available for another poll.
     """
-    if (
-        operation.status != OperationStatus.RUNNING
-        or operation.step != OperationStep.WAIT_FOR_SNUBA
-        or operation.historical_cutoff is None
-    ):
+    if operation.status != OperationStatus.WAITING_FOR_SNUBA or operation.historical_cutoff is None:
         return False
 
     if isinstance(operation, IssueMergeOperation):
         status = _merge_poll_status(operation)
     else:
         status = _unmerge_poll_status(operation, operation.historical_cutoff)
-    if status == OperationStatus.RUNNING:
+    if status == OperationStatus.WAITING_FOR_SNUBA:
         if datetime.now(UTC) < operation.historical_cutoff + MAX_WAIT_FOR_SNUBA:
             return False
         status = OperationStatus.NEEDS_ATTENTION
@@ -53,8 +48,7 @@ def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperat
         .objects.filter(
             project_id=operation.project_id,
             id=operation.id,
-            status=OperationStatus.RUNNING,
-            step=OperationStep.WAIT_FOR_SNUBA,
+            status=OperationStatus.WAITING_FOR_SNUBA,
         )
         .update(status=status, date_updated=Now())
     )
@@ -107,7 +101,9 @@ def _merge_poll_status(operation: IssueMergeOperation) -> OperationStatus:
         distinct=True,
         referrer=Referrer.ISSUES_MERGE_COMPLETION,
     )
-    return OperationStatus.COMPLETE if found == len(event_ids) else OperationStatus.RUNNING
+    return (
+        OperationStatus.COMPLETE if found == len(event_ids) else OperationStatus.WAITING_FOR_SNUBA
+    )
 
 
 def _unmerge_poll_status(operation: IssueUnmergeOperation, cutoff: datetime) -> OperationStatus:
@@ -117,12 +113,12 @@ def _unmerge_poll_status(operation: IssueUnmergeOperation, cutoff: datetime) -> 
     """
     hashes = sorted(set(operation.group_hashes))
     if not hashes or operation.destination_group_id is None:
-        return OperationStatus.RUNNING
+        return OperationStatus.WAITING_FOR_SNUBA
     owned_count = GroupHash.objects.filter(
         project_id=operation.project_id, group_id=operation.destination_group_id, hash__in=hashes
     ).count()
     if owned_count != len(hashes):
-        return OperationStatus.RUNNING
+        return OperationStatus.WAITING_FOR_SNUBA
 
     has_remaining_events = bool(
         _count_event_matches(
@@ -136,7 +132,7 @@ def _unmerge_poll_status(operation: IssueUnmergeOperation, cutoff: datetime) -> 
             referrer=Referrer.ISSUES_UNMERGE_COMPLETION,
         )
     )
-    return OperationStatus.RUNNING if has_remaining_events else OperationStatus.COMPLETE
+    return OperationStatus.WAITING_FOR_SNUBA if has_remaining_events else OperationStatus.COMPLETE
 
 
 def _count_event_matches(

@@ -5,6 +5,7 @@ from django.conf import settings
 from sentry.conf.server import (
     GRANULAR_SCOPES,
     SENTRY_READONLY_SCOPES,
+    SENTRY_SCOPE_BUNDLES,
     SENTRY_SCOPE_HIERARCHY_MAPPING,
     SENTRY_SCOPES,
 )
@@ -20,6 +21,7 @@ EXPLICIT_SCOPE_RESOURCES = {"service_account", "user_preference"}
 # deliberate choice made in review, not a way to name a resource.
 SCOPE_ACTIONS = {"read", "write", "admin", "create", "invite"}
 SCOPE_RESOURCE_RE = re.compile(r"[a-z]+(_[a-z]+)*")
+BUNDLE_NAME_RE = re.compile(r"bundle:[a-z]+(_[a-z]+)*")
 # OIDC requires these exact names.
 OIDC_SCOPES = {"openid", "profile", "email"}
 # Older scopes that name a resource or capability in the action slot. Do not add to this.
@@ -61,12 +63,17 @@ class ScopesTest(TestCase):
                 assert resource + ":write" in SENTRY_SCOPE_HIERARCHY_MAPPING[scope]
 
     def test_scope_names_follow_resource_action(self) -> None:
-        for scope in SENTRY_SCOPES - OIDC_SCOPES - LEGACY_SCOPE_NAMES:
+        for scope in SENTRY_SCOPES - OIDC_SCOPES - LEGACY_SCOPE_NAMES - SENTRY_SCOPE_BUNDLES.keys():
             resource, _, action = scope.partition(":")
             assert SCOPE_RESOURCE_RE.fullmatch(resource) and action in SCOPE_ACTIONS, (
                 f"{scope!r} must be <resource>:<action>, with a snake_case resource "
                 f"(e.g. project_key) and an action in {sorted(SCOPE_ACTIONS)}. See src/AGENTS.md."
             )
+
+    def test_bundle_names(self) -> None:
+        # A bundle names a set of scopes, not an action on a resource.
+        for bundle in SENTRY_SCOPE_BUNDLES:
+            assert BUNDLE_NAME_RE.fullmatch(bundle), f"{bundle!r} must be bundle:<snake_case>"
 
     def test_legacy_scope_names_still_exist(self) -> None:
         # Drop an entry here once its scope is removed or renamed.
