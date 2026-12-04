@@ -939,13 +939,13 @@
     @scope ([data-theme-dark='midnight']) to ([data-theme-dark]) {
       :scope[data-color-scheme='dark'],
       [data-color-scheme='dark'] {
-        --scraps-background-overlay: #2d2b30;
-        --scraps-background-primary: #232125;
-        --scraps-background-secondary: #1a191c;
+        --scraps-background-overlay: #232125;
+        --scraps-background-primary: #1a191c;
+        --scraps-background-secondary: #131215;
         --scraps-background-tertiary: #131215;
         --scraps-background-transparent-warning-muted: #e0b01030;
-        --scraps-border-primary: #000000;
-        --scraps-border-secondary: #0c0b0d;
+        --scraps-border-primary: #2d2b30;
+        --scraps-border-secondary: #232125;
         --scraps-border-success-muted: #00a719;
         --scraps-content-accent: #9a94f1;
         --scraps-content-danger: #ed7b74;
@@ -967,13 +967,13 @@
         --scraps-dataviz-sequential-magma-series5-4: #ff9838;
         --scraps-graphics-success-muted: #00a719;
         --scraps-interactive-chonky-debossed-accent-chonk: #0b022a;
-        --scraps-interactive-chonky-debossed-neutral-chonk: #000000;
+        --scraps-interactive-chonky-debossed-neutral-chonk: #444248;
         --scraps-interactive-chonky-debossed-neutral-content-danger: #ed7b74;
         --scraps-interactive-chonky-debossed-neutral-content-secondary: #a3a0a6;
         --scraps-interactive-chonky-embossed-accent-chonk: #0b022a;
         --scraps-interactive-chonky-embossed-danger-chonk: #250000;
         --scraps-interactive-chonky-embossed-neutral-background: #232125;
-        --scraps-interactive-chonky-embossed-neutral-chonk: #000000;
+        --scraps-interactive-chonky-embossed-neutral-chonk: #0c0b0d;
         --scraps-interactive-chonky-embossed-neutral-content-accent: #9a94f1;
         --scraps-interactive-chonky-embossed-neutral-content-secondary: #a3a0a6;
         --scraps-interactive-chonky-embossed-promotion-chonk: #20000e;
@@ -989,7 +989,7 @@
         --scraps-interactive-transparent-accent-content-secondary: #a3a0a6;
         --scraps-interactive-transparent-neutral-background-rest: #d8a0f800;
         --scraps-interactive-transparent-neutral-content-secondary: #a3a0a6;
-        --scraps-syntax-code-background: #1a191c;
+        --scraps-syntax-code-background: #131215;
         --scraps-syntax-comment: #a3a0a6;
         --scraps-syntax-function: #9a94f1;
         --scraps-syntax-key-word: #ed7b74;
@@ -1060,13 +1060,13 @@
       @scope ([data-theme-dark='midnight']) to ([data-theme-dark]) {
         :scope[data-color-scheme='system'],
         [data-color-scheme='system'] {
-          --scraps-background-overlay: #2d2b30;
-          --scraps-background-primary: #232125;
-          --scraps-background-secondary: #1a191c;
+          --scraps-background-overlay: #232125;
+          --scraps-background-primary: #1a191c;
+          --scraps-background-secondary: #131215;
           --scraps-background-tertiary: #131215;
           --scraps-background-transparent-warning-muted: #e0b01030;
-          --scraps-border-primary: #000000;
-          --scraps-border-secondary: #0c0b0d;
+          --scraps-border-primary: #2d2b30;
+          --scraps-border-secondary: #232125;
           --scraps-border-success-muted: #00a719;
           --scraps-content-accent: #9a94f1;
           --scraps-content-danger: #ed7b74;
@@ -1088,13 +1088,13 @@
           --scraps-dataviz-sequential-magma-series5-4: #ff9838;
           --scraps-graphics-success-muted: #00a719;
           --scraps-interactive-chonky-debossed-accent-chonk: #0b022a;
-          --scraps-interactive-chonky-debossed-neutral-chonk: #000000;
+          --scraps-interactive-chonky-debossed-neutral-chonk: #444248;
           --scraps-interactive-chonky-debossed-neutral-content-danger: #ed7b74;
           --scraps-interactive-chonky-debossed-neutral-content-secondary: #a3a0a6;
           --scraps-interactive-chonky-embossed-accent-chonk: #0b022a;
           --scraps-interactive-chonky-embossed-danger-chonk: #250000;
           --scraps-interactive-chonky-embossed-neutral-background: #232125;
-          --scraps-interactive-chonky-embossed-neutral-chonk: #000000;
+          --scraps-interactive-chonky-embossed-neutral-chonk: #0c0b0d;
           --scraps-interactive-chonky-embossed-neutral-content-accent: #9a94f1;
           --scraps-interactive-chonky-embossed-neutral-content-secondary: #a3a0a6;
           --scraps-interactive-chonky-embossed-promotion-chonk: #20000e;
@@ -1110,7 +1110,7 @@
           --scraps-interactive-transparent-accent-content-secondary: #a3a0a6;
           --scraps-interactive-transparent-neutral-background-rest: #d8a0f800;
           --scraps-interactive-transparent-neutral-content-secondary: #a3a0a6;
-          --scraps-syntax-code-background: #1a191c;
+          --scraps-syntax-code-background: #131215;
           --scraps-syntax-comment: #a3a0a6;
           --scraps-syntax-function: #9a94f1;
           --scraps-syntax-key-word: #ed7b74;
