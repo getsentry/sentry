@@ -167,7 +167,7 @@ function PullRequestRow({
   href?: string;
 }) {
   const content = (
-    <Flex align="center" gap="md" padding="sm md" minWidth="0">
+    <Flex align="start" gap="md" padding="sm md" minWidth="0">
       <IconPullRequest size="sm" variant="muted" />
       <Stack gap="2xs" minWidth="0" flexGrow={1}>
         <Text bold ellipsis>
@@ -175,15 +175,19 @@ function PullRequestRow({
         </Text>
         {details}
       </Stack>
-      {href && <IconOpen size="xs" variant="muted" />}
+      {href && (
+        <Flex paddingTop="xs">
+          <IconOpen size="xs" variant="muted" />
+        </Flex>
+      )}
     </Flex>
   );
 
   return (
-    <Flex align="center" gap="xs" borderColor="secondary" radius="md">
+    <Flex align="start" gap="xs" borderColor="secondary" radius="md">
       {href ? <PullRequestLink href={href}>{content}</PullRequestLink> : content}
       {actions && (
-        <Flex flexShrink={0} paddingRight="sm" marginLeft="auto">
+        <Flex flexShrink={0} paddingTop="xs" paddingRight="sm" marginLeft="auto">
           {actions}
         </Flex>
       )}
