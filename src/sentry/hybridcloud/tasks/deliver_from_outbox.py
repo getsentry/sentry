@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import logging
 import math
+import time
 from collections.abc import Mapping
+from datetime import timedelta
 from typing import Any
 
 import sentry_sdk
@@ -70,6 +72,10 @@ def enqueue_outbox_jobs(
 # relationship between the id space of shard_identifiers and the amount of unique,
 # non coalesced work.
 CONCURRENCY = 5
+
+# Leaves headroom for the last message to finish before the processing deadline.
+DRAIN_PROCESSING_DEADLINE = 90
+DRAIN_STOP_STARTING_AFTER = timedelta(seconds=60)
 
 
 def schedule_batch(
@@ -229,7 +235,7 @@ def _record_category_depths(
 @instrumented_task(
     name="sentry.tasks.drain_outbox_shards",
     namespace=hybridcloud_tasks,
-    processing_deadline_duration=90,
+    processing_deadline_duration=DRAIN_PROCESSING_DEADLINE,
     silo_mode=SiloMode.CELL,
 )
 def drain_outbox_shards(
@@ -244,7 +250,12 @@ def drain_outbox_shards(
         assert outbox_name, "Could not determine outbox name"
         outbox_model: type[CellOutboxBase] = CellOutboxBase.from_outbox_name(outbox_name)
 
-        process_outbox_batch(outbox_identifier_hi, outbox_identifier_low, outbox_model)
+        process_outbox_batch(
+            outbox_identifier_hi,
+            outbox_identifier_low,
+            outbox_model,
+            stop_starting_after=DRAIN_STOP_STARTING_AFTER,
+        )
     except Exception:
         sentry_sdk.capture_exception()
         raise
@@ -253,7 +264,7 @@ def drain_outbox_shards(
 @instrumented_task(
     name="sentry.tasks.drain_outbox_shards_control",
     namespace=hybridcloud_control_tasks,
-    processing_deadline_duration=90,
+    processing_deadline_duration=DRAIN_PROCESSING_DEADLINE,
     silo_mode=SiloMode.CONTROL,
 )
 def drain_outbox_shards_control(
@@ -268,7 +279,12 @@ def drain_outbox_shards_control(
         assert outbox_name, "Could not determine outbox name"
         outbox_model: type[ControlOutboxBase] = ControlOutboxBase.from_outbox_name(outbox_name)
 
-        process_outbox_batch(outbox_identifier_hi, outbox_identifier_low, outbox_model)
+        process_outbox_batch(
+            outbox_identifier_hi,
+            outbox_identifier_low,
+            outbox_model,
+            stop_starting_after=DRAIN_STOP_STARTING_AFTER,
+        )
     except Exception:
         sentry_sdk.capture_exception()
         raise
@@ -286,19 +302,38 @@ def _caused_by_processing_deadline(exc: BaseException) -> bool:
 
 
 def process_outbox_batch(
-    outbox_identifier_hi: int, outbox_identifier_low: int, outbox_model: type[OutboxBase]
+    outbox_identifier_hi: int,
+    outbox_identifier_low: int,
+    outbox_model: type[OutboxBase],
+    *,
+    stop_starting_after: timedelta | None = None,
 ) -> int:
+    # stop_starting_after limits when new messages start, not total runtime: the message in
+    # progress runs to completion, so leave headroom for it. Unstarted work is left for a later batch.
+    stop_starting_at = (
+        time.monotonic() + stop_starting_after.total_seconds()
+        if stop_starting_after is not None
+        else None
+    )
     processed_count: int = 0
     for shard_attributes in outbox_model.find_scheduled_shards(
         outbox_identifier_low, outbox_identifier_hi
     ):
+        if stop_starting_at is not None and time.monotonic() >= stop_starting_at:
+            metrics.incr(
+                "deliver_from_outbox.batch_stopped_early",
+                tags={"outbox_name": outbox_model._meta.label},
+                sample_rate=1.0,
+            )
+            break
+
         shard_outbox: OutboxBase | None = outbox_model.prepare_next_from_shard(shard_attributes)
         if not shard_outbox:
             continue
 
         try:
             processed_count += 1
-            shard_outbox.drain_shard(flush_all=True)
+            shard_outbox.drain_shard(flush_all=True, stop_starting_at=stop_starting_at)
         except Exception as e:
             # A deadline that fires mid-transaction can leave the connection inside an open
             # transaction while Django believes it is in autocommit. Continuing to drain on that
