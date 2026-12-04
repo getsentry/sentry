@@ -192,6 +192,14 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
         )
         return response
 
+    def update_hook(
+        self, repo: str, hook_id: str, data: Mapping[str, object]
+    ) -> MappingApiResponse:
+        response: MappingApiResponse = self.put_mapping(
+            path=BitbucketAPIPath.repository_hook.format(repo=repo, uid=hook_id), data=data
+        )
+        return response
+
     def get_hooks(self, repo: str) -> MappingApiResponse:
         response: MappingApiResponse = self.get_mapping(
             path=BitbucketAPIPath.repository_hooks.format(repo=repo)
