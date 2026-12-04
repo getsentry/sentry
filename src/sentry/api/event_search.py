@@ -49,8 +49,7 @@ from sentry.utils.validators import is_event_id, is_span_id
 # before the asterisk is actually escaping the asterisk.
 WILDCARD_CHARS = re.compile(r"(?<!\\)(\\\\)*\*")
 
-event_search_grammar = Grammar(
-    r"""
+_event_search_rules = r"""
 search = spaces term*
 
 term = (boolean_operator / paren_group / filter / free_text) spaces
@@ -139,10 +138,10 @@ has_filter = negation? &"has:" search_key sep has_item
 is_filter = negation? &"is:" search_key sep search_value
 
 # in filter key:[val1, val2]
-text_in_filter = negation? text_key sep wildcard_op? text_in_list
+text_in_filter = negation? text_filter_key sep wildcard_op? text_in_list
 
 # standard key:val filter
-text_filter = negation? text_key sep wildcard_op? operator? search_value
+text_filter = negation? text_filter_key sep wildcard_op? operator? search_value
 
 key         = ~r"[a-zA-Z0-9_.-]+"
 escaped_key = ~r"[a-zA-Z0-9_.:-]+"
@@ -196,7 +195,7 @@ array_includes_filter = negation? array_includes_key sep wildcard_op? operator? 
 # already covers it. The scan cap only keeps a query full of unclosed `key://` values from
 # rescanning the rest of the line at every one of them; SearchVisitor enforces the real
 # MAX_REGEX_PATTERN_LENGTH, including for patterns too long to scan.
-regex_filter = negation? (array_includes_key / text_key) sep regex_value
+regex_filter = negation? (array_includes_key / text_filter_key) sep regex_value
 regex_value  = ~r"//(?!//(?:[\t\n )]|$))([^\n]{1,1024}?)//(?=[\t\n )]|$)"
 
 # NOTE: These wildcard operators are internal implementation details and
@@ -250,7 +249,22 @@ spaces               = " "*
 
 end_value = ~r"[\t\n )]|$"
 """
-)
+
+CROSS_ATTRIBUTE_KEY = "*"
+
+event_search_grammar = Grammar(_event_search_rules + "text_filter_key = text_key\n")
+
+
+# Elsewhere `*:value` is free text, which can merge with neighboring words, so a visitor
+# can't turn it into a filter afterwards: opting in needs its own grammar
+@functools.cache
+def cross_attribute_search_grammar() -> Grammar:
+    return Grammar(
+        _event_search_rules
+        + "text_filter_key = cross_attribute_key / text_key\n"
+        + f'cross_attribute_key = "{CROSS_ATTRIBUTE_KEY}"\n'
+    )
+
 
 MAX_REGEX_PATTERN_LENGTH = 64
 
@@ -828,6 +842,8 @@ class SearchConfig[TAllowBoolean: (Literal[True], Literal[False]) = Literal[True
     # Only the logs resolver compiles key://pattern// values, so other searches read them as the
     # literals they have always been
     allow_regex: bool = False
+
+    allow_cross_attribute: bool = False
 
     # Disallow the use of the !has filter
     allow_not_has_filter: bool = True
@@ -1557,6 +1573,12 @@ class SearchVisitor(NodeVisitor[list[QueryToken]]):
         (negation, search_key, _sep, wildcard_op, operator, search_value) = children
         self._raise_if_regex_pattern_is_too_long_to_scan(node, search_key)
         operator_s = get_operator_value(operator)
+        if search_key.name == CROSS_ATTRIBUTE_KEY and operator_s not in ("=", "!="):
+            raise InvalidSearchQuery(
+                f"{CROSS_ATTRIBUTE_KEY}: Comparison operators aren't supported when searching "
+                f"all attributes. To search for a value that starts with {operator_s}, quote it: "
+                f'{CROSS_ATTRIBUTE_KEY}:"{operator_s}..."'
+            )
 
         # XXX: We check whether the text in the node itself is actually empty, so
         # we can tell the difference between an empty quoted string and no string
@@ -1849,6 +1871,12 @@ class SearchVisitor(NodeVisitor[list[QueryToken]]):
 
     def visit_text_key(self, node: Node, children: tuple[SearchKey]) -> SearchKey:
         return children[0]
+
+    def visit_text_filter_key(self, node: Node, children: tuple[SearchKey]) -> SearchKey:
+        return children[0]
+
+    def visit_cross_attribute_key(self, node: Node, children: object) -> SearchKey:
+        return self.visit_search_key(node, (CROSS_ATTRIBUTE_KEY,))
 
     def visit_value(self, node: Node, children: object) -> str:
         # A properly quoted value will match the quoted value regex, so any unescaped
@@ -2175,8 +2203,11 @@ def parse_search_query(
     if config is None:
         config = default_config
 
+    grammar = (
+        cross_attribute_search_grammar() if config.allow_cross_attribute else event_search_grammar
+    )
     try:
-        tree = event_search_grammar.parse(query)
+        tree = grammar.parse(query)
     except IncompleteParseError as e:
         idx = e.column()
         prefix = query[max(0, idx - 5) : idx]
