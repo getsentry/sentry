@@ -3,6 +3,8 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
 import {
+  act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -69,6 +71,80 @@ describe('FirstEventFooter', () => {
       'href',
       `/organizations/${organization.slug}/issues/?project=${project.id}&referrer=onboarding-first-event-footer`
     );
+  });
+
+  describe('while waiting for the first event', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      try {
+        cleanup();
+        jest.runOnlyPendingTimers();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('offers troubleshooting help after waiting a while', async () => {
+      const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+      const project = ProjectFixture({firstEvent: null});
+
+      render(
+        <FirstEventFooter
+          organization={organization}
+          project={project}
+          onClickSetupLater={jest.fn()}
+        />,
+        {organization}
+      );
+
+      expect(screen.getByText('Waiting for error')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('img', {name: 'More information'})
+      ).not.toBeInTheDocument();
+
+      act(() => jest.advanceTimersByTime(2 * 60 * 1000));
+
+      expect(screen.getByText('Still waiting for error')).toBeInTheDocument();
+      await user.hover(screen.getByRole('img', {name: 'More information'}));
+      act(() => jest.advanceTimersByTime(1000));
+      expect(screen.getByText(/Ad blockers and privacy extensions/)).toBeInTheDocument();
+    });
+
+    it('drops the troubleshooting help once the first event arrives', () => {
+      const project = ProjectFixture({firstEvent: null});
+      MockApiClient.addMockResponse({
+        url: `/projects/${organization.slug}/${project.slug}/issues/`,
+        body: [],
+      });
+
+      const {rerender} = render(
+        <FirstEventFooter
+          organization={organization}
+          project={project}
+          onClickSetupLater={jest.fn()}
+        />,
+        {organization}
+      );
+
+      act(() => jest.advanceTimersByTime(2 * 60 * 1000));
+      expect(screen.getByRole('img', {name: 'More information'})).toBeInTheDocument();
+
+      rerender(
+        <FirstEventFooter
+          organization={organization}
+          project={{...project, firstEvent: '2026-04-21T00:00:00Z'}}
+          onClickSetupLater={jest.fn()}
+        />
+      );
+
+      expect(screen.getByText('Error Received')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('img', {name: 'More information'})
+      ).not.toBeInTheDocument();
+    });
   });
 
   describe('onboarding session', () => {
