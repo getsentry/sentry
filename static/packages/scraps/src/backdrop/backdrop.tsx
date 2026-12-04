@@ -1,7 +1,8 @@
 import type * as React from 'react';
 import {useId, useLayoutEffect, useSyncExternalStore} from 'react';
-import {useTheme} from '@emotion/react';
 import {motion, useIsPresent} from 'framer-motion';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 export interface BackdropProps extends Omit<
   React.DetailedHTMLProps<React.HTMLAttributes<HTMLDivElement>, HTMLDivElement>,
@@ -60,11 +61,11 @@ function useDimsPage() {
 }
 
 export function Backdrop({onClick, zIndex, ...props}: BackdropProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const dimsPage = useDimsPage();
-  // TODO(design-engineering): These should be exposed as `theme.tokens`
-  const dim = theme.type === 'light' ? '#10082845' : '#10082080';
-  const clear = theme.type === 'light' ? '#10082800' : '#10082000';
+  const dim = theme.tokens.background.backdrop;
+  // The same color with zero alpha, so fading between them doesn't shift the hue.
+  const clear = `${dim.slice(0, 7)}00`;
   const backgroundColor = dimsPage ? dim : clear;
 
   return (
