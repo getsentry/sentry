@@ -644,12 +644,12 @@ export class TraceTree extends TraceTreeEventDispatcher {
       TraceTree.RemoveMissingInstrumentationNodes(this.root);
     }
 
-    if (enabled) {
-      this.clock_drift_correction_count = applyClockDriftCorrection(this.root);
-    } else {
-      removeClockDriftCorrection(this.root);
-      this.clock_drift_correction_count = 0;
-    }
+    // Always start from the recorded spaces, so enabling the correction twice, e.g. when the
+    // preference has not updated yet, does not correct already corrected spans
+    removeClockDriftCorrection(this.root);
+    this.clock_drift_correction_count = enabled
+      ? applyClockDriftCorrection(this.root)
+      : 0;
 
     TraceTree.ApplyPreferences(this.root, options);
 
