@@ -4,7 +4,9 @@ from typing import Any
 
 from sentry_conventions.attributes import ATTRIBUTE_NAMES
 
+from sentry import options
 from sentry.issue_detection.base import DetectorType
+from sentry.issue_detection.detectors.utils import DB_FINGERPRINT_USE_SPAN_GROUP_OPTION
 from sentry.issue_detection.performance_detection import get_detection_settings
 from sentry.issue_detection.types import StandaloneSpan
 from sentry.models.project import Project
@@ -51,13 +53,17 @@ def get_description(span: StandaloneSpan) -> str:
 
 
 def get_grouping_hash(span: StandaloneSpan) -> str:
-    # Note: This pulls the Sentry-computed hash that `SpanGroupingResults.write_to_spans` adds at
-    # the top level of each span in `_enrich_spans`, rather than the Relay-computed
+    # Note: By default this pulls the Sentry-computed hash that `SpanGroupingResults.write_to_spans`
+    # adds at the top level of each span in `_enrich_spans`, rather than the Relay-computed
     # `attributes.sentry.group` (which Relay sets to `md5(scrubbed_description)` and which may or
-    # may not match Sentry's grouping result exactly). Doing this keeps span-first-detector-
-    # generated fingerprints equivalent to existing-detector-generated fingerprints during the
-    # parity-comparison phase, since the existing detectors read the same top-level field. We may
-    # want to revisit this once we're fully switched over.
+    # may not match Sentry's grouping result exactly). Either way, this has to match what the
+    # existing detectors use (see `get_db_span_fingerprint_hash`), so that span-first-detector-
+    # generated fingerprints stay equivalent to existing-detector-generated fingerprints during the
+    # parity-comparison phase.
+    if options.get(DB_FINGERPRINT_USE_SPAN_GROUP_OPTION):
+        group = (attribute_value(span, ATTRIBUTE_NAMES.SENTRY_GROUP) or "").strip()
+        if group:
+            return group
     return (span.get("hash") or "").strip()
 
 

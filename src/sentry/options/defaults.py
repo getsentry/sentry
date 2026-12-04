@@ -2356,6 +2356,15 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Fingerprint N+1 DB and Slow DB Query issues on Relay's span group instead of Sentry's span hash.
+# Switching regroups existing issues of those types once.
+register(
+    "performance.issues.db.fingerprint-use-span-group",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # System-wide options for default performance detection settings for any org opted into the performance-issues-ingest feature. Meant for rollout.
 register(
     "performance.issues.n_plus_one_db.count_threshold",
