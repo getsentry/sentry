@@ -11,11 +11,11 @@ import {
   FieldKind,
   FieldValueType,
   getFieldDefinition,
+  NO_ARGUMENT_LOG_AGGREGATES,
   NO_ARGUMENT_SPAN_AGGREGATES,
   prettifyTagKey,
 } from 'sentry/utils/fields';
 import {optionFromTag} from 'sentry/views/explore/components/attributeOption';
-import {NO_ARGUMENT_LOG_AGGREGATES} from 'sentry/views/explore/logs/constants';
 import {OurLogKnownFieldKey} from 'sentry/views/explore/logs/types';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 import {sortKnownAttributes} from 'sentry/views/explore/utils/sortSearchedAttributes';

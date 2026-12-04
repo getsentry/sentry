@@ -8,7 +8,7 @@ import type {SelectKey, SelectOption} from '@sentry/scraps/compactSelect';
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
-import {AggregationKey} from 'sentry/utils/fields';
+import {AggregationKey, NO_ARGUMENT_LOG_AGGREGATES} from 'sentry/utils/fields';
 import {ConditionalAggregateFilterBar} from 'sentry/views/explore/components/conditionalAggregateFilterBar';
 import {
   ToolbarFooter,
@@ -64,7 +64,7 @@ import {
 } from 'sentry/views/explore/utils/groupByValidation';
 import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
 
-import {HiddenLogSearchFields, NO_ARGUMENT_LOG_AGGREGATES} from './constants';
+import {HiddenLogSearchFields} from './constants';
 import {OurLogKnownFieldKey, type OurLogsAggregate} from './types';
 import {useValidateLogsTab} from './useValidateLogsTab';
 
