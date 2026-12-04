@@ -2,7 +2,13 @@ import {QueryClientProvider} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import {CodingAgentProvider, DiffLineType} from 'sentry/components/events/autofix/types';
 import type {
@@ -2393,7 +2399,7 @@ describe('ArtifactCard', () => {
   });
 
   describe('PullRequestsCard', () => {
-    it('renders PR link buttons with correct text and href', () => {
+    it('renders each PR as a link with its title, repo#number and branch', () => {
       render(
         <PullRequestsCard
           autofix={mockAutofixWithRunState}
@@ -2402,11 +2408,29 @@ describe('ArtifactCard', () => {
       );
 
       expect(screen.getByText('Pull Requests')).toBeInTheDocument();
-      const button = screen.getByRole('button', {name: 'View org/repo#42'});
-      expect(button).toHaveAttribute('href', 'https://github.com/org/repo/pull/42');
+      const link = screen.getByRole('link', {name: /Fix issue/});
+      expect(link).toHaveAttribute('href', 'https://github.com/org/repo/pull/42');
+      expect(within(link).getByText('org/repo#42 · fix/issue')).toBeInTheDocument();
     });
 
-    it('renders multiple PR buttons', () => {
+    it('falls back to repo#number when the PR has no title', () => {
+      render(
+        <PullRequestsCard
+          autofix={mockAutofixWithRunState}
+          section={makeSection('pull_request', 'completed', [
+            [makePR({title: null, branch_name: null})],
+          ])}
+        />
+      );
+
+      expect(screen.getByRole('link', {name: 'org/repo#42'})).toHaveAttribute(
+        'href',
+        'https://github.com/org/repo/pull/42'
+      );
+      expect(screen.getAllByText('org/repo#42')).toHaveLength(1);
+    });
+
+    it('renders one row per PR', () => {
       render(
         <PullRequestsCard
           autofix={mockAutofixWithRunState}
@@ -2419,12 +2443,14 @@ describe('ArtifactCard', () => {
         />
       );
 
-      expect(
-        screen.getByRole('button', {name: 'View org/repo-a#10'})
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole('button', {name: 'View org/repo-b#20'})
-      ).toBeInTheDocument();
+      expect(screen.getByRole('link', {name: /org\/repo-a#10/})).toHaveAttribute(
+        'href',
+        'https://pr/10'
+      );
+      expect(screen.getByRole('link', {name: /org\/repo-b#20/})).toHaveAttribute(
+        'href',
+        'https://pr/20'
+      );
     });
 
     it('skips PRs with missing pr_url or pr_number', () => {
@@ -2441,10 +2467,76 @@ describe('ArtifactCard', () => {
         />
       );
 
-      expect(screen.getByRole('button', {name: /View org\/valid#55/})).toHaveAttribute(
-        'href',
-        'https://pr/55'
+      const links = screen.getAllByRole('link');
+      expect(links).toHaveLength(1);
+      expect(links[0]).toHaveAttribute('href', 'https://pr/55');
+    });
+
+    it('copies the PR URL from a button outside the link', async () => {
+      render(
+        <PullRequestsCard
+          autofix={mockAutofixWithRunState}
+          section={makeSection('pull_request', 'completed', [[makePR()]])}
+        />
       );
+
+      const link = screen.getByRole('link', {name: /Fix issue/});
+      expect(within(link).queryByRole('button')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Copy PR URL'}));
+
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+        'https://github.com/org/repo/pull/42'
+      );
+    });
+
+    it('shows a creating row and an updating row with its copy button', () => {
+      render(
+        <PullRequestsCard
+          autofix={mockAutofixWithRunState}
+          section={makeSection('pull_request', 'processing', [
+            [
+              makePR({
+                repo_name: 'org/api',
+                pr_creation_status: 'creating',
+                pr_number: null,
+                pr_url: null,
+                title: null,
+              }),
+              makePR({repo_name: 'org/web', pr_creation_status: 'creating'}),
+            ],
+          ])}
+        />
+      );
+
+      expect(screen.getByText('Creating PR in org/api')).toBeInTheDocument();
+      expect(screen.getByText('Updating PR in org/web')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', {name: 'Copy PR URL'})).toHaveLength(1);
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    it('shows the error and a retry button for a failed PR', async () => {
+      const createPR = jest.fn();
+      render(
+        <PullRequestsCard
+          autofix={{...mockAutofixWithRunState, createPR}}
+          section={makeSection('pull_request', 'completed', [
+            [
+              makePR({
+                repo_name: 'org/web',
+                pr_creation_status: 'error',
+                pr_creation_error: 'Push rejected',
+                pr_number: null,
+                pr_url: null,
+              }),
+            ],
+          ])}
+        />
+      );
+
+      expect(screen.getByText('Push rejected')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Retry PR in org/web'}));
+      expect(createPR).toHaveBeenCalledWith(123, 'org/web');
     });
 
     it('copies markdown when copy button is clicked', async () => {

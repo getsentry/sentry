@@ -1,11 +1,13 @@
-import {useMemo} from 'react';
-import {IconCopy} from '@sentry/icons/copy';
+import {useMemo, type ReactNode} from 'react';
+import styled from '@emotion/styled';
 import {IconOpen} from '@sentry/icons/open';
 import {IconPullRequest} from '@sentry/icons/pullRequest';
 import {IconRefresh} from '@sentry/icons/refresh';
 
-import {Button, LinkButton} from '@sentry/scraps/button';
-import {Flex} from '@sentry/scraps/layout';
+import {Button} from '@sentry/scraps/button';
+import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
+import {Flex, Stack} from '@sentry/scraps/layout';
+import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
 import {getAutofixRunId} from 'sentry/components/events/autofix/autofixRunId';
@@ -68,54 +70,84 @@ export function PullRequestsCard({autofix, section}: PullRequestsCardProps) {
           : undefined
       }
     >
-      {artifact?.map(pullRequest => {
-        if (pullRequest.pr_creation_status === 'creating') {
-          const isUpdating = defined(pullRequest.pr_number);
-          return (
-            <Flex key={pullRequest.repo_name} gap="xs" align="center">
-              <Button variant="primary" disabled>
-                {isUpdating
-                  ? t('Updating PR in %s', pullRequest.repo_name)
-                  : t('Creating PR in %s', pullRequest.repo_name)}
-              </Button>
-              {isUpdating && pullRequest.pr_url && (
-                <CopyPullRequestUrlButton url={pullRequest.pr_url} />
-              )}
-            </Flex>
-          );
-        }
+      <Stack gap="sm">
+        {artifact?.map(pullRequest => {
+          if (pullRequest.pr_creation_status === 'creating') {
+            const isUpdating = defined(pullRequest.pr_number);
+            return (
+              <PullRequestRow
+                key={pullRequest.repo_name}
+                title={pullRequest.title || pullRequest.repo_name}
+                details={
+                  <Text size="sm" variant="muted">
+                    {isUpdating
+                      ? t('Updating PR in %s', pullRequest.repo_name)
+                      : t('Creating PR in %s', pullRequest.repo_name)}
+                  </Text>
+                }
+                actions={
+                  isUpdating &&
+                  pullRequest.pr_url && (
+                    <CopyPullRequestUrlButton url={pullRequest.pr_url} />
+                  )
+                }
+              />
+            );
+          }
 
-        const link = getRepoPullRequestLink(pullRequest);
-        if (link) {
-          return (
-            <Flex key={pullRequest.repo_name} gap="xs" align="center">
-              <LinkButton external href={link.url} variant="primary" icon={<IconOpen />}>
-                {link.label}
-              </LinkButton>
-              <CopyPullRequestUrlButton url={link.url} />
-            </Flex>
-          );
-        }
+          const link = getRepoPullRequestLink(pullRequest);
+          if (link) {
+            const repoLabel = `${link.repoName}#${link.prNumber}`;
+            return (
+              <PullRequestRow
+                key={pullRequest.repo_name}
+                href={link.url}
+                title={pullRequest.title || repoLabel}
+                details={
+                  <Text size="sm" variant="muted" ellipsis>
+                    {[pullRequest.title && repoLabel, pullRequest.branch_name]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                }
+                actions={<CopyPullRequestUrlButton url={link.url} />}
+              />
+            );
+          }
 
-        const isOutOfCredits = isOutOfCreditsPRState(pullRequest);
-        return (
-          <Flex key={pullRequest.repo_name} gap="xs" align="center">
-            <Button
-              variant="primary"
-              icon={<IconRefresh size="xs" />}
-              onClick={() => createPR(runId, pullRequest.repo_name)}
-              disabled={isOutOfCredits && outOfCreditsRetry.disabled}
-              tooltipProps={{
-                title: isOutOfCredits
-                  ? (outOfCreditsRetry.tooltip ?? getStoppedPRMessage(pullRequest))
-                  : pullRequest.pr_creation_error,
-              }}
-            >
-              {t('Retry PR in %s', pullRequest.repo_name)}
-            </Button>
-          </Flex>
-        );
-      })}
+          const isOutOfCredits = isOutOfCreditsPRState(pullRequest);
+          return (
+            <PullRequestRow
+              key={pullRequest.repo_name}
+              title={pullRequest.repo_name}
+              details={
+                !isOutOfCredits &&
+                pullRequest.pr_creation_error && (
+                  <Text size="sm" variant="danger" ellipsis>
+                    {pullRequest.pr_creation_error}
+                  </Text>
+                )
+              }
+              actions={
+                <Button
+                  size="xs"
+                  icon={<IconRefresh size="xs" />}
+                  aria-label={t('Retry PR in %s', pullRequest.repo_name)}
+                  onClick={() => createPR(runId, pullRequest.repo_name)}
+                  disabled={isOutOfCredits && outOfCreditsRetry.disabled}
+                  tooltipProps={{
+                    title: isOutOfCredits
+                      ? (outOfCreditsRetry.tooltip ?? getStoppedPRMessage(pullRequest))
+                      : pullRequest.pr_creation_error,
+                  }}
+                >
+                  {t('Retry')}
+                </Button>
+              }
+            />
+          );
+        })}
+      </Stack>
       {outOfCreditsPullRequests.length > 0 && (
         <Text variant="muted">{getStoppedPRsMessage(outOfCreditsPullRequests)}</Text>
       )}
@@ -123,16 +155,64 @@ export function PullRequestsCard({autofix, section}: PullRequestsCardProps) {
   );
 }
 
-function CopyPullRequestUrlButton({url}: {url: string}) {
-  const {copy} = useCopyToClipboard();
+function PullRequestRow({
+  title,
+  details,
+  actions,
+  href,
+}: {
+  details: ReactNode;
+  title: string;
+  actions?: ReactNode;
+  href?: string;
+}) {
+  const content = (
+    <Flex align="center" gap="md" padding="sm md" minWidth="0">
+      <IconPullRequest size="sm" variant="muted" />
+      <Stack gap="2xs" minWidth="0">
+        <Text bold ellipsis>
+          {title}
+        </Text>
+        {details}
+      </Stack>
+      {href && <IconOpen size="xs" variant="muted" />}
+    </Flex>
+  );
 
   return (
-    <Button
-      variant="primary"
-      icon={<IconCopy size="xs" />}
+    <Flex align="center" gap="xs" borderColor="secondary" radius="md">
+      {href ? <PullRequestLink href={href}>{content}</PullRequestLink> : content}
+      {actions && (
+        <Flex flexShrink={0} paddingRight="sm" marginLeft="auto">
+          {actions}
+        </Flex>
+      )}
+    </Flex>
+  );
+}
+
+function CopyPullRequestUrlButton({url}: {url: string}) {
+  return (
+    <CopyToClipboardButton
+      size="xs"
+      variant="transparent"
+      text={url}
       aria-label={t('Copy PR URL')}
       tooltipProps={{title: t('Copy PR URL')}}
-      onClick={() => copy(url, {successMessage: t('PR URL copied to clipboard.')})}
+      successMessage={t('PR URL copied to clipboard.')}
     />
   );
 }
+
+const PullRequestLink = styled(ExternalLink)`
+  flex: 1;
+  min-width: 0;
+  border-radius: inherit;
+  color: ${p => p.theme.tokens.content.primary};
+
+  &:hover,
+  &:focus-visible {
+    color: ${p => p.theme.tokens.content.primary};
+    background: ${p => p.theme.tokens.background.secondary};
+  }
+`;
