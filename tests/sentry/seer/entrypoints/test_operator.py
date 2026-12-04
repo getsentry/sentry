@@ -854,6 +854,25 @@ class SeerOperatorTest(TestCase):
         assert SeerAutofixOperator.can_trigger_autofix(group=self.group) is False
         mock_check_seer_credits.assert_called_once()
 
+    @with_feature(
+        {"organizations:token-billed-seer-enabled": True, "organizations:autofix-single-run": True}
+    )
+    @patch(
+        "sentry.seer_credit.backend.check_seer_credits",
+        return_value=CheckSeerCreditsResponse(has_enough_credits=True),
+    )
+    def test_can_trigger_autofix_checks_single_run_estimate(
+        self, mock_check_seer_credits: MagicMock
+    ) -> None:
+        SeerAutofixOperator.can_trigger_autofix(group=self.group)
+        self.organization.update_option("sentry:enable_seer_coding", False)
+        SeerAutofixOperator.can_trigger_autofix(group=self.group)
+
+        estimates = [
+            c.args[0].predicted_credit_usage for c in mock_check_seer_credits.call_args_list
+        ]
+        assert estimates == [165, 75]
+
     @patch("sentry.seer_credit.backend.check_seer_credits")
     @patch("sentry.quotas.backend.check_seer_quota", return_value=True)
     def test_can_trigger_autofix_skips_credit_check_when_not_token_billed(

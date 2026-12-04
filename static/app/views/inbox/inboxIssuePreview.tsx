@@ -61,6 +61,7 @@ import {
 import {ParticipantList} from 'sentry/views/issueDetails/sidebar/participantList';
 import {groupApiOptions} from 'sentry/views/issueDetails/useGroup';
 import {useGroupEvent} from 'sentry/views/issueDetails/useGroupEvent';
+import {useIssueDrawersFromUrl} from 'sentry/views/issueDetails/useIssueDrawersFromUrl';
 
 import {InboxIssueKeyTelemetry} from './inboxIssueKeyTelemetry';
 import {InboxIssueSeen} from './inboxIssueSeen';
@@ -87,8 +88,6 @@ export default function InboxIssuePreviewRoute() {
 export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
   const organization = useOrganization();
   const {projects} = useProjects();
-  const [tab, setTab] = useQueryState('preview', inboxIssueTabParser);
-  const [, setTimeRange] = useQueryStates(timeRangeParsers);
   const {
     data: group,
     isPending,
@@ -117,6 +116,34 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
   }
 
   const project = projects.find(p => p.id === group.project.id) ?? group.project;
+
+  // Keyed so drawers opened for one issue close when previewing another.
+  return (
+    <InboxIssuePreviewContent
+      key={group.id}
+      group={group}
+      project={project}
+      event={event}
+      isEventPending={isEventPending}
+    />
+  );
+}
+
+interface InboxIssueSectionProps {
+  event: Event | undefined;
+  group: Group;
+  project: Project;
+}
+
+function InboxIssuePreviewContent({
+  group,
+  project,
+  event,
+  isEventPending,
+}: InboxIssueSectionProps & {isEventPending: boolean}) {
+  const [tab, setTab] = useQueryState('preview', inboxIssueTabParser);
+  const [, setTimeRange] = useQueryStates(timeRangeParsers);
+  useIssueDrawersFromUrl({group, project});
 
   function showTelemetry(zoomRange: ZoomRangeMs) {
     const {start, end, statsPeriod} = buildDetectorZoomQuery({}, zoomRange);
@@ -183,12 +210,6 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
       </Stack>
     </GroupDataContextProvider>
   );
-}
-
-interface InboxIssueSectionProps {
-  event: Event | undefined;
-  group: Group;
-  project: Project;
 }
 
 function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps) {
