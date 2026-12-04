@@ -591,14 +591,19 @@ class OutboxContextDepthTest(TestCase):
         request.resolver_match = ResolverMatch(
             lambda: None, (), {}, url_name="sentry-api-0-organization-details"
         )
+        using = router.db_for_write(CellOutbox)
         with env.active_request(request):
-            with outbox_context(flush=False), outbox_context(flush=False):
-                pass
+            with outbox_context(flush=False):
+                with outbox_context(flush=False):
+                    pass
             assert _context_opened_tags(mock_incr) == []
 
             with override_options({"hybridcloud.outbox.context_depth_metric.min_depth": 2}):
                 with outbox_context(flush=False):
-                    with outbox_context(flush=False), outbox_context(flush=False):
+                    with outbox_context(flush=False):
+                        with outbox_context(flush=False):
+                            pass
+                    with outbox_context(transaction.atomic(using), flush=False):
                         pass
                     with outbox_context(flush=False):
                         pass
@@ -607,6 +612,7 @@ class OutboxContextDepthTest(TestCase):
         assert _context_opened_tags(mock_incr) == [
             {"depth": "2", "caller": caller},
             {"depth": "3", "caller": caller},
+            {"depth": "2", "caller": caller},
             {"depth": "2", "caller": caller},
         ]
 
