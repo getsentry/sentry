@@ -60,6 +60,8 @@ class SeerInvestigationOutcomeHandler(DetectorOutcomeHandler):
         )
 
 
+# TODO: Move the workflow name and anomaly input into anomaly_detection, so this handler and
+# DetectorInvestigation only pass a detector's workflow and input through.
 class AnomalyInput(TypedDict):
     """The anomaly Seer's verification workflow investigates."""
 

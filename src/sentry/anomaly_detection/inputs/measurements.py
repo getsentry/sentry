@@ -476,6 +476,9 @@ _SPAN_SIGNALS = {signal.name: signal for signal in (REQUESTS, FAILED_REQUESTS, *
 _ERROR_SLICES = {Signal.ERRORS_BY_RELEASE: "release", Signal.NEW_ISSUE: "issue.id"}
 
 
+# TODO: Collection should declare each signal's public query once, errors and derived rates
+# included, so this becomes a lookup instead of restating queries that can drift. Make
+# evaluation.series' _DERIVED_RATES public, or move it, as part of that.
 def series_query(key: SeriesKey) -> SeriesQuery:
     """The query collection ran for the series' signal."""
     if key.signal in _DERIVED_RATES:
