@@ -43,6 +43,7 @@ TOKEN_AUTHENTICATION = (
 def _invalid_nonce_reason(user_id: int, session_nonce: str) -> str:
     if not session_nonce:
         return "no_nonce"
+    # Control reads users from its own database, so the nonce it just compared is current.
     if SiloMode.get_current_mode() == SiloMode.CONTROL:
         return "old_session"
     if not options.get("auth.invalid-nonce.check-control.enabled"):
@@ -53,7 +54,7 @@ def _invalid_nonce_reason(user_id: int, session_nonce: str) -> str:
         logger.exception("user.auth.invalid-nonce.check-failed")
         return "check_failed"
     current_nonces = [current_user.session_nonce for current_user in current_users]
-    # Control accepts this session, so only this cell's cached copy of the user is behind.
+    # The cookie holds control's current nonce, so only this cell's cached copy of the user is behind.
     if session_nonce in current_nonces:
         return "stale_cache"
     return "old_session"
