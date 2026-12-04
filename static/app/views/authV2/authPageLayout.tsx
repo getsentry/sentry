@@ -11,6 +11,7 @@ import {InitialLoadingIndicator} from 'sentry/components/initialLoadingIndicator
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 
 import {AuthPageLoadingProvider} from './useAuthPageLoading';
+import {usePreventIosFocusZoom} from './usePreventIosFocusZoom';
 
 interface AuthPageLayoutProps {
   children: (slots: {
@@ -30,6 +31,7 @@ export function AuthPageLayout({
   const location = useLocation();
   const outlet = useOutlet();
   const pageKey = location.pathname.split('/').slice(0, 3).join('/');
+  usePreventIosFocusZoom();
 
   return (
     <AuthPageLoadingProvider>
