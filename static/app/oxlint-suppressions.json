@@ -973,9 +973,6 @@
   "components/tables/keyValueTable/keyValueTableDataRow.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/tables/simpleTable/index.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 6}
-  },
   "components/teamSelector.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
   "components/timeline/index.stories.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 6}
