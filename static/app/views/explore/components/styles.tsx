@@ -23,6 +23,7 @@ export function ExploreControlSection({expanded, ...props}: ExploreControlSectio
   return (
     <Container
       as="aside"
+      background="primary"
       display={{zero: expanded ? 'block' : 'none', xl: 'block'}}
       padding={expanded ? 'md xl' : '0'}
       borderBottomColor={expanded ? {zero: 'primary', xl: 'none'} : 'none'}
