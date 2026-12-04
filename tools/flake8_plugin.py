@@ -736,6 +736,29 @@ def _declared_elements(value: ast.expr) -> list[ast.expr]:
     return [value]
 
 
+def _extend_schema_view_entries(decorators: list[ast.expr], method: str) -> list[ast.expr]:
+    """The `@extend_schema` calls a class's `@extend_schema_view` gives one method
+    `decorators` the class's decorators
+    `method` the method's name, i.e "post"
+    Returns the calls. drf-spectacular applies them to the method, so they count as its own
+    """
+    entries: list[ast.expr] = []
+    for dec in decorators:
+        if not isinstance(dec, ast.Call):
+            continue
+        if _name_of(dec.func).rsplit(".", 1)[-1] != "extend_schema_view":
+            continue
+        for kw in dec.keywords:
+            if kw.arg != method:
+                continue
+            # a method can take one extend_schema or a list of them
+            if isinstance(kw.value, (ast.List, ast.Tuple)):
+                entries.extend(kw.value.elts)
+            else:
+                entries.append(kw.value)
+    return entries
+
+
 def _declared_names(decorators: list[ast.expr], keyword: str) -> set[str]:
     """Short names declared under `@extend_schema(<keyword>=...)`. A serializer
     written with arguments, like `MySerializer(partial=True)`, counts as `MySerializer`"""
@@ -2467,7 +2490,11 @@ class SentryVisitor(ast.NodeVisitor):
         declared_body: set[str] = set()
 
         if publish_status is not None:
-            decorators = self._class_decorators + node.decorator_list
+            decorators = (
+                self._class_decorators
+                + _extend_schema_view_entries(self._class_decorators, node.name)
+                + node.decorator_list
+            )
             declared_params = _declared_names(decorators, "parameters")
             declared_body = _declared_names(decorators, "request")
 

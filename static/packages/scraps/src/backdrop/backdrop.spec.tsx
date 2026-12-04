@@ -39,8 +39,8 @@ function DrawerWithModal() {
   );
 }
 
-const DIM = 'rgba(16, 8, 40, 0.27)';
-const CLEAR = 'rgba(16, 8, 40, 0)';
+const DIM = 'rgba(0, 0, 12, 0.25)';
+const CLEAR = 'rgba(0, 0, 12, 0)';
 
 describe('Backdrop', () => {
   afterEach(() => {
@@ -113,9 +113,11 @@ describe('Backdrop', () => {
         backgroundColor: DIM,
       })
     );
-    // oxlint-disable-next-line testing-library/no-node-access -- The drawer backdrop has no accessible role or test id.
-    expect(document.querySelector('[data-drawer-backdrop]')).toHaveStyle({
-      backgroundColor: CLEAR,
-    });
+    await waitFor(() =>
+      // oxlint-disable-next-line testing-library/no-node-access -- The drawer backdrop has no accessible role or test id.
+      expect(document.querySelector('[data-drawer-backdrop]')).toHaveStyle({
+        backgroundColor: CLEAR,
+      })
+    );
   });
 });

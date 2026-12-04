@@ -392,6 +392,7 @@ class SeerAgentClient:
         record_in_history: bool = True,
         on_run_created: Callable[[SeerRun], None] | None = None,
         billing_feature: int | None = None,
+        enable_turn_queue: bool = False,
     ) -> SeerRun:
         """
         Start a new Seer Agent session.
@@ -443,6 +444,7 @@ class SeerAgentClient:
             intelligence_level=self.intelligence_level,
             is_interactive=self.is_interactive,
             agent_run_options=agent_run_options,
+            enable_turn_queue=enable_turn_queue,
         )
 
         if billing_feature is not None:

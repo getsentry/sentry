@@ -115,7 +115,7 @@ describe('RadioGroupField types', () => {
         </form.AppField>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('infers the schema union for auto-save fields', () => {
@@ -151,7 +151,7 @@ describe('RadioGroupField types', () => {
         </AutoSaveForm>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('rejects item values outside the field union even with a wider onChange', () => {
@@ -176,7 +176,7 @@ describe('RadioGroupField types', () => {
         </form.AppField>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('rejects an onChange callback that only accepts part of the field union', () => {
@@ -197,7 +197,7 @@ describe('RadioGroupField types', () => {
         </form.AppField>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('supports fields with unrestricted string values', () => {
@@ -225,7 +225,7 @@ describe('RadioGroupField types', () => {
         </form.AppField>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 });
 
