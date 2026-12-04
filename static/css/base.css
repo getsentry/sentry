@@ -626,7 +626,7 @@ table {
   border-spacing: 0;
 
   thead {
-    background-color: var(--scraps-background-overlay, var(--legacy-table-bg));
+    background-color: var(--scraps-background-secondary, var(--legacy-table-bg));
   }
 
   col[class*='col-'] {
