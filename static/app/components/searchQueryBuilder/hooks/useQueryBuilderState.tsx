@@ -636,7 +636,8 @@ function getOutOfRangeParenPartners(
 ) {
   const isInRange = (token: TokenResult<Token>) => isTokenInRange(token, start, end);
   const openParens: Array<TokenResult<Token.L_PAREN>> = [];
-  const partners: Array<TokenResult<Token.L_PAREN | Token.R_PAREN>> = [];
+  const openingPartners: Array<TokenResult<Token.L_PAREN>> = [];
+  const closingPartners: Array<TokenResult<Token.R_PAREN>> = [];
 
   for (const token of parsedQuery) {
     if (token.type === Token.L_PAREN) {
@@ -644,12 +645,16 @@ function getOutOfRangeParenPartners(
     } else if (token.type === Token.R_PAREN) {
       const openParen = openParens.pop();
       if (openParen && isInRange(openParen) !== isInRange(token)) {
-        partners.push(isInRange(openParen) ? token : openParen);
+        if (isInRange(openParen)) {
+          closingPartners.push(token);
+        } else {
+          openingPartners.unshift(openParen);
+        }
       }
     }
   }
 
-  return partners.sort((a, b) => a.location.start.offset - b.location.start.offset);
+  return {openingPartners, closingPartners};
 }
 
 function sliceQueryWithout(
@@ -690,12 +695,13 @@ function getQueryAroundTokens(
   const start = firstToken.location.start.offset;
   const end = lastToken.location.end.offset;
   const parsedQuery = parseQuery(query) ?? [];
-  const replacedTokens = parsedQuery.filter(token => isTokenInRange(token, start, end));
-  const imbalance =
-    getParenBalance(parseQuery(text) ?? []) - getParenBalance(replacedTokens);
-  const partners = getOutOfRangeParenPartners(parsedQuery, start, end);
-  const openingPartners = partners.filter(token => token.type === Token.L_PAREN);
-  const closingPartners = partners.filter(token => token.type === Token.R_PAREN);
+  const keptTokens = parsedQuery.filter(token => !isTokenInRange(token, start, end));
+  const imbalance = getParenBalance(parseQuery(text) ?? []) + getParenBalance(keptTokens);
+  const {openingPartners, closingPartners} = getOutOfRangeParenPartners(
+    parsedQuery,
+    start,
+    end
+  );
   const unmatchedPartners =
     imbalance > 0
       ? openingPartners.slice(-imbalance)

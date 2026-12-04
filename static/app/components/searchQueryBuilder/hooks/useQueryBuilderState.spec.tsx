@@ -625,8 +625,20 @@ describe('replacing tokens with text', () => {
       0,
       'browser.name:firefox (custom_tag_name:123)',
     ],
+    [
+      '(browser.name:firefox)) custom_tag_name:123',
+      Token.R_PAREN,
+      0,
+      '(browser.name:firefox ) custom_tag_name:123',
+    ],
+    [
+      '(browser.name:firefox (custom_tag_name:123)',
+      Token.L_PAREN,
+      1,
+      '(browser.name:firefox custom_tag_name:123)',
+    ],
   ] as const)(
-    'removes the deleted paren and its match, if any, from %s when deleting %s #%i',
+    'balances the parens of %s when deleting %s #%i',
     (initialQuery, parenType, parenIndex, expectedQuery) => {
       const {parsedQuery, result} = setup(initialQuery);
       const paren = getParens(parsedQuery, parenType)[parenIndex]!;
@@ -697,11 +709,11 @@ describe('replacing tokens with text', () => {
   );
 
   it.each([
-    [Token.R_PAREN, ')'],
-    [Token.L_PAREN, '('],
+    [')', Token.R_PAREN],
+    ['(', Token.L_PAREN],
   ] as const)(
     'removes only the matching parens left unmatched when pasting one %s over two',
-    (parenType, text) => {
+    (text, parenType) => {
       const {parsedQuery, result} = setup('browser.name:firefox ((custom_tag_name:123))');
 
       act(() =>
