@@ -39,14 +39,14 @@ const background = {
   tertiary: color.neutral.dark.opaque200,
   /**
    *
-   * ![color visualization](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOTQiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCAyOTQgODAiPgogICAgPHJlY3Qgd2lkdGg9IjI5NCIgaGVpZ2h0PSI4MCIgZmlsbD0iIzJEMkIzMCIvPgogIDwvc3ZnPg==)
+   * ![color visualization](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOTQiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCAyOTQgODAiPgogICAgPHJlY3Qgd2lkdGg9IjI5NCIgaGVpZ2h0PSI4MCIgZmlsbD0iIzIzMjEyNSIvPgogIDwvc3ZnPg==)
    *
-   * `overlay` `#2D2B30`
+   * `overlay` `#232125`
    *
    * Used for small floating elements such as tooltips and dropdowns, to
    * emphasize depth in dark mode.
    */
-  overlay: color.neutral.dark.opaque500,
+  overlay: color.neutral.dark.opaque400,
   transparent: {
     ...darkTheme.tokens.background.transparent,
     warning: {
