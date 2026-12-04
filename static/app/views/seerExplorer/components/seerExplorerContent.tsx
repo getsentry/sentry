@@ -217,6 +217,7 @@ export function SeerExplorerContent({
     runId,
     sessionData,
     featureId,
+    billingFeature,
     ownerOnly,
     isPolling,
     isError,
@@ -360,6 +361,7 @@ export function SeerExplorerContent({
     showOutOfCreditsNotice,
     chatDenialReason,
   } = useChatCreditCheck({
+    billingFeature,
     enabled: isComposerShown,
     featureId,
     isRestartPending: !!pendingRestart,
