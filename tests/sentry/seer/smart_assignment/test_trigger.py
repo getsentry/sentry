@@ -145,6 +145,35 @@ class TriggerSmartAssignmentTest(TestCase):
         assert "actual_assignee_user_id" not in mirrors[0].extras
 
     @patch(CLIENT_PATH)
+    def test_dispatch_runs_classic_tools_by_default(self, mock_client_cls: MagicMock) -> None:
+        self._wire_client(mock_client_cls)
+        with self.feature(RUN_FEATURES):
+            trigger_smart_assignment(
+                self.group, ActivityType.SEER_RCA_STARTED, self._seer_started()
+            )
+
+        run_kwargs = mock_client_cls.return_value.start_feature_run.call_args.kwargs
+        assert run_kwargs["agent_run_options"] == {"enable_code_mode_tools": "off"}
+        assert self._mirrors()[0].extras["code_mode"] is False
+
+    @patch(CLIENT_PATH)
+    def test_sampled_dispatch_runs_code_mode_and_records_it(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        self._wire_client(mock_client_cls)
+        with (
+            self.feature(RUN_FEATURES),
+            self.options({"seer.smart_assignment.code_mode_sample_rate": 1.0}),
+        ):
+            trigger_smart_assignment(
+                self.group, ActivityType.SEER_RCA_STARTED, self._seer_started()
+            )
+
+        run_kwargs = mock_client_cls.return_value.start_feature_run.call_args.kwargs
+        assert run_kwargs["agent_run_options"] == {"enable_code_mode_tools": "only"}
+        assert self._mirrors()[0].extras["code_mode"] is True
+
+    @patch(CLIENT_PATH)
     def test_no_seer_customer_flag_is_noop(self, mock_client_cls: MagicMock) -> None:
         self._wire_client(mock_client_cls)
         trigger_smart_assignment(self.group, ActivityType.SEER_RCA_STARTED, self._seer_started())
