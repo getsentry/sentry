@@ -512,6 +512,25 @@ class OrganizationTagsTest(APITestCase, OccurrenceTestMixin, SnubaTestCase):
             {"name": "Tags[Status]", "key": "tags[status]", "totalValues": 1},
         ]
 
+    def test_telemetry_read_token(self) -> None:
+        self.store_event(
+            data={"event_id": "a" * 32, "tags": {"fruit": "apple"}, "timestamp": self.min_ago},
+            project_id=self.project.id,
+        )
+        token = self.create_user_auth_token(user=self.user, scope_list=["telemetry:read"])
+        url = reverse(
+            "sentry-api-0-organization-tags",
+            kwargs={"organization_id_or_slug": self.organization.slug},
+        )
+        auth = {"HTTP_AUTHORIZATION": f"Bearer {token.token}"}
+
+        response = self.client.get(url, {"statsPeriod": "14d", "dataset": "events"}, **auth)
+        assert response.status_code == 200, response.content
+        assert "fruit" in {tag["key"] for tag in response.data}
+
+        response = self.client.get(url, {"statsPeriod": "14d", "dataset": "search_issues"}, **auth)
+        assert response.status_code == 403, response.content
+
 
 class ReplayOrganizationTagsTest(APITestCase, ReplaysSnubaTestCase):
     def test_dataset_replays(self) -> None:

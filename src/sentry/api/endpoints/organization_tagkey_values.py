@@ -8,6 +8,7 @@ from sentry import tagstore
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTagsPermission
 from sentry.api.paginator import SequencePaginator
 from sentry.api.serializers import serialize
 from sentry.api.utils import handle_query_errors
@@ -38,6 +39,7 @@ class OrganizationTagKeyValuesEndpoint(OrganizationEventsEndpointBase):
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }
+    permission_classes = (OrganizationTagsPermission,)
 
     @extend_schema(
         operation_id="listOrganizationTagValues",

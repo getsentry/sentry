@@ -247,8 +247,8 @@ class OrganizationTelemetryPermission(OrganizationPermission):
         if not super().has_permission(request, view):
             return False
         # The token's scopes, here, and the member's scopes, in `get_allowed_scopes`, must
-        # both allow issue data.
-        if request.auth is None or request.GET.get("dataset") not in ISSUE_DATASETS:
+        # both allow non-telemetry data.
+        if request.auth is None or not self.reads_non_telemetry(request):
             return True
         if not ISSUE_DATA_SCOPES.isdisjoint(request.auth.get_scopes()):
             return True
@@ -261,9 +261,32 @@ class OrganizationTelemetryPermission(OrganizationPermission):
         organization: Organization | RpcOrganization | RpcUserOrganizationContext,
     ) -> set[str]:
         allowed_scopes = super().get_allowed_scopes(request, organization)
-        if request.GET.get("dataset") in ISSUE_DATASETS:
+        if self.reads_non_telemetry(request):
             allowed_scopes.discard("telemetry:read")
         return allowed_scopes
+
+    def reads_non_telemetry(self, request: Request) -> bool:
+        """Whether the request asks for data that telemetry:read doesn't cover."""
+        return request.GET.get("dataset") in ISSUE_DATASETS
+
+
+# Tag datasets that are telemetry: errors, and errors with transactions.
+TELEMETRY_TAG_DATASETS = frozenset({"events", "discover"})
+
+
+class OrganizationTagsPermission(OrganizationTelemetryPermission):
+    """For the org tag endpoints. They take any Snuba dataset, so telemetry:read covers only
+    the telemetry ones, and every other dataset still needs an org scope.
+
+    Errors aren't on EAP yet, so `/tags/` is still where their search keys come from.
+    """
+
+    def reads_non_telemetry(self, request: Request) -> bool:
+        dataset = request.GET.get("dataset")
+        if dataset is None:
+            # Tag values read replays for includeReplays when no dataset is set.
+            return request.GET.get("includeReplays") == "1"
+        return dataset not in TELEMETRY_TAG_DATASETS
 
 
 # These are based on ProjectReleasePermission
