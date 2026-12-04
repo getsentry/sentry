@@ -74,10 +74,10 @@ def _add_comment_reaction(
             result = scm_actions.create_pull_request_comment_reaction(
                 scm, str(pr_number), str(comment_id), reaction
             )
+        return str(result["data"]["id"])
     except Exception as e:
         sentry_sdk.capture_exception(e)
         return None
-    return str(result["data"]["id"])
 
 
 def _delete_comment_reaction(
@@ -118,17 +118,19 @@ def _add_review_reaction(
     pr_number: int,
     review_id: int,
     reaction: Reaction,
-) -> None:
-    """React to a submitted PR review's body via the SCM platform."""
+) -> bool:
+    """React to a submitted PR review's body. Returns whether the reaction was added."""
     if not isinstance(scm, CreatePullRequestReviewReactionProtocol):
         logger.warning("autofix.pr_iteration.review_trigger.unsupported_provider")
-        return
+        return False
     try:
         scm_actions.create_pull_request_review_reaction(
             scm, str(pr_number), str(review_id), reaction
         )
     except Exception as e:
         sentry_sdk.capture_exception(e)
+        return False
+    return True
 
 
 def _delete_own_review_reactions(
@@ -154,25 +156,29 @@ def _delete_own_review_reactions(
 
 def _add_reaction(
     scm: SourceCodeManager, source: PrCommentSource, pr_number: int, reaction: Reaction
-) -> str | None:
-    """Add ``reaction`` and return its id. Review bodies have no reaction ids."""
+) -> tuple[bool, str | None]:
+    """Add ``reaction``. Returns whether it was added, and its id: review bodies have none."""
     match source:
         case GithubPrReviewBodyFeedbackSource(review_id=int() as review_id):
-            _add_review_reaction(scm, pr_number=pr_number, review_id=review_id, reaction=reaction)
+            added = _add_review_reaction(
+                scm, pr_number=pr_number, review_id=review_id, reaction=reaction
+            )
+            return added, None
         case (
             GithubPrCommentFeedbackSource(comment=GithubIssueComment(id=int() as comment_id))
             | GithubPrReviewCommentFeedbackSource(
                 comment=GithubIssueComment(id=int() as comment_id)
             )
         ):
-            return _add_comment_reaction(
+            reaction_id = _add_comment_reaction(
                 scm,
                 source_type=source.type,
                 pr_number=pr_number,
                 comment_id=comment_id,
                 reaction=reaction,
             )
-    return None
+            return reaction_id is not None, reaction_id
+    return False, None
 
 
 def _remove_reaction(
@@ -234,7 +240,10 @@ def _set_reaction(
                 return False
         if row.reaction not in replaces:
             return False
-        new_id = _add_reaction(scm, source, pr_number, new)
+        added, new_id = _add_reaction(scm, source, pr_number, new)
+        if not added:
+            metrics.incr("autofix.pr_iteration.reaction_add_failed", tags={"reaction": new})
+            return False
         if row.reaction:
             _remove_reaction(scm, source, pr_number, row.reaction, row.reaction_id)
         row.reaction = new
@@ -252,15 +261,18 @@ def ack_feedback(
     pr_number: int,
 ) -> None:
     """React to feedback as it arrives: :eyes:, or :confused: while the run is out of credits."""
-    if is_github_rate_limit_sensitive(Organization.objects.get_from_cache(id=organization_id).slug):
-        return
-    seer_run = get_seer_run(run_id=run_id, organization_id=organization_id)
-    if seer_run is None:
-        # A legacy run has nowhere to record the reaction.
-        logger.warning("autofix.pr_iteration.ack_reaction.no_seer_run", extra={"run_id": run_id})
-        return
-    held = out_of_credits_marker(seer_run) is not None
     try:
+        organization = Organization.objects.get_from_cache(id=organization_id)
+        if is_github_rate_limit_sensitive(organization.slug):
+            return
+        seer_run = get_seer_run(run_id=run_id, organization_id=organization_id)
+        if seer_run is None:
+            # A legacy run has nowhere to record the reaction.
+            logger.warning(
+                "autofix.pr_iteration.ack_reaction.no_seer_run", extra={"run_id": run_id}
+            )
+            return
+        held = out_of_credits_marker(seer_run) is not None
         _set_reaction(
             scm, seer_run, source, pr_number, "confused" if held else "eyes", replaces=(None,)
         )
@@ -477,15 +489,14 @@ def react_to_completed_iteration(
         return outcomes
 
     iterations = get_iterations(state)
-    if not iterations or not (iterations[-1].blocks[0].message.metadata or {}).get("feedback"):
+    if not any((it.blocks[0].message.metadata or {}).get("feedback") for it in iterations):
         record("no_feedback")
         return outcomes
 
-    latest = _iteration_sources(iterations[-1])
-    if not latest:
+    sources = [source for it in reversed(iterations) for source in _iteration_sources(it)]
+    if not sources:
         record("no_pr_comment_sources")
         return outcomes
-    sources = [*latest, *(source for it in iterations[:-1] for source in _iteration_sources(it))]
 
     if is_synced:
         _react(

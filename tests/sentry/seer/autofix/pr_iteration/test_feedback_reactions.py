@@ -51,6 +51,34 @@ class FeedbackReactionTest(TestCase):
         row = SeerRunFeedbackReaction.objects.get()
         assert (row.reaction, row.reaction_id) == ("hooray", "r4")
 
+    def test_failed_add_keeps_the_old_reaction_and_retries(
+        self, mock_add: MagicMock, mock_delete: MagicMock
+    ) -> None:
+        mock_add.side_effect = ["r1", None, "r2"]
+        self._ack()
+
+        assert not self._set("confused", (None, "eyes"))
+        mock_delete.assert_not_called()
+        row = SeerRunFeedbackReaction.objects.get()
+        assert (row.reaction, row.reaction_id) == ("eyes", "r1")
+
+        assert self._set("confused", (None, "eyes"))
+        assert [c.kwargs["reaction_id"] for c in mock_delete.call_args_list] == ["r1"]
+        row.refresh_from_db()
+        assert (row.reaction, row.reaction_id) == ("confused", "r2")
+
+    def test_failed_ack_is_retried_by_the_next_ack(
+        self, mock_add: MagicMock, mock_delete: MagicMock
+    ) -> None:
+        mock_add.side_effect = [None, "r1"]
+        self._ack()
+        assert SeerRunFeedbackReaction.objects.get().reaction is None
+
+        self._ack()
+
+        row = SeerRunFeedbackReaction.objects.get()
+        assert (row.reaction, row.reaction_id) == ("eyes", "r1")
+
     def test_leaves_feedback_it_has_no_record_of(
         self, mock_add: MagicMock, mock_delete: MagicMock
     ) -> None:
