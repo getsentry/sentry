@@ -1,9 +1,9 @@
 import {useMatches} from 'react-router';
-import {useTheme} from '@emotion/react';
 import {IconUpload} from '@sentry/icons/upload';
 
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 import {toast} from '@sentry/scraps/toast';
 
 import {
@@ -25,7 +25,8 @@ interface WidgetShareMenuProps {
 }
 
 export function WidgetShareMenu({chartRef, title}: WidgetShareMenuProps) {
-  const theme = useTheme();
+  // Canvas can't resolve CSS variables, so the colors must be literal values
+  const theme = useResolvedTheme();
   const organization = useOrganization({allowNull: true});
   const matches = useMatches();
 
