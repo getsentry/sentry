@@ -626,9 +626,10 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
             hasCustomSkuPrices && typeof customPrice === 'number'
               ? toCents(customPrice)
               : undefined,
-          // Soft caps and a PAYG max spend are mutually exclusive, and a null soft cap
-          // removes the line item's current one.
-          softCapType: maxSpendEnabled ? null : (softCapType ?? null),
+          // The form doesn't load a line item's current soft cap, so an untouched one
+          // is left out and keeps it. Null removes it, which a PAYG max spend needs
+          // since the two are mutually exclusive.
+          softCapType: maxSpendEnabled ? null : softCapType,
           paygCpe:
             maxSpendEnabled && paygCpe !== undefined && paygCpe !== ''
               ? toCpeCents(Number(paygCpe))

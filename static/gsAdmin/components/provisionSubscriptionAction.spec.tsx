@@ -681,18 +681,15 @@ describe('provisionSubscriptionAction', () => {
                   customPrice: 100000,
                   softCapType: 'TRUE_FORWARD',
                 },
-                {
-                  uid: seerCreditsUid,
-                  reserved: 20000,
-                  customPrice: 300000,
-                  softCapType: null,
-                },
+                {uid: seerCreditsUid, reserved: 20000, customPrice: 300000},
               ],
             }),
           })
         );
       });
       const [, {data}] = updateMock.mock.calls[0];
+      // Leaving it out keeps the line item's current soft cap.
+      expect(data.lineItems[1].softCapType).toBeUndefined();
       for (const field of [
         'reservedErrors',
         'customPriceErrors',
