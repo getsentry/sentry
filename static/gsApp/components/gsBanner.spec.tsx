@@ -311,9 +311,6 @@ describe('GSBanner', () => {
         route: '/settings/past-due/billing/details/',
       },
     });
-    // Modal does the navigation
-    const {router} = renderGlobalModal();
-
     expect(await screen.findByTestId('banner-alert-past-due')).toBeInTheDocument();
     expect(
       screen.getByRole('button', {name: /update payment information/i})
@@ -321,6 +318,9 @@ describe('GSBanner', () => {
       'href',
       '/settings/past-due/billing/details/?referrer=banner-billing-failure'
     );
+
+    // Modal does the navigation
+    const {router} = renderGlobalModal();
     expect(await screen.findByTestId('modal-past-due')).toBeInTheDocument();
 
     expect(screen.getByTestId('modal-continue-button')).toBeInTheDocument();
