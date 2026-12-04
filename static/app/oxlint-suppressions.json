@@ -521,9 +521,6 @@
   "components/modals/privateGamingSdkAccessModal.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/modals/redirectToProject.spec.tsx": {
-    "@sentry/require-fake-timer-cleanup": {"count": 1}
-  },
   "components/modals/reprocessEventModal.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
