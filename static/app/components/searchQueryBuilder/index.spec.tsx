@@ -421,6 +421,25 @@ describe('SearchQueryBuilder', () => {
       const option = await screen.findByRole('option', {name: 'Firefox'});
       expect(within(option).queryByTestId('severity-indicator')).not.toBeInTheDocument();
     });
+
+    it('does not render a severity indicator next to example patterns when the severity value is a regex', async () => {
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          allowRegexOperators
+          filterKeys={severityFilterKeys}
+          initialQuery='severity:""'
+        />
+      );
+
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Edit operator for filter: severity'})
+      );
+      await userEvent.click(screen.getByRole('option', {name: 'matches regex'}));
+
+      const option = await screen.findByRole('option', {name: 'UUID'});
+      expect(within(option).queryByTestId('severity-indicator')).not.toBeInTheDocument();
+    });
   });
 
   describe('rendering search query builder', () => {
@@ -456,6 +475,31 @@ describe('SearchQueryBuilder', () => {
     });
 
     describe('footer', () => {
+      it('links the RE2 syntax hint to the regex search docs when editing a regex value', async () => {
+        render(
+          <SearchQueryBuilder
+            {...defaultProps}
+            allowRegexOperators
+            initialQuery="browser.name://firefox//"
+          />
+        );
+
+        await userEvent.click(
+          screen.getByRole('button', {name: 'Edit value for filter: browser.name'})
+        );
+        const link = await screen.findByRole('link', {name: 'RE2 syntax'});
+        await userEvent.pointer({keys: '[MouseLeft>]', target: link});
+
+        expect(link).toHaveAttribute(
+          'href',
+          'https://docs.sentry.io/concepts/search/#regular-expressions-logs-only'
+        );
+        expect(screen.getByRole('combobox', {name: 'Edit filter value'})).toHaveFocus();
+        expect(
+          screen.getByText(/Patterns match anywhere in the value/)
+        ).toBeInTheDocument();
+      });
+
       it('displays wildcard footer when canUseWildcard is true', async () => {
         render(
           <SearchQueryBuilder {...defaultProps} initialQuery="browser.name:Firefox" />
