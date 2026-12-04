@@ -55,7 +55,7 @@ class SeerInvestigationOutcomeHandler(DetectorOutcomeHandler):
             detector_type=detector.type,
             service_account_id=service_account_id,
             workflow="anomaly_verification_then_full",
-            workflow_input=_investigation_source(detector.id, investigation.decision),
+            source=_investigation_source(detector.id, investigation.decision),
             occurrence_id=investigation.id,
         )
 

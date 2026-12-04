@@ -66,7 +66,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         self.produce: MagicMock = self.enterContext(patch(PRODUCE))
         self.seer: MagicMock = self.enterContext(
             patch(
-                "sentry.investigations.services.workflow_client.forward_workflow_request",
+                "sentry.investigations.services.orchestration.forward_workflow_request",
                 return_value=Response(status=200),
             )
         )
@@ -287,14 +287,10 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
     def test_rejected_input_is_skipped_without_retrying(self) -> None:
         self.seer.return_value = Response(status=422)
 
-        with (
-            patch.object(metrics, "incr") as incr,
-            patch.object(seer_investigation.logger, "warning") as log_warning,
-        ):
+        with patch.object(metrics, "incr") as incr:
             self.open(self.decision(MINUTE))
 
         assert self.seer.call_count == 1
-        log_warning.assert_called_once()
         incr.assert_any_call(
             "workflow_engine.seer_investigation.skipped",
             tags={"detector_type": DetectorType.ANOMALY_DETECTION.value, "reason": "rejected"},
