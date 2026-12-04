@@ -77,10 +77,6 @@ export type ModalRenderProps = {
    * Reference to the modal's container.
    */
   modalContainerRef?: React.RefObject<HTMLDivElement | null>;
-  /**
-   * Temporarily allows focus in an overlay rendered outside the modal.
-   */
-  setFocusContainmentPaused?: (paused: boolean) => void;
 };
 
 export type ModalRenderer = (renderProps: ModalRenderProps) => React.ReactNode;

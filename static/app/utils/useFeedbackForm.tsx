@@ -93,14 +93,8 @@ function useOpenForm() {
         formRef.current = await feedback.createForm({
           ...defaultOptions,
           ...optionOverrides,
-          onFormClose: () => {
-            close();
-            optionOverrides?.onFormClose?.();
-          },
-          onFormSubmitted: () => {
-            cleanup();
-            optionOverrides?.onFormSubmitted?.();
-          },
+          onFormClose: close,
+          onFormSubmitted: cleanup,
         });
 
         formOptionsOverrideRef.current = optionOverrides ?? null;

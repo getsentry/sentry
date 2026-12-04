@@ -1,5 +1,4 @@
 import type * as React from 'react';
-import {Fragment} from 'react';
 import {ThemeProvider} from '@emotion/react';
 import {
   act,
@@ -394,36 +393,6 @@ it('renders interactive tooltip inside the modal', async () => {
   await userEvent.click(await screen.findByText('Click me'));
 
   expect(buttonClick).toHaveBeenCalled();
-});
-
-it('allows an external control to receive focus while the modal is paused', async () => {
-  render(<GlobalModal />, {wrapper});
-  render(<button>External control</button>);
-
-  act(() =>
-    openModal(({CloseButton, setFocusContainmentPaused}) => (
-      <Fragment>
-        <CloseButton />
-        <button onClick={() => setFocusContainmentPaused?.(true)}>Pause modal</button>
-        <button onClick={() => setFocusContainmentPaused?.(false)}>Resume modal</button>
-      </Fragment>
-    ))
-  );
-
-  expect(
-    screen.queryByRole('button', {name: 'External control'})
-  ).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', {name: 'Pause modal'}));
-  const externalControl = screen.getByRole('button', {name: 'External control'});
-  await userEvent.click(externalControl);
-  expect(externalControl).toHaveFocus();
-
-  await userEvent.click(screen.getByRole('button', {name: 'Resume modal'}));
-  await userEvent.tab();
-  expect(screen.getByRole('button', {name: 'Close Modal'})).toHaveFocus();
-  expect(
-    screen.queryByRole('button', {name: 'External control'})
-  ).not.toBeInTheDocument();
 });
 
 describe('useModal', () => {

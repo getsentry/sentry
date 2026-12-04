@@ -90,6 +90,9 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     [options]
   );
 
+  // Portals retain the app's React context but leave its DOM query containers.
+  // Use the portal's breakpoint here so responsive props agree with its CSS
+  // container queries instead of inheriting the app's breakpoint.
   const portalRef = useRef(portal);
   const restoreFocus = useCallback(() => {
     const target = getReturnFocus?.();
@@ -118,10 +121,6 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     containerRef.current = element;
     setContainer(element);
   }, []);
-  const [pausedModalId, setPausedModalId] = useState<number>();
-  const setFocusContainmentPaused = (paused: boolean) => {
-    setPausedModalId(paused ? modalId : undefined);
-  };
   const clickClose = (e: React.MouseEvent) =>
     containerRef.current === e.target &&
     allowBackdropClickClose &&
@@ -144,7 +143,6 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     Body: ModalBody,
     Footer: ModalFooter,
     modalContainerRef: containerRef,
-    setFocusContainmentPaused,
     closeModal,
   };
 
@@ -152,7 +150,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     <ContainerQueryProvider elementRef={portalRef}>
       <AnimatePresence>
         {visible && (
-          <ModalOverlay portal={portal} paused={pausedModalId === modalId}>
+          <ModalOverlay portal={portal}>
             {backdrop && (
               <Backdrop
                 zIndex="modal"
@@ -160,7 +158,6 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
               />
             )}
             <ModalUnderlay
-              paused={pausedModalId === modalId}
               restoreFocus={restoreFocus}
               onEscape={() => closeModal('escape-key')}
               dismissOnEscape={closeEvents === 'all' || closeEvents === 'escape-key'}
@@ -179,7 +176,11 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
               `}
               onClick={backdrop ? clickClose : undefined}
             >
+              {/* Keep nested React Aria overlays, such as BottomSheet, inside the
+                  modal's focus scope. */}
               <UNSAFE_PortalProvider getContainer={() => containerRef.current ?? portal}>
+                {/* Render tooltips inside the modal so users can click links and
+                    select text in them. */}
                 <TooltipContext value={{container}}>
                   <MotionContainer
                     role="dialog"
@@ -242,13 +243,12 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
 
 function ModalOverlay({
   children,
-  paused,
   portal,
-}: React.PropsWithChildren<{paused: boolean; portal: HTMLDivElement}>) {
+}: React.PropsWithChildren<{portal: HTMLDivElement}>) {
   const isPresent = useIsPresent();
 
   return (
-    <Overlay portalContainer={portal} isExiting={!isPresent || paused}>
+    <Overlay portalContainer={portal} isExiting={!isPresent}>
       {children}
     </Overlay>
   );
@@ -257,22 +257,19 @@ function ModalOverlay({
 function ModalUnderlay({
   dismissOnEscape,
   onEscape,
-  paused,
   ref,
   restoreFocus,
   ...props
 }: FlexProps & {
   dismissOnEscape: boolean;
   onEscape: () => void;
-  paused: boolean;
   restoreFocus: () => void;
 }) {
   const isPresent = useIsPresent();
-  const active = isPresent && !paused;
   const underlayRef = useRef<HTMLDivElement>(null);
   const mergedRef = useMemo(() => mergeRefs(underlayRef, ref), [ref]);
   const state = useOverlayTriggerState({
-    isOpen: active,
+    isOpen: isPresent,
     onOpenChange: open => {
       if (!open) {
         onEscape();
@@ -280,7 +277,7 @@ function ModalUnderlay({
     },
   });
   const {modalProps} = useModalOverlay(
-    {isKeyboardDismissDisabled: !active || !dismissOnEscape},
+    {isKeyboardDismissDisabled: !isPresent || !dismissOnEscape},
     state,
     underlayRef
   );
