@@ -620,27 +620,6 @@ function updateFreeText(
   };
 }
 
-function matchParens(parsedQuery: ParseResult | null) {
-  const openParens: Array<TokenResult<Token.L_PAREN>> = [];
-  const pairs: Array<[TokenResult<Token.L_PAREN>, TokenResult<Token.R_PAREN>]> = [];
-  let hasUnmatchedParen = false;
-
-  for (const token of parsedQuery ?? []) {
-    if (token.type === Token.L_PAREN) {
-      openParens.push(token);
-    } else if (token.type === Token.R_PAREN) {
-      const openParen = openParens.pop();
-      if (openParen) {
-        pairs.push([openParen, token]);
-      } else {
-        hasUnmatchedParen = true;
-      }
-    }
-  }
-
-  return {hasUnmatchedParen: hasUnmatchedParen || openParens.length > 0, pairs};
-}
-
 function getParensMatchedAcrossRange(
   parsedQuery: ParseResult | null,
   start: number,
@@ -648,13 +627,21 @@ function getParensMatchedAcrossRange(
 ): Array<TokenResult<Token.L_PAREN | Token.R_PAREN>> {
   const isInRange = (token: TokenResult<Token>) =>
     token.location.start.offset >= start && token.location.end.offset <= end;
+  const openParens: Array<TokenResult<Token.L_PAREN>> = [];
+  const partners: Array<TokenResult<Token.L_PAREN | Token.R_PAREN>> = [];
 
-  return matchParens(parsedQuery)
-    .pairs.filter(
-      ([openParen, closeParen]) => isInRange(openParen) !== isInRange(closeParen)
-    )
-    .map(([openParen, closeParen]) => (isInRange(openParen) ? closeParen : openParen))
-    .sort((a, b) => a.location.start.offset - b.location.start.offset);
+  for (const token of parsedQuery ?? []) {
+    if (token.type === Token.L_PAREN) {
+      openParens.push(token);
+    } else if (token.type === Token.R_PAREN) {
+      const openParen = openParens.pop();
+      if (openParen && isInRange(openParen) !== isInRange(token)) {
+        partners.push(isInRange(openParen) ? token : openParen);
+      }
+    }
+  }
+
+  return partners.sort((a, b) => a.location.start.offset - b.location.start.offset);
 }
 
 function sliceQueryWithout(
@@ -694,16 +681,14 @@ function getQueryAroundTokens(
 
   const start = firstToken.location.start.offset;
   const end = lastToken.location.end.offset;
-  const partners = matchParens(parseQuery(text)).hasUnmatchedParen
-    ? []
-    : getParensMatchedAcrossRange(parseQuery(query), start, end);
+  const isDeletion = text.trim() === '';
+  const partners = isDeletion
+    ? getParensMatchedAcrossRange(parseQuery(query), start, end)
+    : [];
 
   let before = sliceQueryWithout(query, 0, start, partners);
   let after = sliceQueryWithout(query, end, query.length, partners);
-  const removedTokens = [...tokens, ...partners];
-  const countOf = (type: Token) =>
-    removedTokens.filter(token => token.type === type).length;
-  if (text.trim() === '' && countOf(Token.L_PAREN) === countOf(Token.R_PAREN)) {
+  if (isDeletion) {
     while (before.trimEnd().endsWith('(') && after.trimStart().startsWith(')')) {
       before = before.trimEnd().slice(0, -1);
       after = after.trimStart().slice(1);

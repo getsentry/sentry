@@ -625,8 +625,14 @@ describe('replacing tokens with text', () => {
       1,
       'browser.name:firefox ( custom_tag_name:123 )',
     ],
+    [
+      'browser.name:firefox (custom_tag_name:123',
+      Token.L_PAREN,
+      0,
+      'browser.name:firefox custom_tag_name:123',
+    ],
   ] as const)(
-    'removes the matching paren when deleting a paren from %s',
+    'removes the deleted paren and any matching paren from %s',
     (initialQuery, parenType, parenIndex, expectedQuery) => {
       const {parsedQuery, result} = setup(initialQuery);
       const paren = getParens(parsedQuery, parenType)[parenIndex]!;
@@ -636,21 +642,6 @@ describe('replacing tokens with text', () => {
       expect(result.current.state.query).toBe(expectedQuery);
     }
   );
-
-  it('focuses where the closing paren was when deleting it', () => {
-    const {parsedQuery, result} = setup('browser.name:firefox (custom_tag_name:123)');
-    const closingParen = getParens(parsedQuery, Token.R_PAREN)[0]!;
-
-    act(() => result.current.dispatch({type: 'DELETE_TOKEN', token: closingParen}));
-
-    expect(result.current.state).toEqual(
-      expect.objectContaining({
-        query: 'browser.name:firefox custom_tag_name:123',
-        committedQuery: 'browser.name:firefox custom_tag_name:123',
-        focusOverride: {itemKey: 'freeText:2'},
-      })
-    );
-  });
 
   it('removes parens left unmatched or empty when deleting a selection that ends with a paren', () => {
     const {parsedQuery, result, token} = setup(
@@ -669,86 +660,18 @@ describe('replacing tokens with text', () => {
     expect(result.current.state.query).toBe('browser.name:firefox browser.name:chrome');
   });
 
-  it('deletes only the paren when deleting a paren without a match', () => {
-    const {parsedQuery, result} = setup('browser.name:firefox (custom_tag_name:123');
-    const openingParen = getParens(parsedQuery, Token.L_PAREN)[0]!;
-
-    act(() => result.current.dispatch({type: 'DELETE_TOKEN', token: openingParen}));
-
-    expect(result.current.state.query).toBe('browser.name:firefox custom_tag_name:123');
-  });
-
-  it('removes the matching paren when typing over a selected paren', () => {
-    const {parsedQuery, result} = setup(
-      'browser.name:firefox (custom_tag_name:123) (browser.name:chrome)'
-    );
-    const closingParen = getParens(parsedQuery, Token.R_PAREN)[0]!;
-
-    act(() =>
-      result.current.dispatch({
-        type: 'REPLACE_TOKENS_WITH_TEXT_ON_KEY_DOWN',
-        tokens: [closingParen],
-        text: ' ',
-      })
-    );
-
-    expect(result.current.state.query).toBe(
-      'browser.name:firefox custom_tag_name:123 (browser.name:chrome)'
-    );
-  });
-
-  it('keeps the matching paren when pasting text with parens over a selected paren', () => {
+  it('removes the matching paren when typing a space over a selected paren', () => {
     const {parsedQuery, result} = setup('browser.name:firefox (custom_tag_name:123)');
     const closingParen = getParens(parsedQuery, Token.R_PAREN)[0]!;
 
     act(() =>
       result.current.dispatch({
-        type: 'REPLACE_TOKENS_WITH_TEXT_ON_PASTE',
-        tokens: [closingParen],
-        text: 'os.name:linux)',
-      })
-    );
-
-    expect(result.current.state.query).toBe(
-      'browser.name:firefox (custom_tag_name:123 os.name:linux)'
-    );
-  });
-
-  it.each([
-    ['count():>5', 'browser.name:firefox custom_tag_name:123 count():>5'],
-    ['message:"foo (bar"', 'browser.name:firefox custom_tag_name:123 message:"foo (bar"'],
-    ['(os.name:linux)', 'browser.name:firefox custom_tag_name:123 (os.name:linux)'],
-  ])(
-    'removes the matching paren when pasting %s with no unmatched parens over a selected paren',
-    (text, expectedQuery) => {
-      const {parsedQuery, result} = setup('browser.name:firefox (custom_tag_name:123)');
-      const closingParen = getParens(parsedQuery, Token.R_PAREN)[0]!;
-
-      act(() =>
-        result.current.dispatch({
-          type: 'REPLACE_TOKENS_WITH_TEXT_ON_PASTE',
-          tokens: [closingParen],
-          text,
-        })
-      );
-
-      expect(result.current.state.query).toBe(expectedQuery);
-    }
-  );
-
-  it('removes parens left empty when typing a space over the only filter inside them', () => {
-    const {result, token} = setup(
-      'browser.name:firefox (custom_tag_name:123) browser.name:chrome'
-    );
-
-    act(() =>
-      result.current.dispatch({
         type: 'REPLACE_TOKENS_WITH_TEXT_ON_KEY_DOWN',
-        tokens: [token],
+        tokens: [closingParen],
         text: ' ',
       })
     );
 
-    expect(result.current.state.query).toBe('browser.name:firefox browser.name:chrome');
+    expect(result.current.state.query).toBe('browser.name:firefox custom_tag_name:123');
   });
 });

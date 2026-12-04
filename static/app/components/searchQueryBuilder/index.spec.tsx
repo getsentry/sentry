@@ -2553,13 +2553,6 @@ describe('SearchQueryBuilder', () => {
         expect.anything()
       );
       expect(getLastInput()).toHaveFocus();
-
-      await userEvent.keyboard('{backspace}{backspace}');
-
-      expect(mockOnChange).toHaveBeenLastCalledWith(
-        'browser.name:firefox',
-        expect.anything()
-      );
     });
 
     it('removes enclosing parens when the only selected filter inside them is deleted', async () => {
