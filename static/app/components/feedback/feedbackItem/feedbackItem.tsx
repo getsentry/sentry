@@ -23,10 +23,12 @@ import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
+import {isAgentFeedback} from 'sentry/utils/feedback/isAgentFeedback';
 import type {FeedbackIssue} from 'sentry/utils/feedback/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {GroupIdProvider} from 'sentry/views/issueDetails/groupIdContext';
 
+import {AgentFeedbackActivity} from './agentFeedbackActivity';
 import {CrashReportSection} from './crashReportSection';
 import {FeedbackActivitySection} from './feedbackActivitySection';
 import {FeedbackItemHeader} from './feedbackItemHeader';
@@ -45,8 +47,12 @@ interface Props {
 export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
   const organization = useOrganization();
   const crashReportId = eventData?.contexts?.feedback?.associated_event_id;
+  const isAgent = !!eventData && isAgentFeedback(feedbackItem, eventData);
+  // Agent Activity covers the trace, which only holds the feedback submission.
   const hasTracePreview =
-    !!eventData?.contexts.trace?.trace_id && !eventHasSyntheticTrace(eventData);
+    !isAgent &&
+    !!eventData?.contexts.trace?.trace_id &&
+    !eventHasSyntheticTrace(eventData);
 
   const overflowRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -76,6 +82,15 @@ export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
           </FeedbackItemSection>
 
           <FeedbackUrl eventData={eventData} feedbackItem={feedbackItem} />
+
+          {eventData && feedbackItem.project && isAgent ? (
+            <AgentFeedbackActivity
+              key={feedbackItem.id}
+              event={eventData}
+              message={feedbackItem.metadata.message}
+              project={feedbackItem.project}
+            />
+          ) : null}
 
           {crashReportId && feedbackItem.project ? (
             <FeedbackItemSection
