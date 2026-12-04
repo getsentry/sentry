@@ -112,9 +112,10 @@ class BaseIssueOperation(DefaultFieldsModel):
         )
 
     def update_if_waiting_for_snuba(self, **fields: Any) -> bool:
-        """Update the operation only if it is still waiting for Snuba.
+        """Return True if this worker moved the operation out of WAITING_FOR_SNUBA.
 
-        Return True if the row was updated, or False if it is no longer waiting.
+        Another poll can finish while this worker is querying Snuba. Only the worker
+        that updates the row should record completion or queue an unmerge source refresh.
         """
         return (
             type(self)
@@ -194,7 +195,7 @@ class IssueMergeOperation(BaseIssueOperation):
         )
 
     def on_snuba_completion(self) -> bool:
-        # Keep the saved end_merge command until Snuba confirms the move.
+        # Complete the merge and clear the batch cursor holding the end_merge inputs.
         return self.update_if_waiting_for_snuba(status=OperationStatus.COMPLETE, batch_cursor={})
 
 
