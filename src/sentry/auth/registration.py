@@ -2,12 +2,19 @@ from datetime import timedelta
 
 from django.contrib.auth.hashers import make_password
 from django.db import router, transaction
+from django.http import HttpRequest
 from django.utils import timezone
 
-from sentry.auth.email_verification import DEFAULT_MAX_AGE_MINUTES
+from sentry.auth.email_verification import (
+    DEFAULT_MAX_AGE_MINUTES,
+    PENDING_VERIFICATION_SESSION_KEY,
+    send_signup_verification_email,
+)
 from sentry.users.models.pending_user import PendingUser
 from sentry.users.models.user import User
 from sentry.users.models.useremail import UserEmail
+
+PENDING_USER_ID_SESSION_KEY = "pending_user_id"
 
 
 def create_password_user(
@@ -40,6 +47,24 @@ def create_pending_password_signup(
             subscribe=subscribe,
             expires_at=expires_at,
         )
+
+
+def send_pending_password_signup_verification(
+    request: HttpRequest, pending: PendingUser, *, url_name: str, email_hash: str | None = None
+) -> None:
+    send_signup_verification_email(
+        email=pending.email,
+        url_name=url_name,
+        max_age_minutes=DEFAULT_MAX_AGE_MINUTES,
+        email_hash=email_hash,
+    )
+    request.session[PENDING_VERIFICATION_SESSION_KEY] = pending.email
+    request.session[PENDING_USER_ID_SESSION_KEY] = pending.id
+
+
+def clear_pending_password_signup_session(request: HttpRequest) -> None:
+    request.session.pop(PENDING_VERIFICATION_SESSION_KEY, None)
+    request.session.pop(PENDING_USER_ID_SESSION_KEY, None)
 
 
 def get_pending_password_signup(*, pending_user_id: int, verified_email: str) -> PendingUser | None:

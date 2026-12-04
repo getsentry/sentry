@@ -14,11 +14,13 @@ from sentry import ratelimits as ratelimiter
 from sentry.analytics.events.signup_email_verification import (
     SignupEmailVerificationClickedEvent,
 )
+from sentry.auth.email_verification import (
+    PENDING_VERIFICATION_SESSION_KEY as PENDING_VERIFICATION_SESSION_KEY,
+)
 from sentry.auth.email_verification import SignupLinkExpired, hash_email, verify_signup_link
 from sentry.utils import metrics
 from sentry.web.frontend.base import BaseView
 
-PENDING_VERIFICATION_SESSION_KEY = "pending_signup_verification_email"
 # Feeds the pending page's expiry_text display
 PENDING_EXPIRY_TEXT_SESSION_KEY = "pending_signup_verification_expiry_minutes"
 
