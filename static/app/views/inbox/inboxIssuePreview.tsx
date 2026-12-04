@@ -125,7 +125,6 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
       group={group}
       project={project}
       event={event}
-      isEventPending={isEventPending}
     />
   );
 }
@@ -136,12 +135,7 @@ interface InboxIssueSectionProps {
   project: Project;
 }
 
-function InboxIssuePreviewContent({
-  group,
-  project,
-  event,
-  isEventPending,
-}: InboxIssueSectionProps & {isEventPending: boolean}) {
+function InboxIssuePreviewContent({group, project, event}: InboxIssueSectionProps) {
   const [tab, setTab] = useQueryState('preview', inboxIssueTabParser);
   const [, setTimeRange] = useQueryStates(timeRangeParsers);
   useIssueDrawersFromUrl({group, project});
