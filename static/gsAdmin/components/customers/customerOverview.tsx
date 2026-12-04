@@ -801,9 +801,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
           <DetailLabel title="Projects">
             {customer.totalProjects?.toLocaleString()} / {UNLIMITED}{' '}
           </DetailLabel>
-          <DetailLabel title="ARR">
-            {formatCurrency(customer.acv ?? 0)}
-          </DetailLabel>
+          <DetailLabel title="ARR">{formatCurrency(customer.acv ?? 0)}</DetailLabel>
         </DescriptionList>
 
         <DetailsHeading>Subscription</DetailsHeading>
