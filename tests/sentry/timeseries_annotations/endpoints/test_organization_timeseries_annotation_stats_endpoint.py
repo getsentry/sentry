@@ -1,7 +1,5 @@
 from datetime import datetime, timedelta
 
-import pytest
-
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
@@ -143,22 +141,21 @@ class OrganizationTimeseriesAnnotationStatsEndpointTest(APITestCase):
         with self.feature({"organizations:timeseries-annotations": False}):
             self.get_error_response(self.organization.slug, statsPeriod="7d", status_code=404)
 
-    @pytest.mark.parametrize("scope", [label for _, label in AnnotationScope.as_choices()])
-    def test_scope_matches_only_that_value(self, scope: str) -> None:
+    def test_scope_matches_only_that_value(self) -> None:
         when = before_now(days=1)
-        by_label = {label: value for value, label in AnnotationScope.as_choices()}
-        selected = self._annotation(scope=by_label[scope], start_timestamp=when, pinned=True)
-        other = next(value for value, label in AnnotationScope.as_choices() if label != scope)
-        self._annotation(scope=other, start_timestamp=when, pinned=True)
+        selected = {
+            label: self._annotation(scope=value, start_timestamp=when, pinned=True)
+            for value, label in AnnotationScope.as_choices()
+        }
 
-        response = self.get_success_response(
-            self.organization.slug, statsPeriod="7d", interval="1d", scope=scope
-        )
-
-        assert sum(row["inbound_filter_change"] for row in response.data) == 1
-        pinned = [row for bucket in response.data for row in bucket["pinned"]]
-        assert [row["id"] for row in pinned] == [str(selected.id)]
-        assert pinned[0]["scope"] == scope
+        for label, annotation in selected.items():
+            response = self.get_success_response(
+                self.organization.slug, statsPeriod="7d", interval="1d", scope=label
+            )
+            assert sum(row["inbound_filter_change"] for row in response.data) == 1
+            pinned = [row for bucket in response.data for row in bucket["pinned"]]
+            assert [row["id"] for row in pinned] == [str(annotation.id)]
+            assert pinned[0]["scope"] == label
 
     def test_repeated_scope_includes_each_listed_scope(self) -> None:
         when = before_now(days=1)

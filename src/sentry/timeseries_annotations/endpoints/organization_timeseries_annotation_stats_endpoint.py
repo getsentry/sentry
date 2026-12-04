@@ -81,14 +81,7 @@ class OrganizationTimeseriesAnnotationStatsEndpoint(OrganizationEndpoint):
         """
         Bucket an organization's timeseries annotations (and releases) into counts per interval.
 
-        One row per bucket with a count per annotation type plus `releases`, and `pinned`: the
-        annotations pinned in that bucket, in the same shape as one list-GET annotation (without
-        the list endpoint's rarity fields). Counts stay counts. `pinned` is the only place rows
-        are returned, and releases stay on their own query.
-
-        `scope` is repeatable (`scope=spans&scope=global`). Each value is exact: `scope=spans`
-        does not include `global`. Omit `scope` to include every scope, which is what this
-        endpoint counted before the parameter existed.
+        Each bucket has a count per type plus `releases`, and pinned annotation rows.
         """
         if not features.has(
             "organizations:timeseries-annotations", organization, actor=request.user
@@ -108,8 +101,7 @@ class OrganizationTimeseriesAnnotationStatsEndpoint(OrganizationEndpoint):
         query = TimeseriesAnnotationStatsQuerySerializer(data=request.GET)
         if not query.is_valid():
             raise ParseError(detail=f"Invalid scope: must be one of {sorted(_SCOPE_BY_LABEL)}")
-        # Empty means no scope predicate: every scope, matching the list endpoint and the
-        # counts this route returned before `scope` existed. A present value is exact.
+        # Omit scope to include every scope; a present value is exact.
         raw_scopes = query.validated_data.get("scope") or set()
         scopes = [_SCOPE_BY_LABEL[label] for label in raw_scopes]
 
