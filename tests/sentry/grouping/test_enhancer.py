@@ -10,7 +10,11 @@ import pytest
 
 from sentry.conf.server import DEFAULT_GROUPING_CONFIG
 from sentry.grouping.api import get_grouping_config_dict_for_project, load_grouping_config
-from sentry.grouping.component import FrameGroupingComponent, StacktraceGroupingComponent
+from sentry.grouping.component import (
+    FrameGroupingComponent,
+    FunctionGroupingComponent,
+    StacktraceGroupingComponent,
+)
 from sentry.grouping.enhancer import (
     DEFAULT_ENHANCEMENTS_BASE,
     ENHANCEMENT_BASES,
@@ -223,6 +227,72 @@ family:javascript,native -group
 )
 def test_keep_profiling_rules(test_input: str, expected: str) -> None:
     assert keep_profiling_rules(test_input) == expected
+
+
+@pytest.mark.parametrize("platform", ["cocoa", "native"])
+@pytest.mark.parametrize(
+    "sdk_frame",
+    [
+        {"function": "SentrySDK.capture"},
+        {
+            "function": "SentrySDK.capture",
+            "raw_function": "static SentrySDK.capture(message: Swift.String) -> Sentry.SentryId",
+        },
+        {
+            "function": "closure in SentrySDK.capture",
+            "raw_function": "closure #1 in SentrySDK.capture(message: Swift.String)",
+        },
+        {"function": "SentryDefaultThreadInspector.getCurrentThreads"},
+        {
+            "function": "SentryDefaultThreadInspector.getCurrentThreads",
+            "raw_function": "SentryDefaultThreadInspector.getCurrentThreads()",
+        },
+        {
+            "function": "SentryDefaultThreadInspector.getCurrentThreads",
+            "raw_function": "@objc SentryDefaultThreadInspector.getCurrentThreads()",
+        },
+    ],
+)
+def test_cocoa_swift_sdk_frames_are_not_in_app(sdk_frame: dict[str, Any], platform: str) -> None:
+    enhancements = ENHANCEMENT_BASES[DEFAULT_ENHANCEMENTS_BASE]
+    # Statically linked SDK frames have the same package as application frames.
+    package = "/var/containers/Bundle/Application/MyApp.app/MyApp"
+    frames: list[dict[str, Any]] = [
+        {"function": "MyApp.reportInfo", "package": package, "in_app": True},
+        {**sdk_frame, "package": package, "in_app": True},
+    ]
+
+    enhancements.apply_category_and_updated_in_app_to_frames(frames, platform, {})
+    assert [frame["in_app"] for frame in frames] == [True, False]
+
+    components = [
+        FrameGroupingComponent(
+            values=[FunctionGroupingComponent(values=[frame["function"]])],
+            in_app=frame["in_app"],
+        )
+        for frame in frames
+    ]
+    stacktrace = enhancements.assemble_stacktrace_component(
+        "system", components, frames, platform, {}
+    )
+    assert [component.contributes for component in stacktrace.values] == [True, True]
+
+
+@pytest.mark.parametrize(
+    ("function", "platform"),
+    [
+        ("MyApp.SentrySDKHelper.capture", "cocoa"),
+        ("CustomerSentrySDK.capture", "cocoa"),
+        ("SentrySDKSetup.configure", "cocoa"),
+        ("SentryDefaultThreadInspector.getThreadName", "cocoa"),
+        ("SentrySDK.capture", "javascript"),
+    ],
+)
+def test_cocoa_swift_sdk_rules_preserve_other_frames(function: str, platform: str) -> None:
+    enhancements = ENHANCEMENT_BASES[DEFAULT_ENHANCEMENTS_BASE]
+    frames: list[dict[str, Any]] = [{"function": function, "in_app": True}]
+    enhancements.apply_category_and_updated_in_app_to_frames(frames, platform, {})
+    assert frames[0]["in_app"] is True
 
 
 def test_legacy_rules_are_not_updated() -> None:
