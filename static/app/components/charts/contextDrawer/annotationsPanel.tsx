@@ -93,16 +93,14 @@ export function AnnotationsPanel({
     : [];
 
   const changeTypes = (nextCategories: AnnotationCategory[]) => {
-    // Closing the menu commits even without changes, which would reset the page.
-    if (
-      new Set(nextCategories).symmetricDifference(new Set(selectedCategories)).size === 0
-    ) {
-      return;
-    }
     const nextTypes =
       nextCategories.length === 0 || nextCategories.length === categories.length
         ? null
         : nextCategories;
+    // Closing the menu commits even without changes, which would reset the page.
+    if (new Set(nextTypes).symmetricDifference(new Set(selectedCategories)).size === 0) {
+      return;
+    }
     setTypes(nextTypes);
     trackAnalytics('explore.chart_context.annotation_types_changed', {
       organization,
