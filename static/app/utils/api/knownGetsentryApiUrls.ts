@@ -7,6 +7,7 @@
 
 export type KnownGetsentryApiUrls =
   | '/_admin/cells/$region/admin-invoices/$invoiceId/'
+  | '/_admin/cells/$region/billing-packages/'
   | '/_admin/cells/$region/customers/'
   | '/_admin/cells/$region/invoice-comparison/'
   | '/_admin/cells/$region/queue-spike-projection-batch/'
@@ -29,7 +30,6 @@ export type KnownGetsentryApiUrls =
   | '/beacons/$beaconId/checkins/'
   | '/beacons/$beaconId/related-beacons/'
   | '/billing-config/'
-  | '/billing-plans/'
   | '/billingadmins/'
   | '/broadcasts/'
   | '/broadcasts/$broadcastId/'
