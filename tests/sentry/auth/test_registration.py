@@ -1,13 +1,16 @@
 from datetime import UTC, datetime, timedelta
+from unittest import mock
 
 from django.contrib.auth.hashers import check_password
 
 from sentry.auth.email_verification import DEFAULT_MAX_AGE_MINUTES
 from sentry.auth.registration import (
+    clear_pending_password_signup_session,
     complete_pending_password_signup,
     create_password_user,
     create_pending_password_signup,
     get_pending_password_signup,
+    send_pending_password_signup_verification,
 )
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import freeze_time
@@ -132,3 +135,49 @@ class CompletePendingPasswordSignupTest(TestCase):
         assert user.is_password_expired is False
         assert UserEmail.objects.get(user=user, email="new@example.com").is_verified
         assert not PendingUser.objects.filter(email="new@example.com").exists()
+
+
+@control_silo_test
+@freeze_time(NOW)
+class PendingPasswordSignupSessionTest(TestCase):
+    def setUp(self) -> None:
+        self.pending = create_pending_password_signup(
+            email="new@example.com", name="New User", password="hunter22"
+        )
+        self.request = self.make_request()
+
+    @mock.patch("sentry.auth.registration.send_signup_verification_email")
+    def test_send_verification_tracks_pending_signup_in_session(
+        self, mock_send: mock.MagicMock
+    ) -> None:
+        send_pending_password_signup_verification(
+            self.request, self.pending, url_name="sentry-signup-verify-email", email_hash="abc123"
+        )
+
+        mock_send.assert_called_once_with(
+            email="new@example.com",
+            url_name="sentry-signup-verify-email",
+            max_age_minutes=DEFAULT_MAX_AGE_MINUTES,
+            email_hash="abc123",
+        )
+        # Sessions from signups already in flight use these literal keys.
+        assert self.request.session["pending_signup_verification_email"] == "new@example.com"
+        assert self.request.session["pending_user_id"] == self.pending.id
+
+    @mock.patch("sentry.auth.registration.send_signup_verification_email")
+    def test_clear_session_removes_pending_signup(self, mock_send: mock.MagicMock) -> None:
+        send_pending_password_signup_verification(
+            self.request, self.pending, url_name="sentry-signup-verify-email"
+        )
+        self.request.session["unrelated"] = "kept"
+
+        clear_pending_password_signup_session(self.request)
+
+        assert "pending_signup_verification_email" not in self.request.session
+        assert "pending_user_id" not in self.request.session
+        assert self.request.session["unrelated"] == "kept"
+
+    def test_clear_session_without_pending_signup(self) -> None:
+        clear_pending_password_signup_session(self.request)
+
+        assert "pending_user_id" not in self.request.session

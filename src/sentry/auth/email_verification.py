@@ -22,6 +22,7 @@ from sentry.utils.signing import sign, unsign
 logger = logging.getLogger("sentry.auth.email_verification")
 TRUSTED_EMAIL_VERIFIED_PROVIDERS = frozenset({"github", "google"})
 DEFAULT_MAX_AGE_MINUTES = 120
+PENDING_VERIFICATION_SESSION_KEY = "pending_signup_verification_email"
 
 
 class SignupLinkExpired(SignatureExpired):
