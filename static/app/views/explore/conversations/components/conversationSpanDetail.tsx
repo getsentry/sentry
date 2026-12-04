@@ -637,13 +637,13 @@ const StyledIssueList = styled(IssueList)`
 function SpanDetailSkeleton({embedded}: {embedded?: boolean}) {
   return (
     <SpanDetailCard embedded={embedded}>
-      <Container flexShrink={0}>
+      <Stack gap="sm" flexShrink={0}>
         <Flex align="center" gap="lg">
           <Placeholder height="16px" width="16px" />
           <Placeholder height="16px" width="180px" />
         </Flex>
         <Placeholder height="14px" width="160px" />
-      </Container>
+      </Stack>
       <Stack gap="md" flexShrink={0}>
         <Placeholder height="16px" width="60px" />
         <SpanMetadataSkeleton />

@@ -276,6 +276,20 @@
       ]
     },
     {
+      "name": "scraps/heading",
+      "type": "registry:ui",
+      "title": "Scraps Heading",
+      "description": "The Heading component from Sentry's Scraps design system: a semantic h1 to h6 heading with a default size for each level. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/heading.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/heading.tsx"
+        }
+      ]
+    },
+    {
       "name": "scraps/hotkey",
       "type": "registry:ui",
       "title": "Scraps Hotkey",
@@ -440,6 +454,20 @@
           "path": "src/shadcn/ui/surface.tsx",
           "type": "registry:ui",
           "target": "components/ui/scraps/surface.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/text",
+      "type": "registry:ui",
+      "title": "Scraps Text",
+      "description": "The Text component from Sentry's Scraps design system: body text with token-based sizes, color variants, and responsive typography props. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/text.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/text.tsx"
         }
       ]
     },

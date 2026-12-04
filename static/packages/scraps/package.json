@@ -77,6 +77,10 @@
       "types": "./dist/backdrop/index.d.ts",
       "import": "./dist/backdrop/index.js"
     },
+    "./bottomSheet": {
+      "types": "./dist/bottomSheet/index.d.ts",
+      "import": "./dist/bottomSheet/index.js"
+    },
     "./emptyState": {
       "types": "./dist/emptyState/index.d.ts",
       "import": "./dist/emptyState/index.js"
