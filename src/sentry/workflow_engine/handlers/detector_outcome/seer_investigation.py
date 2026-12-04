@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from datetime import timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Literal, TypedDict
 
-from sentry.anomaly_detection.contracts import ChangeType
 from sentry.anomaly_detection.inputs.query import utc
 from sentry.workflow_engine.handlers.detector_outcome.base import DetectorOutcomeHandler
 from sentry.workflow_engine.handlers.detector_outcome.supported_outcomes import (
@@ -20,7 +18,7 @@ from sentry.workflow_engine.tasks.seer_investigation import (
 from sentry.workflow_engine.types import DetectorInvestigation
 
 if TYPE_CHECKING:
-    from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
+    from sentry.anomaly_detection.evaluation.organization import AnomalyDecision, AnomalyEvidence
 
 # The detector config key naming the service account that creates investigations.
 SERVICE_ACCOUNT_CONFIG_KEY = "service_account_id"
@@ -62,38 +60,29 @@ class SeerInvestigationOutcomeHandler(DetectorOutcomeHandler):
         )
 
 
-def _investigation_source(detector_id: int, decision: AnomalyDecision) -> dict[str, Any]:
-    evidence = decision.evidence
-    detected = utc(decision.timestamp)
-    started = utc(evidence["started_at"])
+class AnomalyInput(TypedDict):
+    """The anomaly Seer's verification workflow investigates."""
+
+    type: Literal["anomaly"]
+    detectorId: int
+    projectIds: list[int]
+    environment: str | None
+    title: str
+    groupKey: str
+    urgency: str
+    detectedAt: str  # ISO 8601, UTC: the start of the minute the detector fired in.
+    evidence: AnomalyEvidence
+
+
+def _investigation_source(detector_id: int, decision: AnomalyDecision) -> AnomalyInput:
     return {
+        "type": "anomaly",
         "detectorId": detector_id,
         "projectIds": [decision.project_id],
-        "monitor": {
-            "id": detector_id,
-            "name": decision.title,
-            "detectionType": "anomaly",
-            "direction": "below"
-            if evidence["change_type"] in (ChangeType.DROP, ChangeType.SILENCE)
-            else "above",
-            "environment": decision.env or None,
-        },
-        "queryWindows": {
-            "incident": {
-                "start": started.isoformat(),
-                "end": (detected + timedelta(minutes=1)).isoformat(),
-            },
-            "baseline": {
-                "start": (started - timedelta(hours=1)).isoformat(),
-                "end": started.isoformat(),
-            },
-        },
-        "seed": {
-            "anomalyDetectionV2": True,
-            "groupKey": decision.group_key,
-            "urgency": decision.urgency,
-            "detectedAt": detected.isoformat(),
-            # Seer's "other" variant represents a trigger without a runnable series.
-            "evidence": {**evidence, "detector_signal": evidence["signal"], "signal": "other"},
-        },
+        "environment": decision.env or None,
+        "title": decision.title,
+        "groupKey": decision.group_key,
+        "urgency": decision.urgency,
+        "detectedAt": utc(decision.timestamp).isoformat(),
+        "evidence": decision.evidence,
     }

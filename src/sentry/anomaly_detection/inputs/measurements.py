@@ -19,7 +19,7 @@ from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 import msgspec
 from sentry_protos.snuba.v1.endpoint_time_series_pb2 import TimeSeries
@@ -40,7 +40,7 @@ from snuba_sdk import (
     Query,
 )
 
-from sentry.anomaly_detection.contracts import Metric, SeriesRow, SeriesSlice, Signal
+from sentry.anomaly_detection.contracts import Metric, SeriesKey, SeriesRow, SeriesSlice, Signal
 from sentry.anomaly_detection.inputs.query import (
     ScopedSpans,
     error_env,
@@ -454,6 +454,46 @@ SPAN_SLICES = (
         (*SPAN_LATENCY, Metric.FAILURE_RATE),
     ),
 )
+
+
+class SeriesQuery(TypedDict):
+    """The events or events-stats query collection runs for a series' signal.
+
+    A sliced signal is measured grouped by `group_by`; the evidence's `dimension_value` names
+    the row that moved. Signals measured as one total have no `group_by`.
+    """
+
+    dataset: Literal["errors", "spans"]
+    aggregate: str
+    query: str
+    group_by: NotRequired[str]
+    # Derived rates divide this query by another one.
+    per: NotRequired[SeriesQuery]
+
+
+_SPAN_SIGNALS = {signal.name: signal for signal in (REQUESTS, FAILED_REQUESTS, *SPAN_SLICES)}
+_ERROR_SLICES = {Signal.ERRORS_BY_RELEASE: "release", Signal.NEW_ISSUE: "issue.id"}
+_RATES = {Signal.ERROR_RATE: Signal.ERRORS, Signal.FAILED_RATE: Signal.FAILED_REQUESTS}
+
+
+def series_query(key: SeriesKey) -> SeriesQuery:
+    """The query collection ran for the series' signal."""
+    if key.signal in _RATES:
+        numerator = series_query(key._replace(signal=_RATES[key.signal], metric=Metric.COUNT))
+        numerator["per"] = series_query(key._replace(signal=Signal.REQUESTS, metric=Metric.COUNT))
+        return numerator
+    if key.signal in _SPAN_SIGNALS:
+        span = _SPAN_SIGNALS[key.signal]
+        series = SeriesQuery(dataset="spans", aggregate=AGGREGATES[key.metric], query=span.query)
+        group_by = span.dimension
+    else:
+        series = SeriesQuery(
+            dataset="errors", aggregate=AGGREGATES.get(key.metric, "count()"), query=""
+        )
+        group_by = _ERROR_SLICES.get(key.signal, "")
+    if group_by:
+        series["group_by"] = group_by
+    return series
 
 
 @dataclass(frozen=True)

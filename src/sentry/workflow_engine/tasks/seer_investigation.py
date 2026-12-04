@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Mapping
 from enum import StrEnum
 from typing import Any
 
@@ -53,7 +54,7 @@ def create_detector_investigation(
     detector_type: str,
     service_account_id: int,
     workflow: str,
-    workflow_input: dict[str, Any],
+    workflow_input: Mapping[str, Any],
     occurrence_id: str,
 ) -> None:
     """

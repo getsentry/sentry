@@ -149,52 +149,22 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                 "workflow": "anomaly_verification_then_full",
                 "requestId": investigation.id,
                 "input": {
+                    "type": "anomaly",
                     "detectorId": self.detector.id,
                     "projectIds": [self.project.id],
-                    "monitor": {
-                        "id": self.detector.id,
-                        "name": "Errors increased in production",
-                        "detectionType": "anomaly",
-                        "direction": "above",
-                        "environment": "production",
-                    },
-                    "queryWindows": {
-                        "incident": {
-                            "start": "2025-01-01T11:57:00+00:00",
-                            "end": "2025-01-01T12:01:00+00:00",
-                        },
-                        "baseline": {
-                            "start": "2025-01-01T10:57:00+00:00",
-                            "end": "2025-01-01T11:57:00+00:00",
-                        },
-                    },
-                    "seed": {
-                        "anomalyDetectionV2": True,
-                        "groupKey": "group",
-                        "urgency": "medium",
-                        "detectedAt": MINUTE.isoformat(),
-                        "evidence": {**EVIDENCE, "detector_signal": "errors", "signal": "other"},
-                    },
+                    "environment": "production",
+                    "title": "Errors increased in production",
+                    "groupKey": "group",
+                    "urgency": "medium",
+                    "detectedAt": MINUTE.isoformat(),
+                    "evidence": EVIDENCE,
                 },
             },
         )
 
-    def test_silence_without_an_environment(self) -> None:
-        self.open(
-            dataclasses.replace(
-                self.decision(MINUTE),
-                evidence={
-                    "signal": "other",
-                    "change_type": ChangeType.SILENCE,
-                    "started_at": MINUTE.isoformat(),
-                },
-                env="",
-            )
-        )
-        workflow_input = self.seer.call_args.kwargs["data"]["input"]
-        assert workflow_input["monitor"]["direction"] == "below"
-        assert workflow_input["monitor"]["environment"] is None
-        assert workflow_input["queryWindows"]["incident"]["start"] == MINUTE.isoformat()
+    def test_without_an_environment(self) -> None:
+        self.open(dataclasses.replace(self.decision(MINUTE), env=""))
+        assert self.seer.call_args.kwargs["data"]["input"]["environment"] is None
 
     def test_urgency_change_does_not_start_another_investigation(self) -> None:
         self.open(self.decision(MINUTE))
