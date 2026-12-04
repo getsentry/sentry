@@ -34,6 +34,8 @@ MOBILE = ClientClass(
         ]
         + ["sentry.javascript.react-native", "sentry.javascript.capacitor", "sentry.unity"]
         + ["sentry.dotnet.unity", "sentry.dotnet.maui", "sentry.dotnet.xamarin"]
+        + ["sentry.dotnet.xamarin-forms", "sentry.dotnet.android", "sentry.dotnet.cocoa"]
+        + ["sentry.javascript.cordova"]
     ),
     platforms=frozenset({"cocoa"}),
 )
@@ -43,6 +45,7 @@ BROWSER = ClientClass(
         ["sentry.javascript.browser", "sentry.javascript.react", "sentry.javascript.vue"]
         + ["sentry.javascript.angular", "sentry.javascript.svelte", "sentry.javascript.ember"]
         + ["sentry.javascript.solid", "sentry.javascript.gatsby", "sentry.javascript.electron"]
+        + ["sentry.dotnet.aspnetcore.blazor.webassembly"]
     ),
     platforms=frozenset({"javascript"}),
 )
