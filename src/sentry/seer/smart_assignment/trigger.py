@@ -10,6 +10,7 @@ from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.ratelimits import backend as ratelimiter
 from sentry.seer.agent.client import SeerAgentClient
+from sentry.seer.agent.client_utils import AgentRunOptions
 from sentry.seer.autofix.utils import bulk_read_preferences_from_sentry_db
 from sentry.seer.models import SeerApiError, SeerPermissionError
 from sentry.seer.models.run import SeerRun
@@ -214,6 +215,10 @@ def _dispatch(group: Group, trigger: Activity | GroupAction) -> None:
     else:
         trigger_name = trigger.get_type().name
         extras = {"trigger": trigger_name}
+    # Sampled here, not in Seer, so the run's mirror records which tools it used and scoring
+    # can split accuracy by mode.
+    code_mode = random.random() < options.get("seer.smart_assignment.code_mode_sample_rate")
+    extras["code_mode"] = code_mode
 
     preferences = bulk_read_preferences_from_sentry_db(
         organization.id, [group.project_id], limit_repos=True
@@ -236,6 +241,9 @@ def _dispatch(group: Group, trigger: Activity | GroupAction) -> None:
             referrer=SEER_FEATURE_ID,
             flush=False,
             extras=extras,
+            agent_run_options=AgentRunOptions(
+                enable_code_mode_tools="only" if code_mode else "off"
+            ),
         )
     except SeerApiError:
         logger.exception("smart_assignment.trigger.dispatch_failed", extra={"group_id": group.id})
@@ -246,7 +254,7 @@ def _dispatch(group: Group, trigger: Activity | GroupAction) -> None:
 
     metrics.incr(
         "smart_assignment.trigger.dispatched",
-        tags={"trigger": trigger_name},
+        tags={"trigger": trigger_name, "code_mode": code_mode},
         sample_rate=1.0,
     )
     logger.info(
