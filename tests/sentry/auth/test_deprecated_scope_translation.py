@@ -81,6 +81,10 @@ def test_translate_project_read_adds_attachment_read() -> None:
     assert translate_deprecated_scopes(["project:read"]) == {"project:read", "attachment:read"}
 
 
+def test_translate_project_admin_adds_attachment_write() -> None:
+    assert translate_deprecated_scopes(["project:admin"]) == {"project:admin", "attachment:write"}
+
+
 def test_translate_empty() -> None:
     assert translate_deprecated_scopes([]) == frozenset()
 

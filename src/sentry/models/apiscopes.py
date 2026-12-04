@@ -38,7 +38,7 @@ class ApiScopes(Sequence[str]):
 
     alerts = (("alerts:read"), ("alerts:write"))
 
-    attachment = (("attachment:read"),)
+    attachment = (("attachment:read"), ("attachment:write"))
 
     dashboard = (("dashboard:read"), ("dashboard:write"))
 

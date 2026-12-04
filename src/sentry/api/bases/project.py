@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import sentry_sdk
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -67,17 +67,20 @@ class ProjectAttachmentPermission(ProjectPermission):
     """
     Attachments can contain sensitive data, so reading them requires attachment:read.
     Members hold it only when their role meets the organization's attachments role, see
-    Organization.get_scopes.
+    Organization.get_scopes. Deleting them requires attachment:write.
     """
 
     scope_map = {
         "GET": ["attachment:read"],
-        "DELETE": ["project:admin"],
+        "DELETE": ["attachment:write"],
     }
 
     def has_object_permission(self, request: Request, view: APIView, project: Project) -> bool:  # type: ignore[override]  # XXX: inheritance-for-convenience
         if not super().has_object_permission(request, view, project):
             return False
+
+        if request.method not in SAFE_METHODS:
+            return True
 
         if is_system_auth(request.auth) or superuser_has_permission(request):
             return True

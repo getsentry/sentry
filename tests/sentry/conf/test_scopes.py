@@ -15,7 +15,7 @@ from sentry.testutils.cases import TestCase
 
 SERVICE_ACCOUNT_SCOPES = {"service_account:read", "service_account:write"}
 # Resources whose scopes are explicit, so write does not imply read.
-EXPLICIT_SCOPE_RESOURCES = {"replay", "service_account", "user_preference"}
+EXPLICIT_SCOPE_RESOURCES = {"attachment", "replay", "service_account", "user_preference"}
 
 # Scopes are `<resource>:<action>`, see src/AGENTS.md. Adding a verb here should be a
 # deliberate choice made in review, not a way to name a resource.
@@ -129,6 +129,17 @@ class ScopesTest(TestCase):
 
         # The attachments role is an organization role, so team roles don't grant the scope.
         assert not any("attachment:read" in r["scopes"] for r in settings.SENTRY_TEAM_ROLES)
+
+    def test_attachment_write_granted_to_roles(self) -> None:
+        # attachment:write matches project:admin, which deleting an attachment required before it.
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            writers = {role["id"] for role in roles if "attachment:write" in role["scopes"]}
+            assert writers == {"admin", "manager", "owner"}
+
+        team_writers = {
+            r["id"] for r in settings.SENTRY_TEAM_ROLES if "attachment:write" in r["scopes"]
+        }
+        assert team_writers == {"admin"}
 
     def test_service_account_scopes_not_grantable_to_non_humans(self) -> None:
         assert SERVICE_ACCOUNT_SCOPES <= SENTRY_SCOPES

@@ -1998,6 +1998,7 @@ SENTRY_SCOPES = {
     "alerts:read",
     "alerts:write",
     "attachment:read",
+    "attachment:write",
     "dashboard:read",
     "dashboard:write",
     "membership:read",
@@ -2073,6 +2074,8 @@ SENTRY_SCOPE_HIERARCHY_MAPPING = {
     "membership:invite": {"membership:invite"},
     "membership:admin": {"membership:admin"},
     "attachment:read": {"attachment:read"},
+    # Explicit by design: holding write does not grant read.
+    "attachment:write": {"attachment:write"},
     "replay:read": {"replay:read"},
     # Explicit by design: holding write does not grant read.
     "replay:write": {"replay:write"},
@@ -2170,6 +2173,13 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
             "attachment:read",
         ]
     ),
+    "project:admin": frozenset(
+        [
+            # Removed once project:admin has a full 1:1 translation to granular scopes.
+            "project:admin",
+            "attachment:write",
+        ]
+    ),
 }
 
 # API attribution tags whether a caller still holds one (see sentry.api.caller_scopes).
@@ -2253,7 +2263,10 @@ SENTRY_SCOPE_SETS = (
         ("alerts:write", "Read and write alerts"),
         ("alerts:read", "Read alerts"),
     ),
-    (("attachment:read", "Read access to event and profile attachments."),),
+    (
+        ("attachment:write", "Write access to event attachments, such as deleting them."),
+        ("attachment:read", "Read access to event and profile attachments."),
+    ),
     (
         ("dashboard:write", "Write access to dashboards."),
         ("dashboard:read", "Read access to dashboards."),
@@ -2389,6 +2402,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "attachment:read",
             "replay:read",
             "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
         },
@@ -2427,6 +2441,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "attachment:read",
             "replay:read",
             "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
             "service_account:read",
@@ -2474,6 +2489,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "attachment:read",
             "replay:read",
             "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
             "service_account:read",
@@ -2530,6 +2546,7 @@ SENTRY_TEAM_ROLES: tuple[RoleDict, ...] = (
             "alerts:write",
             "replay:read",
             "replay:write",
+            "attachment:write",
         },
         "is_minimum_role_for": "admin",
     },
@@ -2609,6 +2626,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "attachment:read",
             "replay:read",
             "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
         },
@@ -2647,6 +2665,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "attachment:read",
             "replay:read",
             "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
             "service_account:read",
@@ -2694,6 +2713,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "attachment:read",
             "replay:read",
             "replay:write",
+            "attachment:write",
             "seer:read",
             "seer:write",
             "service_account:read",

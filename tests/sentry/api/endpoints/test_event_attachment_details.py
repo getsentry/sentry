@@ -299,6 +299,15 @@ class EventAttachmentDetailsPermissionTest(PermissionTestCase, CreateAttachmentM
 
     @with_feature("organizations:event-attachments")
     @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_project_admin_token_can_delete_through_translation(self) -> None:
+        user = self.create_user()
+        self.create_member(user=user, organization=self.organization, role="manager")
+        token = self.create_user_auth_token(user=user, scope_list=["project:admin"]).token
+        response = self.client.delete(self.path, HTTP_AUTHORIZATION=f"Bearer {token}")
+        assert response.status_code == 204, response.content
+
+    @with_feature("organizations:event-attachments")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
     def test_project_read_token_cannot_access_for_owner_role(self) -> None:
         self.organization.update_option("sentry:attachments_role", "owner")
         token = self.create_member_token(["project:read"])
@@ -317,6 +326,32 @@ class EventAttachmentDetailsPermissionTest(PermissionTestCase, CreateAttachmentM
         self.organization.update_option("sentry:attachments_role", "owner")
         token = self.create_member_attachment_read_token()
         response = self.client.get(self.path, HTTP_AUTHORIZATION=f"Bearer {token}")
+        assert response.status_code == 403, response.content
+
+    @with_feature("organizations:event-attachments")
+    def test_member_cannot_delete(self) -> None:
+        self.assert_member_cannot_access(self.path, method="DELETE")
+
+    @with_feature("organizations:event-attachments")
+    def test_manager_can_delete_for_owner_role(self) -> None:
+        # The attachments role only gates reading attachments.
+        self.organization.update_option("sentry:attachments_role", "owner")
+        self.assert_manager_can_access(self.path, method="DELETE")
+
+    @with_feature("organizations:event-attachments")
+    def test_attachment_write_token_can_delete(self) -> None:
+        user = self.create_user()
+        self.create_member(user=user, organization=self.organization, role="manager")
+        token = self.create_user_auth_token(user=user, scope_list=["attachment:write"]).token
+        response = self.client.delete(self.path, HTTP_AUTHORIZATION=f"Bearer {token}")
+        assert response.status_code == 204, response.content
+
+    @with_feature("organizations:event-attachments")
+    def test_attachment_read_token_cannot_delete(self) -> None:
+        user = self.create_user()
+        self.create_member(user=user, organization=self.organization, role="manager")
+        token = self.create_user_auth_token(user=user, scope_list=["attachment:read"]).token
+        response = self.client.delete(self.path, HTTP_AUTHORIZATION=f"Bearer {token}")
         assert response.status_code == 403, response.content
 
     @with_feature("organizations:event-attachments")

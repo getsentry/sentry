@@ -1062,6 +1062,12 @@ class FromSentryAppTest(AccessFactoryTestCase):
 
     @with_feature("organizations:granular-permission-scopes")
     @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_project_admin_grants_attachment_write(self) -> None:
+        # project:admin already let a Sentry App delete attachments.
+        assert self._app_access(["project:admin"]).has_scope("attachment:write")
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
     def test_explicit_attachment_read_grant(self) -> None:
         result = self._app_access(["project:read", "attachment:read"])
         assert result.has_scope("attachment:read")
