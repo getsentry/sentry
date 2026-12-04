@@ -512,7 +512,6 @@ services:
     labels:
       - orchestrator=devservices
   spotlight:
-    # getsentry/sentry-cli 4.0.1
     image: getsentry/sentry-cli@sha256:3e37557ec0abfedd9c8e6443bb67f8ee803ce7d3b15c71f6d9e9b21578712cc4
     command: [local, serve, --host, 0.0.0.0, --port, '8969', --quiet]
     environment:
