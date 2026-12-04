@@ -1,6 +1,7 @@
 import {useCallback, useMemo} from 'react';
 
 import {useCaseInsensitivity} from 'sentry/components/searchQueryBuilder/hooks';
+import {CROSS_ATTRIBUTE_KEY} from 'sentry/components/searchSyntax/tokens';
 import type {TagCollection} from 'sentry/types/group';
 import {FieldKind} from 'sentry/utils/fields';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
@@ -49,6 +50,9 @@ export function useLogsSearchQueryBuilderProps({
 }) {
   const organization = useOrganization();
   const supportsArrays = organization.features.includes('trace-item-array-query-support');
+  const hasCrossAttributeSearch = organization.features.includes(
+    'ourlogs-cross-attribute-searches'
+  );
   const logsSearch = useQueryParamsSearch();
   const oldLogsSearch = usePrevious(logsSearch);
   const fields = useQueryParamsFields();
@@ -70,6 +74,11 @@ export function useLogsSearchQueryBuilderProps({
 
     if (validatedSearchQueryData?.query.fields.length) {
       for (const item of validatedSearchQueryData.query.fields) {
+        // events/validate reports * as a valid string field, but it isn't an attribute
+        if (item.name === CROSS_ATTRIBUTE_KEY) {
+          continue;
+        }
+
         if (item.valid) {
           if (item.attrType === 'boolean' && item.name) {
             localBooleanAttributes[item.name] ??= {
@@ -160,6 +169,7 @@ export function useLogsSearchQueryBuilderProps({
     () => ({
       initialQuery,
       searchSource: 'ourlogs',
+      allowCrossAttribute: hasCrossAttributeSearch,
       onSearch,
       arrayAttributes: validatedArrayAttributes,
       booleanAttributes: validatedBooleanAttributes,
@@ -172,7 +182,7 @@ export function useLogsSearchQueryBuilderProps({
       stringSecondaryAliases,
       caseInsensitive,
       onCaseInsensitiveClick: setCaseInsensitive,
-      replaceRawSearchKeys: ['message'],
+      replaceRawSearchKeys: [hasCrossAttributeSearch ? CROSS_ATTRIBUTE_KEY : 'message'],
       matchKeySuggestions: [{key: 'trace', valuePattern: /^[0-9a-fA-F]{32}$/}],
       hiddenAttributeKeys: HiddenLogSearchFields,
       attributeKeyQuery,
@@ -185,6 +195,7 @@ export function useLogsSearchQueryBuilderProps({
       attributeQuery,
       booleanSecondaryAliases,
       caseInsensitive,
+      hasCrossAttributeSearch,
       initialQuery,
       numberSecondaryAliases,
       onSearch,
