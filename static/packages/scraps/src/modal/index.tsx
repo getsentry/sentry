@@ -1,9 +1,10 @@
 import type * as React from 'react';
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {createPortal} from 'react-dom';
 import {css, useTheme} from '@emotion/react';
-import {FocusScope} from '@react-aria/focus';
-import {ariaHideOutside, UNSAFE_PortalProvider} from '@react-aria/overlays';
+import {getFocusableTreeWalker} from '@react-aria/focus';
+import {Overlay, UNSAFE_PortalProvider, useModalOverlay} from '@react-aria/overlays';
+import {mergeRefs} from '@react-aria/utils';
+import {useOverlayTriggerState} from '@react-stately/overlays';
 import {AnimatePresence, motion, useIsPresent} from 'framer-motion';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
@@ -20,7 +21,6 @@ import {useOverlayContext} from '@sentry/scraps/overlayContext';
 import {Heading} from '@sentry/scraps/text';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
-import {useScrollLock} from '@sentry/scraps/useScrollLock';
 
 import {useRegisterOverlayHost} from '../overlayHosts';
 
@@ -75,7 +75,6 @@ export function GlobalModal() {
 function ModalHost({portal}: {portal: HTMLDivElement}) {
   const {modalId, renderer, options, visible, triggerElement} = useModalStore();
   const {location, modal} = useOverlayContext();
-  const getAppElement = modal?.getAppElement;
   const Boundary = modal?.boundaryComponent ?? DefaultModalBoundary;
   const theme = useTheme();
   const {t} = useTranslation();
@@ -91,70 +90,11 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     [options]
   );
 
-  const handleEscapeClose = useCallback(
-    (e: KeyboardEvent) => {
-      if (
-        e.key !== 'Escape' ||
-        e.defaultPrevented ||
-        closeEvents === 'none' ||
-        closeEvents === 'backdrop-click'
-      ) {
-        return;
-      }
-
-      closeModal('escape-key');
-    },
-    [closeModal, closeEvents]
-  );
-
-  const scrollLock = useScrollLock(document.body);
-  // Portals retain the app's React context but leave its DOM query containers.
-  // Use the portal's breakpoint here so responsive props agree with its CSS
-  // container queries instead of inheriting the app's breakpoint.
   const portalRef = useRef(portal);
-  useEffect(() => {
-    const root = getAppElement?.();
-    const previousAriaHidden = root?.getAttribute('aria-hidden');
-    let restoreBackground = () => {};
-
-    const reset = () => {
-      scrollLock.release();
-      restoreBackground();
-      document.removeEventListener('keydown', handleEscapeClose);
-      const target = getReturnFocus?.();
-      (target?.isConnected ? target : triggerElement)?.focus();
-    };
-
-    if (visible) {
-      scrollLock.acquire();
-      if (root) {
-        root.setAttribute('aria-hidden', 'true');
-        restoreBackground = () => {
-          if (previousAriaHidden === null || previousAriaHidden === undefined) {
-            root.removeAttribute('aria-hidden');
-          } else {
-            root.setAttribute('aria-hidden', previousAriaHidden);
-          }
-        };
-      } else if (!getAppElement) {
-        restoreBackground = ariaHideOutside([portal]);
-      }
-
-      document.addEventListener('keydown', handleEscapeClose);
-    } else {
-      reset();
-    }
-
-    return reset;
-  }, [
-    portal,
-    handleEscapeClose,
-    visible,
-    scrollLock,
-    triggerElement,
-    getAppElement,
-    getReturnFocus,
-  ]);
+  const restoreFocus = useCallback(() => {
+    const target = getReturnFocus?.();
+    (target?.isConnected ? target : triggerElement)?.focus();
+  }, [getReturnFocus, triggerElement]);
 
   const pathname = location?.pathname;
   // A modal can open before this host mounts. Keep it open on mount and close
@@ -208,103 +148,176 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     closeModal,
   };
 
-  return createPortal(
+  return (
     <ContainerQueryProvider elementRef={portalRef}>
       <AnimatePresence>
-        {backdrop && visible && (
-          <Backdrop
-            key="backdrop"
-            zIndex="modal"
-            {...(typeof backdrop === 'object' ? backdrop : {})}
-          />
-        )}
-      </AnimatePresence>
-      <AnimatePresence>
         {visible && (
-          <ModalFrame
-            paused={pausedModalId === modalId}
-            data-test-id="modal-backdrop"
-            ref={setContainerRef}
-            position="fixed"
-            top="0"
-            bottom="0"
-            left="0"
-            right="var(--scrollbar-size, 0)"
-            justify="center"
-            align="start"
-            overflowY="auto"
-            css={css`
-              z-index: ${theme.zIndex.modal};
-            `}
-            onClick={backdrop ? clickClose : undefined}
-          >
-            <UNSAFE_PortalProvider getContainer={() => containerRef.current ?? portal}>
-              <TooltipContext value={{container}}>
-                <MotionContainer
-                  role="dialog"
-                  aria-modal
-                  tabIndex={-1}
-                  width="640px"
-                  maxWidth="100%"
-                  pointerEvents="auto"
-                  padding={{zero: 'xl lg', '3xl': '3xl xl'}}
-                  css={[
-                    css`
-                      margin-top: 64px;
-                      @container (min-width: ${theme.container['3xl']}) {
-                        margin-top: 50px;
-                      }
-                    `,
-                    options.modalCss,
-                  ]}
-                  initial={{opacity: 0, scale: 0.98}}
-                  animate={{opacity: 1, scale: 1}}
-                  exit={{
-                    opacity: 0,
-                    scale: 0.99,
-                    transition: theme.motion.framer.exit.fast,
-                  }}
-                  transition={theme.motion.framer.enter.moderate}
-                >
-                  <Surface variant="overlay" elevation="high">
-                    {p => (
-                      <Container
-                        role="document"
-                        position="relative"
-                        padding={{zero: '3xl 2xl', '3xl': '3xl'}}
-                        {...p}
-                      >
-                        <Boundary
-                          resetKey={modalId}
-                          onDismiss={onCloseButtonClick}
-                          header={
-                            <Header>
-                              <Heading as="h2">{t('Something went wrong')}</Heading>
-                            </Header>
-                          }
+          <ModalOverlay portal={portal} paused={pausedModalId === modalId}>
+            {backdrop && (
+              <Backdrop
+                zIndex="modal"
+                {...(typeof backdrop === 'object' ? backdrop : {})}
+              />
+            )}
+            <ModalUnderlay
+              paused={pausedModalId === modalId}
+              restoreFocus={restoreFocus}
+              onEscape={() => closeModal('escape-key')}
+              dismissOnEscape={closeEvents === 'all' || closeEvents === 'escape-key'}
+              data-test-id="modal-backdrop"
+              ref={setContainerRef}
+              position="fixed"
+              top="0"
+              bottom="0"
+              left="0"
+              right="var(--scrollbar-size, 0)"
+              justify="center"
+              align="start"
+              overflowY="auto"
+              css={css`
+                z-index: ${theme.zIndex.modal};
+              `}
+              onClick={backdrop ? clickClose : undefined}
+            >
+              <UNSAFE_PortalProvider getContainer={() => containerRef.current ?? portal}>
+                <TooltipContext value={{container}}>
+                  <MotionContainer
+                    role="dialog"
+                    aria-modal
+                    tabIndex={-1}
+                    width="640px"
+                    maxWidth="100%"
+                    pointerEvents="auto"
+                    padding={{zero: 'xl lg', '3xl': '3xl xl'}}
+                    css={[
+                      css`
+                        margin-top: 64px;
+                        @container (min-width: ${theme.container['3xl']}) {
+                          margin-top: 50px;
+                        }
+                      `,
+                      options.modalCss,
+                    ]}
+                    initial={{opacity: 0, scale: 0.98}}
+                    animate={{opacity: 1, scale: 1}}
+                    exit={{
+                      opacity: 0,
+                      scale: 0.99,
+                      transition: theme.motion.framer.exit.fast,
+                    }}
+                    transition={theme.motion.framer.enter.moderate}
+                  >
+                    <Surface variant="overlay" elevation="high">
+                      {p => (
+                        <Container
+                          role="document"
+                          position="relative"
+                          padding={{zero: '3xl 2xl', '3xl': '3xl'}}
+                          {...p}
                         >
-                          <ModalContent renderer={renderer} renderProps={renderProps} />
-                        </Boundary>
-                      </Container>
-                    )}
-                  </Surface>
-                </MotionContainer>
-              </TooltipContext>
-            </UNSAFE_PortalProvider>
-          </ModalFrame>
+                          <Boundary
+                            resetKey={modalId}
+                            onDismiss={onCloseButtonClick}
+                            header={
+                              <Header>
+                                <Heading as="h2">{t('Something went wrong')}</Heading>
+                              </Header>
+                            }
+                          >
+                            <ModalContent renderer={renderer} renderProps={renderProps} />
+                          </Boundary>
+                        </Container>
+                      )}
+                    </Surface>
+                  </MotionContainer>
+                </TooltipContext>
+              </UNSAFE_PortalProvider>
+            </ModalUnderlay>
+          </ModalOverlay>
         )}
       </AnimatePresence>
-    </ContainerQueryProvider>,
-    portal
+    </ContainerQueryProvider>
   );
 }
 
-function ModalFrame({paused, ...props}: FlexProps & {paused: boolean}) {
+function ModalOverlay({
+  children,
+  paused,
+  portal,
+}: React.PropsWithChildren<{paused: boolean; portal: HTMLDivElement}>) {
   const isPresent = useIsPresent();
+
   return (
-    <FocusScope autoFocus contain={isPresent && !paused}>
-      <Flex {...props} inert={!isPresent} />
-    </FocusScope>
+    <Overlay portalContainer={portal} isExiting={!isPresent || paused}>
+      {children}
+    </Overlay>
+  );
+}
+
+function ModalUnderlay({
+  dismissOnEscape,
+  onEscape,
+  paused,
+  ref,
+  restoreFocus,
+  ...props
+}: FlexProps & {
+  dismissOnEscape: boolean;
+  onEscape: () => void;
+  paused: boolean;
+  restoreFocus: () => void;
+}) {
+  const isPresent = useIsPresent();
+  const active = isPresent && !paused;
+  const underlayRef = useRef<HTMLDivElement>(null);
+  const mergedRef = useMemo(() => mergeRefs(underlayRef, ref), [ref]);
+  const state = useOverlayTriggerState({
+    isOpen: active,
+    onOpenChange: open => {
+      if (!open) {
+        onEscape();
+      }
+    },
+  });
+  const {modalProps} = useModalOverlay(
+    {isKeyboardDismissDisabled: !active || !dismissOnEscape},
+    state,
+    underlayRef
+  );
+
+  useEffect(() => {
+    const container = underlayRef.current;
+    if (container && !container.contains(container.ownerDocument.activeElement)) {
+      const first =
+        getFocusableTreeWalker(container, {tabbable: true}).firstChild() ??
+        getFocusableTreeWalker(container).firstChild();
+      if (first instanceof HTMLElement) {
+        first.focus({preventScroll: true});
+      } else {
+        container.focus({preventScroll: true});
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isPresent) {
+      restoreFocus();
+    }
+  }, [isPresent, restoreFocus]);
+
+  return (
+    <Flex
+      {...props}
+      {...modalProps}
+      ref={mergedRef}
+      tabIndex={-1}
+      inert={!isPresent}
+      onKeyDown={event => {
+        if (!event.defaultPrevented) {
+          modalProps.onKeyDown?.(event);
+        }
+      }}
+    />
   );
 }
 

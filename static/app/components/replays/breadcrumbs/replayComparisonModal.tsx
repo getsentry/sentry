@@ -108,10 +108,7 @@ export default function ReplayComparisonModal({
           <Container height="100%" position="relative">
             <ReplayDiffChooser />
             <Container position="absolute" top="0" right="0">
-              <LearnMoreButton
-                onHover={() => setFocusContainmentPaused?.(true)}
-                onBlur={() => setFocusContainmentPaused?.(false)}
-              />
+              <LearnMoreButton portalContainer={portalContainer} />
             </Container>
           </Container>
         </Body>

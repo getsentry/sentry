@@ -1,6 +1,6 @@
 import {Fragment, type ReactNode} from 'react';
 import {ThemeProvider} from '@emotion/react';
-import {render, screen, waitFor} from '@testing-library/react';
+import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {Backdrop} from '@sentry/scraps/backdrop';
@@ -44,7 +44,7 @@ const CLEAR = 'rgba(16, 8, 40, 0)';
 
 describe('Backdrop', () => {
   afterEach(() => {
-    closeModal();
+    act(() => closeModal());
     jest.restoreAllMocks();
   });
 
@@ -108,14 +108,14 @@ describe('Backdrop', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Open drawer'}));
     await userEvent.click(await screen.findByRole('button', {name: 'Open modal'}));
 
-    await waitFor(() =>
+    await waitFor(() => {
       expect(screen.getByTestId('modal-backdrop-layer')).toHaveStyle({
         backgroundColor: DIM,
-      })
-    );
-    // oxlint-disable-next-line testing-library/no-node-access -- The drawer backdrop has no accessible role or test id.
-    expect(document.querySelector('[data-drawer-backdrop]')).toHaveStyle({
-      backgroundColor: CLEAR,
+      });
+      // oxlint-disable-next-line testing-library/no-node-access -- The drawer backdrop has no accessible role or test id.
+      expect(document.querySelector('[data-drawer-backdrop]')).toHaveStyle({
+        backgroundColor: CLEAR,
+      });
     });
   });
 });
