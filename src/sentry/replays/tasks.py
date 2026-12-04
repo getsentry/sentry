@@ -208,7 +208,7 @@ def archive_replay(project_id: int, replay_id: str, timestamp: datetime) -> None
 )
 def run_bulk_replay_delete_job(
     replay_delete_job_id: int,
-    limit: int = 100,
+    limit: int = 50,
     has_seer_data: bool = False,
     total_deleted: int = 0,
     window_offset_days: int = 0,

@@ -104,7 +104,7 @@ class TestDeleteReplaysBulk(APITestCase, ReplaysSnubaTestCase):
             end=self.range_end,
             query=self.query,
             environment=self.environments,
-            limit=100,
+            limit=50,
             after_replay_id_hash=None,
         )
 
@@ -169,7 +169,7 @@ class TestDeleteReplaysBulk(APITestCase, ReplaysSnubaTestCase):
             end=self.range_end,
             query=self.query,
             environment=self.environments,
-            limit=100,
+            limit=50,
             after_replay_id_hash=100,
         )
 
@@ -218,7 +218,7 @@ class TestDeleteReplaysBulk(APITestCase, ReplaysSnubaTestCase):
             end=self.range_end,
             query=self.query,
             environment=self.environments,
-            limit=100,
+            limit=50,
             after_replay_id_hash=None,
         )
 
