@@ -8,15 +8,31 @@ const isoTimestampSchema = z.iso.datetime({offset: true});
 // and every consumer reads them as UTC, so the agent copies that form back.
 const pageFilterTimestampSchema = z.iso.datetime({offset: true, local: true});
 
-const chartSeriesDataSchema = z
-  .array(
-    z.object({
-      x: z.union([z.string(), z.number()]),
-      y: z.number(),
-    })
-  )
-  .min(1)
-  .max(200);
+const chartPointSchema = z.object({
+  x: z.union([z.string(), z.number()]),
+  y: z
+    .number()
+    .nullable()
+    .describe('Value at x, or null when there is no data. Never use 0 for missing data.'),
+  filled: z
+    .boolean()
+    .optional()
+    .describe('Whether a fill transformation produced this value'),
+  smoothed: z
+    .boolean()
+    .optional()
+    .describe('Whether a smoothing transformation produced this value'),
+});
+
+// The point Seer is told to produce. Readers accept `chartPointSchema`, which
+// is wider, so every deployed frontend reads nulls and transformation flags
+// before the agent contract lets Seer send them.
+const chartGenerationPointSchema = z.object({
+  x: z.union([z.string(), z.number()]),
+  y: z.number(),
+});
+
+const chartSeriesDataSchema = z.array(chartPointSchema).min(1).max(200);
 
 const chartSeriesSchema = z.union([
   z.object({
@@ -55,11 +71,6 @@ const pageFilterFields = {
   end: pageFilterTimestampSchema.optional(),
 };
 
-/**
- * Explore surfaces (spans, logs, metrics) share a samples/aggregate mode. In
- * aggregate mode `groupBy` and `yAxes` drive the chart and table; in samples
- * mode they are ignored in favour of `fields`.
- */
 const exploreQueryFields = {
   ...pageFilterFields,
   query: z.string().default(''),
@@ -69,10 +80,30 @@ const exploreQueryFields = {
     .array(z.string())
     .optional()
     .describe('Aggregate functions to chart, e.g. "count()" or "p95(span.duration)".'),
+  transformations: z
+    .array(z.array(z.string().min(1)))
+    .optional()
+    .describe(
+      'Ordered transformations indexed by yAxes, including duplicate axes. Use [] for a raw axis. ' +
+        'Steps use events-timeseries syntax, e.g. [[], ["fill(locf)", "smooth(sma,3)"]]. ' +
+        'With no yAxes, transformations apply to the default aggregate.'
+    ),
+  interval: z
+    .string()
+    .regex(/^[1-9]\d*[smhdw]$/)
+    .optional()
+    .describe('Bucket interval shared by all axes, e.g. "5m" or "1h".'),
   sort: z.string().optional(),
   fields: z.array(z.string()).optional(),
   title: z.string().min(1).optional(),
 };
+
+const exploreQuerySchema = z
+  .object(exploreQueryFields)
+  .refine(data => (data.transformations?.length ?? 0) <= (data.yAxes?.length || 1), {
+    path: ['transformations'],
+    message: 'Each transformation array must correspond to a y-axis.',
+  });
 
 type SeerEmbedLevel = 'inline' | 'block';
 
@@ -148,16 +179,8 @@ export const SEER_EMBED_SCHEMAS = {
       'the widget titles, queries, visualizations, or values as text. ' +
       'Never use a markdown link for dashboard references.',
     level: ['inline', 'block'],
-    schema: z.object({
-      id: idString,
-      title: z.string().min(1).optional(),
-    }),
-    examples: [
-      {
-        label: 'Dashboard',
-        data: {id: '123', title: 'Application health'},
-      },
-    ],
+    schema: z.object({id: idString, title: z.string().min(1).optional()}),
+    examples: [{label: 'Dashboard', data: {id: '123', title: 'Application health'}}],
   },
   dsn: {
     description:
@@ -166,10 +189,7 @@ export const SEER_EMBED_SCHEMAS = {
     level: ['block'],
     schema: z.object({value: z.string()}),
     examples: [
-      {
-        label: 'DSN',
-        data: {value: 'https://examplePublicKey@o0.ingest.sentry.io/0'},
-      },
+      {label: 'DSN', data: {value: 'https://examplePublicKey@o0.ingest.sentry.io/0'}},
     ],
   },
   user: {
@@ -177,11 +197,7 @@ export const SEER_EMBED_SCHEMAS = {
       'Mention a Sentry user or team inline. Renders an avatar and display name. ' +
       'Use the actor type ("user" or "team") and the actor\'s ID and name.',
     level: ['inline'],
-    schema: z.object({
-      id: z.string(),
-      type: z.enum(['user', 'team']),
-      name: z.string(),
-    }),
+    schema: z.object({id: z.string(), type: z.enum(['user', 'team']), name: z.string()}),
     examples: [
       {label: 'User', data: {id: '1', type: 'user', name: 'Jane Doe'}},
       {label: 'Team', data: {id: '2', type: 'team', name: 'platform'}},
@@ -252,18 +268,12 @@ export const SEER_EMBED_SCHEMAS = {
       {
         label: 'Inline',
         level: 'inline',
-        data: {
-          id: '4c1f2e3d1234567890',
-          eventTimestamp: '2026-08-25T16:37:12Z',
-        },
+        data: {id: '4c1f2e3d1234567890', eventTimestamp: '2026-08-25T16:37:12Z'},
       },
       {
         label: 'Block',
         level: 'block',
-        data: {
-          id: '4c1f2e3d1234567890',
-          eventTimestamp: '2026-08-25T16:37:12Z',
-        },
+        data: {id: '4c1f2e3d1234567890', eventTimestamp: '2026-08-25T16:37:12Z'},
       },
     ],
   },
@@ -277,16 +287,8 @@ export const SEER_EMBED_SCHEMAS = {
       'and recent deploys. Do not duplicate that data as text. ' +
       'Never use a markdown link for release references.',
     level: ['inline', 'block'],
-    schema: z.object({
-      version: z.string().min(1),
-      projectId: idString.optional(),
-    }),
-    examples: [
-      {
-        label: 'Release',
-        data: {version: 'example-app@1.2.3', projectId: '1'},
-      },
-    ],
+    schema: z.object({version: z.string().min(1), projectId: idString.optional()}),
+    examples: [{label: 'Release', data: {version: 'example-app@1.2.3', projectId: '1'}}],
   },
   chart: {
     description:
@@ -495,16 +497,8 @@ export const SEER_EMBED_SCHEMAS = {
       'Block: loads the live Monitor and renders its type-specific configuration. ' +
       'Never use a markdown link for monitor references.',
     level: ['inline', 'block'],
-    schema: z.object({
-      id: z.string().min(1),
-      name: z.string().min(1).optional(),
-    }),
-    examples: [
-      {
-        label: 'Monitor',
-        data: {id: '9931', name: 'nightly-billing-sync'},
-      },
-    ],
+    schema: z.object({id: z.string().min(1), name: z.string().min(1).optional()}),
+    examples: [{label: 'Monitor', data: {id: '9931', name: 'nightly-billing-sync'}}],
   },
   savedIssueView: {
     description:
@@ -516,10 +510,7 @@ export const SEER_EMBED_SCHEMAS = {
       'Do not duplicate the issue titles, event counts, priorities, or assignees as text. ' +
       'Never use a markdown link for issue view references.',
     level: ['inline', 'block'],
-    schema: z.object({
-      id: z.string().min(1),
-      name: z.string().min(1).optional(),
-    }),
+    schema: z.object({id: z.string().min(1), name: z.string().min(1).optional()}),
     examples: [
       {label: 'Saved issue view', data: {id: '77', name: 'Unresolved in checkout'}},
     ],
@@ -619,10 +610,7 @@ export const SEER_EMBED_SCHEMAS = {
       'do NOT duplicate any of that data as text. ' +
       'Never use a markdown link for profile references.',
     level: ['inline', 'block'],
-    schema: z.object({
-      projectSlug: z.string().min(1),
-      profileId: z.string().min(1),
-    }),
+    schema: z.object({projectSlug: z.string().min(1), profileId: z.string().min(1)}),
     examples: [
       {
         label: 'Inline',
@@ -907,7 +895,7 @@ export const SEER_EMBED_SCHEMAS = {
       'The block already lists those rows and charts them, so do NOT repeat ' +
       'them as a markdown table or restate their values as text.',
     level: ['inline', 'block'],
-    schema: z.object(exploreQueryFields),
+    schema: exploreQuerySchema,
     examples: [
       {
         label: 'Slow HTTP spans',
@@ -959,7 +947,7 @@ export const SEER_EMBED_SCHEMAS = {
       'The block already lists those rows and charts them, so do NOT repeat ' +
       'them as a markdown table or restate their values as text.',
     level: ['inline', 'block'],
-    schema: z.object(exploreQueryFields),
+    schema: exploreQuerySchema,
     examples: [
       {
         label: 'Error logs',
@@ -988,7 +976,6 @@ export const SEER_EMBED_SCHEMAS = {
       'Block: renders the conversation transcript with its LLM call, token, cost, ' +
       'and tool totals. Do not duplicate the messages or those totals as text. ' +
       'Never use a markdown link for conversation references.',
-    featureFlag: 'organizations:gen-ai-conversations',
     level: ['inline', 'block'],
     schema: z.object({
       id: z.string().min(1),
@@ -1020,7 +1007,6 @@ export const SEER_EMBED_SCHEMAS = {
       'Inline renders a link; block renders the first five matching conversations ' +
       'with their duration, message count, errors and cost — do NOT repeat ' +
       'those rows as a markdown table or restate their values as text.',
-    featureFlag: 'organizations:gen-ai-conversations',
     level: ['inline', 'block'],
     schema: z.object({
       ...pageFilterFields,
@@ -1080,8 +1066,7 @@ export const SEER_EMBED_SCHEMAS = {
       'The block already lists those rows and charts them, so do NOT repeat ' +
       'them as a markdown table or restate their values as text.',
     level: ['inline', 'block'],
-    schema: z.object({
-      ...exploreQueryFields,
+    schema: exploreQuerySchema.safeExtend({
       name: z.string().min(1),
       type: z.string().min(1),
       unit: z.string().min(1).nullish(),
@@ -1165,7 +1150,23 @@ export function seerEmbedsToJsonSchemas(): Array<{
 }> {
   return Object.entries(SEER_EMBED_SCHEMAS).map(([name, entry]) => {
     const def: SeerEmbedSchema = entry;
-    const body = z.toJSONSchema(def.schema, {io: 'input'});
+    const body = z.toJSONSchema(def.schema, {
+      io: 'input',
+      override: ({zodSchema, jsonSchema}) => {
+        if (zodSchema !== chartPointSchema) {
+          return;
+        }
+        // The override edits this node in place; its parent already holds it.
+        for (const key of Object.keys(jsonSchema)) {
+          delete jsonSchema[key];
+        }
+        const {$schema: _, ...generationPoint} = z.toJSONSchema(
+          chartGenerationPointSchema,
+          {io: 'input'}
+        );
+        Object.assign(jsonSchema, generationPoint);
+      },
+    });
     if (name === 'chart') {
       // superRefine is not exported. Apply its rules to new generation without
       // changing the reader used by historical conversations.

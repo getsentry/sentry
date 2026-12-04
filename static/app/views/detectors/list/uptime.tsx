@@ -1,4 +1,4 @@
-import {useMemo, useRef} from 'react';
+import {useMemo} from 'react';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 
 import {Flex} from '@sentry/scraps/layout';
@@ -33,8 +33,7 @@ import {useDetectorListQuery} from './common/useDetectorListQuery';
 function VisualizationCell({detector}: {detector: UptimeDetector}) {
   const uptimeDetectorId = detector.id;
 
-  const elementRef = useRef<HTMLDivElement>(null);
-  const {width: containerWidth} = useDimensions({elementRef});
+  const {ref: elementRef, width: containerWidth} = useDimensions();
   const [timelineWidth] = useDebouncedValue(containerWidth, {wait: 1000});
   const timeWindowConfig = useTimeWindowConfig({
     timelineWidth,
@@ -47,7 +46,12 @@ function VisualizationCell({detector}: {detector: UptimeDetector}) {
   });
 
   return (
-    <SimpleTable.RowCell column="-3 / -1" padding="lg 0" borderLeft="muted" height="100%">
+    <SimpleTable.RowCell
+      column="-3 / -1"
+      padding="lg 0"
+      borderLeftColor="secondary"
+      height="100%"
+    >
       <Flex width="100%" height="100%" ref={elementRef} align="center">
         {isPending ? (
           <CheckInPlaceholder />
@@ -85,7 +89,7 @@ export default function UptimeDetectorsList() {
             <SimpleTable.RowCell
               column="-3 / -1"
               padding="lg 0"
-              borderLeft="muted"
+              borderLeftColor="secondary"
               height="100%"
             >
               <CheckInPlaceholder />

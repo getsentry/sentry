@@ -8,8 +8,8 @@ from .group_impact_assessment import GroupImpactAssessmentEndpoint
 from .group_notes import GroupNotesEndpoint
 from .group_notes_details import GroupNotesDetailsEndpoint
 from .group_pull_requests import GroupPullRequestsEndpoint
+from .group_related import GroupRelatedEndpoint
 from .group_similar_issues import GroupSimilarIssuesEndpoint
-from .group_similar_issues_embeddings import GroupSimilarIssuesEmbeddingsEndpoint
 from .group_tombstone import GroupTombstoneEndpoint
 from .group_tombstone_details import GroupTombstoneDetailsEndpoint
 from .organization_code_mapping_repo_prefixes import OrganizationCodeMappingRepoPrefixesEndpoint
@@ -35,7 +35,6 @@ from .project_group_index import ProjectGroupIndexEndpoint
 from .project_group_stats import ProjectGroupStatsEndpoint
 from .project_stacktrace_link import ProjectStacktraceLinkEndpoint
 from .project_stacktrace_source_context import ProjectStacktraceSourceContextEndpoint
-from .related_issues import RelatedIssuesEndpoint
 from .shared_group_details import SharedGroupDetailsEndpoint
 from .team_groups_old import TeamGroupsOldEndpoint
 
@@ -52,7 +51,7 @@ __all__ = (
     "GroupNotesDetailsEndpoint",
     "GroupNotesEndpoint",
     "GroupPullRequestsEndpoint",
-    "GroupSimilarIssuesEmbeddingsEndpoint",
+    "GroupRelatedEndpoint",
     "GroupSimilarIssuesEndpoint",
     "GroupTombstoneDetailsEndpoint",
     "GroupTombstoneEndpoint",
@@ -75,7 +74,6 @@ __all__ = (
     "ProjectCodeMappingStackPrefixesEndpoint",
     "ProjectStacktraceLinkEndpoint",
     "ProjectStacktraceSourceContextEndpoint",
-    "RelatedIssuesEndpoint",
     "SharedGroupDetailsEndpoint",
     "ShortIdLookupEndpoint",
     "TeamGroupsOldEndpoint",

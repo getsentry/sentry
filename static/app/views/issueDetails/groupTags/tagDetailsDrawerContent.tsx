@@ -33,13 +33,13 @@ import {SavedQueryDatasets} from 'sentry/utils/discover/types';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {escapeIssueTagKey, generateQueryWithTag} from 'sentry/utils/queryString';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
+import {applyQueryParamsUpdates} from 'sentry/utils/url/queryParamsFromLocation';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useParams} from 'sentry/utils/useParams';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
-import {applyQueryParamsUpdates} from 'sentry/views/explore/queryParams/parsers';
-import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/useIssueDetailsDiscoverQuery';
+import {useDistributionsDrawerTagKey} from 'sentry/views/issueDetails/groupDistributions/distributionsDrawerQuery';
+import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/issueDetailsEventsQuery';
 import {getUserTagValue, TAG_DRAWER_PARSERS} from 'sentry/views/issueDetails/utils';
 
 import {TagDetailsTable, type TagSort} from './tagDetailsTable';
@@ -62,7 +62,8 @@ export function TagDetailsDrawerContent({group}: {group: Group}) {
   const [{tagDrawerCursor, tagDrawerSort}, setTagDrawerQuery] =
     useQueryStates(TAG_DRAWER_PARSERS);
   const organization = useOrganization();
-  const {tagKey} = useParams<{tagKey: string}>();
+  // Only rendered while a tag is open.
+  const tagKey = useDistributionsDrawerTagKey() ?? '';
 
   const sort = (tagDrawerSort as TagSort | null) ?? DEFAULT_SORT;
 
@@ -159,10 +160,7 @@ function TagDetailsRow({
   const key = tagValue.key ?? tag.key;
   const query =
     key === 'environment'
-      ? {
-          environment: tagValue.value,
-          query: undefined,
-        }
+      ? {environment: tagValue.value, query: undefined}
       : {
           query:
             tagValue.query ||
@@ -171,10 +169,8 @@ function TagDetailsRow({
 
   const allEventsLocation = {
     pathname: `/organizations/${organization.slug}/issues/${group.id}/events/recommended/`,
-    query: {
-      ...location.query,
-      ...query,
-    },
+    // Leave the drawer, it has no place on the events page.
+    query: {...location.query, ...query, drawer: undefined, tagKey: undefined},
   };
   const percentage = Math.round(percent(tagValue.count ?? 0, tag.totalValues ?? 0));
   // Ensure no item shows 100% when there are multiple tag values
@@ -247,9 +243,7 @@ function TagDetailsValue({
             alias: 'user',
             type: 'user',
             value: tagValue,
-            contextIconProps: {
-              size: 'md',
-            },
+            contextIconProps: {size: 'md'},
             theme,
           })}
           <Flex wrap="wrap" gap="xs" minWidth={0}>
@@ -314,9 +308,7 @@ function TagValueActionsMenu({
   const referrer = 'tag-details-drawer';
   const key = escapeIssueTagKey(tagValue.key ?? tag.key);
   const query = tagValue.query
-    ? {
-        query: tagValue.query,
-      }
+    ? {query: tagValue.query}
     : generateQueryWithTag({referrer}, {key, value: tagValue.value});
   const globalSelectionParams = extractSelectionParameters(location.query);
   const eventView = useIssueDetailsEventView({group, queryProps: query});
@@ -366,9 +358,7 @@ function TagValueActionsMenu({
             key: 'copy-value',
             label: t('Copy tag value to clipboard'),
             onAction: () =>
-              copy(tagValue.value, {
-                successMessage: t('Copied tag value to clipboard'),
-              }),
+              copy(tagValue.value, {successMessage: t('Copied tag value to clipboard')}),
             hidden: tagValue.value === '',
           },
         ]}

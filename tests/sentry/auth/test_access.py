@@ -3,6 +3,7 @@ from datetime import timedelta
 from typing import cast
 from unittest.mock import Mock, patch
 
+import pytest
 from django.contrib.auth.models import AnonymousUser
 from django.http import HttpRequest
 from django.test import override_settings
@@ -11,7 +12,7 @@ from rest_framework.request import Request
 
 from sentry.api.permissions import SentryPermission
 from sentry.auth import access
-from sentry.auth.access import Access, NoAccess
+from sentry.auth.access import Access, NoAccess, has_member_scope
 from sentry.auth.principal import set_request_principal
 from sentry.auth.providers.dummy import DummyProvider
 from sentry.auth.scope_declaration import (
@@ -1049,7 +1050,7 @@ class FromSentryAppTest(AccessFactoryTestCase):
         assert result.has_scope("org:read")
         assert result.has_scope("dashboard:write")
         assert result.has_scope("saved_query:write")
-        assert result.has_scope("user_preference:write")
+        assert not result.has_scope("user_preference:write")
 
 
 @all_silo_test
@@ -1296,6 +1297,39 @@ class DefaultAccessTest(TestCase):
             assert not access.DEFAULT.has_scope("org:write")
 
         options_get.assert_not_called()
+
+    @patch("sentry.auth.scope_declaration.options.get")
+    def test_replacement_scope_checks_do_not_read_audit_option(self, options_get: Mock) -> None:
+        class Permission:
+            scope_map = {"GET": ("member:admin",)}
+
+        with bind_endpoint_scope_declaration(
+            endpoint="test.Endpoint", method="GET", permission_classes=(Permission,)
+        ):
+            assert not access.has_member_scope(access.DEFAULT, "member:admin")
+            assert not access.has_member_scope(access.DEFAULT, "member:invite")
+
+        options_get.assert_not_called()
+
+    @patch("sentry.auth.scope_declaration.capture_message")
+    @patch("sentry.auth.scope_declaration.logger.warning")
+    @override_options({"api.permission-scope-audit.enabled": True})
+    def test_replacement_scope_of_undeclared_scope_is_still_reported(
+        self, warning: Mock, capture_message: Mock
+    ) -> None:
+        class Permission:
+            scope_map = {"GET": ("member:read",)}
+
+        with bind_endpoint_scope_declaration(
+            endpoint="test.Endpoint", method="GET", permission_classes=(Permission,)
+        ):
+            assert not access.DEFAULT.has_scope("membership:read")
+            assert not access.DEFAULT.has_scope("membership:admin")
+
+        assert [call.kwargs["extra"]["scope"] for call in warning.call_args_list] == [
+            "membership:admin"
+        ]
+        assert capture_message.call_count == 1
 
     @patch("sentry.auth.scope_declaration.capture_message")
     @patch("sentry.auth.scope_declaration.logger.warning")
@@ -1557,3 +1591,20 @@ class SystemAccessTest(TestCase):
         assert not result.has_team_membership(team)
         assert result.has_scope("project:read")
         assert result.has_team_access(team)
+
+
+@pytest.mark.parametrize(
+    ("scopes", "member_scope", "expected"),
+    [
+        (["member:admin"], "member:admin", True),
+        (["membership:admin"], "member:admin", True),
+        (["membership:invite"], "member:invite", True),
+        (["membership:invite"], "member:admin", False),
+        (["membership:write"], "member:write", True),
+        (["member:write"], "member:admin", False),
+    ],
+)
+def test_has_member_scope(scopes: list[str], member_scope: str, expected: bool) -> None:
+    token_access = Mock(spec=Access)
+    token_access.has_scope.side_effect = lambda scope: scope in scopes
+    assert has_member_scope(token_access, member_scope) is expected

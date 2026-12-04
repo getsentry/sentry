@@ -42,7 +42,7 @@ class NotebookBlockExecutionDetailsEndpointTest(APITestCase):
             "sentry-api-0-organization-notebook-block-execution-details",
             kwargs={
                 "organization_id_or_slug": self.organization.slug,
-                "investigation_id": self.notebook.id,
+                "notebook_id": self.notebook.id,
                 "block_id": self.block.id,
                 "execution_id": execution.id,
             },
@@ -192,7 +192,7 @@ class NotebookBlockExecutionDetailsEndpointTest(APITestCase):
         execution.refresh_from_db()
         assert execution.status == NotebookBlockExecutionStatus.COMPLETED
 
-    def test_notebooks_feature_is_required_for_run_state_and_title(self) -> None:
+    def test_notebooks_feature_is_required_for_run_state(self) -> None:
         execution = self.create_notebook_block_execution(
             block=self.block,
             executor="code_mode",
@@ -204,16 +204,9 @@ class NotebookBlockExecutionDetailsEndpointTest(APITestCase):
             "sentry-api-0-organization-notebook-block-execution-details",
             kwargs={
                 "organization_id_or_slug": self.organization.slug,
-                "investigation_id": self.notebook.id,
+                "notebook_id": self.notebook.id,
                 "block_id": self.block.id,
                 "execution_id": execution.id,
-            },
-        )
-        title_url = reverse(
-            "sentry-api-0-organization-notebook-title-generation",
-            kwargs={
-                "organization_id_or_slug": self.organization.slug,
-                "investigation_id": self.notebook.id,
             },
         )
 
@@ -221,4 +214,3 @@ class NotebookBlockExecutionDetailsEndpointTest(APITestCase):
             assert self.client.get(execution_url).status_code == 404
             assert self.client.patch(execution_url, data={}, format="json").status_code == 404
             assert self.client.delete(execution_url).status_code == 404
-            assert self.client.get(title_url).status_code == 404

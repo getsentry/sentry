@@ -27,9 +27,7 @@ import {RecurringCredits} from './recurringCredits';
 import {SubscriptionHeader} from './subscriptionHeader';
 import {UsageAlert} from './usageAlert';
 
-type Props = {
-  subscription: Subscription;
-};
+type Props = {subscription: Subscription};
 
 /**
  * Subscription overview page.
@@ -155,7 +153,7 @@ function Footer({subscription}: {subscription: Subscription}) {
     return null;
   }
   return (
-    <Stack gap="sm" padding="xl 0" background="primary" borderTop="primary">
+    <Stack gap="sm" padding="xl 0" background="primary" borderTopColor="primary">
       <Flex align="center" gap="sm">
         <Text bold>{t('Having trouble?')}</Text>
       </Flex>

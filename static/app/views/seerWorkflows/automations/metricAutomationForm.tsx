@@ -1,4 +1,4 @@
-import {useEffect, useImperativeHandle, type RefObject} from 'react';
+import {useEffect, useImperativeHandle} from 'react';
 import {IconAdd} from '@sentry/icons/add';
 import {IconClose} from '@sentry/icons/close';
 import {IconFire} from '@sentry/icons/fire';
@@ -30,25 +30,32 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {detectorListApiOptions} from 'sentry/views/detectors/hooks';
-import type {
-  SeerServiceAccountResponse,
-  SeerWorkflowConfigResponse,
-} from 'sentry/views/seerWorkflows/types';
 import {
+  allDetectorListsQueryKey,
+  detectorListApiOptions,
+} from 'sentry/views/detectors/hooks';
+import {
+  AUTO_REFRESH_INTERVAL,
   getAutomationDetailPath,
   getAutomationsPath,
 } from 'sentry/views/seerWorkflows/utils';
 
 import {useCreateConfig, useUpdateConfig} from './hooks/configs';
+import {
+  FormSection,
+  type CreateAutomationFormProps,
+  type EditAutomationFormProps,
+} from './baseForm';
 import {ConnectMonitorsDrawer} from './connectMonitorsDrawer';
 import {MonitorTable} from './monitorTable';
 import {
+  DEFAULT_SERVICE_ACCOUNT_SCOPES,
+  getMonitorScopeProjects,
   getServiceAccountProjectIds,
+  getServiceAccountProjectSelection,
   ServiceAccountPermissions,
   ServiceAccountProjects,
   ServiceAccountSummary,
-  type ServiceAccountProjectAccess,
 } from './serviceAccountAccess';
 
 const schema = z.object({
@@ -64,47 +71,14 @@ const schema = z.object({
     .min(1, t('Give the service account at least one permission.')),
 });
 
-const DEFAULT_SERVICE_ACCOUNT_SCOPES = [
-  'event:read',
-  'member:read',
-  'org:read',
-  'project:read',
-  'team:read',
-];
-
-export type MetricAutomationFormHandle = {reset: () => void};
-
 type Props =
-  | {mode: 'create'}
-  | {
-      config: SeerWorkflowConfigResponse;
-      /**
-       * Lets a submit button outside the form target it
-       */
-      formId: string;
-      /**
-       * Exposes the form's reset so callers outside the form can discard changes
-       */
-      formRef: RefObject<MetricAutomationFormHandle | null>;
-      mode: 'edit';
-      /**
-       * Name edited outside the form, in the page header
-       */
-      name: string;
-      onSaved: () => void;
-      /**
-       * Prevents editing until the user starts configuring
-       */
-      readOnly: boolean;
-      /**
-       * Reports whether any field differs from its saved value
-       */
-      setFormHasChanges: (hasChanges: boolean) => void;
+  | CreateAutomationFormProps
+  | (EditAutomationFormProps & {
       /**
        * Disables save while monitors are loading
        */
       setMonitorsPending: (pending: boolean) => void;
-    };
+    });
 
 export function MetricAutomationForm(props: Props) {
   const organization = useOrganization();
@@ -125,7 +99,9 @@ export function MetricAutomationForm(props: Props) {
         scopes: value.scopes,
         projectIds: getServiceAccountProjectIds(
           value.serviceAccountProjects,
-          monitors.filter(monitor => value.monitorIds.includes(monitor.id))
+          getMonitorScopeProjects(
+            monitors.filter(monitor => value.monitorIds.includes(monitor.id))
+          )
         ).map(Number),
         allProjects: value.serviceAccountProjects.allProjects,
       },
@@ -154,7 +130,7 @@ export function MetricAutomationForm(props: Props) {
       name:
         props.mode === 'create'
           ? t('Breached Metric Investigation')
-          : (props.config.name ?? t('Breached metrics')),
+          : (props.config.name ?? t('Breached Metrics')),
       monitorIds: props.mode === 'create' ? [] : props.config.monitorIds.map(String),
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
       scopes:
@@ -201,12 +177,13 @@ export function MetricAutomationForm(props: Props) {
   const monitorsQuery = useQuery({
     ...monitorsQueryOptions,
     enabled: monitorIds.length > 0,
+    refetchInterval: AUTO_REFRESH_INTERVAL,
     // Show monitors already fetched by the picker or an earlier lookup while
     // the by-ID fetch runs, so a newly connected monitor appears right away
     placeholderData: previous => {
       const known = new Map<string, Detector>();
       for (const [, data] of queryClient.getQueriesData<ApiResponse<Detector[]>>({
-        queryKey: [monitorsQueryOptions.queryKey[0]],
+        queryKey: allDetectorListsQueryKey(organization),
       })) {
         data?.json.forEach(monitor => known.set(monitor.id, monitor));
       }
@@ -245,160 +222,152 @@ export function MetricAutomationForm(props: Props) {
               {getRequestErrorUserMessage(mutationError, t('Unable to save automation.'))}
             </Alert>
           )}
-          <form.FieldGroup title={t('Description')}>
-            {props.mode === 'create' && (
-              <form.AppField name="name">
+          <FormSection title={t('Description')}>
+            <form.FieldGroup>
+              {props.mode === 'create' && (
+                <form.AppField name="name">
+                  {field => (
+                    <field.Layout.Stack label={t('Name')} required>
+                      <field.Input
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                        placeholder={t('e.g. Investigate checkout errors')}
+                        maxLength={64}
+                      />
+                    </field.Layout.Stack>
+                  )}
+                </form.AppField>
+              )}
+              <Container padding="lg xl">
+                <Text variant="muted">
+                  {t(
+                    'Investigate metric breaches using related errors, traces, and recent changes to find likely causes.'
+                  )}
+                </Text>
+              </Container>
+            </form.FieldGroup>
+          </FormSection>
+
+          <FormSection title={t('Trigger')}>
+            <form.FieldGroup>
+              <DisplayField.Row
+                label={t('Metric breach')}
+                hintText={t(
+                  'Runs when any connected monitor crosses its alert threshold.'
+                )}
+              >
+                <Flex>
+                  <Tag icon={<IconFire />} variant="muted">
+                    {t('When a monitor breaches')}
+                  </Tag>
+                </Flex>
+              </DisplayField.Row>
+            </form.FieldGroup>
+          </FormSection>
+
+          <FormSection title={t('Scope')}>
+            <form.FieldGroup>
+              <form.AppField name="monitorIds">
                 {field => (
-                  <field.Layout.Stack label={t('Name')} required>
-                    <field.Input
-                      value={field.state.value}
-                      onChange={field.handleChange}
-                      placeholder={t('e.g. Investigate checkout errors')}
-                      maxLength={64}
-                    />
+                  <field.Layout.Stack
+                    label={t('Connected monitors')}
+                    hintText={t(
+                      'Seer investigates when any of these metric monitors breaches.'
+                    )}
+                  >
+                    <field.Base>
+                      {() => (
+                        <ConnectedMonitors
+                          monitorIds={field.state.value}
+                          monitors={monitors}
+                          isPending={monitorsQuery.isLoading}
+                          isError={hasMonitorsError}
+                          disabled={readOnly}
+                          onChange={next => {
+                            const remaining = new Set(
+                              monitors
+                                .filter(monitor => next.includes(monitor.id))
+                                .map(monitor => monitor.projectId)
+                            );
+                            // A project leaves the grant with its last connected monitor
+                            const dropped = new Set(
+                              connectedMonitors
+                                .map(monitor => monitor.projectId)
+                                .filter(projectId => !remaining.has(projectId))
+                            );
+                            if (dropped.size > 0) {
+                              form.setFieldValue('serviceAccountProjects', {
+                                ...serviceAccountProjects,
+                                projectIds: serviceAccountProjects.projectIds.filter(
+                                  projectId => !dropped.has(projectId)
+                                ),
+                              });
+                            }
+                            field.handleChange(next);
+                          }}
+                        />
+                      )}
+                    </field.Base>
                   </field.Layout.Stack>
                 )}
               </form.AppField>
-            )}
-            <Container padding="lg xl">
-              <Text variant="muted">
-                {t(
-                  'Investigate metric breaches using related errors, traces, and recent changes to find likely causes.'
+            </form.FieldGroup>
+          </FormSection>
+
+          <FormSection title={t('Actions')}>
+            <form.FieldGroup>
+              {/* Not configurable yet, so these show the fixed behavior */}
+              <DisplayField.Row
+                label={t('Start investigations')}
+                hintText={t(
+                  '(mock) Automatically investigate connected monitor breaches.'
                 )}
-              </Text>
-            </Container>
-          </form.FieldGroup>
+              >
+                <Switch checked disabled aria-label={t('Start investigations')} />
+              </DisplayField.Row>
+              <DisplayField.Row
+                label={t('Send notifications')}
+                hintText={t(
+                  '(mock) Post findings to alert targets of the connected monitors'
+                )}
+              >
+                <Switch checked disabled aria-label={t('Send notifications')} />
+              </DisplayField.Row>
+            </form.FieldGroup>
+          </FormSection>
 
-          <form.FieldGroup title={t('Trigger')}>
-            <DisplayField.Row
-              label={t('Metric breach')}
-              hintText={t('Runs when any connected monitor crosses its alert threshold.')}
-            >
-              <Flex>
-                <Tag icon={<IconFire />} variant="muted">
-                  {t('When a monitor breaches')}
-                </Tag>
-              </Flex>
-            </DisplayField.Row>
-          </form.FieldGroup>
-
-          <form.FieldGroup title={t('Scope')}>
-            <form.AppField name="monitorIds">
-              {field => (
-                <field.Layout.Stack
-                  label={t('Connected monitors')}
-                  hintText={t(
-                    'Seer investigates when any of these metric monitors breaches.'
+          <FormSection title={t('Service account')}>
+            <form.FieldGroup>
+              <Stack gap="lg">
+                <Text variant="muted">
+                  {t(
+                    'Investigations run as a service account that belongs to this automation. It can only reach the projects and permissions it is given.'
                   )}
-                >
-                  <field.Base>
-                    {() => (
-                      <ConnectedMonitors
-                        monitorIds={field.state.value}
-                        monitors={monitors}
-                        isPending={monitorsQuery.isLoading}
-                        isError={hasMonitorsError}
-                        disabled={readOnly}
-                        onChange={next => {
-                          const remaining = new Set(
-                            monitors
-                              .filter(monitor => next.includes(monitor.id))
-                              .map(monitor => monitor.projectId)
-                          );
-                          // A project leaves the grant with its last connected monitor
-                          const dropped = new Set(
-                            connectedMonitors
-                              .map(monitor => monitor.projectId)
-                              .filter(projectId => !remaining.has(projectId))
-                          );
-                          if (dropped.size > 0) {
-                            form.setFieldValue('serviceAccountProjects', {
-                              ...serviceAccountProjects,
-                              projectIds: serviceAccountProjects.projectIds.filter(
-                                projectId => !dropped.has(projectId)
-                              ),
-                            });
-                          }
-                          field.handleChange(next);
-                        }}
-                      />
-                    )}
-                  </field.Base>
-                </field.Layout.Stack>
-              )}
-            </form.AppField>
-          </form.FieldGroup>
-
-          <form.FieldGroup title={t('Actions')}>
-            {/* Not configurable yet, so these show the fixed behavior */}
-            <DisplayField.Row
-              label={t('Start investigations')}
-              hintText={t('Automatically investigate connected monitor breaches.')}
-            >
-              <Switch checked disabled aria-label={t('Start investigations')} />
-            </DisplayField.Row>
-            <DisplayField.Row
-              label={t('Send notifications')}
-              hintText={t('Post findings to alert targets of the connected monitors')}
-            >
-              <Switch checked disabled aria-label={t('Send notifications')} />
-            </DisplayField.Row>
-          </form.FieldGroup>
-
-          <form.FieldGroup title={t('Service account')}>
-            <Stack gap="lg">
-              <Text variant="muted">
-                {t(
-                  'Investigations run as a service account that belongs to this automation. It can only reach the projects and permissions it is given.'
-                )}
-              </Text>
-              <Disclosure>
-                <Disclosure.Title>
-                  <ServiceAccountSummary
-                    access={serviceAccountProjects}
-                    monitors={connectedMonitors}
-                    scopes={scopes}
-                  />
-                </Disclosure.Title>
-                <Disclosure.Content>
-                  <Stack gap="2xl" paddingTop="md">
-                    <form.AppField name="serviceAccountProjects">
-                      {field => (
-                        <field.Layout.Stack label={t('Project access')}>
-                          <field.Base>
-                            {() => (
-                              <Stack gap="lg" width="100%">
-                                <Text size="sm" variant="muted">
-                                  {t(
-                                    'Projects with a connected monitor are always included. Add any others an investigation should look into, like upstream services.'
-                                  )}
-                                </Text>
-                                <ServiceAccountProjects
-                                  value={field.state.value}
-                                  monitors={connectedMonitors}
-                                  disabled={readOnly}
-                                  onChange={field.handleChange}
-                                />
-                              </Stack>
-                            )}
-                          </field.Base>
-                        </field.Layout.Stack>
-                      )}
-                    </form.AppField>
-                    <Container borderTop="primary" paddingTop="2xl">
-                      <form.AppField name="scopes">
+                </Text>
+                <Disclosure>
+                  <Disclosure.Title>
+                    <ServiceAccountSummary
+                      access={serviceAccountProjects}
+                      scopeProjects={getMonitorScopeProjects(connectedMonitors)}
+                      scopes={scopes}
+                    />
+                  </Disclosure.Title>
+                  <Disclosure.Content>
+                    <Stack gap="2xl" paddingTop="md">
+                      <form.AppField name="serviceAccountProjects">
                         {field => (
-                          <field.Layout.Stack label={t('Permissions')}>
+                          <field.Layout.Stack label={t('Project access')}>
                             <field.Base>
                               {() => (
                                 <Stack gap="lg" width="100%">
                                   <Text size="sm" variant="muted">
                                     {t(
-                                      'Read access is enough to investigate. Grant write access only for the actions you want this automation to take.'
+                                      'Projects with a connected monitor are always included. Add any others an investigation should look into, like upstream services.'
                                     )}
                                   </Text>
-                                  <ServiceAccountPermissions
+                                  <ServiceAccountProjects
                                     value={field.state.value}
+                                    monitors={connectedMonitors}
                                     disabled={readOnly}
                                     onChange={field.handleChange}
                                   />
@@ -408,12 +377,36 @@ export function MetricAutomationForm(props: Props) {
                           </field.Layout.Stack>
                         )}
                       </form.AppField>
-                    </Container>
-                  </Stack>
-                </Disclosure.Content>
-              </Disclosure>
-            </Stack>
-          </form.FieldGroup>
+                      <Container borderTopColor="primary" paddingTop="2xl">
+                        <form.AppField name="scopes">
+                          {field => (
+                            <field.Layout.Stack label={t('Permissions')}>
+                              <field.Base>
+                                {() => (
+                                  <Stack gap="lg" width="100%">
+                                    <Text size="sm" variant="muted">
+                                      {t(
+                                        'Read access is enough to investigate. Grant write access only for the actions you want this automation to take.'
+                                      )}
+                                    </Text>
+                                    <ServiceAccountPermissions
+                                      value={field.state.value}
+                                      disabled={readOnly}
+                                      onChange={field.handleChange}
+                                    />
+                                  </Stack>
+                                )}
+                              </field.Base>
+                            </field.Layout.Stack>
+                          )}
+                        </form.AppField>
+                      </Container>
+                    </Stack>
+                  </Disclosure.Content>
+                </Disclosure>
+              </Stack>
+            </form.FieldGroup>
+          </FormSection>
 
           <Flex align="center" justify="between" gap="lg" wrap="wrap">
             <Text variant="muted" size="sm">
@@ -509,13 +502,4 @@ function ConnectedMonitors({
       />
     </Stack>
   );
-}
-
-function getServiceAccountProjectSelection(
-  serviceAccount: SeerServiceAccountResponse | null
-): ServiceAccountProjectAccess {
-  return {
-    allProjects: serviceAccount?.allProjects ?? false,
-    projectIds: serviceAccount?.projectIds.map(String) ?? [],
-  };
 }

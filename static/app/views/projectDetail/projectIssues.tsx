@@ -25,9 +25,9 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {SavedQueryDatasets} from 'sentry/utils/discover/types';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {appendQueryDatasetParam} from 'sentry/views/dashboards/utils';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
 import {NoGroupsHandler} from 'sentry/views/issueList/noGroupsHandler';
 
 enum IssuesType {
@@ -39,7 +39,7 @@ enum IssuesType {
 }
 
 const ISSUE_QUERIES = {
-  [IssuesType.NEW]: 'is:unresolved is:for_review',
+  [IssuesType.NEW]: 'is:new',
   [IssuesType.UNHANDLED]: 'error.unhandled:true is:unresolved',
   [IssuesType.REGRESSED]: 'regressed_in_release:latest',
   [IssuesType.RESOLVED]: 'is:resolved',
@@ -111,10 +111,7 @@ export function ProjectIssues({organization, location, projectId, query = ''}: P
 
   function getDiscoverUrl() {
     return {
-      pathname: makeDiscoverPathname({
-        path: '/results/',
-        organization,
-      }),
+      pathname: makeDiscoverPathname({path: '/results/', organization}),
       query: {
         name: t('Frequent Unhandled Issues'),
         field: ['issue', 'title', 'count()', 'count_unique(user)', 'project'],
@@ -140,16 +137,14 @@ export function ProjectIssues({organization, location, projectId, query = ''}: P
     sort: 'freq',
   };
 
-  const issueSearch = {
-    pathname: endpointPath,
-    query: queryParams,
-  };
+  const issueSearch = {pathname: endpointPath, query: queryParams};
 
   function renderEmptyMessage() {
     const selectedTimePeriod = start
       ? null
-      : // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        DEFAULT_RELATIVE_PERIODS[statsPeriod || DEFAULT_STATS_PERIOD];
+      : DEFAULT_RELATIVE_PERIODS[
+          (statsPeriod || DEFAULT_STATS_PERIOD) as keyof typeof DEFAULT_RELATIVE_PERIODS
+        ];
     const displayedPeriod = selectedTimePeriod
       ? selectedTimePeriod.toLowerCase()
       : t('given timeframe');

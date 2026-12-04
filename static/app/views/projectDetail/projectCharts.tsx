@@ -1,8 +1,9 @@
-import {Fragment, useCallback, useState} from 'react';
-import {useTheme} from '@emotion/react';
+import {Fragment, useCallback, useMemo, useState} from 'react';
 import type {Location} from 'history';
+import {useQueryStates} from 'nuqs';
 
 import type {SelectValue} from '@sentry/scraps/select';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BarChart} from 'sentry/components/charts/barChart';
 import {LoadingPanel} from 'sentry/components/charts/loadingPanel';
@@ -30,10 +31,9 @@ import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {decodeScalar} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {
   getSessionTermDescription,
   SessionTerm,
@@ -49,6 +49,12 @@ import {
   isPlatformANRCompatible,
   isPlatformForegroundANRCompatible,
 } from './utils';
+
+const periodParsers = {
+  start: parseAsScalar,
+  end: parseAsScalar,
+  statsPeriod: parseAsScalar,
+};
 
 type Props = {
   chartId: string;
@@ -77,9 +83,14 @@ export function ProjectCharts({
 }: Props) {
   const api = useApi();
   const {selection} = usePageFilters();
-  const theme = useTheme();
-  const navigate = useNavigate();
+  const theme = useResolvedTheme();
   const [totalValues, setTotalValues] = useState<number | null>(null);
+  const chartParsers = useMemo(
+    () => Object.fromEntries(visibleCharts.map(key => [key, parseAsScalar])),
+    [visibleCharts]
+  );
+  const [chartParams, setChartParams] = useQueryStates(chartParsers);
+  const [{start, end, statsPeriod}] = useQueryStates(periodParsers);
 
   const defaultDisplayModes = (() => {
     if (!hasSessions && !hasTransactions) {
@@ -107,14 +118,11 @@ export function ProjectCharts({
   const otherActiveDisplayModes = visibleCharts
     .filter(visibleChartId => visibleChartId !== chartId)
     .map(urlKey => {
-      return decodeScalar(
-        location.query[urlKey],
-        defaultDisplayModes[visibleCharts.indexOf(urlKey)]!
-      );
+      return chartParams[urlKey] ?? defaultDisplayModes[visibleCharts.indexOf(urlKey)]!;
     });
 
   const displayMode = (() => {
-    const mode = decodeScalar(location.query[chartId]) || defaultDisplayModes[chartIndex];
+    const mode = chartParams[chartId] || defaultDisplayModes[chartIndex];
 
     if (!Object.values(DisplayModes).includes(mode as DisplayModes)) {
       return defaultDisplayModes[chartIndex];
@@ -124,7 +132,6 @@ export function ProjectCharts({
   })();
 
   const displayModes = ((): Array<SelectValue<string>> => {
-    const hasPerformance = organization.features.includes('performance-view');
     const noPerformanceTooltip = t(
       'This view is only available with Performance Monitoring.'
     );
@@ -149,37 +156,27 @@ export function ProjectCharts({
         value: DisplayModes.APDEX,
         label: t('Apdex'),
         disabled:
-          otherActiveDisplayModes.includes(DisplayModes.APDEX) ||
-          !hasPerformance ||
-          !hasTransactions,
-        tooltip:
-          hasPerformance && hasTransactions
-            ? getTermHelp(organization, PerformanceTerm.APDEX)
-            : noPerformanceTooltip,
+          otherActiveDisplayModes.includes(DisplayModes.APDEX) || !hasTransactions,
+        tooltip: hasTransactions
+          ? getTermHelp(organization, PerformanceTerm.APDEX)
+          : noPerformanceTooltip,
       },
       {
         value: DisplayModes.FAILURE_RATE,
         label: t('Failure Rate'),
         disabled:
-          otherActiveDisplayModes.includes(DisplayModes.FAILURE_RATE) ||
-          !hasPerformance ||
-          !hasTransactions,
-        tooltip:
-          hasPerformance && hasTransactions
-            ? getTermHelp(organization, PerformanceTerm.FAILURE_RATE)
-            : noPerformanceTooltip,
+          otherActiveDisplayModes.includes(DisplayModes.FAILURE_RATE) || !hasTransactions,
+        tooltip: hasTransactions
+          ? getTermHelp(organization, PerformanceTerm.FAILURE_RATE)
+          : noPerformanceTooltip,
       },
       {
         value: DisplayModes.TPM,
         label: t('Transactions Per Minute'),
-        disabled:
-          otherActiveDisplayModes.includes(DisplayModes.TPM) ||
-          !hasPerformance ||
-          !hasTransactions,
-        tooltip:
-          hasPerformance && hasTransactions
-            ? getTermHelp(organization, PerformanceTerm.TPM)
-            : noPerformanceTooltip,
+        disabled: otherActiveDisplayModes.includes(DisplayModes.TPM) || !hasTransactions,
+        tooltip: hasTransactions
+          ? getTermHelp(organization, PerformanceTerm.TPM)
+          : noPerformanceTooltip,
       },
       {
         value: DisplayModes.ERRORS,
@@ -196,10 +193,8 @@ export function ProjectCharts({
         value: DisplayModes.TRANSACTIONS,
         label: t('Number of Transactions'),
         disabled:
-          otherActiveDisplayModes.includes(DisplayModes.TRANSACTIONS) ||
-          !hasPerformance ||
-          !hasTransactions,
-        tooltip: hasPerformance && hasTransactions ? undefined : noPerformanceTooltip,
+          otherActiveDisplayModes.includes(DisplayModes.TRANSACTIONS) || !hasTransactions,
+        tooltip: hasTransactions ? undefined : noPerformanceTooltip,
       },
     ];
 
@@ -252,10 +247,7 @@ export function ProjectCharts({
   })();
 
   const barChartInterval = (() => {
-    const diffInMinutes = getDiffInMinutes({
-      ...location.query,
-      period: decodeScalar(location.query.statsPeriod),
-    });
+    const diffInMinutes = getDiffInMinutes({start, end, period: statsPeriod});
 
     if (diffInMinutes >= TWO_WEEKS) {
       return '1d';
@@ -287,10 +279,7 @@ export function ProjectCharts({
       chart_index: chartIndex,
     });
 
-    navigate({
-      pathname: location.pathname,
-      query: {...location.query, [chartId]: value},
-    });
+    setChartParams({[chartId]: value}, {history: 'push'});
   };
 
   // Keep this handler referentially stable. It is passed as `onTotalValuesChange`
@@ -457,7 +446,10 @@ export function ProjectCharts({
               displayMode === DisplayModes.FOREGROUND_ANR_RATE && (
                 <ProjectBaseSessionsChart
                   title={t('Foreground ANR Rate')}
-                  help={getSessionTermDescription(SessionTerm.FOREGROUND_ANR_RATE, null)}
+                  help={getSessionTermDescription(
+                    SessionTerm.FOREGROUND_ANR_RATE,
+                    project?.platform || null
+                  )}
                   api={api}
                   organization={organization}
                   onTotalValuesChange={handleTotalValuesChange}

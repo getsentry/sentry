@@ -2717,7 +2717,7 @@ def test_schema_examples(buffer: SpansBuffer, example: dict[str, object]) -> Non
     # It's not explicitly written anywhere that the spans schema in
     # buffered-segments is the same one as the input schema, but right now
     # that's what it is.
-    get_topic_codec(Topic.INGEST_SPANS).validate(cast(SpanEvent, output_payload))
+    get_topic_codec(Topic.INGEST_SPANS).validate(output_payload)
 
     # Validate that the assembled segment conforms to the buffered-segments
     # schema. Nothing produces to or consumes that topic anymore, but the schema

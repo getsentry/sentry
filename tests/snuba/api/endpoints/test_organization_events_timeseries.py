@@ -9,6 +9,10 @@ import pytest
 from django.urls import reverse
 from rest_framework.response import Response
 
+from sentry.api.bases.organization_events import (
+    LEGACY_DATASETS_DEPRECATION_DATE,
+    LEGACY_DATASETS_GONE_MESSAGE,
+)
 from sentry.api.endpoints.timeseries import IncompleteReason
 from sentry.ingestion_delay.status import IngestionDelayStatus, IngestionStatus
 from sentry.testutils.cases import APITestCase, SnubaTestCase
@@ -53,19 +57,195 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
             "detail": "smooth(linear,3): mode argument invalid: expected one of sma, ema, asap"
         }
 
-    def test_transformations_ignored_when_feature_disabled(self) -> None:
+    def test_transformations_rejected_when_feature_disabled(self) -> None:
         with self.feature(
             {
                 "organizations:discover-basic": True,
                 "organizations:explore-interpolation-and-smoothing": False,
             }
         ):
-            response = self.get_success_response(
+            response = self.get_error_response(
                 self.org.slug,
-                **{"transformations[-1]": ["fill(locf)"], "transformations[0]": ["fill(sma)"]},
+                **{"dataset": "spans", "transformations[0]": ["fill(locf)"]},
+                status_code=400,
             )
 
+        assert response.data == {
+            "detail": "Timeseries transformations are not enabled for this organization"
+        }
+
+    def test_transformations_rejected_for_unsupported_dataset(self) -> None:
+        for dataset in [
+            "discover",
+            "errors",
+            "transactions",
+            "metrics",
+            "metricsEnhanced",
+            "spansMetrics",
+            "profiles",
+            "profileFunctions",
+            "issuePlatform",
+        ]:
+            with self.feature(
+                {
+                    "organizations:discover-basic": True,
+                    "organizations:explore-interpolation-and-smoothing": True,
+                }
+            ):
+                response = self.get_error_response(
+                    self.org.slug,
+                    **{"dataset": dataset, "transformations[0]": ["fill(zero)"], "project": -1},
+                    status_code=400,
+                )
+
+            assert response.data == {
+                "detail": f"Timeseries transformations are not supported for dataset {dataset}"
+            }
+
+    def test_uptime_timeseries_rejected_with_no_projects(self) -> None:
+        cases: list[tuple[bool, dict[str, Any]]] = [
+            (False, {}),
+            (True, {}),
+            (False, {"transformations[0]": ["fill(zero)"]}),
+            (True, {"transformations[0]": ["fill(zero)"]}),
+            (True, {"topEvents": 5, "groupBy": "project.id"}),
+            (True, {"comparisonDelta": 86400}),
+        ]
+        for enabled, params in cases:
+            with self.feature(
+                {
+                    "organizations:discover-basic": True,
+                    "organizations:explore-interpolation-and-smoothing": enabled,
+                }
+            ):
+                response = self.get_error_response(
+                    self.org.slug,
+                    dataset="uptime_results",
+                    **params,
+                    status_code=400,
+                )
+
+            assert response.data == {
+                "detail": "Timeseries queries are not supported for dataset uptime_results"
+            }
+
+    def test_uptime_timeseries_rejected_with_projects(self) -> None:
+        project = self.create_project(organization=self.org, teams=[])
+        with self.feature("organizations:discover-basic"):
+            response = self.get_error_response(
+                self.org.slug, dataset="uptime_results", project=project.id, status_code=400
+            )
+
+        assert response.data == {
+            "detail": "Timeseries queries are not supported for dataset uptime_results"
+        }
+
+    def test_grouped_comparisons_rejected(self) -> None:
+        for dataset, enabled, transformations in [
+            ("spans", False, {}),
+            ("spans", True, {}),
+            ("spans", False, {"transformations[0]": ["fill(zero)"]}),
+            ("spans", True, {"transformations[0]": ["fill(zero)"]}),
+            ("discover", False, {}),
+            ("discover", True, {"transformations[0]": ["fill(zero)"]}),
+        ]:
+            for comparison_delta in [0, 86400]:
+                with self.feature(
+                    {
+                        "organizations:discover-basic": True,
+                        "organizations:explore-interpolation-and-smoothing": enabled,
+                    }
+                ):
+                    response = self.get_error_response(
+                        self.org.slug,
+                        **{
+                            "dataset": dataset,
+                            "topEvents": 5,
+                            "groupBy": "project.id",
+                            "comparisonDelta": comparison_delta,
+                            **transformations,
+                        },
+                        status_code=400,
+                    )
+
+                assert response.data == {
+                    "detail": "comparisonDelta is not supported with topEvents"
+                }
+
+    def test_non_aggregate_yaxis_rejected(self) -> None:
+        project = self.create_project(organization=self.org)
+        for dataset in ["errors", "discover"]:
+            with self.feature("organizations:discover-basic"):
+                response = self.client.get(
+                    reverse(
+                        self.endpoint,
+                        kwargs={"organization_id_or_slug": self.org.slug},
+                    ),
+                    data={
+                        "project": project.id,
+                        "dataset": dataset,
+                        "yAxis": ["count()", "release"],
+                    },
+                )
+
+            assert response.status_code == 400, response.content
+            assert response.data == {
+                "detail": "Invalid yAxis 'release': expected a function or equation"
+            }
+
+    def test_no_transformations_when_feature_disabled(self) -> None:
+        with self.feature(
+            {
+                "organizations:discover-basic": True,
+                "organizations:explore-interpolation-and-smoothing": False,
+            }
+        ):
+            response = self.get_success_response(self.org.slug, transformationsExtra="ignored")
+
         assert response.data == {"timeSeries": []}
+
+    def test_invalid_transformations_when_feature_disabled(self) -> None:
+        for params, detail in [
+            ({"transformations[-1]": ["fill(locf)"]}, "Invalid transformations index"),
+            (
+                {"transformations[0]": ["smooth(linear,3)"]},
+                "smooth(linear,3): mode argument invalid: expected one of sma, ema, asap",
+            ),
+        ]:
+            with self.feature(
+                {
+                    "organizations:discover-basic": True,
+                    "organizations:explore-interpolation-and-smoothing": False,
+                }
+            ):
+                response = self.get_error_response(self.org.slug, **params, status_code=400)
+
+            assert response.data == {"detail": detail}
+
+    def test_supported_transformations_with_no_projects(self) -> None:
+        for dataset in [
+            "spans",
+            "logs",
+            "ourlogs",
+            "tracemetrics",
+            "preprodSize",
+            "occurrences",
+            "processing_errors",
+            "profile_functions",
+        ]:
+            with self.feature(
+                {
+                    "organizations:discover-basic": True,
+                    "organizations:explore-interpolation-and-smoothing": True,
+                    "organizations:test-occurrences-dataset": True,
+                }
+            ):
+                response = self.get_success_response(
+                    self.org.slug,
+                    **{"dataset": dataset, "transformations[0]": ["fill(zero)"]},
+                )
+
+            assert response.data == {"timeSeries": []}
 
 
 class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, SearchIssueTestMixin):
@@ -168,11 +348,6 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "end": self.end,
                 "interval": "1h",
                 "project": [self.project.id, self.project2.id],
-                "transformations[0]": ["fill(locf)", "smooth(sma,3)"],
-            },
-            features={
-                "organizations:discover-basic": True,
-                "organizations:explore-interpolation-and-smoothing": True,
             },
         )
         assert response.status_code == 200, response.content
@@ -197,7 +372,8 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "value": 2,
             },
             {
-                "incomplete": False,
+                "incomplete": True,
+                "incompleteReason": IncompleteReason.EXCEEDS_QUERY_RANGE,
                 "timestamp": self.start.timestamp() * 1000 + 3_600_000 * 2,
                 "value": 0,
             },
@@ -206,6 +382,26 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
             "valueType": "integer",
             "valueUnit": None,
             "interval": 3_600_000,
+        }
+
+    def test_legacy_transformations_rejected(self) -> None:
+        response = self.do_request(
+            {
+                "start": self.start,
+                "end": self.end,
+                "interval": "1h",
+                "project": [self.project.id, self.project2.id],
+                "transformations[0]": ["fill(locf)", "smooth(sma,3)"],
+            },
+            features={
+                "organizations:discover-basic": True,
+                "organizations:explore-interpolation-and-smoothing": True,
+            },
+        )
+
+        assert response.status_code == 400, response.content
+        assert response.data == {
+            "detail": "Timeseries transformations are not supported for dataset discover"
         }
 
     def test_simple_multiple_yaxis(self) -> None:
@@ -241,7 +437,8 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "value": 2,
             },
             {
-                "incomplete": False,
+                "incomplete": True,
+                "incompleteReason": IncompleteReason.EXCEEDS_QUERY_RANGE,
                 "timestamp": self.start.timestamp() * 1000 + 3_600_000 * 2,
                 "value": 0,
             },
@@ -267,7 +464,8 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "value": 1,
             },
             {
-                "incomplete": False,
+                "incomplete": True,
+                "incompleteReason": IncompleteReason.EXCEEDS_QUERY_RANGE,
                 "timestamp": self.start.timestamp() * 1000 + 3_600_000 * 2,
                 "value": 0,
             },
@@ -322,7 +520,8 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "value": 1,
             },
             {
-                "incomplete": False,
+                "incomplete": True,
+                "incompleteReason": IncompleteReason.EXCEEDS_QUERY_RANGE,
                 "timestamp": self.start.timestamp() * 1000 + 3_600_000 * 2,
                 "value": 0,
             },
@@ -351,7 +550,8 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "value": 120000.0,
             },
             {
-                "incomplete": False,
+                "incomplete": True,
+                "incompleteReason": IncompleteReason.EXCEEDS_QUERY_RANGE,
                 "timestamp": self.start.timestamp() * 1000 + 3_600_000 * 2,
                 "value": 0,
             },
@@ -380,7 +580,8 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "value": 1,
             },
             {
-                "incomplete": False,
+                "incomplete": True,
+                "incompleteReason": IncompleteReason.EXCEEDS_QUERY_RANGE,
                 "timestamp": self.start.timestamp() * 1000 + 3_600_000 * 2,
                 "value": 0,
             },
@@ -409,7 +610,8 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "value": 120000.0,
             },
             {
-                "incomplete": False,
+                "incomplete": True,
+                "incompleteReason": IncompleteReason.EXCEEDS_QUERY_RANGE,
                 "timestamp": self.start.timestamp() * 1000 + 3_600_000 * 2,
                 "value": 0,
             },
@@ -450,13 +652,20 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
                 "valueUnit": "1/minute",
                 "interval": 3_600_000,
             }
-            expected_values = [
+            expected_values: list[dict[str, Any]] = [
                 {
                     "incomplete": False,
                     "timestamp": (self.start + timedelta(hours=hour)).timestamp() * 1000,
                     "value": 0,
                 }
-                for hour in range(3)
+                for hour in range(2)
+            ] + [
+                {
+                    "incomplete": True,
+                    "incompleteReason": IncompleteReason.EXCEEDS_QUERY_RANGE,
+                    "timestamp": self.end.timestamp() * 1000,
+                    "value": 0,
+                }
             ]
             assert count["values"] == expected_values
             assert unique_users["values"] == expected_values
@@ -674,6 +883,21 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
 
         mock_sdk_logger.warning.assert_not_called()
 
+    def test_legacy_dataset_brownout(self) -> None:
+        data = {"interval": "1h", "statsPeriod": "1d", "project": [self.project.id]}
+        brownout = LEGACY_DATASETS_DEPRECATION_DATE.replace(hour=12)
+        with self.settings(SENTRY_SELF_HOSTED=False), freeze_time(brownout):
+            response = self._api_token_request(
+                data,
+                features={
+                    "organizations:discover-basic": True,
+                    "organizations:legacy-datasets-api-brownout": True,
+                },
+            )
+
+        assert response.status_code == 410
+        assert response.data == {"message": LEGACY_DATASETS_GONE_MESSAGE}
+
 
 class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
     endpoint = "sentry-api-0-organization-events-timeseries"
@@ -823,7 +1047,11 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
         )
         assert response.status_code == 200, response.content
         assert "completeThrough" not in response.data["meta"]["ingestion"]
-        assert not any(row["incomplete"] for row in response.data["timeSeries"][0]["values"])
+        assert not any(
+            row.get("incompleteReason")
+            in (IncompleteReason.INGESTION_PENDING, IncompleteReason.NOT_ELAPSED)
+            for row in response.data["timeSeries"][0]["values"]
+        )
 
     @mock.patch("sentry.quotas.backend.get_event_retention")
     @mock.patch("sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status")

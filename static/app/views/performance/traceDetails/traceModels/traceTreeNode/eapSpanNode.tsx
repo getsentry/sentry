@@ -5,7 +5,10 @@ import {t} from 'sentry/locale';
 import type {Measurement} from 'sentry/types/event';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 import {isBrowserRequestNode} from 'sentry/views/performance/traceDetails/traceApi/utils';
-import {isEAPSpanNode} from 'sentry/views/performance/traceDetails/traceGuards';
+import {
+  isEAPSpanNode,
+  isServerRenderNode,
+} from 'sentry/views/performance/traceDetails/traceGuards';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import {TraceEAPSpanRow} from 'sentry/views/performance/traceDetails/traceRow/traceEAPSpanRow';
 import type {TraceRowProps} from 'sentry/views/performance/traceDetails/traceRow/traceRow';
@@ -128,7 +131,11 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
       }
       visited.add(node);
 
-      if (isEAPSpanNode(node) && node.value.is_transaction) {
+      if (
+        (isEAPSpanNode(node) && node.value.is_transaction) ||
+        // The "server render" placeholder stands for a server transaction, so show it like one
+        isServerRenderNode(node)
+      ) {
         collapsedChildren.push(node);
         continue;
       }
@@ -248,14 +255,8 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
       : this.findParentEapTransaction()?.transactionSpanId;
   }
 
-  get traceHeaderTitle(): {
-    title: string;
-    subtitle?: string;
-  } {
-    return {
-      title: this.op || t('Trace'),
-      subtitle: this.value.transaction,
-    };
+  get traceHeaderTitle(): {title: string; subtitle?: string} {
+    return {title: this.op || t('Trace'), subtitle: this.value.transaction};
   }
 
   get directVisibleChildren(): BaseNode[] {
@@ -360,8 +361,7 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
     // and can be optimized later.
     const [maybeEntity, ...rest] = key.split('.');
     if (maybeEntity === 'span') {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      return this.value[rest.join('.')];
+      return this.value[rest.join('.') as keyof TraceTree.EAPSpan];
     }
 
     return null;

@@ -16,8 +16,8 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {SidebarFoldSection} from 'sentry/views/issueDetails/foldSection';
-import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
-import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
+import {makeIssueDrawerLocation} from 'sentry/views/issueDetails/issueDrawer';
+import {IssueDrawer} from 'sentry/views/issueDetails/types';
 
 import {
   buildActivityFeedItems,
@@ -38,6 +38,8 @@ interface ActivitySectionProps {
    * Whether to filter the activity to only show comments.
    */
   filterComments?: boolean;
+  /** Activity to highlight and scroll into view in the standalone feed. */
+  highlightedActivityId?: string;
   /** Prepared feed rows. Defaults to building rows from the issue activity. */
   items?: DisplayedActivityFeedItem[];
   minHeight?: number;
@@ -55,6 +57,7 @@ export function ActivitySection({
   group,
   activities: providedActivities,
   filterComments,
+  highlightedActivityId,
   onActivityChange,
   items,
   variant = 'sidebar',
@@ -62,7 +65,6 @@ export function ActivitySection({
   placeholder = t('Add a comment\u2026'),
 }: ActivitySectionProps) {
   const organization = useOrganization();
-  const {baseUrl} = useGroupDetailsRoute();
   const location = useLocation();
   const activities = providedActivities ?? group.activity;
   const {createComment, deleteComment, updateComment} = useMutateActivity({
@@ -120,27 +122,18 @@ export function ActivitySection({
   }
 
   const isStandalone = variant === 'standalone';
-  const activityLink = {
-    pathname: `${baseUrl}${TabPaths[Tab.ACTIVITY]}`,
-    query: {
-      ...location.query,
-      cursor: undefined,
-    },
-  };
+  const activityLink = makeIssueDrawerLocation({
+    drawer: IssueDrawer.ACTIVITY,
+    location,
+    query: {cursor: undefined},
+  });
   const commentsLink = {
     pathname: activityLink.pathname,
-    query: {
-      ...activityLink.query,
-      filter: 'comments',
-    },
+    query: {...activityLink.query, filter: 'comments'},
   };
 
   const displayedActivities =
-    items ??
-    buildActivityFeedItems({
-      activities,
-      filterComments,
-    });
+    items ?? buildActivityFeedItems({activities, filterComments});
   const inputVariant = isStandalone ? 'full' : 'compact';
   const timestampUnitStyle = isStandalone ? undefined : 'short';
 
@@ -159,6 +152,7 @@ export function ActivitySection({
     <ActivityFeed
       group={group}
       items={displayedActivities}
+      highlightedActivityId={highlightedActivityId}
       inputVariant={inputVariant}
       timestampUnitStyle={timestampUnitStyle}
       onCommentDelete={handleDelete}
@@ -203,9 +197,7 @@ export function ActivitySection({
             preventScrollReset
             analyticsEventKey="issue_details.activity_expanded"
             analyticsEventName="Issue Details: Activity Expanded"
-            analyticsParams={{
-              num_activities_hidden: hiddenActivityCount,
-            }}
+            analyticsParams={{num_activities_hidden: hiddenActivityCount}}
           >
             {hiddenActivityCount > 0
               ? t('View %s more', hiddenActivityCount)

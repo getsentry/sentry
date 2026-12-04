@@ -6,6 +6,7 @@ import {loadStripe} from '@stripe/stripe-js';
 import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 import moment from 'moment-timezone';
+import {parseAsString, useQueryState} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -103,12 +104,8 @@ function AMCheckout(props: Props) {
   const [invoice, setInvoice] = useState<Invoice | undefined>(undefined);
   const [previewData, setPreviewData] = useState<PreviewData | undefined>(undefined);
 
-  const referrer = useMemo(() => {
-    if (Array.isArray(location?.query?.referrer)) {
-      return location?.query?.referrer[0];
-    }
-    return location?.query?.referrer ?? undefined;
-  }, [location]);
+  const [referrerParam] = useQueryState('referrer', parseAsString);
+  const referrer = referrerParam ?? undefined;
 
   const checkoutSteps = useMemo(() => {
     // Do not include Payment Method and Billing Details sections for subscriptions billed through partners
@@ -284,7 +281,7 @@ function AMCheckout(props: Props) {
         newOnDemandMaxSpend = Math.max(newOnDemandMaxSpend, 0);
       }
 
-      let newOnDemandBudget: OnDemandBudgets | undefined = undefined;
+      let newOnDemandBudget: OnDemandBudgets | undefined;
 
       if (
         hasOnDemandBudgetsFeature(organization, subscription) ||
@@ -293,10 +290,7 @@ function AMCheckout(props: Props) {
         newOnDemandBudget =
           onDemandBudget && onDemandSupported
             ? onDemandBudget
-            : {
-                budgetMode: OnDemandBudgetMode.SHARED,
-                sharedMaxBudget: 0,
-              };
+            : {budgetMode: OnDemandBudgetMode.SHARED, sharedMaxBudget: 0};
 
         newOnDemandMaxSpend = getTotalBudget(newOnDemandBudget);
       }
@@ -368,10 +362,7 @@ function AMCheckout(props: Props) {
       );
 
       const data = {
-        reserved: {
-          ...config.defaultReserved,
-          ...reservedOverlapping,
-        },
+        reserved: {...config.defaultReserved, ...reservedOverlapping},
         ...(onDemandMaxSpend > 0 && {onDemandMaxSpend}),
         onDemandBudget: parseOnDemandBudgetsFromSubscription(subscription),
         addOns: Object.values(subscription.addOns ?? {})
@@ -404,11 +395,7 @@ function AMCheckout(props: Props) {
   );
 
   const getFormDataForPreview = useCallback((data: CheckoutFormData) => {
-    return {
-      ...data,
-      onDemandBudget: undefined,
-      onDemandMaxSpend: undefined,
-    };
+    return {...data, onDemandBudget: undefined, onDemandMaxSpend: undefined};
   }, []);
 
   const fetchBillingConfig = useCallback(async () => {
@@ -515,19 +502,13 @@ function AMCheckout(props: Props) {
   }, []);
 
   useEffect(() => {
-    trackGetsentryAnalytics('am_checkout.viewed', {
-      organization,
-      subscription,
-    });
+    trackGetsentryAnalytics('am_checkout.viewed', {organization, subscription});
 
     Sentry.getReplay()?.start();
   }, [organization, subscription]);
 
   useEffect(() => {
-    trackGetsentryAnalytics('intercom_link.viewed', {
-      organization,
-      source: 'checkout',
-    });
+    trackGetsentryAnalytics('intercom_link.viewed', {organization, source: 'checkout'});
   }, [organization]);
 
   useEffect(() => {
@@ -600,9 +581,7 @@ function AMCheckout(props: Props) {
             </Text>
             {tct(
               'Payments for this subscription are processed by [partnerName]. Please make sure your payment method is up to date on their platform to avoid service interruptions.',
-              {
-                partnerName: subscription.partner?.partnership.displayName,
-              }
+              {partnerName: subscription.partner?.partnership.displayName}
             )}
           </Stack>
         </Alert>
@@ -634,7 +613,7 @@ function AMCheckout(props: Props) {
           title={t('Checkout Completed')}
           orgSlug={organization.slug}
         />
-        <Flex width="100%" justify="center" borderBottom="primary">
+        <Flex width="100%" justify="center" borderBottomColor="primary">
           <Flex width="100%" justify="start" padding="2xl" maxWidth="1440px">
             <LogoSentry />
           </Flex>
@@ -686,7 +665,7 @@ function AMCheckout(props: Props) {
         maxWidth={{zero: '100%', '2xl': '26rem'}}
         position={{zero: 'static', '2xl': 'sticky'}}
         top={{zero: 'auto', '2xl': '6.25rem'}}
-        borderTop={{zero: 'primary', '2xl': 'none'}}
+        borderTopColor={{zero: 'primary', '2xl': 'none'}}
         padding={{zero: '0 2xl', '2xl': '0 2xl 3xl 3xl'}}
         background={{zero: 'secondary', '2xl': 'primary'}}
       >
@@ -785,10 +764,7 @@ function AMCheckout(props: Props) {
             size="xs"
             variant="transparent"
             onClick={() => {
-              trackGetsentryAnalytics('checkout.exit', {
-                subscription,
-                organization,
-              });
+              trackGetsentryAnalytics('checkout.exit', {subscription, organization});
             }}
           >
             {t('Manage Subscription')}

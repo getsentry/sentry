@@ -131,7 +131,6 @@ POSTGRES_ONLY_SEARCH_FIELDS = [
     "linked",
     "subscribed_by",
     "regressed_in_release",
-    "for_review",
 ]
 
 
@@ -314,6 +313,13 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
 
         return converted_filters
 
+    def _aggregation_aliases_in(self, expr: Any) -> set[str]:
+        if isinstance(expr, str):
+            return {expr} if expr in self.aggregation_defs else set()
+        if isinstance(expr, Sequence):
+            return set().union(*(self._aggregation_aliases_in(item) for item in expr))
+        return set()
+
     def _prepare_aggregations(
         self,
         sort_field: str,
@@ -326,8 +332,7 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
         extra_aggregations = self.dependency_aggregations.get(sort_field, [])
         required_aggregations = set([sort_field, "total"] + extra_aggregations)
         for h in having:
-            alias = h[0]
-            required_aggregations.add(alias)
+            required_aggregations.update(self._aggregation_aliases_in(h))
 
         aggregations = []
         for alias in required_aggregations:
@@ -397,14 +402,11 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
             group_id_sort = "-group_id" if len(group_categories) > 1 else "group_id"
             orderby = [f"-{sort_field}", group_id_sort]
 
-        pinned_query_partial: SearchQueryPartial = cast(
-            SearchQueryPartial,
-            functools.partial(
-                query_partial,
-                groupby=["group_id"],
-                having=having,
-                orderby=orderby,
-            ),
+        pinned_query_partial: SearchQueryPartial = functools.partial(
+            query_partial,
+            groupby=["group_id"],
+            having=having,
+            orderby=orderby,
         )
 
         query_builder = get_search_strategy(
@@ -474,19 +476,16 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
         ]
 
         # common pinned parameters that won't change based off datasource
-        query_partial: IntermediateSearchQueryPartial = cast(
-            IntermediateSearchQueryPartial,
-            functools.partial(
-                aliased_query_params,
-                start=start,
-                end=end,
-                limit=limit,
-                offset=offset,
-                referrer=referrer,
-                totals=True,  # Needs to have totals_mode=after_having_exclusive so we get groups matching HAVING only
-                turbo=get_sample,  # Turn off FINAL when in sampling mode
-                sample=1,  # Don't use clickhouse sampling, even when in turbo mode.
-            ),
+        query_partial: IntermediateSearchQueryPartial = functools.partial(
+            aliased_query_params,
+            start=start,
+            end=end,
+            limit=limit,
+            offset=offset,
+            referrer=referrer,
+            totals=True,  # Needs to have totals_mode=after_having_exclusive so we get groups matching HAVING only
+            turbo=get_sample,  # Turn off FINAL when in sampling mode
+            sample=1,  # Don't use clickhouse sampling, even when in turbo mode.
         )
 
         group_categories = group_categories_from_search_filters(search_filters or ())

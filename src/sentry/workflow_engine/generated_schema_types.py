@@ -472,8 +472,8 @@ class IssueTypeComparison(TypedDict):
         "issue_stream",
         "metric_issue",
         "error",
-        "uptime_domain_failure",
         "send-test-notification",
+        "uptime_domain_failure",
         "monitor_check_in_failure",
         "sourcemap_configuration",
         "low_value_span_configuration",
@@ -840,8 +840,8 @@ class PluginActionConfig(TypedDict):
     target_type: NotRequired[None]
 
 
-# config_schema of the seer_workflow action handler
-class SeerWorkflowActionConfig(TypedDict):
+# config_schema of the seer_investigation action handler
+class SeerInvestigationActionConfig(TypedDict):
     pass
 
 
@@ -859,7 +859,7 @@ class SlackActionConfig(TypedDict):
     """The configuration schema for a Messaging Action"""
 
     target_identifier: NotRequired[str]
-    target_display: str
+    target_display: NotRequired[str]
     target_type: Literal[0]
 
 
@@ -868,7 +868,7 @@ class SlackStagingActionConfig(TypedDict):
     """The configuration schema for a Messaging Action"""
 
     target_identifier: NotRequired[str]
-    target_display: str
+    target_display: NotRequired[str]
     target_type: Literal[0]
 
 
@@ -1001,7 +1001,7 @@ class SlackActionConfigResponse(TypedDict):
     """The configuration schema for a Messaging Action"""
 
     targetIdentifier: NotRequired[str]
-    targetDisplay: str
+    targetDisplay: NotRequired[str]
     targetType: Literal["specific"]
 
 
@@ -1010,7 +1010,7 @@ class SlackStagingActionConfigResponse(TypedDict):
     """The configuration schema for a Messaging Action"""
 
     targetIdentifier: NotRequired[str]
-    targetDisplay: str
+    targetDisplay: NotRequired[str]
     targetType: Literal["specific"]
 
 
@@ -1165,9 +1165,10 @@ class PagerdutyActionData(TypedDict):
 PluginActionData: TypeAlias = Any
 
 
-# data_schema of the seer_workflow action handler
-class SeerWorkflowActionData(TypedDict):
-    pass
+# data_schema of the seer_investigation action handler
+class SeerInvestigationActionData(TypedDict):
+    prompt: NotRequired[str]
+    skill: NotRequired[Literal["agentic_triage"]]
 
 
 # data_schema of the sentry_app action handler
@@ -1231,7 +1232,7 @@ ActionConfig: TypeAlias = (
     | OpsgenieActionConfig
     | PagerdutyActionConfig
     | PluginActionConfig
-    | SeerWorkflowActionConfig
+    | SeerInvestigationActionConfig
     | SentryAppActionConfig
     | SlackActionConfig
     | SlackStagingActionConfig
@@ -1252,7 +1253,7 @@ ActionConfigResponse: TypeAlias = (
     | OpsgenieActionConfigResponse
     | PagerdutyActionConfigResponse
     | PluginActionConfigResponse
-    | SeerWorkflowActionConfig
+    | SeerInvestigationActionConfig
     | SentryAppActionConfigResponse
     | SlackActionConfigResponse
     | SlackStagingActionConfigResponse
@@ -1273,7 +1274,7 @@ ActionData: TypeAlias = (
     | OpsgenieActionData
     | PagerdutyActionData
     | PluginActionData
-    | SeerWorkflowActionData
+    | SeerInvestigationActionData
     | SentryAppActionData
     | SlackActionData
     | SlackStagingActionData
@@ -1294,13 +1295,23 @@ ActionDataResponse: TypeAlias = (
     | OpsgenieActionData
     | PagerdutyActionData
     | PluginActionData
-    | SeerWorkflowActionData
+    | SeerInvestigationActionData
     | SentryAppActionData
     | SlackActionData
     | SlackStagingActionData
     | VstsActionDataResponse
     | WebhookActionData
 )
+
+
+# config_schema of the anomaly_detection detector
+class AnomalyDetectionDetectorConfig(TypedDict):
+    service_account_id: NotRequired[int]
+
+
+# config_schema of the anomaly_detection detector
+class AnomalyDetectionDetectorConfigResponse(TypedDict):
+    serviceAccountId: NotRequired[int]
 
 
 # config_schema of the error detector
@@ -1389,7 +1400,8 @@ ErrorDetectorProjectOptionsResponse = TypedDict(
 
 # Any detector's config
 DetectorConfig: TypeAlias = (
-    ErrorDetectorConfig
+    AnomalyDetectionDetectorConfig
+    | ErrorDetectorConfig
     | IssueStreamDetectorConfig
     | MetricIssueDetectorConfig
     | PreprodSizeAnalysisDetectorConfig
@@ -1401,6 +1413,7 @@ DetectorConfig: TypeAlias = (
 DetectorConfigResponse: TypeAlias = (
     EmptyDetectorConfig
     | ErrorDetectorProjectOptionsResponse
+    | AnomalyDetectionDetectorConfigResponse
     | IssueStreamDetectorConfigResponse
     | MetricIssueDetectorConfigResponse
     | PreprodSizeAnalysisDetectorConfigResponse

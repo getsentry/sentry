@@ -18,7 +18,6 @@ import type {Organization} from 'sentry/types/organization';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import {CustomMeasurementsContext} from 'sentry/utils/customMeasurements/customMeasurementsContext';
 import {getUtcToLocalDateObject} from 'sentry/utils/dates';
-import {defined} from 'sentry/utils/defined';
 import type {EventView} from 'sentry/utils/discover/eventView';
 import {getAggregateArg, stripEquationPrefix} from 'sentry/utils/discover/fields';
 import {
@@ -211,10 +210,9 @@ export const ResultsChartContainer = memo(
     const chartInterval = getResultsChartInterval(eventView, location);
     const droppedData = useDroppedDataLayer(
       {dataset: DiscoverDatasets.ERRORS, interval: chartInterval},
-      {enabled: isErrorsDataset}
+      {source: 'discover', enabled: isErrorsDataset}
     );
-    const isDroppedDataLoaded = defined(droppedData.layerControl);
-    const hasLoadedDroppedData = usePrevious(isDroppedDataLoaded, !isDroppedDataLoaded);
+    const hasLoadedDroppedData = usePrevious(droppedData.isLoaded, !droppedData.isLoaded);
 
     const yAxisOptions = useMemo(() => eventView.getYAxisOptions(), [eventView]);
 
@@ -268,7 +266,6 @@ export const ResultsChartContainer = memo(
           />
         )) || <NoChartContainer>{t('No Y-Axis selected.')}</NoChartContainer>}
         <ChartFooter
-          droppedDataLayer={droppedData.layerControl}
           droppedDataFilterNote={droppedData.filterNote}
           total={total}
           yAxisValue={yAxis}

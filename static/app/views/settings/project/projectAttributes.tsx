@@ -33,18 +33,13 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 import {
   ATTRIBUTE_VALUE_TYPES,
   ATTRIBUTES_STATS_PERIOD,
+  DATASET_LABELS,
+  getAttributeDetailsTarget,
   type Attribute,
-  type AttributeDataset,
 } from './projectAttributesCommon';
 import {useProjectSettingsOutlet} from './projectSettingsLayout';
 
 const ATTRIBUTES_PER_PAGE = 25;
-
-const DATASET_LABELS: Record<AttributeDataset, string> = {
-  spans: t('Spans'),
-  logs: t('Logs'),
-  tracemetrics: t('Metrics'),
-};
 
 const ALL_OPTION_VALUE = 'all';
 
@@ -181,9 +176,7 @@ function ProjectAttributesSettings() {
           value={type}
           options={typeOptions}
           onChange={option =>
-            updateQuery({
-              type: option.value === ALL_OPTION_VALUE ? null : option.value,
-            })
+            updateQuery({type: option.value === ALL_OPTION_VALUE ? null : option.value})
           }
         />
         <Container flexGrow={1}>
@@ -266,10 +259,13 @@ function AttributeRow({attribute}: {attribute: Attribute}) {
       <SimpleTable.RowCell>
         <Flex align="center" gap="sm" wrap="wrap">
           <Link
-            to={{
-              pathname: `/settings/${organization.slug}/projects/${project.slug}/attributes/${attribute.attributeType}/${encodeURIComponent(attribute.name)}/`,
-              query: {source: attribute.attributeSource.source_type},
-            }}
+            to={getAttributeDetailsTarget({
+              attributeName: attribute.name,
+              attributeSource: attribute.attributeSource.source_type,
+              attributeType: attribute.attributeType,
+              organizationSlug: organization.slug,
+              projectSlug: project.slug,
+            })}
           >
             <Text monospace variant="inherit" wordBreak="break-all">
               {attribute.name}

@@ -40,9 +40,7 @@ function useRollbackProject() {
 
   return useCallback(
     async (project: Project) => {
-      Sentry.logger.error('Rolling back project', {
-        projectToRollback: project,
-      });
+      Sentry.logger.error('Rolling back project', {projectToRollback: project});
 
       try {
         // Rolling back the project also deletes its associated alert rules
@@ -55,6 +53,7 @@ function useRollbackProject() {
         });
       } catch (err) {
         Sentry.withScope(scope => {
+          // oxlint-disable-next-line react/invariant
           scope.setExtra('error', err);
           Sentry.captureMessage('Failed to rollback project');
         });

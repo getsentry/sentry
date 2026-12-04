@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from enum import Enum
 from hashlib import sha1
 from importlib import import_module
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 from unittest import mock
 from uuid import uuid4
 
@@ -32,6 +32,7 @@ from google.protobuf.timestamp_pb2 import Timestamp
 from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType
 from sentry_protos.snuba.v1.trace_item_pb2 import TraceItem
 
+from sentry import features
 from sentry.ai_monitoring.conversation_titles import (
     clamp_conversation_id_for_storage,
     conversation_id_hash,
@@ -52,7 +53,7 @@ from sentry.explore.models import (
     ParamItemTypes,
 )
 from sentry.grouping.grouptype import ErrorGroupType
-from sentry.hybridcloud.models.outbox import CellOutbox, outbox_context
+from sentry.hybridcloud.models.outbox import CellOutbox, ControlOutbox, outbox_context
 from sentry.hybridcloud.models.webhookpayload import WebhookPayload
 from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
 from sentry.incidents.grouptype import MetricIssue
@@ -97,6 +98,7 @@ from sentry.issues.action_log.types import GroupActionType, GroupActorType
 from sentry.issues.grouptype import get_group_type_by_type_id
 from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.issues.models.groupderiveddata import GroupDerivedData
+from sentry.issues.models.issuemergeoperation import IssueMergeOperation, IssueUnmergeOperation
 from sentry.models.activity import Activity
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apidevicecode import ApiDeviceCode
@@ -200,13 +202,15 @@ from sentry.seer.models.run import (
     SeerRunType,
 )
 from sentry.seer.models.workflow import (
+    SEER_CONFIGURABLE_WORKFLOW_STRATEGIES,
     SeerWorkflowConfig,
     SeerWorkflowConfigProject,
     SeerWorkflowRun,
     SeerWorkflowRunExecution,
-    SeerWorkflowTriggerBinding,
 )
-from sentry.seer.workflows.breached_metrics import BreachedMetricWorkflow
+from sentry.seer.workflows.base import ConfigUpdate, LockedConfig, SelectedMonitors
+from sentry.seer.workflows.definitions import get_definition
+from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.sentry_apps.installations import (
     SentryAppInstallationCreator,
@@ -223,7 +227,11 @@ from sentry.sentry_apps.models.sentry_app_installation_for_provider import (
 from sentry.sentry_apps.models.servicehook import ServiceHook, ServiceHookProject
 from sentry.sentry_apps.services.hook import hook_service
 from sentry.sentry_apps.token_exchange.grant_exchanger import GrantExchanger
-from sentry.service_accounts.models import ServiceAccount, ServiceAccountProject
+from sentry.service_accounts.models import (
+    ServiceAccount,
+    ServiceAccountProject,
+    ServiceAccountToken,
+)
 from sentry.services.eventstore.models import Event, GroupEvent
 from sentry.signals import project_created
 from sentry.silo.base import SiloMode
@@ -665,6 +673,9 @@ class Factories:
 
         om = OrganizationMember.objects.create(**kwargs)
 
+        if user_id is not None:
+            Factories._drain_user_outboxes(user_id)
+
         if team_roles:
             for team, role in team_roles:
                 Factories.create_team_membership(team=team, member=om, role=role)
@@ -698,15 +709,32 @@ class Factories:
         role: str | None = None,
     ) -> OrganizationMemberTeam:
         if member is None:
+            if user is not None:
+                user_id = user.id
+            else:
+                user_id = None
             member, created = OrganizationMember.objects.get_or_create(
-                user_id=user.id if user else None,
+                user_id=user_id,
                 organization=team.organization,
                 defaults={"role": "member"},
             )
+            if created and member.user_id is not None:
+                Factories._drain_user_outboxes(member.user_id)
 
         return OrganizationMemberTeam.objects.create(
             team=team, organizationmember=member, is_active=True, role=role
         )
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CONTROL)
+    def _drain_user_outboxes(user_id: int) -> None:
+        # A new member's row on the cell lacks its user's details until these outboxes drain
+        pending_user_outboxes = ControlOutbox.objects.filter(
+            shard_scope=OutboxScope.USER_SCOPE, shard_identifier=user_id
+        )
+        outbox_per_cell = {outbox.cell_name: outbox for outbox in pending_user_outboxes}
+        for outbox in outbox_per_cell.values():
+            outbox.drain_shard()
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CONTROL)
@@ -753,6 +781,11 @@ class Factories:
     @assume_test_silo_mode(SiloMode.CONTROL)
     def create_org_auth_token(*args: Any, **kwargs: Any) -> OrgAuthToken:
         return OrgAuthToken.objects.create(*args, **kwargs)
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CONTROL)
+    def create_service_account_token(*args: Any, **kwargs: Any) -> ServiceAccountToken:
+        return ServiceAccountToken.objects.create(*args, **kwargs)
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CELL)
@@ -1147,24 +1180,37 @@ class Factories:
         date_uploaded: datetime | None = None,
         date_last_modified: datetime | None = None,
         indexing_state: int | None = None,
+        use_objectstore: bool | None = None,
+        payload: bytes | None = None,
     ) -> ArtifactBundle:
         if date_uploaded is None:
             date_uploaded = timezone.now()
 
-        bundle = cls.create_artifact_bundle_zip(org.slug, fixture_path=fixture_path)
-        file_ = File.objects.create(name="artifact-bundle.zip")
-        file_.putfile(ContentFile(bundle))
-        # The 'artifact_count' should correspond to the 'bundle' contents but for the purpose of tests we can also
-        # mock it with an arbitrary value.
-        artifact_bundle = ArtifactBundle.objects.create(
+        if payload is None:
+            payload = cls.create_artifact_bundle_zip(org.slug, fixture_path=fixture_path)
+        if use_objectstore is None:
+            use_objectstore = features.has(
+                "organizations:objectstore-artifact-bundles-exclusive-write", org
+            )
+        artifact_bundle = ArtifactBundle(
             organization_id=org.id,
             bundle_id=bundle_id or uuid4(),
-            file=file_,
             artifact_count=artifact_count,
             date_uploaded=date_uploaded,
             date_last_modified=date_last_modified,
             indexing_state=indexing_state,
         )
+        if use_objectstore:
+            artifact_bundle.checksum = sha1(payload).hexdigest()
+            artifact_bundle.file_size = len(payload)
+            artifact_bundle.storage_path = artifact_bundle.get_objectstore_session().put(
+                payload, content_type="application/octet-stream"
+            )
+        else:
+            file = File.objects.create(name="artifact-bundle.zip")
+            file.putfile(ContentFile(payload))
+            artifact_bundle.file = file
+        artifact_bundle.save()
         return artifact_bundle
 
     @staticmethod
@@ -1628,6 +1674,27 @@ class Factories:
             user_id=user_id,
             team=team,
             **kwargs,
+        )
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CELL)
+    def create_issue_merge_operation(
+        project: Project, source_group_ids: list[int], destination_group_id: int, **kwargs: Any
+    ) -> IssueMergeOperation:
+        return IssueMergeOperation.objects.create(
+            project=project,
+            source_group_ids=source_group_ids,
+            destination_group_id=destination_group_id,
+            **kwargs,
+        )
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CELL)
+    def create_issue_unmerge_operation(
+        project: Project, source_group_id: int, group_hashes: list[str], **kwargs: Any
+    ) -> IssueUnmergeOperation:
+        return IssueUnmergeOperation.objects.create(
+            project=project, source_group_id=source_group_id, group_hashes=group_hashes, **kwargs
         )
 
     @staticmethod
@@ -2137,7 +2204,7 @@ class Factories:
     def create_session() -> SessionBase:
         engine = import_module(settings.SESSION_ENGINE)
 
-        session = cast("SessionBase", engine.SessionStore())
+        session = engine.SessionStore()
         session.save()
         return session
 
@@ -2618,6 +2685,7 @@ class Factories:
         actor: User | RpcUser | None = None,
         **kwargs: Any,
     ) -> InboxItemEvent:
+        kwargs.setdefault("idempotency_key", uuid4().hex)
         return InboxItemEvent.objects.create(
             inbox_item=inbox_item,
             type=type,
@@ -2740,12 +2808,10 @@ class Factories:
             project = Factories.create_project()
         defaults: dict[str, Any] = {
             "name": petname.generate(2, " ", letters=10).title(),
-            "result_attribute": "result",
+            "result_attribute": petname.generate(2, "_", letters=10),
             "dataset": telemetry_classifier_types.Dataset.CONVERSATION,
             "filter_query": "",
-            "natural_language_prompt": "Is the user frustrated?",
-            "compiled_prompt": "Return yes when the user is frustrated.",
-            "output_type": telemetry_classifier_types.TelemetryClassifierOutputType.BINARY,
+            "prebuilt_classifier_key": "conversation_user_frustration",
         }
         return TelemetryClassifier.objects.create(project=project, **{**defaults, **kwargs})
 
@@ -3624,30 +3690,20 @@ class Factories:
     def create_seer_workflow_config(
         organization: Organization,
         *,
-        trigger_actions: Sequence[Action] = (),
         monitors: Sequence[Detector] = (),
         **kwargs: Any,
     ) -> SeerWorkflowConfig:
         config = SeerWorkflowConfig.objects.create(organization=organization, **kwargs)
-        for action in trigger_actions:
-            Factories.create_seer_workflow_trigger_binding(config, action)
+        if config.strategy in SEER_CONFIGURABLE_WORKFLOW_STRATEGIES:
+            update = ConfigUpdate(LockedConfig(config), get_definition(config.strategy))
+            update.setup_backing_workflow(name=None, created_by_id=None, enabled=config.enabled)
+            config.save(update_fields=["backing_workflow"])
         if monitors:
-            workflow = BreachedMetricWorkflow(
-                config_id=config.id, organization_id=config.organization_id
-            )
+            workflow = SeerWorkflow(config_id=config.id, organization_id=config.organization_id)
             with workflow.update_config() as update:
-                update.set_monitor_selection([monitor.id for monitor in monitors])
+                update.set_scope(SelectedMonitors(tuple(monitor.id for monitor in monitors)))
             config.refresh_from_db()
         return config
-
-    @staticmethod
-    @assume_test_silo_mode(SiloMode.CELL)
-    def create_seer_workflow_trigger_binding(
-        config: SeerWorkflowConfig, action: Action
-    ) -> SeerWorkflowTriggerBinding:
-        return SeerWorkflowTriggerBinding.objects.create(
-            workflow_config=config, trigger_action=action
-        )
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CELL)

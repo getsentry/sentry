@@ -9,7 +9,6 @@ import {IconPerforce} from '@sentry/icons/perforce';
 import {IconSentry} from '@sentry/icons/sentry';
 import type {SVGIconProps} from '@sentry/icons/svgIcon';
 import {IconVsts} from '@sentry/icons/vsts';
-import * as qs from 'query-string';
 
 import {hasEveryAccess} from 'sentry/components/acl/access';
 import {t} from 'sentry/locale';
@@ -64,10 +63,7 @@ const generateIntegrationFeatures = (p: any) =>
   });
 
 const defaultFeatureGateComponents: ReturnType<Overrides['integrations:feature-gates']> =
-  {
-    IntegrationFeatures: generateIntegrationFeatures,
-    FeatureList: generateFeaturesList,
-  };
+  {IntegrationFeatures: generateIntegrationFeatures, FeatureList: generateFeaturesList};
 
 export const getIntegrationFeatureGate = () => {
   const defaultHook = () => defaultFeatureGateComponents;
@@ -176,15 +172,6 @@ export const convertIntegrationTypeToSnakeCase = (
       return 'document';
     default:
       return type;
-  }
-};
-
-export const safeGetQsParam = (param: string) => {
-  try {
-    const query = qs.parse(window.location.search) || {};
-    return query[param];
-  } catch {
-    return;
   }
 };
 
@@ -406,16 +393,8 @@ export function sortIntegrations({
   return list.toSorted((a: AppOrProviderOrPlugin, b: AppOrProviderOrPlugin) => {
     // sort by whether installed first
     const diffWeight =
-      getInstallValue({
-        integration: b,
-        integrationInstalls,
-        sentryAppInstalls,
-      }) -
-      getInstallValue({
-        integration: a,
-        integrationInstalls,
-        sentryAppInstalls,
-      });
+      getInstallValue({integration: b, integrationInstalls, sentryAppInstalls}) -
+      getInstallValue({integration: a, integrationInstalls, sentryAppInstalls});
     if (diffWeight !== 0) {
       return diffWeight;
     }

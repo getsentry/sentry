@@ -1,11 +1,17 @@
 import type {ReactNode} from 'react';
-import {createContext, Fragment, useContext} from 'react';
+import {createContext, createElement, Fragment, isValidElement, useContext} from 'react';
+import {matchRoutes, type RouteObject} from 'react-router';
 import * as Sentry from '@sentry/react';
 
 import {Container} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import {Markdown, type MarkdownProps} from '@sentry/scraps/markdown';
+import {isInternalHref, Markdown, type MarkdownProps} from '@sentry/scraps/markdown';
 import {Heading} from '@sentry/scraps/text';
+
+import {USING_CUSTOMER_DOMAIN} from 'sentry/constants';
+import {useRouteConfig} from 'sentry/router/routeConfigContext';
+import {Redirect} from 'sentry/router/translateSentryRoute';
+import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 
 import {
   type SeerEmbedBlockHostActions,
@@ -16,7 +22,7 @@ import {STRUCTURED_SEER_EMBED_SCHEMAS} from './embeds/schemas';
 import {SeerEmbedRegistry} from './embeds';
 
 const ISSUE_SHORT_ID_PATTERN =
-  /\b((?:[A-Z][A-Z0-9_]+|[0-9_]+[A-Z][A-Z0-9_]*)(?:-[A-Z0-9]+)+)\b/;
+  /\b((?:[A-Z][A-Z0-9_]+|[0-9_]+[A-Z][A-Z0-9_]*)(?:-[A-Z0-9]+)*-[0-9A-HJKMNP-TV-Z]+)\b/;
 
 function LinkifyIssueShortIds({children}: {children: string}): ReactNode {
   const parts = children.split(ISSUE_SHORT_ID_PATTERN);
@@ -61,6 +67,67 @@ function toRelativeHref(href: string): string {
 }
 
 /**
+ * Markdown re-renders links on every streamed chunk and the route tree is large,
+ * so cache match results per route config.
+ */
+const routeMatchCache = new WeakMap<RouteObject[], Map<string, boolean>>();
+
+const PARAM_ONLY_PATH = /^:\w+\/?$/;
+
+function isRedirectRoute(route: RouteObject): boolean {
+  return isValidElement(route.element) && route.element.type === Redirect;
+}
+
+/**
+ * Whether `path` resolves to a real frontend route. Three kinds of match don't
+ * count: one ending on a bare `*` splat (the app's 404 handlers), one whose
+ * pattern starts with a param (the legacy `/:orgId/` and `/:orgId/:projectId/`
+ * redirects, which accept any one- or two-segment path), and one ending on a
+ * param-only redirect or layout (e.g. `/settings/:orgId/:projectId/`), which
+ * also accepts any segment, including a mistyped page name. On customer
+ * domains, a match that fills the stripped `:orgId` doesn't count either.
+ */
+function matchesKnownRoute(routeConfig: RouteObject[], path: string): boolean {
+  let cache = routeMatchCache.get(routeConfig);
+  if (!cache) {
+    cache = new Map();
+    routeMatchCache.set(routeConfig, cache);
+  }
+  const cached = cache.get(path);
+  if (cached !== undefined) {
+    return cached;
+  }
+  let isKnown = false;
+  try {
+    const matches = matchRoutes(routeConfig, path);
+    const leafRoute = matches?.at(-1)?.route;
+    const firstSegment = matches
+      ?.map(match => match.route.path ?? '')
+      .join('/')
+      .split('/')
+      .find(Boolean);
+    const isParamCatchAll =
+      leafRoute !== undefined &&
+      PARAM_ONLY_PATH.test(leafRoute.path ?? '') &&
+      (isRedirectRoute(leafRoute) || !!leafRoute.children?.length);
+    // Customer-domain paths have the org slug stripped, so a match that still
+    // fills `:orgId` took some other segment as the slug (e.g. `/settings/typo/`).
+    const fillsStrippedOrgId =
+      USING_CUSTOMER_DOMAIN && matches?.at(-1)?.params.orgId !== undefined;
+    isKnown =
+      leafRoute !== undefined &&
+      leafRoute.path !== '*' &&
+      !firstSegment?.startsWith(':') &&
+      !isParamCatchAll &&
+      !fillsStrippedOrgId;
+  } catch {
+    isKnown = false;
+  }
+  cache.set(path, isKnown);
+  return isKnown;
+}
+
+/**
  * Markdown re-lexes and re-renders on every streamed chunk, so an unhandled tag
  * would otherwise report once per chunk. Report each tag only once per page load.
  */
@@ -92,48 +159,90 @@ function reportUnhandledTag(
   });
 }
 
+/** Render a resolved Code Mode payload from a chat message or a saved notebook block. */
+export function SeerEmbed({
+  name,
+  data,
+  level,
+  index,
+  hostActions = null,
+  attrs = {},
+  fallback = null,
+}: {
+  data: unknown;
+  level: 'block' | 'inline';
+  name: string;
+  attrs?: Record<string, string>;
+  fallback?: ReactNode;
+  hostActions?: SeerEmbedBlockHostActions | null;
+  index?: number;
+}) {
+  const Embed = SeerEmbedRegistry.get(name);
+  if (!Embed) {
+    reportUnhandledTag(name, level, attrs);
+    return fallback;
+  }
+  const embed = createElement(Embed, {name, data, level, index, fallback});
+  if (level === 'inline') {
+    return embed;
+  }
+  return (
+    <Container>
+      <SeerEmbedBlockHostActionsContext.Provider value={hostActions}>
+        {embed}
+      </SeerEmbedBlockHostActionsContext.Provider>
+    </Container>
+  );
+}
+
 const SEER_EMBED_COMPONENTS: MarkdownProps['components'] = {
   Tag: function SeerTag({name, data, level, attrs, index, raw}) {
     const structuredContent = useContext(StructuredContentContext);
     const leading = useContext(LeadingEmbedContext);
-    const Embed = SeerEmbedRegistry.get(name);
-    if (Embed) {
-      const embedData =
-        name in STRUCTURED_SEER_EMBED_SCHEMAS
-          ? structuredContent?.[name]
-          : data === undefined
-            ? structuredContent?.[name]
-            : data;
-      const embed = <Embed name={name} data={embedData} level={level} index={index} />;
-      if (level === 'inline') {
-        return embed;
-      }
-      // Only the tag the message opens with takes the host's actions. `index`
-      // keeps an identical tag further down from matching too.
-      const hostActions =
-        leading && index === 0 && leading.raw.trimStart().startsWith(raw.trim())
-          ? leading.actions
-          : null;
+    const embedData =
+      name in STRUCTURED_SEER_EMBED_SCHEMAS || data === undefined
+        ? structuredContent?.[name]
+        : data;
+    // Only the tag the message opens with takes the host's actions.
+    const hostActions =
+      leading && index === 0 && leading.raw.trimStart().startsWith(raw.trim())
+        ? leading.actions
+        : null;
+    return (
+      <SeerEmbed
+        name={name}
+        data={embedData}
+        level={level}
+        index={index}
+        attrs={attrs}
+        hostActions={hostActions}
+      />
+    );
+  },
+  Link: function SeerLink({children, Default, href, title}) {
+    const routeConfig = useRouteConfig();
+    const relativeHref = toRelativeHref(href);
+    // Seer links in org form (`/organizations/:orgId/...`). Only link paths that
+    // resolve to a real route once shortened for customer domains. The rendered
+    // `Link` normalizes `to` itself, and `normalizeUrl` isn't idempotent, so
+    // pass it the org form rather than the normalized path.
+    if (
+      routeConfig &&
+      isInternalHref(relativeHref) &&
+      !matchesKnownRoute(routeConfig, normalizeUrl(relativeHref))
+    ) {
       return (
-        <Container>
-          <SeerEmbedBlockHostActionsContext.Provider value={hostActions}>
-            {embed}
-          </SeerEmbedBlockHostActionsContext.Provider>
-        </Container>
+        <IsInsideLinkContext.Provider value>{children}</IsInsideLinkContext.Provider>
       );
     }
-    // Unknown embeds are expected to be registered here; drop them and report
-    // instead of echoing plaintext like default Markdown.
-    reportUnhandledTag(name, level, attrs);
-    return null;
+    return (
+      <IsInsideLinkContext.Provider value>
+        <Default href={relativeHref} title={title}>
+          {children}
+        </Default>
+      </IsInsideLinkContext.Provider>
+    );
   },
-  Link: ({children, Default, href, title}) => (
-    <IsInsideLinkContext.Provider value>
-      <Default href={toRelativeHref(href)} title={title}>
-        {children}
-      </Default>
-    </IsInsideLinkContext.Provider>
-  ),
   Text: function SeerText({children}) {
     const isInsideLink = useContext(IsInsideLinkContext);
     const text = children.replace(/^(?:#{1,6}\s*|`+|\*{1,3})/, '');

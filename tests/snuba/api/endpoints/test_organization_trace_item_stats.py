@@ -208,6 +208,31 @@ class OrganizationTraceItemStatsEndpointTest(
         assert "device" not in attribute_distribution
         assert "sentry.device" not in attribute_distribution
 
+    def test_high_cardinality_attributes_excluded(self) -> None:
+        for i in range(2):
+            self._store_span(
+                tags={
+                    "gen_ai.request.model": "gpt-4o",
+                    "gen_ai.input.messages": f"message {i}",
+                    "gen_ai.response.id": f"response-{i}",
+                    "gen_ai.prompt": f"prompt {i}",
+                }
+            )
+
+        response = self.do_request(
+            query={
+                "statsType": ["attributeDistributions"],
+                "itemType": "spans",
+            }
+        )
+
+        assert response.status_code == 200, response.data
+        attribute_distribution = response.data["data"][0]["attributeDistributions"]["data"]
+        assert "gen_ai.request.model" in attribute_distribution
+        assert "gen_ai.input.messages" not in attribute_distribution
+        assert "gen_ai.response.id" not in attribute_distribution
+        assert "gen_ai.prompt" not in attribute_distribution
+
     def test_internal_convention_attributes_without_elevated_mode(self) -> None:
         self._store_span(
             sentry_tags={"dsc.environment": "production"},
@@ -306,6 +331,27 @@ class OrganizationTraceItemStatsEndpointTest(
         assert not any(
             item["label"] == "mobile" or item["label"] == "tablet" for item in device_data
         )
+
+    def test_aggregate_filter_returns_400(self) -> None:
+        self._store_span()
+
+        for query, names in [
+            ("count(span.duration):466", "count(span.duration)"),
+            ("browser:chrome count():>1", "count()"),
+            ("browser:chrome OR (device:desktop count():>1)", "count()"),
+            ("count():>1 OR (browser:chrome cuont():>2)", "count(), cuont()"),
+        ]:
+            response = self.do_request(
+                query={
+                    "query": query,
+                    "statsType": ["attributeDistributions"],
+                }
+            )
+            assert response.status_code == 400, response.data
+            assert (
+                response.data["detail"]
+                == f"Aggregate filters are not supported for trace item stats: {names}"
+            )
 
     def test_pagination_traverses_all_pages(self) -> None:
         # Four custom attributes sharing a prefix so substringMatch yields a
@@ -499,3 +545,12 @@ class OrganizationTraceItemStatsEndpointTest(
         for call in stats_calls:
             assert call.kwargs["params"].start < oldest - timedelta(hours=1)
             assert call.kwargs["params"].end > newest
+
+    def test_many_attributes(self) -> None:
+        self._store_span(tags={f"attr_{i}": "value" for i in range(2500)})
+
+        response = self.do_request(query={"statsType": ["attributeDistributions"], "limit": 2500})
+        assert response.status_code == 200, response.data
+        attribute_distribution = response.data["data"][0]["attributeDistributions"]["data"]
+        assert "attr_0" in attribute_distribution
+        assert "attr_2499" in attribute_distribution

@@ -190,6 +190,7 @@ class TeamProjectsEndpoint(TeamEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "POST": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
     permission_classes = (TeamProjectPermission,)
     owner = ApiOwner.FOUNDATIONS
@@ -207,6 +208,7 @@ class TeamProjectsEndpoint(TeamEndpoint):
             200: inline_sentry_response_serializer(
                 "ListTeamProjectResponse", list[OrganizationProjectResponse]
             ),
+            400: RESPONSE_BAD_REQUEST,
             403: RESPONSE_FORBIDDEN,
             404: OpenApiResponse(description="Team not found."),
         },

@@ -155,6 +155,12 @@
 /src/sentry/web/frontend/auth_provider_login.py          @getsentry/security @getsentry/foundations @getsentry/owners-auth
 /src/sentry/web/frontend/oauth_token.py                  @getsentry/security @getsentry/foundations @getsentry/owners-auth
 /src/sentry/web/frontend/openidtoken.py                  @getsentry/security
+/src/sentry/security/exposed_token*                      @getsentry/security
+/src/sentry/security/models/exposedtokenrevocation.py    @getsentry/security
+/src/sentry/management/commands/revoke_exposed_tokens.py @getsentry/security
+/src/sentry/templates/sentry/emails/exposed-tokens/      @getsentry/security
+/tests/sentry/security/test_exposed_token*               @getsentry/security
+/tests/sentry/management/commands/test_revoke_exposed_tokens.py @getsentry/security
 /.agents/skills/sentry-security/                         @getsentry/security
 
 ## Dev
@@ -637,6 +643,7 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/api/urls.py                                     @getsentry/owners-api
 /api-docs/                                                  @getsentry/owners-api
 /tests/apidocs/                                             @getsentry/owners-api
+/static/packages/api/                                       @getsentry/owners-api @getsentry/ocpo
 /.github/workflows/openapi.yml                              @getsentry/owners-api
 /.github/workflows/openapi-diff.yml                         @getsentry/owners-api
 /src/sentry/conf/api_pagination_allowlist_do_not_modify.py  @getsentry/owners-api
@@ -652,6 +659,7 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 # API lint tooling
 /tools/api_guidelines/                                      @getsentry/owners-api
 /tests/tools/api_guidelines/                                @getsentry/owners-api
+/api_exceptions/                                            @getsentry/owners-api
 
 # Permission scopes
 /src/sentry/models/apiscopes.py                             @getsentry/owners-api
@@ -699,14 +707,14 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /static/app/views/insights/pages/platform/                                       @getsentry/telemetry-experience
 /src/sentry/ingest/inbound_filters.py                                            @getsentry/ingest @getsentry/telemetry-experience
 /tests/sentry/ingest/test_inbound_filters.py                                     @getsentry/ingest @getsentry/telemetry-experience
-/src/sentry/api/endpoints/project_filters.py                                     @getsentry/ingest @getsentry/telemetry-experience
-/src/sentry/api/endpoints/project_filter_details.py                              @getsentry/ingest @getsentry/telemetry-experience
-/src/sentry/api/endpoints/project_custom_inbound_filters.py                      @getsentry/ingest @getsentry/telemetry-experience
-/src/sentry/api/helpers/default_inbound_filters.py                               @getsentry/ingest @getsentry/telemetry-experience
-/src/sentry/models/custominboundfilter.py                                        @getsentry/ingest @getsentry/telemetry-experience
-/tests/sentry/api/endpoints/test_project_filters.py                              @getsentry/ingest @getsentry/telemetry-experience
-/tests/sentry/api/endpoints/test_project_filter_details.py                       @getsentry/ingest @getsentry/telemetry-experience
-/tests/sentry/api/endpoints/test_project_custom_inbound_filters.py               @getsentry/ingest @getsentry/telemetry-experience
+/src/sentry/api/endpoints/project_filters.py                                     @getsentry/telemetry-experience
+/src/sentry/api/endpoints/project_filter_details.py                              @getsentry/telemetry-experience
+/src/sentry/api/endpoints/project_custom_inbound_filters.py                      @getsentry/telemetry-experience
+/src/sentry/api/helpers/default_inbound_filters.py                               @getsentry/telemetry-experience
+/src/sentry/models/custominboundfilter.py                                        @getsentry/telemetry-experience
+/tests/sentry/api/endpoints/test_project_filters.py                              @getsentry/telemetry-experience
+/tests/sentry/api/endpoints/test_project_filter_details.py                       @getsentry/telemetry-experience
+/tests/sentry/api/endpoints/test_project_custom_inbound_filters.py               @getsentry/telemetry-experience
 ## End of Telemetry Experience
 
 ## Agent Tracing
@@ -750,6 +758,14 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /static/app/views/projectInstall/                                                @getsentry/value-discovery
 /src/sentry/onboarding_tasks/                                                    @getsentry/value-discovery
 /static/app/components/pipeline/                                                 @getsentry/value-discovery
+/static/app/components/onboarding/                                               @getsentry/value-discovery
+/static/app/components/onboardingWizard/                                         @getsentry/value-discovery
+/static/app/components/platformPicker*                                           @getsentry/value-discovery
+/static/app/stores/onboardingDrawerStore.tsx                                     @getsentry/value-discovery
+/static/app/types/onboarding.tsx                                                 @getsentry/value-discovery
+/static/app/utils/analytics/onboardingAnalyticsEvents.tsx                        @getsentry/value-discovery
+/static/app/utils/analytics/projectCreationAnalyticsEvents.tsx                   @getsentry/value-discovery
+/tests/js/sentry-test/onboarding/                                                @getsentry/value-discovery
 ## End of Value Discovery
 
 ## ML & AI
@@ -802,7 +818,6 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/eventstore/models.py                            @getsentry/issue-detection-backend
 /src/sentry/grouping/                                       @getsentry/issue-detection-backend
 /src/sentry/issues/auto_source_code_config/                 @getsentry/agent-interfaces-sentry-backend
-/src/sentry/issues/endpoints/related_issues.py              @getsentry/issue-detection-backend
 /src/sentry/issues/ingest.py                                @getsentry/issue-detection-backend
 /src/sentry/issues/issue_occurrence.py                      @getsentry/issue-detection-backend
 /src/sentry/issues/merge.py                                 @getsentry/issue-detection-backend
@@ -819,7 +834,6 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/seer/supergroups/                               @getsentry/supergroups @getsentry/issue-detection-backend
 /src/sentry/similarity/                                     @getsentry/issue-detection-backend
 /src/sentry/tasks/auto_ongoing_issues.py                    @getsentry/issue-detection-backend
-/src/sentry/tasks/auto_remove_inbox.py                      @getsentry/issues-feed @getsentry/issue-detection-backend
 /src/sentry/tasks/auto_resolve_issues.py                    @getsentry/issue-detection-backend
 /src/sentry/tasks/auto_source_code_config.py                @getsentry/agent-interfaces-sentry-backend
 /src/sentry/tasks/clear_expired_resolutions.py              @getsentry/issue-detection-backend
@@ -858,7 +872,6 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /tests/sentry/seer/supergroups/                             @getsentry/supergroups @getsentry/issue-detection-backend
 /tests/sentry/similarity/                                   @getsentry/issue-detection-backend
 /tests/sentry/tasks/test_auto_ongoing_issues.py             @getsentry/issue-detection-backend
-/tests/sentry/tasks/test_auto_remove_inbox.py               @getsentry/issues-feed @getsentry/issue-detection-backend
 /tests/sentry/tasks/test_auto_resolve_issues.py             @getsentry/issue-detection-backend
 /tests/sentry/tasks/seer/test_delete_seer_grouping_records.py @getsentry/issue-detection-backend
 /tests/sentry/tasks/test_console_platform_cleanup.py        @getsentry/gdx
@@ -885,6 +898,26 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/api/endpoints/organization_onboarding_tasks.py                       @getsentry/value-discovery
 /src/sentry/api/endpoints/organization_onboarding_continuation_email.py          @getsentry/value-discovery
 /src/sentry/api/endpoints/project_create_sample.py                               @getsentry/value-discovery
+/src/sentry/api/endpoints/organization_agentic_onboarding*.py                    @getsentry/value-discovery
+/src/sentry/api/serializers/models/agentic_onboarding.py                         @getsentry/value-discovery
+/src/sentry/onboarding/                                                          @getsentry/value-discovery
+/src/sentry/models/organizationonboardingtask.py                                 @getsentry/value-discovery
+/src/sentry/receivers/onboarding.py                                              @getsentry/value-discovery
+/src/sentry/analytics/events/agentic_onboarding.py                               @getsentry/value-discovery
+/src/sentry/analytics/events/onboarding_complete.py                              @getsentry/value-discovery
+/src/sentry/analytics/events/onboarding_continuation_sent.py                     @getsentry/value-discovery
+/src/sentry/agent_handoff/flows/onboarding.py                                    @getsentry/value-discovery
+/src/sentry/templates/sentry/agent_handoff/onboarding.md                         @getsentry/value-discovery
+/src/sentry/templates/sentry/emails/onboarding-continuation.*                    @getsentry/value-discovery
+/src/sentry/web/frontend/debug/debug_onboarding_continuation_email.py            @getsentry/value-discovery
+/tests/sentry/api/endpoints/test_onboarding.py                                   @getsentry/value-discovery
+/tests/sentry/api/endpoints/test_organization_agentic_onboarding*.py             @getsentry/value-discovery
+/tests/sentry/api/endpoints/test_organization_onboarding_continuation.py         @getsentry/value-discovery
+/tests/sentry/api/endpoints/test_organization_onboarding_tasks.py                @getsentry/value-discovery
+/tests/sentry/api/endpoints/test_project_create_sample.py                        @getsentry/value-discovery
+/tests/sentry/onboarding/                                                        @getsentry/value-discovery
+/tests/sentry/onboarding_tasks/                                                  @getsentry/value-discovery
+/tests/sentry/receivers/test_onboarding.py                                       @getsentry/value-discovery
 ## End of Onboarding
 
 ## Billing
@@ -965,7 +998,7 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /static/app/components/dnd/                           @getsentry/design-engineering
 /static/app/stories/                                  @getsentry/design-engineering
 /static/app/views/navigation/                         @getsentry/design-engineering
-/static/less/                                         @getsentry/design-engineering
+/static/css/                                          @getsentry/design-engineering
 /static/app/views/nav/                                @getsentry/design-engineering
 # Config files
 /figma.config.json                                     @getsentry/design-engineering

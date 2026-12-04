@@ -9,7 +9,10 @@ import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {SettingsNavItem} from './settingsNavItem';
 
-function isItemVisible(item: NavigationItem, props: NavigationGroupProps): boolean {
+export function isItemVisible(
+  item: NavigationItem,
+  props: NavigationGroupProps
+): boolean {
   if (typeof item.show === 'function') {
     return item.show(props);
   }

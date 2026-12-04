@@ -125,10 +125,7 @@ export function SyntheticMetricBreachForm() {
         Number(b.slug.toLowerCase() === normalizedOrganizationSearch) -
         Number(a.slug.toLowerCase() === normalizedOrganizationSearch)
     )
-    .map(({id, name, slug}) => ({
-      value: {id, name, slug},
-      label: `${name} (${slug})`,
-    }));
+    .map(({id, name, slug}) => ({value: {id, name, slug}, label: `${name} (${slug})`}));
   if (
     values.organization &&
     !organizations.data?.some(org => org.id === values.organization?.id)
@@ -155,7 +152,7 @@ export function SyntheticMetricBreachForm() {
 
   return (
     <form.AppForm form={form}>
-      <Container background="secondary" border="primary" radius="md" padding="lg">
+      <Container background="secondary" borderColor="primary" radius="md" padding="lg">
         <Stack gap="lg" align="stretch">
           <Heading as="h3">Create test metric breach</Heading>
           <Text as="p" variant="muted">

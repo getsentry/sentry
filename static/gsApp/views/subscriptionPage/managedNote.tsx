@@ -39,9 +39,7 @@ const DEFAULT_MESSAGE = tct(
   {mailto: <a href="mailto:support@sentry.io" />}
 );
 
-type Props = {
-  subscription: Subscription;
-};
+type Props = {subscription: Subscription};
 
 /**
  * ManagedNote Component
@@ -75,7 +73,7 @@ export function ManagedNote({subscription}: Props) {
     <Container
       data-test-id="managed-note"
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="md"
     >
       <PanelBody withPadding>

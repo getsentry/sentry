@@ -9,8 +9,7 @@ from functools import partial
 from typing import Any
 from uuid import UUID, uuid5
 
-from django.db import IntegrityError, router, transaction
-from django.db.models import Max
+from django.db import router, transaction
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
@@ -30,6 +29,7 @@ from sentry.investigations.services.breached_metrics import (
     resolve_breached_metric_sources,
     resolve_investigation_source,
 )
+from sentry.investigations.services.issue_links import record_investigation_started
 from sentry.models.organization import Organization
 from sentry.notebooks.models import (
     Notebook,
@@ -46,10 +46,12 @@ from sentry.notebooks.services.notebooks import (
     archive_notebook_row,
     create_notebook,
     default_notebook_title,
+    get_or_create_source_notebook,
     update_notebook_row,
 )
 from sentry.users.services.user.service import user_service
 from sentry.viewer_context import ActorId, ActorType
+from sentry.workflow_engine.types import DetectorId
 
 logger = logging.getLogger(__name__)
 
@@ -72,8 +74,11 @@ __all__ = [
     "AcceptedOrchestrationCommand",
     "accept_orchestration_command",
     "agentic_breached_metric_source_key",
+    "agentic_detector_source_key",
     "archive_investigation_with_orchestration",
+    "breached_metric_orchestration_source",
     "create_agentic_breached_metric_investigation",
+    "create_agentic_detector_investigation",
     "create_agentic_manual_investigation",
     "get_orchestration_projection",
     "start_investigation",
@@ -404,8 +409,10 @@ def schedule_orchestration_commands(run_id: int) -> None:
 
 
 def archive_investigation_with_orchestration(
-    *, investigation: Notebook, expected_version: int, actor_id: int | None
+    *, investigation: Notebook, expected_version: int, actor: ActorId
 ) -> Notebook:
+    user_id = actor.id if actor.type == ActorType.USER else None
+    service_account_id = actor.id if actor.type == ActorType.SERVICE_ACCOUNT else None
     database = router.db_for_write(InvestigationOrchestrationRun)
     with transaction.atomic(using=database):
         try:
@@ -415,9 +422,9 @@ def archive_investigation_with_orchestration(
         run = (
             InvestigationOrchestrationRun.objects.select_for_update()
             .filter(investigation=locked_investigation)
-            .first()
+            .get_or_none()
         )
-        if run is not None and actor_id is None:
+        if run is not None and user_id is None and service_account_id is None:
             raise PermissionDenied
         archive_version = expected_version
         if run is None:
@@ -434,7 +441,6 @@ def archive_investigation_with_orchestration(
             InvestigationOrchestrationStatus.FAILED,
             InvestigationOrchestrationStatus.CANCELLED,
         }:
-            assert actor_id is not None
             accept_orchestration_command(
                 investigation=locked_investigation,
                 request_id=uuid5(
@@ -444,7 +450,8 @@ def archive_investigation_with_orchestration(
                 expected_workflow_version=run.workflow_version,
                 command_type="cancel",
                 payload={"reason": "investigation_archived"},
-                actor_id=actor_id,
+                actor_id=user_id,
+                service_account_id=service_account_id,
             )
         if run is not None:
             run.refresh_from_db(fields=["generation", "projection"])
@@ -493,7 +500,7 @@ def update_investigation_with_orchestration(
         run = (
             InvestigationOrchestrationRun.objects.select_for_update()
             .filter(investigation=locked_investigation)
-            .first()
+            .get_or_none()
         )
         if (
             run is not None
@@ -559,7 +566,89 @@ def create_agentic_manual_investigation(
     )
 
 
-def _breached_metric_orchestration_source(source: dict[str, Any]) -> dict[str, Any]:
+def agentic_detector_source_key(detector_id: DetectorId, occurrence_id: str) -> str:
+    return f"{NotebookSourceType.DETECTOR}:{detector_id}:{occurrence_id}"
+
+
+def create_agentic_detector_investigation(
+    *,
+    organization: Organization,
+    creator: ActorId,
+    title: str | None,
+    source: dict[str, Any],
+    detector_id: DetectorId,
+    occurrence_id: str,
+    project_ids: list[int],
+) -> tuple[Notebook, bool]:
+    """The investigation for one detector trigger, created on the first call.
+
+    `occurrence_id` is the UUID the detector minted for the trigger, so each trigger gets
+    its own investigation and repeated calls for it (task retries, redelivery) reuse that
+    one. A reused run that Seer hasn't accepted is dispatched again: the attempt that created
+    it may have committed without queueing its dispatch, or its dispatch may have run out of
+    retries. The bool is True when it was created.
+    """
+    _validate_creation_actor(organization=organization, creator=creator, project_ids=project_ids)
+    source_key = agentic_detector_source_key(detector_id, occurrence_id)
+
+    def create(revision: int) -> Notebook:
+        investigation, _ = _create_agentic_investigation(
+            organization=organization,
+            creator=creator,
+            title=title,
+            source=source,
+            orchestration_source=_manual_orchestration_source(source),
+            project_ids=project_ids,
+            filters={},
+            source_type=NotebookSourceType.DETECTOR,
+            source_key=source_key,
+            source_revision=revision,
+        )
+        return investigation
+
+    investigation, created = get_or_create_source_notebook(
+        organization=organization, source_key=source_key, create=create
+    )
+    if not created:
+        _redispatch_undelivered_run(investigation)
+    return investigation, created
+
+
+def _redispatch_undelivered_run(investigation: Notebook) -> None:
+    """Dispatch the investigation's run again if Seer never accepted it.
+
+    Repeats send Seer the same per-run request id. A run whose dispatch failed is reset first,
+    as a run retry would.
+    """
+    with transaction.atomic(using=router.db_for_write(InvestigationOrchestrationRun)):
+        locked_investigation = (
+            Notebook.objects.select_for_update()
+            .filter(id=investigation.id, status=NotebookStatus.ACTIVE)
+            .get_or_none()
+        )
+        if locked_investigation is None:
+            return
+        run = (
+            InvestigationOrchestrationRun.objects.select_for_update()
+            .filter(investigation=locked_investigation, seer_run_id__isnull=True)
+            .get_or_none()
+        )
+        if run is None:
+            return
+        if (
+            run.status == InvestigationOrchestrationStatus.FAILED
+            and isinstance(run.error, dict)
+            and run.error.get("code") == "seer_dispatch_failed"
+        ):
+            _reset_create_dispatch_failure(run)
+            run.date_updated = timezone.now()
+            run.save(update_fields=["phase", "status", "projection", "error", "date_updated"])
+        elif run.status != InvestigationOrchestrationStatus.PENDING:
+            return
+        _schedule_orchestration_create(run.id)
+
+
+def breached_metric_orchestration_source(source: dict[str, Any]) -> dict[str, Any]:
     """Build internal orchestration context from Sentry's canonical metric snapshot."""
 
     snapshot = source["snapshot"]
@@ -610,7 +699,7 @@ def rebuild_orchestration_source(investigation: Notebook) -> dict[str, Any] | No
     None if Sentry can no longer read the monitor.
     """
 
-    if investigation.source_type == NotebookSourceType.MANUAL:
+    if investigation.source_type in (NotebookSourceType.MANUAL, NotebookSourceType.DETECTOR):
         return _manual_orchestration_source(investigation.source)
     source_ref = (
         int(investigation.source["ref"]["groupId"]),
@@ -625,12 +714,43 @@ def rebuild_orchestration_source(investigation: Notebook) -> dict[str, Any] | No
     ).get(source_ref)
     if resolved is None:
         return None
-    return _breached_metric_orchestration_source(resolved.source)
+    return breached_metric_orchestration_source(resolved.source)
 
 
 def agentic_breached_metric_source_key(source: dict[str, Any]) -> str:
     ref = source["ref"]
     return f"metric_open_period:{ref['groupId']}:{ref['openPeriodId']}"
+
+
+def get_or_create_metric_workflow_notebook(
+    *,
+    organization: Organization,
+    creator: ActorId,
+    title: str | None,
+    resolved_source: BreachedMetricSource,
+    project_ids: list[int],
+    filters: dict[str, Any],
+) -> tuple[Notebook, bool]:
+    """Persist the canonical v2 notebook for an authorized actor and resolved breach."""
+    source_key = f"v2:{agentic_breached_metric_source_key(resolved_source.source)}"
+    return get_or_create_source_notebook(
+        organization=organization,
+        source_key=source_key,
+        create=lambda revision: create_notebook(
+            organization=organization,
+            created_by_id=creator.id if creator.type == ActorType.USER else None,
+            created_by_service_account_id=creator.id
+            if creator.type == ActorType.SERVICE_ACCOUNT
+            else None,
+            title=title or default_notebook_title(NotebookSourceType.METRIC_OPEN_PERIOD),
+            source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
+            source_key=source_key,
+            source=resolved_source.source,
+            source_revision=revision,
+            project_ids=project_ids,
+            filters=filters,
+        ),
+    )
 
 
 def create_agentic_breached_metric_investigation(
@@ -641,54 +761,53 @@ def create_agentic_breached_metric_investigation(
     resolved_source: BreachedMetricSource,
     project_ids: list[int],
     filters: dict[str, Any],
+    use_workflow: bool = False,
 ) -> tuple[Notebook, bool]:
+    """The active investigation for the metric open period, or a new one. The bool is True
+    when it was created. A new one is recorded on the metric issue's action log, attributed
+    by the caller's action_context_scope.
+    """
     _validate_creation_actor(organization=organization, creator=creator, project_ids=project_ids)
-    if resolved_source.project_id not in project_ids:
+    org_wide_workflow = use_workflow and not project_ids
+    if not org_wide_workflow and resolved_source.project_id not in project_ids:
         raise NotebookValidationError({"projectIds": "The metric project must be selected."})
+    if use_workflow:
+        return get_or_create_metric_workflow_notebook(
+            organization=organization,
+            creator=creator,
+            title=title,
+            resolved_source=resolved_source,
+            project_ids=project_ids,
+            filters=filters,
+        )
     normalized_source = resolved_source.source
     source_key = agentic_breached_metric_source_key(normalized_source)
-    # Uniqueness on the active source and revision arbitrates concurrent launches.
-    for attempt in range(3):
-        active = (
-            Notebook.objects.filter(
-                organization=organization,
-                source_key=source_key,
-                status=NotebookStatus.ACTIVE,
-            )
-            .order_by("-source_revision", "-id")
-            .first()
-        )
-        if active is not None:
-            return active, False
-        latest_revision = Notebook.objects.filter(
+
+    def create(revision: int) -> Notebook:
+        investigation, _ = _create_agentic_investigation(
             organization=organization,
+            creator=creator,
+            title=title,
+            source=normalized_source,
+            orchestration_source=breached_metric_orchestration_source(normalized_source),
+            project_ids=project_ids,
+            filters=filters,
+            source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
             source_key=source_key,
-        ).aggregate(latest=Max("source_revision"))["latest"]
-        try:
-            investigation, _ = _create_agentic_investigation(
-                organization=organization,
-                creator=creator,
-                title=title,
-                source=normalized_source,
-                orchestration_source=_breached_metric_orchestration_source(normalized_source),
-                project_ids=project_ids,
-                filters=filters,
-                source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
-                source_key=source_key,
-                source_revision=(latest_revision or 0) + 1,
-            )
-            return investigation, True
-        except IntegrityError:
-            if attempt == 2:
-                active = Notebook.objects.filter(
-                    organization=organization,
-                    source_key=source_key,
-                    status=NotebookStatus.ACTIVE,
-                ).first()
-                if active is not None:
-                    return active, False
-                raise
-    raise AssertionError("unreachable")
+            source_revision=revision,
+        )
+        return investigation
+
+    investigation, created = get_or_create_source_notebook(
+        organization=organization, source_key=source_key, create=create
+    )
+    if created:
+        record_investigation_started(
+            investigation=investigation,
+            group_id=int(normalized_source["ref"]["groupId"]),
+            project_id=resolved_source.project_id,
+        )
+    return investigation, created
 
 
 def _require_accessible_projects(
@@ -707,6 +826,7 @@ def start_investigation(
     project_ids: list[int],
     accessible_project_ids: AbstractSet[int],
     filters: dict[str, Any],
+    use_workflow: bool = False,
 ) -> tuple[Notebook, bool]:
     """Start the engine for a validated source. The bool is False when an active metric
     investigation is reused.
@@ -720,18 +840,47 @@ def start_investigation(
         )
         requested_project_ids = sorted(set(project_ids) | {resolved_source.project_id})
         _require_accessible_projects(requested_project_ids, accessible_project_ids)
+        actor = creator()
+        # Open-membership users can investigate across projects. Keep the monitor in the
+        # workflow input, but leave an unspecified notebook scope open for related evidence.
+        if use_workflow and not project_ids and actor.type == ActorType.USER:
+            requested_project_ids = []
         return create_agentic_breached_metric_investigation(
             organization=organization,
-            creator=creator(),
+            creator=actor,
             title=title,
             resolved_source=resolved_source,
             project_ids=requested_project_ids,
             filters=filters,
+            use_workflow=use_workflow,
         )
     _require_accessible_projects(project_ids, accessible_project_ids)
+    actor = creator()
+    if use_workflow:
+        prompt = source.get("prompt")
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise NotebookValidationError(
+                {"source": {"prompt": "Provide an investigation question."}}
+            )
+        _validate_creation_actor(organization=organization, creator=actor, project_ids=project_ids)
+        notebook = create_notebook(
+            organization=organization,
+            created_by_id=actor.id if actor.type == ActorType.USER else None,
+            created_by_service_account_id=actor.id
+            if actor.type == ActorType.SERVICE_ACCOUNT
+            else None,
+            title=title or default_notebook_title(NotebookSourceType.MANUAL),
+            source_type=NotebookSourceType.MANUAL,
+            source_key=None,
+            source=source,
+            source_revision=None,
+            filters=filters,
+            project_ids=project_ids,
+        )
+        return notebook, True
     investigation, _ = create_agentic_manual_investigation(
         organization=organization,
-        creator=creator(),
+        creator=actor,
         title=title,
         source=source,
         project_ids=project_ids,
@@ -809,6 +958,7 @@ def accept_orchestration_command(
     command_type: str,
     payload: dict[str, Any],
     actor_id: int | None,
+    service_account_id: int | None = None,
 ) -> AcceptedOrchestrationCommand:
     with transaction.atomic(using=router.db_for_write(InvestigationOrchestrationRun)):
         # Investigation-wide mutations lock the aggregate root before subordinate rows.
@@ -828,9 +978,9 @@ def accept_orchestration_command(
             raise NotebookSourceNotFound
 
         internal = command_type in INTERNAL_COMMAND_TYPES
-        existing = InvestigationOrchestrationCommand.objects.filter(
+        existing = InvestigationOrchestrationCommand.objects.get_or_none(
             orchestration_run=run, request_id=request_id
-        ).first()
+        )
         if existing is not None:
             if (
                 (not internal and existing.expected_workflow_version != expected_workflow_version)
@@ -866,6 +1016,7 @@ def accept_orchestration_command(
                 orchestration_run=run,
                 request_id=request_id,
                 actor_id=actor_id,
+                requested_by_service_account_id=service_account_id,
                 expected_workflow_version=expected_workflow_version,
                 resulting_workflow_version=run.workflow_version,
                 type=command_type,
@@ -891,6 +1042,7 @@ def accept_orchestration_command(
             orchestration_run=run,
             request_id=request_id,
             actor_id=actor_id,
+            requested_by_service_account_id=service_account_id,
             expected_workflow_version=expected_workflow_version,
             resulting_workflow_version=resulting_version,
             type=command_type,

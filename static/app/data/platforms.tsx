@@ -153,6 +153,13 @@ export const platforms: PlatformIntegration[] = [
     link: 'https://docs.sentry.io/platforms/elixir/',
   },
   {
+    id: 'expo',
+    name: 'Expo',
+    type: 'framework',
+    language: 'react-native',
+    link: 'https://docs.sentry.io/platforms/react-native/guides/expo/',
+  },
+  {
     id: 'flutter',
     name: 'Flutter',
     type: 'framework',
@@ -418,9 +425,7 @@ export const platforms: PlatformIntegration[] = [
     type: 'console',
     language: 'console',
     link: 'https://docs.sentry.io/platforms/nintendo-switch/',
-    iconConfig: {
-      withLanguageIcon: false,
-    },
+    iconConfig: {withLanguageIcon: false},
   },
   {
     id: 'node',
@@ -551,6 +556,13 @@ export const platforms: PlatformIntegration[] = [
     type: 'language',
     language: 'php',
     link: 'https://docs.sentry.io/platforms/php/',
+  },
+  {
+    id: 'php-bref',
+    name: 'Bref',
+    type: 'framework',
+    language: 'php',
+    link: 'https://docs.sentry.io/platforms/php/guides/bref/',
   },
   {
     id: 'php-laravel',

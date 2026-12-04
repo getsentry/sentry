@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import IntEnum, StrEnum
 from types import MappingProxyType
 from typing import (
@@ -10,11 +11,13 @@ from typing import (
     Any,
     ClassVar,
     Generic,
-    Sequence,
+    Protocol,
     TypeAlias,
     TypedDict,
     TypeVar,
+    final,
 )
+from uuid import UUID
 
 from django.db.models import Q
 
@@ -78,6 +81,18 @@ class DetectorType(StrEnum):
     PERFORMANCE_SLOW_DB_QUERY = "performance_slow_db_query"
     PERFORMANCE_LARGE_HTTP_PAYLOAD = "performance_large_http_payload"
     QUERY_INJECTION_VULNERABILITY = "query_injection_vulnerability"
+    ANOMALY_DETECTION = "anomaly_detection"
+
+
+class WorkflowType(StrEnum):
+    # A user-configured alert
+    ALERT = "alert"
+
+    # A hidden workflow to support inbox notifications
+    INBOX = "inbox"
+
+    # A Seer automation's workflow, managed through the Seer automations API instead of Alerts
+    SEER_INVESTIGATION = "seer_investigation"
 
 
 class DetectorPriorityLevel(IntEnum):
@@ -109,7 +124,28 @@ class ConditionError:
     msg: str
 
 
-type DetectorResult = IssueOccurrence | StatusChangeMessage | None
+@dataclass(frozen=True, kw_only=True)
+class DetectorInvestigation:
+    """
+    A detector finding to investigate with Seer instead of opening an issue.
+
+    `id` identifies the trigger and keys the investigation: each trigger gets its own, and
+    results with the same `id` (task retries) reuse it. Set it with the detector handler's
+    `get_occurrence_id`, the id the platform gives an occurrence. `evidence_display` holds
+    the name and value pairs shown in the investigation prompt; `evidence_data` is passed to
+    the investigation as structured seed data.
+    """
+
+    id: str
+    title: str
+    subtitle: str
+    detection_time: datetime
+    environment: str | None = None
+    evidence_display: Sequence[tuple[str, str]] = ()
+    evidence_data: Mapping[str, Any] = field(default_factory=dict)
+
+
+type DetectorResult = IssueOccurrence | StatusChangeMessage | DetectorInvestigation | None
 
 
 class _WorkflowEventLocalCache(TypedDict, total=False):
@@ -117,10 +153,20 @@ class _WorkflowEventLocalCache(TypedDict, total=False):
     activity_environment: Environment | None
 
 
+class OrganizationWorkflowEvent(Protocol):
+    """Source identity for organization events, independent of issue/project models."""
+
+    @property
+    def organization_id(self) -> int: ...
+
+    @property
+    def event_id(self) -> UUID: ...
+
+
 @dataclass(frozen=True)
 class WorkflowEventData:
-    event: GroupEvent | Activity
-    group: Group
+    event: GroupEvent | Activity | OrganizationWorkflowEvent
+    group: Group | None = None
     group_state: GroupState | None = None
     # True when an issue transitions to the ESCALATING substatus for any reason.
     has_escalated: bool | None = None
@@ -136,27 +182,58 @@ class WorkflowEventData:
     )
 
     def get_organization(self) -> Organization:
-        if self.organization is not None:
-            if self.organization.id != self.event.project.organization_id:
+        from sentry.models.activity import Activity
+        from sentry.services.eventstore.models import GroupEvent
+
+        if isinstance(self.event, (GroupEvent, Activity)):
+            source_organization_id = self.event.project.organization_id
+            organization = self.organization or self.event.project.organization
+        else:
+            if self.organization is None:
                 raise ValueError(
-                    "Workflow event and organization must belong to the same organization"
+                    "Organization workflow events require explicit organization context"
                 )
-            return self.organization
-        return self.event.project.organization
+            source_organization_id = self.event.organization_id
+            organization = self.organization
+        if source_organization_id != organization.id:
+            raise ValueError("Workflow event and organization must belong to the same organization")
+        if self.group is not None and self.group.project_id != self.project_id:
+            if self.group.project.organization_id != organization.id:
+                raise ValueError("Workflow group and event must belong to the same organization")
+        return organization
 
     @property
     def event_id(self) -> str:
+        from sentry.models.activity import Activity
         from sentry.services.eventstore.models import GroupEvent
 
-        return str(self.event.event_id if isinstance(self.event, GroupEvent) else self.event.id)
+        if isinstance(self.event, GroupEvent):
+            return self.event.event_id
+        if isinstance(self.event, Activity):
+            return str(self.event.id)
+        return self.event.event_id.hex
 
     @property
-    def project_id(self) -> int:
-        return self.event.project_id
+    def project_id(self) -> int | None:
+        from sentry.models.activity import Activity
+        from sentry.services.eventstore.models import GroupEvent
+
+        if isinstance(self.event, (GroupEvent, Activity)):
+            return self.event.project_id
+        return None
 
     @property
-    def group_id(self) -> int:
-        return self.group.id
+    def group_id(self) -> int | None:
+        return self.group.id if self.group is not None else None
+
+    def require_group(self) -> Group:
+        if self.group is None:
+            from sentry.workflow_engine.processors.evaluations import (
+                DataConditionEvaluationException,
+            )
+
+            raise DataConditionEvaluationException("This operation requires an issue group")
+        return self.group
 
 
 @dataclass(frozen=True)
@@ -191,10 +268,17 @@ class ConfigTransformer(ABC):
         raise NotImplementedError
 
 
+class UnsupportedActionEvent(ValueError):
+    """The action handler cannot execute with the supplied event context."""
+
+
 class ActionHandler:
     config_schema: ClassVar[dict[str, Any]]
     data_schema: ClassVar[dict[str, Any]]
     required_features: ClassVar[tuple[FeatureGate, ...]] = ()
+    # Subclasses adding checks should extend their parent's validator tuples.
+    event_validators: ClassVar[tuple[Callable[[WorkflowEventData], None], ...]] = ()
+    invocation_validators: ClassVar[tuple[Callable[[ActionInvocation], None], ...]] = ()
 
     class Group(StrEnum):
         NOTIFICATION = "notification"
@@ -235,6 +319,20 @@ class ActionHandler:
         )
 
         return convert_dict_key_case(data, snake_to_camel_case)
+
+    @final
+    @classmethod
+    def validate_event_data(cls, event_data: WorkflowEventData) -> None:
+        """Raise UnsupportedActionEvent for missing context, before dispatch or execution."""
+        for validate in cls.event_validators:
+            validate(event_data)
+
+    @final
+    @classmethod
+    def validate_invocation(cls, invocation: ActionInvocation) -> None:
+        """Validate context available only after detector resolution, before execution."""
+        for validate in cls.invocation_validators:
+            validate(invocation)
 
     @staticmethod
     def execute(invocation: ActionInvocation) -> None:
@@ -307,6 +405,8 @@ class DataConditionHandler(Generic[T]):
     comparison_json_schema: ClassVar[dict[str, Any]]
     condition_result_schema: ClassVar[dict[str, Any]] = {}
     label_template = ""
+    # Internal conditions can be provisioned by code, but not configured through APIs.
+    is_internal: ClassVar[bool] = False
 
     @staticmethod
     def evaluate_value(value: T, comparison: Any) -> DataConditionResult:
@@ -335,11 +435,14 @@ class DataConditionHandler(Generic[T]):
 
 class WorkflowTriggerDataConditionHandler(DataConditionHandler[WorkflowEventData]):
     group = DataConditionHandler.Group.WORKFLOW_TRIGGER
+    # DataCondition.get_condition_result() only evaluates booleans for workflow conditions.
+    condition_result_schema = {"type": "boolean"}
     preview_behavior: ClassVar[WorkflowTriggerPreviewBehavior | UnsupportedPreviewBehavior]
 
 
 class ActionFilterDataConditionHandler(DataConditionHandler[T]):
     group = DataConditionHandler.Group.ACTION_FILTER
+    condition_result_schema = {"type": "boolean"}
     preview_behavior: ClassVar[ActionFilterPreviewBehavior | UnsupportedPreviewBehavior]
 
 
@@ -364,7 +467,7 @@ class SnubaQueryDataSourceType(TypedDict, total=False):
     event_types: list[SnubaQueryEventType.EventType]
 
 
-class DetectorAPIOperation(StrEnum):
+class WorkflowEngineAPIOperation(StrEnum):
     LIST = "list"
     DISCOVER = "discover"
     GET = "GET"
@@ -381,17 +484,35 @@ class FeatureGate:
 APIGate: TypeAlias = bool | FeatureGate
 
 
-class DetectorSettings:
-    DEFAULT_API_AVAILABILITY: ClassVar[Mapping[DetectorAPIOperation, APIGate]] = MappingProxyType(
-        {operation: True for operation in DetectorAPIOperation}
+ALL_API_OPERATIONS_AVAILABLE: Mapping[WorkflowEngineAPIOperation, APIGate] = MappingProxyType(
+    {operation: True for operation in WorkflowEngineAPIOperation}
+)
+
+NO_API_OPERATIONS_AVAILABLE: Mapping[WorkflowEngineAPIOperation, APIGate] = MappingProxyType(
+    {operation: False for operation in WorkflowEngineAPIOperation}
+)
+
+
+class BaseWorkflowEngineSettings:
+    DEFAULT_API_AVAILABILITY: ClassVar[Mapping[WorkflowEngineAPIOperation, APIGate]] = (
+        ALL_API_OPERATIONS_AVAILABLE
     )
 
-    api_availability: ClassVar[Mapping[DetectorAPIOperation, APIGate]] = DEFAULT_API_AVAILABILITY
+    api_availability: ClassVar[Mapping[WorkflowEngineAPIOperation, APIGate]] = (
+        DEFAULT_API_AVAILABILITY
+    )
+
+
+class DetectorSettings(BaseWorkflowEngineSettings):
     handler: ClassVar[type[BaseDetectorHandler[Any, Any]] | None] = None
     validator: ClassVar[type[BaseDetectorTypeValidator] | None] = None
     # None preserves legacy detectors whose configuration is validated outside this model.
     config_schema: ClassVar[dict[str, Any] | None] = {}
     filter: ClassVar[Q | None] = None
+
+
+class WorkflowSettings(BaseWorkflowEngineSettings):
+    pass
 
 
 WorkflowActivityHandler: TypeAlias = Callable[["Group", "Activity", DetectorId | None], None]
