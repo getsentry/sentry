@@ -9,7 +9,7 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
-import type {DataCategory, DataCategoryExact} from 'sentry/types/core';
+import type {DataCategory} from 'sentry/types/core';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 
 type OrganizationPause = {
@@ -49,9 +49,7 @@ function manualPausesOptions(orgId: string) {
  * Maps the API name of a pause category, such as `replay`, to its info.
  */
 function getCategoryInfo(apiName: string) {
-  return DATA_CATEGORY_INFO[apiName as DataCategoryExact] as
-    | (typeof DATA_CATEGORY_INFO)[DataCategoryExact]
-    | undefined;
+  return Object.values(DATA_CATEGORY_INFO).find(info => info.name === apiName);
 }
 
 function getCategoryTitle(apiName: string) {
