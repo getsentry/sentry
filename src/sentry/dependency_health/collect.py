@@ -7,8 +7,6 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from django.conf import settings
-
 from sentry import options
 from sentry.dependency_health.classify import SkipReason, SpanCall, classify_span
 from sentry.dependency_health.keys import (
@@ -36,7 +34,6 @@ HTTP_CLIENT_OP = "http.client"
 class CollectConfig:
     window_seconds: int
     rollout: float
-    redis_cluster: str
 
     def includes(self, org_id: int) -> bool:
         return org_id % 100 < self.rollout * 100
@@ -53,7 +50,6 @@ def collect_config() -> CollectConfig | None:
     return CollectConfig(
         window_seconds=window_seconds,
         rollout=options.get("dependency_health.collect.rollout"),
-        redis_cluster=settings.SENTRY_DEPENDENCY_HEALTH_REDIS_CLUSTER,
     )
 
 
