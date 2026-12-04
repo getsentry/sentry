@@ -8,15 +8,24 @@ import type {StacktraceType} from 'sentry/types/stacktrace';
 import {IssueFrameActions} from './issueFrameActions';
 
 export function IssueStackTracePreview({
+  collapseAll = true,
   event,
   stacktrace,
+  maxDepth,
 }: {
   event: Event;
   stacktrace: StacktraceType;
+  collapseAll?: boolean;
+  maxDepth?: number;
 }) {
   return (
     <StackTraceViewStateProvider platform={event.platform}>
-      <StackTraceProvider event={event} stacktrace={stacktrace} collapseAll>
+      <StackTraceProvider
+        event={event}
+        stacktrace={stacktrace}
+        maxDepth={maxDepth}
+        collapseAll={collapseAll}
+      >
         <StackTraceFrames
           borderless
           frameActionsComponent={IssueFrameActions}

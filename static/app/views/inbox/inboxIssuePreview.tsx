@@ -64,6 +64,7 @@ import {useGroupEvent} from 'sentry/views/issueDetails/useGroupEvent';
 
 import {InboxIssueKeyTelemetry} from './inboxIssueKeyTelemetry';
 import {InboxIssueSeen} from './inboxIssueSeen';
+import {InboxIssueStackTrace} from './inboxIssueStackTrace';
 
 const inboxIssueTabParser = parseAsStringLiteral(['overview', 'telemetry'] as const)
   .withDefault('overview')
@@ -91,7 +92,7 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
   const [, setTimeRange] = useQueryStates(timeRangeParsers);
   const {
     data: group,
-    isPending,
+    isPending: isGroupPending,
     isError,
     refetch,
   } = useQuery({
@@ -108,12 +109,12 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
     eventId: undefined,
   });
 
-  if (isPending) {
-    return <LoadingIndicator />;
-  }
-
   if (isError) {
     return <LoadingError onRetry={refetch} />;
+  }
+
+  if (isGroupPending || isEventPending) {
+    return <LoadingIndicator />;
   }
 
   const project = projects.find(p => p.id === group.project.id) ?? group.project;
@@ -154,7 +155,6 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
                         group={group}
                         project={project}
                         event={event}
-                        isEventPending={isEventPending}
                         onZoom={showTelemetry}
                       />
                     </TabPanels.Item>
@@ -230,14 +230,10 @@ function InboxIssueOverview({
   group,
   project,
   event,
-  isEventPending,
   onZoom,
-}: InboxIssueSectionProps & {
-  isEventPending: boolean;
-  onZoom: (zoomRange: ZoomRangeMs) => void;
-}) {
-  const {hash} = useLocation();
-  const highlightedActivityId = hash.match(/^#activity[-=](.+)$/)?.[1];
+}: InboxIssueSectionProps & {onZoom: (zoomRange: ZoomRangeMs) => void}) {
+  const location = useLocation();
+  const highlightedActivityId = location.hash.match(/^#activity[-=](.+)$/)?.[1];
 
   return (
     <IssueDetailsContextProvider scrollContext="pane">
@@ -248,10 +244,10 @@ function InboxIssueOverview({
               group={group}
               project={project}
               event={event}
-              isEventPending={isEventPending}
               onZoom={onZoom}
             />
           </ErrorBoundary>
+          {event && <InboxIssueStackTrace event={event} group={group} />}
           <Stack gap="lg">
             <Heading as="h3" size="md">
               {t('Issue timeline')}

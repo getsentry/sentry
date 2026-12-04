@@ -4,6 +4,7 @@ import {
 } from 'sentry-fixture/detectors';
 import {EventFixture} from 'sentry-fixture/event';
 import {EventsStatsFixture} from 'sentry-fixture/events';
+import {EventStacktraceExceptionFixture} from 'sentry-fixture/eventStacktraceException';
 import {GroupFixture} from 'sentry-fixture/group';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
@@ -150,6 +151,30 @@ describe('InboxIssuePreview', () => {
     expect(
       within(sidebar).queryByRole('button', {name: 'Collapse Section'})
     ).not.toBeInTheDocument();
+  });
+
+  it('shows the stack trace and links to the full trace in Telemetry', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/${group.id}/events/recommended/`,
+      body: EventStacktraceExceptionFixture({id: event.id}),
+    });
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/stacktrace-link/`,
+      body: {config: null, sourceUrl: null, integrations: []},
+    });
+
+    const pathname = `/organizations/${organization.slug}/inbox/issue/${group.id}/`;
+    render(<InboxIssuePreview groupId={group.id} />, {
+      organization,
+      initialRouterConfig: {location: {pathname}},
+    });
+
+    const trace = within(await screen.findByRole('region', {name: 'Stack Trace'}));
+    expect(trace.getByText('doThing')).toBeVisible();
+    expect(trace.getByRole('link', {name: 'View full stack trace'})).toHaveAttribute(
+      'href',
+      `${pathname}?preview=telemetry#exception`
+    );
   });
 
   it('shows the impact assessment in the sidebar', async () => {

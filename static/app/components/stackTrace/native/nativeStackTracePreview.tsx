@@ -12,12 +12,16 @@ interface NativeStackTracePreviewProps {
   event: Event;
   platform: PlatformKey;
   stacktrace: StacktraceType;
+  collapseAll?: boolean;
   groupingCurrentLevel?: number;
+  maxDepth?: number;
 }
 
 export function NativeStackTracePreview({
+  collapseAll = true,
   event,
   groupingCurrentLevel,
+  maxDepth,
   platform,
   stacktrace,
 }: NativeStackTracePreviewProps) {
@@ -27,9 +31,10 @@ export function NativeStackTracePreview({
       defaultView={stacktrace.frames?.some(frame => frame.inApp) ? 'app' : 'full'}
     >
       <NativeStackTraceProvider
-        collapseAll
+        collapseAll={collapseAll}
         event={event}
         groupingCurrentLevel={groupingCurrentLevel}
+        maxDepth={maxDepth}
         isHoverPreviewed
         platform={platform}
         stacktrace={stacktrace}
