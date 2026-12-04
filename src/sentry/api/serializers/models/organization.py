@@ -12,6 +12,7 @@ from sentry_relay.exceptions import RelayError
 from sentry_sdk import traces
 
 from sentry import features, onboarding_tasks, options, quotas, roles
+from sentry.api.fields.organization_name import validate_organization_name
 from sentry.api.fields.sentry_slug import SentrySerializerSlugField
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.api.serializers.models.role import (
@@ -64,7 +65,11 @@ from sentry.lang.native.utils import convert_crashreport_count
 from sentry.models.authprovider import AuthProvider
 from sentry.models.avatars.organization_avatar import OrganizationAvatar
 from sentry.models.options.organization_option import OrganizationOption
-from sentry.models.organization import Organization, OrganizationStatus
+from sentry.models.organization import (
+    ORGANIZATION_NAME_MAX_LENGTH,
+    Organization,
+    OrganizationStatus,
+)
 from sentry.models.organizationaccessrequest import OrganizationAccessRequest
 from sentry.models.organizationavatarreplica import OrganizationAvatarReplica
 from sentry.models.organizationmapping import OrganizationMapping
@@ -186,7 +191,7 @@ class OrganizationSummarySerializerResponse(OrganizationSummarySerializerRespons
 
 
 class BaseOrganizationSerializer(serializers.Serializer):
-    name = serializers.CharField(max_length=64)
+    name = serializers.CharField(max_length=ORGANIZATION_NAME_MAX_LENGTH)
 
     # XXX: Sentry org slugs are different from other resource slugs. See
     # SentrySlugField for the full regex pattern. In short, they differ b/c
@@ -223,6 +228,12 @@ class BaseOrganizationSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 "This name contains disallowed content. Please choose a different name."
             )
+
+        try:
+            validate_organization_name(value)
+        except serializers.ValidationError:
+            self._log_name_blocked(value, "markup_or_url")
+            raise
 
         return value
 
