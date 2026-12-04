@@ -370,6 +370,7 @@ function Chart({
     });
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
 
+  const title = visualizes.map(v => prettifyAggregation(v.yAxis) ?? v.yAxis).join(', ');
   const Title = (
     <Widget.WidgetTitle
       summary={
@@ -382,7 +383,7 @@ function Chart({
           />
         ) : null
       }
-      title={visualizes.map(v => prettifyAggregation(v.yAxis) ?? v.yAxis).join(', ')}
+      title={title}
     />
   );
 
@@ -496,6 +497,7 @@ function Chart({
           options={intervalOptions}
         />
       </Tooltip>
+      {isHeatMap ? null : <Widget.WidgetShareMenu chartRef={chartRef} title={title} />}
       <ChartContextMenu
         key="context"
         visualizeYAxes={visualizes}

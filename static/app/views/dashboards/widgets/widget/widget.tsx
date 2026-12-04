@@ -12,6 +12,7 @@ import {MIN_HEIGHT, MIN_WIDTH} from 'sentry/views/dashboards/widgets/common/sett
 
 import {WidgetDescription} from './widgetDescription';
 import {WidgetError} from './widgetError';
+import {WidgetShareMenu} from './widgetShareMenu';
 import {WidgetTitle} from './widgetTitle';
 import {WidgetToolbar} from './widgetToolbar';
 
@@ -135,6 +136,7 @@ const exported = Object.assign(WidgetLayout, {
   WidgetTitle,
   WidgetToolbar,
   WidgetError,
+  WidgetShareMenu,
 });
 
 export {exported as Widget};
