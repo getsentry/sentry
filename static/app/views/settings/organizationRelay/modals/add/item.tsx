@@ -16,7 +16,6 @@ export const Item = styled(({title, subtitle, children, className}: Props) => (
     <div>{children}</div>
   </ListItem>
 ))`
-  padding-top: ${p => p.theme.space['2xs']};
   display: grid;
   gap: ${p => p.theme.space.lg};
 `;

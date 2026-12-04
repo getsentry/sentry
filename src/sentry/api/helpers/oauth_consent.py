@@ -197,6 +197,15 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "replays",
+        "Session replays",
+        ("replay:read", "replay:write"),
+        access_descriptions={
+            "read": "View session replays.",
+            "write": "Delete session replays.",
+        },
+    ),
+    OAuthPermissionResource(
         "saved_queries",
         "Saved queries",
         ("saved_query:read", "saved_query:write"),
@@ -272,6 +281,7 @@ _PERMISSION_ACTIONS = {
     "invite": ("invite",),
     # Granular write scopes do not imply read.
     "dashboard:write": ("write",),
+    "replay:write": ("write",),
     "saved_query:write": ("write",),
     "service_account:write": ("write",),
     "user_preference:write": ("write",),

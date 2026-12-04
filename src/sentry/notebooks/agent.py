@@ -3,14 +3,10 @@ from __future__ import annotations
 import ast
 import html
 import logging
-import re
-from datetime import datetime
-from enum import StrEnum
 from functools import partial
 from typing import Any
 
 from django.db import router, transaction
-from django.db.models import F
 from django.utils import timezone
 from urllib3.exceptions import HTTPError
 
@@ -27,18 +23,13 @@ from sentry.notebooks.models import (
     NotebookBlockKind,
     NotebookStatus,
 )
-from sentry.notebooks.services.auto_run import schedule_eligible_auto_run_blocks
 from sentry.notebooks.services.executions import freeze_query_links, mark_block_execution_dispatched
-from sentry.notebooks.services.notebooks import has_default_notebook_title
 from sentry.notebooks.telemetry import (
     record_execution_cancelled,
     record_execution_completed,
     record_execution_failed,
     record_execution_started,
-    record_notebook_completed,
     record_notebook_failed,
-    record_title_generation_completed,
-    record_title_generation_failed,
 )
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import MemoryBlock, SeerRunState
@@ -53,6 +44,9 @@ MAX_TOOL_CONTENT_CHARS = 100_000
 MAX_QUERY_LINK_PARAM_CHARS = 2000
 IMPORT_NOT_ALLOWED_ERROR = "This import is not allowed in an investigation query."
 SEER_CATEGORY_KEY = "investigation"
+# Seer Explorer's Code Mode tools, by their current and their short (MCP, agent harness) names.
+CODE_MODE_SEARCH_TOOLS = frozenset({"sentry_api_search", "search"})
+CODE_MODE_EXECUTE_TOOLS = frozenset({"sentry_api_execute", "execute"})
 PRIVATE_TRANSCRIPT_KEYS = {
     "authorization",
     "credentials",
@@ -63,23 +57,6 @@ PRIVATE_TRANSCRIPT_KEYS = {
     "token",
 }
 
-
-class TitleGenerationStatus(StrEnum):
-    """Values stored in `Notebook.title_generation_status`."""
-
-    PENDING = "pending"
-    RUNNING = "running"
-    COMPLETED = "completed"
-    FAILED = "failed"
-
-
-IN_FLIGHT_TITLE_STATUSES = (TitleGenerationStatus.PENDING, TitleGenerationStatus.RUNNING)
-
-TITLE_WORD_LIMIT = 5
-SUMMARY_MIN_WORDS = 1
-SUMMARY_WORD_LIMIT = 10
-SUMMARY_DESCRIPTION_MAX_CHARS = 2000
-TITLE_PREVIEW_PATTERN = re.compile(r'"title"\s*:\s*"((?:\\.|[^"\\])*)')
 
 ACTIVE_BLOCK_EXECUTION_STATUSES = (
     NotebookBlockExecutionStatus.PENDING,
@@ -175,13 +152,9 @@ def build_agent_prompt(execution: NotebookBlockExecution) -> str:
 def start_execution_run(
     execution: NotebookBlockExecution,
     organization: Organization,
-    user: Any,
-    client: SeerAgentClient | None = None,
-    dispatch_claimed_at: datetime | None = None,
+    client: SeerAgentClient,
 ) -> None:
     is_query = execution.block.kind == NotebookBlockKind.QUERY
-    if client is None:
-        client = SeerAgentClient(organization, user)
     client.on_completion_hook = InvestigationAgentCompletionHook
     client.category_key = SEER_CATEGORY_KEY
     client.category_value = str(execution.block.notebook_id)
@@ -195,9 +168,7 @@ def start_execution_run(
 
     def mark_dispatched(run: Any) -> None:
         nonlocal dispatch_won
-        dispatch_won = mark_block_execution_dispatched(
-            execution, seer_run_id=run.id, dispatch_claimed_at=dispatch_claimed_at
-        )
+        dispatch_won = mark_block_execution_dispatched(execution, seer_run_id=run.id)
 
     run = client.start_run(
         build_agent_prompt(execution),
@@ -223,11 +194,11 @@ def _block_policy_error(
     allowed_project_slugs: set[str] | None = None,
 ) -> str | None:
     for call in block.message.tool_calls or []:
-        if call.function == "sentry_api_search":
+        if call.function in CODE_MODE_SEARCH_TOOLS:
             if allow_query_tools:
                 continue
             return "Tools are not allowed for this block."
-        if call.function != "sentry_api_execute":
+        if call.function not in CODE_MODE_EXECUTE_TOOLS:
             return f"Unsupported tool call: {call.function}."
         if not allow_query_tools:
             return "Tools are not allowed for this block."
@@ -255,7 +226,7 @@ def _code_mode_lint_prevented_execution(block: MemoryBlock, tool_call_id: str | 
         if (
             result is not None
             and result.tool_call_id == tool_call_id
-            and result.tool_call_function == "sentry_api_execute"
+            and result.tool_call_function in CODE_MODE_EXECUTE_TOOLS
             and "Lint errors (code not executed):" in (result.content or "")
         ):
             return True
@@ -552,7 +523,7 @@ def _successful_links_and_projects(
                 organization_wide = organization_wide or not project_slugs
         if has_successful_telemetry:
             for call in block.message.tool_calls or []:
-                if call.function != "sentry_api_execute":
+                if call.function not in CODE_MODE_EXECUTE_TOOLS:
                     continue
                 try:
                     args = json.loads(call.args)
@@ -964,128 +935,6 @@ def synchronize_execution(execution: NotebookBlockExecution, state: SeerRunState
             block.stale_at = None
             block.version += 1
             block.save()
-        if execution.triggered_by_id is not None:
-            transaction.on_commit(
-                partial(
-                    schedule_eligible_auto_run_blocks,
-                    notebook_id=block.notebook_id,
-                    user_id=execution.triggered_by_id,
-                ),
-                using=database,
-            )
-
-
-def synchronize_title(notebook: Notebook, state: SeerRunState) -> None:
-    if notebook.title_generation_status not in IN_FLIGHT_TITLE_STATUSES:
-        return
-    if any(
-        _block_policy_error(block, allow_query_tools=False) is not None for block in state.blocks
-    ):
-        if state.status in {"processing", "awaiting_user_input"}:
-            interrupt_run(notebook.organization, state.run_id)
-        notebook.update(title_generation_status=TitleGenerationStatus.FAILED)
-        record_title_generation_failed(
-            notebook, reason="unsupported_tool_use", seer_run_id=state.run_id
-        )
-        return
-    if state.status in {"processing", "awaiting_user_input"}:
-        return
-    content = next(
-        (
-            block.message.content
-            for block in reversed(state.blocks)
-            if block.message.role == "assistant" and block.message.content
-        ),
-        "",
-    )
-    metadata = _parse_completion_metadata(content)
-    updates: dict[str, Any] = {
-        "title_generation_status": (
-            TitleGenerationStatus.COMPLETED if metadata else TitleGenerationStatus.FAILED
-        )
-    }
-    if metadata:
-        if has_default_notebook_title(notebook):
-            updates["title"] = metadata["title"]
-        updates["summary"] = metadata["summary"]
-        updates["summary_description"] = metadata["summary_description"]
-        updates["version"] = F("version") + 1
-    notebook.update(**updates)
-    if metadata is not None:
-        record_title_generation_completed(notebook)
-        record_notebook_completed(notebook)
-    else:
-        record_title_generation_failed(
-            notebook,
-            reason="seer_execution_failed"
-            if state.status == "error"
-            else ("missing_result" if not content else "invalid_result"),
-            seer_run_id=state.run_id,
-        )
-
-
-def _parse_completion_metadata(content: str) -> dict[str, str] | None:
-    content = _strip_json_code_fence(content)
-    try:
-        payload = json.loads(content)
-    except ValueError:
-        return None
-    required_keys = {
-        "title",
-        "summary",
-        "summary_description",
-    }
-    if not isinstance(payload, dict) or not required_keys.issubset(payload):
-        return None
-    if not all(isinstance(payload[key], str) for key in required_keys):
-        return None
-    title = " ".join(payload["title"].split())
-    summary = " ".join(payload["summary"].split())
-    description_lines = [
-        " ".join(line.split())
-        for line in payload["summary_description"].splitlines()
-        if line.strip()
-    ]
-    if not (
-        1 <= len(title.split()) <= TITLE_WORD_LIMIT
-        and SUMMARY_MIN_WORDS <= len(summary.split()) <= SUMMARY_WORD_LIMIT
-        and 1 <= len(description_lines) <= 3
-    ):
-        return None
-    summary_description = "\n".join(description_lines)
-    if len(summary_description) > SUMMARY_DESCRIPTION_MAX_CHARS:
-        return None
-    return {
-        "title": title[:255],
-        "summary": summary[:255],
-        "summary_description": summary_description,
-    }
-
-
-def _strip_json_code_fence(content: str) -> str:
-    stripped = content.strip()
-    lines = stripped.splitlines()
-    if (
-        len(lines) >= 3
-        and lines[0].strip().lower() in {"```", "```json"}
-        and lines[-1].strip() == "```"
-    ):
-        return "\n".join(lines[1:-1]).strip()
-    return stripped
-
-
-def title_generation_preview(content: str | None) -> str | None:
-    if not content:
-        return None
-    metadata = _parse_completion_metadata(content)
-    if metadata is not None:
-        return metadata["title"]
-    match = TITLE_PREVIEW_PATTERN.search(content)
-    if match is None:
-        return None
-    partial_title = match.group(1).replace(r"\"", '"').replace(r"\\", "\\")
-    words = partial_title.split()
-    return " ".join(words[:TITLE_WORD_LIMIT]) or None
 
 
 def interrupt_run(organization: Organization, run_id: int) -> None:
@@ -1108,9 +957,3 @@ class InvestigationAgentCompletionHook(AgentOnCompletionHook):
         ).first()  # noqa: S035
         if execution is not None:
             synchronize_execution(execution, state)
-            return
-        notebook = Notebook.objects.filter(
-            organization=organization, title_seer_run__seer_run_state_id=run_id
-        ).first()  # noqa: S035
-        if notebook is not None:
-            synchronize_title(notebook, state)

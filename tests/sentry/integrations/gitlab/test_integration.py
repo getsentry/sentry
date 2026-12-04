@@ -203,10 +203,15 @@ class GitlabBrokenIntegrationErrorTest(GitLabTestCase):
             GitlabIntegration, self.integration, self.organization.id
         )
 
-    def test_unresolvable_group_is_a_configuration_error(self) -> None:
-        error = ApiInvalidRequestError("400 Bad request", url=self.provider_url)
+    def test_missing_group_is_a_configuration_error(self) -> None:
+        error = ApiError('{"message":"404 Group Not Found"}', code=404, url=self.provider_url)
 
         assert self.installation.is_broken_integration_error(error) == "configuration_error"
+
+    def test_bad_request_is_not_a_broken_integration(self) -> None:
+        error = ApiInvalidRequestError("400 Bad request", url=self.provider_url)
+
+        assert self.installation.is_broken_integration_error(error) is None
 
     def test_redirecting_instance_url_is_a_configuration_error(self) -> None:
         error = ApiError("no access token", code=301, url=self.provider_url)
