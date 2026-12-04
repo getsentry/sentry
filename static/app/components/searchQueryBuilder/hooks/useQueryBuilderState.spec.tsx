@@ -6,6 +6,7 @@ import {
   TermOperator,
   Token,
   WildcardOperators,
+  type ParseResult,
 } from 'sentry/components/searchSyntax/parser';
 import {FieldKind, FieldValueType, type FieldDefinition} from 'sentry/utils/fields';
 
@@ -519,7 +520,8 @@ describe('replacing tokens with text', () => {
   const parseQuery = (query: string) => parseQueryBuilderValue(query, () => null);
 
   function setup(initialQuery: string) {
-    const token = parseQuery(initialQuery)?.find(
+    const parsedQuery = parseQuery(initialQuery) ?? [];
+    const token = parsedQuery.find(
       t => t.type === Token.FILTER && t.text.startsWith('custom_tag_name')
     );
     if (token?.type !== Token.FILTER) {
@@ -536,7 +538,11 @@ describe('replacing tokens with text', () => {
         setDisplayAskSeerFeedback: jest.fn(),
       })
     );
-    return {result, token};
+    return {parsedQuery, result, token};
+  }
+
+  function getParens(parsedQuery: ParseResult, type: Token.L_PAREN | Token.R_PAREN) {
+    return parsedQuery.filter(token => token.type === type);
   }
 
   it.each([
@@ -586,5 +592,163 @@ describe('replacing tokens with text', () => {
         focusOverride: {itemKey: 'freeText:2'},
       })
     );
+  });
+
+  it.each([
+    [
+      'browser.name:firefox (custom_tag_name:123)',
+      Token.R_PAREN,
+      0,
+      'browser.name:firefox custom_tag_name:123',
+    ],
+    [
+      'browser.name:firefox (custom_tag_name:123)',
+      Token.L_PAREN,
+      0,
+      'browser.name:firefox custom_tag_name:123',
+    ],
+    [
+      '((browser.name:firefox) custom_tag_name:123)',
+      Token.R_PAREN,
+      0,
+      '( browser.name:firefox custom_tag_name:123)',
+    ],
+    [
+      '((browser.name:firefox) custom_tag_name:123)',
+      Token.L_PAREN,
+      0,
+      '(browser.name:firefox) custom_tag_name:123',
+    ],
+    [
+      'browser.name:firefox (( custom_tag_name:123 ) )',
+      Token.R_PAREN,
+      1,
+      'browser.name:firefox ( custom_tag_name:123 )',
+    ],
+  ] as const)(
+    'removes the matching paren when deleting a paren from %s',
+    (initialQuery, parenType, parenIndex, expectedQuery) => {
+      const {parsedQuery, result} = setup(initialQuery);
+      const paren = getParens(parsedQuery, parenType)[parenIndex]!;
+
+      act(() => result.current.dispatch({type: 'DELETE_TOKEN', token: paren}));
+
+      expect(result.current.state.query).toBe(expectedQuery);
+    }
+  );
+
+  it('focuses where the closing paren was when deleting it', () => {
+    const {parsedQuery, result} = setup('browser.name:firefox (custom_tag_name:123)');
+    const closingParen = getParens(parsedQuery, Token.R_PAREN)[0]!;
+
+    act(() => result.current.dispatch({type: 'DELETE_TOKEN', token: closingParen}));
+
+    expect(result.current.state).toEqual(
+      expect.objectContaining({
+        query: 'browser.name:firefox custom_tag_name:123',
+        committedQuery: 'browser.name:firefox custom_tag_name:123',
+        focusOverride: {itemKey: 'freeText:2'},
+      })
+    );
+  });
+
+  it('removes parens left unmatched or empty when deleting a selection that ends with a paren', () => {
+    const {parsedQuery, result, token} = setup(
+      'browser.name:firefox (custom_tag_name:123) browser.name:chrome'
+    );
+    const closingParen = getParens(parsedQuery, Token.R_PAREN)[0]!;
+
+    act(() =>
+      result.current.dispatch({
+        type: 'REPLACE_TOKENS_WITH_TEXT_ON_DELETE',
+        tokens: [token, closingParen],
+        text: '',
+      })
+    );
+
+    expect(result.current.state.query).toBe('browser.name:firefox browser.name:chrome');
+  });
+
+  it('deletes only the paren when deleting a paren without a match', () => {
+    const {parsedQuery, result} = setup('browser.name:firefox (custom_tag_name:123');
+    const openingParen = getParens(parsedQuery, Token.L_PAREN)[0]!;
+
+    act(() => result.current.dispatch({type: 'DELETE_TOKEN', token: openingParen}));
+
+    expect(result.current.state.query).toBe('browser.name:firefox custom_tag_name:123');
+  });
+
+  it('removes the matching paren when typing over a selected paren', () => {
+    const {parsedQuery, result} = setup(
+      'browser.name:firefox (custom_tag_name:123) (browser.name:chrome)'
+    );
+    const closingParen = getParens(parsedQuery, Token.R_PAREN)[0]!;
+
+    act(() =>
+      result.current.dispatch({
+        type: 'REPLACE_TOKENS_WITH_TEXT_ON_KEY_DOWN',
+        tokens: [closingParen],
+        text: ' ',
+      })
+    );
+
+    expect(result.current.state.query).toBe(
+      'browser.name:firefox custom_tag_name:123 (browser.name:chrome)'
+    );
+  });
+
+  it('keeps the matching paren when pasting text with parens over a selected paren', () => {
+    const {parsedQuery, result} = setup('browser.name:firefox (custom_tag_name:123)');
+    const closingParen = getParens(parsedQuery, Token.R_PAREN)[0]!;
+
+    act(() =>
+      result.current.dispatch({
+        type: 'REPLACE_TOKENS_WITH_TEXT_ON_PASTE',
+        tokens: [closingParen],
+        text: 'os.name:linux)',
+      })
+    );
+
+    expect(result.current.state.query).toBe(
+      'browser.name:firefox (custom_tag_name:123 os.name:linux)'
+    );
+  });
+
+  it.each([
+    ['count():>5', 'browser.name:firefox custom_tag_name:123 count():>5'],
+    ['message:"foo (bar"', 'browser.name:firefox custom_tag_name:123 message:"foo (bar"'],
+    ['(os.name:linux)', 'browser.name:firefox custom_tag_name:123 (os.name:linux)'],
+  ])(
+    'removes the matching paren when pasting %s with no unmatched parens over a selected paren',
+    (text, expectedQuery) => {
+      const {parsedQuery, result} = setup('browser.name:firefox (custom_tag_name:123)');
+      const closingParen = getParens(parsedQuery, Token.R_PAREN)[0]!;
+
+      act(() =>
+        result.current.dispatch({
+          type: 'REPLACE_TOKENS_WITH_TEXT_ON_PASTE',
+          tokens: [closingParen],
+          text,
+        })
+      );
+
+      expect(result.current.state.query).toBe(expectedQuery);
+    }
+  );
+
+  it('removes parens left empty when typing a space over the only filter inside them', () => {
+    const {result, token} = setup(
+      'browser.name:firefox (custom_tag_name:123) browser.name:chrome'
+    );
+
+    act(() =>
+      result.current.dispatch({
+        type: 'REPLACE_TOKENS_WITH_TEXT_ON_KEY_DOWN',
+        tokens: [token],
+        text: ' ',
+      })
+    );
+
+    expect(result.current.state.query).toBe('browser.name:firefox browser.name:chrome');
   });
 });

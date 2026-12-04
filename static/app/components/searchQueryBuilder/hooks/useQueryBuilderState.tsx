@@ -620,8 +620,65 @@ function updateFreeText(
   };
 }
 
+function matchParens(parsedQuery: ParseResult | null) {
+  const openParens: Array<TokenResult<Token.L_PAREN>> = [];
+  const pairs: Array<[TokenResult<Token.L_PAREN>, TokenResult<Token.R_PAREN>]> = [];
+  let hasUnmatchedParen = false;
+
+  for (const token of parsedQuery ?? []) {
+    if (token.type === Token.L_PAREN) {
+      openParens.push(token);
+    } else if (token.type === Token.R_PAREN) {
+      const openParen = openParens.pop();
+      if (openParen) {
+        pairs.push([openParen, token]);
+      } else {
+        hasUnmatchedParen = true;
+      }
+    }
+  }
+
+  return {hasUnmatchedParen: hasUnmatchedParen || openParens.length > 0, pairs};
+}
+
+function getParensMatchedAcrossRange(
+  parsedQuery: ParseResult | null,
+  start: number,
+  end: number
+): Array<TokenResult<Token.L_PAREN | Token.R_PAREN>> {
+  const isInRange = (token: TokenResult<Token>) =>
+    token.location.start.offset >= start && token.location.end.offset <= end;
+
+  return matchParens(parsedQuery)
+    .pairs.filter(
+      ([openParen, closeParen]) => isInRange(openParen) !== isInRange(closeParen)
+    )
+    .map(([openParen, closeParen]) => (isInRange(openParen) ? closeParen : openParen))
+    .sort((a, b) => a.location.start.offset - b.location.start.offset);
+}
+
+function sliceQueryWithout(
+  query: string,
+  start: number,
+  end: number,
+  tokens: Array<TokenResult<Token>>
+): string {
+  const parts: string[] = [];
+  let partStart = start;
+  for (const token of tokens) {
+    if (token.location.start.offset >= start && token.location.end.offset <= end) {
+      parts.push(query.slice(partStart, token.location.start.offset));
+      partStart = token.location.end.offset;
+    }
+  }
+  parts.push(query.slice(partStart, end));
+
+  return removeExcessWhitespaceFromParts(...parts);
+}
+
 function getQueryAroundTokens(
   query: string,
+  parseQuery: (query: string) => ParseResult | null,
   tokens: Array<TokenResult<Token>>,
   text: string
 ): {after: string; before: string} | null {
@@ -635,10 +692,18 @@ function getQueryAroundTokens(
     return null;
   }
 
-  let before = query.slice(0, firstToken.location.start.offset);
-  let after = query.slice(lastToken.location.end.offset);
-  const countOf = (type: Token) => tokens.filter(token => token.type === type).length;
-  if (text === '' && countOf(Token.L_PAREN) === countOf(Token.R_PAREN)) {
+  const start = firstToken.location.start.offset;
+  const end = lastToken.location.end.offset;
+  const partners = matchParens(parseQuery(text)).hasUnmatchedParen
+    ? []
+    : getParensMatchedAcrossRange(parseQuery(query), start, end);
+
+  let before = sliceQueryWithout(query, 0, start, partners);
+  let after = sliceQueryWithout(query, end, query.length, partners);
+  const removedTokens = [...tokens, ...partners];
+  const countOf = (type: Token) =>
+    removedTokens.filter(token => token.type === type).length;
+  if (text.trim() === '' && countOf(Token.L_PAREN) === countOf(Token.R_PAREN)) {
     while (before.trimEnd().endsWith('(') && after.trimStart().startsWith(')')) {
       before = before.trimEnd().slice(0, -1);
       after = after.trimStart().slice(1);
@@ -664,7 +729,7 @@ function replaceTokensWithText(
     focusOverride?: FocusOverride;
   }
 ): QueryBuilderState {
-  const surroundingQuery = getQueryAroundTokens(state.query, tokens, text);
+  const surroundingQuery = getQueryAroundTokens(state.query, parseQuery, tokens, text);
   if (!surroundingQuery) {
     return state;
   }
