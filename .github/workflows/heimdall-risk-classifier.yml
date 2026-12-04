@@ -61,6 +61,12 @@ jobs:
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.event == 'pull_request_review')
     runs-on: ubuntu-latest
+    # The Heimdall secrets live in this environment, which only allows runs on
+    # the default branch. Both triggers run there. A workflow that a PR adds
+    # or edits runs on the PR's ref, so it can't read the Heimdall key and
+    # post a passing check of its own. This only holds while the environment
+    # has that branch rule and the secrets aren't also repository secrets.
+    environment: 'Production – sentry'
     timeout-minutes: 5
     # One verdict per head commit at a time. A newer review or base change
     # supersedes the run in progress, and its check run replaces the older one.
