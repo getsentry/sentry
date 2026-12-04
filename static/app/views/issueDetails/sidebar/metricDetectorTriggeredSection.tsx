@@ -488,52 +488,52 @@ function SeerInvestigationSection({
   });
   const existingInvestigationId =
     candidate?.status === 'view' ? candidate.investigationId : null;
-  const {
-    data: existingInvestigation,
-    isPending: isExistingInvestigationPending,
-    isError: isExistingInvestigationError,
-  } = useQuery({
-    ...getInvestigationDetailQueryOptions(
-      organization.slug,
-      existingInvestigationId ?? 'disabled'
-    ),
-    enabled: existingInvestigationId !== null,
-    select: response => response.json,
-    refetchInterval: query => {
-      const investigation = query.state.data?.json;
-      if (!investigation || (investigation.summary && investigation.summaryDescription)) {
-        return false;
-      }
-      const blocks = investigation.blocks ?? [];
-      // Matches the investigation page: an agentic run keeps the detail polling
-      // until it settles, so the summary lands without a refresh.
-      const orchestrationActive =
-        investigation.orchestration &&
-        shouldPollInvestigationRun(investigation.orchestration.status);
-      if (orchestrationActive || shouldPollInvestigationBlocks(blocks)) {
-        metadataIdleSince.current = null;
-        return INVESTIGATION_POLL_INTERVAL;
-      }
-      if (
-        blocks.some(
-          block =>
-            block.config.autoRun === true &&
-            (block.currentExecution?.status === 'failed' ||
-              block.currentExecution?.status === 'cancelled')
-        )
-      ) {
-        return false;
-      }
-      const idleSince =
-        metadataIdleSince.current?.id === investigation.id
-          ? metadataIdleSince.current.timestamp
-          : Date.now();
-      metadataIdleSince.current = {id: investigation.id, timestamp: idleSince};
-      return Date.now() - idleSince < INVESTIGATION_METADATA_GRACE_PERIOD
-        ? INVESTIGATION_POLL_INTERVAL
-        : false;
-    },
-  });
+  const {data: existingInvestigation, isPending: isExistingInvestigationPending} =
+    useQuery({
+      ...getInvestigationDetailQueryOptions(
+        organization.slug,
+        existingInvestigationId ?? 'disabled'
+      ),
+      enabled: existingInvestigationId !== null,
+      select: response => response.json,
+      refetchInterval: query => {
+        const investigation = query.state.data?.json;
+        if (
+          !investigation ||
+          (investigation.summary && investigation.summaryDescription)
+        ) {
+          return false;
+        }
+        const blocks = investigation.blocks ?? [];
+        // Matches the investigation page: an agentic run keeps the detail polling
+        // until it settles, so the summary lands without a refresh.
+        const orchestrationActive =
+          investigation.orchestration &&
+          shouldPollInvestigationRun(investigation.orchestration.status);
+        if (orchestrationActive || shouldPollInvestigationBlocks(blocks)) {
+          metadataIdleSince.current = null;
+          return INVESTIGATION_POLL_INTERVAL;
+        }
+        if (
+          blocks.some(
+            block =>
+              block.config.autoRun === true &&
+              (block.currentExecution?.status === 'failed' ||
+                block.currentExecution?.status === 'cancelled')
+          )
+        ) {
+          return false;
+        }
+        const idleSince =
+          metadataIdleSince.current?.id === investigation.id
+            ? metadataIdleSince.current.timestamp
+            : Date.now();
+        metadataIdleSince.current = {id: investigation.id, timestamp: idleSince};
+        return Date.now() - idleSince < INVESTIGATION_METADATA_GRACE_PERIOD
+          ? INVESTIGATION_POLL_INTERVAL
+          : false;
+      },
+    });
   const hasSummary = Boolean(
     existingInvestigation?.summary && existingInvestigation.summaryDescription
   );
@@ -564,74 +564,60 @@ function SeerInvestigationSection({
     orchestrationReceivedAt
   );
 
-  const launchMutation = useLaunchInvestigationMutation(organization.slug, {
-    onSuccess: launchedInvestigation => {
-      queryClient.setQueryData(candidateOptions.queryKey, {
-        json: {items: [{status: 'view', investigationId: launchedInvestigation.id}]},
-        headers: {},
-      });
-      queryClient.setQueryData(
-        getInvestigationDetailQueryOptions(organization.slug, launchedInvestigation.id)
-          .queryKey,
-        {json: launchedInvestigation, headers: {}}
-      );
-      navigate(getInvestigationPath(organization.slug, launchedInvestigation.id));
-    },
-    onError: () => toast.error(t('Unable to launch investigation.')),
-  });
-
-  const betaId = candidate?.workflowInvestigationId;
-  const beta = useQuery({
-    ...getInvestigationDetailQueryOptions(organization.slug, betaId ?? 'disabled'),
-    enabled: Boolean(betaId),
+  const workflowNotebookId = candidate?.workflowInvestigationId;
+  const workflow = useQuery({
+    ...getInvestigationDetailQueryOptions(
+      organization.slug,
+      workflowNotebookId ?? 'disabled'
+    ),
+    enabled: Boolean(workflowNotebookId),
     select: response => response.json.workflowReport,
     refetchInterval: query => workflowPollInterval(query.state.data?.json),
     refetchOnWindowFocus: 'always',
   });
 
-  const launchV2Mutation = useLaunchInvestigationMutation(
+  const launchMutation = useLaunchInvestigationMutation(
     organization.slug,
     {
       onSuccess: notebook => {
         void queryClient.invalidateQueries({queryKey: candidateOptions.queryKey});
         navigate(getInvestigationPath(organization.slug, notebook.id));
       },
-      onError: () =>
-        toast.error(t('Unable to launch the v2 investigation. Please try again.')),
+      onError: () => toast.error(t('Unable to launch investigation. Please try again.')),
     },
     2
   );
 
-  const investigationPath =
-    candidate?.status === 'view'
-      ? getInvestigationPath(organization.slug, candidate.investigationId)
-      : null;
+  const investigationPath = existingInvestigation
+    ? getInvestigationPath(organization.slug, existingInvestigation.id)
+    : null;
 
   if (
     source === null ||
     !candidate ||
     candidate.status === 'unavailable' ||
     isOpenPeriodError ||
-    isCandidateError ||
-    (existingInvestigationId !== null && isExistingInvestigationError)
+    isCandidateError
   ) {
     return null;
   }
 
-  const betaButton = betaId ? (
+  const workflowButton = workflowNotebookId ? (
     <LinkButton
       size={statusBlock ? 'sm' : 'md'}
-      to={getInvestigationPath(organization.slug, betaId)}
+      variant="primary"
+      to={getInvestigationPath(organization.slug, workflowNotebookId)}
     >
-      {t('View investigation with v2 (beta)')}
+      {t('View Investigation')}
     </LinkButton>
   ) : (
     <Button
       size={statusBlock ? 'sm' : 'md'}
-      busy={launchV2Mutation.isPending}
-      onClick={() => launchV2Mutation.mutate(source)}
+      variant="primary"
+      busy={launchMutation.isPending}
+      onClick={() => launchMutation.mutate(source)}
     >
-      {t('Investigation with v2 (beta)')}
+      {t('Launch Investigation')}
     </Button>
   );
 
@@ -646,55 +632,31 @@ function SeerInvestigationSection({
       titleLabel={t('Seer Investigation')}
       sectionKey="seer_investigation"
     >
-      {existingInvestigationId !== null && isExistingInvestigationPending ? (
-        <Placeholder height="40px" width="160px" />
-      ) : (
-        <Stack gap="xl">
-          {beta.data?.active && (
-            <SeerStatusBlock {...getWorkflowStatusBlock(beta.data, beta.dataUpdatedAt)} />
+      <Stack gap="xl">
+        {workflow.data ? (
+          <SeerStatusBlock
+            {...getWorkflowStatusBlock(workflow.data, workflow.dataUpdatedAt)}
+          />
+        ) : existingInvestigationId && isExistingInvestigationPending ? (
+          <Placeholder height="40px" width="160px" />
+        ) : statusBlock ? (
+          <SeerStatusBlock {...statusBlock} />
+        ) : !investigationPath && !workflowNotebookId ? (
+          <Text size="md" variant="muted">
+            {t(
+              'Launch a Seer investigation to understand what happened, identify what drove the breach, and get evidence-backed next steps.'
+            )}
+          </Text>
+        ) : null}
+        <Flex gap="sm" wrap="wrap">
+          {workflowButton}
+          {investigationPath && (
+            <LinkButton size={statusBlock ? 'sm' : 'md'} to={investigationPath}>
+              {t('View previous investigation')}
+            </LinkButton>
           )}
-          {statusBlock ? (
-            <SeerStatusBlock
-              {...statusBlock}
-              trailing={
-                investigationPath ? (
-                  <Flex gap="sm" wrap="wrap">
-                    <LinkButton size="sm" variant="primary" to={investigationPath}>
-                      {t('View Investigation')}
-                    </LinkButton>
-                    {betaButton}
-                  </Flex>
-                ) : undefined
-              }
-            />
-          ) : investigationPath ? null : (
-            <Text size="md" variant="muted">
-              {t(
-                'Launch a Seer investigation to understand what happened, identify what drove the breach, and get evidence-backed next steps.'
-              )}
-            </Text>
-          )}
-          {statusBlock && investigationPath ? null : (
-            <Flex gap="sm" wrap="wrap">
-              {investigationPath ? (
-                <LinkButton size="md" variant="primary" to={investigationPath}>
-                  {t('View Investigation')}
-                </LinkButton>
-              ) : (
-                <Button
-                  size="md"
-                  variant="primary"
-                  busy={launchMutation.isPending}
-                  onClick={() => launchMutation.mutate(source)}
-                >
-                  {t('Launch Investigation')}
-                </Button>
-              )}
-              {betaButton}
-            </Flex>
-          )}
-        </Stack>
-      )}
+        </Flex>
+      </Stack>
     </FoldSection>
   );
 }
