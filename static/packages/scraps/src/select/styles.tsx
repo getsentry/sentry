@@ -12,21 +12,33 @@ export const CheckWrap = styled('div')<{isMultiple: boolean; isSelected: boolean
   width: 1em;
   height: 1.4em;
 
-  ${p =>
-    p.isMultiple
+  ${p => {
+    const {theme} = p;
+    const isMidnight = theme.type === 'dark' && theme.themeDark === 'midnight';
+
+    return p.isMultiple
       ? css`
           padding: 1px;
-          border: solid 1px ${p.theme.tokens.border.primary};
-          background: ${p.theme.tokens.background.primary};
+          border: solid 1px
+            ${
+              isMidnight
+                ? theme.tokens.interactive.transparent.neutral.border
+                : theme.tokens.border.primary
+            };
+          background: ${theme.tokens.background.primary};
           border-radius: 2px;
           height: 1em;
           margin-top: 2px;
           ${
             p.isSelected &&
             css`
-              background: ${p.theme.tokens.background.accent.vibrant};
-              border-color: ${p.theme.tokens.border.accent};
-              color: ${p.theme.tokens.content.onVibrant.light};
+              background: ${theme.tokens.background.accent.vibrant};
+              border-color: ${
+                isMidnight
+                  ? theme.tokens.border.accent.vibrant
+                  : theme.tokens.border.primary
+              };
+              color: ${theme.tokens.content.onVibrant.light};
             `
           }
         `
@@ -34,10 +46,11 @@ export const CheckWrap = styled('div')<{isMultiple: boolean; isSelected: boolean
           ${
             p.isSelected &&
             css`
-              color: ${p.theme.tokens.content.accent};
+              color: ${theme.tokens.content.accent};
             `
           }
-        `}
+        `;
+  }}
 `;
 
 const chipLabelHeights = {xs: 16, sm: 18, md: 20} satisfies Record<FormSize, number>;
