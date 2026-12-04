@@ -184,11 +184,13 @@ function PullRequestRow({
     <Grid
       columns="max-content minmax(0, 1fr)"
       gap="2xs md"
-      align="center"
+      align="start"
       padding="sm md"
       flexGrow={1}
     >
-      <IconPullRequest size="sm" variant="muted" />
+      <Flex paddingTop="2xs">
+        <IconPullRequest size="sm" variant="muted" />
+      </Flex>
       <Text bold ellipsis>
         {title}
       </Text>
@@ -205,7 +207,7 @@ function PullRequestRow({
     <Flex align="start" gap="xs" borderColor="secondary" radius="md">
       {href ? <PullRequestLink href={href}>{content}</PullRequestLink> : content}
       {actions && (
-        <Flex flexShrink={0} paddingRight="sm" marginLeft="auto">
+        <Flex flexShrink={0} paddingTop="2xs" paddingRight="sm" marginLeft="auto">
           {actions}
         </Flex>
       )}
