@@ -8,6 +8,7 @@ export {
 } from './theme';
 export type {SentryTheme as Theme, StrictCSSObject} from './theme';
 export {baseTheme} from './base';
+export {getOverlayShadow} from './overlayShadow';
 export {themeVariables} from './variables';
 export type * from './types';
 export {useInvertedTheme} from './useInvertedTheme';

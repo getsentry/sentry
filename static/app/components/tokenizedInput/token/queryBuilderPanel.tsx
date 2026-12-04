@@ -2,6 +2,7 @@ import {useCallback, type PointerEvent, type ReactNode, type Ref} from 'react';
 import styled from '@emotion/styled';
 
 import {Container} from '@sentry/scraps/layout';
+import {getOverlayShadow} from '@sentry/scraps/theme';
 
 interface QueryBuilderPanelProps {
   children: ReactNode;
@@ -64,7 +65,7 @@ const PanelRoot = styled(Container)`
     border: 1px solid ${p => p.theme.tokens.border.primary};
     border-bottom: none;
     border-radius: ${p => p.theme.radius.md} ${p => p.theme.radius.md} 0 0;
-    box-shadow: ${p => p.theme.shadow.medium};
+    box-shadow: ${p => getOverlayShadow(p.theme, 'medium')};
   }
 `;
 
