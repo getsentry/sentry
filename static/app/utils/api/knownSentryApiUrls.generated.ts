@@ -429,6 +429,7 @@ export type KnownSentryApiUrls =
   | '/organizations/$organizationIdOrSlug/teams/'
   | '/organizations/$organizationIdOrSlug/test-fire-actions/'
   | '/organizations/$organizationIdOrSlug/timeseries-annotations/'
+  | '/organizations/$organizationIdOrSlug/timeseries-annotations/stats/'
   | '/organizations/$organizationIdOrSlug/trace-items/attributes/'
   | '/organizations/$organizationIdOrSlug/trace-items/attributes/$key/context/'
   | '/organizations/$organizationIdOrSlug/trace-items/attributes/$key/values/'
