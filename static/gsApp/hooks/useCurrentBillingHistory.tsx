@@ -1,10 +1,12 @@
-import {useMemo} from 'react';
 import {useQuery} from '@tanstack/react-query';
 
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import type {CurrentBillingHistory} from 'getsentry/types';
+/**
+ * The current period's usage CSV: all the endpoint returns.
+ */
+type CurrentBillingHistory = {links: {csv: string}};
 
 export function useCurrentBillingHistory() {
   const organization = useOrganization();
@@ -20,9 +22,5 @@ export function useCurrentBillingHistory() {
     )
   );
 
-  const currentHistory = useMemo(() => {
-    return history ?? null;
-  }, [history]);
-
-  return {currentHistory, isPending, isError};
+  return {currentHistory: history ?? null, isPending, isError};
 }

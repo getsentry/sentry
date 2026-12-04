@@ -735,11 +735,6 @@ export type BillingHistory = {
   reservedBudgets?: ReservedBudget[];
 };
 
-/**
- * The current period's usage CSV, from `/customers/{org}/history/current/`.
- */
-export type CurrentBillingHistory = {links: {csv: string}};
-
 export type PreviewData = {
   atPeriodEnd: boolean;
   billedAmount: number;
