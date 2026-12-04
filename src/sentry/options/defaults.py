@@ -3775,6 +3775,15 @@ register(
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# DEPENDENCY HEALTH
+# Size of the windows calls are counted in. It's part of the Redis key, so changing it starts new buckets.
+register(
+    "dependency_health.window_seconds",
+    type=Int,
+    default=30,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 
 register(
     "feedback.filter_garbage_messages",
