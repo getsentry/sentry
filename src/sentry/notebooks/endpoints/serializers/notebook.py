@@ -84,13 +84,6 @@ class NotebookSourceSerializerResponse(NotebookSourceSerializerResponseOptional)
     ]
 
 
-class NotebookTitleGenerationSerializerResponse(TypedDict):
-    status: Annotated[
-        str | None,
-        ApiDescription("The state of automatic title generation, or null if it hasn't run"),
-    ]
-
-
 class NotebookOrchestrationSerializerResponse(TypedDict):
     phase: Annotated[str, ApiDescription("The phase the agent's run is in")]
     status: Annotated[str, ApiDescription("The status of the agent's run")]
@@ -137,10 +130,6 @@ class NotebookSerializerResponse(TypedDict):
     blockCount: Annotated[int, ApiDescription("The number of blocks the notebook has")]
     isFavorited: Annotated[
         bool, ApiDescription("Whether the requesting user favorited the notebook")
-    ]
-    titleGeneration: Annotated[
-        NotebookTitleGenerationSerializerResponse,
-        ApiDescription("The state of automatic title generation"),
     ]
     workflowStatus: NotRequired[
         Annotated[str, ApiDescription("Status of the latest bound workflow run")]
@@ -268,7 +257,6 @@ class NotebookSerializer(Serializer):
             "version": obj.version,
             "blockCount": attrs["block_count"],
             "isFavorited": attrs["is_favorited"],
-            "titleGeneration": {"status": obj.title_generation_status},
             "orchestration": attrs["orchestration"],
         }
         if workflow_status := getattr(obj, "workflow_run_status", None):
@@ -390,5 +378,4 @@ class NotebookDetailsSerializer(NotebookSerializer):
             "blocks": attrs["blocks"],
             "contentRevision": attrs["content_revision"],
             "actionRequests": attrs["action_requests"],
-            "titleGeneration": {"status": obj.title_generation_status},
         }

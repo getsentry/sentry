@@ -92,7 +92,7 @@ describe('selection types', () => {
       />
     );
 
-    void [single, clearable, multiple];
+    expect([single, clearable, multiple]).toBeDefined();
   });
 
   it('infers number and object values without changing the callback payload', () => {
@@ -116,7 +116,7 @@ describe('selection types', () => {
       />
     );
 
-    void [number, object];
+    expect([number, object]).toBeDefined();
   });
 
   it('allows disabled selects to omit onChange while retaining typed callbacks', () => {
@@ -155,7 +155,7 @@ describe('selection types', () => {
       </Fragment>
     );
 
-    void [single, clearable, multiple, withCallbacks];
+    expect([single, clearable, multiple, withCallbacks]).toBeDefined();
   });
 
   it('requires searchable to be explicitly true when openMenuOnFocus is passed', () => {
@@ -251,7 +251,7 @@ describe('selection types', () => {
       />
     );
 
-    void [select, clearable];
+    expect([select, clearable]).toBeDefined();
   });
 
   it('infers custom option data from readonly groups with an empty selection', () => {
@@ -279,7 +279,7 @@ describe('selection types', () => {
       />
     );
 
-    void select;
+    expect(select).toBeDefined();
   });
 
   it('preserves custom option data in filters and style overrides', () => {
@@ -293,7 +293,7 @@ describe('selection types', () => {
       },
     };
 
-    void styles;
+    expect(styles).toBeDefined();
   });
 
   it('rejects scalar multiple values and array single values', () => {

@@ -4,6 +4,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from sentry.anomaly_detection.checkpoint import codec
+from sentry.anomaly_detection.checkpoint.replay import snapshot
 from sentry.anomaly_detection.contracts import (
     ChangeType,
     Episode,
@@ -39,6 +41,7 @@ from sentry.anomaly_detection.correlation.shared_dependencies import (
 )
 from sentry.anomaly_detection.evaluation.distributions import poisson_sf
 from sentry.anomaly_detection.evaluation.novelty import HourlyCoverage, Novelty
+from sentry.anomaly_detection.evaluation.organization import OrgEvaluator
 
 START = datetime(2024, 1, 1, tzinfo=UTC)
 MINUTE = timedelta(minutes=1)
@@ -68,8 +71,10 @@ def _two_weeks_of_coverage(mask: int) -> HourlyCoverage:
 class _Traces:
     def __init__(self, footprints: Mapping[SeriesKey, FootprintResult]) -> None:
         self.footprints = footprints
+        self.calls: list[tuple[SeriesKey, datetime]] = []
 
     def footprint(self, episode: Episode, observation_end: datetime) -> FootprintResult:
+        self.calls.append((episode.key, observation_end))
         return self.footprints.get(episode.key)
 
 
@@ -335,7 +340,7 @@ def test_common_cause_merges_anomalies_and_remaps_members() -> None:
     (closed,) = [action for action in merged if action.kind == "close"]
     assert closed.merged_into == survivor.id
     assert closed.independent_count == 1
-    assert correlator.independent(survivor) == 3
+    assert correlator.independent_count(survivor) == 3
 
 
 def test_merge_carries_sustained_urgency_after_recovery() -> None:
@@ -382,6 +387,31 @@ def test_same_issue_matches_structured_issue_ids(
     assert [(action.kind, action.episode) for action in actions] == [(expected_action, second)]
     assert len(correlator.anomalies) == anomaly_count
     assert opened.anomaly.driving_issues == [123]
+
+
+def test_deferred_footprint_is_retried_after_checkpoint_restore() -> None:
+    checkout = _episode(CHECKOUT)
+    unrelated = _episode(
+        SeriesKey(3, "production", Signal.ENDPOINTS, LATENCY, "/help"), START + MINUTE
+    )
+    traces = _Traces({CHECKOUT: FOOTPRINT_DEFERRED})
+    projects = (CHECKOUT.project_id, ORDERS.project_id, unrelated.key.project_id)
+    evaluator = OrgEvaluator(traces, projects=projects)
+    (opened,) = evaluator.correlator.step(checkout.start, [("open", checkout)])
+    evaluator.correlator.step(unrelated.start, [("open", unrelated)])
+    assert (CHECKOUT, unrelated.start + MINUTE) in traces.calls
+
+    orders = _episode(ORDERS, START + 2 * MINUTE)
+    next_traces = _Traces({CHECKOUT: _checkout_footprint()})
+    checkpoint = codec.decode(codec.encode(snapshot(evaluator, orders.start)))
+    restored = OrgEvaluator(next_traces, projects=projects, checkpoint=checkpoint)
+    actions = restored.correlator.step(orders.start, [("open", orders)])
+
+    assert (CHECKOUT, orders.start + MINUTE) in next_traces.calls
+    assert all(key != unrelated.key for key, _ in next_traces.calls)
+    assert actions[0].kind == "join"
+    assert actions[0].anomaly.id == opened.anomaly.id
+    assert actions[0].root is orders
 
 
 def test_shared_dependency_learning_links_repeated_coinciding_onsets_without_traces() -> None:
@@ -634,7 +664,7 @@ class _SharedRoutine:
             episode_key(episode) for episode in (self.first, self.second, support)
         }
         assert owner.members[episode_key(support)].routine
-        assert correlator.independent(owner) == 1
+        assert correlator.independent_count(owner) == 1
         assert episode_key(support) not in correlator.state.routine
         assert any(action.kind == "close" and action.merged_into == owner.id for action in actions)
 
@@ -738,7 +768,7 @@ def test_same_series_routine_change_supports_an_open_change(routine_first: bool)
     (anomaly,) = correlator.anomalies
     assert anomaly.episodes == [unusual, routine]
     assert anomaly.members[episode_key(routine)].routine
-    assert correlator.independent(anomaly) == 1
+    assert correlator.independent_count(anomaly) == 1
     assert episode_key(routine) not in correlator.state.routine
 
 

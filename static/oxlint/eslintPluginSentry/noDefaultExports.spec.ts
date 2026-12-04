@@ -80,8 +80,8 @@ it('collects a lazy import after a type assertion in a .ts file', () => {
 });
 
 it('updates the cached allowlist when a lazy importer is linted again', () => {
-  const importer = `${__dirname}/fixtures/lazyImporter.ts`;
-  const target = `${__dirname}/fixtures/lazyTarget.ts`;
+  const importer = `${import.meta.dirname}/fixtures/lazyImporter.ts`;
+  const target = `${import.meta.dirname}/fixtures/lazyTarget.ts`;
   const importerSource = "export const load = () => import('./lazyTarget');";
   const targetSource = 'export default function Target() { return null; }';
   const tester = new RuleTester();
@@ -174,11 +174,11 @@ export default wrap(MyComponentInner);
     },
     {
       code: 'function Target() { return null; } export {Target as default};',
-      filename: `${__dirname}/fixtures/lazyTarget.ts`,
+      filename: `${import.meta.dirname}/fixtures/lazyTarget.ts`,
     },
     {
       code: "export * as default from './defaultFunction';",
-      filename: `${__dirname}/fixtures/lazyTarget.ts`,
+      filename: `${import.meta.dirname}/fixtures/lazyTarget.ts`,
     },
   ],
   invalid: [

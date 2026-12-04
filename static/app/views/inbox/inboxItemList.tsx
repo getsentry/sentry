@@ -191,7 +191,12 @@ function InboxItemRow({
               aria-label={t('Select %s', title)}
               checked={checkboxState.isSelected(item.id) !== false}
               disabled={checkboxState.isSelected(item.id) === 'all-selected'}
-              onChange={() => checkboxState.toggleSelected(item.id)}
+              onChange={({nativeEvent}) =>
+                checkboxState.toggleSelected(
+                  item.id,
+                  (nativeEvent as MouseEvent).shiftKey
+                )
+              }
             />
           </Grid>
           <Grid

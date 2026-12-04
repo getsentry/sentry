@@ -1,0 +1,25 @@
+{% extends "sentry/emails/base.html" %}
+
+{% load i18n %}
+{% load sentry_helpers %}
+
+{% block main %}
+    {% security_contact as security_email %}
+    <h3>Exposed Sentry tokens revoked</h3>
+    <p>{% if organization_name %}Tokens for your Sentry organization <strong>{{ organization_name }}</strong> were{% else %}Your Sentry tokens were{% endif %} found publicly on the internet. To protect your account, they were revoked and no longer work.</p>
+    <p>Create new tokens to replace them, and update anything that used them, such as CI pipelines. Store new tokens as secrets, never in source code or public files.</p>
+    <h4>Revoked tokens</h4>
+    {% for token in tokens %}
+    <p style="margin-bottom: 4px"><strong>{{ token.type }}{% if token.name %} &ldquo;{{ token.name }}&rdquo;{% endif %}</strong>{% if token.last_characters %}, ending in <code>{{ token.last_characters }}</code>{% endif %}</p>
+    <pre style="font-size: 12px; white-space: pre-wrap; word-break: break-all">{% if token.created_at %}Created:   {{ token.created_at|date:"M j, Y" }}{% if token.created_by %} by {{ token.created_by }}{% endif %}
+{% endif %}{% if token.last_used_at %}Last used: {{ token.last_used_at|date:"M j, Y" }}{% if token.last_used_project %} (project {{ token.last_used_project }}){% endif %}
+{% endif %}{% if token.scopes %}Scopes:    {{ token.scopes }}
+{% endif %}Revoked:   {{ token.revoked_at|date:"M j, Y, H:i e" }}
+SHA-256:   {{ token.sha256 }}</pre>
+    {% endfor %}
+    <p>To check whether a token you have stored is one of these, compare its SHA-256 hash with the ones above:</p>
+    <pre style="font-size: 12px; white-space: pre-wrap">printf '%s' "$TOKEN" | shasum -a 256</pre>
+    <p>Manage your tokens: {% for link in manage_links %}<a href="{{ link.url }}">{{ link.label }}</a>{% if not forloop.last %} &middot; {% endif %}{% endfor %}</p>
+    {% if security_email %}<p>Questions? Contact <a href="mailto:{{ security_email }}">{{ security_email }}</a>. Never include a token in your message.</p>{% endif %}
+    <p>Read more about <a href="https://docs.sentry.io/account/auth-tokens/">Sentry Auth Tokens</a>.</p>
+{% endblock %}

@@ -645,11 +645,6 @@ class OrganizationNotebookIndexTest(APITestCase):
         validate_response(
             self.client.put(detail_url + "presence/"), "put", detail_path + "presence/"
         )
-        validate_response(
-            self.client.get(detail_url + "title-generation/"),
-            "get",
-            detail_path + "title-generation/",
-        )
 
         agentic = self.client.post(
             reverse(
