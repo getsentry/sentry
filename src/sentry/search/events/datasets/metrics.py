@@ -982,8 +982,8 @@ class MetricsDatasetConfig(DatasetConfig):
         if org_id is None:
             raise InvalidSearchQuery("Missing organization")
         return function_aliases.resolve_project_threshold_config(
-            tag_value_resolver=lambda _org_id, value: self.builder.resolve_tag_value(value),
-            column_name_resolver=lambda _org_id, value: self.builder.resolve_column_name(value),
+            tag_value_resolver=self.builder.resolve_tag_value,
+            column_name_resolver=self.builder.resolve_column_name,
             org_id=org_id,
             project_ids=self.builder.params.project_ids,
         )
@@ -1186,14 +1186,6 @@ class MetricsDatasetConfig(DatasetConfig):
         metric_satisfied = self.builder.resolve_tag_value(constants.METRIC_SATISFIED_TAG_VALUE)
         metric_tolerated = self.builder.resolve_tag_value(constants.METRIC_TOLERATED_TAG_VALUE)
 
-        # Nothing is satisfied or tolerated, the score must be 0
-        if metric_satisfied is None and metric_tolerated is None:
-            return Function(
-                "toUInt64",
-                [0],
-                alias,
-            )
-
         satisfied = Function(
             "equals", [self.builder.column(constants.METRIC_SATISFACTION_TAG_KEY), metric_satisfied]
         )
@@ -1257,14 +1249,6 @@ class MetricsDatasetConfig(DatasetConfig):
                 "Cannot query misery with a threshold parameter on the metrics dataset"
             )
         metric_frustrated = self.builder.resolve_tag_value(constants.METRIC_FRUSTRATED_TAG_VALUE)
-
-        # Nobody is miserable, we can return 0
-        if metric_frustrated is None:
-            return Function(
-                "toUInt64",
-                [0],
-                alias,
-            )
 
         return Function(
             "uniqIf",
