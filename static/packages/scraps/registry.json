@@ -150,25 +150,11 @@
       "docs": "Scraps colors follow data-color-scheme on <html>, not the .dark class. For dark mode, also add the scraps/theme-provider item, which replaces components/theme-provider.tsx and sets both."
     },
     {
-      "name": "scraps/button",
-      "type": "registry:ui",
-      "title": "Scraps Button",
-      "description": "The Button from Sentry's Scraps design system. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.7.0", "@emotion/react@^11.14.0"],
-      "files": [
-        {
-          "path": "src/shadcn/ui/button.tsx",
-          "type": "registry:ui",
-          "target": "components/ui/scraps/button.tsx"
-        }
-      ]
-    },
-    {
       "name": "scraps/backdrop",
       "type": "registry:ui",
       "title": "Scraps Backdrop",
-      "description": "The Backdrop component from Sentry's Scraps design system: an animated scrim behind drawers and modals. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The Backdrop component from Sentry's Scraps design system. An animated scrim behind drawers and modals. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/backdrop.tsx",
@@ -181,8 +167,8 @@
       "name": "scraps/badge",
       "type": "registry:ui",
       "title": "Scraps Badge",
-      "description": "The Badge component from Sentry's Scraps design system: a status label with a required color variant. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The Badge component from Sentry's Scraps design system. A status label with a required color variant. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/badge.tsx",
@@ -192,11 +178,25 @@
       ]
     },
     {
+      "name": "scraps/button",
+      "type": "registry:ui",
+      "title": "Scraps Button",
+      "description": "The Button component from Sentry's Scraps design system. A button with priorities, sizes, an icon, and a busy state. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/button.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/button.tsx"
+        }
+      ]
+    },
+    {
       "name": "scraps/chip",
       "type": "registry:ui",
       "title": "Scraps Chip",
-      "description": "The Chip component from Sentry's Scraps design system: a property, operator, and value pill with an optional dismiss button. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The Chip component from Sentry's Scraps design system. A property, operator, and value pill with an optional dismiss button. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/chip.tsx",
@@ -209,8 +209,8 @@
       "name": "scraps/container",
       "type": "registry:ui",
       "title": "Scraps Container",
-      "description": "The Container component from Sentry's Scraps design system: a box with token-based padding, background, border, and radius. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The Container component from Sentry's Scraps design system. A box with token-based padding, background, border, and radius. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/container.tsx",
@@ -223,8 +223,8 @@
       "name": "scraps/description-list",
       "type": "registry:ui",
       "title": "Scraps DescriptionList",
-      "description": "The DescriptionList component from Sentry's Scraps design system: term and details pairs on a grid. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The DescriptionList component from Sentry's Scraps design system. Term and details pairs on a grid. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/descriptionList.tsx",
@@ -237,8 +237,8 @@
       "name": "scraps/empty-state",
       "type": "registry:ui",
       "title": "Scraps EmptyState",
-      "description": "The EmptyState component from Sentry's Scraps design system: a title, description, illustration, and action for empty views. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The EmptyState component from Sentry's Scraps design system. A title, description, illustration, and action for empty views. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/emptyState.tsx",
@@ -251,8 +251,8 @@
       "name": "scraps/flex",
       "type": "registry:ui",
       "title": "Scraps Flex",
-      "description": "The Flex component from Sentry's Scraps design system: a flexbox layout with token-based gaps and responsive props. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The Flex component from Sentry's Scraps design system. A flexbox layout with token-based gaps and responsive props. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/flex.tsx",
@@ -265,8 +265,8 @@
       "name": "scraps/grid",
       "type": "registry:ui",
       "title": "Scraps Grid",
-      "description": "The Grid component from Sentry's Scraps design system: a CSS grid layout with token-based gaps and responsive props. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The Grid component from Sentry's Scraps design system. A CSS grid layout with token-based gaps and responsive props. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/grid.tsx",
@@ -279,8 +279,8 @@
       "name": "scraps/hotkey",
       "type": "registry:ui",
       "title": "Scraps Hotkey",
-      "description": "The Hotkey component from Sentry's Scraps design system: platform-aware keyboard shortcut labels. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The Hotkey component from Sentry's Scraps design system. Platform-aware keyboard shortcut labels. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/hotkey.tsx",
@@ -293,8 +293,8 @@
       "name": "scraps/image",
       "type": "registry:ui",
       "title": "Scraps Image",
-      "description": "The Image component from Sentry's Scraps design system: an img with aspect ratio, fit, and token-based radius. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The Image component from Sentry's Scraps design system. An img with aspect ratio, fit, and token-based radius. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/image.tsx",
@@ -307,8 +307,8 @@
       "name": "scraps/indeterminate-loader",
       "type": "registry:ui",
       "title": "Scraps IndeterminateLoader",
-      "description": "The IndeterminateLoader component from Sentry's Scraps design system: a labeled progress bar for work of unknown length. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The IndeterminateLoader component from Sentry's Scraps design system. A labeled progress bar for work of unknown length. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/indeterminateLoader.tsx",
@@ -321,8 +321,8 @@
       "name": "scraps/inline-code",
       "type": "registry:ui",
       "title": "Scraps InlineCode",
-      "description": "The InlineCode component from Sentry's Scraps design system: an inline code fragment. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The InlineCode component from Sentry's Scraps design system. An inline code fragment. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/inlineCode.tsx",
@@ -335,8 +335,8 @@
       "name": "scraps/kbd",
       "type": "registry:ui",
       "title": "Scraps Kbd",
-      "description": "The Kbd component from Sentry's Scraps design system: a single key cap. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The Kbd component from Sentry's Scraps design system. A single key cap. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/kbd.tsx",
@@ -349,8 +349,8 @@
       "name": "scraps/prose",
       "type": "registry:ui",
       "title": "Scraps Prose",
-      "description": "The Prose component from Sentry's Scraps design system: typography and spacing for rich text. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The Prose component from Sentry's Scraps design system. Typography and spacing for rich text. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/prose.tsx",
@@ -363,8 +363,8 @@
       "name": "scraps/quote",
       "type": "registry:ui",
       "title": "Scraps Quote",
-      "description": "The Quote component from Sentry's Scraps design system: a blockquote with an optional attribution. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The Quote component from Sentry's Scraps design system. A blockquote with an optional attribution. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/quote.tsx",
@@ -377,8 +377,8 @@
       "name": "scraps/separator",
       "type": "registry:ui",
       "title": "Scraps Separator",
-      "description": "The Separator component from Sentry's Scraps design system: a horizontal or vertical rule. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The Separator component from Sentry's Scraps design system. A horizontal or vertical rule. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/separator.tsx",
@@ -391,8 +391,8 @@
       "name": "scraps/spinner",
       "type": "registry:ui",
       "title": "Scraps Spinner",
-      "description": "The Spinner component from Sentry's Scraps design system: a circular loading indicator. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The Spinner component from Sentry's Scraps design system. A circular loading indicator. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/spinner.tsx",
@@ -405,8 +405,8 @@
       "name": "scraps/stack",
       "type": "registry:ui",
       "title": "Scraps Stack",
-      "description": "The Stack component from Sentry's Scraps design system: a vertical or horizontal stack with optional separators. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The Stack component from Sentry's Scraps design system. A vertical or horizontal stack with optional separators. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/stack.tsx",
@@ -419,8 +419,8 @@
       "name": "scraps/status-indicator",
       "type": "registry:ui",
       "title": "Scraps StatusIndicator",
-      "description": "The StatusIndicator component from Sentry's Scraps design system: a pulsing status dot. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The StatusIndicator component from Sentry's Scraps design system. A pulsing status dot. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/statusIndicator.tsx",
@@ -433,8 +433,8 @@
       "name": "scraps/surface",
       "type": "registry:ui",
       "title": "Scraps Surface",
-      "description": "The Surface component from Sentry's Scraps design system: layered backgrounds and overlay elevation. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "description": "The Surface component from Sentry's Scraps design system. Layered backgrounds and overlay elevation. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.9.0", "@emotion/react@^11.14.0"],
       "files": [
         {
           "path": "src/shadcn/ui/surface.tsx",
@@ -451,7 +451,7 @@
       "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
       "files": [
         {
-          "path": "src/shadcn/ui/themeProvider.tsx",
+          "path": "src/shadcn/themeProvider.tsx",
           "type": "registry:component",
           "target": "components/theme-provider.tsx"
         }
