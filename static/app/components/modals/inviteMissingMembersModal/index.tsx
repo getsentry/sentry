@@ -37,29 +37,21 @@ const INVITE_COLUMNS: TableColumnConfig[] = [
 ];
 
 interface MissingMemberInvite {
+  member: MissingMember;
   role: string;
   selected: boolean;
   teamSlugs: string[];
 }
 
-function toInviteStatus(result: PromiseSettledResult<unknown>): InviteStatus[string] {
-  if (result.status === 'fulfilled') {
-    return {sent: true};
-  }
-
+function getInviteErrorMessage(error: unknown): string {
   // Use the email error message if available. This inconsistently is
   // returned as either a list of errors for the field, or a single error.
-  const email =
-    result.reason instanceof RequestError ? result.reason.responseJSON?.email : undefined;
+  const email = error instanceof RequestError ? error.responseJSON?.email : undefined;
   const emailError = Array.isArray(email) ? email[0] : email;
 
-  return {
-    sent: false,
-    error:
-      typeof emailError === 'string' && emailError
-        ? emailError
-        : t('Could not invite user'),
-  };
+  return typeof emailError === 'string' && emailError
+    ? emailError
+    : t('Could not invite user');
 }
 
 interface InviteStatusMessageProps {
@@ -135,21 +127,26 @@ export function InviteMissingMembersModal({
     mutationFn: async (
       selectedInvites: Array<{email: string; role: string; teamSlugs: string[]}>
     ): Promise<InviteStatus> => {
-      const results = await Promise.allSettled(
-        selectedInvites.map(({email, role, teamSlugs}) =>
-          fetchMutation({
-            url: getApiUrl('/organizations/$organizationIdOrSlug/members/', {
-              path: {organizationIdOrSlug: organization.slug},
-            }),
-            method: 'POST',
-            data: {email, teams: teamSlugs, role},
-            options: {query: {referrer}},
-          })
+      const statuses = await Promise.all(
+        selectedInvites.map(
+          async ({email, role, teamSlugs}): Promise<[string, InviteStatus[string]]> => {
+            try {
+              await fetchMutation({
+                url: getApiUrl('/organizations/$organizationIdOrSlug/members/', {
+                  path: {organizationIdOrSlug: organization.slug},
+                }),
+                method: 'POST',
+                data: {email, teams: teamSlugs, role},
+                options: {query: {referrer}},
+              });
+              return [email, {sent: true}];
+            } catch (error) {
+              return [email, {sent: false, error: getInviteErrorMessage(error)}];
+            }
+          }
         )
       );
-      return Object.fromEntries(
-        selectedInvites.map(({email}, i) => [email, toInviteStatus(results[i]!)])
-      );
+      return Object.fromEntries(statuses);
     },
     onSuccess: () => {
       trackAnalytics(
@@ -165,40 +162,37 @@ export function InviteMissingMembersModal({
     [allowedRoles]
   );
 
-  const [invites, setInvites] = useState<Record<string, MissingMemberInvite>>(() =>
-    Object.fromEntries(
-      missingMembers.map(member => [
-        member.email,
-        {selected: true, role: organization.defaultRole, teamSlugs: []},
-      ])
-    )
+  const [invites, setInvites] = useState<MissingMemberInvite[]>(() =>
+    missingMembers.map(member => ({
+      member,
+      selected: true,
+      role: organization.defaultRole,
+      teamSlugs: [],
+    }))
   );
 
-  const updateInvite = (email: string, patch: Partial<MissingMemberInvite>) => {
-    setInvites(prev => ({...prev, [email]: {...prev[email]!, ...patch}}));
-  };
-
-  const setAllSelected = (selected: boolean) => {
+  const updateInvite = (
+    email: string,
+    patch: Partial<Omit<MissingMemberInvite, 'member'>>
+  ) => {
     setInvites(prev =>
-      Object.fromEntries(
-        Object.entries(prev).map(([email, invite]) => [email, {...invite, selected}])
-      )
+      prev.map(invite => (invite.member.email === email ? {...invite, ...patch} : invite))
     );
   };
 
-  if (missingMembers.length === 0 || !organization.access.includes('org:write')) {
+  const setAllSelected = (selected: boolean) => {
+    setInvites(prev => prev.map(invite => ({...invite, selected})));
+  };
+
+  if (invites.length === 0 || !organization.access.includes('org:write')) {
     return null;
   }
 
-  const selectedInvites = missingMembers
-    .filter(member => invites[member.email]?.selected)
-    .map(({email}) => ({
-      email,
-      role: invites[email]!.role,
-      teamSlugs: invites[email]!.teamSlugs,
-    }));
+  const selectedInvites = invites
+    .filter(invite => invite.selected)
+    .map(({member, role, teamSlugs}) => ({email: member.email, role, teamSlugs}));
   const selectedCount = selectedInvites.length;
-  const selectedAll = missingMembers.length === selectedCount;
+  const selectedAll = invites.length === selectedCount;
 
   const inviteButtonLabel = () => {
     return tct('Invite [prefix][memberCount] missing member[isPlural]', {
@@ -244,8 +238,8 @@ export function InviteMissingMembersModal({
             </SimpleTable.HeaderRow>
           </SimpleTable.Head>
           <SimpleTable.Body>
-            {missingMembers.map(member => {
-              const invite = invites[member.email]!;
+            {invites.map(invite => {
+              const {member} = invite;
               const username = member.externalId.split(':').pop();
               const isTeamRolesAllowed =
                 allowedRolesMap[invite.role]?.isTeamRolesAllowed ?? true;
