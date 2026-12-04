@@ -24,6 +24,7 @@ from sentry.issues.issue_search import issue_search_config
 from sentry.notebooks.models import Notebook, NotebookActionRequest
 from sentry.notebooks.services.action_requests import LIVE_STATES
 from sentry.notifications.platform.templates.seer import (
+    SeerInvestigationAnnouncement,
     SeerInvestigationConclusion,
     SeerInvestigationHypothesis,
     SeerInvestigationNextStep,
@@ -70,6 +71,11 @@ USER_DECISION_LABELS = {
     "rejected": "● Rejected by a teammate",
 }
 USER_DECISION_DETAIL = "A teammate made this call in Sentry."
+ACTIVE_INVESTIGATION_STATUSES = (
+    InvestigationOrchestrationStatus.PENDING,
+    InvestigationOrchestrationStatus.PROCESSING,
+    InvestigationOrchestrationStatus.AWAITING_INPUT,
+)
 
 
 def _truncate(text: str, limit: int = MAX_STATUS_TEXT_LENGTH) -> str:
@@ -268,6 +274,33 @@ def build_investigation_status(
         orjson.dumps([data.title, data.subtitle, fingerprint_hypotheses, progress])
     ).hexdigest()
     return data, fingerprint
+
+
+def get_investigation_subject(investigation: Notebook) -> str:
+    """What the investigation is about: its monitor's name, or its own title without a monitor."""
+    try:
+        return get_status_title(investigation.source)
+    except (KeyError, TypeError):
+        return investigation.title
+
+
+def build_investigation_announcement(
+    run: InvestigationOrchestrationRun,
+) -> SeerInvestigationAnnouncement:
+    """Builds the channel message that opens an investigation's thread, as the run stands now."""
+    investigation = run.investigation
+    subject = get_investigation_subject(investigation)
+    if run.status in ACTIVE_INVESTIGATION_STATUSES:
+        headline = f"Investigating {subject}"
+    elif run.status == InvestigationOrchestrationStatus.COMPLETED:
+        headline = f"Investigated {subject}"
+    else:
+        headline = f"Stopped investigating {subject}"
+    return SeerInvestigationAnnouncement(
+        organization_id=investigation.organization_id,
+        headline=headline,
+        investigation_url=investigation.get_absolute_url(),
+    )
 
 
 def _build_next_step(run: InvestigationOrchestrationRun) -> SeerInvestigationNextStep | None:

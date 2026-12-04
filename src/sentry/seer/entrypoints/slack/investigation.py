@@ -42,6 +42,7 @@ from sentry.seer.entrypoints.metrics import (
     SlackEntrypointInteractionType,
 )
 from sentry.seer.entrypoints.slack.investigation_status import (
+    ACTIVE_INVESTIGATION_STATUSES,
     build_investigation_conclusion,
     build_investigation_status,
 )
@@ -59,13 +60,6 @@ if TYPE_CHECKING:
     from sentry.integrations.slack.integration import SlackIntegration
     from sentry.integrations.slack.requests.action import SlackActionRequest
     from sentry.utils.locking.lock import Lock
-
-
-ACTIVE_INVESTIGATION_STATUSES = (
-    InvestigationOrchestrationStatus.PENDING,
-    InvestigationOrchestrationStatus.PROCESSING,
-    InvestigationOrchestrationStatus.AWAITING_INPUT,
-)
 
 
 class SlackInvestigationCachePayload(TypedDict):

@@ -36,10 +36,12 @@ from sentry.notifications.platform.templates.seer import (
     SeerAutofixStopped,
     SeerAutofixTrigger,
     SeerAutofixUpdate,
+    SeerInvestigationAnnouncement,
     SeerInvestigationConclusion,
     SeerInvestigationError,
     SeerInvestigationStarted,
     SeerInvestigationStatus,
+    SeerInvestigationUpdate,
 )
 from sentry.notifications.platform.tracking import NotificationLinkDecorator
 from sentry.notifications.platform.types import (
@@ -120,6 +122,8 @@ AUTOFIX_CONFIG: dict[AutofixStoppingPoint, AutofixStageConfig] = {
         NotificationSource.SEER_INVESTIGATION_ERROR,
         NotificationSource.SEER_INVESTIGATION_STATUS,
         NotificationSource.SEER_INVESTIGATION_CONCLUSION,
+        NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT,
+        NotificationSource.SEER_INVESTIGATION_UPDATE,
     ],
 )
 class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
@@ -164,6 +168,10 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             return cls._render_investigation_status(data, link_decorator)
         elif isinstance(data, SeerInvestigationConclusion):
             return cls._render_investigation_conclusion(data, link_decorator)
+        elif isinstance(data, SeerInvestigationAnnouncement):
+            return cls._render_investigation_announcement(data, link_decorator)
+        elif isinstance(data, SeerInvestigationUpdate):
+            return cls._render_investigation_update(data)
         else:
             raise ValueError(f"SeerSlackRenderer does not support {data.__class__.__name__}")
 
@@ -479,6 +487,37 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             )
         )
         return SlackRenderable(blocks=blocks, text="Seer finished the investigation")
+
+    @classmethod
+    def _render_investigation_announcement(
+        cls, data: SeerInvestigationAnnouncement, link_decorator: NotificationLinkDecorator
+    ) -> SlackRenderable:
+        from sentry.integrations.slack.utils.escape import escape_slack_text
+
+        text = escape_slack_text(data.headline)
+        return SlackRenderable(
+            blocks=[
+                cls._render_section(f"*{text}*"),
+                ActionsBlock(
+                    elements=[
+                        ButtonElement(
+                            text="View investigation",
+                            url=link_decorator.decorate_url(data.investigation_url),
+                            value="link_clicked",
+                        )
+                    ]
+                ),
+            ],
+            text=text,
+        )
+
+    @classmethod
+    def _render_investigation_update(cls, data: SeerInvestigationUpdate) -> SlackRenderable:
+        from sentry.integrations.slack.utils.escape import escape_slack_text
+
+        # Seer wrote this from investigation content, so nothing in it may mention or link.
+        text = escape_slack_text(data.text)
+        return SlackRenderable(blocks=[cls._render_section(text)], text=text)
 
     @classmethod
     def _render_agent_response(
