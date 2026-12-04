@@ -231,8 +231,7 @@ export function AnnotationsChart({
         {plottables.length > 0 ? (
           <TimeSeriesWidgetVisualization
             plottables={plottables}
-            annotations={pinnedItems}
-            showAnnotationBand={false}
+            pinnedAnnotations={pinnedItems}
             onAnnotationClick={focusBucket}
             showLegend="never"
             disableZoom
