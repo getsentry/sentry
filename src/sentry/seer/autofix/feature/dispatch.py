@@ -553,6 +553,9 @@ def trigger_autofix_feature(
             title=f"Autofix — {short_id}" if single_run else f"Autofix RCA — {short_id}",
             flush=args.flush,
             extras=extras,
+            enable_turn_queue=features.has(
+                "organizations:seer-explorer-turn-queue", group.organization, actor=args.user
+            ),
         )
     elif existing_agent_run is not None:
         run = client.continue_feature_run(
