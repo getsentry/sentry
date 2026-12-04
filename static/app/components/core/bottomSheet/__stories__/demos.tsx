@@ -3,7 +3,9 @@ import {Fragment, useState} from 'react';
 import {BottomSheet} from '@sentry/scraps/bottomSheet';
 import {Button} from '@sentry/scraps/button';
 import {DrawerBody, DrawerHeader, useDrawer} from '@sentry/scraps/drawer';
+import {InfoText} from '@sentry/scraps/info';
 import {Stack} from '@sentry/scraps/layout';
+import {ExternalLink} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
 
@@ -18,6 +20,39 @@ export function BasicDemo() {
       <BottomSheet isOpen={isOpen} onOpenChange={setIsOpen} aria-label="Project details">
         <Stack gap="lg" padding="xl" align="start">
           <Text>View the details for this project.</Text>
+          <Button onClick={() => setIsOpen(false)}>Close</Button>
+        </Stack>
+      </BottomSheet>
+    </Fragment>
+  );
+}
+
+export function TooltipDemo() {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <Fragment>
+      <Button aria-haspopup="dialog" onClick={() => setIsOpen(true)}>
+        Open retention
+      </Button>
+      <BottomSheet isOpen={isOpen} onOpenChange={setIsOpen} aria-label="Retention">
+        <Stack gap="lg" padding="xl" align="start">
+          <Text>
+            Events are kept for{' '}
+            <InfoText
+              title={
+                <Fragment>
+                  Your plan sets the retention period.{' '}
+                  <ExternalLink href="https://docs.sentry.io/pricing/">
+                    Compare plans
+                  </ExternalLink>
+                </Fragment>
+              }
+            >
+              90 days
+            </InfoText>
+            .
+          </Text>
           <Button onClick={() => setIsOpen(false)}>Close</Button>
         </Stack>
       </BottomSheet>

@@ -6,6 +6,7 @@ import {expectTypeOf} from 'expect-type';
 
 import {BottomSheet, type BottomSheetProps} from '@sentry/scraps/bottomSheet';
 import {GlobalDrawer, useDrawer} from '@sentry/scraps/drawer';
+import {InfoText} from '@sentry/scraps/info';
 import {closeModal, GlobalModal, openModal} from '@sentry/scraps/modal';
 import {lightTheme} from '@sentry/scraps/theme';
 
@@ -213,6 +214,24 @@ describe('BottomSheet', () => {
     await userEvent.click(within(dialog).getAllByRole('button', {name: 'Dismiss'})[0]!);
 
     expect(onOpenChange.mock.calls).toEqual([[false]]);
+  });
+
+  it('keeps tooltips interactive', async () => {
+    const onClick = jest.fn();
+    render(
+      <Example>
+        <InfoText title={<button onClick={onClick}>Tooltip action</button>}>
+          Retention
+        </InfoText>
+      </Example>,
+      {wrapper: Wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+    await userEvent.hover(screen.getByText('Retention'));
+    await userEvent.click(await screen.findByRole('button', {name: 'Tooltip action'}));
+
+    expect(onClick).toHaveBeenCalled();
   });
 
   it('hides the page from assistive technology while the sheet is open', async () => {

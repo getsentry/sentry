@@ -1,4 +1,4 @@
-import {useEffect, useRef, type PointerEvent, type ReactNode} from 'react';
+import {useEffect, useRef, useState, type PointerEvent, type ReactNode} from 'react';
 import {css, useTheme} from '@emotion/react';
 import {
   DismissButton,
@@ -12,6 +12,7 @@ import {AnimatePresence, motion, useDragControls, useIsPresent} from 'framer-mot
 
 import {Backdrop} from '@sentry/scraps/backdrop';
 import {Container, Flex, Stack, type StackProps} from '@sentry/scraps/layout';
+import {TooltipContext} from '@sentry/scraps/tooltip';
 
 export type BottomSheetProps = {
   children: ReactNode;
@@ -114,6 +115,7 @@ function SheetOverlay(props: SheetContentProps) {
 
 function SheetContent({children, state, ...label}: SheetContentProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const [sheet, setSheet] = useState<HTMLDivElement | null>(null);
   const theme = useTheme();
   const {height} = useViewportSize();
   const isPresent = useIsPresent();
@@ -125,7 +127,10 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
     ref
   );
 
-  useEffect(() => focusSheet(ref.current), []);
+  useEffect(() => {
+    focusSheet(ref.current);
+    setSheet(ref.current);
+  }, []);
 
   return (
     // The underlay wraps the sheet so useModalOverlay does not make it inert.
@@ -177,7 +182,8 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
         }}
       >
         <DismissButton onDismiss={state.close} />
-        {children}
+        {/* Tooltips outside the sheet are inert, so they would close on hover. */}
+        <TooltipContext value={{container: sheet}}>{children}</TooltipContext>
         <DismissButton onDismiss={state.close} />
       </MotionSheet>
     </Container>

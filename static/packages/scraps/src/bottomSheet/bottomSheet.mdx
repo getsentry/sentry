@@ -16,6 +16,7 @@ import {
   DrawerDemo,
   ModalDemo,
   ScrollingDemo,
+  TooltipDemo,
 } from 'sentry/components/core/bottomSheet/__stories__/demos';
 
 export const documentation = import('!!type-loader!@sentry/scraps/bottomSheet');
@@ -72,6 +73,14 @@ Long content scrolls inside the sheet while the page stays in place. The sheet's
   </Stack>
 </BottomSheet>
 ```
+
+## Tooltips
+
+Tooltips render inside the sheet, so users can move the pointer into them and use their links.
+
+<Storybook.Demo>
+  <TooltipDemo />
+</Storybook.Demo>
 
 ## Inside a Modal or Drawer
 
