@@ -39,6 +39,7 @@ type Props = {
   groupingCurrentLevel?: Group['metadata']['current_level'];
   includeSystemFrames?: boolean;
   isHoverPreviewed?: boolean;
+  maxDepth?: number;
   meta?: Record<any, any>;
 };
 
@@ -51,6 +52,7 @@ export function NativeContent({
   isHoverPreviewed,
   groupingCurrentLevel,
   includeSystemFrames = true,
+  maxDepth,
   meta,
 }: Props) {
   const frames = data.frames ?? [];
@@ -211,6 +213,10 @@ export function NativeContent({
       return <OmittedFrames key={frameIndex} omittedFrames={data.framesOmitted} />;
     })
     .filter((frame): frame is React.ReactElement => !!frame);
+
+  if (maxDepth !== undefined) {
+    convertedFrames = convertedFrames.slice(-maxDepth);
+  }
 
   if (newestFirst) {
     convertedFrames = convertedFrames.toReversed();

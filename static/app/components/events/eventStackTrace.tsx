@@ -3,7 +3,7 @@ import {Fragment, useMemo} from 'react';
 import {IssueStackTrace} from 'sentry/components/stackTrace/issueStackTrace';
 import {getOrderedExceptions} from 'sentry/components/stackTrace/issueStackTrace/utils';
 import {IssueThreadStackTrace} from 'sentry/components/stackTrace/native/issueThreadStackTrace';
-import type {Event} from 'sentry/types/event';
+import type {Event, ExceptionValue} from 'sentry/types/event';
 import {EntryType} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
@@ -12,6 +12,7 @@ import {defined} from 'sentry/utils/defined';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {isNativePlatform} from 'sentry/utils/platform';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {SectionKey} from 'sentry/views/issueDetails/context';
 import {
   getHangProfileData,
   MetricKitHangProfileSection,
@@ -74,12 +75,38 @@ export function hasEventStackTrace(
   group: Group,
   organization: Organization
 ): boolean {
+  return getEventStackTraceSectionKey(event, group, organization) !== null;
+}
+
+export function getEventStackTraceSectionKey(
+  event: Event,
+  group: Group,
+  organization: Organization
+): SectionKey | null {
   const {exception, stacktrace, threads, hangProfileData} = getEventStackTraceData(
     event,
     group,
     organization
   );
-  return Boolean(hangProfileData || exception || stacktrace || threads);
+  if (hangProfileData) {
+    return SectionKey.STACKTRACE_FLAMEGRAPH;
+  }
+  // Threads render the exception inside their own section.
+  if (threads) {
+    return (threads.data.values?.length ?? 0) > 1
+      ? SectionKey.STACKTRACE
+      : SectionKey.THREADS;
+  }
+  if (
+    exception &&
+    (!stacktrace ||
+      exception.data.values?.some(
+        (value: ExceptionValue) => value.stacktrace?.frames?.length
+      ))
+  ) {
+    return SectionKey.EXCEPTION;
+  }
+  return stacktrace ? SectionKey.STACKTRACE : null;
 }
 
 export function EventStackTrace({
