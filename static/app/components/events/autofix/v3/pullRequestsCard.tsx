@@ -204,10 +204,10 @@ function PullRequestRow({
   );
 
   return (
-    <Flex align="start" gap="xs" borderColor="secondary" radius="md">
+    <Flex align="center" gap="xs" borderColor="secondary" radius="md">
       {href ? <PullRequestLink href={href}>{content}</PullRequestLink> : content}
       {actions && (
-        <Flex flexShrink={0} paddingTop="2xs" paddingRight="sm" marginLeft="auto">
+        <Flex flexShrink={0} paddingRight="sm" marginLeft="auto">
           {actions}
         </Flex>
       )}
