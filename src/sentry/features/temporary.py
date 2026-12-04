@@ -633,4 +633,7 @@ def register_temporary_features(manager: FeatureManager) -> None:
     # Enable the experimental Relay Browser Report integration
     manager.add("organizations:browser-report-ingestion", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
 
+    # Enable the Symbolicator MCP tool invocation endpoint
+    manager.add("organizations:native-tools", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
+
     # fmt: on
