@@ -1,5 +1,6 @@
 import pytest
 from scm.errors import (
+    MalformedExternalId,
     PathIsDirectory,
     ProviderNotFound,
     RateLimitExceeded,
@@ -74,6 +75,7 @@ def test_transport_failure_is_the_clients_error() -> None:
         (ResourceForbidden(), ApiForbiddenError, 403),
         (ResourceNotFound(detail="acme/widget"), ApiError, 404),
         (PathIsDirectory(), ApiError, 404),
+        (ProviderNotFound(), ApiError, 404),
         (RepositoryNotFound(), ApiError, 404),
         (RepositoryInactive(), ApiError, 404),
         (RateLimitExceeded(), ApiRateLimitedError, 429),
@@ -90,8 +92,8 @@ def test_error_without_a_response(
 
 
 def test_unknown_error_without_a_response() -> None:
-    api_error = to_api_error(ProviderNotFound())
+    api_error = to_api_error(MalformedExternalId())
 
     assert type(api_error) is ApiError
     assert api_error.code is None
-    assert str(api_error) == "An unsupported integration provider was found."
+    assert str(api_error) == "The repository's external ID was malformed."

@@ -1,5 +1,6 @@
 from scm.errors import (
     PathIsDirectory,
+    ProviderNotFound,
     RateLimitExceeded,
     RepositoryInactive,
     RepositoryNotFound,
@@ -35,6 +36,7 @@ _STATUS_BY_SCM_ERROR: dict[type[SCMCodedError], int] = {
     ResourceForbidden: 403,
     ResourceNotFound: 404,
     PathIsDirectory: 404,
+    ProviderNotFound: 404,
     RepositoryNotFound: 404,
     RepositoryInactive: 404,
     RateLimitExceeded: 429,
