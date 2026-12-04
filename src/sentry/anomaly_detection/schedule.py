@@ -75,6 +75,10 @@ def _closed_end() -> datetime:
     silo_mode=SiloMode.CELL,
 )
 def schedule_anomaly_detectors() -> None:
+    # Nothing indexes Detector.type, so finding enabled organizations scans the table.
+    # Cells that run no anomaly detection skip that scan.
+    if not options.get("anomaly_detection.schedule.enabled"):
+        return
     max_organizations = options.get("anomaly_detection.max_organizations_per_tick")
     cursor_key = f"anomaly-detection:fanout:v1:{get_local_cell().name}"
     after = cache.get(cursor_key, 0)
@@ -112,6 +116,8 @@ def cleanup_anomaly_detection_state() -> None:
 
     Evaluator checkpoints need no cleanup: they expire in Redis once they stop advancing.
     """
+    if not options.get("anomaly_detection.schedule.enabled"):
+        return
     now = timezone.now()
     # Every anomaly has its own group key, so resolved detector state only grows.
     _bulk_delete(

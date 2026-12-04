@@ -48,6 +48,7 @@ NOW = datetime(2025, 1, 1, 12, 3, 12, tzinfo=UTC)
 END = datetime(2025, 1, 1, 12, 1, tzinfo=UTC)
 START = END - timedelta(minutes=1)
 FEATURES = {schedule.FEATURE: True}
+SCHEDULING = {"anomaly_detection.schedule.enabled": True}
 CHECKPOINT = Checkpoint({}, {}, EvaluatorState())
 BLOB = codec.encode(CHECKPOINT)
 
@@ -132,6 +133,7 @@ class TestAnomalySchedule(TestCase):
             return name in gated.get(entities, ())
 
         with (
+            self.options(SCHEDULING),
             patch.object(features, "has", side_effect=allowed),
             patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
         ):
@@ -147,7 +149,7 @@ class TestAnomalySchedule(TestCase):
         ids = sorted(organization.id for organization in organizations)
         with (
             self.feature(FEATURES),
-            self.options({"anomaly_detection.max_organizations_per_tick": 2}),
+            self.options({**SCHEDULING, "anomaly_detection.max_organizations_per_tick": 2}),
             patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
         ):
             schedule.schedule_anomaly_detectors()
@@ -155,6 +157,22 @@ class TestAnomalySchedule(TestCase):
             enqueue.reset_mock()
             schedule.schedule_anomaly_detectors()
             assert [entry.args[0] for entry in enqueue.call_args_list] == ids[2:] + ids[:1]
+
+    @freeze_time(NOW)
+    def test_scheduler_and_cleanup_skip_their_scans_until_enabled(self) -> None:
+        self.make_detector(self.project)
+        with (
+            self.feature(FEATURES),
+            patch.object(schedule, "_enabled_detectors") as detectors,
+            patch.object(schedule, "_bulk_delete") as delete,
+            patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
+        ):
+            schedule.schedule_anomaly_detectors()
+            schedule.cleanup_anomaly_detection_state()
+
+        detectors.assert_not_called()
+        delete.assert_not_called()
+        enqueue.assert_not_called()
 
     @freeze_time(NOW)
     def test_cleanup_prunes_old_resolved_detector_state(self) -> None:
@@ -181,7 +199,8 @@ class TestAnomalySchedule(TestCase):
             date_updated=NOW - timedelta(days=29)
         )
 
-        schedule.cleanup_anomaly_detection_state()
+        with self.options(SCHEDULING):
+            schedule.cleanup_anomaly_detection_state()
 
         assert set(DetectorState.objects.values_list("id", flat=True)) == {
             old_triggered.id,

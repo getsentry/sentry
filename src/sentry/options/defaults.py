@@ -3135,6 +3135,13 @@ register(
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 # Anomaly detection rollout limits (sentry.anomaly_detection.schedule)
+# Whether this cell scans for anomaly detectors to schedule and cleans up their state.
+register(
+    "anomaly_detection.schedule.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 register(
     "anomaly_detection.max_organizations_per_tick",
     type=Int,
