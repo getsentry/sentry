@@ -270,8 +270,8 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
                       textValue={tab.name}
                     >
                       <Flex as="span" align="center" gap="xs">
-                        {tab.name}
                         {tab.hasUnread ? <TabUnreadIndicator /> : null}
+                        {tab.name}
                         {tab.count === null ? null : (
                           <Badge variant="muted">
                             <Text tabular variant="inherit">
