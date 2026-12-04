@@ -494,6 +494,73 @@ describe('VirtualizedViewManger', () => {
         manager.computeSpanTextPlacement(makeNode(), span, '100.00ms')
       );
     });
+
+    describe('next to a collapsed gap', () => {
+      const span: [number, number] = [0, 10];
+      // The span is followed by a gap and then by activity until the end of the trace
+      const nodes = [
+        {...shifted, type: 'span', space: span},
+        {type: 'span', space: [400, 600]},
+      ] as BaseNode[];
+
+      function drawGapMarker(manager: VirtualizedViewManager) {
+        manager.recomputeSpanToPXMatrix();
+        const ref = document.createElement('div');
+        Object.defineProperty(ref, 'offsetWidth', {value: 56});
+        manager.collapsed_gap_markers[0] = {gap: manager.time_compression.gaps[0]!, ref};
+        manager.drawCollapsedGapMarkers();
+      }
+
+      it('keeps room for the duration label before the gap', () => {
+        const manager = makeManager();
+        jest.spyOn(manager.text_measurer, 'measure').mockReturnValue(50);
+        manager.recomputeTimeCompression({
+          enabled: true,
+          traceSpace: [0, 1000],
+          nodes,
+          indicators: [],
+        });
+        drawGapMarker(manager);
+
+        const [inside, textTransform] = manager.computeSpanTextPlacement(
+          shifted,
+          span,
+          '100.00ms'
+        );
+
+        expect(inside).toBe(0);
+        expect(textTransform).toBe(manager.transformXFromTimestamp(10) + 3);
+        expect(
+          manager.spanTextOverlapsCollapsedGap(
+            textTransform,
+            50 + CLOCK_DRIFT_ICON_SIZE_PX + CLOCK_DRIFT_ICON_GAP_PX
+          )
+        ).toBe(false);
+      });
+
+      it('does not move the duration label out of the view to avoid the gap marker', () => {
+        const manager = makeManager();
+        jest.spyOn(manager.text_measurer, 'measure').mockReturnValue(50);
+        // Without the label buffer of the manager, the marker leaves no room for the label
+        manager.time_compression = TraceTimeCompression.FromVisibleItems({
+          enabled: true,
+          traceSpace: [0, 1000],
+          physicalWidth: 1000,
+          nodes,
+          indicators: [],
+        });
+        drawGapMarker(manager);
+
+        const [inside, textTransform] = manager.computeSpanTextPlacement(
+          shifted,
+          span,
+          '100.00ms'
+        );
+
+        expect(inside).toBe(0);
+        expect(textTransform).toBe(manager.transformXFromTimestamp(10) + 3);
+      });
+    });
   });
 
   describe('isTimestampInsideCollapsedGap', () => {

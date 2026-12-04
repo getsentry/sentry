@@ -4,6 +4,7 @@ import {createSerializer, parseAsString} from 'nuqs';
 
 import {getDuration} from '@sentry/scraps/duration';
 
+import {formatTraceDuration} from 'sentry/utils/duration/formatTraceDuration';
 import {clamp} from 'sentry/utils/number/clamp';
 import {
   cancelAnimationTimeout,
@@ -49,6 +50,10 @@ import {
 
 const DIVIDER_WIDTH = 6;
 const COLLAPSED_GAP_MARKER_CLEARANCE_PX = 8;
+// The duration pill of a gap marker is centered on the gap and can be up to 56px wide, wider than
+// the gap itself.
+const COLLAPSED_GAP_MARKER_OVERHANG_PX = (56 - COLLAPSED_GAP_WIDTH_PX) / 2;
+const TEXT_PADDING = 3;
 const VITAL_ZOOM_PADDING_RATIO = 0.05;
 
 const serializeFovQueryParam = createSerializer({fov: parseAsString});
@@ -318,7 +323,22 @@ export class VirtualizedViewManager {
       TraceTimeCompression.FromVisibleItems({
         ...options,
         physicalWidth: this.view.trace_physical_space.width,
+        labelBufferPx: node => this.getDurationLabelBufferPx(node),
       })
+    );
+  }
+
+  /**
+   * The room the duration label of a node needs next to its bar, so it does not run into the
+   * marker of a collapsed gap and get placed outside of the view.
+   */
+  private getDurationLabelBufferPx(node: BaseNode): number {
+    const text_width = this.text_measurer.measure(formatTraceDuration(node.space[1]));
+    return (
+      TEXT_PADDING +
+      Math.ceil(text_width + getLabelIconWidthPx(node)) +
+      COLLAPSED_GAP_MARKER_CLEARANCE_PX +
+      COLLAPSED_GAP_MARKER_OVERHANG_PX
     );
   }
 
@@ -1444,8 +1464,6 @@ export class VirtualizedViewManager {
     span_space: [number, number],
     text: string
   ): SpanTextPlacement {
-    const TEXT_PADDING = 3;
-
     const text_anchor_left =
       this.time_compression.toCompressedOffset(span_space[0]) >
       this.time_compression.toCompressedOffset(
@@ -1490,11 +1508,20 @@ export class VirtualizedViewManager {
       TEXT_PADDING;
 
     const choosePlacement = (placements: SpanTextPlacement[]): SpanTextPlacement => {
+      // A placement outside of the view is hidden behind the span list, which is worse than
+      // overlapping a collapsed gap marker.
+      const visible = placements.filter(
+        ([, text_transform]) =>
+          text_transform >= 0 &&
+          text_transform + text_width_ceil <= this.view.trace_physical_space.width
+      );
       return (
-        placements.find(
+        visible.find(
           ([, text_transform]) =>
             !this.spanTextOverlapsCollapsedGap(text_transform, text_width_ceil)
-        ) ?? placements[0]!
+        ) ??
+        visible[0] ??
+        placements[0]!
       );
     };
 
