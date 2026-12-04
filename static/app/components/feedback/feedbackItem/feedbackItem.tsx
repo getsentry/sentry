@@ -28,7 +28,7 @@ import type {FeedbackIssue} from 'sentry/utils/feedback/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {GroupIdProvider} from 'sentry/views/issueDetails/groupIdContext';
 
-import {AgentFeedbackActivity} from './agentFeedbackActivity';
+import {AgentFeedbackToolCalls} from './agentFeedbackToolCalls';
 import {CrashReportSection} from './crashReportSection';
 import {FeedbackActivitySection} from './feedbackActivitySection';
 import {FeedbackItemHeader} from './feedbackItemHeader';
@@ -48,7 +48,7 @@ export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
   const organization = useOrganization();
   const crashReportId = eventData?.contexts?.feedback?.associated_event_id;
   const isAgent = !!eventData && isAgentFeedback(feedbackItem, eventData);
-  // Agent Activity covers the trace, which only holds the feedback submission.
+  // Tool Calls covers the trace, which only holds the feedback submission.
   const hasTracePreview =
     !isAgent &&
     !!eventData?.contexts.trace?.trace_id &&
@@ -84,7 +84,7 @@ export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
           <FeedbackUrl eventData={eventData} feedbackItem={feedbackItem} />
 
           {eventData && feedbackItem.project && isAgent ? (
-            <AgentFeedbackActivity
+            <AgentFeedbackToolCalls
               key={feedbackItem.id}
               event={eventData}
               message={feedbackItem.metadata.message}

@@ -52,7 +52,7 @@ interface Props {
   project: Project;
 }
 
-export function AgentFeedbackActivity({event, message, project}: Props) {
+export function AgentFeedbackToolCalls({event, message, project}: Props) {
   const search = getAgentToolCallSearch(event);
 
   return (
@@ -60,11 +60,11 @@ export function AgentFeedbackActivity({event, message, project}: Props) {
       actions={search && <ExploreButton project={project} search={search} />}
       collapsible
       icon={<IconCode size="xs" />}
-      sectionKey="agent-activity"
-      title={t('Agent Activity')}
+      sectionKey="tool-calls"
+      title={t('Tool Calls')}
     >
       <ErrorBoundary mini>
-        <AgentToolCalls
+        <ToolCallTable
           project={project}
           reportedTool={getReportedTool(event, message)}
           search={search}
@@ -97,7 +97,7 @@ function ExploreButton({
       projects: [Number(project.id)],
       environments: [],
     },
-    referrer: 'feedback-agent-activity',
+    referrer: 'feedback-tool-calls',
   });
 
   return (
@@ -117,7 +117,7 @@ function ExploreButton({
   );
 }
 
-function AgentToolCalls({
+function ToolCallTable({
   project,
   reportedTool,
   search,
@@ -139,22 +139,8 @@ function AgentToolCalls({
     ? calls.find(call => getCallToolName(call) === reportedTool)?.id
     : undefined;
 
-  const linkedByTrace = !search?.scope.value || search.scope.key === 'trace';
-  const userSetupHint = linkedByTrace && (
-    <Text size="sm" variant="muted">
-      {tct(
-        'Call [code:Sentry.setUser()] on each MCP request to link its tool calls to feedback. [link:Learn more]',
-        {
-          code: <Text monospace>{null}</Text>,
-          link: (
-            <ExternalLink href="https://docs.sentry.io/platforms/javascript/guides/node/configuration/apis/#setUser" />
-          ),
-        }
-      )}
-    </Text>
-  );
-
   if (!isLoading && !isError && !calls.length) {
+    const linkedByTrace = !search?.scope.value || search.scope.key === 'trace';
     return (
       <Stack gap="xs">
         <Text size="sm" variant="muted">
@@ -165,49 +151,55 @@ function AgentToolCalls({
                 TOOL_CALL_LOOKBACK_MINUTES
               )}
         </Text>
-        {userSetupHint}
+        {linkedByTrace && (
+          <Text size="sm" variant="muted">
+            {tct(
+              'Call [code:Sentry.setUser()] on each MCP request to link its tool calls to feedback. [link:Learn more]',
+              {
+                code: <Text monospace>{null}</Text>,
+                link: (
+                  <ExternalLink href="https://docs.sentry.io/platforms/javascript/guides/node/configuration/apis/#setUser" />
+                ),
+              }
+            )}
+          </Text>
+        )}
       </Stack>
     );
   }
 
   return (
-    <Stack gap="sm">
-      <SimpleTable
-        aria-busy={isLoading || undefined}
-        aria-label={t('Tool call timeline')}
-        columns={COLUMNS}
-        density="compressed"
-        header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Activity')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Duration')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Time')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
-        }
-      >
-        {search && <FeedbackSubmissionRow date={search.end} />}
-        {isLoading ? (
-          <ToolCallSkeletonRows />
-        ) : isError ? (
-          <SimpleTable.Error
-            message={t('Unable to load tool calls.')}
-            onRetry={refetch}
+    <SimpleTable
+      aria-busy={isLoading || undefined}
+      aria-label={t('Tool call timeline')}
+      columns={COLUMNS}
+      density="compressed"
+      header={
+        <SimpleTable.HeaderRow>
+          <SimpleTable.HeaderCell>{t('Tool')}</SimpleTable.HeaderCell>
+          <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
+          <SimpleTable.HeaderCell>{t('Duration')}</SimpleTable.HeaderCell>
+          <SimpleTable.HeaderCell>{t('Time')}</SimpleTable.HeaderCell>
+        </SimpleTable.HeaderRow>
+      }
+    >
+      {search && <FeedbackSubmissionRow date={search.end} />}
+      {isLoading ? (
+        <ToolCallSkeletonRows />
+      ) : isError ? (
+        <SimpleTable.Error message={t('Unable to load tool calls.')} onRetry={refetch} />
+      ) : (
+        calls.map(call => (
+          <AgentToolCallRow
+            key={call.id}
+            call={call}
+            project={project}
+            reported={call.id === reportedCallId}
+            routingHint={data?.meta?.routingHint}
           />
-        ) : (
-          calls.map(call => (
-            <AgentToolCallRow
-              key={call.id}
-              call={call}
-              project={project}
-              reported={call.id === reportedCallId}
-              routingHint={data?.meta?.routingHint}
-            />
-          ))
-        )}
-      </SimpleTable>
-      {userSetupHint}
-    </Stack>
+        ))
+      )}
+    </SimpleTable>
   );
 }
 
