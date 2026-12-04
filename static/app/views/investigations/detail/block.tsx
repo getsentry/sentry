@@ -1220,15 +1220,22 @@ function getChartMetadata(chart: ReturnType<typeof getRenderableChart>) {
     return null;
   }
 
-  const values = chart.series.flatMap(series => series.data.map(point => point.y));
+  // Filled and smoothed values are derived, so summing them would count
+  // events that were never observed.
+  const values = chart.series.flatMap(series =>
+    series.data.flatMap(point =>
+      point.y === null || point.filled || point.smoothed ? [] : [point.y]
+    )
+  );
   const total = values.reduce((sum, value) => sum + value, 0);
   const firstSeries = chart.series[0];
   const seriesName = firstSeries ? getSeriesName(firstSeries) : null;
-  const totalMetadata = Number.isFinite(total)
-    ? seriesName
-      ? t('%s total %s', new Intl.NumberFormat().format(total), seriesName)
-      : t('%s total', new Intl.NumberFormat().format(total))
-    : null;
+  const totalMetadata =
+    values.length > 0 && Number.isFinite(total)
+      ? seriesName
+        ? t('%s total %s', new Intl.NumberFormat().format(total), seriesName)
+        : t('%s total', new Intl.NumberFormat().format(total))
+      : null;
 
   if (chart.x_axis !== 'time') {
     return totalMetadata;

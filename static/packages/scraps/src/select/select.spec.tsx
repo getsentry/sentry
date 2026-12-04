@@ -197,6 +197,76 @@ it('provides a native input ref and forwards validation attributes', () => {
   expect(inputRef.current).toBeNull();
 });
 
+it('keeps focus and the menu open when clicking No options', async () => {
+  const onBlur = jest.fn();
+  render(
+    <Select
+      aria-label="Fruit"
+      options={[]}
+      value={null}
+      onChange={jest.fn()}
+      onBlur={onBlur}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  const input = screen.getByRole('combobox', {name: 'Fruit'});
+  await userEvent.click(input);
+  await userEvent.click(screen.getByText('No options'));
+
+  expect(input).toHaveFocus();
+  expect(input).toHaveAttribute('aria-expanded', 'true');
+  expect(onBlur).not.toHaveBeenCalled();
+});
+
+it.each(['Fruit group', 'Footer text', 'Custom empty message'])(
+  'keeps focus in the Select when clicking %s',
+  async text => {
+    const onBlur = jest.fn();
+    render(
+      <Select
+        aria-label="Fruit"
+        options={text === 'Custom empty message' ? [] : [{label: 'Fruit group', options}]}
+        value={null}
+        onChange={jest.fn()}
+        onBlur={onBlur}
+        menuFooter={<span>Footer text</span>}
+        noOptionsMessage={() => <span>Custom empty message</span>}
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    const input = screen.getByRole('combobox', {name: 'Fruit'});
+    await userEvent.click(input);
+    await userEvent.click(screen.getByText(text));
+
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+    expect(onBlur).not.toHaveBeenCalled();
+  }
+);
+
+it('allows a footer button to take focus and run its action', async () => {
+  const onAction = jest.fn();
+  render(
+    <Select
+      aria-label="Fruit"
+      options={options}
+      value={null}
+      onChange={jest.fn()}
+      menuFooter={<Button onClick={onAction}>Manage fruit</Button>}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.click(screen.getByRole('combobox', {name: 'Fruit'}));
+  const button = screen.getByRole('button', {name: 'Manage fruit'});
+  await userEvent.click(button);
+
+  expect(button).toHaveFocus();
+  expect(onAction).toHaveBeenCalledTimes(1);
+});
+
 it('renders option details without exposing the option data as attributes', async () => {
   const choice = {
     value: {id: 'apple'},

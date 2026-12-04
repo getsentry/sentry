@@ -78,9 +78,6 @@ from sentry.snuba import (
     discover,
     errors,
     functions,
-    metrics_enhanced_performance,
-    metrics_performance,
-    spans_metrics,
     transactions,
 )
 from sentry.snuba.enrichment_attributes_rpc import EnrichmentAttributes
@@ -103,9 +100,6 @@ TOP_EVENTS_DATASETS = {
     discover,
     EnrichmentAttributes,
     functions,
-    metrics_performance,
-    metrics_enhanced_performance,
-    spans_metrics,
     Spans,
     OurLogs,
     PreprodSize,
@@ -324,14 +318,8 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 if dataset not in TOP_EVENTS_DATASETS:
                     raise ParseError(detail=f"{dataset} doesn't support topEvents yet")
 
-            metrics_enhanced = dataset in {
-                metrics_performance,
-                metrics_enhanced_performance,
-            }
             use_rpc = dataset in RPC_DATASETS
 
-            sentry_sdk.set_tag("performance.metrics_enhanced", metrics_enhanced)
-            sentry_sdk.set_attribute("performance.metrics_enhanced", metrics_enhanced)
             try:
                 snuba_params = self.get_snuba_params(
                     request,
@@ -671,7 +659,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         # request. Logging allowlisted (unblocked) orgs too lets us see who
         # still relies on these datasets before shrinking the allowlist.
         is_external_api_request = request.auth and referrer == Referrer.API_AUTH_TOKEN_EVENTS
-        is_legacy_dataset = dataset in {transactions, discover, metrics_enhanced_performance}
+        is_legacy_dataset = dataset in {transactions, discover}
         is_blocked = features.has(
             "organizations:events-endpoint-transactions-discover-blocked",
             organization,
@@ -689,15 +677,20 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     "endpoint_name": "organization-events-timeseries",
                 },
             )
-        incremental_loading = not transformations and features.has(
+        if transformations:
+            cache_disabled_reason: str | None = "transformations"
+        elif not features.has(
             "organizations:explore-incremental-timeseries",
             organization,
             actor=request.user,
-        )
-        # skipCache only applies while incremental caching is enabled.
-        skip_cache = incremental_loading and request.GET.get("skipCache") == "1"
+        ):
+            cache_disabled_reason = "flag_off"
+        elif request.GET.get("skipCache") == "1":
+            cache_disabled_reason = "skip_cache"
+        else:
+            cache_disabled_reason = None
         loaded_cache = read_timeseries_cache(
-            enabled=incremental_loading and not skip_cache,
+            disabled_reason=cache_disabled_reason,
             request=request,
             dataset=dataset,
             rollup=rollup,
@@ -722,7 +715,12 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 sampling_mode=snuba_params.sampling_mode,
                 additional_queries=additional_queries,
             )
-            loaded_cache.candidate = loaded_cache.candidate and not externally_scoped
+            if externally_scoped:
+                loaded_cache.candidate = False
+                # read_timeseries_cache already recorded a hit or miss for the shared cache.
+                sentry_sdk.set_attribute("query.cache.hit", "false")
+                sentry_sdk.set_attribute("query.cache.invalid_reason", "externally_scoped")
+                sentry_sdk.set_attribute("query.cache.truncated", "None")
 
         if top_events > 0:
             return self.get_top_events_series(
