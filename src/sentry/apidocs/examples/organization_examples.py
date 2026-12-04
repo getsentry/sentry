@@ -302,6 +302,7 @@ class OrganizationExamples:
                 "autoOpenPrs": False,
                 "defaultCodingAgent": "seer",
                 "defaultCodingAgentIntegrationId": None,
+                "seerInvestigationSlackChannelId": None,
                 "defaultAutomatedRunStoppingPoint": "code_changes",
                 "agenticTriageCohort": None,
                 "issueAlertsThreadFlag": True,
