@@ -992,6 +992,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.seer.entrypoints.operator",
     "sentry.seer.entrypoints.slack.messaging",
     "sentry.seer.entrypoints.slack.tasks",
+    "sentry.seer.workflows.anomaly_investigation",
     "sentry.seer.workflows.scheduled",
     "sentry.seer.workflows.slack",
     "sentry.seer_workflow_outputs.tasks",

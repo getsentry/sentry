@@ -12,10 +12,9 @@ import logging
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, ClassVar, Literal, assert_never
+from typing import Any, ClassVar, Literal
 from uuid import uuid4
 
-from django.db.models import QuerySet
 from pydantic import BaseModel, root_validator, validator
 
 from sentry import features
@@ -31,30 +30,21 @@ from sentry.cadence.api import (
     register_trigger_type,
     set_schedule,
 )
-from sentry.constants import ObjectStatus
-from sentry.models.project import Project
 from sentry.seer.models.workflow import (
     SeerSkill,
     SeerWorkflowConfig,
     SeerWorkflowConfigExtras,
-    SeerWorkflowConfigProject,
     SeerWorkflowExecutionExtras,
-    SeerWorkflowFilters,
     SeerWorkflowRun,
     SeerWorkflowRunSource,
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.base import (
-    AllProjects,
     AutomationDefinition,
     ConfigUpdate,
     LockedConfig,
-    ScopeSelection,
-    SelectedMonitors,
-    SelectedProjects,
-    WorkflowUpdateError,
+    ProjectScopedDefinition,
     lock_config,
-    validate_project_ids,
 )
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.silo.base import SiloMode
@@ -155,7 +145,9 @@ def sync_schedule(config: SeerWorkflowConfig) -> None:
         )
 
 
-class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInputs]):
+class ScheduleDefinition(
+    ProjectScopedDefinition, AutomationDefinition[ScheduledRunInputs | ManualRunInputs]
+):
     """Runs on the config's schedule, over the projects the config selects."""
 
     strategy = SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
@@ -172,54 +164,6 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         )
         WorkflowDataConditionGroup.objects.create(workflow=workflow, condition_group=action_group)
         DataConditionGroupAction.objects.create(condition_group=action_group, action=action)
-
-    def projects(self, config: SeerWorkflowConfig) -> QuerySet[Project]:
-        projects = Project.objects.filter(
-            organization_id=config.organization_id, status=ObjectStatus.ACTIVE
-        )
-        if not SeerWorkflowFilters.parse_obj(config.filters).all_projects:
-            projects = projects.filter(
-                id__in=SeerWorkflowConfigProject.objects.filter(config=config).values("project_id")
-            )
-        return projects
-
-    def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
-        match selection:
-            case AllProjects():
-                all_projects = True
-                project_ids: set[int] = set()
-            case SelectedProjects(project_ids=selected):
-                all_projects = False
-                project_ids = set(selected)
-            case SelectedMonitors():
-                raise WorkflowUpdateError(
-                    "This automation type does not support monitor selection."
-                )
-            case _:
-                assert_never(selection)
-
-        config = update.config
-        validate_project_ids(config.organization_id, project_ids)
-
-        links = SeerWorkflowConfigProject.objects.filter(config=config)
-        existing = set(links.values_list("project_id", flat=True))
-        removed = existing - project_ids
-        added = project_ids - existing
-        if removed or added:
-            links.filter(project_id__in=removed).delete()
-            SeerWorkflowConfigProject.objects.bulk_create(
-                [
-                    SeerWorkflowConfigProject(config=config, project_id=project_id)
-                    for project_id in sorted(added)
-                ]
-            )
-            update.mark_related_changed()
-
-        filters = SeerWorkflowFilters.parse_obj(config.filters)
-        if filters.all_projects != all_projects:
-            filters.all_projects = all_projects
-            config.filters = config.filters | filters.dict()
-            update.mark("filters")
 
     def sync(self, config: SeerWorkflowConfig) -> None:
         sync_schedule(config)

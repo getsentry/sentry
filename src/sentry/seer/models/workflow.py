@@ -24,6 +24,7 @@ class SeerWorkflowStrategy(models.TextChoices):
     DUPLICATE_MONITORS = "duplicate_monitors"
     BREACHED_METRIC_INVESTIGATION = "breached_metric_investigation"
     SCHEDULED_INVESTIGATION = "scheduled_investigation"
+    ANOMALY_INVESTIGATION = "anomaly_investigation"
 
 
 # Strategies with one config per organization, found or created by get_or_create_for_strategy.
@@ -37,6 +38,7 @@ SEER_CONFIGURABLE_WORKFLOW_STRATEGIES = frozenset(
     {
         SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
         SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+        SeerWorkflowStrategy.ANOMALY_INVESTIGATION,
     }
 )
 
@@ -191,6 +193,7 @@ class SeerWorkflowRunSource(models.TextChoices):
     CRON = "cron"
     MANUAL = "manual"
     EVENT = "event"
+    DETECTOR = "detector"
 
 
 class SeerWorkflowExecutionStatus(models.TextChoices):
