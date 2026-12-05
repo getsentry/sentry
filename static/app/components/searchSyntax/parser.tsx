@@ -77,7 +77,7 @@ export const comparisonOperators = [
  * src/sentry/api/event_search.py, which rejects longer patterns outright.
  * fixtures/search-syntax/regex_operator.json pins the two together.
  */
-const MAX_REGEX_PATTERN_LENGTH = 64;
+const MAX_REGEX_PATTERN_LENGTH = 256;
 
 function getRegexPatternLength(pattern: string) {
   return pattern.replaceAll(/\\./g, '_').length;
