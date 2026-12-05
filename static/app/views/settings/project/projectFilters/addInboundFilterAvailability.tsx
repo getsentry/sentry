@@ -26,8 +26,10 @@ export function getAddInboundFilterAvailability(
 
   // The API refuses writes without the plan feature or write access, so say so
   // up front instead of letting the modal fail on save.
+  // The issue preview can pass the slim project embedded in a group, which
+  // carries no `features`, so treat a missing list as lacking the feature.
   let disabledReason: string | undefined;
-  if (!project.features.includes('custom-inbound-filters')) {
+  if (!project.features?.includes('custom-inbound-filters')) {
     disabledReason = t('Your plan does not include custom inbound filters');
   } else if (!hasEveryAccess(['project:write'], {organization, project})) {
     disabledReason = t('You need project write access to add custom inbound filters');
