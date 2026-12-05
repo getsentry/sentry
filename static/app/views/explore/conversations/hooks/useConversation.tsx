@@ -137,16 +137,32 @@ export interface ConversationStats {
   usageByModel: ConversationModelUsage[];
 }
 
+/** One trace of a conversation, counted over all its spans rather than the loaded ones. */
+export interface ConversationTraceSummary {
+  /** When the trace's last AI span in the conversation finished, in milliseconds. */
+  endTimestamp: number;
+  /** AI spans whose status isn't ok, counted like `ConversationStats.errors`. */
+  errors: number;
+  /** When the trace's first AI span in the conversation started, in milliseconds. */
+  startTimestamp: number;
+  traceId: string;
+}
+
 export interface ConversationApiResponse {
   conversationId: string;
   spans: ConversationApiSpan[];
   stats: ConversationStats;
   title: string | null;
+  /** Set on the first page when the conversation has more traces than `traces` lists. */
+  hasMoreTraces?: boolean;
+  /** The conversation's traces in start order. Only set on the first page. */
+  traces?: ConversationTraceSummary[];
 }
 
 interface UseConversationResult {
   canAutoFetchNextPage: boolean;
   error: boolean;
+  hasMoreTraces: boolean;
   hasNextPage: boolean;
   hasReachedPageLimit: boolean;
   isFetchingNextPage: boolean;
@@ -159,6 +175,11 @@ interface UseConversationResult {
   nodes: AITraceSpanNode[];
   stats: ConversationStats | null;
   title: string | null;
+  /**
+   * The conversation's traces, from the first page. Null until it loads, or when
+   * the API doesn't return them.
+   */
+  traces: ConversationTraceSummary[] | null;
   /** Who the conversation was with, from the first span that says. */
   user: ConversationUserIdentity | null;
 }
@@ -517,6 +538,8 @@ export function useConversation(
   const firstPage = data?.pages[0]?.json;
   const title = firstPage?.title ?? null;
   const stats = firstPage?.stats ?? null;
+  const traces = firstPage?.traces ?? null;
+  const hasMoreTraces = firstPage?.hasMoreTraces ?? false;
 
   const {nodes, nodeTraceMap} = useMemo(
     () => buildConversationNodes(allSpans, {organization, markScrubbed: true}),
@@ -539,7 +562,9 @@ export function useConversation(
       loadRemainingPages,
       isNextPageError: false,
       error: false,
+      hasMoreTraces: false,
       title: null,
+      traces: null,
       user: null,
     };
   }
@@ -558,7 +583,9 @@ export function useConversation(
     loadRemainingPages,
     isNextPageError: isFetchNextPageError,
     error: isLoadingError || (autoFetchAll && isFetchNextPageError),
+    hasMoreTraces,
     title,
+    traces,
     user,
   };
 }

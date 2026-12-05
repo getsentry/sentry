@@ -58,8 +58,17 @@ function ConversationDetailPage() {
     () => ({conversationId, startTimestamp, endTimestamp}),
     [conversationId, startTimestamp, endTimestamp]
   );
-  const {stats, nodes, nodeTraceMap, isLoading, hasNextPage, title, user} =
-    useConversation({...conversation, autoFetchAll: false});
+  const {
+    stats,
+    nodes,
+    nodeTraceMap,
+    isLoading,
+    hasNextPage,
+    hasMoreTraces,
+    title,
+    traces,
+    user,
+  } = useConversation({...conversation, autoFetchAll: false});
   const [expandAll, setExpandAll] = useState<CollapsibleExpandAll | null>(null);
   // The page stays mounted when moving to another conversation.
   const [expandAllConversationId, setExpandAllConversationId] = useState(conversationId);
@@ -145,6 +154,8 @@ function ConversationDetailPage() {
         stats={stats}
         nodes={nodes}
         nodeTraceMap={nodeTraceMap}
+        traces={traces}
+        hasMoreTraces={hasMoreTraces}
         conversationId={conversationId}
         title={title}
         user={user}

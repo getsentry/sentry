@@ -82,7 +82,8 @@ function mockApis(
   title: string | null = null,
   spans: Array<Record<string, unknown>> = CONVERSATION_BODY,
   statOverrides: Partial<ConversationStats> = {},
-  {cursor, nextCursor}: {cursor?: string; nextCursor?: string} = {}
+  {cursor, nextCursor}: {cursor?: string; nextCursor?: string} = {},
+  conversationFields: Record<string, unknown> = {}
 ) {
   const url = `/organizations/org-slug/agents/conversations/${CONVERSATION_ID}/`;
   const request = MockApiClient.addMockResponse({
@@ -93,6 +94,7 @@ function mockApis(
       title,
       spans,
       stats: {...DEFAULT_STATS, ...statOverrides},
+      ...conversationFields,
     },
     headers: nextCursor
       ? {
@@ -720,6 +722,57 @@ describe('ConversationDetailPage summary stats', () => {
     const url = new URL(tracesLink.getAttribute('href')!, 'https://sentry.io');
     expect(url.searchParams.get('query')).toBe(
       `gen_ai.conversation.id:"${CONVERSATION_ID}"`
+    );
+  });
+
+  it('counts every trace of the conversation, not only the loaded ones', async () => {
+    const trace = (traceId: string) => ({
+      traceId,
+      startTimestamp: 1_000_000,
+      endTimestamp: 1_001_000,
+      errors: 0,
+    });
+    mockApis(
+      null,
+      CONVERSATION_BODY,
+      {},
+      {nextCursor: 'next'},
+      {
+        traces: [trace('trace-1'), trace('trace-2'), trace('trace-3')],
+        hasMoreTraces: false,
+      }
+    );
+    renderPage();
+
+    expect(
+      within(await findStat('Traces')).getByRole('link', {name: '3'})
+    ).toBeInTheDocument();
+  });
+
+  it('links a single trace to the trace view while more spans are to load', async () => {
+    mockApis(
+      null,
+      CONVERSATION_BODY,
+      {},
+      {nextCursor: 'next'},
+      {
+        traces: [
+          {
+            traceId: 'trace-1',
+            startTimestamp: 1_000_000,
+            endTimestamp: 1_001_000,
+            errors: 0,
+          },
+        ],
+        hasMoreTraces: false,
+      }
+    );
+    renderPage();
+
+    const tracesLink = within(await findStat('Traces')).getByRole('link', {name: '1'});
+    expect(tracesLink).toHaveAttribute(
+      'href',
+      expect.stringContaining('/explore/traces/trace/trace-1/?node=span-span-a')
     );
   });
 

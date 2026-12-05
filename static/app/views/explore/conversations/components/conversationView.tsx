@@ -12,6 +12,7 @@ import {
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
+import {useDimensions} from 'sentry/utils/useDimensions';
 import {
   useConversation,
   type UseConversationsOptions,
@@ -84,6 +85,8 @@ export function ConversationViewContent({
     loadNextPage,
     loadRemainingPages,
     isNextPageError,
+    traces,
+    hasMoreTraces,
   } = useConversation({...conversation, autoFetchAll: false});
 
   const [detailState, setDetailState] = useQueryStates(
@@ -133,6 +136,14 @@ export function ConversationViewContent({
     });
 
   const endRef = useRef<HTMLDivElement>(null);
+  // State rather than a ref, so the height is measured when the search mounts,
+  // such as on switching to the transcript tab.
+  const [searchElement, setSearchElement] = useState<HTMLDivElement | null>(null);
+  const searchRef = useMemo(() => ({current: searchElement}), [searchElement]);
+  const {height: searchHeight} = useDimensions({elementRef: searchRef});
+  const traceNavigation = traces
+    ? {traces, hasMoreTraces, stickyTop: searchHeight, loadRemainingPages}
+    : undefined;
   // Null until the observer first reports, so the jump button doesn't flash.
   const [isAtEnd, setIsAtEnd] = useState<boolean | null>(null);
 
@@ -211,6 +222,7 @@ export function ConversationViewContent({
             {isTranscript && onSelectSpan && (
               <TranscriptSearch
                 key={conversation.conversationId}
+                ref={setSearchElement}
                 rootRef={contentRef}
                 canLoadMore={canAutoFetchNextPage}
                 hasReachedPageLimit={hasReachedPageLimit}
@@ -229,6 +241,7 @@ export function ConversationViewContent({
                   nodes={nodes}
                   messages={messages}
                   nodeTraceMap={nodeTraceMap}
+                  traceNavigation={traceNavigation}
                   selectedNodeId={displayedNode?.id ?? null}
                   onSelectNode={handleSelectAndOpenDetail}
                   onViewTimeline={onViewTimeline}

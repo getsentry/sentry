@@ -1,4 +1,13 @@
-import {memo, useCallback, useEffect, useMemo} from 'react';
+import {
+  Fragment,
+  memo,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import * as Sentry from '@sentry/react';
@@ -30,6 +39,7 @@ import {formatBytesBase10} from 'sentry/utils/bytes/formatBytesBase10';
 import {getShortEventId} from 'sentry/utils/events';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import type {ConversationTraceSummary} from 'sentry/views/explore/conversations/hooks/useConversation';
 import {useSelectionOpenState} from 'sentry/views/explore/conversations/hooks/useSelectionOpenState';
 import {
   callContainsNode,
@@ -64,6 +74,7 @@ import {ConversationMissingMessagesAlert} from './conversationMissingMessagesAle
 import {MessageToolCalls} from './messageToolCalls';
 import {SubAgentRow, type RenderTranscriptMessages} from './subAgentRow';
 import {ToolTag} from './toolTag';
+import {TRACE_SECTION_HEADER_HEIGHT, TraceSectionHeader} from './traceSectionHeader';
 import {TranscriptSpanRow} from './transcriptSpanRow';
 
 interface MessagesPanelProps {
@@ -78,7 +89,8 @@ interface MessagesPanelProps {
   messages?: ConversationMessage[];
   /**
    * The trace of each node, by node id. When the conversation spans several
-   * traces, the transcript marks where each one starts and links to it.
+   * traces, each trace gets its own section. Without `traceNavigation`, a
+   * divider marks where each loaded trace starts and links to it.
    */
   nodeTraceMap?: Map<string, string>;
   /**
@@ -86,6 +98,21 @@ interface MessagesPanelProps {
    * empty transcript state when a conversation has no inference spans.
    */
   onViewTimeline?: () => void;
+  traceNavigation?: TraceNavigation;
+}
+
+/**
+ * What a transcript needs to give each trace of a conversation a pinned header
+ * with a list of every trace to jump to.
+ */
+export interface TraceNavigation {
+  hasMoreTraces: boolean;
+  /** Distance from the top of the scroll container where the headers pin. */
+  stickyTop: number;
+  /** All of the conversation's traces, not only the loaded ones. */
+  traces: ConversationTraceSummary[];
+  /** Loads the rest of the conversation, to jump to a trace that hasn't loaded yet. */
+  loadRemainingPages?: (signal: AbortSignal) => Promise<number>;
 }
 
 /**
@@ -99,6 +126,7 @@ export function MessagesPanel({
   isLoading,
   messages: messagesProp,
   nodeTraceMap,
+  traceNavigation,
 }: MessagesPanelProps) {
   const messages = useMemo(
     () => messagesProp ?? extractMessagesFromNodes(nodes),
@@ -145,6 +173,7 @@ export function MessagesPanel({
         messages={messages}
         nodeMap={nodeMap}
         nodeTraceMap={nodeTraceMap}
+        traceNavigation={traceNavigation}
         selectedNodeId={selectedNodeId}
         onSelectNode={onSelectNode}
       />
@@ -161,6 +190,7 @@ interface TranscriptMessagesProps {
   nested?: boolean;
   /** See `MessagesPanelProps.nodeTraceMap`. */
   nodeTraceMap?: Map<string, string>;
+  traceNavigation?: TraceNavigation;
 }
 
 /**
@@ -174,6 +204,7 @@ function TranscriptMessages({
   onSelectNode,
   nested = false,
   nodeTraceMap,
+  traceNavigation,
 }: TranscriptMessagesProps) {
   // Detect XML once per list so selection re-renders don't re-parse every message.
   const hasXmlByMessageId = useMemo(() => {
@@ -187,10 +218,29 @@ function TranscriptMessages({
     return map;
   }, [messages]);
 
-  const {blocks, hasInterleavedTraces} = useMemo(
-    () => groupEventRuns(messages, nodeTraceMap),
-    [messages, nodeTraceMap]
+  // A single trace needs no navigation: the header's Traces link goes to it.
+  // Without trace navigation, only the loaded traces are known.
+  const showTraces = useMemo(
+    () =>
+      traceNavigation
+        ? traceNavigation.traces.length > 1
+        : new Set(
+            messages.map(message => nodeTraceMap?.get(message.nodeId)).filter(Boolean)
+          ).size > 1,
+    [messages, nodeTraceMap, traceNavigation]
   );
+  const {sections, hasInterleavedTraces} = useMemo(
+    () => groupEventRuns(messages, showTraces ? nodeTraceMap : undefined),
+    [messages, nodeTraceMap, showTraces]
+  );
+  const traceTitles = useMemo(
+    () =>
+      showTraces && traceNavigation && nodeTraceMap
+        ? getTraceTitles(messages, nodeTraceMap)
+        : null,
+    [messages, nodeTraceMap, showTraces, traceNavigation]
+  );
+  const jumpToTrace = useJumpToTrace(sections, traceNavigation?.loadRemainingPages);
 
   // Interleaved traces get a boundary each time the trace changes, so a trace
   // can start more than once. Report them to learn how common they are.
@@ -219,138 +269,255 @@ function TranscriptMessages({
 
   const List = nested ? NestedMessageList : Stack;
 
-  return (
-    <List gap="0" width="100%">
-      {blocks.map(block => {
-        if (block.type === 'trace') {
-          return (
-            <TraceBoundary
-              key={block.key}
-              traceId={block.traceId}
-              spanId={block.nodeId}
-              timestamp={nodeMap.get(block.nodeId)?.startTimestamp}
-            />
-          );
-        }
-        const rows = block.items.map(({message, part}) => {
-          const key = part ? `${message.id}-${part}` : message.id;
-          const hasXmlTags = hasXmlByMessageId.get(message.id) ?? false;
+  const renderBlock = (block: TranscriptBlock) => {
+    const rows = block.items.map(({message, part}) => {
+      const key = part ? `${message.id}-${part}` : message.id;
+      const hasXmlTags = hasXmlByMessageId.get(message.id) ?? false;
 
-          if (message.role === 'user') {
-            return (
-              <UserTurn
-                key={key}
-                nodeId={message.nodeId}
-                content={message.content}
-                hasXmlTags={hasXmlTags}
-              />
-            );
-          }
-
-          if (message.role === 'embedding') {
-            return (
-              <EmbeddingTurn
-                key={key}
-                message={message}
-                isSelected={message.nodeId === selectedNodeId}
-              />
-            );
-          }
-
-          if (message.role === 'evaluation') {
-            return (
-              <EvaluationTurn
-                key={key}
-                message={message}
-                node={nodeMap.get(message.nodeId)}
-                isSelected={message.nodeId === selectedNodeId}
-                onSelectNode={onSelectNode}
-              />
-            );
-          }
-
-          if (message.role === 'extraction') {
-            return (
-              <ExtractionTurn
-                key={key}
-                message={message}
-                node={nodeMap.get(message.nodeId)}
-                isSelected={message.nodeId === selectedNodeId}
-                onSelectNode={onSelectNode}
-              />
-            );
-          }
-
-          if (message.role === 'memory') {
-            return (
-              <MemoryTurn
-                key={key}
-                message={message}
-                node={nodeMap.get(message.nodeId)}
-                isSelected={message.nodeId === selectedNodeId}
-                onSelectNode={onSelectNode}
-              />
-            );
-          }
-
-          if (message.subAgent) {
-            return (
-              <MessageRow
-                key={key}
-                from="assistant"
-                density="line"
-                data-node-id={message.nodeId}
-              >
-                <SubAgentRow
-                  call={message.subAgent}
-                  nodeMap={nodeMap}
-                  selectedNodeId={selectedNodeId}
-                  renderMessages={renderNestedMessages}
-                />
-              </MessageRow>
-            );
-          }
-
-          // Pass each turn only the selection state that concerns it, rather
-          // than the shared `selectedNodeId`. A turn's props stay referentially
-          // stable when the selection moves to an unrelated turn, so once these
-          // rows are memoized only the turns that gain/lose selection re-render.
-          const isSelected = message.nodeId === selectedNodeId;
-          const selectedToolCallId =
-            selectedNodeId !== null &&
-            message.toolCalls?.some(call => callContainsNode(call, selectedNodeId))
-              ? selectedNodeId
-              : null;
-
-          return (
-            <AssistantTurn
-              key={key}
-              message={message}
-              hasXmlTags={hasXmlTags}
-              isSelected={isSelected}
-              selectedToolCallId={selectedToolCallId}
-              nodeMap={nodeMap}
-              onSelectNode={onSelectNode}
-              renderMessages={renderNestedMessages}
-              part={part}
-            />
-          );
-        });
-        return block.collapse ? (
-          <EventRunGroup
-            key={block.key}
-            items={block.items}
-            nodeMap={nodeMap}
-            selectedNodeId={selectedNodeId}
-          >
-            {rows}
-          </EventRunGroup>
-        ) : (
-          rows
+      if (message.role === 'user') {
+        return (
+          <UserTurn
+            key={key}
+            nodeId={message.nodeId}
+            content={message.content}
+            hasXmlTags={hasXmlTags}
+          />
         );
-      })}
+      }
+
+      if (message.role === 'embedding') {
+        return (
+          <EmbeddingTurn
+            key={key}
+            message={message}
+            isSelected={message.nodeId === selectedNodeId}
+          />
+        );
+      }
+
+      if (message.role === 'evaluation') {
+        return (
+          <EvaluationTurn
+            key={key}
+            message={message}
+            node={nodeMap.get(message.nodeId)}
+            isSelected={message.nodeId === selectedNodeId}
+            onSelectNode={onSelectNode}
+          />
+        );
+      }
+
+      if (message.role === 'extraction') {
+        return (
+          <ExtractionTurn
+            key={key}
+            message={message}
+            node={nodeMap.get(message.nodeId)}
+            isSelected={message.nodeId === selectedNodeId}
+            onSelectNode={onSelectNode}
+          />
+        );
+      }
+
+      if (message.role === 'memory') {
+        return (
+          <MemoryTurn
+            key={key}
+            message={message}
+            node={nodeMap.get(message.nodeId)}
+            isSelected={message.nodeId === selectedNodeId}
+            onSelectNode={onSelectNode}
+          />
+        );
+      }
+
+      if (message.subAgent) {
+        return (
+          <MessageRow
+            key={key}
+            from="assistant"
+            density="line"
+            data-node-id={message.nodeId}
+          >
+            <SubAgentRow
+              call={message.subAgent}
+              nodeMap={nodeMap}
+              selectedNodeId={selectedNodeId}
+              renderMessages={renderNestedMessages}
+            />
+          </MessageRow>
+        );
+      }
+
+      // Pass each turn only the selection state that concerns it, rather
+      // than the shared `selectedNodeId`. A turn's props stay referentially
+      // stable when the selection moves to an unrelated turn, so once these
+      // rows are memoized only the turns that gain/lose selection re-render.
+      const isSelected = message.nodeId === selectedNodeId;
+      const selectedToolCallId =
+        selectedNodeId !== null &&
+        message.toolCalls?.some(call => callContainsNode(call, selectedNodeId))
+          ? selectedNodeId
+          : null;
+
+      return (
+        <AssistantTurn
+          key={key}
+          message={message}
+          hasXmlTags={hasXmlTags}
+          isSelected={isSelected}
+          selectedToolCallId={selectedToolCallId}
+          nodeMap={nodeMap}
+          onSelectNode={onSelectNode}
+          renderMessages={renderNestedMessages}
+          part={part}
+        />
+      );
+    });
+    return block.collapse ? (
+      <EventRunGroup
+        key={block.key}
+        items={block.items}
+        nodeMap={nodeMap}
+        selectedNodeId={selectedNodeId}
+      >
+        {rows}
+      </EventRunGroup>
+    ) : (
+      <Fragment key={block.key}>{rows}</Fragment>
+    );
+  };
+
+  return (
+    <List gap="0" width="100%" ref={jumpToTrace.listRef}>
+      {sections.map(section =>
+        section.trace && traceNavigation && traceTitles ? (
+          <TraceSection
+            key={section.key}
+            data-trace-section={section.trace.traceId}
+            stickyTop={traceNavigation.stickyTop}
+          >
+            <TraceSectionHeader
+              traceId={section.trace.traceId}
+              traces={traceNavigation.traces}
+              hasMoreTraces={traceNavigation.hasMoreTraces}
+              traceTitles={traceTitles}
+              spanId={section.trace.nodeId}
+              spanTimestamp={nodeMap.get(section.trace.nodeId)?.startTimestamp}
+              stickyTop={traceNavigation.stickyTop}
+              onJumpToTrace={jumpToTrace.jump}
+            />
+            {section.blocks.map(renderBlock)}
+          </TraceSection>
+        ) : (
+          <Fragment key={section.key}>
+            {section.trace && (
+              <TraceBoundary
+                traceId={section.trace.traceId}
+                spanId={section.trace.nodeId}
+                timestamp={nodeMap.get(section.trace.nodeId)?.startTimestamp}
+              />
+            )}
+            {section.blocks.map(renderBlock)}
+          </Fragment>
+        )
+      )}
     </List>
   );
+}
+
+/**
+ * Scrolls to the first section of a trace. A trace that hasn't loaded yet loads
+ * the rest of the conversation until its section renders.
+ */
+function useJumpToTrace(
+  sections: TranscriptSection[],
+  loadRemainingPages: TraceNavigation['loadRemainingPages']
+) {
+  const listRef = useRef<HTMLDivElement>(null);
+  // A new object per jump, so picking the same trace again restarts loading,
+  // such as after a load that didn't reach it.
+  const [pendingJump, setPendingJump] = useState<{traceId: string} | null>(null);
+
+  const scrollToSection = useCallback((traceId: string) => {
+    const section = listRef.current?.querySelector(
+      `[data-trace-section="${CSS.escape(traceId)}"]`
+    );
+    section?.scrollIntoView({block: 'start'});
+    return Boolean(section);
+  }, []);
+
+  const jump = useCallback(
+    (traceId: string) => {
+      if (scrollToSection(traceId)) {
+        setPendingJump(null);
+      } else if (loadRemainingPages) {
+        setPendingJump({traceId});
+      }
+    },
+    [loadRemainingPages, scrollToSection]
+  );
+
+  const hasPendingSection =
+    pendingJump !== null &&
+    sections.some(section => section.trace?.traceId === pendingJump.traceId);
+  useEffect(() => {
+    if (pendingJump && hasPendingSection) {
+      scrollToSection(pendingJump.traceId);
+      // oxlint-disable-next-line react/set-state-in-effect
+      setPendingJump(null);
+    }
+  }, [hasPendingSection, pendingJump, scrollToSection]);
+
+  const loadUntilAborted = useEffectEvent((signal: AbortSignal) => {
+    loadRemainingPages?.(signal).catch(error => Sentry.captureException(error));
+  });
+
+  // Loading stops once the trace renders, when the pending jump clears.
+  useEffect(() => {
+    if (!pendingJump) {
+      return;
+    }
+    const controller = new AbortController();
+    loadUntilAborted(controller.signal);
+    return () => controller.abort();
+  }, [pendingJump]);
+
+  return {listRef, jump};
+}
+
+/**
+ * The text of each trace's first user message, or of its first response when
+ * its user messages weren't captured, to name the trace in the jump list.
+ */
+function getTraceTitles(
+  messages: ConversationMessage[],
+  nodeTraceMap: Map<string, string>
+): Map<string, string> {
+  const userTitles = new Map<string, string>();
+  const responseTitles = new Map<string, string>();
+  for (const message of messages) {
+    const traceId = nodeTraceMap.get(message.nodeId);
+    const titles =
+      message.role === 'user'
+        ? userTitles
+        : message.role === 'assistant'
+          ? responseTitles
+          : undefined;
+    const text = message.content.replace(/\s+/g, ' ').trim();
+    if (
+      !traceId ||
+      !titles ||
+      titles.has(traceId) ||
+      !text ||
+      text === NOT_REPORTED ||
+      text === EMPTY_TEXT_CONTENT
+    ) {
+      continue;
+    }
+    titles.set(traceId, text);
+  }
+  return new Map([...responseTitles, ...userTitles]);
 }
 
 type TurnPart = 'events' | 'bubble';
@@ -361,21 +528,23 @@ interface TranscriptItem {
   part?: TurnPart;
 }
 
-type TranscriptBlock =
-  | {
-      /** Set for an event run long enough to collapse. */
-      collapse: boolean;
-      items: TranscriptItem[];
-      key: string;
-      type: 'items';
-    }
-  | {
-      key: string;
-      /** The first node of the trace in the transcript, for the trace link. */
-      nodeId: string;
-      traceId: string;
-      type: 'trace';
-    };
+interface TranscriptBlock {
+  /** Set for an event run long enough to collapse. */
+  collapse: boolean;
+  items: TranscriptItem[];
+  key: string;
+}
+
+interface TranscriptSection {
+  blocks: TranscriptBlock[];
+  key: string;
+  /** Set for a section of a trace. Unset for a transcript in a single trace. */
+  trace?: {
+    /** The first node of the section, for the trace link. */
+    nodeId: string;
+    traceId: string;
+  };
+}
 
 /**
  * Runs with fewer events than this read fine as a plain list; longer runs
@@ -394,24 +563,20 @@ function countEvents({message}: TranscriptItem): number {
  * standalone spans) into runs. A turn with text is split: its tool calls and
  * thinking end the run, and its bubble follows it.
  *
- * When the messages span several traces, a trace boundary precedes the first
- * message of each trace and ends the run, so a run never crosses traces.
+ * With a `nodeTraceMap`, a new section starts each time the trace changes, and
+ * ends the run, so a run never crosses traces.
  */
 function groupEventRuns(
   messages: ConversationMessage[],
   nodeTraceMap: Map<string, string> | undefined
-): {blocks: TranscriptBlock[]; hasInterleavedTraces: boolean} {
-  const blocks: TranscriptBlock[] = [];
+): {hasInterleavedTraces: boolean; sections: TranscriptSection[]} {
+  let section: TranscriptSection = {key: 'transcript', blocks: []};
+  const sections = [section];
   let run: TranscriptItem[] = [];
   const pushBlock = (items: TranscriptItem[], collapse: boolean) => {
     const [first] = items;
     if (first) {
-      blocks.push({
-        type: 'items',
-        key: `${first.message.id}-${first.part}`,
-        items,
-        collapse,
-      });
+      section.blocks.push({key: `${first.message.id}-${first.part}`, items, collapse});
     }
   };
   const endRun = () => {
@@ -420,28 +585,24 @@ function groupEventRuns(
     run = [];
   };
 
-  const traceIds = new Set(
-    messages.map(message => nodeTraceMap?.get(message.nodeId)).filter(Boolean)
-  );
-  const showTraces = traceIds.size > 1;
   const startedTraces = new Set<string>();
   let currentTrace: string | undefined;
   let hasInterleavedTraces = false;
 
   for (const message of messages) {
     // A message without a known trace stays with the one before it.
-    const traceId = showTraces ? nodeTraceMap?.get(message.nodeId) : undefined;
+    const traceId = nodeTraceMap?.get(message.nodeId);
     if (traceId && traceId !== currentTrace) {
       endRun();
       hasInterleavedTraces ||= startedTraces.has(traceId);
       startedTraces.add(traceId);
       currentTrace = traceId;
-      blocks.push({
-        type: 'trace',
+      section = {
         key: `trace-${message.id}`,
-        nodeId: message.nodeId,
-        traceId,
-      });
+        blocks: [],
+        trace: {nodeId: message.nodeId, traceId},
+      };
+      sections.push(section);
     }
 
     if (message.role === 'user') {
@@ -458,12 +619,16 @@ function groupEventRuns(
     }
   }
   endRun();
-  return {blocks, hasInterleavedTraces};
+  return {
+    sections: sections.filter(({trace, blocks}) => trace || blocks.length > 0),
+    hasInterleavedTraces,
+  };
 }
 
 /**
  * Marks where the transcript moves into another trace, with a link to the
- * trace view focused on the trace's first span in the transcript.
+ * trace view focused on the trace's first span in the transcript. Used
+ * without trace navigation, such as when its feature flag is off.
  */
 function TraceBoundary({
   traceId,
@@ -1196,6 +1361,16 @@ function PanelContainer({children}: {children: React.ReactNode}) {
     </Stack>
   );
 }
+
+const TraceSection = styled('section')<{stickyTop: number}>`
+  scroll-margin-top: ${p => p.stickyTop}px;
+
+  /* Rows scrolled into view, such as a selected span, land below the pinned header. */
+  [data-node-id],
+  [data-selected] {
+    scroll-margin-top: ${p => p.stickyTop + TRACE_SECTION_HEADER_HEIGHT}px;
+  }
+`;
 
 const MessageText = styled(Text)`
   word-break: break-word;
