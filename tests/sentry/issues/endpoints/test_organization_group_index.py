@@ -3439,6 +3439,18 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         response = self.get_success_response(query="is:unresolved", sort_by="date", method="get")
         assert len(response.data) == 0
 
+    @patch("sentry.api.helpers.group_index.update.logger")
+    def test_bulk_update_invalid_query_is_client_error(self, mock_logger: MagicMock) -> None:
+        self.login_as(user=self.user)
+
+        response = self.get_error_response(
+            qs_params={"query": "is:unresolved (level:error OR level:warning)"},
+            status="resolved",
+            status_code=400,
+        )
+        assert "Boolean statements" in response.data["detail"]
+        mock_logger.exception.assert_not_called()
+
     def test_bulk_resolve_with_stats_period(self) -> None:
         older_group = self.store_event(
             data={"fingerprint": ["older"], "timestamp": before_now(days=2).isoformat()},
