@@ -786,6 +786,7 @@ describe('useChartContextDrawer', () => {
             scope: 'global',
             severity: 'low',
             pinned: false,
+            title: 'new-checkout updated',
             description: "Feature flag 'new-checkout' updated via LaunchDarkly",
             tags: {flag: 'new-checkout', action: 'updated'},
             createdBy: null,
@@ -896,7 +897,7 @@ describe('useChartContextDrawer', () => {
         }
       );
 
-      expect(await screen.findByText('new-checkout')).toBeInTheDocument();
+      expect(await screen.findByText('new-checkout updated')).toBeInTheDocument();
 
       rerender(
         <DroppedDataTrigger
@@ -907,7 +908,7 @@ describe('useChartContextDrawer', () => {
       );
 
       await waitFor(() =>
-        expect(screen.queryByText('new-checkout')).not.toBeInTheDocument()
+        expect(screen.queryByText('new-checkout updated')).not.toBeInTheDocument()
       );
       expect(screen.getByRole('heading', {name: '2 annotations'})).toBeInTheDocument();
       expect(

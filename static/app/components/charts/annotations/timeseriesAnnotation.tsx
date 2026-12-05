@@ -72,6 +72,10 @@ export interface TimeseriesAnnotation {
   severity: TimeseriesAnnotationSeverity;
   startTimestamp: string;
   tags: Record<string, unknown> | null;
+  /**
+   * Empty on annotations created before titles existed.
+   */
+  title: string;
 }
 
 function timeseriesAnnotationEnd({
@@ -84,18 +88,38 @@ function timeseriesAnnotationEnd({
   return intervalType === 'range' ? 'ongoing' : undefined;
 }
 
+function stringTag(tags: TimeseriesAnnotation['tags'], key: string): string | undefined {
+  const value = tags?.[key];
+  return typeof value === 'string' && value ? value : undefined;
+}
+
+function flagChangeText({
+  title,
+  description,
+  tags,
+}: TimeseriesAnnotation): Pick<AnnotationItem, 'title' | 'description'> {
+  const flag = stringTag(tags, 'flag');
+  const action = stringTag(tags, 'action');
+  // The stored description can be a sentence the backend builds from the
+  // flag and action, so only the provider's own descriptions are shown.
+  return {
+    title: title || (flag && action ? `${flag} ${action}` : description),
+    description:
+      stringTag(tags, 'change_description') ?? stringTag(tags, 'flag_description'),
+  };
+}
+
 export function timeseriesAnnotationToItem(
   annotation: TimeseriesAnnotation
 ): AnnotationItem {
-  const {id, annotationType, startTimestamp, description, tags} = annotation;
+  const {id, annotationType, startTimestamp, title, description} = annotation;
   if (annotationType === 'feature_flag_change') {
     return {
       id: `flag:${id}`,
       kind: 'flag',
       category: annotationType,
       start: new Date(startTimestamp).getTime(),
-      title: typeof tags?.flag === 'string' ? tags.flag : description,
-      action: typeof tags?.action === 'string' ? tags.action : undefined,
+      ...flagChangeText(annotation),
       pinned: annotation.pinned,
     };
   }
@@ -106,7 +130,7 @@ export function timeseriesAnnotationToItem(
     category: annotationType,
     start: new Date(startTimestamp).getTime(),
     end: timeseriesAnnotationEnd(annotation),
-    title: description,
+    ...(title ? {title, description} : {title: description}),
     environmentId: annotation.environmentId,
     pinned: annotation.pinned,
     severity: annotation.severity,
