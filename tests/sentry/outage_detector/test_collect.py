@@ -485,13 +485,17 @@ def test_process_batch_counts_calls(collect_on: bool) -> None:
 
 
 @pytest.mark.parametrize("collect_on", [True, False])
-def test_process_batch_decodes_as_master_when_collect_is_off(collect_on: bool) -> None:
-    # The master decoder ignores our attributes, so a bad type only drops the span when collect
-    # is on.
-    buffer, _ = _run_batch(
-        _span({"url.full": 1}, end=_recent_end()), **{"dependency_health.collect": collect_on}
+@pytest.mark.parametrize("attributes", [{"url.full": 1}, {"sentry.client_sample_rate": "0.5"}])
+def test_process_batch_keeps_spans_with_bad_dependency_health_attributes(
+    collect_on: bool, attributes: dict[str, object]
+) -> None:
+    end = _recent_end()
+    buffer, _ = _run_batch(_span(attributes, end=end), **{"dependency_health.collect": collect_on})
+    assert len(buffer.spans) == 1
+    bucket = int(end) // 30 * 30
+    assert (
+        redis.redis_clusters.get("default").exists(f"dep-health:30:backend:_volume:{bucket}") == 0
     )
-    assert len(buffer.spans) == (0 if collect_on else 1)
 
 
 def test_process_batch_skips_killswitched_spans() -> None:
