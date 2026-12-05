@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypedDict
 
+import sentry_sdk
+from slack_sdk.models.metadata import EventAndEntityMetadata
+
 from sentry import features
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
@@ -62,6 +65,7 @@ from sentry.utils.locking import UnableToAcquireLock
 if TYPE_CHECKING:
     from sentry.integrations.slack.integration import SlackIntegration
     from sentry.integrations.slack.requests.action import SlackActionRequest
+    from sentry.notifications.platform.slack.provider import SlackRenderable
     from sentry.utils.locking.lock import Lock
 
 
@@ -549,17 +553,7 @@ def _announce_once(
         lifecycle.record_halt(halt_reason="not_staging_app")
         return
     provider_key = NotificationProviderKey(install.model.provider)
-    data = SeerInvestigationAnnouncement(
-        organization_id=organization_id,
-        headline=investigation.title,
-        summary=investigation.summary,
-        investigation_url=investigation.get_absolute_url(),
-    )
-    renderable, links = NotificationService.render_template(
-        data=data,
-        template=SeerInvestigationAnnouncementTemplate(),
-        provider=provider_registry.get(NotificationProviderKey.SLACK),
-    )
+    data, renderable, links = _render_announcement(investigation=investigation, install=install)
     try:
         response = install.send_notification(
             target=IntegrationNotificationTarget(
@@ -586,6 +580,81 @@ def _announce_once(
         thread_ts=message_ts,
     )
     thread.update(provider_data=SlackInvestigationThreadState(announced_run_id=workflow_run_id))
+
+
+def update_investigation_work_object(*, investigation: Notebook) -> None:
+    """
+    Pushes the investigation's latest state to each announcement's Work Object card in the
+    organization's channel. Slack links Work Objects by external ref, but only the flexpane is
+    shared between messages; each card keeps its own copy, so every announcement is edited.
+    """
+    organization = investigation.organization
+    if not features.has("organizations:investigations-first-class-slack", organization):
+        return
+    channel_id = organization.get_option("sentry:first_class_slack_seer_channel")
+    if not channel_id:
+        return
+    threads = [
+        thread
+        for thread in ThreadingService.get_threads_for_object(
+            object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation.id
+        )
+        if thread.target_id == channel_id and thread.provider_data.get("announced_run_id")
+    ]
+    for thread in threads:
+        integration_id = thread.integration_id
+        if integration_id is None:
+            continue
+        with SlackEntrypointEventLifecycleMetric(
+            interaction_type=SlackEntrypointInteractionType.UPDATE_INVESTIGATION_WORK_OBJECT,
+            integration_id=integration_id,
+            organization_id=organization.id,
+        ).capture() as lifecycle:
+            lifecycle.add_extras(
+                {"investigation_id": investigation.id, "notification_thread_id": thread.id}
+            )
+            install = _get_install(integration_id=integration_id, organization_id=organization.id)
+            if install is None:
+                lifecycle.record_halt(halt_reason="integration_not_found")
+                continue
+            _data, renderable, _links = _render_announcement(
+                investigation=investigation, install=install
+            )
+            try:
+                install.update_message(
+                    channel_id=thread.target_id,
+                    message_ts=thread.thread_identifier,
+                    renderable=renderable,
+                )
+            except IntegrationError as e:
+                lifecycle.record_halt(halt_reason=e)
+
+
+def _render_announcement(
+    *, investigation: Notebook, install: SlackIntegration
+) -> tuple[SeerInvestigationAnnouncement, SlackRenderable, set[NotificationLink]]:
+    """The announcement message, carrying the investigation's Work Object."""
+    from sentry.integrations.slack.work_objects.investigations import build_investigation_entity
+
+    data = SeerInvestigationAnnouncement(
+        organization_id=investigation.organization_id,
+        headline=investigation.title,
+        summary=investigation.summary,
+        investigation_url=investigation.get_absolute_url(),
+    )
+    renderable, links = NotificationService.render_template(
+        data=data,
+        template=SeerInvestigationAnnouncementTemplate(),
+        provider=provider_registry.get(NotificationProviderKey.SLACK),
+    )
+    try:
+        entity = build_investigation_entity(notebook=investigation, integration=install.model)
+    except Exception as e:
+        # The announcement still goes out as plain blocks without its Work Object.
+        sentry_sdk.capture_exception(e)
+    else:
+        renderable["metadata"] = EventAndEntityMetadata(entities=[entity])
+    return data, renderable, links
 
 
 def _is_announced(*, investigation_id: int, workflow_run_id: str) -> bool:
