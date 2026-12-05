@@ -11,6 +11,7 @@ import {
   FieldKind,
   FieldValueType,
   getFieldDefinition,
+  NO_ARGUMENT_LOG_AGGREGATES,
   NO_ARGUMENT_SPAN_AGGREGATES,
   prettifyTagKey,
 } from 'sentry/utils/fields';
@@ -142,6 +143,10 @@ function getSupportedAttributes({
 
     if (functionName === AggregationKey.COUNT_UNIQUE) {
       return {...numberTags, ...stringTags, ...booleanTags};
+    }
+
+    if (NO_ARGUMENT_LOG_AGGREGATES.includes(functionName ?? '')) {
+      return {'': {name: t('logs'), key: ''}};
     }
 
     return numberTags;

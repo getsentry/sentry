@@ -7,7 +7,11 @@ import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/
 import type {EventsTableData, TableData} from 'sentry/utils/discover/discoverQuery';
 import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
 import type {Aggregation, QueryFieldValue} from 'sentry/utils/discover/fields';
-import {AggregationKey, attributeTypeFromKind} from 'sentry/utils/fields';
+import {
+  AggregationKey,
+  attributeTypeFromKind,
+  NO_ARGUMENT_LOG_AGGREGATES,
+} from 'sentry/utils/fields';
 import type {EventsTimeSeriesResponse} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {WIDGET_BUILDER_ATTRIBUTE_STALE_TIME} from 'sentry/views/dashboards/constants';
@@ -83,6 +87,8 @@ const EAP_AGGREGATIONS = LOG_AGGREGATES.map(
           },
         ],
       };
+    } else if (NO_ARGUMENT_LOG_AGGREGATES.includes(aggregate)) {
+      acc[aggregate] = {isSortable: true, outputType: null, parameters: []};
     } else {
       acc[aggregate] = {
         isSortable: true,
