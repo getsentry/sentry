@@ -1,8 +1,22 @@
+from copy import deepcopy
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+from pydantic import ValidationError
+
 from sentry.issues.action_log.types import (
+    ArchiveAction,
+    AssignAction,
+    CommentAction,
+    CreateIssueAction,
     GroupAction,
     GroupActionType,
+    MergeFromOtherAction,
     PullRequestClosedAction,
+    ReprocessAction,
     SetRegressedAction,
+    SetResolvedByAgeAction,
     SetResolvedInReleaseAction,
     SmartAssignmentCompletedAction,
 )
@@ -16,6 +30,70 @@ from sentry.utils.action_log.activity_translator import (
     ACTIVITY_TYPES_WITH_NO_ACTION,
     activity_to_action,
 )
+
+
+@pytest.mark.parametrize(
+    "activity_type,data,expected",
+    [
+        (ActivityType.NOTE, {"text": "Comment"}, CommentAction(comment_id=123)),
+        (
+            ActivityType.SET_IGNORED,
+            {"ignoreDuration": 60, "ignoreUntilEscalating": True},
+            ArchiveAction(ignore_duration=60, ignore_until_escalating=True),
+        ),
+        (
+            ActivityType.ASSIGNED,
+            {"assignee": 123, "assigneeName": "name\x00\ud800"},
+            AssignAction(assignee="123", assignee_name="name"),
+        ),
+        (
+            ActivityType.SET_RESOLVED_BY_AGE,
+            {"age": 30},
+            SetResolvedByAgeAction(auto_resolve_age_threshold=30),
+        ),
+        (
+            ActivityType.REPROCESS,
+            {"eventCount": 5, "oldGroupId": 1, "newGroupId": 2},
+            ReprocessAction(event_count=5, old_group_id=1, new_group_id=2),
+        ),
+        (
+            ActivityType.MERGE,
+            {"issues": [{"id": 1}, {"id": 2}]},
+            MergeFromOtherAction(counterpart_group_ids=[1, 2]),
+        ),
+    ],
+)
+def test_activity_conversion(
+    activity_type: ActivityType, data: dict[str, Any], expected: GroupAction
+) -> None:
+    activity = Activity(id=123, type=activity_type.value, data=deepcopy(data))
+    normalized_data = deepcopy(activity.data)
+    assert activity_to_action(activity) == expected
+    assert activity.data == normalized_data
+
+
+def test_activity_conversion_error_handling() -> None:
+    malformed = Activity(id=123, type=ActivityType.CREATE_ISSUE.value, data={})
+    unknown = Activity(id=124, type=999, data={})
+    with (
+        patch("sentry.issues.action_log.activity.in_test_environment", return_value=False),
+        patch("sentry.issues.action_log.activity.logger") as logger,
+    ):
+        assert activity_to_action(malformed) is None
+        assert activity_to_action(unknown) is None
+    logger.exception.assert_called_once_with(
+        "Failed to create group action in activity_translator.",
+        extra={"group_action_type": CreateIssueAction, "activity_type": malformed.type},
+    )
+    logger.warning.assert_called_once_with(
+        "Failed to find group action type equivalent of activity type 999"
+    )
+    with patch("sentry.issues.action_log.activity.in_test_environment", return_value=True):
+        with pytest.raises(ValidationError):
+            activity_to_action(malformed)
+        with pytest.raises(Exception, match="activity type 999") as error:
+            activity_to_action(unknown)
+    assert type(error.value) is Exception
 
 
 class ActivityToActionTest(TestCase):
