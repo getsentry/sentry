@@ -13,8 +13,8 @@ from sentry.constants import ENABLE_SEER_CODING_DEFAULT
 from sentry.inbox.issue import ISSUE_PR_READY_FOR_REVIEW, IssuePRReadyForReviewData
 from sentry.inbox.types import SYSTEM_ACTOR as INBOX_SYSTEM_ACTOR
 from sentry.inbox.types import InboxActor
+from sentry.investigations.services import create_agentic_breached_metric_investigation
 from sentry.investigations.services.breached_metrics import BreachedMetricSource
-from sentry.investigations.services.workflow_launch import start_metric_workflow
 from sentry.issues.action_log.publish import action_context_scope
 from sentry.issues.action_log.types import SYSTEM_ACTOR, ActionSource, GroupActionActor
 from sentry.locks import locks
@@ -746,10 +746,14 @@ class SeerInvestigationOperator[CachePayloadT]:
                 with action_context_scope(
                     self.entrypoint.action_source, GroupActionActor.user(user_id)
                 ):
-                    investigation, created = start_metric_workflow(
+                    investigation, created = create_agentic_breached_metric_investigation(
                         organization=organization,
                         creator=ActorId(ActorType.USER, user_id),
+                        title=None,
                         resolved_source=resolved_source,
+                        project_ids=[resolved_source.project_id],
+                        filters={},
+                        workflow_launch="background",
                     )
             except Exception as e:
                 with SeerOperatorEventLifecycleMetric(

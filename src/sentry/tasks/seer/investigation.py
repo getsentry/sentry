@@ -41,11 +41,15 @@ from sentry.investigations.services.action_kinds.connect_telemetry import (
     open_connect_requests,
     telemetry_available,
 )
-from sentry.investigations.services.actor_access import resolve_investigation_service_account
+from sentry.investigations.services.actor_access import (
+    actor_can_investigate,
+    resolve_investigation_service_account,
+)
 from sentry.investigations.services.issue_links import link_investigation_issues
 from sentry.investigations.services.orchestration import (
     FOLLOW_UP_COMMAND_TYPES,
     INTERNAL_COMMAND_TYPES,
+    breached_metric_orchestration_source,
     clear_command_dispatch_error,
     requeue_commands_behind,
     schedule_orchestration_commands,
@@ -56,7 +60,11 @@ from sentry.investigations.services.orchestration_events import (
     schedule_investigation_updates,
     synchronize_orchestration_projection,
 )
-from sentry.investigations.services.workflow_runtime import claim_due_nodes
+from sentry.investigations.services.workflow_client import forward_workflow_request
+from sentry.investigations.services.workflow_runtime import (
+    claim_due_nodes,
+    fail_metric_workflow_launch,
+)
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook
 from sentry.notebooks.services.action_requests import complete_action_requests
@@ -420,61 +428,70 @@ def _mark_command_dispatch_acknowledged(
 @instrumented_task(
     name="sentry.tasks.seer.investigation.dispatch_metric_workflow",
     namespace=seer_tasks,
-    retry=Retry(times=ORCHESTRATION_DISPATCH_RETRIES, delay=2, on=(SeerApiError,)),
+    wait_for_delivery=True,
+    retry=Retry(
+        times=ORCHESTRATION_DISPATCH_RETRIES,
+        delay=2,
+        on=(SeerApiError, RpcRemoteException, OperationalError),
+    ),
 )
 def dispatch_metric_workflow(notebook_id: int, attempt_id: str) -> None:
-    from sentry.investigations.services.actor_access import actor_can_investigate
-    from sentry.investigations.services.orchestration import breached_metric_orchestration_source
-    from sentry.investigations.services.orchestration_events import schedule_investigation_updates
-    from sentry.investigations.services.workflow_launch import (
-        launch_rejection,
-        record_launch_response,
-        submit_workflow_launch,
-    )
-
     notebook = (
         Notebook.objects.select_related("organization")
-        .filter(pk=notebook_id, status="active")
+        .filter(
+            pk=notebook_id,
+            status="active",
+            workflow_launch__attempt=attempt_id,
+            workflow_launch__status="starting",
+        )
         .get_or_none()
     )
-    if (
-        notebook is None
-        or not (attempt := notebook.workflow_launch)
-        or attempt["attempt"] != attempt_id
-        or attempt["status"] != "starting"
-    ):
+    if notebook is None or not (attempt := notebook.workflow_launch):
         return
     actor = notebook.creator_actor
-    error: str | None
-    if actor is None or not actor_can_investigate(
-        organization=notebook.organization,
-        actor=actor,
-        project_ids=notebook.projects.values_list("id", flat=True),
-    ):
-        error = "The investigation owner no longer has access."
-    else:
+    try:
+        if actor is None or not actor_can_investigate(
+            organization=notebook.organization,
+            actor=actor,
+            project_ids=notebook.projects.values_list("id", flat=True),
+        ):
+            raise PermissionDenied
         with viewer_context_scope(
             ViewerContext(
                 organization_id=notebook.organization_id,
                 actor=Actor(type=actor.type, actor_id=actor.id),
             )
         ):
-            response = submit_workflow_launch(
-                notebook, attempt, breached_metric_orchestration_source(notebook.source)
+            response = forward_workflow_request(
+                "POST",
+                "/runs",
+                operation="runs",
+                data={
+                    "workflow": "breached_metrics",
+                    "requestId": attempt["requestId"],
+                    "input": {
+                        **breached_metric_orchestration_source(notebook.source),
+                        "notebookId": str(notebook.id),
+                    },
+                },
             )
-        error = launch_rejection(response)
-        if error is None:
-            if not Notebook.objects.filter(pk=notebook.id, workflow_launch=attempt).exists():
-                return
-            # Seer commits the binding before acknowledging the launch. Retry ambiguous
-            # responses with the same request ID, even if the first reply was lost.
-            if not _is_last_dispatch_attempt():
-                raise SeerApiError(
-                    "Awaiting confirmation of the investigation launch.", response.status_code
-                )
-            error = "Could not confirm the start of the investigation."
-    if record_launch_response(notebook, attempt, error=error):
-        schedule_investigation_updates(notebook.id, router.db_for_write(Notebook))
+        if not Notebook.objects.filter(pk=notebook_id, workflow_launch=attempt).exists():
+            return  # Seer committed its binding, or a newer attempt took over.
+        if (
+            response.status_code < 400
+            or response.status_code >= 500
+            or response.status_code in (408, 429)
+        ):
+            raise SeerApiError("Waiting for Seer to confirm the start.", response.status_code)
+        detail = response.data.get("detail") if isinstance(response.data, dict) else None
+        error = str(detail or "Seer rejected the investigation.")[:1000]
+    except PermissionDenied:
+        error = ACTOR_ACCESS_DENIED_MESSAGE
+    except (SeerApiError, RpcRemoteException, OperationalError):
+        if not _is_last_dispatch_attempt():
+            raise
+        error = CREATE_DISPATCH_ERROR_MESSAGE
+    fail_metric_workflow_launch(notebook_id, attempt, error)
 
 
 @instrumented_task(

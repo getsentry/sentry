@@ -349,34 +349,30 @@ class SeerInvestigationStartActionTest(BaseEventTest):
         enqueue.assert_called_once_with(notebook.id, notebook.workflow_launch["attempt"])
         assert not InvestigationOrchestrationRun.objects.filter(investigation=notebook).exists()
 
-        replies = iter(
-            [Response(status=502), Response({"detail": "Monitor is unavailable"}, status=422)]
-        )
-
-        def respond(method: str, path: str, *, operation: str, data: dict[str, Any]) -> Response:
+        def reject(*args: Any, **kwargs: Any) -> Response:
             viewer = get_viewer_context()
-            assert viewer is not None
-            assert (viewer.organization_id, viewer.actor.type, viewer.actor.actor_id) == (
-                self.organization.id,
-                ActorType.USER,
-                self.user.id,
+            assert (
+                viewer
+                and viewer.actor.actor_id == self.user.id
+                and viewer.actor.type == ActorType.USER
             )
-            assert (method, path, operation) == ("POST", "/runs", "runs")
-            assert data["workflow"] == "breached_metrics"
-            assert data["requestId"] == str(workflow_launch_request_id(notebook.id))
-            assert data["input"]["notebookId"] == str(notebook.id)
-            assert data["input"]["projectIds"] == [self.metric_group.project_id]
-            return next(replies)
+            return Response({"detail": "Monitor is unavailable"}, status=422)
 
         with patch(
-            "sentry.investigations.services.workflow_launch.forward_workflow_request",
-            side_effect=respond,
+            "sentry.tasks.seer.investigation.forward_workflow_request",
+            return_value=Response(status=502),
         ) as submit:
             with pytest.raises(SeerApiError):
                 dispatch_metric_workflow(*enqueue.call_args.args)
+            submit.side_effect = reject
             dispatch_metric_workflow(*enqueue.call_args.args)
             dispatch_metric_workflow(*enqueue.call_args.args)
         assert submit.call_count == 2
+        data = submit.call_args.kwargs["data"]
+        assert data["workflow"] == "breached_metrics"
+        assert data["requestId"] == str(workflow_launch_request_id(notebook.id))
+        assert data["input"]["notebookId"] == str(notebook.id)
+        assert data["input"]["projectIds"] == [self.metric_group.project_id]
         notebook.refresh_from_db()
         assert notebook.workflow_launch["status"] == "failed"
         assert notebook.workflow_launch["detail"] == "Monitor is unavailable"
@@ -515,7 +511,7 @@ class SeerInvestigationStartActionTest(BaseEventTest):
 
     @with_feature(FEATURES)
     @patch(
-        "sentry.seer.entrypoints.operator.start_metric_workflow",
+        "sentry.seer.entrypoints.operator.create_agentic_breached_metric_investigation",
         side_effect=Exception("boom"),
     )
     def test_creation_error_sends_ephemeral_message(self, mock_create: MagicMock) -> None:

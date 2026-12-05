@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from django.db.models import OuterRef, Subquery
+from django.db.models.functions import Coalesce
 
 from sentry.investigations.models import InvestigationOrchestrationStatus, WorkflowRun
-from sentry.notebooks.models import Notebook, NotebookWorkflowRun
+from sentry.notebooks.models import NotebookWorkflowRun
 from sentry.seer.models.workflow import SeerWorkflowRunExecution, WorkflowRunError
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
+from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 
 TERMINAL_INVESTIGATION_STATUSES = frozenset(
     {
@@ -19,33 +21,44 @@ TERMINAL_INVESTIGATION_STATUSES = frozenset(
 def finish_execution_if_outputs_done(
     execution: SeerWorkflowRunExecution, *, organization_id: int
 ) -> None:
-    latest_binding = NotebookWorkflowRun.objects.filter(notebook_id=OuterRef("id")).order_by("-id")
-    workflow_status = WorkflowRun.objects.filter(
-        organization_id=organization_id, uuid=OuterRef("workflow_uuid")
-    ).values("checkpoint__status")[:1]
-    outputs = Notebook.objects.filter(
-        organization_id=organization_id, workflow_output_links__execution_id=execution.id
-    ).annotate(
-        workflow_uuid=Subquery(latest_binding.values("run_id")[:1]),
-        workflow_status=Subquery(workflow_status),
+    bindings = NotebookWorkflowRun.objects.filter(notebook_id=OuterRef("notebook_id"))
+    # Follow the run active when the output was linked, or its first run if still unbound.
+    # A later user recheck on the same notebook belongs to a different workflow execution.
+    links = (
+        SeerWorkflowOutputLink.objects.filter(
+            execution=execution, notebook__organization_id=organization_id
+        )
+        .alias(
+            workflow_uuid=Coalesce(
+                Subquery(
+                    bindings.filter(date_added__lte=OuterRef("date_added"))
+                    .order_by("-id")
+                    .values("run_id")[:1]
+                ),
+                Subquery(bindings.order_by("id").values("run_id")[:1]),
+            ),
+        )
+        .annotate(
+            workflow=Subquery(
+                WorkflowRun.objects.filter(
+                    organization_id=organization_id, uuid=OuterRef("workflow_uuid")
+                ).values("checkpoint__status")[:1]
+            )
+        )
     )
     statuses = set()
-    for key, legacy, workflow, launch, status in outputs.values_list(
-        "source_key",
-        "orchestration_run__status",
-        "workflow_status",
-        "workflow_launch__status",
-        "status",
+    for workflow, legacy, key, archived, launch in links.values_list(
+        "workflow",
+        "notebook__orchestration_run__status",
+        "notebook__source_key",
+        "notebook__status",
+        "notebook__workflow_launch__status",
     ):
-        if workflow is not None:
+        if workflow:
             statuses.add("completed" if workflow == "succeeded" else workflow)
         elif (key or "").startswith("v2:metric_open_period:"):
-            # The output link commits before Seer binds its workflow to the notebook.
-            if status == "archived":
-                statuses.add("cancelled")
-            else:
-                statuses.add("failed" if launch == "failed" else "pending")
-        elif legacy is not None:
+            statuses.add("cancelled" if archived == "archived" else launch or "pending")
+        elif legacy:
             statuses.add(legacy)
     if not statuses <= TERMINAL_INVESTIGATION_STATUSES:
         return
