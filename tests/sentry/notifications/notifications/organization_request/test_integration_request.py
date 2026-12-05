@@ -109,3 +109,25 @@ class TestIntegrationRequestNotification(TestCase):
         assert len(mail.outbox) == 1
         assert "evil.com" not in mail.outbox[0].body
         assert "evil\u2060.com" in mail.outbox[0].body
+
+    def test_plain_text_email(self) -> None:
+        owner = self.create_user("owner@example.com")
+        org = self.create_organization(owner=owner)
+        requester = self.create_user()
+        member = self.create_member(user=requester, organization=org)
+
+        notification = IntegrationRequestNotification(
+            org,
+            requester,
+            provider_type="first_party",
+            provider_slug="slack",
+            provider_name="Slack",
+            message="Seer can't access acme/app",
+        )
+
+        with self.tasks():
+            notification.send()
+
+        body = mail.outbox[0].body
+        assert "Seer can't access acme/app" in body
+        assert org.absolute_url(f"/settings/{org.slug}/members/{member.id}/") in body
