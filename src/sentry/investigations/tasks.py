@@ -10,8 +10,10 @@ from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.notebooks.models import NotebookWorkflowRun
+from sentry.notifications.platform.templates.seer import SeerInvestigationNextStep
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
+    reply_with_next_steps,
     update_investigation_work_object,
 )
 from sentry.tasks.base import instrumented_task
@@ -20,6 +22,7 @@ from sentry.taskworker.namespaces import seer_tasks
 logger = logging.getLogger(__name__)
 
 REPORT_READY_NODE = "notebook/metadata"
+NEXT_STEPS_NODE = "notebook/next_steps"
 HYPOTHESIS_KEY_PREFIX = "hypothesis-"
 
 
@@ -30,10 +33,10 @@ def enqueue_workflow_run_events(run_id: int) -> None:
         logger.exception("investigations.workflow_events.enqueue_failed", extra={"run_id": run_id})
 
 
-def _is_report_ready(event: WorkflowRunEvent) -> bool:
+def _has_succeeded(event: WorkflowRunEvent, node_id: str) -> bool:
     return (
         event.kind == WorkflowRunEvent.Kind.NODE_STATUS_CHANGED
-        and event.payload.get("node_id") == REPORT_READY_NODE
+        and event.payload.get("node_id") == node_id
         and event.payload.get("status") == "succeeded"
     )
 
@@ -58,6 +61,21 @@ def _has_supported_primary_hypothesis(run_id: int) -> bool:
     ).exists()
 
 
+def _get_next_steps(run_id: int) -> list[SeerInvestigationNextStep] | None:
+    """The suggestions of the run's next steps node, or None until it has succeeded."""
+    outputs = WorkflowNodeRun.objects.filter(
+        run_id=run_id, checkpoint__node_id=NEXT_STEPS_NODE, checkpoint__status="succeeded"
+    ).values_list("checkpoint__state__output", flat=True)[:1]
+    if not outputs:
+        return None
+    suggestions = (outputs[0] or {}).get("suggestions") or []
+    return [
+        SeerInvestigationNextStep(title=item["title"], rationale=item["rationale"])
+        for item in suggestions
+        if isinstance(item, dict) and item.get("title") and item.get("rationale")
+    ]
+
+
 @instrumented_task(
     name="sentry.investigations.tasks.handle_workflow_run_events",
     namespace=seer_tasks,
@@ -74,10 +92,12 @@ def handle_workflow_run_events(run_id: int) -> None:
         WorkflowRunEvent.objects.filter(id__in=[event.id for event in events]).update(
             handled_at=timezone.now()
         )
-    if any(_is_report_ready(event) for event in events) and _has_supported_primary_hypothesis(
-        run_id
-    ):
+    if any(
+        _has_succeeded(event, REPORT_READY_NODE) for event in events
+    ) and _has_supported_primary_hypothesis(run_id):
         announce_workflow_report.delay(run_id)
+    if any(_has_succeeded(event, NEXT_STEPS_NODE) for event in events):
+        reply_with_workflow_next_steps.delay(run_id)
     update_workflow_work_objects.delay(run_id=run_id)
 
 
@@ -120,6 +140,34 @@ def announce_workflow_report(run_id: int) -> None:
         workflow_run_id=str(run.uuid),
         integration_id=min(integration.id for integration in integrations),
         channel_id=channel_id,
+    )
+    # The next steps can finish first, with no thread to reply in yet.
+    reply_with_workflow_next_steps.delay(run_id)
+
+
+@instrumented_task(
+    name="sentry.investigations.tasks.reply_with_workflow_next_steps",
+    namespace=seer_tasks,
+    at_most_once=True,
+)
+def reply_with_workflow_next_steps(run_id: int) -> None:
+    try:
+        run = WorkflowRun.objects.select_related("organization").get(id=run_id)
+    except WorkflowRun.DoesNotExist:
+        return
+    if not features.has("organizations:investigations-first-class-slack", run.organization):
+        return
+    next_steps = _get_next_steps(run_id)
+    if next_steps is None:
+        return
+    try:
+        link = NotebookWorkflowRun.objects.select_related("notebook").get(
+            organization_id=run.organization_id, run_id=run.uuid
+        )
+    except NotebookWorkflowRun.DoesNotExist:
+        return
+    reply_with_next_steps(
+        investigation=link.notebook, workflow_run_id=str(run.uuid), next_steps=next_steps
     )
 
 
