@@ -9,7 +9,7 @@ import sentry_sdk
 from django.core.cache import cache
 from requests import PreparedRequest, Request, Response
 from requests.adapters import RetryError
-from requests.exceptions import ConnectionError, HTTPError, Timeout
+from requests.exceptions import ChunkedEncodingError, ConnectionError, HTTPError, Timeout
 
 from sentry import options
 from sentry.exceptions import RestrictedIPAddress
@@ -422,6 +422,11 @@ class BaseApiClient:
             if "InvalidChunkLength" in str(e):
                 self.track_response_data("invalid_chunk_length", e, extra=extra)
                 raise ApiError("Connection broken: invalid chunk length", url=full_url) from e
+            if isinstance(e, ChunkedEncodingError):
+                self.track_response_data("chunked_encoding_error", e, extra=extra)
+                raise ApiConnectionResetError(
+                    "Connection broken: response truncated", url=full_url
+                ) from e
 
             # If it's not something we recognize, let the caller deal with it
             raise
