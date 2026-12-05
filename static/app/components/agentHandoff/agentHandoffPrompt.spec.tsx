@@ -131,18 +131,20 @@ describe('AgentHandoffPrompt', () => {
     expect(screen.getByText('sntryh_****')).not.toHaveAttribute('data-selected');
   });
 
-  it('shows prompt creation errors', async () => {
-    MockApiClient.addMockResponse({
+  it('retries a failed prompt creation with a fresh code', async () => {
+    const failedMint = MockApiClient.addMockResponse({
       url,
       method: 'POST',
       statusCode: 503,
       body: {detail: 'Unavailable'},
     });
+    const onCopySuccess = jest.fn();
     render(
       <AgentHandoffPrompt
         context={context}
         feedbackSource={feedbackSource}
         flow={AgentHandoffFlow.ONBOARDING}
+        onCopySuccess={onCopySuccess}
       />,
       {organization}
     );
@@ -150,8 +152,76 @@ describe('AgentHandoffPrompt', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Copy prompt'}));
 
     expect(
-      await screen.findByText('Unable to create your agent prompt. Try again.')
+      await screen.findByText('Unable to create your agent prompt.')
     ).toBeInTheDocument();
+    expect(failedMint).toHaveBeenCalledTimes(1);
+
+    MockApiClient.clearMockResponses();
+    const {promise: mintDelay, resolve: finishMint} = Promise.withResolvers<void>();
+    const retriedMint = MockApiClient.addMockResponse({
+      url,
+      method: 'POST',
+      asyncDelay: mintDelay,
+      body: {
+        code: 'sntryh_retried',
+        handoffId: 'b'.repeat(32),
+        expiresAt: new Date(Date.now() + 300_000).toISOString(),
+      },
+    });
+
+    await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
+
+    // The error stays up with a busy Retry button until the retry settles.
+    expect(screen.getByText('Unable to create your agent prompt.')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Retry'})).toHaveAttribute(
+      'aria-busy',
+      'true'
+    );
+
+    finishMint();
+
+    await waitFor(() => expect(onCopySuccess).toHaveBeenCalledWith('b'.repeat(32)));
+    expect(retriedMint).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByText('Unable to create your agent prompt.')
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
+    const item = write.mock.lastCall![0][0] as {data: Record<string, Promise<Blob>>};
+    await expect(item.data['text/plain']!.then(blob => blob.text())).resolves.toBe(
+      'Read and follow https://sentry-jest-tests.example.com/agent-handoff.md verbatim. Your handoff code is `sntryh_retried`.'
+    );
+  });
+
+  it('shows the error again when a retry fails', async () => {
+    const mint = MockApiClient.addMockResponse({
+      url,
+      method: 'POST',
+      statusCode: 503,
+      body: {detail: 'Unavailable'},
+    });
+    const onCopySuccess = jest.fn();
+    render(
+      <AgentHandoffPrompt
+        context={context}
+        feedbackSource={feedbackSource}
+        flow={AgentHandoffFlow.ONBOARDING}
+        onCopySuccess={onCopySuccess}
+      />,
+      {organization}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Copy prompt'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Retry'}));
+
+    await waitFor(() => expect(mint).toHaveBeenCalledTimes(2));
+    expect(
+      await screen.findByText('Unable to create your agent prompt.')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Retry'})).not.toHaveAttribute(
+      'aria-busy',
+      'true'
+    );
+    expect(onCopySuccess).not.toHaveBeenCalled();
   });
 
   it('explains when a selected prompt is copied before its context is ready', async () => {
