@@ -442,4 +442,4 @@ class CountErrorEventTest(TestCase):
             override_settings(SENTRY_DEPENDENCY_HEALTH_REDIS_CLUSTER="missing"),
         ):
             self._post_process(event)
-        assert not self.flusher.flush()
+            assert not self.flusher.flush()
