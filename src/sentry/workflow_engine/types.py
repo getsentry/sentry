@@ -498,8 +498,24 @@ class DetectorSettings(BaseWorkflowEngineSettings):
     filter: ClassVar[Q | None] = None
 
 
-class WorkflowSettings(BaseWorkflowEngineSettings):
+DEFAULT_WORKFLOW_TYPE_LIMIT = 100
+
+
+@final
+@dataclass(frozen=True)
+class NoWorkflowCreationLimit:
     pass
+
+
+WorkflowCreationLimit: TypeAlias = int | NoWorkflowCreationLimit
+
+WorkflowCreationLimitResolver: TypeAlias = Callable[["Organization"], WorkflowCreationLimit]
+
+
+class WorkflowSettings(BaseWorkflowEngineSettings):
+    creation_limit: ClassVar[WorkflowCreationLimit | WorkflowCreationLimitResolver] = (
+        DEFAULT_WORKFLOW_TYPE_LIMIT
+    )
 
 
 WorkflowActivityHandler: TypeAlias = Callable[["Group", "Activity", DetectorId | None], None]
