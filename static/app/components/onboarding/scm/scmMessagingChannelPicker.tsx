@@ -197,28 +197,21 @@ export function ScmMessagingChannelPicker({
             <Text as="label" htmlFor={channelId} bold size="sm">
               {t('Channel')}
             </Text>
-            <ChannelField
-              name="channel"
-              error={channelError}
-              inline={false}
-              flexibleControlStateSize
-            >
-              {() => (
-                <ChannelSelect
-                  inputId={channelId}
-                  // The picker opens in place of the button that opened it, so
-                  // it takes focus on mount; the workspace select takes it first
-                  // when there is one.
-                  autoFocus={!hasMultipleWorkspaces}
-                  provider={providerKey}
-                  options={channelOptions}
-                  value={channel}
-                  isLoading={isChannelLoading}
-                  disabled={false}
-                  onChange={onChannelChange}
-                  onCreateOption={onCreateChannel}
-                />
-              )}
+            <ChannelField error={channelError}>
+              <ChannelSelect
+                inputId={channelId}
+                // The picker opens in place of the button that opened it, so
+                // it takes focus on mount; the workspace select takes it first
+                // when there is one.
+                autoFocus={!hasMultipleWorkspaces}
+                provider={providerKey}
+                options={channelOptions}
+                value={channel}
+                isLoading={isChannelLoading}
+                disabled={false}
+                onChange={onChannelChange}
+                onCreateOption={onCreateChannel}
+              />
             </ChannelField>
           </Stack>
         </Stack>

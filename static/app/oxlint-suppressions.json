@@ -2308,9 +2308,6 @@
   "views/projectInstall/issueAlertOptions.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "views/projectInstall/messagingIntegrationAlertRule.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
   "views/projectInstall/newProject.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
