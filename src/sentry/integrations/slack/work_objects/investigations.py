@@ -28,11 +28,10 @@ from sentry.integrations.slack.work_objects.base import (
     text_field,
     users_field,
 )
-from sentry.investigations.models import WorkflowRun
+from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.investigations.services.workflow_report import notebook_report
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.organization import Organization
-from sentry.models.organizationmember import OrganizationMember
 from sentry.notebooks.access import has_notebooks_access
 from sentry.notebooks.models import Notebook, NotebookActionRequest, NotebookWorkflowRun
 from sentry.notebooks.models.notebook import NotebookSourceType, NotebookStatus
@@ -102,17 +101,19 @@ def _latest_workflow(notebook: Notebook) -> tuple[NotebookWorkflowRun | None, Wo
     return binding, run
 
 
-def _viewer_ids(notebook: Notebook) -> list[int]:
-    # Viewer rows outlive org membership, so drop people who have left the org.
-    return list(
-        notebook.seen_by.filter(
-            user_id__in=OrganizationMember.objects.filter(
-                organization_id=notebook.organization_id
-            ).values("user_id")
+def get_participants(run: WorkflowRun | None) -> list[dict[str, Any]]:
+    """The people Seer found to tag for the run, strongest match first."""
+    if run is None:
+        return []
+    output = (
+        WorkflowNodeRun.objects.filter(
+            run_id=run.id, checkpoint__state__output_schema="ParticipantsArtifact"
         )
-        .order_by("-last_seen")
-        .values_list("user_id", flat=True)
+        .order_by("-id")
+        .values_list("checkpoint__state__output", flat=True)
+        .first()
     )
+    return (output or {}).get("participants") or []
 
 
 def get_status(*, notebook: Notebook, run: WorkflowRun | None) -> str:
@@ -296,7 +297,11 @@ def build_investigation_entity(
             users_field(
                 key="participants",
                 label="Participants",
-                users=slack_users(integration=integration, user_ids=_viewer_ids(notebook)),
+                users=slack_users(
+                    integration=integration,
+                    organization_id=notebook.organization_id,
+                    people=get_participants(run),
+                ),
             ),
         ],
         display_order=["summary", "chart", "next_step", "status", "participants"],
@@ -385,7 +390,8 @@ def build_investigation_details(
                 label="Participants",
                 users=slack_users(
                     integration=integration,
-                    user_ids=_viewer_ids(notebook),
+                    organization_id=notebook.organization_id,
+                    people=get_participants(run),
                     limit=MAX_DETAIL_USERS,
                 ),
             ),
