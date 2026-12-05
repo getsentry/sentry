@@ -182,7 +182,7 @@ function resolveExpression(
       if (isTokenReference(token) && token.text in referenceMap) {
         return referenceMap[token.text]!;
       }
-      return isTokenFreeText(token) ? '' : token.text;
+      return isTokenFreeText(token) ? token.text.trim() : token.text;
     })
     .filter(text => text.length > 0)
     .join(' ');
@@ -308,13 +308,29 @@ export function rowsFromFields(
   const previousMap = getReferenceMap(previous);
   const previousLabels = new Set(Object.keys(previousMap));
   const previousEquations = previous.filter(isEquationRow);
+  // An equation that still spells its saved text keeps its row, so a delete or
+  // reorder outside the list does not shift the pairs. The rest pair in order.
+  const exactMatches = new Map<number, EquationRow>();
+  fields.forEach((field, fieldIndex) => {
+    const match = previousEquations.find(
+      row =>
+        field.kind === FieldValueKind.EQUATION &&
+        unused.has(row) &&
+        resolveExpression(row.expression, previousMap) === field.field
+    );
+    if (match) {
+      unused.delete(match);
+      exactMatches.set(fieldIndex, match);
+    }
+  });
   const reusedHidden: Array<{index: number; row: MetricRow}> = [];
   const equationMatches = new Map<number, {keepsLabels: boolean; row: EquationRow}>();
   fields.forEach((field, fieldIndex) => {
     if (field.kind !== FieldValueKind.EQUATION) {
       return;
     }
-    const match = previousEquations[equationMatches.size];
+    const match =
+      exactMatches.get(fieldIndex) ?? previousEquations.find(row => unused.has(row));
     if (!match) {
       return;
     }
