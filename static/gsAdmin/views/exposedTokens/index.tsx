@@ -1,4 +1,5 @@
 import {useRef, useState} from 'react';
+import styled from '@emotion/styled';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -241,7 +242,7 @@ export function ExposedTokens() {
                 Stopped early. The table shows the tokens processed before the error.
               </Text>
             )}
-            <SimpleTable
+            <ResultsTable
               header={
                 <SimpleTable.HeaderRow>
                   <SimpleTable.HeaderCell>Outcome</SimpleTable.HeaderCell>
@@ -259,7 +260,7 @@ export function ExposedTokens() {
                   <SimpleTable.RowCell>{row.count}</SimpleTable.RowCell>
                 </SimpleTable.Row>
               ))}
-            </SimpleTable>
+            </ResultsTable>
           </Stack>
         )}
         {notices && (
@@ -274,3 +275,7 @@ export function ExposedTokens() {
     </div>
   );
 }
+
+const ResultsTable = styled(SimpleTable)`
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+`;
