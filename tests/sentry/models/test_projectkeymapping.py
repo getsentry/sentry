@@ -1,6 +1,7 @@
 from sentry.models.projectkeymapping import ProjectKeyMapping
 from sentry.silo.base import SiloMode
 from sentry.testutils.factories import Factories
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.testutils.silo import assume_test_silo_mode, cell_silo_test, create_test_cells
@@ -16,6 +17,19 @@ def test_project_key_mapping_claimed_on_create() -> None:
     with assume_test_silo_mode(SiloMode.CONTROL):
         mapping = ProjectKeyMapping.objects.get(public_key=key.public_key)
         assert mapping.cell_name
+        assert mapping.project_key_id == key.id
+
+
+@django_db_all(transaction=True)
+@cell_silo_test(cells=create_test_cells("us"), include_monolith_run=True)
+@override_options({"hybridcloud.outbox.async_flush_by_default.enabled": True})
+def test_project_key_mapping_claimed_on_create_with_async_default() -> None:
+    org = Factories.create_organization()
+    project = Factories.create_project(organization=org)
+    key = Factories.create_project_key(project=project)
+
+    with assume_test_silo_mode(SiloMode.CONTROL):
+        mapping = ProjectKeyMapping.objects.get(public_key=key.public_key)
         assert mapping.project_key_id == key.id
 
 
