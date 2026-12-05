@@ -34,6 +34,7 @@ from sentry.integrations.slack.spec import SlackMessagingSpec
 from sentry.integrations.slack.unfurl.handlers import link_handlers, match_link
 from sentry.integrations.slack.unfurl.types import LinkType, UnfurlableUrl
 from sentry.integrations.slack.views.link_identity import build_linking_url
+from sentry.integrations.slack.work_objects.base import WORK_OBJECTS_ONLY_HEADER
 from sentry.integrations.slack.work_objects.entities import (
     get_work_object_details,
     get_work_object_entities,
@@ -364,9 +365,14 @@ class SlackEventEndpoint(SlackDMEndpoint):
             **data,
         }
 
-        # An unfurl may have multiple links to unfurl
-        matches = self._get_unfurlable_links(
-            request, slack_request, data, organization, logger_params
+        # An unfurl may have multiple links to unfurl. A copy control sent to an extra cell only
+        # unfurls Work Objects; the first cell handles the rest.
+        matches = (
+            {}
+            if request.headers.get(WORK_OBJECTS_ONLY_HEADER)
+            else self._get_unfurlable_links(
+                request, slack_request, data, organization, logger_params
+            )
         )
         # Unfurl each link type
         results = self._unfurl_links(slack_request, matches)

@@ -8,6 +8,7 @@ from slack_sdk.web import SlackResponse
 
 from sentry.integrations.slack.unfurl.types import Handler, make_type_coercer
 from sentry.integrations.slack.utils.errors import TypedSlackApiError
+from sentry.integrations.slack.work_objects.base import WORK_OBJECTS_ONLY_HEADER
 from sentry.integrations.types import EventLifecycleOutcome
 from sentry.testutils.asserts import assert_slo_metric_calls
 from sentry.testutils.helpers.features import with_feature
@@ -191,12 +192,13 @@ class WorkObjectLinkSharedEventTest(BaseEventTest):
             f"/seer/investigations/{self.investigation.id}/"
         )
 
-    def share(self, *urls: str) -> None:
+    def share(self, *urls: str, headers: dict[str, str] | None = None) -> None:
         resp = self.post_webhook(
             event_data={
                 **LINK_SHARED_EVENT,
                 "links": [{"domain": "testserver", "url": url} for url in urls],
-            }
+            },
+            headers=headers,
         )
         assert resp.status_code == 200, resp.content
 
@@ -224,6 +226,21 @@ class WorkObjectLinkSharedEventTest(BaseEventTest):
 
         kwargs = mock_unfurl.call_args.kwargs
         assert list(kwargs["unfurls"]) == [issue_url]
+        assert [
+            entity["app_unfurl_url"] for entity in kwargs["metadata"].to_dict()["entities"]
+        ] == [self.investigation_url]
+
+    @with_feature(
+        ["organizations:investigations-first-class-slack", "organizations:investigations"]
+    )
+    def test_work_objects_only_copy_skips_other_unfurls(self, mock_unfurl: MagicMock) -> None:
+        group = self.create_group(project=self.project)
+        issue_url = f"http://testserver/organizations/{self.organization.slug}/issues/{group.id}/"
+
+        self.share(self.investigation_url, issue_url, headers={WORK_OBJECTS_ONLY_HEADER: "1"})
+
+        kwargs = mock_unfurl.call_args.kwargs
+        assert kwargs["unfurls"] is None
         assert [
             entity["app_unfurl_url"] for entity in kwargs["metadata"].to_dict()["entities"]
         ] == [self.investigation_url]

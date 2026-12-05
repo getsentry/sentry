@@ -34,6 +34,8 @@ from sentry.notebooks.models import Notebook
 from sentry.users.services.user.service import user_service
 
 WORK_OBJECTS_FEATURE = "organizations:investigations-first-class-slack"
+# Set by control on `link_shared` events it copies to extra cells, so they only unfurl Work Objects.
+WORK_OBJECTS_ONLY_HEADER = "X-Sentry-Slack-Work-Objects-Only"
 USER_TYPE = "slack#/types/user"
 MAX_USERS = 3
 

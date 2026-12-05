@@ -15,6 +15,7 @@ from django.urls import reverse
 from rest_framework import status
 
 from sentry.hybridcloud.models.outbox import outbox_context
+from sentry.hybridcloud.models.webhookpayload import WebhookPayload
 from sentry.hybridcloud.services.organization_mapping.service import organization_mapping_service
 from sentry.integrations.middleware.hybrid_cloud.parser import create_async_request_payload
 from sentry.integrations.models.organization_integration import OrganizationIntegration
@@ -22,6 +23,7 @@ from sentry.integrations.slack.message_builder.routing import encode_action_id
 from sentry.integrations.slack.message_builder.types import SlackAction
 from sentry.integrations.slack.utils.auth import _encode_data
 from sentry.integrations.slack.views import SALT
+from sentry.integrations.slack.work_objects.base import WORK_OBJECTS_ONLY_HEADER
 from sentry.middleware.integrations.parsers.slack import SlackRequestParser
 from sentry.testutils.cases import TestCase
 from sentry.testutils.outbox import assert_no_webhook_payloads
@@ -793,49 +795,53 @@ class SlackRequestParserWorkObjectRoutingTest(TestCase):
         assert isinstance(response, HttpResponse)
         return response.content
 
-    @responses.activate
-    def test_link_shared_routes_to_work_object_cell(self) -> None:
-        content = self._get_cell_response(
-            {
-                "type": "link_shared",
-                "channel": "C1",
-                "message_ts": "123.456",
-                "links": [
-                    {"url": "https://example.com/some/other/link"},
-                    {"url": "https://us-org.sentry.io/seer/investigations/1/"},
-                ],
-            }
-        )
-        # Without routing this would go to "eu", which sorts first.
-        assert content == b"us"
+    def _share(self, *urls: str) -> bytes:
+        # The first cell's synchronous response; extra cells are checked with `_queued_cells`.
+        with patch("sentry.integrations.middleware.hybrid_cloud.parser.maybe_trigger_drain"):
+            return self._get_cell_response(
+                {
+                    "type": "link_shared",
+                    "channel": "C1",
+                    "message_ts": "123.456",
+                    "links": [{"url": url} for url in urls],
+                }
+            )
+
+    def _queued_cells(self) -> list[str]:
+        payloads = WebhookPayload.objects.all()
+        for payload in payloads:
+            assert payload.mailbox_name == f"slack:{payload.cell_name}:{self.integration.id}"
+            assert json.loads(payload.request_headers)[WORK_OBJECTS_ONLY_HEADER] == "1"
+        return [payload.cell_name for payload in payloads]
 
     @responses.activate
-    def test_link_shared_without_work_object_uses_first_cell(self) -> None:
-        content = self._get_cell_response(
-            {
-                "type": "link_shared",
-                "channel": "C1",
-                "message_ts": "123.456",
-                "links": [{"url": "https://sentry.io/organizations/eu-org/issues/1/"}],
-            }
+    def test_link_shared_queues_work_objects_for_other_cell(self) -> None:
+        content = self._share(
+            "https://example.com/some/other/link",
+            "https://us-org.sentry.io/seer/investigations/1/",
         )
+        # "eu" sorts first, so it handles the event as before; "us" gets a Work Objects copy.
         assert content == b"eu"
+        assert self._queued_cells() == ["us"]
+
+    @responses.activate
+    def test_link_shared_work_object_in_first_cell(self) -> None:
+        content = self._share("https://eu-org.sentry.io/seer/investigations/1/")
+        assert content == b"eu"
+        assert_no_webhook_payloads()
+
+    @responses.activate
+    def test_link_shared_without_work_object(self) -> None:
+        content = self._share("https://sentry.io/organizations/us-org/issues/1/")
+        assert content == b"eu"
+        assert_no_webhook_payloads()
 
     @responses.activate
     def test_link_shared_ignores_uninstalled_org(self) -> None:
         self.create_organization(slug="other-org", cell="us")
-        content = self._get_cell_response(
-            {
-                "type": "link_shared",
-                "channel": "C1",
-                "message_ts": "123.456",
-                "links": [
-                    {"url": "https://other-org.sentry.io/seer/investigations/1/"},
-                    {"url": "https://sentry.io/organizations/us-org/seer/investigations/2/"},
-                ],
-            }
-        )
-        assert content == b"us"
+        content = self._share("https://other-org.sentry.io/seer/investigations/1/")
+        assert content == b"eu"
+        assert_no_webhook_payloads()
 
     @responses.activate
     def test_entity_details_requested_routes_to_work_object_cell(self) -> None:

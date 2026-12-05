@@ -84,6 +84,7 @@ class BaseEventTest(APITestCase):
         data: dict[str, object] | None = None,
         token: object = UNSET,
         team_id: str = "TXXXXXXX1",
+        headers: dict[str, str] | None = None,
     ) -> Response:
         payload = {
             "team_id": team_id,
@@ -100,5 +101,5 @@ class BaseEventTest(APITestCase):
             assert isinstance(event_payload, dict)
             event_payload.update(event_data)
 
-        response: Response = self.client.post("/extensions/slack/event/", payload)
+        response: Response = self.client.post("/extensions/slack/event/", payload, headers=headers)
         return response
