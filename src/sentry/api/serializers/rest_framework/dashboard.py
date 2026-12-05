@@ -439,10 +439,6 @@ class DashboardWidgetQuerySerializer(CamelSnakeSerializer[Dashboard]):
                 DashboardWidgetTypes.ERROR_EVENTS
             ):
                 config.parser_config_overrides = ERROR_PARSER_CONFIG_OVERRIDES
-            elif self.context.get("widget_type") == DashboardWidgetTypes.get_type_name(
-                DashboardWidgetTypes.TRANSACTION_LIKE
-            ):
-                config.has_metrics = True
             builder = UnresolvedQuery(
                 dataset=Dataset.Discover,
                 params=params,
