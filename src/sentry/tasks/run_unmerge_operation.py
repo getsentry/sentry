@@ -4,12 +4,14 @@ from functools import partial
 from typing import Any
 from uuid import UUID
 
+from django.db import router, transaction
 from django.db.models import F
 from django.utils import timezone
 from taskbroker_client.state import current_task
 
 from sentry import eventstream, options
 from sentry.issues.action_log import ActionSource, action_context_scope
+from sentry.issues.merge_admission import take_unmerge_slots
 from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
     OperationStatus,
@@ -39,6 +41,7 @@ from sentry.taskworker.selfchain_idempotency import already_spawned, mark_spawne
 from sentry.unmerge import PrimaryHashUnmergeReplacement
 from sentry.utils import metrics
 from sentry.utils.query import TaskBulkQueryState
+from sentry.utils.safe import safe_execute
 from sentry.utils.snuba import raw_query
 
 logger = logging.getLogger(__name__)
@@ -50,6 +53,18 @@ _TASK_KEY = "run_unmerge_operation"
 
 class UnmergeHashesUnavailable(Exception):
     """The operation could not lock its full selection on the source issue."""
+
+
+def dispatch_waiting_unmerges(project_id: int, source_id: int) -> None:
+    db = router.db_for_write(Group)
+    with transaction.atomic(using=db):
+        # The same source lock serializes admission and promotion into the available slots.
+        Group.objects.select_for_update().filter(project_id=project_id, pk=source_id).exists()
+        for operation_id in take_unmerge_slots(project_id, source_id):
+            transaction.on_commit(
+                partial(safe_execute, run_unmerge_operation.delay, project_id, operation_id),
+                using=db,
+            )
 
 
 def read_batch(
@@ -144,7 +159,12 @@ def run_unmerge_operation(
         except StaleOperationBatch:
             return
         except (Group.DoesNotExist, UnmergeHashesUnavailable):
-            release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
+            if operation.admitted and operation.destination_group_id is None:
+                with transaction.atomic(using=router.db_for_write(Group)):
+                    if release_claim(operation, token, OperationStatus.UNABLE_TO_START):
+                        dispatch_waiting_unmerges(project_id, operation.source_group_id)
+            else:
+                release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
             return
     if more:
         run_unmerge_operation.delay(project_id, operation_id, str(token))
@@ -207,6 +227,8 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
     caches = get_caches()
     if creating_destination:
         if not events:
+            if operation.admitted:
+                raise UnmergeHashesUnavailable
             release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
             return False
         if not events[0].data:
@@ -231,6 +253,17 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
         with advance() as locked:
             if locked.destination_group_id is not None:
                 raise StaleOperationBatch(operation.id)
+            if operation.admitted:
+                # Recheck under the source lock in case its remaining hashes changed in the queue.
+                Group.objects.select_for_update().get(project_id=project_id, pk=source.id)
+                if (
+                    not GroupHash.objects.filter(
+                        project_id=project_id, group_id=source.id, state=GroupHash.State.UNLOCKED
+                    )
+                    .exclude(hash__in=hashes)
+                    .exists()
+                ):
+                    raise UnmergeHashesUnavailable
             if not lock_hashes(project_id, source.id, hashes, require_all=True):
                 raise UnmergeHashesUnavailable
             destination = Group.objects.create(project=project, short_id=short_id, **fields)

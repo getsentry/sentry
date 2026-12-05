@@ -1,8 +1,10 @@
 import logging
 from collections.abc import Iterator
 from datetime import timedelta
+from functools import partial
 
 from django.core.cache import cache
+from django.db import router, transaction
 from django.db.models import Count, Model, Q, QuerySet
 from django.db.models.functions import Now
 from django.utils import timezone
@@ -19,10 +21,11 @@ from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source_group_records
 from sentry.tasks.run_merge_operation import run_merge_operation
-from sentry.tasks.run_unmerge_operation import run_unmerge_operation
+from sentry.tasks.run_unmerge_operation import dispatch_waiting_unmerges, run_unmerge_operation
 from sentry.taskworker.namespaces import issues_merge_tasks
 from sentry.types.cell import get_local_cell
 from sentry.utils import metrics
+from sentry.utils.safe import safe_execute
 
 logger = logging.getLogger("sentry.issues.merge_completion")
 MAX_WAIT_FOR_SNUBA = timedelta(hours=25)
@@ -191,7 +194,7 @@ def poll_issue_merge_operation(kind: str, operation_id: int, project_id: int) ->
             tags={"kind": kind},
             sample_rate=1.0,
         )
-        if isinstance(operation, IssueUnmergeOperation):
+        if isinstance(operation, IssueUnmergeOperation) and not operation.admitted:
             refresh_unmerge_source_group_records.delay(project_id, operation_id)
 
 
@@ -201,6 +204,22 @@ def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperati
         return False
 
     if operation.check_for_snuba_completion():
+        if isinstance(operation, IssueUnmergeOperation) and operation.admitted:
+            db = router.db_for_write(IssueUnmergeOperation)
+            with transaction.atomic(using=db):
+                if not operation.on_snuba_completion():
+                    return False
+                dispatch_waiting_unmerges(operation.project_id, operation.source_group_id)
+                transaction.on_commit(
+                    partial(
+                        safe_execute,
+                        refresh_unmerge_source_group_records.delay,
+                        operation.project_id,
+                        operation.id,
+                    ),
+                    using=db,
+                )
+                return True
         return operation.on_snuba_completion()
     if timezone.now() < operation.historical_cutoff + MAX_WAIT_FOR_SNUBA:
         return False

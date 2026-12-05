@@ -16,6 +16,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
 from sentry.api.client import client
+from sentry.api.exceptions import ConflictError
 from sentry.api.helpers.deprecation import deprecated
 from sentry.api.helpers.environments import get_environment_func, get_environments
 from sentry.api.helpers.group_index import (
@@ -562,6 +563,13 @@ class GroupDetailsEndpoint(GroupEndpoint):
                 tags={"status": 200, "detail": "group_details:delete:Response"},
             )
             return Response(status=202)
+        except ConflictError:
+            metrics.incr(
+                "group.delete.http_response",
+                sample_rate=1.0,
+                tags={"status": 409, "detail": "group_details:delete:ConflictError"},
+            )
+            raise
         except snuba.RateLimitExceeded:
             metrics.incr(
                 "group.delete.http_response",
