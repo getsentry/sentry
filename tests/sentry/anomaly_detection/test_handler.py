@@ -157,6 +157,9 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                     "urgency": "medium",
                     "detectedAt": MINUTE.isoformat(),
                     "evidence": EVIDENCE,
+                    "related": [],
+                    "relatedOmitted": 0,
+                    "issueIds": [],
                 },
             },
         )

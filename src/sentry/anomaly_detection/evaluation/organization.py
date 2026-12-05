@@ -13,7 +13,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from math import isfinite
-from typing import NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from sentry.anomaly_detection.contracts import (
     AnomalyKey,
@@ -64,6 +64,7 @@ CONTEXT_HORIZON = timedelta(hours=6)
 _MIN_INDEPENDENT_EVIDENCE = 2
 _HARM_PROMOTABLE_SIGNALS = frozenset({Signal.OUTBOUND_DB, Signal.OUTBOUND_HTTP})
 _VOUCHABLE_SIGNALS = frozenset({Signal.ERROR_RATE, Signal.FAILED_RATE, Signal.ERRORS})
+MAX_RELATED_CHANGES = 6
 
 
 class AnomalyEvidence(TypedDict):
@@ -82,6 +83,15 @@ class AnomalyEvidence(TypedDict):
     series: SeriesQuery
 
 
+class RelatedChange(AnomalyEvidence):
+    """Another change the correlator grouped with the root, in any service of the organization."""
+
+    project_id: int
+    environment: str  # Empty means no environment.
+    # "routine" changes recur at this time and would not have opened an anomaly on their own.
+    novelty: Literal["unusual", "routine"]
+
+
 @dataclass(frozen=True)
 class AnomalyDecision:
     group_key: AnomalyKey
@@ -93,6 +103,10 @@ class AnomalyDecision:
     title: str
     evidence: AnomalyEvidence
     env: str  # Empty means no environment.
+    # The anomaly's other changes when it opened, largest unusual ones first.
+    related: list[RelatedChange] = field(default_factory=list)
+    related_omitted: int = 0
+    issue_ids: list[int] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -685,21 +699,22 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
     title = _PUBLIC_TITLES.get(root.key.signal, "Unexpected change detected")
     if root.key.metric == Metric.FAILURE_RATE:
         title = "More requests failed"
-    evidence = AnomalyEvidence(
-        signal=root.key.signal,
-        change_type=root.change_type,
-        started_at=root.start.isoformat(),
-        metric=root.key.metric,
-        series=series_query(root.key),
+    # One member per alias class, since aliases are the same evidence, and none from the root's.
+    members = action.anomaly.members
+    root_key = episode_key(root)
+    root_class = (
+        Correlator.representative(action.anomaly, members[root_key])
+        if root_key in members
+        else root_key
     )
-    if isfinite(root.actual):
-        evidence["actual"] = root.actual
-    if isfinite(root.expected):
-        evidence["expected"] = root.expected
-    if isfinite(root.confidence):
-        evidence["confidence"] = root.confidence
-    if root.key.dim_value:
-        evidence["dimension_value"] = root.key.dim_value
+    others = sorted(
+        (
+            member
+            for key, member in members.items()
+            if member.alias_parent is None and key != root_class
+        ),
+        key=lambda member: (member.routine, -size_of(member.ratio)),
+    )
     return AnomalyDecision(
         group_key=action.anomaly.id,
         project_id=root.key.project_id,
@@ -707,9 +722,39 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
         urgency=action.anomaly.urgency,
         is_resolved=False,
         title=title,
-        evidence=evidence,
+        evidence=_evidence(root),
         env=root.key.env,
+        related=[
+            RelatedChange(
+                **_evidence(member.episode),
+                project_id=member.episode.key.project_id,
+                environment=member.episode.key.env,
+                novelty="routine" if member.routine else "unusual",
+            )
+            for member in others[:MAX_RELATED_CHANGES]
+        ],
+        related_omitted=max(0, len(others) - MAX_RELATED_CHANGES),
+        issue_ids=action.anomaly.driving_issues,
     )
+
+
+def _evidence(episode: Episode) -> AnomalyEvidence:
+    evidence = AnomalyEvidence(
+        signal=episode.key.signal,
+        change_type=episode.change_type,
+        started_at=episode.start.isoformat(),
+        metric=episode.key.metric,
+        series=series_query(episode.key),
+    )
+    if isfinite(episode.actual):
+        evidence["actual"] = episode.actual
+    if isfinite(episode.expected):
+        evidence["expected"] = episode.expected
+    if isfinite(episode.confidence):
+        evidence["confidence"] = episode.confidence
+    if episode.key.dim_value:
+        evidence["dimension_value"] = episode.key.dim_value
+    return evidence
 
 
 _PUBLIC_TITLES = {

@@ -54,7 +54,7 @@ from sentry.users.services.user.service import user_service
 from sentry.viewer_context import ActorId, ActorType, viewer_context_scope
 
 if TYPE_CHECKING:
-    from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
+    from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence, RelatedChange
 
 logger = logging.getLogger(__name__)
 
@@ -579,6 +579,9 @@ class AnomalyInput(TypedDict):
     urgency: str
     detectedAt: str  # ISO 8601, UTC: the start of the minute the detector fired in.
     evidence: AnomalyEvidence
+    related: list[RelatedChange]
+    relatedOmitted: int
+    issueIds: list[int]
 
 
 def start_detector_investigation_workflow(
