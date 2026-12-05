@@ -19,6 +19,7 @@ from sentry.hybridcloud.models.outbox import (
     OutboxDatabaseError,
     OutboxFlushError,
     outbox_context,
+    outbox_flush_override_or,
 )
 from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
 from sentry.hybridcloud.tasks.deliver_from_outbox import (
@@ -693,6 +694,21 @@ class CellOutboxTest(TestCase):
                     ):
                         org.update(name="non-flushing caller")
                 mock_drain_shard.assert_not_called()
+
+    def test_outbox_flush_override_or(self) -> None:
+        assert outbox_flush_override_or(True) is True
+        assert outbox_flush_override_or(False) is False
+
+        with outbox_context(transaction.atomic(router.db_for_write(CellOutbox))):
+            assert outbox_flush_override_or(True) is True
+
+        with outbox_context(flush=False):
+            assert outbox_flush_override_or(True) is False
+            with outbox_context(transaction.atomic(router.db_for_write(CellOutbox))):
+                assert outbox_flush_override_or(True) is False
+
+        with outbox_context(transaction.atomic(router.db_for_write(CellOutbox)), flush=True):
+            assert outbox_flush_override_or(False) is True
 
     def test_delete_inside_flushing_context_stays_async(self) -> None:
         team = self.create_team(organization=self.create_organization())

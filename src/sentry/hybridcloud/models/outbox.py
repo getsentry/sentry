@@ -726,6 +726,11 @@ def get_outbox_flush_override() -> bool | None:
     return _outbox_context.flush_override
 
 
+def outbox_flush_override_or(default: bool) -> bool:
+    override = _outbox_context.flush_override
+    return default if override is None else override
+
+
 @contextlib.contextmanager
 def outbox_context(
     inner: Atomic | None = None, flush: bool | None = None

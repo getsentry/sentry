@@ -164,7 +164,7 @@ class DatabaseBackedAuthService(AuthService):
         except (AuthProvider.DoesNotExist, User.DoesNotExist):
             return
 
-        with outbox_context(transaction.atomic(router.db_for_write(AuthProvider))):
+        with outbox_context(transaction.atomic(router.db_for_write(AuthProvider)), flush=True):
             auth_provider.flags.allow_unlinked = allow_unlinked
             if auth_provider.flags.scim_enabled != enabled:
                 if enabled:
@@ -175,7 +175,7 @@ class DatabaseBackedAuthService(AuthService):
             auth_provider.save()
 
     def disable_provider(self, *, provider_id: int) -> None:
-        with outbox_context(transaction.atomic(router.db_for_write(AuthProvider))):
+        with outbox_context(transaction.atomic(router.db_for_write(AuthProvider)), flush=True):
             try:
                 auth_provider = AuthProvider.objects.get(id=provider_id)
             except AuthProvider.DoesNotExist:
