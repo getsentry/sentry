@@ -444,8 +444,8 @@ class SlackIssuesMessageBuilder(BlockSlackMessageBuilder):
     ) -> SlackBlock:
         title = escape_slack_text(build_attachment_title(event_or_group))
         title_emojis = self.get_title_emoji(has_action)
-        prefix = f"{title_emojis} <{title_link}|*"
-        suffix = "*>"
+        prefix = f"{title_emojis} <{title_link}|"
+        suffix = ">"
         # Slack rejects the whole message when one section is too long, and some titles, such as
         # native crash reports, carry an entire stack trace.
         max_title_length = SectionBlock.text_max_length - len(prefix) - len(suffix)
