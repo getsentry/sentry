@@ -1,5 +1,4 @@
 import {IconFire} from '@sentry/icons/fire';
-import {IconMail} from '@sentry/icons/mail';
 import {useQuery} from '@tanstack/react-query';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -14,10 +13,8 @@ import {Placeholder} from 'sentry/components/placeholder';
 import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {ActionMetadata} from 'sentry/components/workflowEngine/ui/actionMetadata';
-import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t} from 'sentry/locale';
 import {GroupStatus} from 'sentry/types/group';
-import {ActionType} from 'sentry/types/workflowEngine/actions';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -25,6 +22,8 @@ import {automationsApiOptions} from 'sentry/views/automations/hooks';
 import {MetricDetectorDetailsDetect} from 'sentry/views/detectors/components/details/metric/detect';
 import {DetectorLink} from 'sentry/views/detectors/components/detectorLink';
 import {AUTO_REFRESH_INTERVAL} from 'sentry/views/seerWorkflows/utils';
+
+import {AlertTargetTag, type AlertTarget} from './alertTargetTag';
 
 const MAX_VISIBLE_TARGETS = 2;
 
@@ -34,8 +33,6 @@ const COLUMNS: TableColumnConfig[] = [
   {key: 'notifies', visible: {md: true}, width: 'minmax(0, 220px)'},
   {key: 'action', width: 'auto'},
 ];
-
-type AlertTarget = {label: string; type: ActionType};
 
 function useMonitorAlertTargets(monitorIds: string[]) {
   const organization = useOrganization();
@@ -74,28 +71,6 @@ function getAlertTargetsByMonitor(alerts: Automation[]) {
     }
   }
   return targetsByMonitor;
-}
-
-function AlertTargetTag({target}: {target: AlertTarget}) {
-  return (
-    <Tag
-      variant="muted"
-      icon={
-        target.type === ActionType.EMAIL ? (
-          <IconMail />
-        ) : (
-          <PluginIcon
-            pluginId={
-              target.type === ActionType.SLACK_STAGING ? ActionType.SLACK : target.type
-            }
-            size={14}
-          />
-        )
-      }
-    >
-      {target.label}
-    </Tag>
-  );
 }
 
 function AlertTargets({

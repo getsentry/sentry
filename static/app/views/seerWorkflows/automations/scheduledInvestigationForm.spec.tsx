@@ -1,4 +1,5 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {SeerWorkflowConfigFixture} from 'sentry-fixture/seerWorkflowConfig';
 
@@ -37,6 +38,7 @@ describe('ScheduledInvestigationForm', () => {
     orgRole: 'member',
   });
   const configsUrl = `/organizations/${organization.slug}/seer/workflows/configs/`;
+  const integrationsUrl = `/organizations/${organization.slug}/integrations/`;
   const scopes = ['event:read', 'member:read', 'org:read', 'project:read', 'team:read'];
   const config = SeerWorkflowConfigFixture({
     id: '42',
@@ -68,6 +70,7 @@ describe('ScheduledInvestigationForm', () => {
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
+    MockApiClient.addMockResponse({url: integrationsUrl, body: []});
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/members/`,
       body: [],
@@ -453,6 +456,64 @@ describe('ScheduledInvestigationForm', () => {
       route: '/organizations/:orgId/seer/automations/:automationId/',
       children: [{index: true, element: <AutomationConfiguration />}],
     };
+
+    it('shows a rejected Slack recipient and displays the corrected DM even if refreshing fails', async () => {
+      MockApiClient.addMockResponse({
+        url: integrationsUrl,
+        body: [OrganizationIntegrationsFixture({id: '15', name: 'Engineering'})],
+      });
+      MockApiClient.addMockResponse({
+        url: `${integrationsUrl}15/channels/`,
+        statusCode: 503,
+      });
+      const error = 'Slack channel or user not found.';
+      MockApiClient.addMockResponse({
+        url: `${configsUrl}42/`,
+        method: 'PUT',
+        statusCode: 400,
+        body: {slackChannel: [error]},
+      });
+      render(<AutomationDetail />, {
+        organization,
+        initialRouterConfig: detailRouterConfig,
+      });
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+      const recipient = await screen.findByLabelText('Slack channel or user name');
+      await userEvent.type(recipient, '@missing');
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+      await waitFor(() => expect(recipient).toHaveAttribute('aria-invalid', 'true'));
+      expect(recipient).toHaveAccessibleDescription(error);
+      expect(recipient).toHaveValue('@missing');
+
+      const saved = {
+        ...config,
+        slackChannel: {integrationId: '15', channelId: 'U123', channelName: 'riley'},
+      };
+      const update = MockApiClient.addMockResponse({
+        url: `${configsUrl}42/`,
+        method: 'PUT',
+        body: saved,
+      });
+      const refresh = MockApiClient.addMockResponse({url: configsUrl, statusCode: 500});
+      await userEvent.clear(recipient);
+      await userEvent.type(recipient, ' @Riley ');
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+      await screen.findByRole('button', {name: 'Edit'});
+      expect(refresh).toHaveBeenCalled();
+      expect(screen.getByText('riley')).toBeInTheDocument();
+      expect(screen.queryByText('Engineering')).not.toBeInTheDocument();
+      expect(update).toHaveBeenCalledWith(
+        `${configsUrl}42/`,
+        expect.objectContaining({
+          data: expect.objectContaining({
+            slackChannel: {integrationId: '15', channelName: '@Riley'},
+          }),
+        })
+      );
+    });
 
     it('locks the form until configuring', async () => {
       render(<AutomationDetail />, {
