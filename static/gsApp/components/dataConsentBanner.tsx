@@ -19,7 +19,7 @@ import {openDataConsentModal} from 'getsentry/actionCreators/modal';
 import {withSubscription} from 'getsentry/components/withSubscription';
 import type {Subscription} from 'getsentry/types';
 
-const titles = {
+const titles: Record<string, string> = {
   issues: t('Help make Sentry less noisy and more precise'),
   alerts: t('Help make Sentry alerts less noisy and more actionable'),
   grouping: t('Help Sentry improve grouping quality'),
@@ -32,7 +32,6 @@ function DataConsentBanner({
   source: string;
   subscription: Subscription;
 }) {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   const bannerTitle = titles[source];
   const organization = useOrganization();
   const {projects} = useProjects();
