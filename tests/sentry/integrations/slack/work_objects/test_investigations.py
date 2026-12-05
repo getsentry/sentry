@@ -25,7 +25,6 @@ from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscrip
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import cell_silo_test
-from sentry.users.models.user import User
 
 CHART_URL = "https://charts.example.com/breach.png"
 
@@ -85,6 +84,14 @@ def create_breached_metric_notebook(test: TestCase) -> tuple[Notebook, Any]:
     return notebook, subscription
 
 
+def tag_participants(test: TestCase, run: WorkflowRun, participants: list[dict[str, str]]) -> None:
+    test.create_workflow_node_run(
+        run,
+        "participants",
+        {"output_schema": "ParticipantsArtifact", "output": {"participants": participants}},
+    )
+
+
 @cell_silo_test
 @with_feature("organizations:investigations")
 class BuildInvestigationEntityTest(TestCase):
@@ -115,10 +122,8 @@ class BuildInvestigationEntityTest(TestCase):
     def payload(self) -> dict[str, Any]:
         return self.build()["entity_payload"]
 
-    def view(self, user: User, minutes_ago: int) -> None:
-        self.create_notebook_seen(
-            self.notebook, user, last_seen=timezone.now() - timedelta(minutes=minutes_ago)
-        )
+    def tag(self, run: WorkflowRun, participants: list[dict[str, str]]) -> None:
+        tag_participants(self, run, participants)
 
     def test_status_follows_the_latest_run(self) -> None:
         assert get_status(notebook=self.notebook, run=None) == "Draft"
@@ -144,7 +149,7 @@ class BuildInvestigationEntityTest(TestCase):
         self.create_notebook_action_request(
             self.notebook, workflow_run=binding, primary=True, title="Filter out synthetic tests"
         )
-        self.view(self.user, minutes_ago=1)
+        self.tag(run, [{"name": self.user.name, "email": self.user.email}])
         shared_url = f"{self.notebook.get_absolute_url()}?tab=report"
 
         assert self.build(shared_url) == {
@@ -234,23 +239,28 @@ class BuildInvestigationEntityTest(TestCase):
         custom = {field["key"]: field for field in self.payload()["custom_fields"]}
         assert custom["next_step"]["value"] == "Roll back"
 
-    def member(self, name: str) -> User:
-        user = self.create_user(name=name)
-        self.create_member(organization=self.organization, user=user)
-        return user
+    def test_participants_are_the_people_seer_found_in_the_latest_run(self) -> None:
+        old_run = self.start_run(status="succeeded")
+        self.tag(old_run, [{"name": "From an old run"}])
+        run = self.start_run(status="succeeded")
+        # Viewers aren't participants.
+        self.create_notebook_seen(self.notebook, self.user, last_seen=timezone.now())
+        assert "participants" not in self.payload()["display_order"]
 
-    def test_participants_are_the_latest_member_viewers(self) -> None:
-        self.view(self.member("Irving B."), minutes_ago=5)
-        self.view(self.member("Helly R."), minutes_ago=1)
-        self.view(self.create_user(name="Former employee"), minutes_ago=1)
-        self.view(self.member("Dylan G."), minutes_ago=2)
-        self.view(self.member("Mark S."), minutes_ago=3)
-
+        self.tag(
+            run,
+            [
+                {"name": "Helly R."},
+                {"name": "Viewer", "email": self.user.email},
+                {"name": "Mark S."},
+                {"name": "Irving B."},
+            ],
+        )
         participants = self.payload()["custom_fields"][-1]["value"]
 
         assert [participant["user"] for participant in participants] == [
             {"text": "Helly R."},
-            {"text": "Dylan G."},
+            {"user_id": "UXXXXXXX1"},
             {"text": "Mark S."},
             {"text": "+1 more"},
         ]
@@ -432,7 +442,7 @@ class BuildInvestigationDetailsTest(TestCase):
             title="Roll back release 1.2",
             rationale="It's the only change in the window.",
         )
-        self.create_notebook_seen(self.notebook, self.user, last_seen=timezone.now())
+        tag_participants(self, run, [{"name": self.user.name, "email": self.user.email}])
         slack_user = {"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}}
 
         details = build_investigation_details(

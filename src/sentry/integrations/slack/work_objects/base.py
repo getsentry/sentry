@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, TypedDict
@@ -169,29 +169,50 @@ def create_external_ref(
 
 
 def slack_users(
-    *, integration: Integration | RpcIntegration, user_ids: Sequence[int], limit: int = MAX_USERS
+    *,
+    integration: Integration | RpcIntegration,
+    organization_id: int,
+    people: Sequence[Mapping[str, Any]],
+    limit: int = MAX_USERS,
 ) -> list[EntityArrayItemField]:
     """
-    The first `limit` users as their linked Slack user or their name, then "+N more".
+    The first `limit` people, each `{"name": ..., "email": ...}`, then "+N more". A person whose
+    email belongs to a verified org member with a linked Slack identity is tagged as that Slack
+    user; anyone else shows by name.
     """
-    total = len(user_ids)
-    user_ids = user_ids[:limit]
-    names = {user.id: user.name for user in user_service.get_many_by_id(ids=list(user_ids))}
+    total = len(people)
+    people = people[:limit]
+    emails = [person["email"] for person in people if person.get("email")]
+    user_ids = {
+        useremail.email.lower(): user.id
+        for user in (
+            user_service.get_many_by_email(emails=emails, organization_id=organization_id)
+            if emails
+            else []
+        )
+        for useremail in user.useremails
+        if useremail.is_verified
+    }
     users: list[EntityUserIDField | EntityUserField] = []
-    for user_id in user_ids:
+    for person in people:
+        user_id = user_ids.get((person.get("email") or "").lower())
         # TODO(Leander): We can't replace this with one RPC call yet, since `get_identities` expects
         # one user, so looping this for now.
-        identity = identity_service.get_identity(
-            filter={
-                "user_id": user_id,
-                "provider_type": integration.provider,
-                "provider_ext_id": integration.external_id,
-            }
+        identity = (
+            identity_service.get_identity(
+                filter={
+                    "user_id": user_id,
+                    "provider_type": integration.provider,
+                    "provider_ext_id": integration.external_id,
+                }
+            )
+            if user_id is not None
+            else None
         )
         if identity is not None:
             users.append(EntityUserIDField(user_id=identity.external_id))
-        elif names.get(user_id):
-            users.append(EntityUserField(text=names[user_id]))
+        elif person.get("name"):
+            users.append(EntityUserField(text=person["name"]))
     if total > len(users):
         users.append(EntityUserField(text=f"+{total - len(users)} more"))
     return [EntityArrayItemField(type=USER_TYPE, user=user) for user in users]
