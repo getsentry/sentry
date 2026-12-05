@@ -533,6 +533,8 @@ def get_sequential_base_artifact(
         preprodartifactsizemetrics__metrics_artifact_type=PreprodArtifactSizeMetrics.MetricsArtifactType.MAIN_ARTIFACT,
     )
 
-    queryset = queryset.exclude(pk=artifact.pk)
+    # Size analysis can finish out of upload order, so a newer build may already
+    # have completed metrics when this head is evaluated.
+    queryset = queryset.filter(date_added__lt=artifact.date_added)
 
     return queryset.order_by("-date_added").first()
