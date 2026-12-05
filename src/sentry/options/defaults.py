@@ -250,6 +250,14 @@ register(
     type=Bool,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
+# When a cell rejects a session nonce, ask control for the user's current one,
+# to tell a stale cell cache from an old session.
+register(
+    "auth.invalid-nonce.check-control.enabled",
+    default=False,
+    type=Bool,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 
 # User Settings
 register(
