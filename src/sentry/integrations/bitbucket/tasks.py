@@ -1,0 +1,251 @@
+"""
+Bring a Bitbucket Cloud integration's repository hooks up to date with its webhook secret.
+
+``update_repository_webhook`` updates a repository's hook with the integration's target
+secret (a staged pending secret, else the current one), or recreates the hook if Bitbucket
+lost it, and records the secret's fingerprint on the repository.
+"""
+
+from __future__ import annotations
+
+import errno
+import logging
+
+from rest_framework import status
+from taskbroker_client.retry import Retry
+
+from sentry.constants import ObjectStatus
+from sentry.integrations.bitbucket.webhook_config import (
+    WEBHOOK_SECRET_FINGERPRINT_KEY,
+    build_repository_webhook_data,
+    target_webhook_secret,
+    webhook_secret_fingerprint,
+)
+from sentry.integrations.models.integration import Integration
+from sentry.integrations.services.integration import RpcIntegration, integration_service
+from sentry.integrations.services.repository import repository_service
+from sentry.integrations.source_code_management.webhook_reconciliation import (
+    check_rate_limit_deferral_budget,
+    consume_webhook_reconciliation_capacity,
+    limiter_wait_countdown,
+    retry_after_countdown,
+)
+from sentry.locks import locks
+from sentry.shared_integrations.exceptions import (
+    ApiError,
+    ApiForbiddenError,
+    ApiRateLimitedError,
+    ApiUnauthorized,
+    IntegrationConfigurationError,
+)
+from sentry.silo.base import SiloMode
+from sentry.tasks.base import instrumented_task
+from sentry.taskworker.namespaces import integrations_tasks
+from sentry.utils import metrics
+from sentry.utils.locking.lock import Lock
+
+logger = logging.getLogger(__name__)
+
+# Bitbucket Cloud allows roughly 1000 API requests per hour per installation. A repository
+# costs at most two requests (update, then create when the hook is gone); pricing it at 8
+# tokens against a drip of 1 per second keeps a run near 450 repositories an hour.
+WEBHOOK_RECONCILIATION_BURST = 16
+WEBHOOK_RECONCILIATION_PER_SECOND = 1
+WEBHOOK_RECONCILIATION_REPOSITORY_COST = 8
+WEBHOOK_RECONCILIATION_RETRY_DELAY_SECONDS = 60
+
+BITBUCKET_RETRY_CODES = (
+    status.HTTP_429_TOO_MANY_REQUESTS,
+    status.HTTP_500_INTERNAL_SERVER_ERROR,
+    status.HTTP_502_BAD_GATEWAY,
+    status.HTTP_503_SERVICE_UNAVAILABLE,
+    status.HTTP_504_GATEWAY_TIMEOUT,
+    errno.ECONNRESET,
+)
+
+
+def _repository_webhook_lock(repository_id: int) -> Lock:
+    return locks.get(
+        f"bitbucket:repository-webhook:{repository_id}",
+        duration=150,
+        name="bitbucket_repository_webhook",
+    )
+
+
+def _get_active_integration(integration_id: int) -> RpcIntegration | None:
+    # Read from the primary: a replica may not have the pending secret stored moments ago.
+    return integration_service.get_integration(
+        integration_id=integration_id,
+        provider="bitbucket",
+        status=ObjectStatus.ACTIVE,
+    )
+
+
+def _defer_update_repository_webhook(
+    *,
+    integration_id: int,
+    organization_id: int,
+    repository_id: int,
+    rate_limit_deferrals: int,
+    countdown: int,
+) -> None:
+    check_rate_limit_deferral_budget(rate_limit_deferrals)
+    update_repository_webhook.apply_async(
+        kwargs={
+            "integration_id": integration_id,
+            "organization_id": organization_id,
+            "repository_id": repository_id,
+            "rate_limit_deferrals": rate_limit_deferrals + 1,
+        },
+        countdown=countdown,
+    )
+
+
+@instrumented_task(
+    name="sentry.integrations.bitbucket.tasks.update_repository_webhook",
+    namespace=integrations_tasks,
+    silo_mode=SiloMode.CELL,
+    processing_deadline_duration=120,
+    retry=Retry(
+        times=3,
+        delay=60,
+        on=(Exception,),
+        ignore=(Integration.DoesNotExist, IntegrationConfigurationError),
+    ),
+)
+def update_repository_webhook(
+    integration_id: int,
+    organization_id: int,
+    repository_id: int,
+    rate_limit_deferrals: int = 0,
+) -> None:
+    """Make one repository's hook carry the integration's target secret."""
+    log_extra = {
+        "integration_id": integration_id,
+        "organization_id": organization_id,
+        "repository_id": repository_id,
+    }
+    integration = _get_active_integration(integration_id)
+    if integration is None:
+        logger.info("bitbucket.repository_webhook.integration_not_found", extra=log_extra)
+        return
+    secret = target_webhook_secret(integration.metadata)
+    if secret is None:
+        logger.info("bitbucket.repository_webhook.no_target_secret", extra=log_extra)
+        return
+    fingerprint = webhook_secret_fingerprint(secret)
+
+    outcome = "failure"
+    try:
+        with _repository_webhook_lock(repository_id).blocking_acquire(initial_delay=0.1, timeout=5):
+            repo = repository_service.get_repository(
+                organization_id=organization_id, id=repository_id
+            )
+            if repo is None or repo.status != ObjectStatus.ACTIVE:
+                outcome = "repository_not_found"
+                return
+            if repo.integration_id != integration_id:
+                outcome = "repository_changed"
+                return
+            if repo.config.get(WEBHOOK_SECRET_FINGERPRINT_KEY) == fingerprint:
+                outcome = "up_to_date"
+                return
+            repo_name = repo.config.get("name")
+            if not repo_name:
+                outcome = "missing_config"
+                return
+
+            client = integration.get_installation(organization_id=organization_id).get_client()
+            limit_info = consume_webhook_reconciliation_capacity(
+                f"bitbucket:webhook-reconcile:{integration_id}",
+                burst_limit=WEBHOOK_RECONCILIATION_BURST,
+                drip_rate=WEBHOOK_RECONCILIATION_PER_SECOND,
+                cost=WEBHOOK_RECONCILIATION_REPOSITORY_COST,
+            )
+            if limit_info.wait_time:
+                _defer_update_repository_webhook(
+                    integration_id=integration_id,
+                    organization_id=organization_id,
+                    repository_id=repository_id,
+                    rate_limit_deferrals=rate_limit_deferrals,
+                    countdown=limiter_wait_countdown(
+                        limit_info.wait_time, WEBHOOK_RECONCILIATION_RETRY_DELAY_SECONDS
+                    ),
+                )
+                outcome = "deferred"
+                return
+
+            data = build_repository_webhook_data(organization_id, secret)
+            webhook_id = repo.config.get("webhook_id")
+            hook = None
+            if webhook_id:
+                try:
+                    hook = client.update_hook(repo_name, webhook_id, data)
+                except ApiError as e:
+                    if e.code != 404:
+                        raise
+            if hook is None:
+                hook = client.create_hook(repo_name, data)
+                new_webhook_id = hook["uuid"]
+                if not repository_service.update_repository_config(
+                    organization_id=organization_id,
+                    id=repository_id,
+                    config_updates={"webhook_id": new_webhook_id},
+                    expected_integration_id=integration_id,
+                    expected_config={"webhook_id": webhook_id},
+                ):
+                    outcome = "repository_changed"
+                    # Nothing references the new hook, so remove it.
+                    try:
+                        client.delete_hook(repo_name, new_webhook_id)
+                    except ApiError as e:
+                        if e.code != 404:
+                            logger.warning(
+                                "bitbucket.repository_webhook.discard_failed",
+                                extra={**log_extra, "status_code": e.code},
+                            )
+                    return
+                webhook_id = new_webhook_id
+                outcome = "recreated" if repo.config.get("webhook_id") else "created"
+            else:
+                outcome = "updated"
+
+            if hook.get("secret_set") is not True:
+                outcome = "secret_not_set"
+                return
+            if not repository_service.update_repository_config(
+                organization_id=organization_id,
+                id=repository_id,
+                config_updates={WEBHOOK_SECRET_FINGERPRINT_KEY: fingerprint},
+                expected_integration_id=integration_id,
+                expected_config={"webhook_id": webhook_id},
+            ):
+                outcome = "repository_changed"
+                return
+
+    except (ApiUnauthorized, ApiForbiddenError) as e:
+        outcome = "forbidden" if e.code == 403 else "unauthorized"
+    except ApiRateLimitedError as e:
+        if e.retry_after is None:
+            raise
+        _defer_update_repository_webhook(
+            integration_id=integration_id,
+            organization_id=organization_id,
+            repository_id=repository_id,
+            rate_limit_deferrals=rate_limit_deferrals,
+            countdown=retry_after_countdown(e.retry_after),
+        )
+        outcome = "rate_limited"
+    except ApiError as e:
+        if e.code in BITBUCKET_RETRY_CODES:
+            raise
+        outcome = "not_found" if e.code == 404 else "failure"
+        logger.warning(
+            "bitbucket.repository_webhook.failed",
+            extra={**log_extra, "status_code": e.code},
+        )
+    finally:
+        metrics.incr("bitbucket.repository_webhook.reconcile", tags={"outcome": outcome})
+        logger.info(
+            "bitbucket.repository_webhook.reconcile", extra={**log_extra, "outcome": outcome}
+        )
