@@ -2,8 +2,8 @@ import re
 
 from django.conf import settings
 
+from sentry.api.caller_scopes import GRANULAR_SCOPES
 from sentry.conf.server import (
-    GRANULAR_SCOPES,
     SENTRY_READONLY_SCOPES,
     SENTRY_SCOPE_BUNDLES,
     SENTRY_SCOPE_HIERARCHY_MAPPING,
@@ -92,27 +92,28 @@ class ScopesTest(TestCase):
 
     def test_service_account_write_requires_global_role(self) -> None:
         # A role that can set allProjects must already see every project.
-        for role in (*settings.SENTRY_ROLES, *settings.SENTRY_GRANULAR_ROLES):
+        for role in settings.SENTRY_ROLES:
             if "service_account:write" in role["scopes"]:
                 assert role.get("is_global"), role["id"]
 
     def test_service_account_scopes_granted_to_manager_and_owner(self) -> None:
-        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
-            granted = {role["id"] for role in roles if SERVICE_ACCOUNT_SCOPES <= role["scopes"]}
-            assert granted == {"manager", "owner"}
+        granted = {
+            role["id"] for role in settings.SENTRY_ROLES if SERVICE_ACCOUNT_SCOPES <= role["scopes"]
+        }
+        assert granted == {"manager", "owner"}
 
     def test_service_account_read_granted_to_org_readers(self) -> None:
-        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
-            granted = {role["id"] for role in roles if "service_account:read" in role["scopes"]}
-            assert granted == {"member", "admin", "manager", "owner"}
+        granted = {
+            role["id"] for role in settings.SENTRY_ROLES if "service_account:read" in role["scopes"]
+        }
+        assert granted == {"member", "admin", "manager", "owner"}
 
     def test_replay_scopes_granted_to_roles(self) -> None:
         # replay:write matches project:write, which deleting a replay required before it.
-        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
-            readers = {role["id"] for role in roles if "replay:read" in role["scopes"]}
-            writers = {role["id"] for role in roles if "replay:write" in role["scopes"]}
-            assert readers == {"member", "admin", "manager", "owner"}
-            assert writers == {"admin", "manager", "owner"}
+        readers = {role["id"] for role in settings.SENTRY_ROLES if "replay:read" in role["scopes"]}
+        writers = {role["id"] for role in settings.SENTRY_ROLES if "replay:write" in role["scopes"]}
+        assert readers == {"member", "admin", "manager", "owner"}
+        assert writers == {"admin", "manager", "owner"}
 
         team_readers = {r["id"] for r in settings.SENTRY_TEAM_ROLES if "replay:read" in r["scopes"]}
         team_writers = {

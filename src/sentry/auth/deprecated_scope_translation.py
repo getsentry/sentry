@@ -11,11 +11,16 @@ The translation only runs while the `auth.deprecated-scope-translation.enabled` 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from typing import TYPE_CHECKING
 
 import sentry_sdk
 from django.conf import settings
 
-from sentry import options
+from sentry import features, options
+
+if TYPE_CHECKING:
+    from sentry.models.organization import Organization
+    from sentry.organizations.services.organization import RpcOrganization
 
 
 def get_deprecated_scope_translations(scopes: Iterable[str]) -> dict[str, frozenset[str]]:
@@ -53,3 +58,17 @@ def record_deprecated_scope_translation(scopes: Iterable[str], tags: Mapping[str
             1,
             attributes={**tags, "deprecated_scope": deprecated_scope},
         )
+
+
+def deprecated_scopes_rejected(organization: Organization | RpcOrganization) -> bool:
+    """Whether endpoints that opt in with `rejects_deprecated_scopes` stop accepting
+    deprecated scopes in `organization`.
+
+    `organizations:granular-permission-scopes` controls this, but only while the translation
+    is on, so a token holding just a deprecated scope keeps access through its translation.
+    """
+    # TODO: Remove deprecated scopes from opted-in scope maps once the translation is
+    # enabled everywhere.
+    return options.get("auth.deprecated-scope-translation.enabled") and features.has(
+        "organizations:granular-permission-scopes", organization
+    )

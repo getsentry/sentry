@@ -21,7 +21,7 @@ from sentry.testutils.asserts import assert_org_audit_log_exists
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers import with_feature
 from sentry.testutils.helpers.options import override_options
-from sentry.testutils.helpers.roles import granular_roles_granting
+from sentry.testutils.helpers.roles import roles_granting
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
@@ -1225,8 +1225,7 @@ class OrganizationMemberTeamMembershipScopeTest(OrganizationMemberTeamTestBase):
             token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
 
-    @with_feature("organizations:granular-permission-scopes")
-    @granular_roles_granting("membership:read")
+    @roles_granting("membership:read")
     def test_membership_read_can_get_team_membership(self) -> None:
         self._use_token(["membership:read"])
         response = self.get_success_response(self.org.slug, self.member_on_team.id, self.team.slug)

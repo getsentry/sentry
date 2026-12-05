@@ -641,29 +641,15 @@ def test_deprecated_scopes_translate_to_accepted_scopes(
 
 
 @pytest.mark.parametrize("permission_cls", OPTED_IN_PERMISSIONS)
-def test_granular_roles_keep_access(permission_cls: type[OrganizationPermission]) -> None:
-    """Every granular role still holds a scope the permission accepts for each method."""
-    without_access = {
-        (method, role["id"])
-        for method, scopes in permission_cls.scope_map.items()
-        for role in settings.SENTRY_GRANULAR_ROLES
-        if not set(role["scopes"]) & (set(scopes) - settings.DEPRECATED_SCOPES)
-    }
-    assert without_access == set()
-
-
-@pytest.mark.parametrize("permission_cls", OPTED_IN_PERMISSIONS)
 def test_roles_keep_access_without_deprecated_scopes(
     permission_cls: type[OrganizationPermission],
 ) -> None:
-    """A method that accepts no deprecated scopes is reached through granular scopes alone,
-    even in orgs without granular scopes, so every role must grant one of them."""
+    """Every role holds a non-deprecated scope the permission accepts for each method."""
     without_access = {
         (method, role["id"])
         for method, scopes in permission_cls.scope_map.items()
-        if not set(scopes) & settings.DEPRECATED_SCOPES
         for role in settings.SENTRY_ROLES
-        if not set(role["scopes"]) & set(scopes)
+        if not set(role["scopes"]) & (set(scopes) - settings.DEPRECATED_SCOPES)
     }
     assert without_access == set()
 

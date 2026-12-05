@@ -6,11 +6,15 @@ from django.conf import settings
 from django.test import override_settings
 
 from sentry.auth.deprecated_scope_translation import (
+    deprecated_scopes_rejected,
     get_deprecated_scope_translations,
     record_deprecated_scope_translation,
     translate_deprecated_scopes,
 )
+from sentry.testutils.factories import Factories
+from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
+from sentry.testutils.pytest.fixtures import django_db_all
 
 ORG_READ_GRANULAR_SCOPES = settings.DEPRECATED_SCOPE_TRANSLATIONS["org:read"] - {"org:read"}
 USER_PREFERENCE_SCOPES = frozenset({"user_preference:read", "user_preference:write"})
@@ -131,3 +135,21 @@ def test_record_deprecated_scope_translation_noop_without_added_scopes(
 def test_record_deprecated_scope_translation_noop_when_disabled(mock_metrics: MagicMock) -> None:
     record_deprecated_scope_translation(["org:read"], tags={"endpoint": "SomeEndpoint"})
     mock_metrics.count.assert_not_called()
+
+
+@django_db_all
+@with_feature("organizations:granular-permission-scopes")
+def test_deprecated_scopes_rejected_with_flag() -> None:
+    assert deprecated_scopes_rejected(Factories.create_organization())
+
+
+@django_db_all
+def test_deprecated_scopes_not_rejected_without_flag() -> None:
+    assert not deprecated_scopes_rejected(Factories.create_organization())
+
+
+@django_db_all
+@with_feature("organizations:granular-permission-scopes")
+@override_options({"auth.deprecated-scope-translation.enabled": False})
+def test_deprecated_scopes_not_rejected_without_translation() -> None:
+    assert not deprecated_scopes_rejected(Factories.create_organization())

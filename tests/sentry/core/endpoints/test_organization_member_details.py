@@ -25,7 +25,7 @@ from sentry.testutils.asserts import assert_org_audit_log_exists
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers import with_feature
 from sentry.testutils.helpers.options import override_options
-from sentry.testutils.helpers.roles import granular_roles_granting
+from sentry.testutils.helpers.roles import roles_granting
 from sentry.testutils.hybrid_cloud import HybridCloudTestMixin
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
@@ -1678,15 +1678,13 @@ class OrganizationMemberDetailsMembershipScopeTest(OrganizationMemberTestBase):
             token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
 
-    @with_feature("organizations:granular-permission-scopes")
-    @granular_roles_granting("membership:read")
+    @roles_granting("membership:read")
     def test_membership_read_can_get_member(self) -> None:
         self._use_token(["membership:read"])
         response = self.get_success_response(self.organization.slug, self.other.id)
         assert response.data["id"] == str(self.other.id)
 
-    @with_feature("organizations:granular-permission-scopes")
-    @granular_roles_granting("membership:read")
+    @roles_granting("membership:read")
     def test_membership_read_cannot_update_or_remove_member(self) -> None:
         self._use_token(["membership:read"])
         self.get_error_response(
@@ -1700,8 +1698,7 @@ class OrganizationMemberDetailsMembershipScopeTest(OrganizationMemberTestBase):
         assert response.data["detail"] == ERR_INSUFFICIENT_SCOPE
         assert OrganizationMember.objects.filter(id=self.other.id).exists()
 
-    @with_feature("organizations:granular-permission-scopes")
-    @granular_roles_granting("membership:invite")
+    @roles_granting("membership:invite")
     def test_membership_invite_can_only_reinvite_like_member_invite(self) -> None:
         member_user = self.create_user()
         self.create_member(organization=self.organization, user=member_user, role="member")
@@ -1722,8 +1719,7 @@ class OrganizationMemberDetailsMembershipScopeTest(OrganizationMemberTestBase):
         )
         assert not own_invite.teams.exists()
 
-    @with_feature("organizations:granular-permission-scopes")
-    @granular_roles_granting(*MEMBER_ADMIN_MEMBERSHIP_SCOPES)
+    @roles_granting(*MEMBER_ADMIN_MEMBERSHIP_SCOPES)
     def test_membership_admin_can_change_member_role(self) -> None:
         # Updating a member needs membership:write; changing roles also needs membership:admin.
         self._use_token(MEMBER_ADMIN_MEMBERSHIP_SCOPES)
@@ -1733,8 +1729,7 @@ class OrganizationMemberDetailsMembershipScopeTest(OrganizationMemberTestBase):
         self.other.refresh_from_db()
         assert self.other.role == "manager"
 
-    @with_feature("organizations:granular-permission-scopes")
-    @granular_roles_granting(*MEMBER_ADMIN_MEMBERSHIP_SCOPES)
+    @roles_granting(*MEMBER_ADMIN_MEMBERSHIP_SCOPES)
     def test_membership_admin_can_remove_member(self) -> None:
         # DELETE accepts membership:read so members can leave; removing others needs
         # membership:admin.

@@ -264,7 +264,8 @@ def register_temporary_features(manager: FeatureManager) -> None:
     manager.add("organizations:relay-otel-metrics-endpoint", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Enables the playstation ingestion in relay
     manager.add("organizations:relay-playstation-ingestion", OrganizationFeature, FeatureHandlerStrategy.INTERNAL, api_expose=False)
-    # Enable granular permission scopes (e.g. dashboard:read/write) on API endpoints.
+    # Stop accepting deprecated scopes (e.g. org:read) on endpoints that opt in with
+    # `rejects_deprecated_scopes`. Only takes effect while `auth.deprecated-scope-translation.enabled` is on.
     manager.add("organizations:granular-permission-scopes", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, default=False, api_expose=True)
     # Enable the granular permission scope UX when creating and editing tokens.
     manager.add("organizations:granular-permission-scopes-ui", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, default=False, api_expose=True)
