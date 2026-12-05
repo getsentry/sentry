@@ -6,17 +6,24 @@ from unittest.mock import MagicMock, patch
 import orjson
 import responses
 
+from sentry.constants import ObjectStatus
 from sentry.integrations.bitbucket.tasks import (
+    _promote_pending_secret,
     update_repository_webhook,
 )
 from sentry.integrations.bitbucket.webhook_config import (
     PENDING_WEBHOOK_SECRET_KEY,
     WEBHOOK_SECRET_FINGERPRINT_KEY,
+    WEBHOOK_SECRET_KEY,
     webhook_secret_fingerprint,
 )
+from sentry.integrations.models.integration import Integration
+from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.models.repository import Repository
 from sentry.ratelimits.leaky_bucket import LeakyBucketLimitInfo
+from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
+from sentry.testutils.silo import assume_test_silo_mode
 
 HOOKS_URL = "https://api.bitbucket.org/2.0/repositories/sentryuser/newsdiffs/hooks"
 SECRET = "pending-secret"
@@ -29,7 +36,7 @@ SECRET = "pending-secret"
 class UpdateRepositoryWebhookTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.integration, _ = self.create_provider_integration_for(
+        self.integration, self.org_integration = self.create_provider_integration_for(
             self.organization,
             self.user,
             provider="bitbucket",
@@ -51,11 +58,15 @@ class UpdateRepositoryWebhookTest(TestCase):
         repo.update(config={"name": name, **config})
         return repo
 
+    def refresh_integration(self) -> Integration:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            return Integration.objects.get(id=self.integration.id)
+
     def run_task(self) -> None:
         update_repository_webhook(self.integration.id, self.organization.id, self.repo.id)
 
     @responses.activate
-    def test_updates_hook_with_target_secret(self, _: MagicMock) -> None:
+    def test_updates_hook_and_promotes_secret(self, _: MagicMock) -> None:
         responses.add(
             responses.PUT,
             f"{HOOKS_URL}/{{hook-uuid}}",
@@ -69,6 +80,9 @@ class UpdateRepositoryWebhookTest(TestCase):
         assert self.repo.config[WEBHOOK_SECRET_FINGERPRINT_KEY] == webhook_secret_fingerprint(
             SECRET
         )
+        metadata = self.refresh_integration().metadata
+        assert metadata[WEBHOOK_SECRET_KEY] == SECRET
+        assert PENDING_WEBHOOK_SECRET_KEY not in metadata
 
     @responses.activate
     def test_recreates_missing_hook(self, _: MagicMock) -> None:
@@ -84,6 +98,44 @@ class UpdateRepositoryWebhookTest(TestCase):
         )
 
     @responses.activate
+    def test_waits_for_other_repositories(self, _: MagicMock) -> None:
+        self.create_bitbucket_repo("sentryuser/other", webhook_id="{other-uuid}")
+        responses.add(
+            responses.PUT,
+            f"{HOOKS_URL}/{{hook-uuid}}",
+            json={"uuid": "{hook-uuid}", "secret_set": True},
+        )
+
+        self.run_task()
+
+        metadata = self.refresh_integration().metadata
+        assert metadata[PENDING_WEBHOOK_SECRET_KEY] == SECRET
+        assert WEBHOOK_SECRET_KEY not in metadata
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            assert WEBHOOK_SECRET_FINGERPRINT_KEY not in (
+                OrganizationIntegration.objects.get(id=self.org_integration.id).config
+            )
+
+    @responses.activate
+    def test_waits_for_other_organizations(self, _: MagicMock) -> None:
+        other_org = self.create_organization()
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.integration.add_organization(other_org)
+        responses.add(
+            responses.PUT,
+            f"{HOOKS_URL}/{{hook-uuid}}",
+            json={"uuid": "{hook-uuid}", "secret_set": True},
+        )
+
+        self.run_task()
+
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            assert OrganizationIntegration.objects.get(id=self.org_integration.id).config[
+                WEBHOOK_SECRET_FINGERPRINT_KEY
+            ] == webhook_secret_fingerprint(SECRET)
+        assert WEBHOOK_SECRET_KEY not in self.refresh_integration().metadata
+
+    @responses.activate
     def test_secret_not_set_leaves_repository_pending(self, _: MagicMock) -> None:
         responses.add(
             responses.PUT,
@@ -95,6 +147,7 @@ class UpdateRepositoryWebhookTest(TestCase):
 
         self.repo.refresh_from_db()
         assert WEBHOOK_SECRET_FINGERPRINT_KEY not in self.repo.config
+        assert WEBHOOK_SECRET_KEY not in self.refresh_integration().metadata
 
     @responses.activate
     def test_lost_access_leaves_repository_pending(self, _: MagicMock) -> None:
@@ -104,6 +157,34 @@ class UpdateRepositoryWebhookTest(TestCase):
 
         self.repo.refresh_from_db()
         assert WEBHOOK_SECRET_FINGERPRINT_KEY not in self.repo.config
+
+    @responses.activate
+    def test_disabled_repository_does_not_block_promotion(self, _: MagicMock) -> None:
+        other = self.create_bitbucket_repo("sentryuser/other", webhook_id="{other-uuid}")
+        other.update(status=ObjectStatus.DISABLED)
+        responses.add(
+            responses.PUT,
+            f"{HOOKS_URL}/{{hook-uuid}}",
+            json={"uuid": "{hook-uuid}", "secret_set": True},
+        )
+
+        self.run_task()
+
+        assert self.refresh_integration().metadata[WEBHOOK_SECRET_KEY] == SECRET
+
+    def test_does_not_promote_a_replaced_pending_secret(self, _: MagicMock) -> None:
+        fingerprint = webhook_secret_fingerprint(SECRET)
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.integration.update(
+                metadata={**self.integration.metadata, PENDING_WEBHOOK_SECRET_KEY: "newer"}
+            )
+            self.org_integration.update(config={WEBHOOK_SECRET_FINGERPRINT_KEY: fingerprint})
+
+        _promote_pending_secret(self.integration.id, fingerprint)
+
+        metadata = self.refresh_integration().metadata
+        assert metadata[PENDING_WEBHOOK_SECRET_KEY] == "newer"
+        assert WEBHOOK_SECRET_KEY not in metadata
 
     @responses.activate
     def test_discards_created_hook_when_repository_changes(self, _: MagicMock) -> None:
