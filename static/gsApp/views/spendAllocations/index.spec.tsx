@@ -459,6 +459,51 @@ describe('POST Create spend allocation', () => {
     });
   });
 
+  it('switches the allocation between volume and spend', async () => {
+    render(<SpendAllocationsRoot subscription={subscription} />, {organization});
+    await screen.findByText('Un-Allocated Errors Pool');
+    await userEvent.click(screen.getByRole('button', {name: 'New Allocation'}));
+    renderGlobalModal();
+
+    const modal = await screen.findByRole('dialog');
+    expect(within(modal).getByText('Allocate Errors by Volume')).toBeInTheDocument();
+    expect(within(modal).getByText('Allocation Amount:')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Allocate via Spend'}));
+
+    expect(within(modal).getByText('Allocate Errors by Spend')).toBeInTheDocument();
+    expect(within(modal).getByText('Allocation Spend:')).toBeInTheDocument();
+    expect(within(modal).getByText('Available Unallocated Spend')).toBeInTheDocument();
+  });
+
+  it('creates an allocation for the selected category', async () => {
+    render(<SpendAllocationsRoot subscription={subscription} />, {organization});
+    await screen.findByText('Un-Allocated Errors Pool');
+    await userEvent.click(screen.getByRole('button', {name: 'New Allocation'}));
+    renderGlobalModal();
+
+    const modal = await screen.findByRole('dialog');
+    await selectEvent.select(
+      within(modal).getByRole('combobox', {name: 'Category'}),
+      'Transactions'
+    );
+    await selectEvent.select(
+      within(modal).getByText('Select a project to continue'),
+      'Projfoo-E1'
+    );
+    await userEvent.clear(screen.getByTestId('allocation-input'));
+    await userEvent.type(screen.getByTestId('allocation-input'), '20');
+    await userEvent.click(within(modal).getByRole('button', {name: 'Submit'}));
+
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(mockPost.mock.calls[0][1].data).toEqual({
+      billing_metric: 'transaction',
+      target_id: '1',
+      target_type: 'Project',
+      desired_quantity: '20',
+    });
+  });
+
   it('filters target project list', async () => {
     // TODO: figure out how to write tests for SelectField component.
   });
@@ -528,6 +573,15 @@ describe('Disable Submit button in Spend Allocation', () => {
     await userEvent.click(screen.getByText(projects[0].slug));
 
     expect(screen.getByTestId('spend-allocation-submit')).toBeDisabled();
+  });
+
+  it('disables the spend toggle without a cost per item', async () => {
+    render(<SpendAllocationsRoot subscription={subscription} />, {organization});
+    await userEvent.click(await screen.findByRole('button', {name: 'New Allocation'}));
+    renderGlobalModal();
+
+    await screen.findByRole('dialog');
+    expect(screen.getByRole('checkbox', {name: 'Allocate via Spend'})).toBeDisabled();
   });
 });
 
@@ -660,8 +714,7 @@ describe('PUT edit spend allocation', () => {
       mockSpendAllocations[2]!.reservedQuantity
     );
 
-    expect(screen.getByTestId('toggle-spend')).toBeInTheDocument();
-    await userEvent.click(screen.getByTestId('toggle-spend'));
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Allocate via Spend'}));
 
     expect(screen.getByTestId('allocation-input')).toHaveValue(
       (mockSpendAllocations[2]!.reservedQuantity * mockSpendAllocations[2]!.costPerItem) /

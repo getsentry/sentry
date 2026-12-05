@@ -7,12 +7,12 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Select} from '@sentry/scraps/select';
+import {Switch} from '@sentry/scraps/switch';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {BooleanField as NewBooleanField} from 'sentry/components/forms/fields/booleanField';
-import {SelectField} from 'sentry/components/forms/fields/selectField';
 import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
@@ -247,10 +247,11 @@ export function AllocationForm({
               </div>
             }
           >
-            <Toggle
-              name={t('showSpend')}
-              onChange={(value: any) => setShowPrice(value)}
-              value={showPrice}
+            <Switch
+              size="lg"
+              aria-label={t('Allocate via Spend')}
+              checked={showPrice}
+              onChange={e => setShowPrice(e.target.checked)}
               disabled={!costPerItem}
               data-test-id="toggle-spend"
             />
@@ -271,7 +272,7 @@ export function AllocationForm({
             <HalvedGrid padding="md lg">
               <Text size="xl">{t('Select Category:')}</Text>
               <Select
-                name="category"
+                aria-label={t('Category')}
                 options={subscription.planDetails.categories
                   .filter(category => getCategoryInfoFromPlural(category)?.canAllocate)
                   .map(category => ({
@@ -283,7 +284,7 @@ export function AllocationForm({
                     }),
                   }))}
                 value={selectedMetric}
-                onChange={(val: any) => setSelectedMetric(val)}
+                onChange={option => setSelectedMetric(option.value)}
               />
             </HalvedGrid>
             <HalvedGrid padding="md lg">
@@ -540,18 +541,6 @@ const FancyInput = styled('input')`
   /* Hide Firefox's native number input steppers to prevent duplicate UI with custom increment/decrement buttons */
   &[type='number'] {
     -moz-appearance: textfield;
-  }
-`;
-
-const Toggle = styled(NewBooleanField)`
-  margin: 0;
-  padding: 0;
-`;
-
-const Select = styled(SelectField)`
-  padding: 0;
-  > div {
-    padding-left: 0;
   }
 `;
 
