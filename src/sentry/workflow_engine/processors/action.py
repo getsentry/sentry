@@ -1,5 +1,5 @@
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
@@ -8,7 +8,6 @@ from django.utils import timezone
 
 from sentry import features
 from sentry.constants import ObjectStatus
-from sentry.db.models.manager.base_query_set import BaseQuerySet
 from sentry.exceptions import NotRegistered
 from sentry.integrations.base import IntegrationFeatures
 from sentry.integrations.manager import default_manager as integrations_manager
@@ -22,7 +21,6 @@ from sentry.workflow_engine.models import (
     DataCondition,
     DataConditionGroup,
     DataConditionGroupAction,
-    Workflow,
     WorkflowActionGroupStatus,
 )
 from sentry.workflow_engine.registry import action_handler_registry
@@ -48,8 +46,10 @@ class StatusUpdateResult(NamedTuple):
 
 
 def get_workflow_action_group_statuses(
-    action_to_workflows_ids: dict[int, set[int]], group: Group, workflow_ids: set[int]
-) -> dict[int, list[WorkflowActionGroupStatus]]:
+    action_to_workflows_ids: dict[ActionId, set[WorkflowId]],
+    group: Group,
+    workflow_ids: set[WorkflowId],
+) -> dict[ActionId, list[WorkflowActionGroupStatus]]:
     """
     Returns a mapping of action IDs to their corresponding WorkflowActionGroupStatus objects
     given the provided action_to_workflows_ids and group.
@@ -59,7 +59,7 @@ def get_workflow_action_group_statuses(
         group=group, action_id__in=action_to_workflows_ids.keys(), workflow_id__in=workflow_ids
     )
 
-    actions_with_statuses: dict[int, list[WorkflowActionGroupStatus]] = defaultdict(list)
+    actions_with_statuses: dict[ActionId, list[WorkflowActionGroupStatus]] = defaultdict(list)
 
     for status in all_statuses:
         workflow_id = status.workflow_id
@@ -75,30 +75,23 @@ def get_workflow_action_group_statuses(
 
 
 def process_workflow_action_group_statuses(
-    action_to_workflows_ids: dict[int, set[int]],
-    action_to_statuses: dict[int, list[WorkflowActionGroupStatus]],
-    workflows: BaseQuerySet[Workflow],
+    action_to_workflows_ids: dict[ActionId, set[WorkflowId]],
+    action_to_statuses: dict[ActionId, list[WorkflowActionGroupStatus]],
+    workflow_frequencies: dict[WorkflowId, timedelta],
     group: Group,
     now: datetime,
-) -> tuple[dict[int, set[int]], set[int], list[WorkflowActionGroupStatus]]:
+) -> tuple[dict[ActionId, set[WorkflowId]], set[int], list[WorkflowActionGroupStatus]]:
     """
     Determine which workflow actions should be fired based on their statuses.
     Prepare the statuses to update and create.
     """
 
-    updated_action_to_workflows_ids: dict[int, set[int]] = defaultdict(set)
-    workflow_frequencies: dict[int, timedelta] = {
-        workflow.id: workflow.config.get("frequency", 0) * timedelta(minutes=1)
-        for workflow in workflows
-    }
+    updated_action_to_workflows_ids: dict[ActionId, set[WorkflowId]] = defaultdict(set)
     statuses_to_update: set[int] = set()
 
-    zero_timedelta = timedelta(minutes=0)
     for action_id, statuses in action_to_statuses.items():
         for status in statuses:
-            if (now - status.date_updated) > workflow_frequencies.get(
-                status.workflow_id, zero_timedelta
-            ):
+            if (now - status.date_updated) > workflow_frequencies[status.workflow_id]:
                 # we should fire the workflow for this action
                 updated_action_to_workflows_ids[action_id].add(status.workflow_id)
                 statuses_to_update.add(status.id)
@@ -215,38 +208,37 @@ def update_workflow_action_group_statuses(
     )
 
 
-def get_supported_actions(
-    actions: Iterable[Action], event_data: WorkflowEventData
-) -> Iterator[Action]:
-    # Check organization ownership even when every handler rejects the event.
-    event_data.get_organization()
-    for action in actions:
-        try:
-            action.get_handler().validate_event_data(event_data)
-        except UnsupportedActionEvent:
-            metrics.incr(
-                "workflow_engine.action.unsupported_event", tags={"action_type": action.type}
-            )
-        else:
-            yield action
+def _action_supports_event(action_type: str, event_data: WorkflowEventData) -> bool:
+    handler = action_handler_registry.get(Action.Type(action_type))
+    try:
+        handler.validate_event_data(event_data)
+    except UnsupportedActionEvent:
+        metrics.incr("workflow_engine.action.unsupported_event", tags={"action_type": action_type})
+        return False
+    return True
 
 
 def get_unique_active_actions(
-    actions_queryset: BaseQuerySet[Action],
+    actions: Iterable[Action],
     event_data: WorkflowEventData,
-) -> BaseQuerySet[Action]:
+) -> list[Action]:
     """Return one active, supported action per handler deduplication key."""
-    dedup_key_to_action_id: dict[str, int] = {}
+    actions_by_key: dict[str, Action] = {}
 
     dropped = defaultdict[str, set[int]](set)
 
-    active_actions = (action for action in actions_queryset if action.status == ObjectStatus.ACTIVE)
-    for action in get_supported_actions(active_actions, event_data):
+    # Validate organization ownership even if no action can handle the event.
+    event_data.get_organization()
+    for action in actions:
+        if action.status != ObjectStatus.ACTIVE or not _action_supports_event(
+            action.type, event_data
+        ):
+            continue
         dedup_key = action.get_dedup_key()
-        previous_action_id = dedup_key_to_action_id.get(dedup_key)
-        if previous_action_id is not None:
-            dropped[dedup_key].add(previous_action_id)
-        dedup_key_to_action_id[dedup_key] = action.id
+        previous_action = actions_by_key.get(dedup_key)
+        if previous_action is not None:
+            dropped[dedup_key].add(previous_action.id)
+        actions_by_key[dedup_key] = action
 
     group = event_data.group
     for dedup_key, action_ids in dropped.items():
@@ -256,7 +248,7 @@ def get_unique_active_actions(
             extra={
                 "dedup_key": dedup_key,
                 "dropped_action_ids": sorted(action_ids),
-                "replacement_action_id": dedup_key_to_action_id[dedup_key],
+                "replacement_action_id": actions_by_key[dedup_key].id,
                 "group_id": group.id if group is not None else None,
                 "group_type": group_type,
             },
@@ -265,16 +257,17 @@ def get_unique_active_actions(
             "workflow_engine.action.dedup.dropped", len(action_ids), tags={"group_type": group_type}
         )
 
-    return actions_queryset.filter(id__in=dedup_key_to_action_id.values())
+    return list(actions_by_key.values())
 
 
 @scopedstats.timer()
 def fire_actions(
-    actions: BaseQuerySet[Action],
+    actions: Iterable[Action],
     event_data: WorkflowEventData,
     workflow_uuid_map: dict[WorkflowId, str],
     action_to_workflow_id: dict[ActionId, WorkflowId],
 ) -> None:
+    """Dispatch the eligible actions returned by get_eligible_actions."""
     deduped_actions = get_unique_active_actions(actions, event_data)
 
     for action in deduped_actions:
@@ -285,43 +278,23 @@ def fire_actions(
         trigger_action.apply_async(kwargs=task_params, headers={"sentry-propagate-traces": False})
 
 
-def filter_recently_fired_workflow_actions(
-    filtered_action_groups: set[DataConditionGroup], event_data: WorkflowEventData
-) -> tuple[BaseQuerySet[Action], dict[ActionId, WorkflowId]]:
-    """
-    Returns actions associated with the provided DataConditionGroups, excluding
-    those that have been recently fired, along with a mapping of action_id to
-    the workflow_id each action is firing for. Also updates associated
-    WorkflowActionGroupStatus objects.
-    """
-
-    data_condition_group_actions = DataConditionGroupAction.objects.filter(
-        condition_group__in=filtered_action_groups
-    ).values_list("action_id", "condition_group__workflowdataconditiongroup__workflow_id")
-
-    action_to_workflows_ids: dict[int, set[int]] = defaultdict(set)
-    workflow_ids: set[int] = set()
-
-    for action_id, workflow_id in data_condition_group_actions:
-        # If we are mid-deletion, the workflow_id can be none.
-        if workflow_id is not None:
-            action_to_workflows_ids[action_id].add(workflow_id)
-            workflow_ids.add(workflow_id)
-
-    workflows = Workflow.objects.filter(id__in=workflow_ids)
-
+def _filter_by_group_frequency(
+    action_to_workflows_ids: dict[ActionId, set[WorkflowId]],
+    workflow_frequencies: dict[WorkflowId, timedelta],
+    group: Group,
+) -> dict[ActionId, set[WorkflowId]]:
     action_to_statuses = get_workflow_action_group_statuses(
         action_to_workflows_ids=action_to_workflows_ids,
-        group=event_data.require_group(),
-        workflow_ids=workflow_ids,
+        group=group,
+        workflow_ids=set(workflow_frequencies),
     )
     now = timezone.now()
     action_to_workflows_ids, statuses_to_update, missing_statuses = (
         process_workflow_action_group_statuses(
             action_to_workflows_ids=action_to_workflows_ids,
             action_to_statuses=action_to_statuses,
-            workflows=workflows,
-            group=event_data.require_group(),
+            workflow_frequencies=workflow_frequencies,
+            group=group,
             now=now,
         )
     )
@@ -333,14 +306,69 @@ def filter_recently_fired_workflow_actions(
         if not action_to_workflows_ids[action_id]:
             action_to_workflows_ids.pop(action_id)
 
-    actions_queryset = Action.objects.filter(id__in=list(action_to_workflows_ids.keys()))
+    return action_to_workflows_ids
 
-    # Build a mapping of action_id -> workflow_id (pick one arbitrarily but deterministically)
+
+def _get_eligible_action_workflows(
+    filtered_action_groups: set[DataConditionGroup], event_data: WorkflowEventData
+) -> dict[ActionId, set[WorkflowId]]:
+    """Return eligible workflow IDs per action, applying per-group frequency where configured."""
+    organization = event_data.get_organization()
+    if not filtered_action_groups:
+        return {}
+
+    associations = DataConditionGroupAction.objects.filter(
+        condition_group__in=filtered_action_groups,
+        condition_group__workflowdataconditiongroup__workflow__organization_id=organization.id,
+    ).values_list(
+        "action_id",
+        "action__type",
+        "action__status",
+        "condition_group__workflowdataconditiongroup__workflow_id",
+        "condition_group__workflowdataconditiongroup__workflow__config",
+    )
+    supported_by_action_id: dict[ActionId, bool] = {}
+    eligible_actions: dict[ActionId, set[WorkflowId]] = defaultdict(set)
+    actions_with_frequency: dict[ActionId, set[WorkflowId]] = defaultdict(set)
+    workflow_frequencies: dict[WorkflowId, timedelta] = {}
+    group = event_data.group
+    for action_id, action_type, status, workflow_id, config in associations:
+        # Inactive actions count towards frequency and history, but may have retired handler types.
+        if action_id not in supported_by_action_id:
+            supported_by_action_id[action_id] = (
+                status != ObjectStatus.ACTIVE or _action_supports_event(action_type, event_data)
+            )
+        if not supported_by_action_id[action_id]:
+            continue
+        frequency = config.get("frequency") or 0
+        if group is None or frequency == 0:
+            eligible_actions[action_id].add(workflow_id)
+        else:
+            actions_with_frequency[action_id].add(workflow_id)
+            workflow_frequencies[workflow_id] = timedelta(minutes=frequency)
+
+    if group is not None and actions_with_frequency:
+        for action_id, workflow_ids in _filter_by_group_frequency(
+            actions_with_frequency, workflow_frequencies, group
+        ).items():
+            eligible_actions[action_id].update(workflow_ids)
+
+    return dict(eligible_actions)
+
+
+def get_eligible_actions(
+    filtered_action_groups: set[DataConditionGroup], event_data: WorkflowEventData
+) -> tuple[list[Action], dict[ActionId, WorkflowId]]:
+    """Apply group frequency and return eligible actions with their workflow attribution."""
+    action_to_workflows_ids = _get_eligible_action_workflows(filtered_action_groups, event_data)
+
+    # Dispatch shared actions on behalf of the lowest eligible workflow ID.
     action_to_workflow_id: dict[ActionId, WorkflowId] = {
         action_id: min(wf_ids) for action_id, wf_ids in action_to_workflows_ids.items()
     }
 
-    return actions_queryset, action_to_workflow_id
+    actions = list(Action.objects.filter(id__in=action_to_workflow_id.keys()))
+    return actions, action_to_workflow_id
 
 
 def get_available_action_integrations_for_org(organization: Organization) -> list[RpcIntegration]:
