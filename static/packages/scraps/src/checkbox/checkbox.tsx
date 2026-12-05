@@ -28,7 +28,11 @@ const NativeHiddenCheckbox = styled('input')`
     background-color: ${p =>
       p.theme.tokens.interactive.transparent.neutral.background.rest};
     color: ${p => p.theme.tokens.content.onVibrant.light};
-    border: 1px solid ${p => p.theme.tokens.border.primary};
+    border: 1px solid
+      ${({theme}) =>
+        theme.type === 'dark' && theme.themeDark === 'midnight'
+          ? theme.tokens.interactive.transparent.neutral.border
+          : theme.tokens.border.primary};
 
     svg {
       stroke: ${p => p.theme.colors.white};
@@ -50,6 +54,10 @@ const NativeHiddenCheckbox = styled('input')`
     background-color: ${p =>
       p.theme.tokens.interactive.chonky.debossed.accent.background};
     color: ${p => p.theme.tokens.content.onVibrant.light};
+    border-color: ${({theme}) =>
+      theme.type === 'dark' && theme.themeDark === 'midnight'
+        ? theme.tokens.border.accent.vibrant
+        : theme.tokens.border.primary};
   }
 
   &:disabled:checked + *,

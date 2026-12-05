@@ -3,6 +3,8 @@ import {type SVGIconProps} from '@sentry/icons/svgIcon';
 import type {ButtonProps} from '@sentry/scraps/button';
 import type {StrictCSSObject, Theme} from '@sentry/scraps/theme';
 
+import {midnightNeutralHighlight} from '../theme/midnight';
+
 import {
   type ButtonVariant,
   type ButtonSize,
@@ -58,10 +60,7 @@ export function DO_NOT_USE_getButtonStyles(
     case 'link':
       return getLinkStyles(props);
     default:
-      return getChonkyStyles(
-        props,
-        chonkyTokens[variant](p.theme.tokens.interactive.chonky.embossed, p.theme)
-      );
+      return getChonkyStyles(props, variant);
   }
 }
 
@@ -141,15 +140,27 @@ const chonkyTokens: Record<
 };
 
 /**
- * The chonky variants are the only ones with a lift: `--button-lift` drives
- * the surface and label offset. Keep `&:hover` before the `&:active` and
- * disabled rules, which share its specificity and must win over it.
+ * Keep `&:hover` before the pressed and disabled rules so their shared
+ * specificity resolves in favor of the latter.
  */
-function getChonkyStyles(p: ButtonStyleProps, tokens: ChonkyTokens): StrictCSSObject {
+function getChonkyStyles(p: ButtonStyleProps, variant: ChonkyVariant): StrictCSSObject {
+  const tokens = chonkyTokens[variant](
+    p.theme.tokens.interactive.chonky.embossed,
+    p.theme
+  );
+  const isMidnight = p.theme.type === 'dark' && p.theme.themeDark === 'midnight';
+  const transform = 'translateY(calc(-1 * var(--button-lift)))';
+  const highlightColor =
+    variant === 'secondary'
+      ? midnightNeutralHighlight
+      : `color-mix(in srgb, ${tokens.surface}, ${p.theme.tokens.content.primary} 25%)`;
+  const highlight = `inset 0 var(--button-highlight-width) 0 ${highlightColor}`;
+
   return {
     ...getBaseStyles(p),
 
     '--button-lift': p.size.lift,
+    '--button-highlight-width': '1px',
 
     padding: p.shapeVariant === 'square' ? '0' : p.size.padding,
     height: p.size.height,
@@ -181,7 +192,8 @@ function getChonkyStyles(p: ButtonStyleProps, tokens: ChonkyTokens): StrictCSSOb
       background: tokens.surface,
       borderRadius: 'inherit',
       border: `1px solid ${tokens.chonk}`,
-      transform: 'translateY(calc(-1 * var(--button-lift)))',
+      boxShadow: isMidnight ? highlight : undefined,
+      transform,
       transition: `transform ${p.theme.motion.snap.fast}`,
     },
 
@@ -189,7 +201,10 @@ function getChonkyStyles(p: ButtonStyleProps, tokens: ChonkyTokens): StrictCSSOb
       outline: 'none',
       color: p.disabled || p.busy ? undefined : tokens.content,
 
-      '&::after': tokens.focus,
+      '&::after':
+        isMidnight && tokens.focus.boxShadow
+          ? {...tokens.focus, boxShadow: `${highlight}, ${tokens.focus.boxShadow}`}
+          : tokens.focus,
     },
 
     '> span:last-child': {
@@ -204,7 +219,7 @@ function getChonkyStyles(p: ButtonStyleProps, tokens: ChonkyTokens): StrictCSSOb
       overflow: 'hidden',
 
       whiteSpace: 'nowrap',
-      transform: 'translateY(calc(-1 * var(--button-lift)))',
+      transform,
       transition: `transform ${p.theme.motion.snap.fast}`,
     },
 
@@ -212,17 +227,17 @@ function getChonkyStyles(p: ButtonStyleProps, tokens: ChonkyTokens): StrictCSSOb
 
     '&:hover': {
       '--button-lift': `calc(${p.size.lift} + 1px)`,
+      '--button-highlight-width': '2px',
       color: p.disabled || p.busy ? undefined : tokens.content,
     },
 
-    '&:active, &[aria-expanded="true"], &[aria-checked="true"]': {'--button-lift': '0px'},
+    '&:active, &[aria-expanded="true"], &[aria-checked="true"], &:disabled, &[aria-disabled="true"], &[aria-busy="true"]':
+      {'--button-lift': '0px', '--button-highlight-width': '0px'},
 
     '&[aria-expanded="true"], &[aria-checked="true"]': {
       '&::after': {transition: 'none'},
       '> span:last-child': {transition: 'none'},
     },
-
-    '&:disabled, &[aria-disabled="true"], &[aria-busy="true"]': {'--button-lift': '0px'},
   };
 }
 

@@ -41,6 +41,20 @@ it('inherits unset values from the parent scope', () => {
   expect(scopeOf(ash)).toHaveAttribute('data-theme-light', 'default');
 });
 
+it('resets the inherited dark variant when a scope selects the default', () => {
+  render(
+    <ScrapsProvider colorScheme="dark" dark="midnight">
+      <ThemeScope dark="default">
+        <ThemeType label="default" />
+      </ThemeScope>
+    </ScrapsProvider>
+  );
+
+  const defaultTheme = screen.getByTestId('default');
+  expect(defaultTheme).toHaveTextContent('dark default');
+  expect(scopeOf(defaultTheme)).toHaveAttribute('data-theme-dark', 'default');
+});
+
 it('follows the operating system for the system scheme', () => {
   const matchMedia = jest
     .fn()

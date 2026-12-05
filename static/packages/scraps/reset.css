@@ -20,7 +20,7 @@
     font-size: var(--scraps-font-size-md);
     line-height: var(--scraps-font-line-height-comfortable);
     color: var(--scraps-content-primary);
-    background: var(--scraps-background-primary);
+    background: var(--scraps-background-secondary);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }

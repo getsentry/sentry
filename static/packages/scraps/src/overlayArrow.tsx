@@ -16,6 +16,10 @@ const heightRatio = 0.3;
 
 export function OverlayArrow({placement, ref, size = 16, ...props}: OverlayArrowProps) {
   const theme = useResolvedTheme();
+  const background =
+    theme.type === 'dark' && theme.themeDark === 'midnight'
+      ? theme.tokens.background.overlay
+      : theme.tokens.background.primary;
 
   const offset = placement?.startsWith('top') ? 3 : 1.5;
   const topOffset = placement?.startsWith('top') ? 3 : 1;
@@ -51,7 +55,7 @@ export function OverlayArrow({placement, ref, size = 16, ...props}: OverlayArrow
         />
         <polygon
           points={`${offset},0 ${size - offset}, 0 ${size / 2},${size * heightRatio}`}
-          fill={theme.tokens.background.primary}
+          fill={background}
         />
       </svg>
     </OverlayArrowWrap>

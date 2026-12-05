@@ -300,7 +300,7 @@ function TraceInnerLayout(props: FlexProps) {
   return (
     <Stack
       {...props}
-      background="primary"
+      background="secondary"
       gap="md"
       paddingLeft="xl"
       paddingRight="xl"

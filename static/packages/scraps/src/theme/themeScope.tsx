@@ -57,7 +57,7 @@ function useScopeTheme({colorScheme, dark}: Scope): SentryTheme {
   return useMemo(() => {
     const theme = type === 'dark' ? darkVariableTheme : lightVariableTheme;
     // resolveTheme and useInvertedTheme read themeDark, so light themes carry it too.
-    return dark === 'default' ? theme : {...theme, themeDark: dark};
+    return {...theme, themeDark: dark === 'default' ? undefined : dark};
   }, [type, dark]);
 }
 

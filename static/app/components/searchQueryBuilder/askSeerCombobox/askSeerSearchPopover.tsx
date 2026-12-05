@@ -59,7 +59,10 @@ const ListBoxOverlay = styled(Overlay)`
 `;
 
 const BackgroundColorWrapper = styled('div')`
-  background-color: ${p => p.theme.tokens.background.primary};
+  background-color: ${({theme}) =>
+    theme.type === 'dark' && theme.themeDark === 'midnight'
+      ? theme.tokens.background.overlay
+      : theme.tokens.background.primary};
 `;
 
 const StyledPositionWrapper = styled('div')<{visible?: boolean}>`

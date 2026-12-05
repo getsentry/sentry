@@ -22,7 +22,7 @@ body {
   font-size: 87.5%;
   line-height: 1.4;
   color: #3e3b46;
-  background: #fff;
+  background: #f8f8f9;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
@@ -34,9 +34,9 @@ body {
 */
 body.theme-dark {
   /*
-  // theme.tokens.background.primary
+  // theme.tokens.background.secondary
   */
-  background: #2d2b30;
+  background: #232125;
   /*
   // theme.tokens.content.primary
   */
@@ -45,9 +45,9 @@ body.theme-dark {
 body.theme-system {
   @media (prefers-color-scheme: dark) {
     /*
-    // theme.tokens.background.primary
+    // theme.tokens.background.secondary
     */
-    background: #2d2b30;
+    background: #232125;
     /*
     // theme.content.primary
     */
@@ -624,6 +624,10 @@ table {
   background-color: var(--legacy-table-bg);
   border-collapse: collapse;
   border-spacing: 0;
+
+  thead {
+    background-color: var(--scraps-background-secondary, var(--legacy-table-bg));
+  }
 
   col[class*='col-'] {
     position: static; /* Prevent border hiding in Firefox and IE9-11 (see https://github.com/twbs/bootstrap/issues/11623) */
