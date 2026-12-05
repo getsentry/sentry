@@ -6,7 +6,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import {Grid} from '@sentry/scraps/layout';
 
-import {useRole} from 'sentry/components/acl/useRole';
+import {hasEveryAccess} from 'sentry/components/acl/access';
 import {t} from 'sentry/locale';
 import type {IssueAttachment} from 'sentry/types/group';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
@@ -35,7 +35,8 @@ export function EventAttachmentActions({
   onDelete,
 }: Props) {
   const organization = useOrganization();
-  const {hasRole: hasAttachmentRole} = useRole({role: 'attachmentsRole'});
+  const hasAttachmentRole = hasEveryAccess(['attachment:read'], {organization});
+  const canDelete = hasEveryAccess(['attachment:write'], {organization});
   const url = resolveHostname(
     `/api/0/projects/${organization.slug}/${projectSlug}/events/${attachment.event_id}/attachments/${attachment.id}/`
   );
@@ -84,15 +85,15 @@ export function EventAttachmentActions({
         message={t('Are you sure you wish to delete this file?')}
         priority="danger"
         onConfirm={onDelete}
-        disabled={!hasAttachmentRole}
+        disabled={!canDelete}
       >
         <Button
           size="xs"
           icon={<IconDelete />}
           aria-label={t('Delete')}
-          disabled={!hasAttachmentRole}
+          disabled={!canDelete}
           tooltipProps={{
-            title: hasAttachmentRole
+            title: canDelete
               ? t('Delete')
               : t('Insufficient permissions to delete attachments'),
           }}

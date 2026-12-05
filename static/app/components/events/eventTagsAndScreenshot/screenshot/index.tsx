@@ -11,7 +11,7 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
 import {Text} from '@sentry/scraps/text';
 
-import {useRole} from 'sentry/components/acl/useRole';
+import {hasEveryAccess} from 'sentry/components/acl/access';
 import {ImageViewer} from 'sentry/components/events/attachmentViewers/imageViewer';
 import {
   imageMimeTypes,
@@ -57,7 +57,7 @@ export function Screenshot({
       webmMimeTypes.includes(screenshot.mimetype)
   );
 
-  const {hasRole} = useRole({role: 'attachmentsRole'});
+  const hasRole = hasEveryAccess(['attachment:read'], {organization});
   if (!hasRole) {
     return null;
   }

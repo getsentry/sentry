@@ -12,9 +12,8 @@ describe('useRole', () => {
   const organization = OrganizationFixture({
     // User is an admin of this test org
     orgRole: 'admin',
-    // For these tests, attachments will require an admin role
-    attachmentsRole: 'admin',
-    debugFilesRole: 'member',
+    // For these tests, debug files will require an admin role
+    debugFilesRole: 'admin',
   });
 
   beforeEach(() => {
@@ -25,7 +24,7 @@ describe('useRole', () => {
   });
 
   it('has a sufficient role', () => {
-    const {result} = renderHookWithProviders(() => useRole({role: 'attachmentsRole'}), {
+    const {result} = renderHookWithProviders(() => useRole({role: 'debugFilesRole'}), {
       organization,
     });
     expect(result.current.hasRole).toBe(true);
@@ -35,7 +34,7 @@ describe('useRole', () => {
   it('has an insufficient role', () => {
     const org = OrganizationFixture({...organization, orgRole: 'member'});
     OrganizationStore.onUpdate(org, {replace: true});
-    const {result} = renderHookWithProviders(() => useRole({role: 'attachmentsRole'}), {
+    const {result} = renderHookWithProviders(() => useRole({role: 'debugFilesRole'}), {
       organization: org,
     });
     expect(result.current.hasRole).toBe(false);
@@ -48,7 +47,7 @@ describe('useRole', () => {
       access: ['org:superuser'],
     });
     OrganizationStore.onUpdate(org, {replace: true});
-    const {result} = renderHookWithProviders(() => useRole({role: 'attachmentsRole'}), {
+    const {result} = renderHookWithProviders(() => useRole({role: 'debugFilesRole'}), {
       organization: org,
     });
     expect(result.current.hasRole).toBe(true);
@@ -57,7 +56,7 @@ describe('useRole', () => {
   it('handles no organization.orgRoleList', () => {
     const org = {...organization, orgRoleList: []};
     OrganizationStore.onUpdate(org, {replace: true});
-    const {result} = renderHookWithProviders(() => useRole({role: 'attachmentsRole'}), {
+    const {result} = renderHookWithProviders(() => useRole({role: 'debugFilesRole'}), {
       organization: org,
     });
     expect(result.current.hasRole).toBe(false);
