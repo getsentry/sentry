@@ -42,16 +42,19 @@ def record_merge_request(
     destination_id: int,
     creator: CreatorReference,
     eventstream_state: Mapping[str, Any],
+    *,
+    admitted: bool = False,
 ) -> IssueMergeOperation | None:
-    if not features.has("organizations:resumable-issue-merge", project.organization):
-        return None
-
-    # Merging a legacy MinHash index changes Redis outside the operation's transaction.
-    if uses_legacy_similarity(project):
+    # Admission already checked that this project can use the resumable worker.
+    if not admitted and (
+        not features.has("organizations:resumable-issue-merge", project.organization)
+        or uses_legacy_similarity(project)
+    ):
         return None
     hashes = GroupHash.objects.filter(project=project, group_id__in=source_ids)
     return IssueMergeOperation.objects.create(
         project=project,
+        admitted=admitted,
         source_group_ids=source_ids,
         destination_group_id=destination_id,
         actor_id=creator["created_by_id"],
@@ -62,20 +65,20 @@ def record_merge_request(
 
 
 def record_unmerge_request(
-    source: Group, hashes: Sequence[str], creator: CreatorReference
+    source: Group, hashes: Sequence[str], creator: CreatorReference, *, admitted: bool = False
 ) -> IssueUnmergeOperation | None:
-    if source.issue_category != GroupCategory.ERROR or not features.has(
-        "organizations:resumable-issue-unmerge", source.project.organization
+    if source.issue_category != GroupCategory.ERROR or (
+        not admitted
+        and (
+            not features.has("organizations:resumable-issue-unmerge", source.project.organization)
+            or uses_legacy_similarity(source.project)
+        )
     ):
-        return None
-
-    # Rebuilding legacy MinHash similarity requires all source events, including the ones
-    # that stay behind. The resumable worker only reads events for the selected hashes.
-    if uses_legacy_similarity(source.project):
         return None
     return IssueUnmergeOperation.objects.create(
         project_id=source.project_id,
         source_group_id=source.id,
+        admitted=admitted,
         group_hashes=list(hashes),
         actor_id=creator["created_by_id"],
         service_account_id=creator["created_by_service_account_id"],

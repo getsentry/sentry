@@ -20,6 +20,11 @@ from sentry.apidocs.response_types import ValidationErrorResponse
 from sentry.deletions.defaults.group import GROUP_CHUNK_SIZE
 from sentry.deletions.tasks.groups import delete_groups_for_project
 from sentry.exceptions import InvalidSearchQuery
+from sentry.issues.merge_admission import (
+    admission_enabled,
+    check_move_conflicts,
+    protect_destructive_action,
+)
 from sentry.models.group import Group, GroupStatus
 from sentry.models.project import Project
 from sentry.signals import issue_deleted
@@ -78,9 +83,10 @@ def delete_group_list(
         },
     )
 
-    Group.objects.filter(id__in=group_ids).exclude(
-        status__in=[GroupStatus.PENDING_DELETION, GroupStatus.DELETION_IN_PROGRESS]
-    ).update(status=GroupStatus.PENDING_DELETION, substatus=None)
+    with protect_destructive_action(project, group_ids):
+        Group.objects.filter(id__in=group_ids).exclude(
+            status__in=[GroupStatus.PENDING_DELETION, GroupStatus.DELETION_IN_PROGRESS]
+        ).update(status=GroupStatus.PENDING_DELETION, substatus=None)
 
     # The moment groups are marked as pending deletion, we create audit entries
     # so that we can see who requested the deletion. Even if anything after this point
@@ -202,6 +208,12 @@ def schedule_tasks_to_delete_groups(
     groups_by_project_id = defaultdict(list)
     for group in group_list:
         groups_by_project_id[group.project_id].append(group)
+
+    # Reject the whole bulk request before scheduling deletions in its first project.
+    if len(groups_by_project_id) > 1:
+        for project in projects:
+            if groups_by_project_id.get(project.id) and admission_enabled(project):
+                check_move_conflicts(project.id, [g.id for g in groups_by_project_id[project.id]])
 
     for project in sorted(projects, key=lambda p: p.id):
         delete_group_list(

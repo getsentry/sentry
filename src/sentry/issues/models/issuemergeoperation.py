@@ -20,6 +20,7 @@ from sentry.models.grouphash import GroupHash
 
 
 class OperationStatus(models.TextChoices):
+    UNABLE_TO_START = "unable_to_start"
     QUEUED = "queued"
     MOVING = "moving"
     WAITING_FOR_SNUBA = "waiting_for_snuba"
@@ -57,6 +58,8 @@ class BaseIssueOperation(DefaultFieldsModel):
     status = models.CharField(
         max_length=32, choices=OperationStatus, default=OperationStatus.QUEUED
     )
+    # Only requests checked at admission participate in conflict checks.
+    admitted = models.BooleanField(default=False, db_default=False)
     worker_token = models.UUIDField(null=True)
     lease_expires_at = models.DateTimeField(null=True, db_index=True)
     retries_without_progress = models.PositiveIntegerField(default=0)
