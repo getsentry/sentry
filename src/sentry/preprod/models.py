@@ -290,7 +290,7 @@ class PreprodArtifact(DefaultFieldsModel):
                 commit_comparison=self.commit_comparison,
                 project__organization_id=self.project.organization_id,
             )
-            .select_related("build_configuration", "commit_comparison")
+            .select_related("build_configuration", "commit_comparison", "project")
             .prefetch_related("mobile_app_info")
             .order_by("app_id", "artifact_type", "build_configuration_id", "date_added")
         )
