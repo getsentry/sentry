@@ -22,6 +22,9 @@ TIMEOUT_RPC_ERROR_MESSAGE = """
 Query timeout. Please try again. If the problem persists try a smaller date range or fewer projects.
 """
 INVALID_REGEX_ERROR_MESSAGE = "Invalid regular expression. Search patterns must use RE2 syntax."
+UNSUPPORTED_ARRAY_GROUP_BY_ERROR_MESSAGE = (
+    "Grouping by array attributes is not supported. Remove the array attribute from the columns."
+)
 PROJECT_THRESHOLD_CONFIG_INDEX_ALIAS = "project_threshold_config_index"
 PROJECT_THRESHOLD_OVERRIDE_CONFIG_INDEX_ALIAS = "project_threshold_override_config_index"
 PROJECT_THRESHOLD_CONFIG_ALIAS = "project_threshold_config"
