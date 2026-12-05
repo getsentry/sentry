@@ -376,7 +376,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       // have the same name. The two series overlap at one point on the chart,
       // to create a continuous line. This code prevents both series from
       // showing up on the tooltip
-      const uniqueSeries = new Set<string>();
+      const uniqueSeries = new Set<string | undefined>();
 
       deDupedParams = params.filter(param => {
         // When a chart re-renders while its tooltip is open, ECharts replays the
@@ -391,12 +391,10 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
           return false;
         }
 
-        // @ts-expect-error TS(2345): Argument of type 'string | undefined' is not assig... Remove this comment to see the full error message
         if (uniqueSeries.has(param.seriesName)) {
           return false;
         }
 
-        // @ts-expect-error TS(2345): Argument of type 'string | undefined' is not assig... Remove this comment to see the full error message
         uniqueSeries.add(param.seriesName);
         return true;
       });
