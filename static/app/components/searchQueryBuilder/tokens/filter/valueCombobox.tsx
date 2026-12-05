@@ -635,7 +635,7 @@ function ValueComboboxCustomMenu(
     <ValueListBox
       {...props}
       portalTarget={
-        canSelectMultipleValues
+        canSelectMultipleValues || isRegexOperator(token.operator)
           ? // oxlint-disable-next-line react/refs
             (props.portalTarget ?? wrapperRef.current)
           : props.portalTarget
