@@ -5,14 +5,17 @@ import pytest
 from django.db import IntegrityError
 from django.utils import timezone
 
+from sentry.models.organization import Organization, OrganizationStatus
 from sentry.testutils.cases import TestCase
 from sentry.timeseries_annotations.models import (
     AnnotationScope,
     AnnotationType,
     IntervalType,
+    TimeseriesAnnotation,
 )
 from sentry.timeseries_annotations.service import (
     TimeseriesAnnotationData,
+    bulk_create_region_outage_annotations,
     create_timeseries_annotation,
 )
 from sentry.viewer_context import ActorId, ActorType
@@ -93,3 +96,38 @@ class CreateTimeseriesAnnotationTest(TestCase):
         )
         assert annotation.interval_type == IntervalType.RANGE
         assert annotation.end_timestamp == end
+
+
+class BulkCreateRegionOutageTest(TestCase):
+    def _outage(self, **overrides: Any) -> TimeseriesAnnotationData:
+        base: dict[str, Any] = dict(
+            organization_id=self.organization.id,  # ignored by the fan-out
+            annotation_type=AnnotationType.SENTRY_OUTAGE,
+            description="Ingestion outage",
+            start_timestamp=timezone.now(),
+            interval_type=IntervalType.RANGE,
+            created_by_label="firetower",
+        )
+        base.update(overrides)
+        return TimeseriesAnnotationData(**base)
+
+    def _active_ids(self) -> set[int]:
+        # Touch self.organization so the lazy fixture org is counted alongside created ones.
+        assert self.organization.id
+        return set(
+            Organization.objects.filter(status=OrganizationStatus.ACTIVE).values_list(
+                "id", flat=True
+            )
+        )
+
+    def test_fans_out_to_every_active_org(self) -> None:
+        self.create_organization()
+        self.create_organization()
+        active_ids = self._active_ids()
+
+        created = bulk_create_region_outage_annotations(self._outage())
+        assert created == len(active_ids)
+
+        rows = TimeseriesAnnotation.objects.filter(annotation_type=AnnotationType.SENTRY_OUTAGE)
+        assert set(rows.values_list("organization_id", flat=True)) == active_ids
+        assert all(r.created_by_label == "firetower" for r in rows)
