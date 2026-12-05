@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import math
-import pickle
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -25,14 +24,14 @@ class DjangoNodeStorage(NodeStorage):
         if value is None:
             return None
 
-        try:
-            if value.startswith(b"{"):
-                return NodeStorage._decode(self, value, subkey=subkey)
-
-            if subkey is None:
-                return pickle.loads(value)
-
+        if not value.startswith(b"{"):
+            # Nodes written before nodestore switched to JSON were pickled. Unpickling
+            # database contents can execute arbitrary code, so treat them as missing.
+            logger.warning("nodestore.django.unsupported_format")
             return None
+
+        try:
+            return NodeStorage._decode(self, value, subkey=subkey)
         except Exception as e:
             logger.exception(str(e))
             return {}
