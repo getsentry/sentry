@@ -926,9 +926,9 @@ class BuildGroupAttachmentTest(TestCase, PerformanceIssueTestCase, OccurrenceTes
 
         title_text = blocks["blocks"][0]["text"]["text"]
         assert len(title_text) <= 3000
-        assert title_text.endswith("...*>")
-        assert "|*Fatal error: a&amp;b a&amp;b " in title_text
-        assert re.search(r"&[a-z]*\.\.\.\*>$", title_text) is None
+        assert title_text.endswith("...>")
+        assert "|Fatal error: a&amp;b a&amp;b " in title_text
+        assert re.search(r"&[a-z]*\.\.\.>$", title_text) is None
 
     def test_escape_slack_message(self) -> None:
         group = self.create_group(
