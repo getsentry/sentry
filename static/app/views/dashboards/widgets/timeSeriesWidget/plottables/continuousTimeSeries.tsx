@@ -58,10 +58,23 @@ export type ContinuousTimeSeriesPlottingOptions = {
    */
   yAxisPosition: 'left' | 'right';
   /**
+   * Hatches the plottable's low confidence marks with lines in a contrasting
+   * shade of the plottable's color
+   */
+  lowConfidenceStripes?: boolean;
+  /**
    * Which item properties get their own visual treatment (e.g., incomplete or low-confidence buckets). Defaults to `['completeness']`
    */
   segmentBy?: readonly TimeSeriesSegmentField[];
 };
+
+/**
+ * Whether an item gets the low confidence treatment. Incomplete buckets are
+ * drawn in the incomplete style instead, as in `confidence`
+ */
+export function isMarkedLowConfidence(item: TimeSeriesItem): boolean {
+  return item.value !== null && !item.incomplete && isLowConfidenceTimeSeriesItem(item);
+}
 
 /**
  * `ContinuousTimeSeries` is a plottable that represents a continuous data time series. This is used for tasks like plotting a changing duration over time, for example. This is distinct from plotting items like sample series, threshold lines, etc. This ABC is inherited by specific plottable time series like `Line`, `Area`, and `Bars` to enforce the interface and share functionality.
@@ -124,12 +137,7 @@ export abstract class ContinuousTimeSeries<
 
     return mergeTimeRanges(
       this.timeSeries.values
-        .filter(
-          datum =>
-            datum.value !== null &&
-            !datum.incomplete &&
-            isLowConfidenceTimeSeriesItem(datum)
-        )
+        .filter(isMarkedLowConfidence)
         .map(({timestamp}) => ({
           start: timestamp - interval / 2,
           end: timestamp + interval / 2,

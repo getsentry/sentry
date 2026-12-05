@@ -1,6 +1,21 @@
+import type {
+  CustomSeriesOption,
+  CustomSeriesRenderItemAPI,
+  CustomSeriesRenderItemParams,
+  LineSeriesOption,
+} from 'echarts';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
 import {Area} from './area';
+
+function lineSeries(
+  area: Area,
+  plottingOptions: Parameters<Area['toSeries']>[0]
+): LineSeriesOption[] {
+  return area
+    .toSeries(plottingOptions)
+    .filter((series): series is LineSeriesOption => series.type === 'line');
+}
 
 describe('Area', () => {
   const timeSeries = TimeSeriesFixture({
@@ -18,10 +33,11 @@ describe('Area', () => {
         unit: timeSeries.meta.valueUnit,
         yAxisPosition,
       };
-      const first = new Area(timeSeries).toSeries(plottingOptions);
-      const second = new Area(
-        TimeSeriesFixture({...timeSeries, yAxis: 'other()'})
-      ).toSeries(plottingOptions);
+      const first = lineSeries(new Area(timeSeries), plottingOptions);
+      const second = lineSeries(
+        new Area(TimeSeriesFixture({...timeSeries, yAxis: 'other()'})),
+        plottingOptions
+      );
 
       expect(first).toHaveLength(2);
       expect(second).toHaveLength(2);
@@ -36,8 +52,8 @@ describe('Area', () => {
   it('does not stack complete or incomplete data across Y axes', () => {
     const area = new Area(timeSeries);
     const plottingOptions = {color: '#7553FF', unit: timeSeries.meta.valueUnit};
-    const left = area.toSeries({...plottingOptions, yAxisPosition: 'left'});
-    const right = area.toSeries({...plottingOptions, yAxisPosition: 'right'});
+    const left = lineSeries(area, {...plottingOptions, yAxisPosition: 'left'});
+    const right = lineSeries(area, {...plottingOptions, yAxisPosition: 'right'});
 
     expect(left).toHaveLength(2);
     expect(right).toHaveLength(2);
@@ -60,7 +76,7 @@ describe('Area', () => {
       segmentBy: ['confidence'],
       lineStyles: [
         [undefined, undefined],
-        [undefined, 0.45],
+        [undefined, 0.3],
         [undefined, undefined],
       ],
     },
@@ -68,7 +84,7 @@ describe('Area', () => {
       segmentBy: ['completeness', 'confidence'],
       lineStyles: [
         [undefined, undefined],
-        [undefined, 0.45],
+        [undefined, 0.3],
         ['dotted', undefined],
       ],
     },
@@ -80,7 +96,7 @@ describe('Area', () => {
         {timestamp: 1729800000000, value: 30, incomplete: true},
       ],
     });
-    const series = new Area(segmentedTimeSeries).toSeries({
+    const series = lineSeries(new Area(segmentedTimeSeries), {
       segmentBy,
       color: '#7553FF',
       unit: segmentedTimeSeries.meta.valueUnit,
@@ -90,5 +106,107 @@ describe('Area', () => {
     expect(series.map(s => [s.lineStyle?.type, s.lineStyle?.opacity])).toEqual(
       lineStyles
     );
+  });
+
+  describe('low confidence stripes', () => {
+    const lowTimeSeries = TimeSeriesFixture({
+      values: [
+        {timestamp: 0, value: 10},
+        {timestamp: 100, value: 20, confidence: 'low'},
+        {timestamp: 200, value: 30},
+      ],
+      meta: {...TimeSeriesFixture().meta, interval: 100},
+    });
+
+    it('stacks by timestamp, with missing values as zero', () => {
+      const stack = new Area(lowTimeSeries).stackOn(
+        new Map([
+          [0, 1],
+          [300, 4],
+        ]),
+        lowTimeSeries.meta.valueUnit
+      );
+
+      expect([...stack.entries()]).toEqual([
+        [0, 11],
+        [300, 4],
+        [100, 20],
+        [200, 30],
+      ]);
+    });
+
+    it("stripes low confidence stretches over the area's own band of the stack", () => {
+      const series = new Area(lowTimeSeries).toSeries({
+        color: '#7553ff',
+        unit: lowTimeSeries.meta.valueUnit,
+        yAxisPosition: 'right',
+        lowConfidenceStripes: true,
+        stackedOn: new Map([
+          [0, 5],
+          [100, 5],
+          [200, 5],
+        ]),
+      });
+      const stripes = series.at(-1) as CustomSeriesOption;
+
+      expect(stripes).toEqual(
+        expect.objectContaining({
+          type: 'custom',
+          name: lowTimeSeries.yAxis,
+          yAxisIndex: 1,
+          data: [[50, 150]],
+          silent: true,
+          tooltip: {show: false},
+        })
+      );
+      expect(stripes.id).not.toBe(lowTimeSeries.yAxis);
+
+      const item = stripes.renderItem!(
+        {dataIndex: 0} as unknown as CustomSeriesRenderItemParams,
+        {coord: (point: number[]) => point} as unknown as CustomSeriesRenderItemAPI
+      );
+
+      expect(item).toEqual(
+        expect.objectContaining({
+          type: 'polygon',
+          shape: {
+            points: [
+              [50, 20],
+              [100, 25],
+              [150, 30],
+              [150, 5],
+              [100, 5],
+              [50, 5],
+            ],
+          },
+          style: expect.objectContaining({
+            fill: 'transparent',
+            decal: expect.objectContaining({color: '#320086', dashArrayY: [1, 5]}),
+          }),
+        })
+      );
+    });
+
+    it('disables hover emphasis, which would lift the fill over the stripes', () => {
+      const series = lineSeries(new Area(lowTimeSeries), {
+        color: '#7553ff',
+        unit: lowTimeSeries.meta.valueUnit,
+        yAxisPosition: 'left',
+        lowConfidenceStripes: true,
+      });
+
+      expect(series.length).toBeGreaterThan(0);
+      expect(series.every(s => s.emphasis?.disabled)).toBe(true);
+    });
+
+    it('draws no stripes without the option', () => {
+      const series = new Area(lowTimeSeries).toSeries({
+        color: '#7553ff',
+        unit: lowTimeSeries.meta.valueUnit,
+        yAxisPosition: 'left',
+      });
+
+      expect(series.every(s => s.type === 'line')).toBe(true);
+    });
   });
 });

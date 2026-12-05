@@ -18,6 +18,7 @@ import {sampleDurationTimeSeries} from './fixtures/sampleDurationTimeSeries';
 import {sampleThroughputTimeSeries} from './fixtures/sampleThroughputTimeSeries';
 import {Area} from './plottables/area';
 import {Line} from './plottables/line';
+import {LOW_CONFIDENCE_OPACITY} from './settings';
 import {
   LOW_CONFIDENCE_AREAS_NAME,
   TimeSeriesWidgetVisualization,
@@ -227,6 +228,34 @@ describe('TimeSeriesWidgetVisualization', () => {
 
       expect(plottedLines()).toHaveLength(1);
       expect(plottedLines()[0]?.lineStyle?.opacity).toBeUndefined();
+    });
+
+    it('fades low-confidence stretches when more than one line is plotted', () => {
+      render(
+        <TimeSeriesWidgetVisualization
+          plottables={[
+            ...lowConfidencePlottables,
+            new Line(
+              TimeSeriesFixture({
+                yAxis: 'p50(span.duration)',
+                values: [
+                  {timestamp: 1729796400000, value: 5},
+                  {timestamp: 1729798200000, value: 15},
+                  {timestamp: 1729800000000, value: 25},
+                ],
+              })
+            ),
+          ]}
+          showConfidence
+        />
+      );
+
+      expect(plottedLines().map(item => item.lineStyle?.opacity)).toEqual([
+        undefined,
+        LOW_CONFIDENCE_OPACITY,
+        undefined,
+        undefined,
+      ]);
     });
 
     it('keeps stacked areas stacked when their low-confidence buckets differ', () => {

@@ -52,6 +52,7 @@ import {getUserTimezone} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {RangeMap, type Range} from 'sentry/utils/number/rangeMap';
 import {mergeTimeRanges} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import type {TimeSeriesSegmentField} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useWidgetSyncContext} from 'sentry/views/dashboards/contexts/widgetSyncContext';
@@ -71,11 +72,13 @@ import type {LoadableChartWidgetProps} from 'sentry/views/insights/common/compon
 import {formatTooltipValue} from './formatters/formatTooltipValue';
 import {formatXAxisTimestamp} from './formatters/formatXAxisTimestamp';
 import {formatYAxisValue} from './formatters/formatYAxisValue';
+import {Area, type AreaStack} from './plottables/area';
 import {
   ContinuousTimeSeries,
   isLowConfidenceDataPoint,
 } from './plottables/continuousTimeSeries';
 import {HatchAreas} from './plottables/hatchAreas';
+import {Line} from './plottables/line';
 import type {Plottable} from './plottables/plottable';
 import {assignPlottablesToYAxes} from './assignPlottablesToYAxes';
 import {createReleaseSeriesOptions} from './createReleaseSeriesOptions';
@@ -721,6 +724,8 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const showLegendProp = props.showLegend ?? 'auto';
   const showLegend =
     (showLegendProp !== 'never' && visibleSeriesCount > 1) || showLegendProp === 'always';
+  const isShownInLegend = (plottable: Plottable) =>
+    !showLegend || legendSelection[plottable.name] !== false;
 
   const thresholdMaxOffset = 10;
 
@@ -729,7 +734,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         mergeTimeRanges(
           props.plottables
             // Series hidden from the legend don't mark their low confidence data
-            .filter(plottable => !showLegend || legendSelection[plottable.name] !== false)
+            .filter(isShownInLegend)
             .flatMap(plottable =>
               plottable instanceof ContinuousTimeSeries
                 ? plottable.lowConfidenceRanges
@@ -738,8 +743,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         ),
         {
           name: LOW_CONFIDENCE_AREAS_NAME,
-          color: theme.tokens.background.tertiary,
-          fadeColor: theme.tokens.background.primary,
+          color: theme.tokens.graphics.neutral.muted,
           // The first plottable's type always gets the left axis
           dataType: props.plottables[0]?.dataType ?? FALLBACK_TYPE,
         }
@@ -767,6 +771,25 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       ? {start: earliestTimeStamp, end: latestTimeStamp}
       : undefined;
 
+  const lowConfidenceStripes = props.showConfidence;
+
+  // Where lines cross, fading their low confidence stretches shows which line
+  // is less certain
+  const lineSegmentBy =
+    props.showConfidence &&
+    plottables.filter(
+      plottable => plottable instanceof Line && isShownInLegend(plottable)
+    ).length > 1
+      ? FADED_LINE_SEGMENT_BY
+      : undefined;
+
+  // Areas on the same Y axis stack, and their low confidence stripes need the
+  // top of the stack under them
+  const areaStacks: Record<'left' | 'right', AreaStack> = {
+    left: new Map(),
+    right: new Map(),
+  };
+
   // Keep track of what color in the chosen palette we're assigning
   let seriesColorIndex = 0;
   const seriesFromPlottables: SeriesOption[] = [];
@@ -779,15 +802,30 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       seriesColorIndex += 1;
     }
 
+    const yAxisPosition = getYAxisPosition(plottable);
+    const unit = unitForType[plottable.dataType ?? FALLBACK_TYPE];
+    const stackedOn =
+      lowConfidenceStripes && plottable instanceof Area
+        ? areaStacks[yAxisPosition]
+        : undefined;
+
     // TODO: Type checking would be welcome here, but `plottingOptions` is unknown, since it depends on the implementation of the `Plottable` interface
     const seriesOfPlottable = plottable.toSeries({
       color,
-      yAxisPosition: getYAxisPosition(plottable),
-      unit: unitForType[plottable.dataType ?? FALLBACK_TYPE],
+      yAxisPosition,
+      unit,
       theme,
       maxOffset: thresholdMaxOffset,
       bounds: dataBounds,
+      lowConfidenceStripes,
+      stackedOn,
+      segmentBy: plottable instanceof Line ? lineSegmentBy : undefined,
     });
+
+    // ECharts leaves series hidden from the legend out of the stack
+    if (plottable instanceof Area && stackedOn && isShownInLegend(plottable)) {
+      areaStacks[yAxisPosition] = plottable.stackOn(stackedOn, unit ?? null);
+    }
 
     seriesIndexToPlottableMapRanges.push({
       min: seriesIndex,
@@ -1038,3 +1076,8 @@ const HIDDEN_AXIS = {
 
 TimeSeriesWidgetVisualization.LoadingPlaceholder = WidgetLoadingPanel;
 TimeSeriesWidgetVisualization.NoData = WidgetNoDataPanel;
+
+const FADED_LINE_SEGMENT_BY: readonly TimeSeriesSegmentField[] = [
+  'completeness',
+  'confidence',
+];
