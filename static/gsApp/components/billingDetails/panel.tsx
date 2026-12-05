@@ -118,7 +118,8 @@ export function BillingDetailsPanel({
             }}
             onSubmitError={error => {
               setFormError(
-                Object.values(error.responseJSON || {}).join(' ') ||
+                (error instanceof RequestError &&
+                  Object.values(error.responseJSON ?? {}).join(' ')) ||
                   t('An unknown error occurred.')
               );
             }}
