@@ -3,6 +3,7 @@
 import '@testing-library/jest-dom';
 
 import {webcrypto} from 'node:crypto';
+import {clearImmediate, setImmediate} from 'node:timers';
 import {TextDecoder, TextEncoder} from 'node:util';
 
 import React, {type ReactElement} from 'react';
@@ -352,10 +353,8 @@ if (typeof globalThis.structuredClone !== 'function') {
 }
 
 if (globalThis.setImmediate === undefined) {
-  // @ts-expect-error setImmediate is not defined in jsdom, but we can use setTimeout as a polyfill
-  globalThis.setImmediate = setTimeout;
-  // @ts-expect-error clearImmediate is not defined in jsdom, but we can use clearTimeout as a polyfill
-  globalThis.clearImmediate = clearTimeout;
+  globalThis.setImmediate = setImmediate;
+  globalThis.clearImmediate = clearImmediate;
 }
 
 /**
