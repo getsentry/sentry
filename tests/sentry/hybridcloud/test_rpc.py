@@ -5,6 +5,7 @@ from unittest import mock
 from uuid import uuid4
 
 import pytest
+import requests
 import responses
 from django.conf import settings
 from django.db import router
@@ -343,6 +344,34 @@ class DispatchRemoteCallTest(TestCase):
         with override_options({"hybridcloud.rpc.method_retry_overrides": timeout_override_setting}):
             assert test_class.get_method_retry_count() == default_value
 
+    @mock.patch("sentry.hybridcloud.rpc.service._get_connection")
+    def test_fire_request_timeouts(self, mock_get_connection: mock.MagicMock) -> None:
+        call = _RemoteSiloCall(
+            service_name="organization_service",
+            method_name="get_org_by_id",
+            cell=None,
+            serial_arguments={},
+        )
+        post = mock_get_connection.return_value.post
+
+        call._fire_request({}, b"")
+        assert post.call_args.kwargs["timeout"] == settings.RPC_TIMEOUT
+
+        with override_options({"hybridcloud.rpc.connect_timeout": 0.5}):
+            call._fire_request({}, b"")
+        assert post.call_args.kwargs["timeout"] == (0.5, settings.RPC_TIMEOUT)
+
+        with override_options(
+            {
+                "hybridcloud.rpc.connect_timeout": 2.0,
+                "hybridcloud.rpc.method_timeout_overrides": {
+                    "organization_service.get_org_by_id": 1.0
+                },
+            }
+        ):
+            call._fire_request({}, b"")
+        assert post.call_args.kwargs["timeout"] == (1.0, 1.0)
+
 
 class GetConnectionTest(TestCase):
     def setUp(self) -> None:
@@ -405,6 +434,49 @@ class GetConnectionTest(TestCase):
         mock_monotonic.return_value = 1400.0
         assert _get_connection(2) is two
         assert _get_connection(5) is not five
+
+    @staticmethod
+    def _remote_call() -> _RemoteSiloCall:
+        return _RemoteSiloCall(
+            service_name="organization",
+            method_name="get_organization_by_id",
+            cell=None,
+            serial_arguments={},
+        )
+
+    @staticmethod
+    def _mock_post_error(error: Exception) -> None:
+        responses.add(
+            responses.POST,
+            f"{settings.SENTRY_CONTROL_ADDRESS}/api/0/internal/rpc/organization/get_organization_by_id/",
+            body=error,
+        )
+
+    @responses.activate
+    @mock.patch("sentry.hybridcloud.rpc.service.metrics.incr")
+    def test_connect_timeout_resets_session(self, mock_incr: mock.MagicMock) -> None:
+        retry_count = options.get("hybridcloud.rpc.retries")
+        first = _get_connection(retry_count)
+        self._mock_post_error(requests.exceptions.ConnectTimeout())
+
+        with mock.patch.object(first, "close") as mock_close:
+            with pytest.raises(RpcRemoteException):
+                self._remote_call()._fire_request({}, b"")
+
+        mock_close.assert_called_once_with()
+        mock_incr.assert_any_call("hybrid_cloud.dispatch_rpc.connect_timeout_session_reset")
+        assert _get_connection(retry_count) is not first
+
+    @responses.activate
+    def test_read_timeout_keeps_session(self) -> None:
+        retry_count = options.get("hybridcloud.rpc.retries")
+        first = _get_connection(retry_count)
+        self._mock_post_error(requests.exceptions.ReadTimeout())
+
+        with pytest.raises(RpcRemoteException):
+            self._remote_call()._fire_request({}, b"")
+
+        assert _get_connection(retry_count) is first
 
 
 _BREAKER_CONFIG = {

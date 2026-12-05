@@ -551,6 +551,13 @@ def _get_connection(retry_count: int) -> requests.Session:
     return pooled.session
 
 
+def _reset_connection(retry_count: int) -> None:
+    pooled: _PooledSession | None = _connections.lookup.pop(retry_count, None)
+    if pooled is not None:
+        pooled.session.close()
+        metrics.incr("hybrid_cloud.dispatch_rpc.connect_timeout_session_reset")
+
+
 @dataclass(frozen=True)
 class _RemoteSiloCall:
     cell: Cell | None
@@ -786,10 +793,16 @@ class _RemoteSiloCall:
 
         url = self.address + self.path
 
-        timeout = self.get_method_timeout()
+        read_timeout = self.get_method_timeout()
+        connect_timeout = options.get("hybridcloud.rpc.connect_timeout")
+        timeout: float | tuple[float, float] = (
+            (min(connect_timeout, read_timeout), read_timeout) if connect_timeout else read_timeout
+        )
         try:
             return http.post(url, headers=headers, data=data, timeout=timeout)
         except requests.exceptions.ConnectionError as e:
+            if isinstance(e, requests.exceptions.ConnectTimeout):
+                _reset_connection(retry_count)
             metrics.incr(
                 "hybrid_cloud.dispatch_rpc.failure",
                 tags=self._metrics_tags(kind="connectionerror"),
