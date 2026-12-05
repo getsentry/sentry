@@ -15,6 +15,7 @@ from sentry.onboarding.agentic_progress.model import (
     RunStatus,
     Stage,
     StageStatus,
+    VerificationErrorExtra,
     apply_update,
 )
 from sentry.onboarding.agentic_progress.service import OnboardingProgressService
@@ -89,6 +90,8 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
         assert "origin" in response.data
 
     def test_create_and_update_run(self) -> None:
+        self.create_project(organization=self.organization, slug="frontend")
+        self.create_project(organization=self.organization, slug="backend")
         index_path = reverse(
             "sentry-api-0-organization-agentic-onboarding-run-index",
             args=[self.organization.slug],
@@ -119,7 +122,7 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
                     "stage": "create_project",
                     "status": "completed",
                     "eventNote": "Project already existed.",
-                    "extra": {"projectSlugs": ["frontend", "backend"]},
+                    "extra": {"projectSlugs": ["frontend", "backend", "frontend"]},
                 },
             )
 
@@ -346,6 +349,8 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
         assert response.data == {"detail": "Invalid onboarding progress update"}
 
     def test_records_each_stage_status_once(self) -> None:
+        self.create_project(organization=self.organization, slug="frontend")
+        self.create_project(organization=self.organization, slug="backend")
         run, token = self.service.create_or_resume(
             user_id=self.user.id,
             organization_id=self.organization.id,
@@ -595,6 +600,183 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
 
     def test_connect_mcp_records_mcp_method(self) -> None:
         self._assert_connect_stage_records_method("connect_mcp", "mcp")
+
+    def _start_run(self) -> tuple[str, str]:
+        run, token = self.service.create_or_resume(
+            user_id=self.user.id,
+            organization_id=self.organization.id,
+            client_run_id=str(uuid4()),
+            onboarding_code="abcdefghij",
+        )
+        assert token is not None
+        return run.run_id, token
+
+    def test_status_rejects_project_from_another_organization(self) -> None:
+        other_organization = self.create_organization(owner=self.create_user())
+        self.create_project(organization=other_organization, slug="frontend")
+        run_id, token = self._start_run()
+
+        response = self._post_status(
+            token, stage="create_project", status="active", extra={"projectSlugs": ["frontend"]}
+        )
+
+        assert response.status_code == 400
+        assert response.data == {"detail": "Project slugs must name projects in this organization"}
+        run = self.service.get(
+            run_id=run_id, user_id=self.user.id, organization_id=self.organization.id
+        )
+        assert run is not None
+        assert run.sequence == 0
+
+    def test_status_rejects_issue_from_another_organization(self) -> None:
+        other_organization = self.create_organization(owner=self.create_user())
+        other_issue = self.create_group(
+            project=self.create_project(organization=other_organization)
+        )
+        _, token = self._start_run()
+
+        response = self._post_status(
+            token,
+            stage="receive_verification_error",
+            status="active",
+            extra={"issueIds": [str(other_issue.id)]},
+        )
+
+        assert response.status_code == 400
+        assert response.data == {"detail": "Issue IDs must name issues in this organization"}
+
+    def test_status_stores_accepted_issues_in_one_spelling(self) -> None:
+        issue = self.create_group(project=self.create_project(organization=self.organization))
+        short_id = issue.qualified_short_id
+        assert short_id is not None
+        _, token = self._start_run()
+
+        response = self._post_status(
+            token,
+            stage="receive_verification_error",
+            status="active",
+            extra={"issueIds": [f"0{issue.id}", str(issue.id), short_id.lower(), short_id]},
+        )
+
+        assert response.status_code == 200, response.content
+        assert response.data["stages"][6]["extra"] == {"issueIds": [str(issue.id), short_id]}
+
+    def test_status_rejects_more_issues_than_the_limit(self) -> None:
+        issue = self.create_group(project=self.create_project(organization=self.organization))
+        _, token = self._start_run()
+
+        response = self._post_status(
+            token,
+            stage="receive_verification_error",
+            status="active",
+            extra={"issueIds": [str(issue.id)] * 101},
+        )
+
+        assert response.status_code == 400
+
+    def test_status_rejects_overlong_issue_id(self) -> None:
+        _, token = self._start_run()
+
+        response = self._post_status(
+            token,
+            stage="receive_verification_error",
+            status="active",
+            extra={"issueIds": ["1" * 5000]},
+        )
+
+        assert response.status_code == 400
+
+    def test_status_rejects_issues_beyond_what_a_run_can_hold(self) -> None:
+        issue = self.create_group(project=self.create_project(organization=self.organization))
+        _, token = self._start_run()
+        self.service.update(
+            token=token,
+            user_id=self.user.id,
+            organization_id=self.organization.id,
+            update=ProgressUpdate(
+                stage=Stage.RECEIVE_VERIFICATION_ERROR,
+                status=StageStatus.ACTIVE,
+                extra=VerificationErrorExtra(issue_ids=tuple(f"held-{n}" for n in range(100))),
+            ),
+        )
+
+        response = self._post_status(
+            token,
+            stage="receive_verification_error",
+            status="active",
+            extra={"issueIds": [str(issue.id)]},
+        )
+
+        assert response.status_code == 400
+        assert response.data == {"detail": "Invalid onboarding progress update"}
+
+    def test_status_rejects_issue_in_project_the_user_cannot_access(self) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        issue = self.create_group(project=self.create_project(organization=self.organization))
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, role="member")
+        self.login_as(member)
+        _, token = self.service.create_or_resume(
+            user_id=member.id,
+            organization_id=self.organization.id,
+            client_run_id=str(uuid4()),
+            onboarding_code="abcdefghij",
+        )
+        assert token is not None
+
+        response = self._post_status(
+            token,
+            stage="receive_verification_error",
+            status="active",
+            extra={"issueIds": [str(issue.id)]},
+        )
+
+        assert response.status_code == 400
+        assert response.data == {"detail": "Issue IDs must name issues in this organization"}
+
+    def test_status_reports_expired_run_before_unknown_project(self) -> None:
+        other_organization = self.create_organization(owner=self.create_user())
+        self.create_project(organization=other_organization, slug="frontend")
+        run, token = self.service.create_or_resume(
+            user_id=self.user.id,
+            organization_id=self.organization.id,
+            client_run_id=str(uuid4()),
+            onboarding_code="abcdefghij",
+        )
+        assert token is not None
+        expired = replace(run, expires_at=timezone.now() - timedelta(seconds=1))
+        self.service.redis.set(
+            self.service._state_key(run.run_id),
+            self.service._serialize(expired),
+            ex=60,
+        )
+
+        response = self._post_status(
+            token, stage="create_project", status="active", extra={"projectSlugs": ["frontend"]}
+        )
+
+        assert response.status_code == 410
+        assert response.data == {"detail": "Onboarding run has expired"}
+
+    def test_status_accepts_reported_project_after_it_is_renamed(self) -> None:
+        project = self.create_project(organization=self.organization, slug="frontend")
+        _, token = self._start_run()
+        reported = self._post_status(
+            token, stage="create_project", status="active", extra={"projectSlugs": ["frontend"]}
+        )
+        assert reported.status_code == 200, reported.content
+        project.update(slug="web")
+
+        response = self._post_status(
+            token,
+            stage="create_project",
+            status="completed",
+            extra={"projectSlugs": ["frontend"]},
+        )
+
+        assert response.status_code == 200, response.content
+        assert response.data["stages"][2]["status"] == "completed"
 
     def test_connect_stage_rejects_unknown_method(self) -> None:
         _, token = self.service.create_or_resume(
