@@ -70,6 +70,7 @@ class SlackEntrypointInteractionType(StrEnum):
     SEND_INVESTIGATION_STARTED = "send_investigation_started"
     SEND_INVESTIGATION_CONCLUSION = "send_investigation_conclusion"
     ANNOUNCE_INVESTIGATION = "announce_investigation"
+    SEND_INVESTIGATION_NEXT_STEPS = "send_investigation_next_steps"
 
 
 @dataclass
