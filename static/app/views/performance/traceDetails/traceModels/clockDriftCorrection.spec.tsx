@@ -238,6 +238,15 @@ describe('clock drift correction', () => {
       ]);
     });
 
+    it('does not move a request that fits to meet a request that misses it by the tolerance', () => {
+      expect(
+        getClockDriftShifts([
+          [-50, 0],
+          [20, 50],
+        ])
+      ).toEqual([0, 0]);
+    });
+
     it('skips requests that cannot be aligned', () => {
       expect(getClockDriftShifts([[100, 200], null])).toEqual([100, null]);
     });
