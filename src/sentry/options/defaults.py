@@ -4706,6 +4706,22 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Heal scheduler state is pickled into the Django cache as a pydantic model, which does not load
+# across pydantic major versions. write-plain also stores it as plain data under a separate key;
+# read-plain makes load_state read that key first. Turn on write-plain, then read-plain.
+register(
+    "issues.derived.heal-state.write-plain",
+    default=False,
+    type=Bool,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "issues.derived.heal-state.read-plain",
+    default=False,
+    type=Bool,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Issues derived data — generate_project_derived_data task
 # Number of groups per batch task when fanning out project-wide processing.
 register(
