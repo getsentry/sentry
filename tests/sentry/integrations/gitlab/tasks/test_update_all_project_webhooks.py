@@ -13,16 +13,18 @@ from fixtures.gitlab import GitLabTestCase
 from sentry.constants import ObjectStatus
 from sentry.integrations.gitlab.metrics import GitLabWebhookUpdateHaltReason
 from sentry.integrations.gitlab.tasks import (
-    MAX_RATE_LIMIT_DEFERRALS,
     WEBHOOK_RECONCILIATION_REPOSITORY_COST,
-    WebhookReconciliationRateLimitError,
-    WebhookReconciliationRedisError,
     _consume_webhook_reconciliation_capacity,
     delete_redundant_project_webhook,
     update_all_project_webhooks,
     update_project_webhook,
 )
 from sentry.integrations.services.integration import integration_service
+from sentry.integrations.source_code_management.webhook_reconciliation import (
+    MAX_RATE_LIMIT_DEFERRALS,
+    WebhookReconciliationRateLimitError,
+    WebhookReconciliationRedisError,
+)
 from sentry.integrations.types import EventLifecycleOutcome
 from sentry.models.repository import Repository
 from sentry.ratelimits.leaky_bucket import LeakyBucketLimitInfo
@@ -289,6 +291,19 @@ class UpdateAllProjectWebhooksTest(GitLabTestCase):
             }
             self.repo3.save()
 
+    def repo_ids(self) -> list[int]:
+        return sorted([self.repo1.id, self.repo2.id, self.repo3.id])
+
+    def dispatched_repository_ids(
+        self, mock_delay: MagicMock, mock_apply_async: MagicMock
+    ) -> list[int]:
+        """Repository IDs a fan-out dispatched, checking each went to this integration and org."""
+        dispatched = [c.args for c in mock_delay.call_args_list] + [
+            c.kwargs["args"] for c in mock_apply_async.call_args_list
+        ]
+        assert {args[:2] for args in dispatched} == {(self.integration.id, self.organization.id)}
+        return sorted(args[2] for args in dispatched)
+
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     @patch("sentry.integrations.gitlab.tasks.update_project_webhook.apply_async")
     @patch("sentry.integrations.gitlab.tasks.update_project_webhook.delay")
@@ -329,7 +344,9 @@ class UpdateAllProjectWebhooksTest(GitLabTestCase):
             "gitlab.webhook-reconcile.rate-limit.per-second": 1,
         }
     )
-    @patch("sentry.integrations.gitlab.tasks.randint", return_value=3)
+    @patch(
+        "sentry.integrations.source_code_management.webhook_reconciliation.randint", return_value=3
+    )
     @patch("sentry.integrations.gitlab.tasks.update_project_webhook.apply_async")
     @patch("sentry.integrations.gitlab.tasks.update_project_webhook.delay")
     def test_task_staggers_fanout_after_initial_burst(
@@ -343,17 +360,11 @@ class UpdateAllProjectWebhooksTest(GitLabTestCase):
             organization_id=self.organization.id,
         )
 
-        mock_delay.assert_called_once_with(self.integration.id, self.organization.id, self.repo1.id)
-        assert mock_apply_async.call_args_list == [
-            call(
-                args=(self.integration.id, self.organization.id, self.repo2.id),
-                countdown=8,
-            ),
-            call(
-                args=(self.integration.id, self.organization.id, self.repo3.id),
-                countdown=13,
-            ),
-        ]
+        # Repositories are fanned out in query order, which isn't guaranteed; assert the
+        # schedule and that each repository is dispatched once.
+        assert mock_delay.call_count == 1
+        assert [c.kwargs["countdown"] for c in mock_apply_async.call_args_list] == [8, 13]
+        assert self.dispatched_repository_ids(mock_delay, mock_apply_async) == self.repo_ids()
         assert mock_randint.call_args_list == [call(0, 5), call(0, 5)]
 
     @override_options(
@@ -363,7 +374,10 @@ class UpdateAllProjectWebhooksTest(GitLabTestCase):
             "gitlab.webhook-reconcile.forced-fanout-jitter-max-seconds": 601,
         }
     )
-    @patch("sentry.integrations.gitlab.tasks.randint", return_value=300)
+    @patch(
+        "sentry.integrations.source_code_management.webhook_reconciliation.randint",
+        return_value=300,
+    )
     @patch("sentry.integrations.gitlab.tasks.update_project_webhook.apply_async")
     @patch("sentry.integrations.gitlab.tasks.update_project_webhook.delay")
     def test_forced_task_spreads_fanout_across_configured_jitter(
@@ -379,20 +393,8 @@ class UpdateAllProjectWebhooksTest(GitLabTestCase):
         )
 
         mock_delay.assert_not_called()
-        assert mock_apply_async.call_args_list == [
-            call(
-                args=(self.integration.id, self.organization.id, self.repo1.id),
-                countdown=300,
-            ),
-            call(
-                args=(self.integration.id, self.organization.id, self.repo2.id),
-                countdown=305,
-            ),
-            call(
-                args=(self.integration.id, self.organization.id, self.repo3.id),
-                countdown=310,
-            ),
-        ]
+        assert [c.kwargs["countdown"] for c in mock_apply_async.call_args_list] == [300, 305, 310]
+        assert self.dispatched_repository_ids(mock_delay, mock_apply_async) == self.repo_ids()
         assert mock_randint.call_args_list == [call(11, 601), call(11, 601), call(11, 601)]
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
@@ -561,7 +563,9 @@ class UpdateAllProjectWebhooksTest(GitLabTestCase):
 
 @cell_silo_test
 class WebhookReconciliationCapacityTest(GitLabTestCase):
-    @patch("sentry.integrations.gitlab.tasks.LeakyBucketRateLimiter")
+    @patch(
+        "sentry.integrations.source_code_management.webhook_reconciliation.LeakyBucketRateLimiter"
+    )
     def test_capacity_is_scoped_to_gitlab_host(self, limiter: MagicMock) -> None:
         limiter.return_value.use_and_get_info.return_value = LeakyBucketLimitInfo(
             burst_limit=10, drip_rate=2
@@ -585,7 +589,9 @@ class WebhookReconciliationCapacityTest(GitLabTestCase):
             "gitlab.webhook-reconcile.rate-limit.per-second": 100,
         }
     )
-    @patch("sentry.integrations.gitlab.tasks.LeakyBucketRateLimiter")
+    @patch(
+        "sentry.integrations.source_code_management.webhook_reconciliation.LeakyBucketRateLimiter"
+    )
     def test_capacity_options_are_clamped(self, limiter: MagicMock) -> None:
         limiter.return_value.use_and_get_info.return_value = LeakyBucketLimitInfo(
             burst_limit=10, drip_rate=2
@@ -652,7 +658,9 @@ class UpdateProjectWebhookTest(GitLabTestCase):
         return installation.get_client().project_webhook_url()
 
     @override_options({"gitlab.webhook-reconcile.rate-limit.retry-delay-seconds": 10})
-    @patch("sentry.integrations.gitlab.tasks.randint", return_value=11)
+    @patch(
+        "sentry.integrations.source_code_management.webhook_reconciliation.randint", return_value=11
+    )
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     def test_task_defers_when_cell_rate_limit_is_exhausted(
         self, record_event: MagicMock, randint: MagicMock
@@ -690,7 +698,9 @@ class UpdateProjectWebhookTest(GitLabTestCase):
         assert_slo_metric(record_event, event_outcome=EventLifecycleOutcome.HALTED)
 
     @responses.activate
-    @patch("sentry.integrations.gitlab.tasks.randint", return_value=7)
+    @patch(
+        "sentry.integrations.source_code_management.webhook_reconciliation.randint", return_value=7
+    )
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     @patch("sentry.integrations.gitlab.tasks.metrics.incr")
     def test_task_defers_for_gitlab_retry_after(

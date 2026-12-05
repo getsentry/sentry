@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import errno
 import logging
-from math import ceil
-from random import randint
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -23,8 +21,16 @@ from sentry.integrations.gitlab.metrics import (
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.services.repository import repository_service
+from sentry.integrations.source_code_management.webhook_reconciliation import (
+    WEBHOOK_RECONCILIATION_FORCED_FANOUT_JITTER_MIN_SECONDS,
+    check_rate_limit_deferral_budget,
+    consume_webhook_reconciliation_capacity,
+    fanout_countdown,
+    limiter_wait_countdown,
+    retry_after_countdown,
+)
 from sentry.locks import locks
-from sentry.ratelimits.leaky_bucket import LeakyBucketLimitInfo, LeakyBucketRateLimiter
+from sentry.ratelimits.leaky_bucket import LeakyBucketLimitInfo
 from sentry.shared_integrations.exceptions import (
     ApiError,
     ApiForbiddenError,
@@ -44,7 +50,6 @@ from sentry.utils.redis import load_redis_script, redis_clusters
 logger = logging.getLogger(__name__)
 release_debounce = load_redis_script("utils/locking/delete_lock.lua")
 
-MAX_RATE_LIMIT_DEFERRALS = 1000
 # The limiter is cell-local and scoped by GitLab host. These caps keep two active
 # cells at a combined best-effort ceiling of 20 burst and 4 tokens per second per host.
 WEBHOOK_RECONCILIATION_MAX_BURST = 10
@@ -52,11 +57,6 @@ WEBHOOK_RECONCILIATION_MAX_PER_SECOND = 2
 WEBHOOK_RECONCILIATION_MAX_FORCED_FANOUT_JITTER_SECONDS = 3600
 WEBHOOK_RECONCILIATION_MAX_RETRY_DELAY_SECONDS = 3600
 WEBHOOK_RECONCILIATION_REPOSITORY_COST = 5
-WEBHOOK_RECONCILIATION_RETRY_AFTER_JITTER_SECONDS = 300
-WEBHOOK_RECONCILIATION_RATE_LIMIT_JITTER_MIN_SECONDS = 11
-WEBHOOK_RECONCILIATION_RATE_LIMIT_JITTER_MAX_SECONDS = 73
-WEBHOOK_RECONCILIATION_FANOUT_JITTER_SECONDS = 5
-WEBHOOK_RECONCILIATION_FORCED_FANOUT_JITTER_MIN_SECONDS = 11
 WEBHOOK_RECONCILIATION_SUCCESS_OUTCOMES = frozenset({"adopted", "created", "recreated", "updated"})
 
 GITLAB_RETRY_CODES = (
@@ -190,14 +190,6 @@ def delete_redundant_project_webhook(
             )
 
 
-class WebhookReconciliationRateLimitError(Exception):
-    pass
-
-
-class WebhookReconciliationRedisError(Exception):
-    pass
-
-
 def _webhook_reconciliation_rate_limits() -> tuple[int, int]:
     return (
         min(
@@ -234,18 +226,12 @@ def _webhook_reconciliation_forced_fanout_jitter_max_seconds() -> int:
 def _consume_webhook_reconciliation_capacity(base_url: str) -> LeakyBucketLimitInfo:
     hostname = urlsplit(base_url).hostname or base_url
     burst_limit, drip_rate = _webhook_reconciliation_rate_limits()
-    limiter = LeakyBucketRateLimiter(
+    return consume_webhook_reconciliation_capacity(
+        f"gitlab:webhook-reconcile:{hostname}",
         burst_limit=burst_limit,
         drip_rate=drip_rate,
-        key=f"gitlab:webhook-reconcile:{hostname}",
-        fail_open=False,
+        cost=WEBHOOK_RECONCILIATION_REPOSITORY_COST,
     )
-    try:
-        return limiter.use_and_get_info(incr_by=WEBHOOK_RECONCILIATION_REPOSITORY_COST)
-    except LeakyBucketRateLimiter.Unavailable as e:
-        raise WebhookReconciliationRedisError(
-            "Redis is unavailable for GitLab webhook reconciliation rate limiting"
-        ) from e
 
 
 def _defer_update_project_webhook(
@@ -256,10 +242,7 @@ def _defer_update_project_webhook(
     rate_limit_deferrals: int,
     countdown: int,
 ) -> None:
-    if rate_limit_deferrals >= MAX_RATE_LIMIT_DEFERRALS:
-        raise WebhookReconciliationRateLimitError(
-            "GitLab webhook reconciliation exceeded its rate-limit deferral budget"
-        )
+    check_rate_limit_deferral_budget(rate_limit_deferrals)
 
     update_project_webhook.apply_async(
         kwargs={
@@ -364,12 +347,8 @@ def update_project_webhook(
 
                 limit_info = _consume_webhook_reconciliation_capacity(client.base_url)
                 if limit_info.wait_time:
-                    countdown = max(
-                        ceil(limit_info.wait_time),
-                        _webhook_reconciliation_retry_delay_seconds(),
-                    ) + randint(
-                        WEBHOOK_RECONCILIATION_RATE_LIMIT_JITTER_MIN_SECONDS,
-                        WEBHOOK_RECONCILIATION_RATE_LIMIT_JITTER_MAX_SECONDS,
+                    countdown = limiter_wait_countdown(
+                        limit_info.wait_time, _webhook_reconciliation_retry_delay_seconds()
                     )
                     lifecycle.add_extras(
                         {
@@ -575,9 +554,7 @@ def update_project_webhook(
             if e.retry_after is None:
                 raise
 
-            countdown = max(1, e.retry_after) + randint(
-                0, WEBHOOK_RECONCILIATION_RETRY_AFTER_JITTER_SECONDS
-            )
+            countdown = retry_after_countdown(e.retry_after)
             lifecycle.add_extras(
                 {
                     "rate_limit_countdown": countdown,
@@ -704,23 +681,20 @@ def update_all_project_webhooks(
 
             lifecycle.add_extra("total_repositories", len(repositories))
             burst_limit, drip_rate = _webhook_reconciliation_rate_limits()
-            fanout_jitter_min = (
-                WEBHOOK_RECONCILIATION_FORCED_FANOUT_JITTER_MIN_SECONDS if force else 0
-            )
-            fanout_jitter_max = (
-                _webhook_reconciliation_forced_fanout_jitter_max_seconds()
-                if force
-                else WEBHOOK_RECONCILIATION_FANOUT_JITTER_SECONDS
-            )
+            forced_jitter_max = _webhook_reconciliation_forced_fanout_jitter_max_seconds()
             for index, repo in enumerate(repositories):
-                required_capacity = (index + 1) * WEBHOOK_RECONCILIATION_REPOSITORY_COST
-                if required_capacity <= burst_limit and not force:
+                countdown = fanout_countdown(
+                    index,
+                    cost=WEBHOOK_RECONCILIATION_REPOSITORY_COST,
+                    burst_limit=burst_limit,
+                    drip_rate=drip_rate,
+                    force=force,
+                    forced_jitter_max_seconds=forced_jitter_max,
+                )
+                if countdown is None:
                     update_project_webhook.delay(integration_id, organization_id, repo.id)
                     continue
 
-                countdown = max(0, ceil((required_capacity - burst_limit) / drip_rate)) + randint(
-                    fanout_jitter_min, fanout_jitter_max
-                )
                 update_project_webhook.apply_async(
                     args=(integration_id, organization_id, repo.id),
                     countdown=countdown,
