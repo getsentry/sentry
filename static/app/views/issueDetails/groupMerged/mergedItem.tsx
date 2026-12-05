@@ -14,11 +14,11 @@ import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {type FingerprintWithLatestEvent, type GroupMergedState} from './useGroupMerged';
+import {type Fingerprint, type GroupMergedState} from './useGroupMerged';
 
 interface Props {
   canSelect: boolean;
-  fingerprint: FingerprintWithLatestEvent;
+  fingerprint: Fingerprint;
   state: GroupMergedState;
   toggleCollapsed: (fingerprintId: string) => void;
   toggleSelected: (fingerprintId: string, eventId: string) => void;
@@ -34,7 +34,7 @@ export function MergedItem({
   const organization = useOrganization();
   const theme = useTheme();
   const stateForId = state.fingerprintState.get(fingerprint.id);
-  const busy = Boolean(stateForId?.busy);
+  const busy = Boolean(stateForId?.busy || fingerprint.pendingOperation);
   const collapsed = stateForId?.collapsed ?? state.unmergeLastCollapsed;
   const checked = Boolean(stateForId?.checked);
 
@@ -45,7 +45,7 @@ export function MergedItem({
   function handleToggle() {
     const {latestEvent} = fingerprint;
 
-    if (busy) {
+    if (busy || !latestEvent) {
       return;
     }
 
@@ -57,10 +57,10 @@ export function MergedItem({
     ? undefined
     : t('To check, the list must contain 2 or more items');
   const checkboxDisabled = busy || checkboxDisabledReason !== undefined;
-  const latestEventTimestamp = latestEvent.dateCreated ?? latestEvent.dateReceived;
+  const latestEventTimestamp = latestEvent?.dateCreated ?? latestEvent?.dateReceived;
 
   return (
-    <MergedGroup busy={busy}>
+    <MergedGroup busy={busy && !fingerprint.pendingOperation}>
       <Grid
         columns="minmax(0, 1fr) auto"
         align="center"
@@ -93,11 +93,18 @@ export function MergedItem({
 
           <Stack gap="xs" minWidth={0}>
             <Text size="md" data-issue-title-primary>
-              {latestEvent.title}
+              {latestEvent?.title ?? t('Fingerprint %s', id)}
             </Text>
+            {fingerprint.pendingOperation && (
+              <Text as="span" size="sm" variant="muted">
+                {fingerprint.pendingOperation.kind === 'merge'
+                  ? t('Being merged')
+                  : t('Being unmerged')}
+              </Text>
+            )}
             {(latestEventTimestamp || fingerprint.mergedBySeer) && (
               <Flex as="span" align="center" gap="sm">
-                {latestEventTimestamp && (
+                {latestEvent && latestEventTimestamp && (
                   <Fragment>
                     <Text as="span" size="sm" variant="muted">
                       <Link

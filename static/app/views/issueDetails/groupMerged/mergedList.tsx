@@ -12,15 +12,11 @@ import {getPaginationProps} from 'sentry/utils/pagination';
 
 import {MergedItem} from './mergedItem';
 import {MergedToolbar} from './mergedToolbar';
-import {
-  type FingerprintWithLatestEvent,
-  type GroupMergedState,
-  useMergedCursor,
-} from './useGroupMerged';
+import {type Fingerprint, type GroupMergedState, useMergedCursor} from './useGroupMerged';
 
 type Props = {
   enableFingerprintCompare: boolean;
-  fingerprints: FingerprintWithLatestEvent[];
+  fingerprints: Fingerprint[];
   groupId: Group['id'];
   onToggleCollapse: () => void;
   onUnmerge: () => void;

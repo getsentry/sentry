@@ -16,10 +16,7 @@ export interface Fingerprint {
   id: string;
   latestEvent: Event | null;
   mergedBySeer?: boolean;
-}
-
-export interface FingerprintWithLatestEvent extends Fingerprint {
-  latestEvent: Event;
+  pendingOperation?: {id: string; kind: 'merge' | 'unmerge'};
 }
 
 const MERGED_HASH_LIMIT = 20;
@@ -69,12 +66,6 @@ export function createInitialGroupMergedState(): GroupMergedState {
   };
 }
 
-function hasLatestEvent(
-  fingerprint: Fingerprint
-): fingerprint is FingerprintWithLatestEvent {
-  return Boolean(fingerprint.latestEvent);
-}
-
 function setFingerprintState(
   currentState: GroupMergedState['fingerprintState'],
   fingerprintIds: string[],
@@ -94,12 +85,13 @@ export function isAllUnmergedSelected(
   state: Pick<GroupMergedState, 'fingerprintState' | 'unmergeList'>,
   fingerprints: Fingerprint[]
 ) {
-  const busyItems = Array.from(state.fingerprintState.values()).filter(({busy}) => busy);
-
-  return (
-    state.unmergeList.size ===
-    fingerprints.filter(hasLatestEvent).length - busyItems.length
+  const available = fingerprints.filter(
+    row =>
+      row.latestEvent &&
+      !row.pendingOperation &&
+      !state.fingerprintState.get(row.id)?.busy
   );
+  return available.every(row => state.unmergeList.has(row.id));
 }
 
 export function groupMergedReducer(
@@ -235,6 +227,8 @@ export function useGroupMergedHashes({
         staleTime: 30_000,
       }
     ),
+    refetchInterval: query =>
+      query.state.data?.json.some(row => row.pendingOperation) ? 30_000 : false,
     retry: false,
     select: selectJsonWithHeaders,
   });
@@ -253,10 +247,12 @@ export function useGroupMergedState({
   fingerprints,
   groupId,
   organization,
+  refetch,
 }: {
   fingerprints: Fingerprint[];
   groupId: Group['id'];
   organization: Organization;
+  refetch: () => void;
 }) {
   const [state, dispatch] = useReducer(
     groupMergedReducer,
@@ -264,7 +260,7 @@ export function useGroupMergedState({
     createInitialGroupMergedState
   );
   const {isPending: isUnmerging, mutate: unmergeFingerprints} = useMutation<
-    unknown,
+    {operation?: {id: string; kind: 'unmerge'}} | null,
     RequestError,
     {fingerprintIds: string[]}
   >({
@@ -278,8 +274,8 @@ export function useGroupMergedState({
       }),
   });
 
-  const fingerprintsWithLatestEvent = useMemo(
-    () => fingerprints.filter(hasLatestEvent),
+  const visibleFingerprints = useMemo(
+    () => fingerprints.filter(row => row.latestEvent || row.pendingOperation),
     [fingerprints]
   );
   const selectedEventIds = useMemo(
@@ -289,14 +285,14 @@ export function useGroupMergedState({
   const allUnmergedSelected = isAllUnmergedSelected(state, fingerprints);
   const unmergeDisabled =
     isUnmerging ||
-    fingerprintsWithLatestEvent.length <= 1 ||
+    visibleFingerprints.length <= 1 ||
     state.unmergeList.size === 0 ||
     allUnmergedSelected;
   const enableFingerprintCompare = state.unmergeList.size === 2;
 
   return {
     enableFingerprintCompare,
-    fingerprintsWithLatestEvent,
+    visibleFingerprints,
     selectedEventIds,
     state,
     toggleAllCollapsed: () => {
@@ -324,9 +320,12 @@ export function useGroupMergedState({
       unmergeFingerprints(
         {fingerprintIds},
         {
-          onSuccess: () => {
+          onSuccess: response => {
             toast.success(successMessage);
             dispatch({type: 'unmergeSuccess', fingerprintIds});
+            if (response?.operation) {
+              refetch();
+            }
           },
           onError: requestError => {
             toast.error(getErrorMessage(requestError, errorMessage));
