@@ -57,6 +57,21 @@ describe('Tooltip', () => {
     });
   });
 
+  it('describes the trigger with the title before the tooltip opens', () => {
+    // Screen readers announce the description on focus, before the open delay
+    // has passed, so it must not depend on the popup being rendered.
+    render(
+      <Tooltip title="test">
+        <button>My Button</button>
+      </Tooltip>,
+      {wrapper: ThemeWrapper}
+    );
+
+    expect(
+      screen.getByRole('button', {name: 'My Button', description: 'test'})
+    ).toBeInTheDocument();
+  });
+
   it('updates title', async () => {
     const {rerender} = render(
       <Tooltip title="test">
