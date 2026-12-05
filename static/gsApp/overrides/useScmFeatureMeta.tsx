@@ -12,8 +12,9 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {BillingConfigTier} from 'getsentry/constants';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import type {BillingConfig, Plan} from 'getsentry/types';
-import {formatReservedWithUnits} from 'getsentry/utils/billing';
+import {formatReservedWithUnits, isTrial} from 'getsentry/utils/billing';
 
 type DynamicCategoryFormat = {
   category: DataCategory;
@@ -90,13 +91,15 @@ function getFreeVolume(plan: Plan, category: DataCategory): number | undefined {
   return buckets?.[0]?.events;
 }
 
+type FreePlanVolumes = Pick<UseScmFeatureMetaResult, 'meta' | 'isLoading'>;
+
 /**
- * gsApp implementation of `useScmFeatureMeta`. Sources free-plan volume strings
- * from the default-tier billing-config response so the SCM onboarding cards stay
- * aligned with the actual free-plan limits. Reports isLoading while the request
- * is in flight, and falls back to the OSS static copy on error.
+ * Sources free-plan volume strings from the default-tier billing-config response
+ * so the SCM onboarding cards stay aligned with the actual free-plan limits.
+ * Reports isLoading while the request is in flight, and falls back to the OSS
+ * static copy on error.
  */
-export function useScmFeatureMeta(): UseScmFeatureMetaResult {
+function useFreePlanVolumes(): FreePlanVolumes {
   const organization = useOrganization();
   const {data: billingConfig, isLoading} = useQuery({
     ...apiOptions.as<BillingConfig>()(
@@ -138,4 +141,16 @@ export function useScmFeatureMeta(): UseScmFeatureMetaResult {
   }
 
   return {meta, isLoading: false};
+}
+
+/**
+ * gsApp implementation of `useScmFeatureMeta`.
+ */
+export function useScmFeatureMeta(): UseScmFeatureMetaResult {
+  const subscription = useSubscription();
+  // A subscription that has not loaded counts as no trial, so the cards never
+  // promise one that is not there.
+  const hasActiveTrial = subscription !== null && isTrial(subscription);
+
+  return {...useFreePlanVolumes(), hasActiveTrial};
 }
