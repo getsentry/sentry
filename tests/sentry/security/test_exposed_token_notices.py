@@ -16,7 +16,7 @@ from sentry.security.exposed_token_notices import (
     send_exposed_token_notices,
     send_preview_notice,
 )
-from sentry.security.exposed_tokens import revoke_exposed_tokens
+from sentry.security.exposed_tokens import ExposedToken, revoke_exposed_tokens
 from sentry.security.models.exposedtokenrevocation import (
     ExposedTokenNotificationStatus,
     ExposedTokenRevocation,
@@ -60,7 +60,9 @@ class ExposedTokenNoticesTest(TestCase):
 
     def revoke(self, tokens: list[str]) -> None:
         with outbox_runner():
-            revoke_exposed_tokens(tokens, reference=REFERENCE, dry_run=False)
+            revoke_exposed_tokens(
+                [ExposedToken.from_plaintext(t) for t in tokens], reference=REFERENCE, dry_run=False
+            )
 
     def test_one_notice_per_org_to_its_owners(self) -> None:
         first, first_token = self.create_org_token(self.organization.id, "ci")
