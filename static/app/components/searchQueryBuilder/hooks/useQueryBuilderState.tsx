@@ -77,12 +77,6 @@ type ResetFocusOverrideAction = {type: 'RESET_FOCUS_OVERRIDE'};
 
 type DeleteTokenAction = {token: ParseResultToken; type: 'DELETE_TOKEN'};
 
-type DeleteTokensAction = {
-  tokens: ParseResultToken[];
-  type: 'DELETE_TOKENS';
-  focusOverride?: FocusOverride;
-};
-
 type DeleteToCursorAction = {
   cursorPosition: number;
   direction: 'before' | 'after';
@@ -245,7 +239,6 @@ export type QueryBuilderActions =
   | UpdateQueryAction
   | ResetFocusOverrideAction
   | DeleteTokenAction
-  | DeleteTokensAction
   | DeleteToCursorAction
   | UpdateFreeTextActionOnSelect
   | UpdateFreeTextActionOnBlur
@@ -267,35 +260,6 @@ export type QueryBuilderActions =
   | ResetClearAskSeerFeedbackAction
   | UpdateLogicOperatorAction
   | WrapTokensWithParenthesesAction;
-
-function removeQueryTokensFromQuery(
-  query: string,
-  tokens: Array<TokenResult<Token>>
-): string {
-  if (!tokens.length) {
-    return query;
-  }
-
-  return removeExcessWhitespaceFromParts(
-    query.substring(0, tokens[0]!.location.start.offset),
-    query.substring(tokens.at(-1)!.location.end.offset)
-  );
-}
-
-function deleteQueryTokens(
-  state: QueryBuilderState,
-  action: DeleteTokensAction
-): QueryBuilderState {
-  if (!action.tokens.length) {
-    return state;
-  }
-
-  return {
-    ...state,
-    query: removeQueryTokensFromQuery(state.query, action.tokens),
-    focusOverride: action.focusOverride ?? null,
-  };
-}
 
 function deleteToCursor(
   state: QueryBuilderState,
@@ -1283,12 +1247,6 @@ export function useQueryBuilderState({
               parseQuery,
               shouldCommitQuery: true,
             }),
-            clearAskSeerFeedback: displayAskSeerFeedback ? true : false,
-          };
-        }
-        case 'DELETE_TOKENS': {
-          return {
-            ...deleteQueryTokens(state, action),
             clearAskSeerFeedback: displayAskSeerFeedback ? true : false,
           };
         }
