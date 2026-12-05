@@ -588,6 +588,10 @@ from sentry.replays.endpoints.project_replay_video_details import ProjectReplayV
 from sentry.replays.endpoints.project_replay_viewed_by import ProjectReplayViewedByEndpoint
 from sentry.scm.endpoints.scm_git import ScmGitEndpoint
 from sentry.scm.endpoints.scm_rpc import ScmRpcServiceEndpoint
+from sentry.security.endpoints.admin_exposed_tokens import (
+    AdminExposedTokensNoticesEndpoint,
+    AdminExposedTokensRevokeEndpoint,
+)
 from sentry.seer.endpoints.admin_agentic_triage_trigger import SeerAdminAgenticTriageTriggerEndpoint
 from sentry.seer.endpoints.admin_autofix_retry import SeerAdminAutofixRetryEndpoint
 from sentry.seer.endpoints.admin_autofix_single_run import SeerAdminAutofixSingleRunEndpoint
@@ -3926,6 +3930,16 @@ INTERNAL_URLS = [
         r"^seer/autofix/single-run/$",
         SeerAdminAutofixSingleRunEndpoint.as_view(),
         name="sentry-admin-seer-autofix-single-run",
+    ),
+    re_path(
+        r"^security/exposed-tokens/revoke/$",
+        AdminExposedTokensRevokeEndpoint.as_view(),
+        name="sentry-admin-exposed-tokens-revoke",
+    ),
+    re_path(
+        r"^security/exposed-tokens/notices/$",
+        AdminExposedTokensNoticesEndpoint.as_view(),
+        name="sentry-admin-exposed-tokens-notices",
     ),
 ]
 

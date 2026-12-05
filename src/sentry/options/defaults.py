@@ -32,6 +32,13 @@ register(
     "system.security-email",
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Staff users who may revoke exposed tokens from the admin page. Staff alone isn't enough.
+register(
+    "security.exposed-tokens.admin-user-ids",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # register('system.debug', default=False, flags=FLAG_NOSTORE)
 register(
     "system.event-retention-days",

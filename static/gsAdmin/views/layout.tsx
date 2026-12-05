@@ -165,6 +165,7 @@ export function Layout() {
                   </NavLink>
                   <NavLink to="/_admin/launchpad/">Launchpad (Emerge) Related</NavLink>
                   <NavLink to="/_admin/seer/">Seer</NavLink>
+                  <NavLink to="/_admin/exposed-tokens/">Exposed Tokens</NavLink>
                 </Navigation>
                 <Stack align="start" gap="md">
                   <ThemeToggle
