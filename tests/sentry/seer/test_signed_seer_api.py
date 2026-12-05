@@ -16,6 +16,7 @@ from sentry.seer.signed_seer_api import (
     _resolve_viewer_context,
     make_agent_conversations_request,
     make_delete_grouping_records_by_project_request,
+    make_oneshot_request,
     make_signed_seer_api_request,
 )
 from sentry.viewer_context import (
@@ -532,3 +533,33 @@ class TestResolveViewerContext:
             "seer.viewer_context_resolution",
             tags={"outcome": "match", "has_project": "false", "endpoint": "unknown"},
         )
+
+
+@patch("sentry.seer.signed_seer_api.make_signed_seer_api_request")
+def test_oneshot_request_encodes_integers_beyond_64_bits(mock_seer_request: MagicMock) -> None:
+    big = 2**64 + 1
+    make_oneshot_request(
+        {"oneshot_id": "test", "payload": {"event": {"extra": {"value": big}, 1: "a"}}},
+        viewer_context=SeerViewerContext(organization_id=1),
+    )
+
+    body = mock_seer_request.call_args.kwargs["body"]
+    assert orjson.loads(body.replace(str(big).encode(), b'"big"')) == {
+        "oneshot_id": "test",
+        "payload": {"event": {"extra": {"value": "big"}, "1": "a"}},
+    }
+    assert str(big).encode() in body
+
+
+@patch("sentry.seer.signed_seer_api.make_signed_seer_api_request")
+def test_oneshot_request_uses_orjson_for_regular_payloads(mock_seer_request: MagicMock) -> None:
+    make_oneshot_request(
+        {"oneshot_id": "test", "payload": {"a": 1, "nested": {2: "b"}}},
+        viewer_context=SeerViewerContext(organization_id=1),
+    )
+
+    body = mock_seer_request.call_args.kwargs["body"]
+    assert orjson.loads(body) == {
+        "oneshot_id": "test",
+        "payload": {"a": 1, "nested": {"2": "b"}},
+    }
