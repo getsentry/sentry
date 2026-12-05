@@ -375,7 +375,7 @@ describe('regex filters', () => {
 
     expect(
       modifyFilterOperatorQuery(query, getRegexFilterToken(query), TermOperator.MATCHES)
-    ).toBe('message://GET /api//');
+    ).toBe('message://^GET /api$//');
   });
 
   it('unescapes quotes when switching a quoted value to matches regex', () => {
@@ -383,7 +383,7 @@ describe('regex filters', () => {
 
     expect(
       modifyFilterOperatorQuery(query, getRegexFilterToken(query), TermOperator.MATCHES)
-    ).toBe('message://say "hi"//');
+    ).toBe('message://^say "hi"$//');
   });
 
   it('escapes an inner slash pair when switching to matches regex', () => {
@@ -391,7 +391,7 @@ describe('regex filters', () => {
 
     expect(
       modifyFilterOperatorQuery(query, getRegexFilterToken(query), TermOperator.MATCHES)
-    ).toBe('message://a\\/\\/ b//');
+    ).toBe('message://^a\\/\\/ b$//');
   });
 
   it('restores an escaped slash pair when switching away from matches regex', () => {
@@ -399,7 +399,7 @@ describe('regex filters', () => {
 
     expect(
       modifyFilterOperatorQuery(query, getRegexFilterToken(query), TermOperator.DEFAULT)
-    ).toBe('message:"a// b"');
+    ).toBe('message:"*a// b*"');
   });
 
   it('quotes a character class pattern when switching away from matches regex', () => {
@@ -427,7 +427,7 @@ describe('regex filters', () => {
         getRegexFilterToken(query),
         TermOperator.DOES_NOT_MATCH
       )
-    ).toBe('!message://foo//');
+    ).toBe('!message://^foo$//');
   });
 
   it('quotes a pattern with spaces when switching away from matches regex', () => {
@@ -435,7 +435,47 @@ describe('regex filters', () => {
 
     expect(
       modifyFilterOperatorQuery(query, getRegexFilterToken(query), TermOperator.DEFAULT)
-    ).toBe('message:"GET /api \\"v2\\""');
+    ).toBe('message:"*GET /api \\"v2\\"*"');
+  });
+
+  it('escapes regex metacharacters when switching contains to matches regex', () => {
+    const query = `message:${WildcardOperators.CONTAINS}"abc.123(hello)"`;
+
+    expect(
+      modifyFilterOperatorQuery(query, getRegexFilterToken(query), TermOperator.MATCHES)
+    ).toBe('message://abc\\.123\\(hello\\)//');
+  });
+
+  it('keeps the raw value when switching a value with an escaped backslash to matches regex', () => {
+    const query = `message:${WildcardOperators.CONTAINS}a\\\\b`;
+
+    expect(
+      modifyFilterOperatorQuery(query, getRegexFilterToken(query), TermOperator.MATCHES)
+    ).toBe('message://a\\\\b//');
+  });
+
+  it('keeps the negation when switching does not contain to does not match regex', () => {
+    const query = `!message:${WildcardOperators.CONTAINS}a.b`;
+
+    expect(
+      modifyFilterOperatorQuery(
+        query,
+        getRegexFilterToken(query),
+        TermOperator.DOES_NOT_MATCH
+      )
+    ).toBe('!message://a\\.b//');
+  });
+
+  it('strips the anchor when switching an anchored pattern to starts with', () => {
+    const query = 'message://^abc//';
+
+    expect(
+      modifyFilterOperatorQuery(
+        query,
+        getRegexFilterToken(query),
+        TermOperator.STARTS_WITH
+      )
+    ).toBe(`message:${WildcardOperators.STARTS_WITH}"abc"`);
   });
 
   it('replaces only the pattern when updating a regex value', () => {
@@ -467,7 +507,7 @@ describe('regex filters', () => {
 
     expect(
       modifyFilterOperatorQuery(query, getRegexFilterToken(query), TermOperator.MATCHES)
-    ).toBe('csv_headers[*]://foo//');
+    ).toBe('csv_headers[*]://^foo$//');
   });
 });
 

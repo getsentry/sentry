@@ -7,6 +7,8 @@ import {
   escapeTagValueForSearch,
   formatFilterValue,
   getValidOpsForFilter,
+  regexPatternToSearchValue,
+  searchValueToRegexPattern,
   unescapeAsteriskSearchValue,
   unescapeTagValue,
 } from './utils';
@@ -354,5 +356,158 @@ describe('formatFilterValue', () => {
         } as any,
       })
     ).toBe('foo\\\\*bar');
+  });
+});
+
+describe('searchValueToRegexPattern', () => {
+  it('escapes regex metacharacters and anchors the pattern for each operator', () => {
+    expect([
+      searchValueToRegexPattern('abc.123(hello)', TermOperator.CONTAINS),
+      searchValueToRegexPattern('abc.', TermOperator.STARTS_WITH),
+      searchValueToRegexPattern('.log', TermOperator.ENDS_WITH),
+      searchValueToRegexPattern('firefox', TermOperator.DEFAULT),
+      searchValueToRegexPattern('a+b?c|d[e]{f}^$', TermOperator.CONTAINS),
+    ]).toEqual([
+      'abc\\.123\\(hello\\)',
+      '^abc\\.',
+      '\\.log$',
+      '^firefox$',
+      'a\\+b\\?c\\|d\\[e\\]\\{f\\}\\^\\$',
+    ]);
+  });
+
+  it('treats asterisks as literal when the operator is contains', () => {
+    expect([
+      searchValueToRegexPattern('foo*bar', TermOperator.CONTAINS),
+      searchValueToRegexPattern('foo\\*bar', TermOperator.CONTAINS),
+    ]).toEqual(['foo\\*bar', 'foo\\*bar']);
+  });
+
+  it('turns each run of wildcards into one regex wildcard when the operator is is', () => {
+    expect([
+      searchValueToRegexPattern('*foo*bar*', TermOperator.DEFAULT),
+      searchValueToRegexPattern('foo**bar', TermOperator.DEFAULT),
+      searchValueToRegexPattern('foo*', TermOperator.DEFAULT),
+      searchValueToRegexPattern('*', TermOperator.DEFAULT),
+      searchValueToRegexPattern('**', TermOperator.DEFAULT),
+    ]).toEqual(['foo.*bar', '^foo.*bar$', '^foo', '.*', '.*']);
+  });
+
+  it('keeps an empty value empty', () => {
+    expect([
+      searchValueToRegexPattern('', TermOperator.CONTAINS),
+      searchValueToRegexPattern('', TermOperator.DEFAULT),
+    ]).toEqual(['', '']);
+  });
+
+  it('unescapes quotes when the value has escaped quotes', () => {
+    expect(searchValueToRegexPattern('say \\"hi\\"', TermOperator.DEFAULT)).toBe(
+      '^say "hi"$'
+    );
+  });
+
+  it('escapes literal backslashes when the backend reads them literally', () => {
+    expect([
+      searchValueToRegexPattern('foo\\nbar', TermOperator.CONTAINS),
+      searchValueToRegexPattern('C:\\Users\\x.txt', TermOperator.CONTAINS),
+      searchValueToRegexPattern('a\\*b', TermOperator.DEFAULT),
+      searchValueToRegexPattern('C:\\Users', TermOperator.DEFAULT),
+    ]).toEqual(['foo\\\\nbar', 'C:\\\\Users\\\\x\\.txt', '^a\\*b$', '^C:\\\\Users$']);
+  });
+
+  it('returns null when the backend gives a backslash no single meaning', () => {
+    expect([
+      searchValueToRegexPattern('a\\\\b', TermOperator.CONTAINS),
+      searchValueToRegexPattern('a\\%', TermOperator.STARTS_WITH),
+      searchValueToRegexPattern('a\\_', TermOperator.ENDS_WITH),
+      searchValueToRegexPattern('a\\', TermOperator.CONTAINS),
+      searchValueToRegexPattern('*a\\b*', TermOperator.DEFAULT),
+    ]).toEqual([null, null, null, null, null]);
+  });
+
+  it('returns null when the operator is not a text operator', () => {
+    expect(searchValueToRegexPattern('5', TermOperator.GREATER_THAN)).toBeNull();
+  });
+});
+
+describe('regexPatternToSearchValue', () => {
+  it('converts a converted value back under its own operator', () => {
+    const values: Array<[string, TermOperator]> = [
+      ['abc.123(hello)', TermOperator.CONTAINS],
+      ['abc.', TermOperator.STARTS_WITH],
+      ['.log', TermOperator.ENDS_WITH],
+      ['firefox', TermOperator.DEFAULT],
+      ['foo*bar', TermOperator.CONTAINS],
+      ['foo\\nbar', TermOperator.CONTAINS],
+      ['*foo*bar*', TermOperator.DEFAULT],
+      ['foo*', TermOperator.DEFAULT],
+      ['*', TermOperator.DEFAULT],
+      ['a\\*b', TermOperator.DEFAULT],
+      ['C:\\Users', TermOperator.DEFAULT],
+    ];
+
+    const results = values.map(([value, operator]) =>
+      regexPatternToSearchValue(searchValueToRegexPattern(value, operator)!, operator)
+    );
+
+    expect(results).toEqual([
+      'abc.123(hello)',
+      'abc.',
+      '.log',
+      'firefox',
+      'foo\\*bar',
+      'foo\\nbar',
+      '*foo*bar*',
+      'foo*',
+      '*',
+      'a\\*b',
+      'C:\\Users',
+    ]);
+  });
+
+  it('strips anchors when the target operator implies them', () => {
+    expect([
+      regexPatternToSearchValue('^abc\\.', TermOperator.STARTS_WITH),
+      regexPatternToSearchValue('^abcd', TermOperator.STARTS_WITH),
+      regexPatternToSearchValue('^firefox$', TermOperator.DEFAULT),
+    ]).toEqual(['abc.', 'abcd', 'firefox']);
+  });
+
+  it('unescapes metacharacters when the target operator is contains', () => {
+    expect([
+      regexPatternToSearchValue('a\\.b', TermOperator.CONTAINS),
+      regexPatternToSearchValue('a', TermOperator.CONTAINS),
+    ]).toEqual(['a.b', 'a']);
+  });
+
+  it('adds wildcards for missing anchors when the target operator is is', () => {
+    expect([
+      regexPatternToSearchValue('a', TermOperator.DEFAULT),
+      regexPatternToSearchValue('^a.*b', TermOperator.DEFAULT),
+      regexPatternToSearchValue('.*', TermOperator.DEFAULT),
+    ]).toEqual(['*a*', 'a*b*', '*']);
+  });
+
+  it('returns null when the target operator cannot express the pattern', () => {
+    expect([
+      regexPatternToSearchValue('abc$', TermOperator.STARTS_WITH),
+      regexPatternToSearchValue('^abc', TermOperator.ENDS_WITH),
+      regexPatternToSearchValue('^firefox$', TermOperator.CONTAINS),
+      regexPatternToSearchValue('^abc$', TermOperator.STARTS_WITH),
+      regexPatternToSearchValue('a.*b', TermOperator.CONTAINS),
+      regexPatternToSearchValue('a.*.*b', TermOperator.DEFAULT),
+    ]).toEqual([null, null, null, null, null, null]);
+  });
+
+  it('returns null when the pattern uses regex syntax beyond escapes and wildcards', () => {
+    expect([
+      regexPatternToSearchValue('\\d+', TermOperator.CONTAINS),
+      regexPatternToSearchValue('[0-9]', TermOperator.DEFAULT),
+      regexPatternToSearchValue('a|b', TermOperator.DEFAULT),
+    ]).toEqual([null, null, null]);
+  });
+
+  it('returns null when the value would end in a backslash', () => {
+    expect(regexPatternToSearchValue('^a b\\\\$', TermOperator.DEFAULT)).toBeNull();
   });
 });
