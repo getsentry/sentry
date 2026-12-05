@@ -136,10 +136,6 @@ export type CheckoutAddOns = Partial<Record<AddOnCategory, Pick<AddOn, 'enabled'
 
 type RetentionSettings = {downsampled: number | null; standard: number | null};
 
-/**
- * A billing platform package line item, which admin provisioning reserves and
- * prices by uid
- */
 export type PlanLineItem = {
   /**
    * Reserved amount the package includes, in the line item's display units
