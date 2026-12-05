@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, TypedDict
@@ -17,6 +17,7 @@ from slack_sdk.models.metadata import (
     EntityPayload,
     EntityTitle,
     EntityUserField,
+    EntityUserIDField,
     ExternalRef,
     FileEntityFields,
     IncidentEntityFields,
@@ -25,10 +26,12 @@ from slack_sdk.models.metadata import (
 
 from sentry import features
 from sentry.constants import ObjectStatus
+from sentry.identity.services.identity import identity_service
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration import RpcIntegration, integration_service
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.notebooks.models import Notebook
+from sentry.users.services.user.service import user_service
 
 WORK_OBJECTS_FEATURE = "organizations:investigations-first-class-slack"
 USER_TYPE = "slack#/types/user"
@@ -188,14 +191,53 @@ def create_external_ref(
     return ExternalRef(id=f"{organization_id}:{object_id}", type=link_type.value)
 
 
-def named_users(names: Sequence[str], limit: int = MAX_USERS) -> list[EntityArrayItemField]:
+def slack_users(
+    *,
+    integration: Integration | RpcIntegration,
+    organization_id: int,
+    people: Sequence[Mapping[str, Any]],
+    limit: int = MAX_USERS,
+) -> list[EntityArrayItemField]:
     """
-    The first `limit` names, then "+N more". Always plain names, even for people who've linked
-    Slack, so every card reads the same.
+    The first `limit` people, each `{"name": ..., "email": ...}`, then "+N more". A person whose
+    email belongs to a verified org member with a linked Slack identity is tagged as that Slack
+    user; anyone else shows by name.
     """
-    users = [EntityUserField(text=name) for name in names[:limit]]
-    if len(names) > limit:
-        users.append(EntityUserField(text=f"+{len(names) - limit} more"))
+    total = len(people)
+    people = people[:limit]
+    emails = [person["email"] for person in people if person.get("email")]
+    user_ids = {
+        useremail.email.lower(): user.id
+        for user in (
+            user_service.get_many_by_email(emails=emails, organization_id=organization_id)
+            if emails
+            else []
+        )
+        for useremail in user.useremails
+        if useremail.is_verified
+    }
+    users: list[EntityUserIDField | EntityUserField] = []
+    for person in people:
+        user_id = user_ids.get((person.get("email") or "").lower())
+        # TODO(Leander): We can't replace this with one RPC call yet, since `get_identities` expects
+        # one user, so looping this for now.
+        identity = (
+            identity_service.get_identity(
+                filter={
+                    "user_id": user_id,
+                    "provider_type": integration.provider,
+                    "provider_ext_id": integration.external_id,
+                }
+            )
+            if user_id is not None
+            else None
+        )
+        if identity is not None:
+            users.append(EntityUserIDField(user_id=identity.external_id))
+        elif person.get("name"):
+            users.append(EntityUserField(text=person["name"]))
+    if total > len(users):
+        users.append(EntityUserField(text=f"+{total - len(users)} more"))
     return [EntityArrayItemField(type=USER_TYPE, user=user) for user in users]
 
 

@@ -24,7 +24,7 @@ from sentry.integrations.slack.work_objects.base import (
     SlackWorkObjectLinkType,
     build_entity,
     image_field,
-    named_users,
+    slack_users,
     text_field,
     users_field,
 )
@@ -102,23 +102,15 @@ def _latest_workflow(notebook: Notebook) -> tuple[NotebookWorkflowRun | None, Wo
     return binding, run
 
 
-def get_participant_names(run: WorkflowRun | None) -> list[str]:
-    """The names of the people the run's participants step found to tag, strongest match first."""
+def get_participants(run: WorkflowRun | None) -> list[dict[str, Any]]:
+    """The people Seer found to tag for the run, strongest match first."""
     if run is None:
         return []
     outputs = WorkflowNodeRun.objects.filter(
         run_id=run.id, checkpoint__node_id=PARTICIPANTS_NODE, checkpoint__status="succeeded"
     ).values_list("checkpoint__state__output__participants", flat=True)[:1]
     participants = next(iter(outputs), None)
-    if not isinstance(participants, list):
-        return []
-    return [
-        participant["name"].strip()
-        for participant in participants
-        if isinstance(participant, dict)
-        and isinstance(participant.get("name"), str)
-        and participant["name"].strip()
-    ]
+    return participants if isinstance(participants, list) else []
 
 
 def get_status(*, notebook: Notebook, run: WorkflowRun | None) -> str:
@@ -305,7 +297,11 @@ def build_investigation_entity(
             users_field(
                 key="participants",
                 label="Participants",
-                users=named_users(get_participant_names(run)),
+                users=slack_users(
+                    integration=integration,
+                    organization_id=notebook.organization_id,
+                    people=get_participants(run),
+                ),
             ),
         ],
         display_order=["summary", "chart", "next_step", "status", "participants"],
@@ -392,7 +388,12 @@ def build_investigation_details(
             users_field(
                 key="participants",
                 label="Participants",
-                users=named_users(get_participant_names(run), limit=MAX_DETAIL_USERS),
+                users=slack_users(
+                    integration=integration,
+                    organization_id=notebook.organization_id,
+                    people=get_participants(run),
+                    limit=MAX_DETAIL_USERS,
+                ),
             ),
         ],
         display_order=[
