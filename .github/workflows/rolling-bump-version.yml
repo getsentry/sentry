@@ -1,0 +1,73 @@
+name: Rolling bump of a Python dependency
+
+# Keeps one open PR that pins a package to its newest release. A package's
+# own release workflow dispatches this after it publishes to PyPI, such as
+# getsentry/sentry-protos. bump-version.yml opens one PR per version instead.
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        required: true
+        type: string
+        description: package name such as `sentry-protos`
+      version:
+        required: true
+        type: string
+        description: released version such as `1.2.3`
+
+permissions:
+  contents: read
+
+# One run at a time per package, so overlapping releases can't race on the
+# same branch.
+concurrency:
+  group: rolling-bump-version-${{ inputs.package }}
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      PACKAGE: ${{ inputs.package }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@884ad927a57e558e7a70b92f2bccf9198a4be546 # v6
+        with:
+          version: '0.13.7'
+
+      # Retries for up to 20 minutes while the release isn't resolvable yet.
+      - name: Bump the dependency
+        run: python3 -S -m tools.bump_version "$PACKAGE" "$VERSION"
+
+      - name: Get release bot token
+        id: bot
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.SENTRY_RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.SENTRY_RELEASE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # A PR opened with GITHUB_TOKEN wouldn't start CI, so the bot opens it.
+      - name: Publish the rolling bump PR
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          github-token: ${{ steps.bot.outputs.token }}
+          script: |
+            const {publishRollingBump} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/rolling-bump-pr.ts`
+            );
+            await publishRollingBump({
+              github,
+              context,
+              core,
+              packageName: process.env.PACKAGE,
+              version: process.env.VERSION,
+            });
