@@ -22,6 +22,7 @@ from sentry.api.invite_helper import (
 from sentry.api.serializers.models.auth import AuthSuccessSerializer
 from sentry.api.validators.auth import RegistrationRequest, RegistrationValidator
 from sentry.apidocs.constants import RESPONSE_CONFLICT, RESPONSE_FORBIDDEN
+from sentry.auth.registration import create_password_user
 from sentry.organizations.services.organization import RpcOrganization, organization_service
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.signals import user_signup
@@ -29,7 +30,6 @@ from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.users.api.parsers.email import EMAIL_ALREADY_REGISTERED
 from sentry.users.models.user import User
 from sentry.users.models.user_option import UserOption
-from sentry.users.models.useremail import UserEmail
 from sentry.utils import auth
 
 INVITE_EMAIL_MISMATCH = _(
@@ -45,18 +45,12 @@ def _create_user(data: RegistrationRequest, email_verified: bool = False) -> Use
 
     try:
         with transaction.atomic(database):
-            user = User(
-                username=email,
+            user = create_password_user(
                 email=email,
-                email_unique=email,
                 name=data["name"],
+                password=data["password"],
+                email_verified=email_verified,
             )
-            user.set_password(data["password"])
-            user.save()
-
-            if email_verified:
-                # The UserEmail row is created by a post_save signal on User
-                UserEmail.objects.filter(user=user, email=user.email).update(is_verified=True)
 
             if timezone := data.get("timezone"):
                 UserOption.objects.create(user=user, key="timezone", value=timezone)
