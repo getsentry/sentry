@@ -183,7 +183,7 @@ class ExpectedValue(NamedTuple):
     """A series' expected value at ts and its band, measured in log space."""
 
     key: SeriesKey
-    ts: datetime
+    ts: Minute
     expected: float
     point_count: int
     sigma: float  # Spread of log((value + offset) / (expected + offset)).
@@ -211,7 +211,7 @@ class EpisodeKey(NamedTuple):
 
     series_key: SeriesKey
     change_type: ChangeType
-    start: datetime
+    start: Minute
 
 
 class Episode:
@@ -248,19 +248,19 @@ class Episode:
         self,
         key: SeriesKey,
         change_type: ChangeType,
-        start: datetime,
+        start: Minute,
         actual: float,
         expected: float,
         confidence: float,
-        detected_at: datetime | None = None,
-        ended_at: datetime | None = None,
+        detected_at: Minute | None = None,
+        ended_at: Minute | None = None,
         peak_ratio: float = 1.0,
         open_ratio: float = 1.0,
         # When a routine episode became unusual by escalating; it opened then.
-        unusual_since: datetime | None = None,
-        escalations: list[tuple[datetime, float]] | None = None,
+        unusual_since: Minute | None = None,
+        escalations: list[tuple[Minute, float]] | None = None,
         recent_ratio: float | None = None,
-        sustained_at: datetime | None = None,
+        sustained_at: Minute | None = None,
         issue_ids: tuple[int, ...] = (),
     ) -> None:
         self.key = key

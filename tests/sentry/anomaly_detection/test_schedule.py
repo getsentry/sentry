@@ -11,10 +11,13 @@ from sentry.anomaly_detection.checkpoint import codec
 from sentry.anomaly_detection.contracts import (
     AnomalyKey,
     Metric,
+    Minute,
     SeriesKey,
     SeriesRow,
     Signal,
     Urgency,
+    hour_of,
+    utc_minute,
 )
 from sentry.anomaly_detection.evaluation.organization import (
     AnomalyDecision,
@@ -45,7 +48,7 @@ from sentry.workflow_engine.types import DetectorInvestigation, DetectorPriority
 from tests.sentry.anomaly_detection.test_helpers import anomaly_decision
 
 NOW = datetime(2025, 1, 1, 12, 3, 12, tzinfo=UTC)
-END = datetime(2025, 1, 1, 12, 1, tzinfo=UTC)
+END = utc_minute(2025, 1, 1, 12, 1)
 START = END - timedelta(minutes=1)
 FEATURES = {schedule.FEATURE: True}
 SCHEDULING = {"anomaly_detection.schedule.enabled": True}
@@ -66,11 +69,11 @@ def results(handle: MagicMock) -> list[object]:
     return [evaluation.result for evaluation in evaluations(handle)]
 
 
-def decision(project_id: int, *, timestamp: datetime = START) -> AnomalyDecision:
+def decision(project_id: int, *, timestamp: Minute = START) -> AnomalyDecision:
     return anomaly_decision(project_id, timestamp, urgency=Urgency.HIGH)
 
 
-def checkpoint_at(next_minute: datetime) -> Checkpoint:
+def checkpoint_at(next_minute: Minute) -> Checkpoint:
     return Checkpoint({}, {}, EvaluatorState(next_minute=next_minute))
 
 
@@ -79,7 +82,7 @@ def checkpoint_holding(*decisions: AnomalyDecision) -> Checkpoint:
     return Checkpoint({}, {}, EvaluatorState(published={d.group_key: d for d in decisions}))
 
 
-def covering_shapes(organization_id: int, day: datetime) -> DailyShapes:
+def covering_shapes(organization_id: int, day: Minute) -> DailyShapes:
     """The day's shapes, as if its build had covered every project."""
     return DailyShapes(day, frozenset(Project.objects.values_list("id", flat=True)), {}, {})
 
@@ -99,7 +102,7 @@ class TestAnomalySchedule(TestCase):
             project=project, type=DetectorType.ANOMALY_DETECTION.value, enabled=enabled
         )
 
-    def save_state(self, next_minute: datetime, checkpoint: bytes = BLOB) -> None:
+    def save_state(self, next_minute: Minute, checkpoint: bytes = BLOB) -> None:
         set_state(self.organization.id, next_minute=next_minute, checkpoint=checkpoint)
 
     def stored_state(self) -> AnomalyDetectionState:
@@ -574,7 +577,7 @@ class TestAnomalySchedule(TestCase):
         ]
         hourly = [
             SeriesRow(
-                START - timedelta(days=days, hours=hours),
+                hour_of(START) - timedelta(days=days, hours=hours),
                 SeriesKey(self.project.id, "production", Signal.ERRORS, Metric.COUNT_UNIQUE_USER),
                 10.0,
             )

@@ -19,7 +19,7 @@ from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, cast, overload
 
 import msgspec
 from sentry_protos.snuba.v1.endpoint_time_series_pb2 import TimeSeries
@@ -40,7 +40,15 @@ from snuba_sdk import (
     Query,
 )
 
-from sentry.anomaly_detection.contracts import Metric, SeriesKey, SeriesRow, SeriesSlice, Signal
+from sentry.anomaly_detection.contracts import (
+    Hour,
+    Metric,
+    Minute,
+    SeriesKey,
+    SeriesRow,
+    SeriesSlice,
+    Signal,
+)
 from sentry.anomaly_detection.evaluation.series import _DERIVED_RATES
 from sentry.anomaly_detection.inputs.query import (
     ScopedSpans,
@@ -721,13 +729,33 @@ class SpanCollector:
 # Entry point
 
 
+@overload
+def collect(
+    organization: Organization,
+    projects: Sequence[Project],
+    start: datetime,
+    end: datetime,
+    interval: Literal["1m"],
+) -> list[SeriesRow[Minute]]: ...
+
+
+@overload
+def collect(
+    organization: Organization,
+    projects: Sequence[Project],
+    start: datetime,
+    end: datetime,
+    interval: Literal["1h"],
+) -> list[SeriesRow[Hour]]: ...
+
+
 def collect(
     organization: Organization,
     projects: Sequence[Project],
     start: datetime,
     end: datetime,
     interval: Interval,
-) -> list[SeriesRow]:
+) -> list[SeriesRow[Minute]] | list[SeriesRow[Hour]]:
     """Collect measurements in [start, end), with bucket-aligned UTC timestamps.
 
     Group discovery bounds the active environments and slices. Only covered
@@ -743,7 +771,10 @@ def collect(
     rows: list[SeriesRow] = []
     for project in project_map(organization, projects).values():
         rows.extend(_collect_project(Window(organization, project, start, end, step)))
-    return rows
+    # The window is aligned above, and collectors only yield its bucket starts.
+    if interval == "1m":
+        return cast(list[SeriesRow[Minute]], rows)
+    return cast(list[SeriesRow[Hour]], rows)
 
 
 def _collect_project(window: Window) -> Iterator[SeriesRow]:

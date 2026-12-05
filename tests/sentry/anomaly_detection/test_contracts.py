@@ -19,7 +19,7 @@ from sentry.anomaly_detection.contracts import (
     utc_minute,
 )
 
-START = datetime(2024, 1, 8, 12, tzinfo=UTC)
+START = utc_minute(2024, 1, 8, 12)
 KEY = SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "/checkout")
 
 
