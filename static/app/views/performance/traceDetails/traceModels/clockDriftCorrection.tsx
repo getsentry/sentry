@@ -185,16 +185,25 @@ export function getClockDriftShifts(
     range !== null && isWithinRange(range, consensus, tolerance);
 
   // Use the smallest shift that fits all agreeing requests exactly. If they only agree within the
-  // tolerance, split the difference so no request is off by more than the others.
+  // tolerance, split the difference so no request is off by more than the others. Unless one of
+  // them already fits: moving it out of its client span for another request's near miss would only
+  // trade one misaligned request for two.
   let min = Number.NEGATIVE_INFINITY;
   let max = Number.POSITIVE_INFINITY;
+  let anyAlreadyFits = false;
   for (const range of ranges) {
     if (agrees(range)) {
       min = Math.max(min, range[0]);
       max = Math.min(max, range[1]);
+      anyAlreadyFits ||= range[0] <= 0 && range[1] >= 0;
     }
   }
-  const shift = min <= max ? getSmallestShift([min, max]) : (min + max) / 2;
+  let shift = 0;
+  if (min <= max) {
+    shift = getSmallestShift([min, max]);
+  } else if (!anyAlreadyFits) {
+    shift = (min + max) / 2;
+  }
 
   return ranges.map(range => (agrees(range) ? shift : null));
 }
