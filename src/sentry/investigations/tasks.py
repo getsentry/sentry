@@ -64,6 +64,15 @@ def _get_next_steps(run_id: int) -> list[SeerInvestigationNextStep]:
     ]
 
 
+def _get_succeeded_nodes(events: list[WorkflowRunEvent]) -> set[str]:
+    return {
+        event.payload.get("node_id")
+        for event in events
+        if event.kind == WorkflowRunEvent.Kind.NODE_STATUS_CHANGED
+        and event.payload.get("status") == "succeeded"
+    }
+
+
 def _get_investigation(run_id: int) -> tuple[WorkflowRun, Notebook] | None:
     run = WorkflowRun.objects.select_related("organization").get_or_none(id=run_id)
     if run is None or not features.has(
@@ -92,12 +101,7 @@ def handle_workflow_run_events(run_id: int) -> None:
         WorkflowRunEvent.objects.filter(id__in=[event.id for event in events]).update(
             handled_at=timezone.now()
         )
-    succeeded = {
-        event.payload.get("node_id")
-        for event in events
-        if event.kind == WorkflowRunEvent.Kind.NODE_STATUS_CHANGED
-        and event.payload.get("status") == "succeeded"
-    }
+    succeeded = _get_succeeded_nodes(events)
     if REPORT_READY_NODE in succeeded and _has_supported_primary_hypothesis(run_id):
         announce_workflow_report.delay(run_id)
     if NEXT_STEPS_NODE in succeeded:
