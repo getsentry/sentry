@@ -23,6 +23,7 @@ class SuperuserMiddlewareTestCase(TestCase):
             request.superuser = mock_su = MagicMock()
             mock_su.is_active = True
             mock_su.token = "test_token"
+            mock_su.token_hash = "test_token_hash"
 
         return request
 
@@ -42,7 +43,7 @@ class SuperuserMiddlewareTestCase(TestCase):
         mock_logger.info.assert_called_once_with(
             "superuser.superuser_access",
             extra={
-                "superuser_token_id": "test_token",
+                "superuser_token_id": "test_token_hash",
                 "user_id": self.user.id,
                 "user_email": None,
                 "su_org_accessed": self.organization.slug,
@@ -59,7 +60,7 @@ class SuperuserMiddlewareTestCase(TestCase):
         mock_logger.info.assert_called_once_with(
             "superuser.superuser_access",
             extra={
-                "superuser_token_id": "test_token",
+                "superuser_token_id": "test_token_hash",
                 "user_id": self.user.id,
                 "user_email": "admin@sentry.io",
                 "su_org_accessed": self.organization.slug,
@@ -76,7 +77,7 @@ class SuperuserMiddlewareTestCase(TestCase):
         mock_logger.info.assert_called_once_with(
             "superuser.superuser_access",
             extra={
-                "superuser_token_id": "test_token",
+                "superuser_token_id": "test_token_hash",
                 "user_id": self.user.id,
                 "user_email": None,
                 "su_org_accessed": self.organization.slug,
