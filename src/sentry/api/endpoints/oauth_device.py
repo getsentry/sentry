@@ -42,6 +42,7 @@ from sentry.api.serializers.rest_framework.oauth_device import (
     OAuthUserCodeField,
 )
 from sentry.auth.email import emails_match
+from sentry.auth.principal import require_user
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.models.apidevicecode import ApiDeviceCode
 from sentry.ratelimits.config import RateLimitConfig
@@ -152,13 +153,14 @@ class OAuthDeviceEndpoint(Endpoint):
     )
     def get(self, request: AuthenticatedHttpRequest) -> Response:
         """Bind a pending device request to the signed-in account for explicit consent."""
+        user = require_user(request)
         serializer = OAuthDeviceQuerySerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
         device = get_device_request(
             serializer.validated_data["user_code"], request.META.get("REMOTE_ADDR")
         )
-        ensure_expected_account(device, request.user)
-        organizations = get_organization_options(device.application, request.user.id)
+        ensure_expected_account(device, user)
+        organizations = get_organization_options(device.application, user.id)
         if device.application.requires_org_level_access and not organizations:
             raise ValidationError(
                 {
@@ -167,10 +169,10 @@ class OAuthDeviceEndpoint(Endpoint):
                 }
             )
 
-        prepare_device_consent(request.session, device, request.user.id)
+        prepare_device_consent(request.session, device, user.id)
         analytics.record(
             OAuthConsentEvent(
-                user_id=request.user.id,
+                user_id=user.id,
                 application_id=device.application.id,
                 response_type=DEVICE_CONSENT_RESPONSE_TYPE,
                 outcome="viewed",
@@ -190,23 +192,22 @@ class OAuthDeviceEndpoint(Endpoint):
     )
     def post(self, request: AuthenticatedHttpRequest) -> Response:
         """Complete the prepared device request with explicit approval or denial."""
+        user = require_user(request)
         serializer = OAuthDeviceDecisionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         decision = serializer.validated_data
-        device = get_prepared_device_request(
-            request.session, decision["user_code"], request.user.id
-        )
-        ensure_expected_account(device, request.user)
+        device = get_prepared_device_request(request.session, decision["user_code"], user.id)
+        ensure_expected_account(device, user)
         try:
             status = complete_device_request(
-                device.id, request.user.id, decision["op"], decision["selected_organization_id"]
+                device.id, user.id, decision["op"], decision["selected_organization_id"]
             )
         except InvalidOrganizationSelection as exc:
             raise ValidationError({"selectedOrganizationId": exc.public_message}) from exc
 
         analytics.record(
             OAuthConsentEvent(
-                user_id=request.user.id,
+                user_id=user.id,
                 application_id=device.application.id,
                 response_type=DEVICE_CONSENT_RESPONSE_TYPE,
                 outcome=status,
