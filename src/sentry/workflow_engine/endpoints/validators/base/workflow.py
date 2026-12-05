@@ -86,8 +86,10 @@ class WorkflowInput(TypedDict):
 
 class WorkflowTypeField(serializers.CharField):
     """
-    If a type is omitted, we MUST default to `alert` or it will break
+    If a type is omitted on create, we MUST default to `alert` or it will break
     callers prior to this field being supported
+
+    If a type is omitted on update, the workflow keeps its existing type
     """
 
     def get_default(self) -> str:
