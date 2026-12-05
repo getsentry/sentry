@@ -38,7 +38,7 @@ jest.mock('sentry/utils/analytics');
 
 describe('Onboarding', () => {
   beforeAll(() => {
-    TeamStore.loadInitialData([TeamFixture()]);
+    TeamStore.loadInitialData([TeamFixture()], false);
   });
   beforeEach(() => {
     ProjectsStore.reset();
@@ -228,6 +228,89 @@ describe('Onboarding', () => {
 
     await waitFor(() => {
       expect(router.location.pathname).toBe('/onboarding/org-slug/welcome/');
+    });
+  });
+
+  describe('project creation permission', () => {
+    const memberAccess: Organization['access'] = [
+      'org:read',
+      'project:read',
+      'team:read',
+    ];
+
+    afterAll(() => {
+      TeamStore.reset();
+      TeamStore.loadInitialData([TeamFixture()], false);
+    });
+
+    it('sends a member who cannot create projects to the projects list', async () => {
+      TeamStore.loadUserTeams([TeamFixture()]);
+
+      const {router} = render(
+        <OnboardingContextProvider>
+          <OnboardingWithoutContext />
+        </OnboardingContextProvider>,
+        {
+          organization: OrganizationFixture({
+            access: memberAccess,
+            allowMemberProjectCreation: false,
+          }),
+          initialRouterConfig: {
+            location: {pathname: '/onboarding/org-slug/scm-platform-features/'},
+            route: '/onboarding/:orgId/:step/',
+          },
+        }
+      );
+
+      await waitFor(() => {
+        expect(router.location.pathname).toBe('/organizations/org-slug/projects/');
+      });
+    });
+
+    it('lets a member continue when the org allows member project creation', async () => {
+      TeamStore.loadUserTeams([TeamFixture()]);
+
+      render(
+        <OnboardingContextProvider>
+          <OnboardingWithoutContext />
+        </OnboardingContextProvider>,
+        {
+          organization: OrganizationFixture({
+            access: memberAccess,
+            allowMemberProjectCreation: true,
+          }),
+          initialRouterConfig: {
+            location: {pathname: '/onboarding/org-slug/welcome/'},
+            route: '/onboarding/:orgId/:step/',
+          },
+        }
+      );
+
+      expect(await screen.findByTestId('onboarding-welcome-start')).toBeInTheDocument();
+    });
+
+    it('lets a Team Admin member continue when member project creation is off', async () => {
+      TeamStore.loadUserTeams([
+        TeamFixture({teamRole: 'admin', access: ['team:read', 'team:admin']}),
+      ]);
+
+      render(
+        <OnboardingContextProvider>
+          <OnboardingWithoutContext />
+        </OnboardingContextProvider>,
+        {
+          organization: OrganizationFixture({
+            access: memberAccess,
+            allowMemberProjectCreation: false,
+          }),
+          initialRouterConfig: {
+            location: {pathname: '/onboarding/org-slug/welcome/'},
+            route: '/onboarding/:orgId/:step/',
+          },
+        }
+      );
+
+      expect(await screen.findByTestId('onboarding-welcome-start')).toBeInTheDocument();
     });
   });
 
