@@ -542,10 +542,6 @@ class SeerInvestigationNextStepsTemplate(NotificationTemplate[SeerInvestigationN
                 title="Preload the font file",
                 rationale="Preloading lets the browser fetch the font without blocking the first paint.",
             ),
-            SeerInvestigationNextStep(
-                title="Raise the monitor threshold",
-                rationale="The breach was a short spike that the current threshold flags too eagerly.",
-            ),
         ],
     )
     hide_from_debugger = True
