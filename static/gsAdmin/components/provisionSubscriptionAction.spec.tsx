@@ -581,6 +581,186 @@ describe('provisionSubscriptionAction', () => {
     expect(screen.getByDisplayValue('0.84')).toBeInTheDocument();
   });
 
+  describe('billing platform plans', () => {
+    const errorsUid = '00000000-0000-4000-8000-000000000004';
+    const seerCreditsUid = '00000000-0000-4000-8000-000000000002';
+    const planId = '00000000-0000-4000-8000-000000000003-1';
+    const legacyPlan = mockBillingConfig.planList.find(
+      plan => plan.id === 'am3_business_ent'
+    )!;
+    const platformBillingConfig = BillingConfigFixture(PlanTier.AM3);
+    platformBillingConfig.planList = [
+      {
+        ...legacyPlan,
+        id: planId,
+        name: 'Enterprise (Business), Seer Credits',
+        lineItems: [
+          {
+            uid: errorsUid,
+            name: 'Error',
+            plural: 'Errors',
+            unit: 'count',
+            defaultReserved: 50_000,
+          },
+          {
+            uid: seerCreditsUid,
+            name: 'Seer Credit',
+            plural: 'Seer Credits',
+            unit: 'credits',
+            defaultReserved: 500,
+          },
+        ],
+      },
+    ];
+
+    async function selectPlatformPlan() {
+      await selectEvent.select(
+        await screen.findByRole('combobox', {name: 'Plan'}),
+        `Enterprise (Business), Seer Credits (${planId})`
+      );
+      await selectEvent.select(
+        await screen.findByRole('combobox', {name: 'Billing Interval'}),
+        'Annual'
+      );
+      await selectEvent.select(
+        await screen.findByRole('combobox', {name: 'Billing Type'}),
+        'Invoiced'
+      );
+      await clickCheckbox('Apply Changes To Current Subscription');
+    }
+
+    it('sends every line item by uid', async () => {
+      const am3Sub = SubscriptionFixture({organization: mockOrg, plan: 'am3_f'});
+      triggerProvisionSubscription({
+        subscription: am3Sub,
+        orgId: am3Sub.slug,
+        onSuccess,
+        billingConfig: platformBillingConfig,
+      });
+
+      await loadModal();
+      await selectPlatformPlan();
+
+      expect(getSpinbutton('Reserved Seer Credits')).toHaveValue(500);
+      expect(screen.getAllByLabelText('Reserved Errors')).toHaveLength(1);
+      expect(
+        screen.queryByRole('combobox', {name: 'Soft Cap Type Spans'})
+      ).not.toBeInTheDocument();
+
+      await selectEvent.select(
+        screen.getByRole('combobox', {name: 'Soft Cap Type Errors'}),
+        'True Forward'
+      );
+      typeNumForField('Reserved Errors', '500000');
+      typeNumForField('Reserved Seer Credits', '20000');
+      typeNumForMatchingFields('Price for', '0', false);
+      typeNumForField('Price for Errors', '1000');
+      typeNumForField('Price for Seer Credits', '3000');
+      typeNumForField('Annual Contract Value', '4000');
+
+      const updateMock = MockApiClient.addMockResponse({
+        url: `/customers/${mockOrg.slug}/provision-subscription/`,
+        method: 'POST',
+        body: {},
+      });
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Submit'}));
+
+      await waitFor(() => {
+        expect(updateMock).toHaveBeenCalledWith(
+          `/customers/${mockOrg.slug}/provision-subscription/`,
+          expect.objectContaining({
+            method: 'POST',
+            data: expect.objectContaining({
+              plan: planId,
+              customPrice: 400000,
+              lineItems: [
+                {
+                  uid: errorsUid,
+                  reserved: 500000,
+                  customPrice: 100000,
+                  softCapType: 'TRUE_FORWARD',
+                },
+                {uid: seerCreditsUid, reserved: 20000, customPrice: 300000},
+              ],
+            }),
+          })
+        );
+      });
+      const [, {data}] = updateMock.mock.calls[0];
+      // Leaving it out keeps the line item's current soft cap.
+      expect(data.lineItems[1].softCapType).toBeUndefined();
+      for (const field of [
+        'reservedErrors',
+        'customPriceErrors',
+        'softCapTypeErrors',
+        'trueForward',
+      ]) {
+        expect(data).not.toHaveProperty(field);
+      }
+    }, 15_000);
+
+    it('sends PAYG cost-per-event by line item uid', async () => {
+      const am3Sub = SubscriptionFixture({organization: mockOrg, plan: 'am3_f'});
+      triggerProvisionSubscription({
+        subscription: am3Sub,
+        orgId: am3Sub.slug,
+        onSuccess,
+        billingConfig: platformBillingConfig,
+      });
+
+      await loadModal();
+      await selectPlatformPlan();
+      await selectEvent.select(
+        await screen.findByRole('combobox', {name: 'Pay-as-you-go Max Spend Setting'}),
+        'Shared'
+      );
+
+      typeNumForMatchingFields('Price for', '0', false);
+      typeNumForField('Price for Errors', '1000');
+      typeNumForField('Annual Contract Value', '1000');
+      typeNumForField('Pay-as-you-go Cost-Per-Event Errors', '0.5');
+      typeNumForField('Pay-as-you-go Cost-Per-Event Seer Credits', '0.01');
+
+      const updateMock = MockApiClient.addMockResponse({
+        url: `/customers/${mockOrg.slug}/provision-subscription/`,
+        method: 'POST',
+        body: {},
+      });
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Submit'}));
+
+      await waitFor(() => {
+        expect(updateMock).toHaveBeenCalledWith(
+          `/customers/${mockOrg.slug}/provision-subscription/`,
+          expect.objectContaining({
+            data: expect.objectContaining({
+              onDemandInvoicedManual: 'SHARED',
+              lineItems: [
+                {
+                  uid: errorsUid,
+                  reserved: 50000,
+                  customPrice: 100000,
+                  softCapType: null,
+                  paygCpe: 50000000,
+                },
+                {
+                  uid: seerCreditsUid,
+                  reserved: 500,
+                  customPrice: 0,
+                  softCapType: null,
+                  paygCpe: 1000000,
+                },
+              ],
+            }),
+          })
+        );
+      });
+      const [, {data}] = updateMock.mock.calls[0];
+      expect(data).not.toHaveProperty('paygCpeErrors');
+    }, 15_000);
+  });
+
   it('select am enterprise enables custom prices', async () => {
     triggerProvisionSubscription({
       subscription: mockSub,

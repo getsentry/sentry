@@ -136,6 +136,17 @@ export type CheckoutAddOns = Partial<Record<AddOnCategory, Pick<AddOn, 'enabled'
 
 type RetentionSettings = {downsampled: number | null; standard: number | null};
 
+export type PlanLineItem = {
+  /**
+   * Reserved amount the package includes, in the line item's display units
+   */
+  defaultReserved: number;
+  name: string;
+  plural: string;
+  uid: string;
+  unit: string;
+};
+
 export type Plan = {
   addOnCategories: Partial<Record<AddOnCategory, AddOnCategoryInfo>>;
   allowOnDemand: boolean;
@@ -173,6 +184,10 @@ export type Plan = {
       {plural: string; singular: string; unitType?: 'microCents'}
     >
   >;
+  /**
+   * Only billing platform plans have these
+   */
+  lineItems?: PlanLineItem[];
 };
 
 type PendingChanges = {
