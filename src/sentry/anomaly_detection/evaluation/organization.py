@@ -64,7 +64,6 @@ CONTEXT_HORIZON = timedelta(hours=6)
 _MIN_INDEPENDENT_EVIDENCE = 2
 _HARM_PROMOTABLE_SIGNALS = frozenset({Signal.OUTBOUND_DB, Signal.OUTBOUND_HTTP})
 _VOUCHABLE_SIGNALS = frozenset({Signal.ERROR_RATE, Signal.FAILED_RATE, Signal.ERRORS})
-# Related changes a decision carries beyond its root.
 MAX_RELATED_CHANGES = 6
 
 
@@ -89,8 +88,7 @@ class RelatedChange(AnomalyEvidence):
 
     project_id: int
     environment: str  # Empty means no environment.
-    # "routine" when the change happens regularly at this time, so it would not have opened an
-    # anomaly on its own; ADv2 attached it as supporting evidence.
+    # "routine" changes recur at this time and would not have opened an anomaly on their own.
     novelty: Literal["unusual", "routine"]
 
 
@@ -107,9 +105,7 @@ class AnomalyDecision:
     env: str  # Empty means no environment.
     # The anomaly's other changes when it opened, largest unusual ones first.
     related: list[RelatedChange] = field(default_factory=list)
-    # Other changes left out of `related` by MAX_RELATED_CHANGES.
     related_omitted: int = 0
-    # Issues behind the anomaly's changes, such as a new issue that vouched for one.
     issue_ids: list[int] = field(default_factory=list)
 
 

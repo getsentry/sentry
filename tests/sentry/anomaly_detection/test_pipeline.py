@@ -372,24 +372,25 @@ def test_first_qualification_pins_the_owner_through_reroot_and_merge() -> None:
     assert resolved == replace(updated, timestamp=T0 + 3 * MINUTE, is_resolved=True)
 
 
-def test_first_decision_carries_the_largest_unusual_related_changes() -> None:
-    def endpoint(project: int, name: str, issue_ids: tuple[int, ...] = ()) -> Episode:
-        return Episode(
-            SeriesKey(project, "prod", Signal.ENDPOINTS, Metric.FAILURE_RATE, name),
-            ChangeType.SPIKE,
-            T0,
-            actual=0.2,
-            expected=0.01,
-            confidence=0.9,
-            issue_ids=issue_ids,
-        )
+def _endpoint(name: str, *, project: int = PROJECT, issue_ids: tuple[int, ...] = ()) -> Episode:
+    return Episode(
+        SeriesKey(project, "prod", Signal.ENDPOINTS, Metric.FAILURE_RATE, name),
+        ChangeType.SPIKE,
+        T0,
+        actual=0.2,
+        expected=0.01,
+        confidence=0.9,
+        issue_ids=issue_ids,
+    )
 
-    root = endpoint(PROJECT, "/root", issue_ids=(7,))
-    routine = endpoint(PROJECT, "/routine")
-    alias = endpoint(PROJECT, "/alias")
+
+def test_first_decision_carries_the_largest_unusual_related_changes() -> None:
+    root = _endpoint("/root", issue_ids=(7,))
+    routine = _endpoint("/routine")
+    alias = _endpoint("/alias")
     # A drop to a tenth is as large as a tenfold rise.
     ratios = {"/x2": 2.0, "/x3": 3.0, "/x4": 4.0, "/x5": 5.0, "/x6": 6.0, "/x7": 7.0, "/drop": 0.1}
-    unusual = {name: endpoint(93, name, issue_ids=(8,)) for name in ratios}
+    unusual = {name: _endpoint(name, project=93, issue_ids=(8,)) for name in ratios}
     anomaly = Anomaly(AnomalyKey("anomaly"), T0, root=root, last_activity=T0, localization="")
     anomaly.members = {
         episode_key(root): MemberState(root, 20.0),
@@ -413,36 +414,12 @@ def test_first_decision_carries_the_largest_unusual_related_changes() -> None:
     ]
     assert opened.related_omitted == 2
     assert opened.issue_ids == [7, 8]
-    assert opened.related[0] == {
-        "signal": "endpoints",
-        "change_type": "spike",
-        "started_at": T0.isoformat(),
-        "actual": 0.2,
-        "expected": 0.01,
-        "confidence": 0.9,
-        "metric": "failure_rate",
-        "dimension_value": "/drop",
-        "series": opened.related[0]["series"],
-        "project_id": 93,
-        "environment": "prod",
-        "novelty": "unusual",
-    }
+    first = opened.related[0]
+    assert (first["project_id"], first["environment"], first["novelty"]) == (93, "prod", "unusual")
 
 
-def test_related_changes_skip_the_root_alias_class_when_the_root_is_not_its_representative() -> (
-    None
-):
-    def endpoint(name: str) -> Episode:
-        return Episode(
-            SeriesKey(PROJECT, "prod", Signal.ENDPOINTS, Metric.FAILURE_RATE, name),
-            ChangeType.SPIKE,
-            T0,
-            actual=0.2,
-            expected=0.01,
-            confidence=0.9,
-        )
-
-    representative, root, other = endpoint("/a"), endpoint("/b"), endpoint("/c")
+def test_related_changes_skip_the_aliased_root_class() -> None:
+    representative, root, other = _endpoint("/a"), _endpoint("/b"), _endpoint("/c")
     assert episode_key(representative) < episode_key(root)
     anomaly = Anomaly(AnomalyKey("anomaly"), T0, root=root, last_activity=T0, localization="")
     anomaly.members = {

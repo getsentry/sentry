@@ -55,7 +55,6 @@ class SeerInvestigationOutcomeHandler(DetectorOutcomeHandler):
             return
 
         decision = investigation.decision
-        # How many related changes anomalies have, to tune what the input leaves out.
         metrics.distribution(
             "workflow_engine.seer_investigation.related_changes",
             len(decision.related) + decision.related_omitted,
