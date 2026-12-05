@@ -30,6 +30,7 @@ CHECK_SUITE_SOURCE_PATH = "sentry.seer.autofix.pr_iteration.feedback_sources.che
 QUEUE_PATH = "sentry.seer.autofix.pr_iteration.queue"
 PAUSE_PATH = "sentry.seer.autofix.pr_iteration.pause"
 TASK_PATH = "sentry.tasks.seer.pr_iteration"
+REACTIONS_PATH = "sentry.seer.autofix.pr_iteration.completion_reactions"
 STOP_RUN_ID = 4646
 
 
@@ -319,7 +320,7 @@ class StopCommandEndToEndTest(TestCase):
             patch(f"{TASK_PATH}.make_scm", return_value=MagicMock(spec=_CommentScmStub)),
             patch(f"{TASK_PATH}.scm_actions") as mock_actions,
             patch(f"{TASK_PATH}._github_commenter_has_repo_write_access", return_value=True),
-            patch(f"{TASK_PATH}._add_comment_reaction"),
+            patch(f"{REACTIONS_PATH}._add_comment_reaction", return_value="r-new"),
             patch(f"{TASK_PATH}.consume_queued_autofix_feedback.apply_async") as mock_consume,
             patch(f"{PAUSE_PATH}.metrics") as mock_metrics,
         ):

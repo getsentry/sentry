@@ -25,6 +25,7 @@ from sentry.viewer_context import Actor, ActorType, ViewerContext, get_viewer_co
 
 REVIEW_PATH = "sentry.seer.autofix.pr_iteration.listeners.review"
 TASK_PATH = "sentry.tasks.seer.pr_iteration"
+REACTIONS_PATH = "sentry.seer.autofix.pr_iteration.completion_reactions"
 
 
 class HandlePullRequestReviewForAutofixIterationTest(TestCase):
@@ -236,6 +237,10 @@ class TriggerPrIterationFromReviewTest(TestCase):
             patcher = patch(f"{TASK_PATH}.{target}")
             setattr(self, attr, patcher.start())
             self.addCleanup(patcher.stop)
+        # The reaction helpers call the same SCM actions from their own module.
+        reactions_patcher = patch(f"{REACTIONS_PATH}.scm_actions", self.mock_actions)
+        reactions_patcher.start()
+        self.addCleanup(reactions_patcher.stop)
 
         self.mock_get_state.return_value = self._agent_state()
         self.mock_make_scm.return_value = MagicMock(spec=_ScmStub)
@@ -254,6 +259,7 @@ class TriggerPrIterationFromReviewTest(TestCase):
         # exercise the gate override this.
         self.mock_actions.get_repository_user_permission.return_value = {"data": {"perms": "write"}}
         self.mock_find_user.return_value = self.user
+        self.mock_actions.create_review_comment_reaction.return_value = {"data": {"id": "r1"}}
 
     def _agent_state(self, blocks: list[MemoryBlock] | None = None) -> SeerRunState:
         return SeerRunState(
