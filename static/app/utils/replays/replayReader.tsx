@@ -903,14 +903,22 @@ export class ReplayReader {
     // So even if we don't have the config object, we should still fallback and
     // look for spans with network data, as that means things are setup!
     return this.getNetworkFrames().some(
-      frame =>
-        // We'd need to `filter()` before calling `some()` in order for TS to be happy
-        // @ts-expect-error TS(2339): Property 'request' does not exist on type 'WebVita... Remove this comment to see the full error message
-        Object.keys(frame?.data?.request?.headers ?? {}).length ||
-        // @ts-expect-error TS(2339): Property 'response' does not exist on type 'WebVit... Remove this comment to see the full error message
-        Object.keys(frame?.data?.response?.headers ?? {}).length
+      ({data}) =>
+        typeof data === 'object' &&
+        data !== null &&
+        (('request' in data && hasHeaders(data.request)) ||
+          ('response' in data && hasHeaders(data.response)))
     );
   });
+}
+
+function hasHeaders(message: unknown) {
+  return (
+    typeof message === 'object' &&
+    message !== null &&
+    'headers' in message &&
+    Object.keys(message.headers ?? {}).length > 0
+  );
 }
 
 function findCanvas(event: RecordingFrame) {
@@ -957,8 +965,9 @@ function findCanvasInMutation(event: incrementalSnapshotEvent) {
   );
 }
 
-// @ts-expect-error TS(7023): 'findCanvasInChildNodes' implicitly has return typ... Remove this comment to see the full error message
-function findCanvasInChildNodes(nodes: serializedNodeWithId[]) {
+function findCanvasInChildNodes(
+  nodes: serializedNodeWithId[]
+): serializedNodeWithId | false | undefined {
   // Malformed recordings can have a non-array `childNodes`, and this runs while
   // segments are still loading, before processing errors hide the player.
   if (!Array.isArray(nodes)) {
