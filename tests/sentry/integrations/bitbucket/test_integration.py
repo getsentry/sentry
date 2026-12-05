@@ -8,14 +8,17 @@ import pytest
 import responses
 from django.urls import reverse
 
-from sentry.integrations.bitbucket.integration import BitbucketIntegrationProvider
+from sentry.integrations.bitbucket.integration import (
+    BitbucketIntegration,
+    BitbucketIntegrationProvider,
+)
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.services.integration.model import RpcIntegration
 from sentry.integrations.utils.atlassian_connect import AtlassianConnectValidationError
 from sentry.models.repository import Repository
-from sentry.shared_integrations.exceptions import IntegrationError
+from sentry.shared_integrations.exceptions import ApiPaginationTruncated, IntegrationError
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
@@ -57,6 +60,7 @@ class BitbucketIntegrationTest(APITestCase):
             json={"values": [{"full_name": "sentryuser/stuf", "uuid": "{abc-001}"}]},
         )
         installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
         result = installation.get_repositories()
         assert result == [
             {"identifier": "sentryuser/stuf", "name": "sentryuser/stuf", "external_id": "{abc-001}"}
@@ -89,6 +93,7 @@ class BitbucketIntegrationTest(APITestCase):
         )
 
         installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
         result = installation.get_repositories()
         assert result == [
             {"identifier": "sentryuser/repo-1", "name": "sentryuser/repo-1", "external_id": "{r1}"},
@@ -117,11 +122,67 @@ class BitbucketIntegrationTest(APITestCase):
         )
 
         installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
         result = installation.get_repositories(page_number_limit=1)
         assert result == [
             {"identifier": "sentryuser/repo-1", "name": "sentryuser/repo-1", "external_id": "{r1}"},
         ]
         assert len(responses.calls) == 1
+
+    @responses.activate
+    def test_get_repositories_raises_when_page_limit_cuts_off_pages(self) -> None:
+        base_url = "https://api.bitbucket.org/2.0/repositories/sentryuser"
+        responses.add(
+            responses.GET,
+            base_url,
+            json={
+                "values": [{"full_name": "sentryuser/repo-1", "uuid": "{r1}"}],
+                "next": f"{base_url}?pagelen=100&page=2",
+            },
+        )
+        responses.add(
+            responses.GET,
+            f"{base_url}?pagelen=100&page=2",
+            json={
+                "values": [{"full_name": "sentryuser/repo-2", "uuid": "{r2}"}],
+                "next": f"{base_url}?pagelen=100&page=3",
+            },
+        )
+
+        installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
+        with pytest.raises(ApiPaginationTruncated) as exc_info:
+            installation.get_repositories(page_number_limit=2, raise_on_page_limit=True)
+        assert exc_info.value.partial_data == [
+            {"identifier": "sentryuser/repo-1", "name": "sentryuser/repo-1", "external_id": "{r1}"},
+            {"identifier": "sentryuser/repo-2", "name": "sentryuser/repo-2", "external_id": "{r2}"},
+        ]
+        assert len(responses.calls) == 2
+
+    @responses.activate
+    def test_get_repositories_no_raise_when_last_page_at_limit(self) -> None:
+        base_url = "https://api.bitbucket.org/2.0/repositories/sentryuser"
+        responses.add(
+            responses.GET,
+            base_url,
+            json={
+                "values": [{"full_name": "sentryuser/repo-1", "uuid": "{r1}"}],
+                "next": f"{base_url}?pagelen=100&page=2",
+            },
+        )
+        responses.add(
+            responses.GET,
+            f"{base_url}?pagelen=100&page=2",
+            json={"values": [{"full_name": "sentryuser/repo-2", "uuid": "{r2}"}]},
+        )
+
+        installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
+        result = installation.get_repositories(page_number_limit=2, raise_on_page_limit=True)
+        assert result == [
+            {"identifier": "sentryuser/repo-1", "name": "sentryuser/repo-1", "external_id": "{r1}"},
+            {"identifier": "sentryuser/repo-2", "name": "sentryuser/repo-2", "external_id": "{r2}"},
+        ]
 
     @responses.activate
     def test_get_repositories_zero_page_limit_returns_first_page(self) -> None:
@@ -142,6 +203,7 @@ class BitbucketIntegrationTest(APITestCase):
         )
 
         installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
         result = installation.get_repositories(page_number_limit=0)
         assert result == [
             {"identifier": "sentryuser/repo-1", "name": "sentryuser/repo-1", "external_id": "{r1}"},
@@ -159,6 +221,7 @@ class BitbucketIntegrationTest(APITestCase):
         )
 
         installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
         client = installation.get_client()
         result = installation.get_repositories(page_number_limit=client.page_number_limit + 100)
         assert result == [
@@ -198,6 +261,7 @@ class BitbucketIntegrationTest(APITestCase):
         )
 
         installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
         result = installation.get_repositories("stuf")
         assert result == [
             {
@@ -294,6 +358,7 @@ class BitbucketIntegrationTest(APITestCase):
         )
 
         installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
         result = installation.get_repositories("stu")
         assert result == [
             {
@@ -356,6 +421,7 @@ class BitbucketIntegrationTest(APITestCase):
     @responses.activate
     def test_source_url_matches(self) -> None:
         installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
 
         test_cases = [
             (
@@ -366,6 +432,10 @@ class BitbucketIntegrationTest(APITestCase):
                 "https://notbitbucket.org/Test-Organization/sentry/src/master/src/sentry/integrations/bitbucket/integration.py",
                 False,
             ),
+            (
+                "https://bitbucket.org.evil.com/Test-Organization/sentry/src/master/src/app.py",
+                False,
+            ),
             ("https://jianyuan.io", False),
         ]
         for source_url, matches in test_cases:
@@ -374,6 +444,7 @@ class BitbucketIntegrationTest(APITestCase):
     @responses.activate
     def test_extract_branch_from_source_url(self) -> None:
         installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
         integration = Integration.objects.get(provider=self.provider.key)
 
         with assume_test_silo_mode(SiloMode.CELL):
@@ -393,6 +464,7 @@ class BitbucketIntegrationTest(APITestCase):
     @responses.activate
     def test_extract_source_path_from_source_url(self) -> None:
         installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
         integration = Integration.objects.get(provider=self.provider.key)
 
         with assume_test_silo_mode(SiloMode.CELL):
@@ -415,6 +487,7 @@ class BitbucketIntegrationTest(APITestCase):
     @responses.activate
     def test_extract_source_path_from_source_url_strips_query_params(self) -> None:
         installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
         integration = Integration.objects.get(provider=self.provider.key)
 
         with assume_test_silo_mode(SiloMode.CELL):
@@ -447,6 +520,7 @@ class BitbucketIntegrationTest(APITestCase):
             json={"error": {"message": "No workspace with identifier sentryuser"}},
         )
         installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
         with pytest.raises(
             IntegrationError, match="Unable to retrieve repositories. Please try again later."
         ):
@@ -467,6 +541,7 @@ class BitbucketIntegrationTest(APITestCase):
             json={"error": {"message": "Some other error, sentry is responsible"}},
         )
         installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
         with pytest.raises(
             IntegrationError, match="Unable to retrieve repositories. Please try again later."
         ):

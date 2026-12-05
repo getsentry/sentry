@@ -1,9 +1,10 @@
 import React from 'react';
-import {useTheme} from '@emotion/react';
 import {Elements} from '@stripe/react-stripe-js';
+import {useStore} from 'zustand';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {ConfigStore} from 'sentry/stores/configStore';
-import {useLegacyStore} from 'sentry/stores/useLegacyStore';
 
 import {useStripeInstance} from 'getsentry/hooks/useStripeInstance';
 
@@ -17,8 +18,8 @@ export function StripeWrapper({
   paymentElementMode?: 'setup' | 'payment';
 }) {
   const stripe = useStripeInstance();
-  const theme = useTheme();
-  const prefersDarkMode = useLegacyStore(ConfigStore).theme === 'dark';
+  const theme = useResolvedTheme();
+  const prefersDarkMode = useStore(ConfigStore, state => state.theme) === 'dark';
 
   // NOTE: These need to match what we set in the backend
   // for payment and setup intents

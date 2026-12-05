@@ -13,10 +13,10 @@ import {Checkbox} from '@sentry/scraps/checkbox';
 import {InputGroup} from '@sentry/scraps/input';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Switch} from '@sentry/scraps/switch';
 import {Heading, Text} from '@sentry/scraps/text';
 
-import type {ModalRenderProps} from 'sentry/actionCreators/modal';
 import {hasEveryAccess} from 'sentry/components/acl/access';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tct} from 'sentry/locale';
@@ -27,11 +27,8 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
-import type {
-  DashboardDetails,
-  DashboardListItem,
-  DashboardPermissions,
-} from 'sentry/views/dashboards/types';
+
+import type {DashboardDetails, DashboardListItem, DashboardPermissions} from './types';
 
 const TEAMS_PER_PAGE = 100;
 const MAX_TEAM_PAGES = 10;
@@ -263,7 +260,7 @@ function EditAccessModal({
               justify="between"
               gap="md"
               padding="md lg"
-              border="primary"
+              borderColor="primary"
               radius="md"
             >
               <Flex align="center" gap="md">
@@ -297,7 +294,7 @@ function EditAccessModal({
             </Flex>
 
             <Container
-              border="primary"
+              borderColor="primary"
               radius="md"
               overflowY="auto"
               maxHeight={`${TEAM_LIST_VISIBLE_ROWS * TEAM_ROW_HEIGHT}px`}
@@ -320,7 +317,7 @@ function EditAccessModal({
                       justify="between"
                       gap="md"
                       padding="md lg"
-                      borderBottom={
+                      borderBottomColor={
                         index === visibleTeams.length - 1 ? undefined : 'secondary'
                       }
                     >

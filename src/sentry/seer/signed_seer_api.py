@@ -1,20 +1,26 @@
 import hashlib
 import hmac
 import logging
+import traceback
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import replace
 from typing import Any, Literal, NotRequired, TypedDict
-from urllib.parse import urlparse
+from urllib.parse import quote, urlencode, urlparse
 
 import orjson
 from django.conf import settings
 from sentry_sdk import traces
-from urllib3 import BaseHTTPResponse, HTTPConnectionPool, Retry
+from urllib3 import BaseHTTPResponse, HTTPConnectionPool, Retry, Timeout
 
 from sentry.net.http import connection_from_url
 from sentry.utils import metrics
 from sentry.viewer_context import (
+    Actor,
+    ActorType,
     ViewerContext,
     encode_viewer_context,
+    get_acting_user_id,
     get_viewer_context,
     observe_viewer_context_propagation,
 )
@@ -31,6 +37,10 @@ class SeerViewerContext(TypedDict, total=False):
 
 
 logger = logging.getLogger(__name__)
+
+
+class MissingViewerContextError(RuntimeError):
+    """Raised when a Sentry-to-Seer request has no ambient ViewerContext."""
 
 
 seer_summarization_default_connection_pool = connection_from_url(
@@ -57,71 +67,76 @@ seer_grouping_default_connection_pool = connection_from_url(
 def _resolve_viewer_context(
     explicit: SeerViewerContext | None = None,
     endpoint: str | None = None,
-) -> ViewerContext | None:
-    """Merge explicit SeerViewerContext with the contextvar.
+) -> ViewerContext:
+    """Require an ambient ViewerContext and merge legacy explicit fields into it.
 
-    Converts the legacy SeerViewerContext into a ViewerContext, then merges
-    with the contextvar. Explicit non-None fields win. On disagreement,
-    logs a warning and strips the token for safety.
+    SeerViewerContext remains temporarily supported for caller migration, but
+    it is never sufficient on its own. Explicit non-None fields win. On
+    logs a warning and strips actor elevation for safety.
     """
     vc = get_viewer_context()
-
-    if explicit is None and vc is None:
-        return None
-    if explicit is None:
-        return vc
-
-    explicit_vc = ViewerContext(
-        organization_id=explicit.get("organization_id"),
-        user_id=explicit.get("user_id"),
-    )
 
     if vc is None:
         logger.warning(
             "seer.viewer_context_not_set",
             extra={
-                "explicit_org_id": explicit_vc.organization_id,
-                "explicit_user_id": explicit_vc.user_id,
+                "explicit_org_id": explicit.get("organization_id") if explicit else None,
+                "explicit_user_id": explicit.get("user_id") if explicit else None,
                 "endpoint": endpoint,
             },
+            stack_info=True,
         )
         metrics.incr(
             "seer.viewer_context_resolution",
             tags={"outcome": "contextvar_missing", "endpoint": endpoint or "unknown"},
         )
-        return explicit_vc
+        raise MissingViewerContextError("ViewerContext is required for Seer requests")
+
+    if explicit is None:
+        return vc
+
+    explicit_org_id = explicit.get("organization_id")
+    explicit_user_id = explicit.get("user_id")
 
     has_mismatch = False
     org_id = vc.organization_id
-    user_id = vc.user_id
+    user_id = get_acting_user_id(vc)
+    actor = vc.actor
 
-    if explicit_vc.organization_id is not None:
-        if org_id is not None and org_id != explicit_vc.organization_id:
+    if explicit_org_id is not None:
+        if org_id is not None and org_id != explicit_org_id:
             logger.warning(
                 "seer.viewer_context_mismatch",
                 extra={
                     "field": "organization_id",
                     "contextvar": org_id,
-                    "explicit": explicit_vc.organization_id,
+                    "explicit": explicit_org_id,
                     "endpoint": endpoint,
                 },
             )
             has_mismatch = True
-        org_id = explicit_vc.organization_id
+        org_id = explicit_org_id
 
-    if explicit_vc.user_id is not None:
-        if user_id is not None and user_id != explicit_vc.user_id:
+    if explicit_user_id is not None:
+        # A service account is its own principal; never re-attribute it to a human.
+        is_service_account = actor.type == ActorType.SERVICE_ACCOUNT
+        if (user_id is not None or is_service_account) and user_id != explicit_user_id:
             logger.warning(
                 "seer.viewer_context_mismatch",
                 extra={
                     "field": "user_id",
                     "contextvar": user_id,
-                    "explicit": explicit_vc.user_id,
+                    "explicit": explicit_user_id,
                     "endpoint": endpoint,
                 },
             )
             has_mismatch = True
-        user_id = explicit_vc.user_id
+        if actor.type == ActorType.USER:
+            actor = replace(actor, actor_id=explicit_user_id)
+        elif actor.type == ActorType.AGENT:
+            actor = replace(actor, delegated_user_id=explicit_user_id)
+        elif not is_service_account:
+            actor = Actor(type=ActorType.USER, actor_id=explicit_user_id)
 
     metrics.incr(
         "seer.viewer_context_resolution",
@@ -136,31 +151,48 @@ def _resolve_viewer_context(
         return replace(
             vc,
             organization_id=org_id,
-            user_id=user_id,
+            actor=replace(actor, superuser=None),
             project_id=None,
-            token=None,
-            superuser=None,
         )
-    return replace(vc, organization_id=org_id, user_id=user_id)
+    return replace(vc, organization_id=org_id, actor=actor)
+
+
+@contextmanager
+def _clear_locals_on_error() -> Generator[None]:
+    try:
+        yield
+    except BaseException as error:
+        seen: set[int] = set()
+        pending: list[BaseException | None] = [error]
+        while pending:
+            exc = pending.pop()
+            if exc is not None and id(exc) not in seen:
+                seen.add(id(exc))
+                traceback.clear_frames(exc.__traceback__)
+                pending += [exc.__cause__, exc.__context__]
+        raise
 
 
 @traces.trace
+@_clear_locals_on_error()
 def make_signed_seer_api_request(
     connection_pool: HTTPConnectionPool,
     path: str,
     body: bytes,
-    timeout: int | float | None = None,
+    timeout: int | float | Timeout | None = None,
     retries: int | None | Retry = None,
     metric_tags: dict[str, Any] | None = None,
     method: str = "POST",
     viewer_context: SeerViewerContext | None = None,
     metrics_endpoint: str | None = None,
+    extra_headers: Mapping[str, str] | None = None,
 ) -> BaseHTTPResponse:
     """Send a signed request to Seer.
 
     All outbound Sentry-to-Seer HTTP requests must go through this function so
     ViewerContext propagation, signing, tracing, and metrics remain consistent.
     Use metrics_endpoint as a low-cardinality endpoint tag when the request path varies.
+    extra_headers are sent unsigned and cannot replace the auth or ViewerContext headers.
     """
     host = connection_pool.host
     if connection_pool.port:
@@ -169,25 +201,19 @@ def make_signed_seer_api_request(
     url = f"{connection_pool.scheme}://{host}{path}"
     parsed = urlparse(url)
 
+    resolved = _resolve_viewer_context(viewer_context, endpoint=metrics_endpoint or parsed.path)
+    observe_viewer_context_propagation("seer_rpc_out", ctx=resolved)
+    # Fail closed: a request without a signed ViewerContext must never reach Seer.
+    viewer_context_header = encode_viewer_context(resolved)
+
     auth_headers = sign_with_seer_secret(body)
 
     headers: dict[str, str] = {
+        **(extra_headers or {}),
         "content-type": "application/json;charset=utf-8",
         **auth_headers,
+        "X-Viewer-Context": viewer_context_header,
     }
-
-    resolved = _resolve_viewer_context(viewer_context, endpoint=metrics_endpoint or parsed.path)
-    observe_viewer_context_propagation("seer_rpc_out", ctx=resolved)
-    if resolved:
-        try:
-            headers["X-Viewer-Context"] = encode_viewer_context(resolved)
-        except ValueError:
-            logger.warning(
-                "viewer_context_jwt.no_signing_key",
-                extra={"reason": "No key available to sign viewer context JWT."},
-            )
-        except Exception:
-            logger.exception("Failed to encode viewer context JWT for call to Seer.")
 
     options: dict[str, Any] = {}
     if timeout:
@@ -232,27 +258,6 @@ class OrgProjectKnowledgeProjectData(TypedDict):
 class OrgProjectKnowledgeIndexRequest(TypedDict):
     org_id: int
     projects: list[OrgProjectKnowledgeProjectData]
-
-
-class RemoveRepositoryRequest(TypedDict):
-    organization_id: int
-    repo_provider: str
-    repo_external_id: str
-
-
-class RepoIdentifier(TypedDict):
-    repo_provider: str
-    repo_external_id: str
-
-
-class BulkRemoveRepositoriesRequest(TypedDict):
-    organization_id: int
-    repositories: list[RepoIdentifier]
-
-
-class RemoveHandoffsForIntegrationRequest(TypedDict):
-    organization_id: int
-    integration_id: int
 
 
 class AgentIndexProject(TypedDict):
@@ -357,48 +362,6 @@ def make_index_sentry_knowledge_request(
     )
 
 
-def make_remove_repository_request(
-    body: RemoveRepositoryRequest,
-    timeout: int | float | None = None,
-    viewer_context: SeerViewerContext | None = None,
-) -> BaseHTTPResponse:
-    return make_signed_seer_api_request(
-        seer_autofix_default_connection_pool,
-        "/v1/project-preference/remove-repository",
-        body=orjson.dumps(body),
-        timeout=timeout,
-        viewer_context=viewer_context,
-    )
-
-
-def make_bulk_remove_repositories_request(
-    body: BulkRemoveRepositoriesRequest,
-    timeout: int | float | None = None,
-    viewer_context: SeerViewerContext | None = None,
-) -> BaseHTTPResponse:
-    return make_signed_seer_api_request(
-        seer_autofix_default_connection_pool,
-        "/v1/project-preference/bulk-remove-repositories",
-        body=orjson.dumps(body),
-        timeout=timeout,
-        viewer_context=viewer_context,
-    )
-
-
-def make_remove_handoffs_for_integration_request(
-    body: RemoveHandoffsForIntegrationRequest,
-    timeout: int | float | None = None,
-    viewer_context: SeerViewerContext | None = None,
-) -> BaseHTTPResponse:
-    return make_signed_seer_api_request(
-        seer_autofix_default_connection_pool,
-        "/v1/project-preference/remove-handoffs-for-integration",
-        body=orjson.dumps(body),
-        timeout=timeout,
-        viewer_context=viewer_context,
-    )
-
-
 def make_agent_export_indexes_request(
     body: AgentExportIndexesRequest,
     viewer_context: SeerViewerContext,
@@ -470,12 +433,6 @@ def make_oneshot_request(
     )
 
 
-class SummarizeTraceRequest(TypedDict):
-    trace_id: str
-    only_transaction: bool
-    trace: dict[str, Any]
-
-
 class SummarizeIssueRequest(TypedDict):
     group_id: int
     issue: dict[str, Any]
@@ -504,6 +461,11 @@ class SupergroupsGetByGroupIdsRequest(TypedDict):
     group_ids: list[int]
 
 
+class SupergroupsDeleteByGroupIdsRequest(TypedDict):
+    project_id: int
+    group_ids: Sequence[int]
+
+
 class SupergroupDetailData(TypedDict):
     id: int
     title: str
@@ -526,14 +488,18 @@ class ServiceMapUpdateRequest(TypedDict):
     edges: list[dict[str, Any]]
 
 
-class UnitTestGenerationRequest(TypedDict):
-    repo: dict[str, Any]
-    pr_id: int
-
-
 class SearchAgentStateRequest(TypedDict):
     run_id: int
     organization_id: int
+
+
+TransformationDataset = Literal["spans", "logs", "tracemetrics"]
+
+
+class TransformationCapabilities(TypedDict):
+    """Server-derived datasets supporting transformations. Empty or omitted means unavailable."""
+
+    datasets: list[TransformationDataset]
 
 
 class SearchAgentStartRequest(TypedDict):
@@ -566,20 +532,6 @@ class CompareDistributionsRequest(TypedDict):
     total_outliers: int
     config: dict[str, Any]
     meta: dict[str, Any]
-
-
-def make_summarize_trace_request(
-    body: SummarizeTraceRequest,
-    timeout: int | float | None = None,
-    viewer_context: SeerViewerContext | None = None,
-) -> BaseHTTPResponse:
-    return make_signed_seer_api_request(
-        seer_summarization_default_connection_pool,
-        "/v1/automation/summarize/trace",
-        body=orjson.dumps(body, option=orjson.OPT_NON_STR_KEYS),
-        timeout=timeout,
-        viewer_context=viewer_context,
-    )
 
 
 def make_summarize_issue_request(
@@ -638,6 +590,16 @@ def make_supergroups_get_by_group_ids_request(
     )
 
 
+def make_supergroups_delete_by_group_ids_request(
+    body: SupergroupsDeleteByGroupIdsRequest,
+) -> BaseHTTPResponse:
+    return make_signed_seer_api_request(
+        seer_autofix_default_connection_pool,
+        "/v0/issues/supergroups/delete-by-group-ids",
+        body=orjson.dumps(body),
+    )
+
+
 def make_service_map_update_request(
     body: ServiceMapUpdateRequest,
     timeout: int | float | None = None,
@@ -647,20 +609,6 @@ def make_service_map_update_request(
         seer_autofix_default_connection_pool,
         "/v1/explorer/service-map/update",
         body=orjson.dumps(body),
-        timeout=timeout,
-        viewer_context=viewer_context,
-    )
-
-
-def make_unit_test_generation_request(
-    body: UnitTestGenerationRequest,
-    timeout: int | float | None = None,
-    viewer_context: SeerViewerContext | None = None,
-) -> BaseHTTPResponse:
-    return make_signed_seer_api_request(
-        seer_autofix_default_connection_pool,
-        "/v1/automation/codegen/unit-tests",
-        body=orjson.dumps(body, option=orjson.OPT_NON_STR_KEYS),
         timeout=timeout,
         viewer_context=viewer_context,
     )
@@ -740,6 +688,40 @@ def make_delete_grouping_records_by_project_request(
         method="GET",
         timeout=timeout,
         viewer_context=viewer_context,
+    )
+
+
+def make_agent_conversations_request(
+    method: Literal["GET", "POST"],
+    agent: str,
+    conversation_id: str | None = None,
+    *,
+    suffix: Literal["messages", "cancel"] | None = None,
+    query: dict[str, str] | None = None,
+    body: dict[str, Any] | None = None,
+    timeout: int | float | None = None,
+    viewer_context: SeerViewerContext | None = None,
+    idempotency_key: str | None = None,
+) -> BaseHTTPResponse:
+    path = f"/v1/agents/{quote(agent, safe='')}/conversations/"
+    metrics_endpoint = "/v1/agents/:agent/conversations/"
+    if conversation_id is not None:
+        path += f"{quote(conversation_id, safe='')}/"
+        metrics_endpoint += ":conversation_id/"
+    if suffix is not None:
+        path += f"{suffix}/"
+        metrics_endpoint += f"{suffix}/"
+    if query:
+        path += f"?{urlencode(query)}"
+    return make_signed_seer_api_request(
+        seer_autofix_default_connection_pool,
+        path,
+        body=orjson.dumps(body) if body is not None else b"",
+        method=method,
+        timeout=timeout,
+        viewer_context=viewer_context,
+        metrics_endpoint=metrics_endpoint,
+        extra_headers={"Idempotency-Key": idempotency_key} if idempotency_key else None,
     )
 
 

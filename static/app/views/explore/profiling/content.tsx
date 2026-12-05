@@ -1,15 +1,14 @@
 import {Fragment, useCallback, useEffect, useMemo} from 'react';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
-import type {Location} from 'history';
+import {parseAsString, parseAsStringLiteral, useQueryState, useQueryStates} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Grid, Stack} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
-import {TabList, Tabs} from '@sentry/scraps/tabs';
+import {Tabs} from '@sentry/scraps/tabs';
 
 import {DocumentationHint} from 'sentry/components/documentationHint';
-import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
@@ -28,13 +27,11 @@ import type {PageFilters} from 'sentry/types/core';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {useProfileEventsApiOptions} from 'sentry/utils/profiling/hooks/useProfileEvents';
 import {formatError, formatSort} from 'sentry/utils/profiling/hooks/utils';
-import {decodeScalar} from 'sentry/utils/queryString';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {
@@ -42,8 +39,6 @@ import {
   ExploreBodySearch,
   ExploreContentSection,
 } from 'sentry/views/explore/components/styles';
-import {LandingAggregateFlamegraph} from 'sentry/views/explore/profiling/landingAggregateFlamegraph';
-import {Onboarding} from 'sentry/views/explore/profiling/onboarding';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
@@ -53,6 +48,8 @@ import {
 } from 'sentry/views/seerExplorer/utils/selectedProjectsForLLMContext';
 
 import {LandingWidgetSelector} from './landing/landingWidgetSelector';
+import {LandingAggregateFlamegraph} from './landingAggregateFlamegraph';
+import {Onboarding} from './onboarding';
 import type {DataState} from './useLandingAnalytics';
 import {useLandingAnalytics} from './useLandingAnalytics';
 
@@ -60,54 +57,37 @@ const LEFT_WIDGET_CURSOR = 'leftCursor';
 const RIGHT_WIDGET_CURSOR = 'rightCursor';
 const CURSOR_PARAMS = [LEFT_WIDGET_CURSOR, RIGHT_WIDGET_CURSOR];
 
-function validateTab(tab: unknown): tab is 'flamegraph' | 'transactions' {
-  return tab === 'flamegraph' || tab === 'transactions';
-}
+const TABS = ['flamegraph', 'transactions'] as const;
 
-function decodeTab(tab: unknown): 'flamegraph' | 'transactions' {
-  // Fallback to transactions if tab is invalid. We default to transactions
-  // because that is going to be the most common perf setup when we release.
-  return validateTab(tab) ? tab : 'transactions';
-}
+const transactionsTabParsers = {
+  cursor: parseAsString,
+  query: parseAsString.withDefault(''),
+  sort: parseAsString,
+};
 
 function ProfilingContentInner() {
   const {selection} = usePageFilters();
   const organization = useOrganization();
   const {projects} = useProjects();
-  const location = useLocation();
-  const navigate = useNavigate();
+  const [tabParam, setTab] = useQueryState('tab', parseAsStringLiteral(TABS));
+  const [{query: searchQuery, sort}] = useQueryStates(transactionsTabParsers);
 
   const dispatchDataState = useLandingAnalytics();
   const updateWidget1DataState = useCallback(
-    (dataState: DataState) =>
-      dispatchDataState({
-        dataKey: 'widget1Data',
-        dataState,
-      }),
+    (dataState: DataState) => dispatchDataState({dataKey: 'widget1Data', dataState}),
     [dispatchDataState]
   );
   const updateWidget2DataState = useCallback(
-    (dataState: DataState) =>
-      dispatchDataState({
-        dataKey: 'widget2Data',
-        dataState,
-      }),
+    (dataState: DataState) => dispatchDataState({dataKey: 'widget2Data', dataState}),
     [dispatchDataState]
   );
   const updateFlamegraphDataState = useCallback(
-    (dataState: DataState) =>
-      dispatchDataState({
-        dataKey: 'flamegraphData',
-        dataState,
-      }),
+    (dataState: DataState) => dispatchDataState({dataKey: 'flamegraphData', dataState}),
     [dispatchDataState]
   );
   const updateTransactionsTableDataState = useCallback(
     (dataState: DataState) =>
-      dispatchDataState({
-        dataKey: 'transactionsTableData',
-        dataState,
-      }),
+      dispatchDataState({dataKey: 'transactionsTableData', dataState}),
     [dispatchDataState]
   );
 
@@ -115,7 +95,8 @@ function ProfilingContentInner() {
     return shouldShowProfilingOnboardingPanel(selection, projects);
   }, [selection, projects]);
 
-  const tab = decodeTab(location.query.tab);
+  // Default to transactions because that is the most common perf setup.
+  const tab = tabParam ?? 'transactions';
   const selectedProjects = useSelectedProjectsForLLMContext();
 
   useLLMContext({
@@ -124,34 +105,19 @@ function ProfilingContentInner() {
       'projectSelectionInstruction describes the page-filter project scope (explicit pins vs My/All Projects). ' +
       'When projectIds/projectSlugs are empty, that is expected for My/All Projects — follow projectSelectionInstruction.',
     currentTab: tab,
-    searchQuery: decodeScalar(location.query.query, ''),
-    sort: decodeScalar(location.query.sort, ''),
+    searchQuery,
+    sort: sort ?? '',
     currentSelectedDateRange: selection.datetime,
     ...toLLMContextProjectFields(selectedProjects),
   });
 
   const onTabChange = (newTab: 'flamegraph' | 'transactions') => {
     // make sure to reset the state of the tabs
-    dispatchDataState({
-      dataKey: 'flamegraphData',
-      dataState: 'pending',
-    });
-    dispatchDataState({
-      dataKey: 'transactionsTableData',
-      dataState: 'pending',
-    });
+    dispatchDataState({dataKey: 'flamegraphData', dataState: 'pending'});
+    dispatchDataState({dataKey: 'transactionsTableData', dataState: 'pending'});
 
-    trackAnalytics('profiling_views.landing.tab_change', {
-      organization,
-      tab: newTab,
-    });
-    navigate({
-      ...location,
-      query: {
-        ...location.query,
-        tab: newTab,
-      },
-    });
+    trackAnalytics('profiling_views.landing.tab_change', {organization, tab: newTab});
+    setTab(newTab, {history: 'push'});
   };
 
   const maxPickableDays = useMaxPickableDays({
@@ -221,35 +187,40 @@ function ProfilingContentInner() {
                     </Grid>
                   )}
                   <Stack gap="lg">
-                    <Tabs value={tab} onChange={onTabChange}>
-                      <TabList>
-                        <TabList.Item key="transactions">
-                          {t('Transactions')}
-                          <StyledQuestionTooltip
-                            position="top"
-                            size="sm"
-                            title={t(
-                              'Transactions breakdown the profiling data by transactions to provide a more focused view of the data. It allows you to view an aggregate flamegraph for just that transaction and find specific examples.'
-                            )}
-                          />
-                        </TabList.Item>
-                        <TabList.Item key="flamegraph">
-                          {t('Aggregate Flamegraph')}
-                          <StyledQuestionTooltip
-                            position="top"
-                            size="sm"
-                            title={t(
-                              'Aggregate flamegraphs are a visual representation of stacktraces that helps identify where a program spends its time. Look for the widest stacktraces as they indicate where your application is spending more time.'
-                            )}
-                          />
-                        </TabList.Item>
-                      </TabList>
+                    <Tabs
+                      aria-label={t('Profiling views')}
+                      value={tab}
+                      onChange={onTabChange}
+                    >
+                      {({TabList}) => (
+                        <TabList>
+                          <TabList.Item key="transactions">
+                            {t('Transactions')}
+                            <StyledQuestionTooltip
+                              position="top"
+                              size="sm"
+                              title={t(
+                                'Transactions breakdown the profiling data by transactions to provide a more focused view of the data. It allows you to view an aggregate flamegraph for just that transaction and find specific examples.'
+                              )}
+                            />
+                          </TabList.Item>
+                          <TabList.Item key="flamegraph">
+                            {t('Aggregate Flamegraph')}
+                            <StyledQuestionTooltip
+                              position="top"
+                              size="sm"
+                              title={t(
+                                'Aggregate flamegraphs are a visual representation of stacktraces that helps identify where a program spends its time. Look for the widest stacktraces as they indicate where your application is spending more time.'
+                              )}
+                            />
+                          </TabList.Item>
+                        </TabList>
+                      )}
                     </Tabs>
                     {tab === 'flamegraph' ? (
                       <FlamegraphTab onDataState={updateFlamegraphDataState} />
                     ) : (
                       <TransactionsTab
-                        location={location}
                         selection={selection}
                         onDataState={updateTransactionsTableDataState}
                       />
@@ -270,38 +241,28 @@ interface ProfilingTabProps {
 }
 
 interface TabbedContentProps extends ProfilingTabProps {
-  location: Location;
   selection: PageFilters;
 }
 
-function TransactionsTab({onDataState, location, selection}: TabbedContentProps) {
-  const navigate = useNavigate();
-  const query = decodeScalar(location.query.query, '');
+function TransactionsTab({onDataState, selection}: TabbedContentProps) {
+  const [{cursor, query, sort: sortParam}, setQueryParams] =
+    useQueryStates(transactionsTabParsers);
   const handleSearch = useCallback(
     (searchQuery: string) => {
-      navigate({
-        ...location,
-        query: {
-          ...location.query,
-          cursor: undefined,
-          query: searchQuery || undefined,
-        },
-      });
+      setQueryParams({cursor: null, query: searchQuery}, {history: 'push'});
     },
-    [location, navigate]
+    [setQueryParams]
   );
 
   const fields = ALL_FIELDS;
 
-  const sort = formatSort<FieldType>(decodeScalar(location.query.sort), fields, {
+  const sort = formatSort<FieldType>(sortParam ?? undefined, fields, {
     key: 'count()',
     order: 'desc',
   });
 
-  const cursor = decodeScalar(location.query.cursor);
-
   const transactionsOptions = useProfileEventsApiOptions<FieldType>({
-    cursor,
+    cursor: cursor || undefined,
     fields,
     query,
     sort,
@@ -359,8 +320,11 @@ function TransactionsTab({onDataState, location, selection}: TabbedContentProps)
         sortableColumns={new Set(fields)}
       />
       <StyledPagination
-        pageLinks={
+        {...getPaginationProps(
           transactions.status === 'success' ? transactions.data.headers.Link : null
+        )}
+        onCursor={newCursor =>
+          setQueryParams({cursor: newCursor ?? null}, {history: 'push'})
         }
       />
     </Stack>
@@ -394,30 +358,20 @@ function shouldShowProfilingOnboardingPanel(selection: PageFilters, projects: Pr
 
 function ProfilingContentPageHeader() {
   return (
-    <Fragment>
-      <TopBar.Slot
-        name="breadcrumbs"
-        title={{
-          type: 'page-title',
-          label: t('Profiles'),
-          labelTooltip: (
-            <DocumentationHint docsUrl="https://docs.sentry.io/product/profiling/">
-              {t(
-                'Profiling collects detailed information in production about the functions executing in your application and how long they take to run, giving you code-level visibility into your hot paths.'
-              )}
-            </DocumentationHint>
-          ),
-        }}
-      />
-      <TopBar.Slot name="feedback">
-        <FeedbackButton
-          aria-label={t('Give Feedback')}
-          tooltipProps={{title: t('Give Feedback')}}
-        >
-          {null}
-        </FeedbackButton>
-      </TopBar.Slot>
-    </Fragment>
+    <TopBar.Slot
+      name="breadcrumbs"
+      title={{
+        type: 'page-title',
+        label: t('Profiles'),
+        labelTooltip: (
+          <DocumentationHint docsUrl="https://docs.sentry.io/product/profiling/">
+            {t(
+              'Profiling collects detailed information in production about the functions executing in your application and how long they take to run, giving you code-level visibility into your hot paths.'
+            )}
+          </DocumentationHint>
+        ),
+      }}
+    />
   );
 }
 

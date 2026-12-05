@@ -5,14 +5,11 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {IconOpen} from '@sentry/icons/open';
 import {IconSeer} from '@sentry/icons/seer';
 
-import {Button, ButtonBar, LinkButton} from '@sentry/scraps/button';
+import {Button, ButtonBar, LinkButton, type ButtonBarProps} from '@sentry/scraps/button';
 import {MenuComponents} from '@sentry/scraps/compactSelect';
-import {
-  DropdownMenu,
-  type MenuItemProps,
-  DropdownMenuFooter,
-} from '@sentry/scraps/dropdownMenu';
+import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {Flex} from '@sentry/scraps/layout';
+import {Footer} from '@sentry/scraps/menu';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -25,7 +22,11 @@ import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {useOpenSeerLink} from './openSeerButton';
-import {type ActionableSectionKey, useNextAction} from './overviewActions';
+import {
+  type ActionableSectionKey,
+  isSingleRunAtRootCause,
+  useNextAction,
+} from './overviewActions';
 import type {OverviewRun, ProjectConfig} from './types';
 
 export function OverviewCardAction({
@@ -43,6 +44,7 @@ export function OverviewCardAction({
 
   const {autofix, config, isDispatched, trigger} = useNextAction({run, sectionKey});
   const {to: openSeerTo, trackOpen} = useOpenSeerLink(run, sectionKey);
+  const singleRunAtRootCause = isSingleRunAtRootCause(run, sectionKey);
 
   const repoEligibility = projectConfig
     ? {
@@ -164,19 +166,30 @@ export function OverviewCardAction({
 
   return (
     <ActionButtonBar>
-      {permissionsButton ?? (
-        <Tooltip title={config.description} skipWrapper>
-          <Button
+      {permissionsButton ??
+        (singleRunAtRootCause ? (
+          <LinkButton
             size="sm"
             variant="secondary"
-            icon={<config.Icon />}
-            onClick={trigger}
-            disabled={isCreatePrGatePending}
+            icon={<IconSeer />}
+            to={openSeerTo}
+            onClick={trackOpen}
           >
-            {config.label}
-          </Button>
-        </Tooltip>
-      )}
+            {t('Open Autofix')}
+          </LinkButton>
+        ) : (
+          <Tooltip title={config.description} skipWrapper>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<config.Icon />}
+              onClick={trigger}
+              disabled={isCreatePrGatePending}
+            >
+              {config.label}
+            </Button>
+          </Tooltip>
+        ))}
       <DropdownMenu
         items={menuItems}
         trigger={(triggerProps, isOpen) => (
@@ -192,14 +205,14 @@ export function OverviewCardAction({
         shouldCloseOnBlur={false}
         onOpenChange={isOpen => isOpen && setMenuOpened(true)}
         menuFooter={
-          <DropdownMenuFooter>
+          <Footer>
             <MenuComponents.CTALinkButton
               icon={<IconAdd />}
               to={`/settings/${organization.slug}/integrations/?category=coding%20agent`}
             >
               {t('Add Integration')}
             </MenuComponents.CTALinkButton>
-          </DropdownMenuFooter>
+          </Footer>
         }
       />
     </ActionButtonBar>
@@ -210,9 +223,12 @@ export const ButtonSpinner = styled(LoadingIndicator)`
   margin: 0;
 `;
 
-export const ActionButtonBar = styled(ButtonBar)`
-  @container (width < ${p => p.theme.container.sm}) {
-    width: 100%;
-    grid-template-columns: minmax(0, 1fr);
-  }
-`;
+export function ActionButtonBar(props: ButtonBarProps) {
+  return (
+    <ButtonBar
+      width={{zero: '100%', sm: 'auto'}}
+      columns={{zero: 'minmax(0, 1fr)', sm: 'auto'}}
+      {...props}
+    />
+  );
+}

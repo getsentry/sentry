@@ -1,4 +1,5 @@
 import datetime
+from typing import cast
 from unittest import mock
 
 from django.conf import settings
@@ -11,11 +12,16 @@ from sentry.api.serializers import (
     OrganizationWithProjectsAndTeamsSerializer,
     serialize,
 )
+from sentry.api.serializers.models.organization import (
+    OrganizationSerializerResponse,
+    OrganizationWithProjectsAndTeamsSerializerResponse,
+)
 from sentry.auth import access
 from sentry.features.base import OrganizationFeature
 from sentry.models.deploy import Deploy
 from sentry.models.environment import Environment
 from sentry.models.options.organization_option import OrganizationOption
+from sentry.models.organization import Organization
 from sentry.models.organizationonboardingtask import (
     OnboardingTask,
     OnboardingTaskStatus,
@@ -23,20 +29,61 @@ from sentry.models.organizationonboardingtask import (
 )
 from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
 from sentry.replays.models import OrganizationMemberReplayAccess
+from sentry.seer.autofix.utils import AGENTIC_TRIAGE_COHORT_OPTION
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import with_feature
 from sentry.testutils.skips import requires_snuba
+from sentry.users.models.user import User
 
 pytestmark = [requires_snuba]
 
-granular_scopes = ["dashboard:read", "dashboard:create", "dashboard:write", "dashboard:delete"]
+
+def _serialize_organization(
+    organization: Organization,
+    user: User,
+    serializer: OrganizationSerializer,
+    access: access.Access,
+) -> OrganizationSerializerResponse:
+    return cast(
+        OrganizationSerializerResponse, serialize(organization, user, serializer, access=access)
+    )
+
+
+def _serialize_organization_with_projects_and_teams(
+    organization: Organization,
+    user: User,
+    serializer: OrganizationWithProjectsAndTeamsSerializer,
+    access: access.Access,
+) -> OrganizationWithProjectsAndTeamsSerializerResponse:
+    return cast(
+        OrganizationWithProjectsAndTeamsSerializerResponse,
+        serialize(organization, user, serializer, access=access),
+    )
+
+
+granular_scopes = [
+    "dashboard:read",
+    "dashboard:write",
+    "saved_query:read",
+    "saved_query:write",
+]
+# Accepted by endpoints, but no role grants them yet.
+ungranted_scopes = [
+    "membership:read",
+    "membership:write",
+    "membership:invite",
+    "membership:admin",
+]
 non_default_owner_scopes = [
     "org:ci",
+    "org:tokens",
     "openid",
     "email",
     "profile",
     "project:distribution",
-    *granular_scopes,
+    *ungranted_scopes,
+    # Roles grant the scopes in a bundle, not the bundle itself.
+    *settings.SENTRY_SCOPE_BUNDLES,
 ]
 default_owner_scopes = frozenset(
     filter(lambda scope: scope not in non_default_owner_scopes, settings.SENTRY_SCOPES)
@@ -56,8 +103,6 @@ class OrganizationSummarySerializerTest(TestCase):
             "change-alerts",
             "crash-rate-alerts",
             "custom-symbol-sources",
-            "dashboards-basic",
-            "dashboards-edit",
             "data-forwarding",
             "discover-basic",
             "discover-query",
@@ -88,6 +133,11 @@ class OrganizationSummarySerializerTest(TestCase):
             "uptime",
         ]
 
+    @with_feature("organizations:flamegraph-attachments")
+    def test_flamegraph_feature_is_exposed(self) -> None:
+        result = serialize(self.organization, self.user)
+        assert "flamegraph-attachments" in result["features"]
+
     @mock.patch("sentry.features.batch_has")
     def test_organization_batch_has(self, mock_batch: mock.MagicMock) -> None:
         user = self.create_user()
@@ -114,11 +164,11 @@ class OrganizationSerializerTest(TestCase):
         acc = access.from_user(user, organization)
 
         serializer = OrganizationSerializer()
-        result = serialize(organization, user, serializer, access=acc)
+        result = _serialize_organization(organization, user, serializer, acc)
 
         assert result["id"] == str(organization.id)
         assert result["role"] == "owner"
-        assert result["access"] == default_owner_scopes
+        assert result["access"] == sorted(default_owner_scopes)
         assert result["relayPiiConfig"] is None
         assert isinstance(result["orgRoleList"], list)
         assert isinstance(result["teamRoleList"], list)
@@ -131,9 +181,9 @@ class OrganizationSerializerTest(TestCase):
         acc = access.from_user(user, organization)
 
         serializer = OrganizationSerializer()
-        result = serialize(organization, user, serializer, access=acc)
+        result = _serialize_organization(organization, user, serializer, acc)
 
-        assert result["access"] == default_owner_scopes | set(granular_scopes)
+        assert result["access"] == sorted(default_owner_scopes | set(granular_scopes))
         for role in result["orgRoleList"]:
             assert set(granular_scopes) <= role["scopes"]
 
@@ -143,7 +193,7 @@ class OrganizationSerializerTest(TestCase):
         acc = access.from_user(user, organization)
 
         serializer = OrganizationSerializer()
-        result = serialize(organization, user, serializer, access=acc)
+        result = _serialize_organization(organization, user, serializer, acc)
 
         assert result["hasGranularReplayPermissions"] is False
         assert result["replayAccessMembers"] == []
@@ -160,7 +210,7 @@ class OrganizationSerializerTest(TestCase):
         )
 
         serializer = OrganizationSerializer()
-        result = serialize(organization, user, serializer, access=acc)
+        result = _serialize_organization(organization, user, serializer, acc)
         assert result["hasGranularReplayPermissions"] is True
         assert result["replayAccessMembers"] == []
 
@@ -178,7 +228,7 @@ class OrganizationSerializerTest(TestCase):
         acc = access.from_user(user, organization)
 
         serializer = OrganizationSerializer()
-        result = serialize(organization, user, serializer, access=acc)
+        result = _serialize_organization(organization, user, serializer, acc)
         assert set(result["replayAccessMembers"]) == set()
 
     def test_replay_access_members_serialized_with_option_enabled(self) -> None:
@@ -201,7 +251,7 @@ class OrganizationSerializerTest(TestCase):
         )
 
         serializer = OrganizationSerializer()
-        result = serialize(organization, user, serializer, access=acc)
+        result = _serialize_organization(organization, user, serializer, acc)
         assert result["hasGranularReplayPermissions"] is True
         assert set(result["replayAccessMembers"]) == {member1.user_id, member2.user_id}
 
@@ -211,7 +261,7 @@ class OrganizationSerializerTest(TestCase):
         acc = access.from_user(user, organization)
 
         serializer = OrganizationSerializer()
-        result = serialize(organization, user, serializer, access=acc)
+        result = _serialize_organization(organization, user, serializer, acc)
 
         assert result["replayAccessMembers"] == []
 
@@ -221,7 +271,7 @@ class OrganizationSerializerTest(TestCase):
         acc = access.from_user(user, organization)
 
         serializer = OrganizationSerializer()
-        result = serialize(organization, user, serializer, access=acc)
+        result = _serialize_organization(organization, user, serializer, acc)
 
         assert result["experiments"] == {}
 
@@ -238,11 +288,34 @@ class OrganizationSerializerTest(TestCase):
         features.default_manager.add_entity_handler(handler)
         try:
             serializer = OrganizationSerializer()
-            result = serialize(organization, user, serializer, access=acc)
+            result = _serialize_organization(organization, user, serializer, acc)
 
             assert result["experiments"] == {"experiment-test": "active"}
         finally:
             features.default_manager._entity_handler = None
+
+
+class OrganizationSerializerAgenticTriageCohortTest(TestCase):
+    def setUp(self) -> None:
+        self.user = self.create_user()
+        self.organization = self.create_organization(owner=self.user)
+
+    def _cohort(self) -> object:
+        acc = access.from_user(self.user, self.organization)
+        result = _serialize_organization(
+            self.organization, self.user, OrganizationSerializer(), acc
+        )
+        return result["agenticTriageCohort"]
+
+    def _set_cohort(self, cohort: str) -> None:
+        self.organization.update_option(AGENTIC_TRIAGE_COHORT_OPTION, cohort)
+
+    def test_null_without_cohort(self) -> None:
+        assert self._cohort() is None
+
+    def test_free_cohort(self) -> None:
+        self._set_cohort("free")
+        assert self._cohort() == "free"
 
 
 class OrganizationWithProjectsAndTeamsSerializerTest(TestCase):
@@ -252,11 +325,13 @@ class OrganizationWithProjectsAndTeamsSerializerTest(TestCase):
         self.project
         acc = access.from_user(self.user, self.organization)
         serializer = OrganizationWithProjectsAndTeamsSerializer()
-        result = serialize(self.organization, self.user, serializer, access=acc)
+        result = _serialize_organization_with_projects_and_teams(
+            self.organization, self.user, serializer, acc
+        )
 
         assert result["id"] == str(self.organization.id)
         assert result["role"] == "owner"
-        assert result["access"] == default_owner_scopes
+        assert result["access"] == sorted(default_owner_scopes)
         assert result["relayPiiConfig"] is None
         assert len(result["teams"]) == 1
         assert len(result["projects"]) == 1
@@ -285,7 +360,9 @@ class OrganizationWithProjectsAndTeamsSerializerTest(TestCase):
         )
         acc = access.from_user(self.user, self.organization)
         serializer = OrganizationWithProjectsAndTeamsSerializer()
-        result = serialize(self.organization, self.user, serializer, access=acc)
+        result = _serialize_organization_with_projects_and_teams(
+            self.organization, self.user, serializer, acc
+        )
 
         assert result["projects"][0]["latestDeploys"]
 
@@ -294,7 +371,9 @@ class OrganizationWithProjectsAndTeamsSerializerTest(TestCase):
         )
         options.set("api.organization.disable-last-deploys", opt_val)
 
-        result = serialize(self.organization, self.user, serializer, access=acc)
+        result = _serialize_organization_with_projects_and_teams(
+            self.organization, self.user, serializer, acc
+        )
         assert not result["projects"][0].get("latestDeploys")
 
         opt_val = killswitches.validate_user_input("api.organization.disable-last-deploys", [])

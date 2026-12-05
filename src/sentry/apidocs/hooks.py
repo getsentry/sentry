@@ -2,15 +2,18 @@ import json  # noqa: S003
 import os
 import re
 from collections import OrderedDict
-from collections.abc import Mapping
-from typing import Any, Literal, TypedDict
+from collections.abc import Callable, Mapping
+from typing import Any, Literal, NotRequired, TypedDict, cast
+from urllib.parse import urlsplit
 
+from django.http import HttpResponseBase
 from drf_spectacular.generators import EndpointEnumerator, SchemaGenerator
 
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.apidocs.api_ownership_allowlist_dont_modify import API_OWNERSHIP_ALLOWLIST_DONT_MODIFY
 from sentry.apidocs.build import OPENAPI_TAGS
+from sentry.apidocs.error_codes import SENTRY_API_ERROR_COMPONENT, sentry_api_error_schema
 from sentry.apidocs.omission_apply import OmissionError
 from sentry.apidocs.omission_guard import (
     check_schema_omissions,
@@ -19,6 +22,7 @@ from sentry.apidocs.omission_guard import (
     recording_omissions,
 )
 from sentry.apidocs.utils import SentryApiBuildError
+from sentry.silo.base import SiloLimit, SiloMode
 
 HTTP_METHOD_NAME = Literal[
     "GET", "POST", "PUT", "OPTIONS", "HEAD", "DELETE", "TRACE", "CONNECT", "PATCH"
@@ -47,7 +51,7 @@ EXCLUSION_PATH_PREFIXES = [
 ]
 
 
-def __get_line_count_for_team_stats(team_stats: Mapping):
+def __get_line_count_for_team_stats(team_stats: Mapping[ApiPublishStatus, set[str]]) -> int:
     """
     Returns number of lines it takes to write ownership for each team.
     For example returns 15 for:
@@ -70,12 +74,14 @@ def __get_line_count_for_team_stats(team_stats: Mapping):
     return line_count
 
 
-def __write_ownership_data(ownership_data: dict[ApiOwner, dict]):
+def __write_ownership_data(
+    ownership_data: dict[ApiOwner, dict[ApiPublishStatus, set[str]]],
+) -> None:
     """
     Writes API ownership for all the teams in _OWNERSHIP_FILE.
     This file is used by Sentaur slack bot to inform teams on status of their APIs
     """
-    processed_data = {}
+    processed_data: dict[str, dict[str, int | list[str]]] = {}
     index = 2
     for team in ownership_data:
         # sorting APIs list so it doesn't trigger file change on every commit
@@ -101,26 +107,40 @@ def __write_ownership_data(ownership_data: dict[ApiOwner, dict]):
 class CustomEndpointEnumerator(EndpointEnumerator):
     _non_capturing = re.compile(r"\(\?:[a-z-]+\|[a-z-]+\)")
 
+    def collect_endpoints(self) -> list[tuple[str, str, str, Callable[..., HttpResponseBase]]]:
+        enumerate_endpoints = cast(
+            "Callable[[], list[tuple[str, str, str, Callable[..., HttpResponseBase]]]]",
+            self.get_api_endpoints,
+        )
+        return enumerate_endpoints()
+
     def get_path_from_regex(self, path_regex: str) -> str:
+        # User feedback routes also answer to the legacy `user-reports` name, which isn't documented.
+        path_regex = path_regex.replace("(?:user-feedback|user-reports)", "user-feedback")
         # django 4.x changes to simplify_regex breaks these urls
         path_regex = self._non_capturing.sub("{var}", path_regex)
-        return super().get_path_from_regex(path_regex)
+        return cast("Callable[[str], str]", super().get_path_from_regex)(path_regex)
 
 
 class CustomGenerator(SchemaGenerator):
     endpoint_inspector_cls = CustomEndpointEnumerator
 
-    def get_schema(self, request: Any = None, public: bool = False) -> Any:
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        cast("Callable[..., None]", super().__init__)(*args, **kwargs)
+
+    def get_schema(self, request: Any = None, public: bool = False) -> dict[str, Any]:
         """Build the schema, then prove its omissions changed only what they declare.
 
         The baseline is a second build, on a fresh registry, with omissions off."""
         baseline_generator = type(self)(
             patterns=self.patterns, urlconf=self.urlconf, api_version=self.api_version
         )
+        get_schema = cast("Callable[..., Any]", SchemaGenerator.get_schema)
+        super_get_schema = cast("Callable[..., Any]", super().get_schema)
         with omissions_disabled():
-            baseline = SchemaGenerator.get_schema(baseline_generator, request, public)
+            baseline = cast("dict[str, Any]", get_schema(baseline_generator, request, public))
         with recording_omissions() as recorded:
-            schema = super().get_schema(request, public)
+            schema = cast("dict[str, Any]", super_get_schema(request, public))
         try:
             check_schema_omissions(baseline, schema, recorded)
         except OmissionError as exc:
@@ -135,6 +155,112 @@ _ENDPOINT_SERVERS: dict[str, list[dict[str, Any]]] = {}
 # filters endpoint tuples, so the marker has to be stamped onto the operation later.
 _EXPERIMENTAL_OPERATIONS: set[tuple[str, str]] = set()
 
+DeclaredSilo = Literal["control", "cell", "both", "unknown"]
+
+
+class RoutingMetadata(TypedDict):
+    silo: DeclaredSilo
+    organizationParameter: NotRequired[str]
+
+
+# (canonical path, lowercased method) pairs whose endpoint lists the method in
+# `idempotent_methods`. Collected for unpublished endpoints too, like silos.
+_IDEMPOTENT_OPERATIONS: set[tuple[str, str]] = set()
+
+# RFC 9110 9.2.1: these never change server state, so clients may always resend them.
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
+
+# (canonical path, lowercased method) -> the endpoint's `project_scope` value for the
+# method. Collected for unpublished endpoints too, like silos.
+_PROJECT_SCOPE_OPERATIONS: dict[tuple[str, str], str] = {}
+
+_PROJECT_PATH_PARAMETER = "{project_id_or_slug}"
+_PROJECT_SCOPE_RESPONSE_PREFIX = "response:"
+# RFC 6901: each segment escapes "~" as "~0" and "/" as "~1". A "*" segment is
+# also allowed and matches every element of an array.
+_JSON_POINTER = re.compile(r"(/([^/~]|~[01])*)+")
+
+
+def _project_scope_error(method: str, value: str) -> str | None:
+    if value in ("filter", "org-metadata"):
+        if value == "org-metadata" and method != "GET":
+            return "org-metadata is only for GET"
+        return None
+    if value.startswith(_PROJECT_SCOPE_RESPONSE_PREFIX):
+        if method != "GET":
+            return "response: is only for GET"
+        if not _JSON_POINTER.fullmatch(value.removeprefix(_PROJECT_SCOPE_RESPONSE_PREFIX)):
+            return "response: must be followed by a JSON pointer such as /project/id"
+        return None
+    return 'the value must be "filter", "org-metadata", or "response:<JSON pointer>"'
+
+
+def _takes_project_filter(operation: Mapping[str, Any]) -> bool:
+    return any(
+        param.get("in") == "query" and param.get("name") == "project"
+        for param in operation.get("parameters", [])
+    )
+
+
+def _schemas_at_pointer(
+    schema: Mapping[str, Any], segments: list[str], components: Mapping[str, Any]
+) -> list[Mapping[str, Any]]:
+    """Every schema that a JSON pointer can reach, across $ref, allOf, oneOf, and anyOf."""
+    while "$ref" in schema:
+        schema = components[schema["$ref"].split("/")[-1]]
+    found = [
+        reached
+        for key in ("allOf", "oneOf", "anyOf")
+        for branch in schema.get(key, [])
+        for reached in _schemas_at_pointer(branch, segments, components)
+    ]
+    if not segments:
+        return [*found, schema]
+    head, *rest = segments
+    child = schema.get("items") if head == "*" else schema.get("properties", {}).get(head)
+    if child is not None:
+        found.extend(_schemas_at_pointer(child, rest, components))
+    return found
+
+
+def _check_project_scope_pointer(
+    operation: Mapping[str, Any], components: Mapping[str, Any], endpoint_name: str
+) -> None:
+    scope = operation.get("x-sentry-project-scope", "")
+    if not scope.startswith(_PROJECT_SCOPE_RESPONSE_PREFIX):
+        return
+    pointer = scope.removeprefix(_PROJECT_SCOPE_RESPONSE_PREFIX)
+    segments = [s.replace("~1", "/").replace("~0", "~") for s in pointer.split("/")[1:]]
+    response = operation.get("responses", {}).get("200", {})
+    schema = response.get("content", {}).get("application/json", {}).get("schema")
+    reached = _schemas_at_pointer(schema, segments, components) if schema else []
+    if not any(s.get("type") in ("integer", "string") for s in reached):
+        raise SentryApiBuildError(
+            f"project_scope {scope!r} of endpoint {endpoint_name} does not point to a string or integer field in its 200 response."
+        )
+
+
+# Include non-spectacular endpoints so existing APPEND_PATHS operations can use
+# their backend declaration without changing which methods are published.
+_OPERATION_SILOS: dict[tuple[str, str], DeclaredSilo] = {}
+
+
+def _declared_silo(view_class: type) -> DeclaredSilo:
+    """Export class availability, not host preference or handler-level behavior."""
+    silo_limit = getattr(view_class, "silo_limit", None)
+    if not isinstance(silo_limit, SiloLimit):
+        return "unknown"
+    control = SiloMode.CONTROL in silo_limit.modes
+    cell = SiloMode.CELL in silo_limit.modes
+    if control and cell:
+        return "both"
+    if control:
+        return "control"
+    if cell:
+        return "cell"
+    return "unknown"
+
+
 # Prepended to the description of every PUBLIC_EXPERIMENTAL operation. The docs render
 # operation descriptions as markdown but have no badge for `x-sentry-experimental`, so
 # this is what actually warns a reader. Wording matches the note endpoints used to write
@@ -145,9 +271,12 @@ EXPERIMENTAL_NOTICE = "**Experimental:** This API is under active development an
 def custom_preprocessing_hook(endpoints: Any) -> Any:  # TODO: organize method, rename
     _ENDPOINT_SERVERS.clear()
     _EXPERIMENTAL_OPERATIONS.clear()
+    _OPERATION_SILOS.clear()
+    _IDEMPOTENT_OPERATIONS.clear()
+    _PROJECT_SCOPE_OPERATIONS.clear()
 
     filtered = []
-    ownership_data: dict[ApiOwner, dict] = {}
+    ownership_data: dict[ApiOwner, dict[ApiPublishStatus, set[str]]] = {}
     for path, path_regex, method, callback in endpoints:
         # Collect servers from endpoint class for postprocessing
         endpoint_servers = getattr(callback.view_class, "servers", None)
@@ -177,22 +306,58 @@ def custom_preprocessing_hook(endpoints: Any) -> Any:  # TODO: organize method, 
                 f"All methods must declare a publish_status. Please add a valid publish status for Endpoint {callback.view_class} {method} method.",
             )
 
+        declared_idempotent: frozenset[str] | None = getattr(
+            callback.view_class, "idempotent_methods", None
+        )
+        idempotent_methods = declared_idempotent or frozenset()
+        if not idempotent_methods <= callback.view_class.publish_status.keys():
+            raise SentryApiBuildError(
+                f"Endpoint {callback.view_class} declares idempotent_methods that it does not implement: {sorted(idempotent_methods - callback.view_class.publish_status.keys())}.",
+            )
+        if idempotent_methods & _SAFE_METHODS:
+            raise SentryApiBuildError(
+                f"Endpoint {callback.view_class} lists safe methods in idempotent_methods: {sorted(idempotent_methods & _SAFE_METHODS)}. Safe methods are always idempotent; only list non-safe methods such as POST.",
+            )
+
+        project_scope: Mapping[str, str] = getattr(callback.view_class, "project_scope", {})
+        project_scope_value = project_scope.get(method)
+        if not project_scope.keys() <= callback.view_class.publish_status.keys():
+            raise SentryApiBuildError(
+                f"Endpoint {callback.view_class} declares project_scope for methods that it does not implement: {sorted(project_scope.keys() - callback.view_class.publish_status.keys())}.",
+            )
+        if project_scope_value is not None:
+            error = _project_scope_error(method, project_scope_value)
+            if error is not None:
+                raise SentryApiBuildError(
+                    f"Endpoint {callback.view_class} declares project_scope {project_scope_value!r} for {method}: {error}. See src/sentry/apidocs/README.md.",
+                )
+            if _PROJECT_PATH_PARAMETER in path:
+                raise SentryApiBuildError(
+                    f'Endpoint {callback.view_class} declares project_scope for {method} {path}, which names the project in its path and gets project_scope "path" automatically.',
+                )
+
         if any(path.startswith(p) for p in EXCLUSION_PATH_PREFIXES):
             pass
 
-        elif callback.view_class.publish_status:
+        else:
+            operation_key = (_canonical_issue_path(path), method.lower())
+            _OPERATION_SILOS[operation_key] = _declared_silo(callback.view_class)
+            if method in idempotent_methods:
+                _IDEMPOTENT_OPERATIONS.add(operation_key)
+            if project_scope_value is not None:
+                _PROJECT_SCOPE_OPERATIONS[operation_key] = project_scope_value
             # endpoints that are documented via tooling
             status = callback.view_class.publish_status.get(method)
             if status is not None and status.is_published:
+                if declared_idempotent is None and method not in _SAFE_METHODS:
+                    raise SentryApiBuildError(
+                        f"Endpoint {callback.view_class} publishes {method} but does not declare idempotent_methods. List the methods a client may resend after a timeout or 5xx without changing the outcome, or set `idempotent_methods = frozenset()` if there are none. See src/sentry/apidocs/README.md.",
+                    )
                 # only pass declared public methods of the endpoint
                 # to the rest of the OpenAPI build pipeline
                 filtered.append((path, path_regex, method, callback))
                 if status is ApiPublishStatus.PUBLIC_EXPERIMENTAL:
                     _EXPERIMENTAL_OPERATIONS.add((path, method.lower()))
-
-        else:
-            # if an endpoint doesn't have any registered public methods, don't check it.
-            pass
 
         ownership_data[owner_team][callback.view_class.publish_status[method]].add(
             f"{callback.view_class.__name__}::{method}"
@@ -233,6 +398,9 @@ def _validate_request_body(
 
     # Dereference schema if needed and raise error on schema component collisions
     schema = dereference_schema(schema, schema_components)
+    if "properties" not in schema and isinstance(schema.get("additionalProperties"), dict):
+        # A map body, such as files keyed by checksum: its values carry the named fields.
+        schema = dereference_schema(schema["additionalProperties"], schema_components)
 
     for body_param, param_data in schema["properties"].items():
         # Ensure body parameters have a description. Our API docs don't
@@ -265,7 +433,24 @@ def _validate_request_body(
         )
 
 
-def custom_postprocessing_hook(result: Any, generator: Any, **kwargs: Any) -> Any:
+def custom_postprocessing_hook(
+    result: dict[str, Any], generator: Any, **kwargs: Any
+) -> dict[str, Any]:
+    # Stamp before alias canonicalization so metadata stays with its operation.
+    for path, operations in result["paths"].items():
+        for method, operation in operations.items():
+            operation_key = (_canonical_issue_path(path), method)
+            routing: RoutingMetadata = {"silo": _OPERATION_SILOS.get(operation_key, "unknown")}
+            operation["x-sentry-routing"] = routing
+            if operation_key in _IDEMPOTENT_OPERATIONS:
+                operation["x-sentry-idempotent"] = True
+            if _PROJECT_PATH_PARAMETER in operation_key[0]:
+                operation["x-sentry-project-scope"] = "path"
+            elif operation_key in _PROJECT_SCOPE_OPERATIONS:
+                operation["x-sentry-project-scope"] = _PROJECT_SCOPE_OPERATIONS[operation_key]
+            elif _takes_project_filter(operation):
+                operation["x-sentry-project-scope"] = "filter"
+
     # Add servers override from endpoint class definitions
     for path, servers in _ENDPOINT_SERVERS.items():
         if path in result["paths"]:
@@ -288,6 +473,7 @@ def custom_postprocessing_hook(result: Any, generator: Any, **kwargs: Any) -> An
 
     # Fetch schema component references
     schema_components = result["components"]["schemas"]
+    schema_components[SENTRY_API_ERROR_COMPONENT] = sentry_api_error_schema()
 
     # The API docs derive each page's URL slug from its summary, so two public
     # operations sharing a summary would collide on the same docs URL.
@@ -295,6 +481,21 @@ def custom_postprocessing_hook(result: Any, generator: Any, **kwargs: Any) -> An
 
     for path, endpoints in result["paths"].items():
         for method_info in endpoints.values():
+            # These are the organization kwargs understood by the API gateway.
+            # Require the generated path parameter as well as its placeholder:
+            # aliases and legacy schemas can have incomplete parameter metadata.
+            organization_parameters = {
+                param["name"]
+                for param in method_info.get("parameters", [])
+                if param["in"] == "path"
+                and param["name"] in ("organization_id_or_slug", "organization_slug")
+                and "{" + param["name"] + "}" in path
+            }
+            if len(organization_parameters) == 1:
+                method_info["x-sentry-routing"]["organizationParameter"] = (
+                    organization_parameters.pop()
+                )
+
             endpoint_name = f"'{method_info['operationId']}'"
 
             summary = method_info.get("summary")
@@ -308,6 +509,7 @@ def custom_postprocessing_hook(result: Any, generator: Any, **kwargs: Any) -> An
                 summaries_seen[summary] = endpoint_name
 
             _check_tag(method_info, endpoint_name)
+            _check_project_scope_pointer(method_info, schema_components, endpoint_name)
             _check_description(
                 method_info,
                 f"Please add a description to your endpoint {endpoint_name} via docstring",
@@ -329,6 +531,28 @@ def custom_postprocessing_hook(result: Any, generator: Any, **kwargs: Any) -> An
                 raise SentryApiBuildError(
                     f"Unable to parse body parameters due to KeyError {e} for endpoint {endpoint_name}. Please post in #discuss-api to fix."
                 )
+    return result
+
+
+def relative_paths_hook(result: dict[str, Any], generator: Any, **kwargs: Any) -> dict[str, Any]:
+    """Make every path relative to the path of the first server URL, the API base path.
+
+    Clients then read the base path, and the API version in it, from `servers` instead of
+    from each path. An endpoint's `servers` name origins, so they get the base path too.
+    """
+    base_path = urlsplit(result["servers"][0]["url"]).path.rstrip("/")
+    paths = {}
+    for path, path_item in result["paths"].items():
+        if not path.startswith(f"{base_path}/"):
+            raise SentryApiBuildError(f"{path} is not under the API base path {base_path}.")
+        for operation in path_item.values():
+            if isinstance(operation, dict) and "servers" in operation:
+                # New dicts: the originals are the endpoint class's own `servers`.
+                operation["servers"] = [
+                    {**server, "url": server["url"] + base_path} for server in operation["servers"]
+                ]
+        paths[path.removeprefix(base_path)] = path_item
+    result["paths"] = paths
     return result
 
 
@@ -376,13 +600,26 @@ def _fix_nullable_enums(node: Any) -> None:
             _fix_nullable_enums(item)
 
 
+def _canonical_issue_path(path: str) -> str:
+    if "/shared/{var}/{share_id}" in path:
+        return path.replace("/shared/{var}/{share_id}", "/shared/issues/{share_id}")
+    if "{var}/{issue_id}" not in path:
+        return path
+    path = path.replace("{var}/{issue_id}", "issues/{issue_id}")
+    if path.startswith("/api/0/issues/"):
+        path = path.replace(
+            "/api/0/issues/", "/api/0/organizations/{organization_id_or_slug}/issues/"
+        )
+    return path
+
+
 def _fix_issue_paths(result: Any) -> Any:
     """
     The way we define `/issues/` paths causes some problems with drf-spectacular:
     - The path may be defined twice, with `/organizations/{organization_id_slug}` prefix and
       without. We want to use the `/organizations` prefixed path as it works across regions.
-    - The `/issues/` part of the path is defined as `issues|groups` for compatibility reasons,
-      but we only want to use `issues` in the docs
+    - The `/issues/` part of the path, including in `/shared/issues/`, is defined as
+      `issues|groups` for compatibility reasons, but we only want to use `issues` in the docs
 
     This function removes duplicate paths, removes the `issues|groups` path parameter and
     replaces it with `issues` in the path.
@@ -392,15 +629,11 @@ def _fix_issue_paths(result: Any) -> Any:
     modified_paths = []
 
     for path, endpoint in items:
-        if "{var}/{issue_id}" in path:
+        if _canonical_issue_path(path) != path:
             modified_paths.append(path)
 
     for path in modified_paths:
-        updated_path = path.replace("{var}/{issue_id}", "issues/{issue_id}")
-        if updated_path.startswith("/api/0/issues/"):
-            updated_path = updated_path.replace(
-                "/api/0/issues/", "/api/0/organizations/{organization_id_or_slug}/issues/"
-            )
+        updated_path = _canonical_issue_path(path)
         endpoint = result["paths"][path]
         for method in endpoint.keys():
             endpoint[method]["parameters"] = [

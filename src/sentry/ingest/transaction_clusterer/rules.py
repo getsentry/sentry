@@ -3,13 +3,13 @@ from datetime import datetime, timezone
 from typing import Protocol
 
 import sentry_sdk
+from sentry_sdk import traces
 
 from sentry.ingest.transaction_clusterer import ClustererNamespace
 from sentry.ingest.transaction_clusterer.datasource.redis import get_redis_client
 from sentry.ingest.transaction_clusterer.rule_validator import RuleValidator
 from sentry.models.project import Project
 from sentry.utils import metrics
-from sentry.utils.sdk import set_span_attribute
 
 from .base import ReplacementRule
 
@@ -150,7 +150,9 @@ class CompositeRuleStore:
         sorted_rules = [rule for rule in sorted_rules if rule[1] >= last_seen_deadline]
 
         if self.MERGE_MAX_RULES < len(rules):
-            set_span_attribute("discarded_rules", len(rules) - self.MERGE_MAX_RULES)
+            span = traces.get_current_span()
+            if span:
+                span.set_attribute("discarded_rules", len(rules) - self.MERGE_MAX_RULES)
             sentry_sdk.get_isolation_scope().set_context(
                 "clustering_rules_max",
                 {
@@ -204,20 +206,6 @@ def get_rules(namespace: ClustererNamespace, project: Project) -> RuleSet:
 def get_redis_rules(namespace: ClustererNamespace, project: Project) -> RuleSet:
     """Get rules from Redis."""
     return RedisRuleStore(namespace).read(project)
-
-
-def get_sorted_rules_from_redis(
-    namespace: ClustererNamespace, project: Project
-) -> list[tuple[ReplacementRule, int]]:
-    """Public interface for fetching rules for a project from Redis.
-
-    Typically `get_sorted_rules` is preferred, but for high throughput scenarios
-    it may be appropriate to use Redis instead.
-
-    The rules are ordered by specificity, meaning that rules that go deeper
-    into the URL tree occur first.
-    """
-    return RedisRuleStore(namespace).read_sorted(project)
 
 
 def get_sorted_rules(

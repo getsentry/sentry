@@ -24,11 +24,12 @@ class OrganizationEventsValidateEndpointTest(
 
     def do_request(self, query: Any) -> Response:
         self.login_as(user=self.user)
-        return self.client.get(
+        response: Response[Any] = self.client.get(
             reverse(self.viewname, kwargs={"organization_id_or_slug": self.organization.slug}),
             query,
             format="json",
         )
+        return response
 
     def test_no_projects(self) -> None:
         response = self.do_request({})
@@ -876,3 +877,49 @@ class OrganizationEventsValidateEndpointTest(
                 "attrType": None,
             },
         ]
+
+    def test_llm_passes_replacement_attribute_wrong_type(self) -> None:
+        response = self.do_request(
+            {
+                "project": [self.project.id],
+                "dataset": "spans",
+                "field": ["device.memory.estimated_capacity", "transaction"],
+                "query": "device.memory.estimated_capacity:50GB",
+                "orderby": ["-device.memory.estimated_capacity"],
+            }
+        )
+
+        assert response.status_code == 400, response.content
+        assert not response.data["valid"]
+
+        assert response.data["query"] == {
+            "error": "device.memory.estimated_capacity: Invalid number: 50GB. Expected number then optional k, m, or b suffix (e.g. 500k).",
+            "valid": False,
+            "fields": [],
+        }
+
+    def test_blank_query_is_accepted(self) -> None:
+        response = self.do_request(
+            {
+                "project": [self.project.id],
+                "dataset": "spans",
+                "field": ["span.duration"],
+                "query": "",
+            }
+        )
+
+        assert response.status_code == 200, response.content
+        assert response.data["valid"]
+        assert response.data["query"] == {"valid": True, "error": None, "fields": []}
+
+    def test_invalid_dataset_is_echoed_as_sent(self) -> None:
+        response = self.do_request(
+            {
+                "project": [self.project.id],
+                "dataset": " foobar ",
+            }
+        )
+
+        assert response.status_code == 400, response.content
+        assert response.data["dataset"][0]["name"] == " foobar "
+        assert not response.data["dataset"][0]["valid"]

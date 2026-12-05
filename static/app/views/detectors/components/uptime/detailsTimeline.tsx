@@ -1,4 +1,4 @@
-import {useEffect, useRef} from 'react';
+import {useEffect} from 'react';
 import styled from '@emotion/styled';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 
@@ -17,6 +17,7 @@ import type {UptimeDetector} from 'sentry/types/workflowEngine/detectors';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {
   checkStatusPrecedent,
+  MAX_BUCKET_INTERVAL,
   statusToText,
   tickStyle,
 } from 'sentry/views/insights/uptime/timelineConfig';
@@ -36,12 +37,12 @@ interface Props {
 
 export function DetailsTimeline({uptimeDetector, onStatsLoaded}: Props) {
   const {id} = uptimeDetector;
-  const elementRef = useRef<HTMLTableCellElement>(null);
-  const {width: containerWidth} = useDimensions({elementRef});
+  const {ref: elementRef, width: containerWidth} = useDimensions();
   const [timelineWidth] = useDebouncedValue(containerWidth, {wait: 500});
 
   const timeWindowConfig = useTimeWindowConfig({
     timelineWidth,
+    maxBucketInterval: MAX_BUCKET_INTERVAL,
     recomputeInterval: 60_000,
     recomputeOnWindowFocus: true,
   });

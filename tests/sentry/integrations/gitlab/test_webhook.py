@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import orjson
@@ -30,9 +31,10 @@ from sentry.models.grouplink import GroupLink
 from sentry.models.pullrequest import PullRequest, PullRequestLifecycleState
 from sentry.seer.code_review.webhooks.merge_request import handle_merge_request_event
 from sentry.silo.base import SiloMode
-from sentry.testutils.asserts import assert_failure_metric, assert_success_metric
+from sentry.testutils.asserts import assert_failure_metric
 from sentry.testutils.silo import assume_test_silo_mode, assume_test_silo_mode_of
 from sentry.types.activity import ActivityType
+from sentry.users.models.user import User
 
 ISSUE_KEY = "example.gitlab.com/group-x:cool-group/sentry#23"
 
@@ -85,7 +87,7 @@ class WebhookTest(GitLabWebhookTestCase):
         assert pull.head_commit_sha == "ba3e0d8ff79c80d5b0bbb4f3e2e343e0aaa662b7"
         assert pull.draft is False
 
-    def assert_group_link(self, group, pull):
+    def assert_group_link(self, group: Group, pull: PullRequest) -> None:
         link = GroupLink.objects.get()
         assert link.group_id == group.id
         assert link.linked_type == GroupLink.LinkedType.pull_request
@@ -508,6 +510,23 @@ class WebhookTest(GitLabWebhookTestCase):
             assert author.name
             assert author.organization_id == self.organization.id
 
+    def test_push_event_preloads_users_once_per_author(self) -> None:
+        self.create_gitlab_repo("getsentry/sentry")
+        push_event = orjson.loads(PUSH_EVENT)
+        first_commit = push_event["commits"][0]
+        repeat_commit = dict(first_commit, id="f" * 40)
+        push_event["commits"] = [first_commit, repeat_commit, push_event["commits"][1]]
+
+        with patch.object(
+            CommitAuthor, "preload_users", autospec=True, return_value=[]
+        ) as mock_preload:
+            self._post_push_event(orjson.dumps(push_event))
+
+        assert Commit.objects.count() == 3
+        assert CommitAuthor.objects.count() == 2
+        preloaded_emails = sorted(call.args[0].email for call in mock_preload.call_args_list)
+        assert preloaded_emails == ["gitlabdev@example.org", "jordi@example.org"]
+
     def test_push_event_ignore_commit(self) -> None:
         self.create_gitlab_repo("getsentry/sentry")
         response = self.client.post(
@@ -569,13 +588,27 @@ class WebhookTest(GitLabWebhookTestCase):
 
         assert_failure_metric(mock_record, error)
 
-    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
-    def test_merge_event_no_last_commit(self, mock_record: MagicMock) -> None:
-        payload = orjson.loads(MERGE_REQUEST_OPENED_EVENT)
+    def test_merge_event_no_last_commit_updates_available_fields(self) -> None:
+        self.create_gitlab_repo("getsentry/sentry")
 
-        # Remove required keys. There have been events in prod that are missing
-        # these important attributes. GitLab docs don't explain why though.
-        del payload["object_attributes"]["last_commit"]
+        response = self.client.post(
+            self.url,
+            data=MERGE_REQUEST_OPENED_EVENT,
+            content_type="application/json",
+            HTTP_X_GITLAB_TOKEN=WEBHOOK_TOKEN,
+            HTTP_X_GITLAB_EVENT="Merge Request Hook",
+        )
+        assert response.status_code == 204
+
+        pull_request = PullRequest.objects.get()
+        author_id = pull_request.author_id
+        head_commit_sha = pull_request.head_commit_sha
+
+        payload = orjson.loads(MERGE_REQUEST_OPENED_EVENT)
+        payload["object_attributes"]["action"] = "update"
+        payload["object_attributes"]["title"] = "Updated title"
+        payload["object_attributes"]["updated_at"] = "2017-09-29T16:12:57Z"
+        payload["object_attributes"]["last_commit"] = None
 
         response = self.client.post(
             self.url,
@@ -585,35 +618,32 @@ class WebhookTest(GitLabWebhookTestCase):
             HTTP_X_GITLAB_EVENT="Merge Request Hook",
         )
         assert response.status_code == 204
-        assert 0 == PullRequest.objects.count()
 
-        assert_success_metric(mock_record)
+        pull_request.refresh_from_db()
+        assert pull_request.title == "Updated title"
+        assert pull_request.author_id == author_id
+        assert pull_request.head_commit_sha == head_commit_sha
 
-    @patch("sentry.integrations.gitlab.webhooks.metrics.incr")
-    def test_merge_event_no_author_email_does_not_error(self, mock_incr: MagicMock) -> None:
-        # A repo exists (so the processor runs), but the MR has no commit author
-        # email. The PR processor must stop cleanly rather than raising, which
-        # _handle would otherwise catch and mislabel as a processor error.
+    def test_merge_event_no_author_email_processes_partial_event(self) -> None:
         self.create_gitlab_repo("getsentry/sentry")
         payload = orjson.loads(MERGE_REQUEST_OPENED_EVENT)
-        del payload["object_attributes"]["last_commit"]
+        payload["object_attributes"]["last_commit"]["author"]["email"] = None
 
-        response = self.client.post(
-            self.url,
-            data=orjson.dumps(payload),
-            content_type="application/json",
-            HTTP_X_GITLAB_TOKEN=WEBHOOK_TOKEN,
-            HTTP_X_GITLAB_EVENT="Merge Request Hook",
-        )
+        processor = MagicMock()
+        with patch.object(MergeEventWebhook, "WEBHOOK_EVENT_PROCESSORS", (processor,)):
+            response = self.client.post(
+                self.url,
+                data=orjson.dumps(payload),
+                content_type="application/json",
+                HTTP_X_GITLAB_TOKEN=WEBHOOK_TOKEN,
+                HTTP_X_GITLAB_EVENT="Merge Request Hook",
+            )
         assert response.status_code == 204
-        assert 0 == PullRequest.objects.count()
 
-        error_metrics = [
-            c
-            for c in mock_incr.call_args_list
-            if c.args and c.args[0] == "gitlab.webhook.processor.error"
-        ]
-        assert error_metrics == []
+        pull_request = PullRequest.objects.get()
+        assert pull_request.author is None
+        assert pull_request.head_commit_sha == "ba3e0d8ff79c80d5b0bbb4f3e2e343e0aaa662b7"
+        processor.assert_called_once()
 
     def test_merge_event_invokes_code_review_handler(self) -> None:
         # The code-review handler is wired into the endpoint via the processor
@@ -764,7 +794,7 @@ class WebhookTest(GitLabWebhookTestCase):
         assert pull.merged_at == merged_at
         assert pull.closed_at == closed_at
 
-    def _post_merge_event(self, payload: dict) -> None:
+    def _post_merge_event(self, payload: dict[str, Any]) -> None:
         response = self.client.post(
             self.url,
             data=orjson.dumps(payload),
@@ -985,7 +1015,7 @@ class WebhookTest(GitLabWebhookTestCase):
         "organizations:integrations-gitlab-project-management",
     ]
 
-    def _post_issue_event(self, event: dict) -> None:
+    def _post_issue_event(self, event: dict[str, Any]) -> None:
         response = self.client.post(
             self.url,
             data=orjson.dumps(event),
@@ -1002,7 +1032,7 @@ class WebhookTest(GitLabWebhookTestCase):
             ).update(config={"sync_reverse_assignment": True})
         return self.link_issue()
 
-    def _create_gitlab_member(self, username: str, external_id: int):
+    def _create_gitlab_member(self, username: str, external_id: int) -> User:
         member = self.create_user(email=f"{username}@example.com")
         self.create_member(organization=self.organization, user=member, teams=[self.team])
         self.create_external_user(
@@ -1015,8 +1045,10 @@ class WebhookTest(GitLabWebhookTestCase):
         )
         return member
 
-    def _assigned_event(self, username: str, external_id: int, updated_at: str) -> dict:
+    def _assigned_event(self, username: str, external_id: int, updated_at: str) -> dict[str, Any]:
         event = orjson.loads(ISSUE_ASSIGNED_EVENT)
+        if not isinstance(event, dict):
+            raise TypeError("Issue assigned event is not a JSON object")
         event["object_attributes"]["updated_at"] = updated_at
         event["assignees"] = [{"id": external_id, "username": username}]
         return event

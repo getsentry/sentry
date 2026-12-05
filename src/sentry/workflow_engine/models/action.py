@@ -21,6 +21,7 @@ from sentry.workflow_engine.registry import action_handler_registry
 from sentry.workflow_engine.types import (
     ActionHandler,
     ActionInvocation,
+    UnsupportedActionEvent,
     WorkflowEventData,
     WorkflowId,
 )
@@ -78,6 +79,7 @@ class Action(DefaultFieldsModel, JSONConfigBase):
 
         PLUGIN = "plugin"
         WEBHOOK = "webhook"
+        SEER_INVESTIGATION = "seer_investigation"
 
         def is_integration(self) -> bool:
             """
@@ -89,14 +91,14 @@ class Action(DefaultFieldsModel, JSONConfigBase):
                 Action.Type.SENTRY_APP,
                 Action.Type.PLUGIN,
                 Action.Type.WEBHOOK,
+                Action.Type.SEER_INVESTIGATION,
             ]
 
     # The type field is used to denote the type of action we want to trigger
     type = models.TextField(choices=[(t.value, t.value) for t in Type])
     data = models.JSONField(default=dict)
 
-    # LEGACY: The integration_id is used to map the integration_id found in the AlertRuleTriggerAction
-    # This allows us to map the way we're saving the notification channels to the action.
+    # The integration that owns this action's notification channel.
     integration_id = HybridCloudForeignKey(
         "sentry.Integration", blank=True, null=True, on_delete="CASCADE"
     )
@@ -133,14 +135,20 @@ class Action(DefaultFieldsModel, JSONConfigBase):
     ) -> None:
         from sentry.workflow_engine.processors.detector import get_preferred_detector
 
+        organization = event_data.get_organization()
+        handler = self.get_handler()
+        handler.validate_event_data(event_data)
         detector = get_preferred_detector(event_data)
+        if detector.get_organization_id() != organization.id:
+            raise UnsupportedActionEvent(
+                "Action detector and event must belong to the same organization"
+            )
 
         with metrics.timer(
             "workflow_engine.action.trigger.execution_time",
             tags={"action_type": self.type, "detector_type": detector.type},
             sample_rate=1.0,
         ):
-            handler = self.get_handler()
             invocation = ActionInvocation(
                 event_data=event_data,
                 action=self,
@@ -148,6 +156,7 @@ class Action(DefaultFieldsModel, JSONConfigBase):
                 notification_uuid=notification_uuid,
                 workflow_id=workflow_id,
             )
+            handler.validate_invocation(invocation)
             handler.execute(invocation)
 
         metrics.incr(
@@ -161,24 +170,10 @@ class Action(DefaultFieldsModel, JSONConfigBase):
             extra={
                 "detector_id": detector.id,
                 "action_id": self.id,
+                "organization_id": organization.id,
+                "group_id": event_data.group_id,
             },
         )
 
     def get_dedup_key(self) -> str:
-        key_parts = [self.type]
-        if self.integration_id:
-            key_parts.append(str(self.integration_id))
-
-        if self.config:
-            config = self.config.copy()
-            config.pop("target_display", None)
-            key_parts.append(str(config))
-
-        if self.data:
-            data = self.data.copy()
-            if "dynamic_form_fields" in data:
-                data = data["dynamic_form_fields"]
-
-            key_parts.append(str(data))
-
-        return ":".join(key_parts)
+        return self.get_handler().get_dedup_key(self)

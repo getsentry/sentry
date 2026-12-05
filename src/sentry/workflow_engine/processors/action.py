@@ -1,4 +1,5 @@
 from collections import defaultdict
+from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
@@ -26,7 +27,12 @@ from sentry.workflow_engine.models import (
 )
 from sentry.workflow_engine.registry import action_handler_registry
 from sentry.workflow_engine.tasks.actions import build_trigger_action_task_params, trigger_action
-from sentry.workflow_engine.types import ActionId, WorkflowEventData, WorkflowId
+from sentry.workflow_engine.types import (
+    ActionId,
+    UnsupportedActionEvent,
+    WorkflowEventData,
+    WorkflowId,
+)
 from sentry.workflow_engine.utils import log_context, scopedstats
 
 logger = log_context.get_logger(__name__)
@@ -129,8 +135,8 @@ def _bulk_insert_workflow_action_group_statuses(
     exists_checks=True after an IntegrityError.
     """
     # XXX: the query does not currently include batch size limit like bulk_create does
-    values_placeholders = []
-    values_data = []
+    values_placeholders: list[str] = []
+    values_data: list[int | datetime] = []
     for s in missing_statuses:
         values_placeholders.append("(%s, %s, %s, %s, %s)")
         values_data.extend([s.workflow_id, s.action_id, s.group_id, now, now])
@@ -209,38 +215,49 @@ def update_workflow_action_group_statuses(
     )
 
 
+def get_supported_actions(
+    actions: Iterable[Action], event_data: WorkflowEventData
+) -> Iterator[Action]:
+    # Check organization ownership even when every handler rejects the event.
+    event_data.get_organization()
+    for action in actions:
+        try:
+            action.get_handler().validate_event_data(event_data)
+        except UnsupportedActionEvent:
+            metrics.incr(
+                "workflow_engine.action.unsupported_event", tags={"action_type": action.type}
+            )
+        else:
+            yield action
+
+
 def get_unique_active_actions(
     actions_queryset: BaseQuerySet[Action],
-    group: Group,
+    event_data: WorkflowEventData,
 ) -> BaseQuerySet[Action]:
-    """
-    Returns a queryset of unique active actions based on their handler's dedup_key method.
-    Group is used for logging only.
-    """
+    """Return one active, supported action per handler deduplication key."""
     dedup_key_to_action_id: dict[str, int] = {}
 
     dropped = defaultdict[str, set[int]](set)
 
-    for action in actions_queryset:
-        # We only want to fire active actions
-        if action.status != ObjectStatus.ACTIVE:
-            continue
-
+    active_actions = (action for action in actions_queryset if action.status == ObjectStatus.ACTIVE)
+    for action in get_supported_actions(active_actions, event_data):
         dedup_key = action.get_dedup_key()
         previous_action_id = dedup_key_to_action_id.get(dedup_key)
         if previous_action_id is not None:
             dropped[dedup_key].add(previous_action_id)
         dedup_key_to_action_id[dedup_key] = action.id
 
+    group = event_data.group
     for dedup_key, action_ids in dropped.items():
-        group_type = group.issue_type.slug
+        group_type = group.issue_type.slug if group is not None else "none"
         logger.info(
             "workflow_engine.action.dedup.dropped",
             extra={
                 "dedup_key": dedup_key,
                 "dropped_action_ids": sorted(action_ids),
                 "replacement_action_id": dedup_key_to_action_id[dedup_key],
-                "group_id": group.id,
+                "group_id": group.id if group is not None else None,
                 "group_type": group_type,
             },
         )
@@ -258,7 +275,7 @@ def fire_actions(
     workflow_uuid_map: dict[WorkflowId, str],
     action_to_workflow_id: dict[ActionId, WorkflowId],
 ) -> None:
-    deduped_actions = get_unique_active_actions(actions, event_data.group)
+    deduped_actions = get_unique_active_actions(actions, event_data)
 
     for action in deduped_actions:
         workflow_id = action_to_workflow_id[action.id]
@@ -295,7 +312,7 @@ def filter_recently_fired_workflow_actions(
 
     action_to_statuses = get_workflow_action_group_statuses(
         action_to_workflows_ids=action_to_workflows_ids,
-        group=event_data.group,
+        group=event_data.require_group(),
         workflow_ids=workflow_ids,
     )
     now = timezone.now()
@@ -304,7 +321,7 @@ def filter_recently_fired_workflow_actions(
             action_to_workflows_ids=action_to_workflows_ids,
             action_to_statuses=action_to_statuses,
             workflows=workflows,
-            group=event_data.group,
+            group=event_data.require_group(),
             now=now,
         )
     )
@@ -398,12 +415,15 @@ def is_action_permitted(action_type: Action.Type, organization: Organization) ->
     """
     Check if an action type is permitted for an organization.
     """
-    if not action_type.is_integration():
-        return True
-    integration_features = _get_integration_features(action_type)
-    required_org_features = integration_features.intersection(_ACTION_RELEVANT_INTEGRATION_FEATURES)
-    feature_names = [
-        f"organizations:integrations-{integration_feature}"
-        for integration_feature in required_org_features
-    ]
+    handler = action_handler_registry.get(action_type)
+    feature_names = [gate.name for gate in handler.required_features]
+    if action_type.is_integration():
+        integration_features = _get_integration_features(action_type)
+        required_org_features = integration_features.intersection(
+            _ACTION_RELEVANT_INTEGRATION_FEATURES
+        )
+        feature_names.extend(
+            f"organizations:integrations-{integration_feature}"
+            for integration_feature in required_org_features
+        )
     return all(features.has(feature_name, organization) for feature_name in feature_names)

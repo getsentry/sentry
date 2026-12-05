@@ -29,9 +29,7 @@ const BASE_CONVERSATION: Conversation = {
 };
 
 describe('useConversations', () => {
-  const organization = OrganizationFixture({
-    features: ['gen-ai-conversations'],
-  });
+  const organization = OrganizationFixture();
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
@@ -47,46 +45,6 @@ describe('useConversations', () => {
     const {result} = renderHookWithProviders(() => useConversations(), {organization});
 
     await waitFor(() => expect(result.current.isFetching).toBe(false));
-  });
-
-  it('preserves string firstInput', async () => {
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/agents/conversations/`,
-      body: [{...BASE_CONVERSATION, firstInput: 'hello', lastOutput: null}],
-    });
-
-    const {result} = renderHookWithProviders(() => useConversations(), {organization});
-
-    await waitFor(() => expect(result.current.isFetching).toBe(false));
-
-    expect(result.current.data[0]?.firstInput).toBe('hello');
-  });
-
-  it('preserves string lastOutput', async () => {
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/agents/conversations/`,
-      body: [{...BASE_CONVERSATION, firstInput: null, lastOutput: 'world'}],
-    });
-
-    const {result} = renderHookWithProviders(() => useConversations(), {organization});
-
-    await waitFor(() => expect(result.current.isFetching).toBe(false));
-
-    expect(result.current.data[0]?.lastOutput).toBe('world');
-  });
-
-  it('handles null firstInput and lastOutput', async () => {
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/agents/conversations/`,
-      body: [{...BASE_CONVERSATION, firstInput: null, lastOutput: null}],
-    });
-
-    const {result} = renderHookWithProviders(() => useConversations(), {organization});
-
-    await waitFor(() => expect(result.current.isFetching).toBe(false));
-
-    expect(result.current.data[0]?.firstInput).toBeNull();
-    expect(result.current.data[0]?.lastOutput).toBeNull();
   });
 
   it('preserves the server sort order', async () => {
@@ -131,5 +89,43 @@ describe('useConversations', () => {
     await waitFor(() => expect(result.current.isFetching).toBe(false));
 
     expect(result.current.isDirectHit).toBe(false);
+  });
+
+  it('adds the errors filter when errorsOnly is set', async () => {
+    const request = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/agents/conversations/`,
+      body: [],
+      match: [
+        MockApiClient.matchQuery({
+          query: '(conversation.errors:>0) and (gen_ai.tool.name:search)',
+        }),
+      ],
+    });
+
+    const {result} = renderHookWithProviders(() => useConversations(), {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: '/',
+          query: {errorsOnly: 'true', query: 'gen_ai.tool.name:search'},
+        },
+      },
+    });
+
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+    expect(request).toHaveBeenCalled();
+  });
+
+  it('does not add the errors filter by default', async () => {
+    const request = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/agents/conversations/`,
+      body: [],
+      match: [MockApiClient.matchQuery({query: ''})],
+    });
+
+    const {result} = renderHookWithProviders(() => useConversations(), {organization});
+
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+    expect(request).toHaveBeenCalled();
   });
 });

@@ -65,15 +65,22 @@ class NotificationSource(StrEnum):
 
     # SEER
     SEER_AUTOFIX_ERROR = "seer-autofix-error"
+    SEER_AUTOFIX_STOPPED = "seer-autofix-stopped"
     SEER_AUTOFIX_UPDATE = "seer-autofix-update"
     SEER_AUTOFIX_TRIGGER = "seer-autofix-trigger"
     SEER_AUTOFIX_FOOTER = "seer-autofix-footer"
     SEER_AUTOFIX_SUCCESS = "seer-autofix-success"
+    SEER_AUTOFIX_OUT_OF_CREDITS = "seer-autofix-out-of-credits"
     SEER_AGENT_RESPONSE = "seer-agent-response"
     SEER_AGENT_ERROR = "seer-agent-error"
     SEER_AGENT_WRITE_APPROVAL = "seer-agent-write-approval"
+    SEER_AGENT_OUT_OF_CREDITS = "seer-agent-out-of-credits"
+    SEER_AUTOMATION_RUN_STARTED = "seer-automation-run-started"
     SEER_INVESTIGATION_STARTED = "seer-investigation-started"
     SEER_INVESTIGATION_ERROR = "seer-investigation-error"
+    SEER_INVESTIGATION_STATUS = "seer-investigation-status"
+    SEER_INVESTIGATION_CONCLUSION = "seer-investigation-conclusion"
+    SEER_INVESTIGATION_ANNOUNCEMENT = "seer-investigation-announcement"
 
     # SENTRY_APP
     SENTRY_APP_WEBHOOK_DISABLED = "sentry-app-webhook-disabled"
@@ -133,13 +140,20 @@ NOTIFICATION_SOURCE_MAP: dict[NotificationCategory, list[NotificationSource]] = 
     NotificationCategory.SEER: [
         NotificationSource.SEER_AUTOFIX_TRIGGER,
         NotificationSource.SEER_AUTOFIX_ERROR,
+        NotificationSource.SEER_AUTOFIX_STOPPED,
         NotificationSource.SEER_AUTOFIX_SUCCESS,
         NotificationSource.SEER_AUTOFIX_UPDATE,
+        NotificationSource.SEER_AUTOFIX_OUT_OF_CREDITS,
         NotificationSource.SEER_AGENT_RESPONSE,
         NotificationSource.SEER_AGENT_ERROR,
         NotificationSource.SEER_AGENT_WRITE_APPROVAL,
+        NotificationSource.SEER_AGENT_OUT_OF_CREDITS,
+        NotificationSource.SEER_AUTOMATION_RUN_STARTED,
         NotificationSource.SEER_INVESTIGATION_STARTED,
         NotificationSource.SEER_INVESTIGATION_ERROR,
+        NotificationSource.SEER_INVESTIGATION_STATUS,
+        NotificationSource.SEER_INVESTIGATION_CONCLUSION,
+        NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT,
     ],
     NotificationCategory.SENTRY_APP: [
         NotificationSource.SENTRY_APP_WEBHOOK_DISABLED,
@@ -185,7 +199,9 @@ class NotificationProviderKey(StrEnum):
     DISCORD = ExternalProviderEnum.DISCORD
 
 
-SHADOW_PROVIDERS: dict[str, NotificationProviderKey] = {
+SLACK_PROVIDERS = frozenset({NotificationProviderKey.SLACK, NotificationProviderKey.SLACK_STAGING})
+
+ALERT_ACTION_PROVIDERS: dict[str, NotificationProviderKey] = {
     "slack": NotificationProviderKey.SLACK,
     "slack_staging": NotificationProviderKey.SLACK_STAGING,
     "discord": NotificationProviderKey.DISCORD,
@@ -413,6 +429,10 @@ class NotificationSectionType(StrEnum):
     """
     A quoted block of text, rendered as a blockquote.
     """
+    MARKDOWN = "markdown"
+    """
+    Markdown source, such as a user's comment, that each provider renders natively.
+    """
 
 
 class NotificationSection(Protocol):
@@ -461,6 +481,21 @@ class CodeSection(NotificationSection):
 class BlockQuoteSection(NotificationSection):
     blocks: list[NotificationTextBlock]
     type: Literal[NotificationSectionType.BLOCK_QUOTE] = NotificationSectionType.BLOCK_QUOTE
+
+
+@dataclass
+class MarkdownSection(NotificationSection):
+    """
+    The text of its blocks is Markdown source, joined with newlines. Formatting such as
+    BoldTextBlock is ignored; write it as Markdown instead.
+    """
+
+    blocks: list[NotificationTextBlock]
+    type: Literal[NotificationSectionType.MARKDOWN] = NotificationSectionType.MARKDOWN
+
+    @classmethod
+    def render_blocks(cls, blocks: list[NotificationTextBlock]) -> str:
+        return "\n".join(block.text for block in blocks)
 
 
 @dataclass

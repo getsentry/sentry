@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from django.conf import settings
@@ -102,7 +103,7 @@ def test_cache_validate_stale_timestamp() -> None:
         }
     ):
         namespace = "test"
-        key = "spans:1:key"
+        key = "profiles:1:key"
         cache.clear()
         cache.set(
             indexer_cache._make_namespaced_cache_key(namespace, key),
@@ -216,7 +217,14 @@ def test_ttl_jitter() -> None:
     ttl_2 = indexer_cache.randomized_ttl
     assert base_ttl <= ttl_2 <= max_ttl
 
-    assert not ttl_1 == ttl_2
+    # Two real draws land on the same whole second about once in 1800 runs, so check the spread
+    # with fixed draws instead.
+    with patch("sentry.sentry_metrics.indexer.cache.random") as mock_random:
+        mock_random.uniform.side_effect = [0.0, 0.1, 0.25]
+        assert indexer_cache.randomized_ttl == base_ttl
+        assert indexer_cache.randomized_ttl == base_ttl + 720
+        assert indexer_cache.randomized_ttl == max_ttl
+    mock_random.uniform.assert_called_with(0, 0.25)
 
 
 def test_separate_namespacing() -> None:
@@ -229,9 +237,9 @@ def test_separate_namespacing() -> None:
         namespace = "test"
         indexer_cache.set(namespace, "sessions:3:what", 1)
         assert indexer_cache.get(namespace, "sessions:3:what") == 1
-        indexer_cache.set(namespace, "transactions:3:what", 2)
+        indexer_cache.set(namespace, "profiles:3:what", 2)
         assert indexer_cache.get(namespace, "sessions:3:what") == 1
-        assert indexer_cache.get(namespace, "transactions:3:what") == 2
+        assert indexer_cache.get(namespace, "profiles:3:what") == 2
 
 
 def test_is_valid_timestamp() -> None:

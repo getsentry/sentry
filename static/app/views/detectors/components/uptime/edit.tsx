@@ -8,23 +8,22 @@ import * as Layout from 'sentry/components/layouts/thirds';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
-import type {RouteComponentProps} from 'sentry/types/legacyReactRouter';
 import type {Organization} from 'sentry/types/organization';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
 import {useNavigate} from 'sentry/utils/useNavigate';
-import {UptimeAlertForm} from 'sentry/views/detectors/components/uptime/uptimeAlertForm';
 import {makeMonitorBasePathname} from 'sentry/views/detectors/pathnames';
 import {useUptimeRule} from 'sentry/views/insights/uptime/utils/useUptimeRule';
 
-type RouteParams = {
-  projectId: string;
-  ruleId: string;
-};
+import {UptimeAlertForm} from './uptimeAlertForm';
+
+type RouteParams = {projectId: string; ruleId: string};
 
 type Props = {
   onChangeTitle: (data: string) => void;
   organization: Organization;
-} & RouteComponentProps<RouteParams>;
+  params: RouteParams;
+};
 
 export function UptimeRulesEdit({params, onChangeTitle, organization}: Props) {
   const api = useApi();
@@ -49,7 +48,7 @@ export function UptimeRulesEdit({params, onChangeTitle, organization}: Props) {
   }
 
   if (isError) {
-    if (error?.status === 404) {
+    if (error instanceof RequestError && error.status === 404) {
       return (
         <Alert.Container>
           <Alert variant="danger">{t('This alert rule could not be found.')}</Alert>

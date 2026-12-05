@@ -1,5 +1,10 @@
-import {useEffect, useMemo} from 'react';
-import {skipToken, useInfiniteQuery} from '@tanstack/react-query';
+import {useCallback, useEffect, useMemo, useState} from 'react';
+import {
+  skipToken,
+  useInfiniteQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 
 import {
   ALL_ACCESS_PROJECTS,
@@ -7,17 +12,31 @@ import {
 } from 'sentry/components/pageFilters/constants';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
+import type {PageFilters} from 'sentry/types/core';
+import type {Organization} from 'sentry/types/organization';
+import {apiFetchInfinite} from 'sentry/utils/api/apiFetch';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import type {ParsedHeader} from 'sentry/utils/parseLinkHeader';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {getGenAiOperationTypeFromSpanName} from 'sentry/views/insights/pages/agents/utils/query';
+import {MAX_PICKABLE_DAYS} from 'sentry/views/explore/conversations/settings';
+import {
+  getConversationUserIdentity,
+  type ConversationUserIdentity,
+} from 'sentry/views/explore/conversations/utils/conversationUser';
+import type {TraceItemDetailsMeta} from 'sentry/views/explore/hooks/useTraceItemDetails';
+import {markScrubbedValue} from 'sentry/views/insights/pages/agents/components/scrubbedText';
+import {buildAiSpanTree} from 'sentry/views/insights/pages/agents/utils/aiSpanTree';
+import {isEvaluationOperation} from 'sentry/views/insights/pages/agents/utils/evaluation';
+import {isExtractionOperation} from 'sentry/views/insights/pages/agents/utils/extraction';
 import type {AITraceSpanNode} from 'sentry/views/insights/pages/agents/utils/types';
 import {SpanFields} from 'sentry/views/insights/types';
-import {AiSpanDetails} from 'sentry/views/performance/traceDetails/traceDrawer/details/span/aiSpanDetails';
-import type {TraceTreeNodeDetailsProps} from 'sentry/views/performance/traceDetails/traceDrawer/tabs/traceTreeNodeDetails';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
+import {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 
 export interface UseConversationsOptions {
   conversationId: string;
+  /** Fetch every page for callers that do not provide pagination controls. */
+  autoFetchAll?: boolean;
   endTimestamp?: number;
   /**
    * Projects to scope the span query to, overriding the page filters. A caller
@@ -32,7 +51,7 @@ export interface UseConversationsOptions {
 /**
  * Raw span data returned from the AI conversation details endpoint
  */
-interface ConversationApiSpan {
+export interface ConversationApiSpan {
   'gen_ai.conversation.id': string;
   parent_span: string;
   'precise.finish_ts': number;
@@ -59,8 +78,10 @@ interface ConversationApiSpan {
   'gen_ai.request.model'?: string;
   'gen_ai.response.model'?: string;
   'gen_ai.response.object'?: string;
+  'gen_ai.system_instructions'?: string;
   'gen_ai.tool.call.arguments'?: string;
   'gen_ai.tool.call.result'?: string;
+  'gen_ai.tool.call.result.size'?: number | null;
   'gen_ai.tool.name'?: string;
   'gen_ai.usage.cache_creation.input_tokens'?: number;
   'gen_ai.usage.cache_read.input_tokens'?: number;
@@ -71,6 +92,8 @@ interface ConversationApiSpan {
   'gen_ai.usage.output_tokens.reasoning'?: number;
   'gen_ai.usage.reasoning.output_tokens'?: number;
   'gen_ai.usage.total_tokens'?: number;
+  /** How PII scrubbing changed the span's string attributes, keyed by attribute. */
+  meta?: TraceItemDetailsMeta;
   occurrences?: TraceTree.EAPOccurrence[];
   'span.description'?: string;
   'span.op'?: string;
@@ -114,44 +137,62 @@ export interface ConversationStats {
   usageByModel: ConversationModelUsage[];
 }
 
-interface ConversationApiResponse {
+export interface ConversationApiResponse {
   conversationId: string;
   spans: ConversationApiSpan[];
   stats: ConversationStats;
   title: string | null;
 }
 
-function isGenAiSpan(span: ConversationApiSpan): boolean {
-  if (span['gen_ai.operation.type']) {
-    return true;
-  }
-  return (
-    (span['span.op']?.startsWith('gen_ai.') ?? false) ||
-    (span['span.name']?.startsWith('gen_ai.') ?? false)
-  );
-}
-
 interface UseConversationResult {
+  canAutoFetchNextPage: boolean;
   error: boolean;
+  hasNextPage: boolean;
+  hasReachedPageLimit: boolean;
+  isFetchingNextPage: boolean;
   isLoading: boolean;
+  isNextPageError: boolean;
+  loadNextPage: () => void;
+  loadRemainingPages: (signal: AbortSignal) => Promise<number>;
+  loadedPageCount: number;
   nodeTraceMap: Map<string, string>;
   nodes: AITraceSpanNode[];
   stats: ConversationStats | null;
   title: string | null;
+  /** Who the conversation was with, from the first span that says. */
+  user: ConversationUserIdentity | null;
+}
+
+/** Marks where PII scrubbing changed the span's values, see `markScrubbedValue`. */
+function markScrubbedSpan(apiSpan: ConversationApiSpan): ConversationApiSpan {
+  const {meta} = apiSpan;
+  const operationName = apiSpan['gen_ai.operation.name'];
+  // Evaluations and extractions are parsed into their own views, which render
+  // their values as plain text.
+  if (
+    !meta ||
+    isEvaluationOperation(operationName) ||
+    isExtractionOperation(operationName)
+  ) {
+    return apiSpan;
+  }
+  const markedValues = Object.entries(apiSpan).flatMap(([attribute, value]) =>
+    attribute in meta && typeof value === 'string'
+      ? [[attribute, markScrubbedValue(attribute, value, meta, apiSpan.project)]]
+      : []
+  );
+  return {...apiSpan, ...Object.fromEntries(markedValues)};
 }
 
 /**
- * Creates a node-like object from a flat API span response so existing UI
- * components (AiSpanTimeline, MessagesPanel) work without full trace fetches.
+ * Creates a trace node from a flat API span response so existing UI components
+ * (AiSpanTimeline, MessagesPanel) work without full trace fetches. Its parent is
+ * linked once all of the conversation's nodes exist.
  */
 function createNodeFromApiSpan(
   apiSpan: ConversationApiSpan,
-  nodeMap: Map<string, AITraceSpanNode>
+  organization: Organization
 ): AITraceSpanNode {
-  const operationType =
-    apiSpan['gen_ai.operation.type'] ||
-    getGenAiOperationTypeFromSpanName(apiSpan['span.name']);
-
   const duration = apiSpan['precise.finish_ts'] - apiSpan['precise.start_ts'];
   const value: TraceTree.EAPSpan = {
     children: [],
@@ -178,10 +219,10 @@ function createNodeFromApiSpan(
       [SpanFields.GEN_AI_CONVERSATION_ID]: apiSpan['gen_ai.conversation.id'],
       [SpanFields.GEN_AI_EMBEDDINGS_INPUT]: apiSpan['gen_ai.embeddings.input'] ?? '',
       [SpanFields.GEN_AI_INPUT_MESSAGES]: apiSpan['gen_ai.input.messages'] ?? '',
-      // Recognizes evaluation and embeddings spans, which report the ai_client
-      // operation type.
+      // Recognizes evaluation, extraction and embeddings spans, which report the
+      // ai_client operation type.
       [SpanFields.GEN_AI_OPERATION_NAME]: apiSpan['gen_ai.operation.name'] ?? '',
-      [SpanFields.GEN_AI_OPERATION_TYPE]: operationType ?? '',
+      [SpanFields.GEN_AI_OPERATION_TYPE]: apiSpan['gen_ai.operation.type'] ?? '',
       [SpanFields.GEN_AI_MEMORY_STORE_ID]: apiSpan['gen_ai.memory.store.id'] ?? '',
       [SpanFields.GEN_AI_MEMORY_QUERY_TEXT]: apiSpan['gen_ai.memory.query.text'] ?? '',
       [SpanFields.GEN_AI_MEMORY_RECORD_ID]: apiSpan['gen_ai.memory.record.id'] ?? '',
@@ -191,12 +232,17 @@ function createNodeFromApiSpan(
       }),
       [SpanFields.GEN_AI_OUTPUT_MESSAGES]: apiSpan['gen_ai.output.messages'] ?? '',
       [SpanFields.GEN_AI_RESPONSE_OBJECT]: apiSpan['gen_ai.response.object'] ?? '',
+      [SpanFields.GEN_AI_SYSTEM_INSTRUCTIONS]:
+        apiSpan['gen_ai.system_instructions'] ?? '',
       [SpanFields.GEN_AI_REQUEST_MODEL]: apiSpan['gen_ai.request.model'] ?? '',
       [SpanFields.GEN_AI_RESPONSE_MODEL]: apiSpan['gen_ai.response.model'] ?? '',
       [SpanFields.GEN_AI_AGENT_NAME]: apiSpan['gen_ai.agent.name'] ?? '',
       [SpanFields.GEN_AI_TOOL_NAME]: apiSpan['gen_ai.tool.name'] ?? '',
       'gen_ai.tool.call.arguments': apiSpan['gen_ai.tool.call.arguments'] ?? '',
       'gen_ai.tool.call.result': apiSpan['gen_ai.tool.call.result'] ?? '',
+      ...(typeof apiSpan['gen_ai.tool.call.result.size'] === 'number' && {
+        'gen_ai.tool.call.result.size': apiSpan['gen_ai.tool.call.result.size'],
+      }),
       ...(apiSpan['gen_ai.usage.input_tokens'] !== undefined && {
         [SpanFields.GEN_AI_USAGE_INPUT_TOKENS]: apiSpan['gen_ai.usage.input_tokens'],
       }),
@@ -225,152 +271,55 @@ function createNodeFromApiSpan(
     },
   };
 
-  const startMs = value.start_timestamp * 1e3;
-  const durationMs = (value.end_timestamp - value.start_timestamp) * 1e3;
-  const parentSpanId = apiSpan.parent_span;
-
-  const dedupeByIssueId = <T extends {issue_id: number}>(issues: T[]): T[] => {
-    const seen = new Set<number>();
-    return issues.filter(issue => {
-      if (seen.has(issue.issue_id)) {
-        return false;
-      }
-      seen.add(issue.issue_id);
-      return true;
-    });
-  };
-
-  const uniqueErrorIssues = dedupeByIssueId(value.errors);
-  const uniqueOccurrenceIssues = dedupeByIssueId(value.occurrences);
-
-  const node = {
-    id: apiSpan.span_id,
-    value,
-    type: 'span' as const,
-    extra: null,
-    space: [startMs, durationMs] as [number, number],
-    op: value.op,
-    description: value.description,
-    startTimestamp: value.start_timestamp,
-    endTimestamp: value.end_timestamp,
-    projectSlug: value.project_slug,
-    attributes: value.additional_attributes,
-    errors: new Set<TraceTree.TraceErrorIssue>(value.errors),
-    occurrences: new Set<TraceTree.TraceOccurrence>(value.occurrences),
-    profileId: undefined,
-    profilerId: undefined,
-    uniqueErrorIssues,
-    uniqueOccurrenceIssues,
-    uniqueIssues: [
-      ...uniqueErrorIssues,
-      ...uniqueOccurrenceIssues,
-    ] as TraceTree.TraceIssue[],
-
-    findClosestParentTransaction: () => null,
-    findParent<T>(predicate: (node: T) => boolean): T | null {
-      let currentParentId: string | undefined = parentSpanId;
-      while (currentParentId) {
-        const parentNode = nodeMap.get(currentParentId);
-        if (!parentNode) {
-          break;
-        }
-        if (predicate(parentNode as unknown as T)) {
-          return parentNode as unknown as T;
-        }
-        currentParentId = parentNode.value?.parent_span_id ?? undefined;
-      }
-      return null;
-    },
-    findParentEapTransaction: () => null,
-
-    renderDetails(props: TraceTreeNodeDetailsProps<AITraceSpanNode>) {
-      return <AiSpanDetails node={props.node} traceId={props.traceId} />;
-    },
-  };
-
-  return node as unknown as AITraceSpanNode;
+  return new EapSpanNode(null, value, {organization});
 }
 
 /**
  * Orders the conversation's spans so that an agent is always followed by its own
- * descendants, the way the trace drawer reads them off the trace tree. Sorting by
- * start time alone interleaves agents that run in parallel, which separates each
- * agent from the spans it produced.
+ * descendants, the way the Agent Activity tab reads them off the trace tree.
+ * Sorting by start time alone interleaves agents that run in parallel, which
+ * separates each agent from the spans it produced.
  *
- * Spans whose parent is not part of the conversation become roots. Roots and
- * siblings are ordered by start time, so reading order stays chronological at
- * every level.
+ * Spans without an ancestor in the conversation become roots. Roots and siblings
+ * are ordered by start time, so reading order stays chronological at every level.
  */
-function orderDepthFirst(
-  nodes: AITraceSpanNode[],
-  nodeMap: Map<string, AITraceSpanNode>
-): AITraceSpanNode[] {
-  const byStartTimestamp = (a: AITraceSpanNode, b: AITraceSpanNode) =>
-    (a.startTimestamp ?? 0) - (b.startTimestamp ?? 0);
-
-  const roots: AITraceSpanNode[] = [];
-  const childrenByParentId = new Map<string, AITraceSpanNode[]>();
-
-  for (const node of nodes) {
-    const parentId = node.value?.parent_span_id;
-    const parent = parentId ? nodeMap.get(parentId) : undefined;
-    if (!parentId || !parent || parent === node) {
-      roots.push(node);
-      continue;
-    }
-    const siblings = childrenByParentId.get(parentId);
-    if (siblings) {
-      siblings.push(node);
-    } else {
-      childrenByParentId.set(parentId, [node]);
-    }
-  }
-
-  for (const siblings of childrenByParentId.values()) {
-    siblings.sort(byStartTimestamp);
-  }
-
-  const ordered: AITraceSpanNode[] = [];
-  const visited = new Set<string>();
-  const stack = roots.toSorted(byStartTimestamp).reverse();
-
-  while (stack.length > 0) {
-    const node = stack.pop()!;
-    if (visited.has(node.id)) {
-      continue;
-    }
-    visited.add(node.id);
-    ordered.push(node);
-
-    const children = childrenByParentId.get(node.id);
-    if (children) {
-      for (let i = children.length - 1; i >= 0; i--) {
-        stack.push(children[i]!);
-      }
-    }
-  }
-
-  // A cycle in the parent links leaves spans unreachable from any root. Keep them
-  // rather than dropping rows from the timeline.
-  for (const node of nodes) {
-    if (!visited.has(node.id)) {
-      ordered.push(node);
-    }
-  }
-
-  return ordered;
+function orderDepthFirst(nodes: AITraceSpanNode[]): AITraceSpanNode[] {
+  return buildAiSpanTree(nodes, {
+    compareSiblings: (a, b) => (a.startTimestamp ?? 0) - (b.startTimestamp ?? 0),
+  }).list.map(treeNode => treeNode.node);
 }
 
-const MAX_PAGES = 100;
+const ONE_HOUR_MS = 60 * 60 * 1000;
+const ONE_DAY_MS = 24 * ONE_HOUR_MS;
+// Covers request latency and client clock drift against the API's own cutoff.
+const RETENTION_CUTOFF_SLACK_MS = 10 * 60 * 1000;
 
-export function useConversation(
-  conversation: UseConversationsOptions
-): UseConversationResult {
-  const organization = useOrganization();
-  const {selection} = usePageFilters();
+/**
+ * Pads the conversation's window by an hour on each side, but never starts it
+ * before the API's 30-day cutoff, which rejects such requests with a 400.
+ */
+function getPaddedConversationWindow(
+  startTimestamp: number,
+  endTimestamp: number,
+  now: number
+) {
+  const earliestStart = now - MAX_PICKABLE_DAYS * ONE_DAY_MS + RETENTION_CUTOFF_SLACK_MS;
+  const paddedStart = startTimestamp - ONE_HOUR_MS;
+  // Clamping a conversation that ends before the earliest start would skip it
+  // entirely, so those keep their window.
+  const start =
+    endTimestamp > earliestStart ? Math.max(paddedStart, earliestStart) : paddedStart;
+  return {
+    start: new Date(start).toISOString(),
+    end: new Date(endTimestamp + ONE_HOUR_MS).toISOString(),
+  };
+}
 
-  const ONE_HOUR_MS = 60 * 60 * 1000;
-
+function buildConversationQueryParams(
+  conversation: UseConversationsOptions,
+  selection: PageFilters,
+  now: number
+) {
   const defaultPeriod = getDefaultPageFilterSelection().datetime.period;
   const hasExplicitDatetime =
     selection.datetime.start !== null ||
@@ -378,10 +327,11 @@ export function useConversation(
 
   const datetimeParams =
     conversation.startTimestamp !== undefined && conversation.endTimestamp !== undefined
-      ? {
-          start: new Date(conversation.startTimestamp - ONE_HOUR_MS).toISOString(),
-          end: new Date(conversation.endTimestamp + ONE_HOUR_MS).toISOString(),
-        }
+      ? getPaddedConversationWindow(
+          conversation.startTimestamp,
+          conversation.endTimestamp,
+          now
+        )
       : hasExplicitDatetime
         ? normalizeDateTimeParams(selection.datetime)
         : {};
@@ -389,10 +339,131 @@ export function useConversation(
   const selectedProjects = conversation.projects ?? selection.projects;
   const project = selectedProjects.length > 0 ? selectedProjects : [ALL_ACCESS_PROJECTS];
 
-  const queryParams = {
-    project,
-    ...datetimeParams,
-  };
+  return {project, ...datetimeParams};
+}
+
+export function buildConversationNodes(
+  allSpans: ConversationApiSpan[],
+  {
+    organization,
+    markScrubbed = false,
+  }: {
+    organization: Organization;
+    /**
+     * Marks where PII scrubbing changed the spans' values, see `markScrubbedValue`.
+     * Only for nodes that are rendered by components that show the marks.
+     */
+    markScrubbed?: boolean;
+  }
+): {nodeTraceMap: Map<string, string>; nodes: AITraceSpanNode[]} {
+  if (allSpans.length === 0) {
+    return {nodes: [], nodeTraceMap: new Map<string, string>()};
+  }
+
+  const traceMap = new Map<string, string>();
+  const genAiSpans = allSpans.filter(span => span['gen_ai.operation.type']);
+  const nodeMap = new Map<string, AITraceSpanNode>();
+
+  const transformedNodes = genAiSpans.map(apiSpan => {
+    const node = createNodeFromApiSpan(
+      markScrubbed ? markScrubbedSpan(apiSpan) : apiSpan,
+      organization
+    );
+    nodeMap.set(node.id, node);
+    traceMap.set(node.id, apiSpan.trace);
+    return node;
+  });
+  // The API links each span to its closest gen_ai ancestor in the conversation.
+  for (const node of transformedNodes) {
+    const parentId = node.value.parent_span_id;
+    node.parent = (parentId && nodeMap.get(parentId)) || null;
+  }
+
+  return {nodes: orderDepthFirst(transformedNodes), nodeTraceMap: traceMap};
+}
+
+const MAX_PAGES = 100;
+
+export function getConversationQueryOptions(
+  organization: Organization,
+  conversation: UseConversationsOptions,
+  selection: PageFilters,
+  now = Date.now()
+) {
+  return apiOptions.asInfinite<ConversationApiResponse>()(
+    '/organizations/$organizationIdOrSlug/agents/conversations/$conversationId/',
+    {
+      path: conversation.conversationId
+        ? {
+            organizationIdOrSlug: organization.slug,
+            conversationId: conversation.conversationId,
+          }
+        : skipToken,
+      query: buildConversationQueryParams(conversation, selection, now),
+      staleTime: Infinity,
+    }
+  );
+}
+
+// Writes all pages at once because each cache update re-renders every span.
+async function fetchRemainingPages(
+  queryClient: QueryClient,
+  {queryKey, getNextPageParam}: ReturnType<typeof getConversationQueryOptions>,
+  signal: AbortSignal
+) {
+  const getLoadedPageCount = () => queryClient.getQueryData(queryKey)?.pages.length ?? 0;
+  const loadedData = queryClient.getQueryData(queryKey);
+  const lastPage = loadedData?.pages.at(-1);
+  if (!loadedData || !lastPage) {
+    return {hasFailedPage: false, pageCount: 0};
+  }
+
+  const pages = [...loadedData.pages];
+  const pageParams = [...(loadedData.pageParams as Array<ParsedHeader | undefined>)];
+  let pageParam = getNextPageParam(lastPage, pages, pageParams.at(-1), pageParams);
+  let hasFailedPage = false;
+  while (pageParam && !signal.aborted && pages.length < MAX_PAGES) {
+    const page = await apiFetchInfinite<ConversationApiResponse>({
+      queryKey,
+      pageParam,
+    }).catch(() => null);
+    if (!page) {
+      hasFailedPage = true;
+      break;
+    }
+    pages.push(page);
+    pageParams.push(pageParam);
+    pageParam = getNextPageParam(page, pages, pageParam, pageParams);
+  }
+
+  if (signal.aborted) {
+    return {hasFailedPage: false, pageCount: getLoadedPageCount()};
+  }
+
+  // An infinite scroll fetch that is still running would overwrite this update.
+  await queryClient.cancelQueries({queryKey, exact: true});
+  const latestPageCount = getLoadedPageCount();
+  if (pages.length > latestPageCount) {
+    queryClient.setQueryData(queryKey, {pages, pageParams});
+  }
+  return {hasFailedPage, pageCount: Math.max(pages.length, latestPageCount)};
+}
+
+export function useConversation(
+  conversation: UseConversationsOptions
+): UseConversationResult {
+  const organization = useOrganization();
+  const queryClient = useQueryClient();
+  const {selection} = usePageFilters();
+  // Fixed for the hook's lifetime so the retention clamp can't change the
+  // query key between renders.
+  const [now] = useState(Date.now);
+  const queryOptions = getConversationQueryOptions(
+    organization,
+    conversation,
+    selection,
+    now
+  );
 
   const {
     data,
@@ -400,33 +471,42 @@ export function useConversation(
     isFetchingNextPage,
     hasNextPage,
     fetchNextPage,
+    isFetchNextPageError,
     isLoading,
-    isError,
-  } = useInfiniteQuery(
-    apiOptions.asInfinite<ConversationApiResponse>()(
-      '/organizations/$organizationIdOrSlug/agents/conversations/$conversationId/',
-      {
-        path: conversation.conversationId
-          ? {
-              organizationIdOrSlug: organization.slug,
-              conversationId: conversation.conversationId,
-            }
-          : skipToken,
-        query: queryParams,
-        staleTime: Infinity,
-      }
-    )
-  );
+    isLoadingError,
+  } = useInfiniteQuery(queryOptions);
 
-  const currentNumberPages = data?.pages.length ?? 0;
-  const canFetchNextPage = Boolean(hasNextPage && currentNumberPages < MAX_PAGES);
+  const pageCount = data?.pages.length ?? 0;
+  const loadNextPage = useCallback(() => {
+    if (hasNextPage && !isFetching && pageCount < MAX_PAGES) {
+      void fetchNextPage({cancelRefetch: false});
+    }
+  }, [fetchNextPage, hasNextPage, isFetching, pageCount]);
+
+  const loadRemainingPages = async (signal: AbortSignal) => {
+    let result = await fetchRemainingPages(queryClient, queryOptions, signal);
+    while (result.hasFailedPage && !signal.aborted) {
+      // The Retry button reads the live query's error, so retry the failed page there.
+      const retry = await fetchNextPage({cancelRefetch: false});
+      if (retry.isFetchNextPageError || !retry.hasNextPage) {
+        return retry.data?.pages.length ?? result.pageCount;
+      }
+      result = await fetchRemainingPages(queryClient, queryOptions, signal);
+    }
+    return result.pageCount;
+  };
+
+  const autoFetchAll = conversation.autoFetchAll ?? true;
+  const canAutoFetchNextPage = Boolean(
+    hasNextPage && !isFetchNextPageError && pageCount < MAX_PAGES
+  );
+  const nextAutoFetchPage = autoFetchAll && canAutoFetchNextPage ? pageCount : null;
 
   useEffect(() => {
-    if (!isFetching && canFetchNextPage) {
-      fetchNextPage();
+    if (nextAutoFetchPage !== null) {
+      loadNextPage();
     }
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [data, isFetching, canFetchNextPage, fetchNextPage]);
+  }, [loadNextPage, nextAutoFetchPage]);
 
   const allSpans = useMemo(
     () => data?.pages.flatMap(page => page.json.spans ?? []) ?? [],
@@ -438,33 +518,29 @@ export function useConversation(
   const title = firstPage?.title ?? null;
   const stats = firstPage?.stats ?? null;
 
-  const {nodes, nodeTraceMap} = useMemo(() => {
-    if (allSpans.length === 0) {
-      return {nodes: [], nodeTraceMap: new Map<string, string>()};
-    }
-
-    const traceMap = new Map<string, string>();
-    const genAiSpans = allSpans.filter(isGenAiSpan);
-    const nodeMap = new Map<string, AITraceSpanNode>();
-
-    const transformedNodes = genAiSpans.map(apiSpan => {
-      const node = createNodeFromApiSpan(apiSpan, nodeMap);
-      nodeMap.set(node.id, node);
-      traceMap.set(node.id, apiSpan.trace);
-      return node;
-    });
-
-    return {nodes: orderDepthFirst(transformedNodes, nodeMap), nodeTraceMap: traceMap};
-  }, [allSpans]);
+  const {nodes, nodeTraceMap} = useMemo(
+    () => buildConversationNodes(allSpans, {organization, markScrubbed: true}),
+    [allSpans, organization]
+  );
+  const user = useMemo(() => getConversationUserIdentity(allSpans), [allSpans]);
 
   if (!conversation.conversationId) {
     return {
       stats: null,
       nodes: [],
+      canAutoFetchNextPage: false,
       nodeTraceMap: new Map(),
+      hasNextPage: false,
+      hasReachedPageLimit: false,
+      isFetchingNextPage: false,
       isLoading: false,
+      loadedPageCount: 0,
+      loadNextPage,
+      loadRemainingPages,
+      isNextPageError: false,
       error: false,
       title: null,
+      user: null,
     };
   }
 
@@ -472,8 +548,17 @@ export function useConversation(
     stats,
     nodes,
     nodeTraceMap,
-    isLoading: isLoading || isFetchingNextPage || canFetchNextPage,
-    error: isError,
+    canAutoFetchNextPage,
+    hasNextPage: Boolean(hasNextPage),
+    hasReachedPageLimit: Boolean(hasNextPage && pageCount >= MAX_PAGES),
+    isFetchingNextPage,
+    isLoading: isLoading || nextAutoFetchPage !== null,
+    loadedPageCount: pageCount,
+    loadNextPage,
+    loadRemainingPages,
+    isNextPageError: isFetchNextPageError,
+    error: isLoadingError || (autoFetchAll && isFetchNextPageError),
     title,
+    user,
   };
 }

@@ -18,6 +18,8 @@ from sentry.deletions.tasks.hybrid_cloud import (
     schedule_hybrid_cloud_foreign_key_jobs,
     schedule_hybrid_cloud_foreign_key_jobs_control,
 )
+from sentry.hybridcloud.models.outbox import CellOutbox
+from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
 from sentry.models.apikey import ApiKey
 from sentry.models.auditlogentry import AuditLogEntry
 from sentry.models.options.organization_option import OrganizationOption
@@ -174,12 +176,14 @@ class Require2fa(TestCase, HybridCloudTestMixin):
         self.org = self.create_organization(owner=self.owner)
         self.request = self.make_request(user=self.owner)
 
-    def _create_user(self, has_email=True):
+    def _create_user(self, has_email: bool = True) -> User:
         if not has_email:
             return self.create_user("")
         return self.create_user()
 
-    def _create_user_and_member(self, has_2fa=False, has_user_email=True):
+    def _create_user_and_member(
+        self, has_2fa: bool = False, has_user_email: bool = True
+    ) -> tuple[User, OrganizationMember]:
         user = self._create_user(has_email=has_user_email)
         if has_2fa:
             with assume_test_silo_mode(SiloMode.CONTROL):
@@ -187,7 +191,7 @@ class Require2fa(TestCase, HybridCloudTestMixin):
         member = self.create_member(organization=self.org, user=user)
         return user, member
 
-    def is_organization_member(self, user_id, member_id):
+    def is_organization_member(self, user_id: int, member_id: int) -> None:
         member = OrganizationMember.objects.get(id=member_id)
 
         with assume_test_silo_mode(SiloMode.CONTROL):
@@ -196,7 +200,9 @@ class Require2fa(TestCase, HybridCloudTestMixin):
         assert not member.email
         assert member.user_id == user.id
 
-    def is_pending_organization_member(self, user_id, member_id, was_booted=True):
+    def is_pending_organization_member(
+        self, user_id: int | None, member_id: int, was_booted: bool = True
+    ) -> None:
         member = OrganizationMember.objects.get(id=member_id)
         if user_id:
             with assume_test_silo_mode(SiloMode.CONTROL):
@@ -463,8 +469,33 @@ class Require2fa(TestCase, HybridCloudTestMixin):
         assert bulk_owner_profiles[o2.id].email == u2.email
 
 
+class OrganizationAsyncReplicationTest(TestCase):
+    OPTION = "hybridcloud.outbox.organization_async_replication.enabled"
+
+    def _pending(self, org: Organization) -> bool:
+        """Whether the org's outbox row is still waiting to drain."""
+        return CellOutbox.objects.filter(
+            shard_scope=OutboxScope.ORGANIZATION_SCOPE,
+            shard_identifier=org.id,
+            category=OutboxCategory.ORGANIZATION_UPDATE,
+            object_identifier=org.id,
+        ).exists()
+
+    def test_option_off_keeps_sync(self) -> None:
+        org = self.create_organization()
+        with self.captureOnCommitCallbacks(execute=True):
+            org.update(name="renamed")
+        assert not self._pending(org)
+
+    def test_updates_are_async(self) -> None:
+        org = self.create_organization()
+        with self.options({self.OPTION: True}), self.captureOnCommitCallbacks(execute=True):
+            org.update(name="renamed")
+        assert self._pending(org)
+
+
 class OrganizationDeletionTest(TestCase):
-    def add_org_notification_settings(self, org: Organization, user: User):
+    def add_org_notification_settings(self, org: Organization, user: User) -> None:
         with assume_test_silo_mode(SiloMode.CONTROL):
             args = {
                 "scope_type": "organization",

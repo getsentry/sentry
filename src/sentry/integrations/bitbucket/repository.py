@@ -1,18 +1,32 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from collections.abc import Mapping, MutableMapping, Sequence
+from datetime import UTC
+from itertools import takewhile
+from typing import TYPE_CHECKING, Any, Literal, cast
+
+from django.utils import timezone
+from scm import actions as scm_actions
+from scm.errors import SCMCodedError
+from scm.helpers import iter_all_pages
+from scm.types import Commit, CommitAuthor, FileStatus, GetCommitChangesProtocol, GetCommitsProtocol
 
 from sentry.integrations.services.repository.model import RpcRepository
 from sentry.integrations.services.repository.service import repository_service
+from sentry.integrations.source_code_management.repository_reconciliation import RepositoryConfig
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.locks import locks
 from sentry.models.apitoken import generate_token
 from sentry.models.options.organization_option import OrganizationOption
+from sentry.models.organization import Organization
+from sentry.models.repository import Repository
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.plugins.providers import IntegrationRepositoryProvider
-from sentry.plugins.providers.integration_repository import RepositoryConfig
+from sentry.plugins.providers.integration_repository import CommitData, CommitPatchFile
+from sentry.scm.errors import to_api_error
+from sentry.scm.factory import new as make_scm
+from sentry.scm.factory import uses_scm_platform
 from sentry.shared_integrations.exceptions import ApiError
 from sentry.utils.email import parse_email, parse_user_name
 from sentry.utils.http import absolute_uri
@@ -22,16 +36,26 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+RECENT_COMMIT_COUNT = 10
+MAX_COMPARE_COMMITS = 90
+
+# Renames count as modified at the new path, the way `patch_to_file_changes` reads a diff.
+_CHANGE_TYPES: dict[FileStatus, Literal["A", "D"]] = {"added": "A", "removed": "D"}
+
 
 class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegration"]):
     name = "Bitbucket"
     repo_provider = IntegrationProviderSlug.BITBUCKET.value
 
-    def get_repository_data(self, organization, config):
-        installation = self.get_installation(config.get("installation"), organization.id)
+    def get_repository_data(
+        self, organization: Organization, config: MutableMapping[str, object]
+    ) -> MutableMapping[str, object]:
+        installation_id = cast(int | None, config.get("installation"))
+        installation = self.get_installation(installation_id, organization.id)
         client = installation.get_client()
+        identifier = cast(str, config["identifier"])
         try:
-            repo = client.get_repo(config["identifier"])
+            repo = client.get_repo(identifier)
         except Exception as e:
             installation.raise_error(e)
         else:
@@ -39,7 +63,7 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
             config["name"] = repo["full_name"]
         return config
 
-    def get_webhook_secret(self, organization):
+    def get_webhook_secret(self, organization: Organization) -> str:
         # TODO(LB): Revisit whether Integrations V3 should be using OrganizationOption for storage
         lock = locks.get(
             f"bitbucket:webhook-secret:{organization.id}",
@@ -47,7 +71,7 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
             name="bitbucket_webhook_secret",
         )
         with lock.acquire():
-            secret = OrganizationOption.objects.get_value(
+            secret: str | None = OrganizationOption.objects.get_value(
                 organization=organization, key="bitbucket:webhook_secret"
             )
             if secret is None:
@@ -120,7 +144,7 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
                     },
                 )
 
-    def on_delete_repository(self, repo):
+    def on_delete_repository(self, repo: Repository) -> None:
         installation = self.get_installation(repo.integration_id, repo.organization_id)
         client = installation.get_client()
 
@@ -131,21 +155,33 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
                 return
             raise
 
-    def _format_commits(self, repo, commit_list):
-        return [
-            {
-                "id": c["hash"],
-                "repository": repo.name,
-                "author_email": parse_email(c["author"]["raw"]),
-                "author_name": parse_user_name(c["author"]["raw"]),
-                "message": c["message"],
-                "timestamp": self.format_date(c["date"]),
-                "patch_set": c.get("patch_set"),
-            }
-            for c in commit_list
-        ]
+    def _format_commits(
+        self, repo: Repository, commit_list: Sequence[Mapping[str, object]]
+    ) -> list[dict[str, object]]:
+        commits: list[dict[str, object]] = []
+        for c in commit_list:
+            author = cast(Mapping[str, object], c["author"])
+            raw_author = cast(str, author["raw"])
+            commits.append(
+                {
+                    "id": c["hash"],
+                    "repository": repo.name,
+                    "author_email": parse_email(raw_author),
+                    "author_name": parse_user_name(raw_author),
+                    "message": c["message"],
+                    "timestamp": self.format_date(cast(str, c["date"])),
+                    "patch_set": c.get("patch_set"),
+                }
+            )
+        return commits
 
-    def compare_commits(self, repo, start_sha, end_sha):
+    def compare_commits(
+        self, repo: Repository, start_sha: str | None, end_sha: str
+    ) -> Sequence[Mapping[str, object]]:
+        organization = Organization.objects.get_from_cache(id=repo.organization_id)
+        if uses_scm_platform(organization, self.repo_provider):
+            return self._compare_commits_with_scm(repo, start_sha, end_sha)
+
         installation = self.get_installation(repo.integration_id, repo.organization_id)
         client = installation.get_client()
         # use config name because that is kept in sync via webhooks
@@ -156,14 +192,58 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
             except Exception as e:
                 installation.raise_error(e)
             else:
-                return self._format_commits(repo, res[:10])
+                formatted: Sequence[Mapping[str, object]] = self._format_commits(repo, res[:10])
+                return formatted
         else:
             try:
                 res = client.compare_commits(name, start_sha, end_sha)
             except Exception as e:
                 installation.raise_error(e)
             else:
-                return self._format_commits(repo, res)
+                formatted = self._format_commits(repo, res)
+                return formatted
 
-    def repository_external_slug(self, repo):
+    def _compare_commits_with_scm(
+        self, repo: Repository, start_sha: str | None, end_sha: str
+    ) -> list[CommitData]:
+        """Newest first: the commits after start_sha up to end_sha, or the last few before end_sha."""
+        try:
+            scm = make_scm(repo.organization_id, repo.id, referrer="release-commits")
+            assert isinstance(scm, GetCommitsProtocol) and isinstance(scm, GetCommitChangesProtocol)
+            if start_sha is None:
+                commits = scm_actions.get_commits(scm, end_sha, {"per_page": RECENT_COMMIT_COUNT})
+                return [self._format_scm_commit(scm, repo, c) for c in commits["data"]]
+            # Walk end_sha's history rather than compare: compare also fetches the whole range's diff.
+            commits = scm_actions.get_commits(scm, end_sha, {"per_page": MAX_COMPARE_COMMITS})
+            return [
+                self._format_scm_commit(scm, repo, c)
+                for c in takewhile(lambda c: c["id"] != start_sha, commits["data"])
+            ]
+        except SCMCodedError as e:
+            installation = self.get_installation(repo.integration_id, repo.organization_id)
+            installation.raise_error(to_api_error(e))
+
+    def _format_scm_commit(
+        self, scm: GetCommitChangesProtocol, repo: Repository, commit: Commit
+    ) -> CommitData:
+        author: CommitAuthor = commit["author"] or {"name": "", "email": "", "date": None}
+        pages = iter_all_pages(
+            lambda page: scm_actions.get_commit_changes(scm, commit["id"], page), per_page=100
+        )
+        patch_set: list[CommitPatchFile] = [
+            {"path": file["filename"], "type": _CHANGE_TYPES.get(file["status"], "M")}
+            for page in pages
+            for file in page["data"]
+        ]
+        return {
+            "id": commit["id"],
+            "repository": repo.name,
+            "author_email": author["email"],
+            "author_name": author["name"],
+            "message": commit["message"],
+            "timestamp": author["date"].astimezone(UTC) if author["date"] else timezone.now(),
+            "patch_set": patch_set,
+        }
+
+    def repository_external_slug(self, repo: Repository) -> str | None:
         return repo.name

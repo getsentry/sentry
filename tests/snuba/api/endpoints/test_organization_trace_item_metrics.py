@@ -1,4 +1,7 @@
+from typing import Any
+
 from django.urls import reverse
+from rest_framework.response import Response
 
 from sentry.explore.models import (
     TraceItemAttributeValueContext,
@@ -16,7 +19,6 @@ class OrganizationTraceItemMetricsEndpointTest(APITestCase, TraceMetricsTestCase
     feature_flags = {
         "organizations:visibility-explore-view": True,
         "organizations:tracemetrics-enabled": True,
-        "organizations:data-browsing-attribute-context": True,
     }
 
     def setUp(self) -> None:
@@ -44,7 +46,9 @@ class OrganizationTraceItemMetricsEndpointTest(APITestCase, TraceMetricsTestCase
             ]
         )
 
-    def create_context(self, value, metric_type=TraceMetricTypes.COUNTER, **kwargs):
+    def create_context(
+        self, value: str | int, metric_type: int = TraceMetricTypes.COUNTER, **kwargs: object
+    ) -> TraceItemAttributeValueContext:
         return TraceItemAttributeValueContext.objects.create(
             organization=self.organization,
             attribute_name="metric.name",
@@ -55,17 +59,22 @@ class OrganizationTraceItemMetricsEndpointTest(APITestCase, TraceMetricsTestCase
             **kwargs,
         )
 
-    def do_request(self, query=None, features=None):
+    def do_request(
+        self,
+        query: dict[str, Any] | None = None,
+        features: dict[str, bool] | None = None,
+    ) -> Response:
         if features is None:
             features = self.feature_flags
         if query is None:
             query = {"project": self.project.id}
         url = reverse(self.viewname, kwargs={"organization_id_or_slug": self.organization.slug})
         with self.feature(features):
-            return self.client.get(
+            response: Response[Any] = self.client.get(
                 url,
                 QUERY_STRING="&".join(f"{name}={value}" for name, value in query.items()),
             )
+            return response
 
     def test_lists_metrics(self) -> None:
         self.store_metric("checkout.requests", "counter")
@@ -166,22 +175,6 @@ class OrganizationTraceItemMetricsEndpointTest(APITestCase, TraceMetricsTestCase
         assert response.status_code == 200, response.data
         assert [(row["type"], "context" in row) for row in response.data] == [("counter", True)]
 
-    def test_context_only_ignored_without_feature(self) -> None:
-        self.store_metric("has.context", "counter")
-        self.store_metric("no.context", "counter")
-        self.create_context("has.context", brief="Described")
-
-        response = self.do_request(
-            query={"project": self.project.id, "contextOnly": "1"},
-            features={
-                "organizations:visibility-explore-view": True,
-                "organizations:tracemetrics-enabled": True,
-            },
-        )
-
-        assert response.status_code == 200, response.data
-        assert {row["name"] for row in response.data} == {"has.context", "no.context"}
-
     def test_expand_context(self) -> None:
         self.store_metric("checkout.requests", "counter")
         self.create_context(
@@ -223,21 +216,6 @@ class OrganizationTraceItemMetricsEndpointTest(APITestCase, TraceMetricsTestCase
         self.create_context("checkout.requests", brief="Checkout requests")
 
         response = self.do_request(query={"project": self.project.id})
-
-        assert response.status_code == 200, response.data
-        assert "context" not in response.data[0]
-
-    def test_context_requires_feature_flag(self) -> None:
-        self.store_metric("checkout.requests", "counter")
-        self.create_context("checkout.requests", brief="Checkout requests")
-
-        response = self.do_request(
-            query={"project": self.project.id, "expand": "context"},
-            features={
-                "organizations:visibility-explore-view": True,
-                "organizations:tracemetrics-enabled": True,
-            },
-        )
 
         assert response.status_code == 200, response.data
         assert "context" not in response.data[0]

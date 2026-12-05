@@ -1,9 +1,12 @@
 import uuid
 from datetime import timedelta
+from typing import Any
 from unittest import mock
+from unittest.mock import MagicMock
 
 import pytest
 from django.urls import reverse
+from rest_framework.response import Response
 
 from sentry.testutils.cases import (
     APITestCase,
@@ -38,7 +41,13 @@ class ProjectTraceItemDetailsEndpointTest(
         self.one_min_ago = before_now(minutes=1)
         self.trace_uuid = str(uuid.uuid4()).replace("-", "")
 
-    def do_request(self, event_type: str, item_id: str, extra_data=None, features=None):
+    def do_request(
+        self,
+        event_type: str,
+        item_id: str,
+        extra_data: dict[str, Any] | None = None,
+        features: dict[str, bool] | None = None,
+    ) -> Response:
         item_details_url = reverse(
             "sentry-api-0-project-trace-item-details",
             kwargs={
@@ -56,10 +65,11 @@ class ProjectTraceItemDetailsEndpointTest(
         if extra_data is not None:
             data.update(extra_data)
         with self.feature(features):
-            return self.client.get(
+            response: Response[Any] = self.client.get(
                 item_details_url,
                 data,
             )
+            return response
 
     def test_invalid_routing_hint(self) -> None:
         response = self.do_request(
@@ -928,7 +938,7 @@ class ProjectTraceItemDetailsEndpointTest(
             assert trace_details_response.status_code == 400, trace_details_response.content
 
     @mock.patch("sentry.api.endpoints.project_trace_item_details.trace_item_details_rpc")
-    def test_snuba_rate_limit_error_makes_429(self, mock_trace_item_details_rpc):
+    def test_snuba_rate_limit_error_makes_429(self, mock_trace_item_details_rpc: MagicMock) -> None:
         mock_trace_item_details_rpc.side_effect = SnubaRPCRateLimitExceeded("too much traffic")
         log = self.create_ourlog(
             {"body": "debug test", "trace_id": self.trace_uuid},
@@ -940,6 +950,51 @@ class ProjectTraceItemDetailsEndpointTest(
         response = self.do_request("logs", item_id)
         assert response.status_code == 429
         assert b"Rate limit exceeded" in response.content
+
+    @mock.patch("sentry.api.endpoints.project_trace_item_details.trace_item_details_rpc")
+    def test_referrer_kept_when_client_supplies_valid_referrer(
+        self, mock_trace_item_details_rpc: MagicMock
+    ) -> None:
+        mock_trace_item_details_rpc.side_effect = SnubaRPCRateLimitExceeded("too much traffic")
+
+        response = self.do_request(
+            "logs", uuid.uuid4().hex, extra_data={"referrer": "api.explore.log-item-details"}
+        )
+
+        assert response.status_code == 429, response.content
+        assert mock_trace_item_details_rpc.call_args.args[0].meta.referrer == (
+            "api.explore.log-item-details"
+        )
+
+    @mock.patch("sentry.api.endpoints.project_trace_item_details.trace_item_details_rpc")
+    def test_referrer_defaulted_when_client_supplies_server_only_referrer(
+        self, mock_trace_item_details_rpc: MagicMock
+    ) -> None:
+        mock_trace_item_details_rpc.side_effect = SnubaRPCRateLimitExceeded("too much traffic")
+
+        response = self.do_request(
+            "logs", uuid.uuid4().hex, extra_data={"referrer": "subscriptions_executor"}
+        )
+
+        assert response.status_code == 429, response.content
+        assert mock_trace_item_details_rpc.call_args.args[0].meta.referrer == (
+            "api.organization-trace-item-details"
+        )
+
+    @mock.patch("sentry.api.endpoints.project_trace_item_details.trace_item_details_rpc")
+    def test_referrer_defaulted_when_client_supplies_unknown_referrer(
+        self, mock_trace_item_details_rpc: MagicMock
+    ) -> None:
+        mock_trace_item_details_rpc.side_effect = SnubaRPCRateLimitExceeded("too much traffic")
+
+        response = self.do_request(
+            "logs", uuid.uuid4().hex, extra_data={"referrer": "not-a-referrer"}
+        )
+
+        assert response.status_code == 429, response.content
+        assert mock_trace_item_details_rpc.call_args.args[0].meta.referrer == (
+            "api.organization-trace-item-details"
+        )
 
     def test_trace_metric_segment_name_mapped_to_transaction(self) -> None:
         trace_metric = self.create_trace_metric(

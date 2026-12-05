@@ -181,7 +181,14 @@ function LinkedPullRequestRow({
                   {title}
                 </Text>
               )}
-              <PullRequestTitle>
+              <Flex
+                as="span"
+                align="center"
+                gap="xs"
+                width="100%"
+                minWidth="0"
+                overflow="hidden"
+              >
                 {variant === 'default' ? (
                   <Fragment>
                     <Text as="span" ellipsis variant="muted">
@@ -199,7 +206,7 @@ function LinkedPullRequestRow({
                     </Text>
                   </Fragment>
                 )}
-              </PullRequestTitle>
+              </Flex>
             </Stack>
             <Flex align="center" gap="md" wrap="wrap">
               <PullRequestStatusBadge status={pullRequest.status} />
@@ -283,11 +290,12 @@ function getGithubPullRequestAuthorLogin(pullRequest: LinkedPullRequest): string
 }
 
 function getPullRequestAuthor(pullRequest: LinkedPullRequest): PullRequestAuthor | null {
-  if (!pullRequest.author || pullRequest.author.email?.endsWith('@localhost')) {
+  const {author} = pullRequest;
+  if (!author || author.email?.endsWith('@localhost')) {
     return null;
   }
 
-  return pullRequest.author;
+  return author;
 }
 
 function isSentryUserAuthor(author: PullRequestAuthor): author is User {
@@ -330,7 +338,7 @@ function SeerAttributionAvatar() {
         as="span"
         align="center"
         aria-label={label}
-        border="primary"
+        borderColor="primary"
         display="inline-flex"
         height="18px"
         justify="center"
@@ -449,7 +457,7 @@ export function LinkedPullRequests({
   );
 }
 
-function PullRequestList({
+export function PullRequestList({
   ariaLabel,
   group,
   pullRequests,
@@ -464,7 +472,7 @@ function PullRequestList({
     <Stack
       as="ul"
       aria-label={ariaLabel}
-      border="primary"
+      borderColor="primary"
       radius="md"
       overflow="hidden"
       margin="0"
@@ -474,7 +482,7 @@ function PullRequestList({
         <Container
           as="li"
           key={`${pullRequest.repository.id}:${pullRequest.id}`}
-          borderTop={index === 0 ? undefined : 'primary'}
+          borderTopColor={index === 0 ? undefined : 'primary'}
           style={{listStyle: 'none'}}
         >
           <LinkedPullRequestRow
@@ -526,13 +534,4 @@ const PullRequestRow = styled(ExternalLink)`
 
 const EmptyLinksText = styled(Text)`
   margin: 0;
-`;
-
-const PullRequestTitle = styled('span')`
-  align-items: center;
-  display: flex;
-  gap: ${p => p.theme.space.xs};
-  min-width: 0;
-  overflow: hidden;
-  width: 100%;
 `;

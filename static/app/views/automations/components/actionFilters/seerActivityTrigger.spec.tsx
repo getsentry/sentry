@@ -3,13 +3,14 @@ import {DataConditionFixture} from 'sentry-fixture/automations';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {DataConditionType} from 'sentry/types/workflowEngine/dataConditions';
+import {AutomationBuilderErrorContext} from 'sentry/views/automations/components/automationBuilderErrorContext';
+import {DataConditionNodeContext} from 'sentry/views/automations/components/dataConditionNodeContext';
+
 import {
   SeerActivityTriggerDetails,
   SeerActivityTriggerNode,
   validateSeerActivityTriggerCondition,
-} from 'sentry/views/automations/components/actionFilters/seerActivityTrigger';
-import {AutomationBuilderErrorContext} from 'sentry/views/automations/components/automationBuilderErrorContext';
-import {DataConditionNodeContext} from 'sentry/views/automations/components/dataConditionNodeContext';
+} from './seerActivityTrigger';
 
 describe('SeerActivityTriggerDetails', () => {
   it('renders single-stage text', () => {
@@ -89,7 +90,7 @@ describe('SeerActivityTriggerNode', () => {
       screen.getByText('Seer runs on an issue and reaches the stage...')
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('textbox', {name: 'Seer activity stages'})
+      screen.getByRole('combobox', {name: 'Seer activity stages'})
     ).toBeInTheDocument();
   });
 
@@ -101,9 +102,9 @@ describe('SeerActivityTriggerNode', () => {
         </DataConditionNodeContext.Provider>
       </AutomationBuilderErrorContext.Provider>
     );
-    await userEvent.click(screen.getByRole('textbox', {name: 'Seer activity stages'}));
+    await userEvent.click(screen.getByRole('combobox', {name: 'Seer activity stages'}));
     await userEvent.click(
-      screen.getByRole('menuitemcheckbox', {name: 'Pull request ready for review'})
+      screen.getByRole('option', {name: 'Pull request ready for review'})
     );
     await waitFor(() => {
       expect(dataConditionNodeContext.onUpdate).toHaveBeenCalledWith({

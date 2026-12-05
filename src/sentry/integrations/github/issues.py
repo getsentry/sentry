@@ -3,11 +3,11 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from operator import attrgetter
-from typing import Any, NoReturn
+from typing import Any, NoReturn, cast
 
 from django.urls import reverse
 
-from sentry import features
+from sentry.auth.principal import RequestPrincipal
 from sentry.constants import ObjectStatus
 from sentry.integrations.mixins.issues import MAX_CHAR
 from sentry.integrations.models.external_issue import ExternalIssue
@@ -18,7 +18,9 @@ from sentry.integrations.utils.issue_url import get_issue_url_path
 from sentry.issues.grouptype import GroupCategory
 from sentry.issues.issue_occurrence import IssueOccurrence
 from sentry.models.group import Group
+from sentry.models.organization import Organization
 from sentry.models.repository import Repository
+from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.organizations.services.organization.service import organization_service
 from sentry.services.eventstore.models import Event, GroupEvent
 from sentry.shared_integrations.exceptions import (
@@ -30,8 +32,6 @@ from sentry.shared_integrations.exceptions import (
 )
 from sentry.silo.base import all_silo_function
 from sentry.users.models.identity import Identity
-from sentry.users.models.user import User
-from sentry.users.services.user import RpcUser
 from sentry.utils.http import absolute_uri
 from sentry.utils.strings import truncatechars
 
@@ -116,7 +116,9 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
 
         return body[:-2]
 
-    def get_group_description(self, group: Group, event: Event | GroupEvent, **kwargs: Any) -> str:
+    def get_group_description(
+        self, group: Group, event: Event | GroupEvent | None, **kwargs: Any
+    ) -> str:
         output = self.get_group_link(group, **kwargs)
 
         if isinstance(event, GroupEvent) and event.occurrence is not None:
@@ -158,7 +160,7 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
 
     @all_silo_function
     def get_create_issue_config(
-        self, group: Group | None, user: User | RpcUser, **kwargs: Any
+        self, group: Group | None, user: RequestPrincipal, **kwargs: object
     ) -> list[IntegrationIssueConfigField]:
         """
         We use the `group` to get three things: organization_slug, project
@@ -174,6 +176,7 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
         """
         kwargs["link_referrer"] = "github_integration"
 
+        org: Organization | RpcOrganization
         if group:
             fields = super().get_create_issue_config(group, user, **kwargs)
             org = group.organization
@@ -185,22 +188,12 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
             assert org_context is not None
             org = org_context.organization
 
-        params = kwargs.pop("params", {})
-        prefetch_options = features.has("organizations:github-issue-form-prefetch", org, actor=user)
-        if prefetch_options:
-            defaults = self.get_project_defaults(group.project_id) if group else {}
-            configured_repo = params.get("repo") or defaults.get("repo")
-            default_repo = str(configured_repo) if configured_repo else ""
-            repo_choices = [self.create_default_repo_choice(default_repo)] if default_repo else []
-            assignees: Sequence[tuple[str, str]] = []
-            labels: Sequence[tuple[str, str]] = []
-        else:
-            default_repo, repo_choices = self.get_repository_choices(group, params, PAGE_LIMIT)
-            assignees = self.get_allowed_assignees(default_repo) if default_repo else []
-            labels = []
-            if default_repo:
-                owner, repo = default_repo.split("/")
-                labels = self.get_repo_labels(owner, repo, PAGE_LIMIT)
+        params_obj: object = kwargs.pop("params", dict[str, object]())
+        params: Mapping[str, object] = cast(Mapping[str, object], params_obj)
+        defaults = self.get_project_defaults(group.project_id) if group else {}
+        configured_repo = params.get("repo") or defaults.get("repo")
+        default_repo = str(configured_repo) if configured_repo else ""
+        repo_choices = [self.create_default_repo_choice(default_repo)] if default_repo else []
 
         autocomplete_url = reverse(
             "sentry-integration-github-search", args=[org.slug, self.model.id]
@@ -215,6 +208,7 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
             "url": autocomplete_url,
             "updatesForm": True,
             "required": True,
+            "prefetch": True,
         }
         assignee_field: IntegrationIssueConfigField = {
             "name": "assignee",
@@ -222,7 +216,10 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
             "default": "",
             "type": "select",
             "required": False,
-            "choices": assignees,
+            "choices": [],
+            "prefetch": True,
+            "dependsOn": ["repo"],
+            "url": autocomplete_url,
         }
         label_field: IntegrationIssueConfigField = {
             "name": "labels",
@@ -231,17 +228,11 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
             "type": "select",
             "multiple": True,
             "required": False,
-            "choices": labels,
+            "choices": [],
+            "prefetch": True,
+            "dependsOn": ["repo"],
+            "url": autocomplete_url,
         }
-
-        if prefetch_options:
-            repo_field["prefetch"] = True
-            assignee_field["prefetch"] = True
-            assignee_field["dependsOn"] = ["repo"]
-            assignee_field["url"] = autocomplete_url
-            label_field["prefetch"] = True
-            label_field["dependsOn"] = ["repo"]
-            label_field["url"] = autocomplete_url
 
         return [repo_field, *fields, assignee_field, label_field]
 
@@ -293,7 +284,9 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
             "repo": repo,
         }
 
-    def get_link_issue_config(self, group: Group, **kwargs: Any) -> list[dict[str, Any]]:
+    def get_link_issue_config(
+        self, group: Group, **kwargs: Any
+    ) -> list[IntegrationIssueConfigField]:
         params = kwargs.pop("params", {})
         default_repo, repo_choices = self.get_repository_choices(group, params, PAGE_LIMIT)
 
@@ -374,7 +367,7 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
             raise IntegrationFormError({"repo": "Repository does not belong to this installation"})
         return {"repo": repo.name, "externalIssue": match[3]}
 
-    def get_issue(self, issue_id: str, **kwargs: Any) -> Mapping[str, Any]:
+    def get_issue(self, issue_id: str | int, **kwargs: Any) -> Mapping[str, Any]:
         data = kwargs["data"]
         repo = data.get("repo")
         issue_num = data.get("externalIssue")

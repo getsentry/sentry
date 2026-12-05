@@ -13,7 +13,7 @@ from sentry.utils.safe import get_path, set_path
 from sentry.utils.sdk_crashes.event_stripper import strip_event_data
 from sentry.utils.sdk_crashes.sdk_crash_detection_config import SDKCrashDetectionConfig
 from sentry.utils.sdk_crashes.sdk_crash_detector import SDKCrashDetector
-from sentry.viewer_context import ActorType, ViewerContext, viewer_context_scope
+from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 
 
 def get_hybrid_sdk(
@@ -52,9 +52,9 @@ class SDKCrashReporter:
         project = resolve_project(event_project_id)
         with viewer_context_scope(
             ViewerContext(
+                actor=Actor(type=ActorType.SYSTEM),
                 organization_id=project.organization_id,
                 project_id=project.id,
-                actor_type=ActorType.SYSTEM,
             )
         ):
             manager = EventManager(dict(event_data))
@@ -214,16 +214,20 @@ class SDKCrashDetection:
             sdk_version = get_path(sdk_crash_event_data, "sdk", "version")
             set_path(sdk_crash_event_data, "release", value=sdk_version)
 
+            tags: list[tuple[str, str]] = []
             if hybrid_sdk is not None:
                 hybrid_sdk_name, hybrid_sdk_version = hybrid_sdk
-                set_path(
-                    sdk_crash_event_data,
-                    "tags",
-                    value=[
+                tags.extend(
+                    [
                         ("hybrid_sdk_name", hybrid_sdk_name),
                         ("hybrid_sdk_version", hybrid_sdk_version),
-                    ],
+                    ]
                 )
+            sdk_crash_tag = sdk_crash_detector.get_sdk_crash_tag(frames)
+            if sdk_crash_tag is not None:
+                tags.append(("sdk_crash_type", sdk_crash_tag))
+            if tags:
+                set_path(sdk_crash_event_data, "tags", value=tags)
 
             # So Sentry can tell how many projects are impacted by this SDK crash
             set_path(sdk_crash_event_data, "user", "id", value=event.project.id)

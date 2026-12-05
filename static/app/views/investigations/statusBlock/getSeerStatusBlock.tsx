@@ -1,9 +1,16 @@
 import {t, tn} from 'sentry/locale';
-import type {SeerStatusBlockVariant} from 'sentry/views/investigations/statusBlock/seerStatusBlock';
+import {
+  getInvestigationActiveTime,
+  isOnlyNextStepPending,
+} from 'sentry/views/investigations/runState';
 import type {
   InvestigationOrchestration,
   InvestigationToolActivity,
+  WorkflowReport,
 } from 'sentry/views/investigations/types';
+
+import type {SeerStatusBlockVariant} from './seerStatusBlock';
+import {isThought, withThoughts, type SeerStatusActivity} from './statusActivity';
 
 type SeerStatusBlockContent = {
   statusLabel: string;
@@ -11,7 +18,8 @@ type SeerStatusBlockContent = {
   variant: SeerStatusBlockVariant;
   description?: string;
   meta?: string;
-  toolActivity?: InvestigationToolActivity[];
+  startTime?: Date;
+  toolActivity?: SeerStatusActivity[];
 };
 
 /**
@@ -24,27 +32,35 @@ type SeerStatusBlockContent = {
  */
 function getToolActivity(
   projection: InvestigationOrchestration
-): InvestigationToolActivity[] | undefined {
-  let activity: InvestigationToolActivity[] = [];
+): SeerStatusActivity[] | undefined {
+  let lists: SeerStatusActivity[][] = [];
   switch (projection.phase) {
     case 'intake':
     case 'broad_scan':
-      activity = projection.broadScan.toolActivity ?? [];
+      lists = [
+        withThoughts(projection.broadScan.toolActivity, projection.broadScan.thoughts),
+      ];
       break;
     case 'investigating':
     case 'judging':
-      activity = projection.hypotheses
+      lists = projection.hypotheses
         .filter(hypothesis => hypothesis.effectiveStatus === 'investigating')
-        .flatMap(hypothesis => hypothesis.toolActivity ?? []);
+        .map(hypothesis => withThoughts(hypothesis.toolActivity, hypothesis.thoughts));
       break;
     case 'reporting':
     case 'metadata':
-      activity = projection.report.currentBlockToolActivity ?? [];
+      lists = [
+        withThoughts(
+          projection.report.currentBlockToolActivity,
+          projection.report.currentBlockThoughts
+        ),
+      ];
       break;
     default:
       break;
   }
-  return activity.length ? inFlightLast(activity) : undefined;
+  const activity = inFlightLast(lists);
+  return activity.length ? activity : undefined;
 }
 
 /**
@@ -57,7 +73,32 @@ const IN_FLIGHT_RANK: Partial<Record<InvestigationToolActivity['status'], number
 };
 
 /**
- * Moves calls still in flight to the end, keeping the order within each group.
+ * Reasoning no call has followed yet is what an agent is doing now, so it sorts
+ * after every call. Sorted with the running calls instead, one hypothesis's
+ * reasoning could land just before another's running call and read as what led
+ * to it.
+ */
+const CURRENT_REASONING_RANK = (IN_FLIGHT_RANK.running ?? 0) + 1;
+
+/**
+ * Each entry of one list paired with where it sorts. Reasoning sorts with the
+ * call it led to, so sorting never parts the two.
+ */
+function rankEntries(activity: SeerStatusActivity[]) {
+  let nextCallRank = CURRENT_REASONING_RANK;
+  return activity
+    .toReversed()
+    .map(entry => {
+      const rank = isThought(entry) ? nextCallRank : (IN_FLIGHT_RANK[entry.status] ?? 0);
+      nextCallRank = rank;
+      return {entry, rank};
+    })
+    .reverse();
+}
+
+/**
+ * Joins the lists, moving calls still in flight to the end and keeping the
+ * order within each group.
  *
  * Each list on the projection is latest-last on its own, but hypotheses are
  * investigated in parallel and their calls carry no timestamp, so joining
@@ -66,13 +107,12 @@ const IN_FLIGHT_RANK: Partial<Record<InvestigationToolActivity['status'], number
  * what the agent is doing now, and a running call is the best evidence of that,
  * so it wins.
  */
-function inFlightLast(
-  activity: InvestigationToolActivity[]
-): InvestigationToolActivity[] {
-  return activity
-    .map((call, index) => ({call, index, rank: IN_FLIGHT_RANK[call.status] ?? 0}))
-    .sort((a, b) => a.rank - b.rank || a.index - b.index)
-    .map(({call}) => call);
+function inFlightLast(lists: SeerStatusActivity[][]): SeerStatusActivity[] {
+  return lists
+    .flatMap(list => rankEntries(list))
+    .map((ranked, order) => ({...ranked, order}))
+    .sort((a, b) => a.rank - b.rank || a.order - b.order)
+    .map(({entry}) => entry);
 }
 
 /**
@@ -82,7 +122,9 @@ function inFlightLast(
  * still ran, and the tally is "how much work stands behind this", not "how much
  * of it succeeded".
  */
-function countCompletedChecks(projection: InvestigationOrchestration): number {
+function countCompletedChecks(
+  projection: Pick<InvestigationOrchestration, 'hypotheses'>
+): number {
   return projection.hypotheses.reduce(
     (total, hypothesis) =>
       total +
@@ -99,7 +141,9 @@ function countCompletedChecks(projection: InvestigationOrchestration): number {
  * Absent until there is something to count, which is why the early running
  * states render without it rather than claiming "0 possible causes".
  */
-function getMeta(projection: InvestigationOrchestration): string | undefined {
+function getMeta(
+  projection: Pick<InvestigationOrchestration, 'hypotheses'>
+): string | undefined {
   const causeCount = projection.hypotheses.length;
   if (causeCount === 0) {
     return undefined;
@@ -123,20 +167,26 @@ function getFailureMessage(projection: InvestigationOrchestration): string | und
 }
 
 /**
- * What the status block should say for a run that is still moving.
- *
- * The phase is the only thing that separates these: `status` is `processing`
- * for all of them. They are all the same `running` variant — the agent is
- * working and the viewer has nothing to do — so only the words change.
+ * When the run started working, on this browser's clock: its active time as of
+ * the snapshot, counted back from when the snapshot arrived. Only differences on
+ * each clock are used, so a browser whose clock disagrees with the server's
+ * still counts the same time as the server does.
  */
-function getRunningContent(
-  projection: InvestigationOrchestration
-): SeerStatusBlockContent {
-  return {...getRunningCopy(projection), toolActivity: getToolActivity(projection)};
+function getStartTime(
+  projection: InvestigationOrchestration,
+  receivedAt: number | undefined
+): Date | undefined {
+  const activeTime = getInvestigationActiveTime(projection);
+  if (!activeTime || receivedAt === undefined) {
+    return undefined;
+  }
+  return new Date(receivedAt - activeTime.seconds * 1000);
 }
 
-/** The words for a running run; the tool calls are added by the caller. */
-function getRunningCopy(projection: InvestigationOrchestration): SeerStatusBlockContent {
+/** The words for a running run; the tool calls and clock are added by the caller. */
+function getRunningCopy(
+  projection: Pick<InvestigationOrchestration, 'phase' | 'hypotheses'>
+): SeerStatusBlockContent {
   const causeCount = projection.hypotheses.length;
 
   switch (projection.phase) {
@@ -200,6 +250,20 @@ function getRunningCopy(projection: InvestigationOrchestration): SeerStatusBlock
   }
 }
 
+function getCompleteContent(
+  projection: Pick<InvestigationOrchestration, 'hypotheses'>
+): SeerStatusBlockContent {
+  return {
+    variant: 'complete',
+    title: t('Your investigation is ready'),
+    meta: getMeta(projection),
+    description: t(
+      'Findings, supporting evidence, and recommended next steps are ready.'
+    ),
+    statusLabel: t('Completed'),
+  };
+}
+
 /**
  * The status block's content for a run, or `null` when there is nothing to say.
  *
@@ -208,10 +272,64 @@ function getRunningCopy(projection: InvestigationOrchestration): SeerStatusBlock
  * stopped run shares the `completed`/`failed`/`cancelled` phases with its
  * status. Taking the variant from the status keeps the colour tied to whether
  * the viewer has to do anything.
+ *
+ * `receivedAt` is when this browser received the projection (the query's
+ * `dataUpdatedAt`). A running block needs it to start its clock at the run's
+ * start; without it the clock starts when the block appears.
  */
 export function getSeerStatusBlock(
-  projection: InvestigationOrchestration
+  projection: InvestigationOrchestration,
+  receivedAt?: number
 ): SeerStatusBlockContent | null {
+  if (projection.status === 'processing' && isOnlyNextStepPending(projection)) {
+    return getCompleteContent(projection);
+  }
+  return statusContent(
+    projection,
+    projection.pendingInput?.prompt,
+    getFailureMessage(projection),
+    getToolActivity(projection),
+    getStartTime(projection, receivedAt)
+  );
+}
+
+export function getWorkflowStatusBlock(report: WorkflowReport, receivedAt?: number) {
+  const status = report.status ?? (report.active ? 'running' : 'succeeded');
+  if (report.reportReady && status === 'running') {
+    return getCompleteContent(report);
+  }
+  if (status === 'pending' || report.queued) {
+    return {
+      variant: 'running',
+      title: t('Waiting for a worker'),
+      showThinking: false,
+      statusLabel: t('Queued'),
+    } as const;
+  }
+  const startTime =
+    receivedAt !== undefined && typeof report.elapsedSeconds === 'number'
+      ? new Date(receivedAt - report.elapsedSeconds * 1000)
+      : undefined;
+  return statusContent(
+    {
+      status: status === 'succeeded' ? 'completed' : status,
+      phase: report.phase ?? 'workflow',
+      hypotheses: report.hypotheses,
+    },
+    undefined,
+    report.error ?? undefined,
+    report.currentActivity,
+    startTime
+  );
+}
+
+function statusContent(
+  projection: Pick<InvestigationOrchestration, 'status' | 'phase' | 'hypotheses'>,
+  prompt?: string,
+  error?: string,
+  toolActivity?: SeerStatusActivity[],
+  startTime?: Date
+): SeerStatusBlockContent {
   switch (projection.status) {
     // Stopped, but recoverably, and the only state that asks for something
     // back. The agent's own prompt is far more specific than anything that
@@ -220,18 +338,14 @@ export function getSeerStatusBlock(
       return {
         variant: 'awaitingInput',
         title: t('Seer needs more information to continue'),
-        description:
-          projection.pendingInput?.prompt ||
-          t('Seer is waiting on input before it can carry on.'),
+        description: prompt || t('Seer is waiting on input before it can carry on.'),
         statusLabel: t('Awaiting input'),
       };
     case 'failed':
       return {
         variant: 'failed',
         title: t("Seer couldn't finish this investigation"),
-        description:
-          getFailureMessage(projection) ??
-          t('Checks that had already finished are saved.'),
+        description: error ?? t('Checks that had already finished are saved.'),
         statusLabel: t('Failed'),
       };
     case 'cancelled':
@@ -242,22 +356,8 @@ export function getSeerStatusBlock(
         statusLabel: t('Cancelled'),
       };
     case 'completed':
-      return {
-        variant: 'complete',
-        title: t('Your investigation is ready'),
-        meta: getMeta(projection),
-        description: t(
-          'Findings, supporting evidence, and recommended next steps are ready.'
-        ),
-        statusLabel: t('Completed'),
-      };
-    case 'pending':
-    case 'processing':
-      return getRunningContent(projection);
+      return getCompleteContent(projection);
     default:
-      // An unrecognized status is still a run in progress as far as the viewer
-      // is concerned — Seer can add one before this code knows the name, and a
-      // missing block reads as "nothing is happening", which is worse.
-      return getRunningContent(projection);
+      return {...getRunningCopy(projection), toolActivity, startTime};
   }
 }

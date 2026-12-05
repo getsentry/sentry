@@ -8,14 +8,15 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {Referrer} from 'sentry/views/explore/conversations/utils/referrers';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {AI_AGENTS_GETTING_STARTED_DOCS_LINK} from 'sentry/views/insights/pages/agents/utils/docsLinks';
 
+import {Referrer} from './utils/referrers';
 import ConversationsOverviewPage from './overview';
 
-const organization = OrganizationFixture({
-  features: ['gen-ai-conversations'],
-});
+jest.mock('sentry/utils/analytics');
+
+const organization = OrganizationFixture();
 
 const MISSING_AGENT_SPANS_MESSAGE =
   'You’re sending LLM calls only — no agent or tool spans yet. Running agents in your app?';
@@ -109,7 +110,6 @@ describe('ConversationsOverviewPage', () => {
 
   afterEach(() => {
     localStorage.clear();
-    ProjectsStore.reset();
     MockApiClient.clearMockResponses();
   });
 
@@ -128,13 +128,9 @@ describe('ConversationsOverviewPage', () => {
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
 
-    const chartInterval = screen.getByRole('button', {
-      name: /^Chart interval:/,
-    });
+    const chartInterval = screen.getByRole('button', {name: /^Chart interval:/});
     const tabList = screen.getByRole('tablist');
-    const tableSearch = screen.getByRole('combobox', {
-      name: 'Add a search term',
-    });
+    const tableSearch = screen.getByRole('combobox', {name: 'Add a search term'});
     expect(
       chartInterval.compareDocumentPosition(tabList) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
@@ -167,9 +163,7 @@ describe('ConversationsOverviewPage', () => {
 
     await userEvent.click(screen.getByRole('tab', {name: 'LLM Calls'}));
     expect(
-      await screen.findByPlaceholderText(
-        'Search by model, provider, tokens, or operation'
-      )
+      await screen.findByRole('row', {name: 'has:gen_ai.output.messages'})
     ).toBeInTheDocument();
     expect(conversationsRequest).not.toHaveBeenCalled();
 
@@ -181,7 +175,110 @@ describe('ConversationsOverviewPage', () => {
     expect(conversationsRequest).toHaveBeenCalledTimes(1);
   });
 
-  it('tailors the search placeholder to the selected table', async () => {
+  it('lets people remove the pre-filled LLM Calls filter', async () => {
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+    const spansRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {data: []},
+      match: [
+        MockApiClient.matchQuery({
+          query: LLM_QUERY,
+          referrer: 'api.explore.spans-samples-table',
+        }),
+      ],
+    });
+    render(<ConversationsOverviewPage />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/explore/agents/`,
+          query: {table: 'spans'},
+        },
+      },
+    });
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Remove filter: has'})
+    );
+    await waitFor(() => expect(spansRequest).toHaveBeenCalled());
+  });
+
+  it('keeps the pre-filled LLM Calls filter after switching tabs', async () => {
+    render(<ConversationsOverviewPage />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/explore/agents/`,
+          query: {table: 'spans'},
+        },
+      },
+    });
+
+    expect(
+      await screen.findByRole('row', {name: 'has:gen_ai.output.messages'})
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', {name: 'Traces'}));
+    await userEvent.click(screen.getByRole('tab', {name: 'LLM Calls'}));
+    expect(
+      await screen.findByRole('row', {name: 'has:gen_ai.output.messages'})
+    ).toBeInTheDocument();
+  });
+
+  it('filters conversations to those with errors', async () => {
+    const allRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/agents/conversations/`,
+      body: [],
+      match: [MockApiClient.matchQuery({query: ''})],
+    });
+    const errorsRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/agents/conversations/`,
+      body: [],
+      match: [MockApiClient.matchQuery({query: 'conversation.errors:>0'})],
+    });
+    const {router} = render(<ConversationsOverviewPage />, {organization});
+
+    const toggle = await screen.findByRole('checkbox', {name: 'Errors only'});
+    expect(toggle).not.toBeChecked();
+    await waitFor(() => expect(allRequest).toHaveBeenCalledTimes(1));
+    expect(errorsRequest).not.toHaveBeenCalled();
+
+    await userEvent.click(toggle);
+    await waitFor(() => expect(errorsRequest).toHaveBeenCalledTimes(1));
+    expect(router.location.query.errorsOnly).toBe('true');
+
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', {name: 'Errors only'})).toBeChecked()
+    );
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Errors only'}));
+    await waitFor(() => expect(router.location.query.errorsOnly).toBeUndefined());
+
+    // Toggling back and forth within the cache window reuses earlier responses.
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Errors only'}));
+    await waitFor(() => expect(router.location.query.errorsOnly).toBe('true'));
+    expect(allRequest).toHaveBeenCalledTimes(1);
+    expect(errorsRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the errors toggle outside the Conversations tab', async () => {
+    render(<ConversationsOverviewPage />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/explore/agents/`,
+          query: {table: 'traces'},
+        },
+      },
+    });
+
+    expect(
+      await screen.findByPlaceholderText(
+        'Search by trace ID, operation, service, or user'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', {name: 'Errors only'})).not.toBeInTheDocument();
+  });
+
+  it('tailors the search bar to the selected table', async () => {
     render(<ConversationsOverviewPage />, {organization});
 
     expect(
@@ -199,9 +296,7 @@ describe('ConversationsOverviewPage', () => {
 
     await userEvent.click(screen.getByRole('tab', {name: 'LLM Calls'}));
     expect(
-      await screen.findByPlaceholderText(
-        'Search by model, provider, tokens, or operation'
-      )
+      await screen.findByRole('row', {name: 'has:gen_ai.output.messages'})
     ).toBeInTheDocument();
   });
 
@@ -212,21 +307,13 @@ describe('ConversationsOverviewPage', () => {
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events/`,
-      match: [
-        MockApiClient.matchQuery({
-          referrer: Referrer.CHART,
-          query: LLM_QUERY,
-        }),
-      ],
+      match: [MockApiClient.matchQuery({referrer: Referrer.CHART, query: LLM_QUERY})],
       body: {data: [{id: 'llm-span-id'}]},
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events/`,
       match: [
-        MockApiClient.matchQuery({
-          referrer: Referrer.CHART,
-          query: AGENT_OR_TOOL_QUERY,
-        }),
+        MockApiClient.matchQuery({referrer: Referrer.CHART, query: AGENT_OR_TOOL_QUERY}),
       ],
       body: {data: []},
       asyncDelay: agentOrToolRequestGate,
@@ -254,9 +341,36 @@ describe('ConversationsOverviewPage', () => {
     expect(
       banner.compareDocumentPosition(costChartTitle) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
-    expect(
-      screen.queryByRole('button', {name: 'Dismiss banner'})
-    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Dismiss banner'}));
+
+    expect(screen.queryByText(MISSING_AGENT_SPANS_MESSAGE)).not.toBeInTheDocument();
+    expect(screen.getByText('Estimated Cost')).toBeInTheDocument();
+  });
+
+  it('does not show the setup banner once it has been dismissed', async () => {
+    localStorage.setItem(
+      `${organization.id}:agents-charts-missing-agent-data-banner-dismissed`,
+      Date.now().toString()
+    );
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      match: [MockApiClient.matchQuery({referrer: Referrer.CHART, query: LLM_QUERY})],
+      body: {data: [{id: 'llm-span-id'}]},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      match: [
+        MockApiClient.matchQuery({referrer: Referrer.CHART, query: AGENT_OR_TOOL_QUERY}),
+      ],
+      body: {data: []},
+    });
+
+    render(<ConversationsOverviewPage />, {organization});
+
+    expect(await screen.findByText('Estimated Cost')).toBeInTheDocument();
+    expect(screen.queryByText('Agent Runs')).not.toBeInTheDocument();
+    expect(screen.queryByText(MISSING_AGENT_SPANS_MESSAGE)).not.toBeInTheDocument();
   });
 
   it('does not show the banner when the selected time range has no LLM spans', async () => {
@@ -276,13 +390,9 @@ describe('ConversationsOverviewPage', () => {
 
   it('does not apply the table search to agent charts', async () => {
     const chartRequest = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/events-stats/`,
-      match: [
-        MockApiClient.matchQuery({
-          referrer: 'api.dashboards.widget.bar-chart',
-        }),
-      ],
-      body: {data: []},
+      url: `/organizations/${organization.slug}/events-timeseries/`,
+      match: [MockApiClient.matchQuery({referrer: 'api.dashboards.widget.bar-chart'})],
+      body: {timeSeries: []},
     });
 
     render(<ConversationsOverviewPage />, {
@@ -327,11 +437,24 @@ describe('ConversationsOverviewPage', () => {
       'true'
     );
 
+    expect(trackAnalytics).not.toHaveBeenCalledWith(
+      'conversations.onboarding.page-view',
+      expect.anything()
+    );
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'conversations.table.page-view',
+      expect.objectContaining({tab: 'traces'})
+    );
+
     await userEvent.click(screen.getByRole('tab', {name: 'Conversations'}));
 
     expect(
       await screen.findByRole('tab', {name: 'Conversations', selected: true})
     ).toBeInTheDocument();
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'conversations.onboarding.page-view',
+      expect.objectContaining({empty_state: 'no_conversations'})
+    );
     expect(
       screen.queryByRole('combobox', {name: 'Add a search term'})
     ).not.toBeInTheDocument();
@@ -339,53 +462,45 @@ describe('ConversationsOverviewPage', () => {
     expect(await screen.findByRole('button', {name: 'Copy prompt'})).toBeInTheDocument();
   });
 
-  it('only opens a pasted conversation ID after selecting the Conversations tab', async () => {
-    const {router} = render(<ConversationsOverviewPage />, {organization});
+  it('tracks a table page view for each tab', async () => {
+    render(<ConversationsOverviewPage />, {organization});
+
+    await waitFor(() =>
+      expect(trackAnalytics).toHaveBeenCalledWith(
+        'conversations.table.page-view',
+        expect.objectContaining({tab: 'conversations'})
+      )
+    );
 
     await userEvent.click(await screen.findByRole('tab', {name: 'Traces'}));
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'conversations.table.page-view',
+      expect.objectContaining({tab: 'traces'})
+    );
 
-    const conversationsRequest = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/agents/conversations/`,
-      body: [
-        {
-          conversationId: 'abcdef12',
-          endTimestamp: 2000,
-          errors: 0,
-          firstInput: null,
-          generationDuration: 500,
-          inputTokens: 0,
-          lastOutput: null,
-          llmCalls: 1,
-          outputTokens: 0,
-          projectId: null,
-          startTimestamp: 1000,
-          timeSpan: 1000,
-          toolCalls: 0,
-          toolErrors: 0,
-          toolNames: [],
-          totalCost: null,
-          totalTokens: 100,
-          traceCount: 1,
-          traceIds: ['trace-id'],
-          user: null,
-        },
-      ],
-      headers: {'X-Sentry-Direct-Hit': '1'},
+    await userEvent.click(screen.getByRole('tab', {name: 'LLM Calls'}));
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'conversations.table.page-view',
+      expect.objectContaining({tab: 'spans'})
+    );
+  });
+
+  it('tracks adding an agent chart to a dashboard', async () => {
+    render(<ConversationsOverviewPage />, {organization});
+
+    const [widgetActions] = await screen.findAllByRole('button', {
+      name: 'Widget actions',
     });
+    await userEvent.click(widgetActions!);
+    await userEvent.click(screen.getByRole('menuitemradio', {name: 'Add to Dashboard'}));
 
-    await userEvent.click(screen.getByRole('combobox', {name: 'Add a search term'}));
-    await userEvent.keyboard('abcdef12{Enter}');
-
-    await waitFor(() => expect(router.location.query.query).toBe('abcdef12'));
-    expect(router.location.pathname).not.toContain('/conversations/abcdef12/');
-    expect(conversationsRequest).not.toHaveBeenCalled();
-
-    await userEvent.click(screen.getByRole('tab', {name: 'Conversations'}));
-    await waitFor(() => {
-      expect(router.location.pathname).toBe(
-        `/organizations/${organization.slug}/explore/agents/conversations/abcdef12/`
-      );
-    });
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'conversations.save_as',
+      expect.objectContaining({
+        chart: 'explore-agents-estimated-cost',
+        save_type: 'dashboard',
+      })
+    );
   });
 
   it('shows conversation onboarding without data tabs when there are no gen AI spans', async () => {
@@ -402,6 +517,31 @@ describe('ConversationsOverviewPage', () => {
     expect(screen.queryByRole('tab', {name: 'Traces'})).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', {name: 'LLM Calls'})).not.toBeInTheDocument();
     expect(screen.queryByText('Agent Runs')).not.toBeInTheDocument();
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'conversations.onboarding.page-view',
+      expect.objectContaining({empty_state: 'no_agent_spans'})
+    );
+  });
+
+  it('offers to switch to other projects that send AI data', async () => {
+    localStorage.clear();
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: [1]}));
+    ProjectsStore.loadInitialData([
+      ProjectFixture({id: '1', hasInsightsAgentMonitoring: false}),
+      ProjectFixture({id: '2', slug: 'ai-project', hasInsightsAgentMonitoring: true}),
+    ]);
+
+    render(<ConversationsOverviewPage />, {organization});
+
+    expect(
+      await screen.findByText('AI data was found in 1 other project.')
+    ).toBeInTheDocument();
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'conversations.onboarding.page-view',
+      expect.objectContaining({other_projects_with_data: 1})
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'View AI data'}));
+    expect(PageFiltersStore.getState().selection.projects).toEqual([2]);
   });
 
   it('shows agent data without the project flag or conversation IDs', async () => {
@@ -553,16 +693,8 @@ describe('ConversationsOverviewPage', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/trace-items/attributes/`,
       body: [
-        {
-          key: 'ai.toolCall.args',
-          name: 'ai.toolCall.args',
-          attributeType: 'string',
-        },
-        {
-          key: 'ai.toolCall.result',
-          name: 'ai.toolCall.result',
-          attributeType: 'string',
-        },
+        {key: 'ai.toolCall.args', name: 'ai.toolCall.args', attributeType: 'string'},
+        {key: 'ai.toolCall.result', name: 'ai.toolCall.result', attributeType: 'string'},
         {
           key: 'ai.response.toolCalls',
           name: 'ai.response.toolCalls',
@@ -627,9 +759,7 @@ describe('ConversationsOverviewPage', () => {
       screen.getByRole('option', {name: 'conversation.generationDuration'})
     );
     expect(
-      await screen.findByRole('row', {
-        name: 'conversation.generationDuration:>10ms',
-      })
+      await screen.findByRole('row', {name: 'conversation.generationDuration:>10ms'})
     ).toBeInTheDocument();
   });
 });

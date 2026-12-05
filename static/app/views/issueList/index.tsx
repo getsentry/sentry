@@ -1,9 +1,10 @@
 import {useEffect} from 'react';
-import * as qs from 'query-string';
+import {createLoader, parseAsString} from 'nuqs';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {NoAccess} from 'sentry/components/noAccess';
 import {NoProjectMessage} from 'sentry/components/noProjectMessage';
 import {DATE_TIME_KEYS, URL_PARAM} from 'sentry/components/pageFilters/constants';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
@@ -12,19 +13,18 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {useRouteAnalyticsHookSetup} from 'sentry/utils/routeAnalytics/useRouteAnalyticsHookSetup';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {usePrevious} from 'sentry/utils/usePrevious';
-import {getIssueViewQueryParams} from 'sentry/views/issueList/issueViews/getIssueViewQueryParams';
-import {useSelectedGroupSearchView} from 'sentry/views/issueList/issueViews/useSelectedGroupSeachView';
-import type {GroupSearchView} from 'sentry/views/issueList/types';
 import {useUpdateGroupSearchViewLastVisited} from 'sentry/views/navigation/secondary/sections/issues/issueViews/useUpdateGroupSearchViewLastVisited';
 
-type Props = {
-  children: React.ReactNode;
-  title?: string;
-};
+import {getIssueViewQueryParams} from './issueViews/getIssueViewQueryParams';
+import {useSelectedGroupSearchView} from './issueViews/useSelectedGroupSeachView';
+import type {GroupSearchView} from './types';
+
+type Props = {children: React.ReactNode; title?: string};
 
 function useUpdateViewLastVisited({view}: {view: GroupSearchView | undefined}) {
   const {mutate: updateViewLastVisited} = useUpdateGroupSearchViewLastVisited();
@@ -36,6 +36,15 @@ function useUpdateViewLastVisited({view}: {view: GroupSearchView | undefined}) {
   }, [view?.id, updateViewLastVisited]);
 }
 
+const loadViewOverrideParams = createLoader(
+  Object.fromEntries(
+    [URL_PARAM.PROJECT, URL_PARAM.ENVIRONMENT, ...DATE_TIME_KEYS, 'sort'].map(key => [
+      key,
+      parseAsString,
+    ])
+  )
+);
+
 // If loading `/issues/views/:viewId/` without any query params, append the
 // ones from the view to the URL. It's important that we only do this when
 // necessary because the URL params are used to override the view data.
@@ -45,21 +54,16 @@ function useHydrateIssueViewQueryParams({view}: {view: GroupSearchView | undefin
   const previousViewData = usePrevious(view);
 
   useEffect(() => {
-    const query = qs.parse(window.location.search);
-
     if (
       view &&
-      !query[URL_PARAM.PROJECT] &&
-      !query[URL_PARAM.ENVIRONMENT] &&
-      !DATE_TIME_KEYS.some(key => query[key]) &&
-      !query.sort
+      !Object.values(loadViewOverrideParams(window.location.search)).some(Boolean)
     ) {
       navigate(
         normalizeUrl({
           pathname: `/organizations/${organization.slug}/issues/views/${view.id}/`,
           query: {
             ...getIssueViewQueryParams({view}),
-            ...query,
+            ...qs.parse(window.location.search),
           },
         }),
         {replace: true}
@@ -113,14 +117,21 @@ function IssueViewWrapper({children}: Props) {
 
 export function IssueListContainer({children, title = t('Issues')}: Props) {
   const organization = useOrganization();
+  const canReadIssues = organization.access.some(scope =>
+    ['event:read', 'event:write', 'event:admin'].includes(scope)
+  );
 
   return (
     <SentryDocumentTitle title={title} orgSlug={organization.slug}>
-      <AnalyticsArea name="issue_list">
-        <AiQueryProvider strategy="Issues">
-          <IssueViewWrapper>{children}</IssueViewWrapper>
-        </AiQueryProvider>
-      </AnalyticsArea>
+      {canReadIssues ? (
+        <AnalyticsArea name="issue_list">
+          <AiQueryProvider strategy="Issues">
+            <IssueViewWrapper>{children}</IssueViewWrapper>
+          </AiQueryProvider>
+        </AnalyticsArea>
+      ) : (
+        <NoAccess />
+      )}
     </SentryDocumentTitle>
   );
 }

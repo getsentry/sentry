@@ -3,9 +3,10 @@ from __future__ import annotations
 import logging
 from copy import copy
 from datetime import datetime, timedelta, timezone
-from typing import TypedDict
+from typing import Any, TypedDict
 from urllib.parse import urlsplit
 
+from django.conf import settings
 from django.db import models, router, transaction
 from django.db.models.query_utils import DeferredAttribute
 from django.urls import reverse
@@ -16,12 +17,13 @@ from rest_framework.exceptions import PermissionDenied
 from sentry_sdk import capture_exception
 
 from bitfield.types import BitHandler
-from sentry import analytics, audit_log, options, roles
+from sentry import analytics, audit_log, features, roles
 from sentry.analytics.events.organization_removed import OrganizationRemoved
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import ONE_DAY, cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.api.decorators import sudo_required
+from sentry.api.exceptions import UserRequired
 from sentry.api.fields import AvatarField
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models import organization as org_serializers
@@ -43,6 +45,7 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.examples.organization_examples import OrganizationExamples
 from sentry.apidocs.parameters import GlobalParams, OrganizationParams
 from sentry.apidocs.response_types import ValidationErrorResponse, as_validation_errors
+from sentry.auth.principal import acting_user_id, require_user
 from sentry.auth.services.auth import auth_service
 from sentry.auth.staff import is_active_staff
 from sentry.constants import (
@@ -68,21 +71,13 @@ from sentry.constants import (
     REQUIRE_SCRUB_DEFAULTS_DEFAULT,
     REQUIRE_SCRUB_IP_ADDRESS_DEFAULT,
     ROLLBACK_ENABLED_DEFAULT,
-    SAMPLING_MODE_DEFAULT,
     SCRAPE_JAVASCRIPT_DEFAULT,
     SEER_AUTOMATED_RUN_STOPPING_POINT_DEFAULT,
     SEER_DEFAULT_CODING_AGENT_DEFAULT,
-    TARGET_SAMPLE_RATE_DEFAULT,
 )
 from sentry.core.endpoints.project_details import MAX_SENSITIVE_FIELD_CHARS
 from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
-from sentry.dynamic_sampling.per_org.scheduler import run_calculations_per_org_task_entry
-from sentry.dynamic_sampling.types import DynamicSamplingMode
-from sentry.dynamic_sampling.utils import (
-    has_custom_dynamic_sampling,
-    is_organization_mode_sampling,
-    is_project_mode_sampling,
-)
+from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.hybridcloud.rpc import IDEMPOTENCY_KEY_LENGTH
 from sentry.hybridcloud.rpc.service import RpcValidationException
 from sentry.integrations.services.integration import integration_service
@@ -93,7 +88,6 @@ from sentry.lang.native.utils import (
 )
 from sentry.models.avatars.organization_avatar import OrganizationAvatar
 from sentry.models.options.organization_option import OrganizationOption
-from sentry.models.options.project_option import ProjectOption
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.organizationmember import OrganizationMember
 from sentry.organizations.services.organization import organization_service
@@ -105,7 +99,12 @@ from sentry.organizations.services.organization.model import (
 from sentry.relay.datascrubbing import validate_pii_config_update, validate_pii_selectors
 from sentry.replays.models import OrganizationMemberReplayAccess
 from sentry.seer.autofix.constants import AutofixAutomationTuningSettings
-from sentry.seer.autofix.utils import get_valid_automated_run_stopping_points
+from sentry.seer.autofix.utils import (
+    AGENTIC_TRIAGE_COHORT_OPTION,
+    AgenticTriageCohort,
+    get_valid_automated_run_stopping_points,
+)
+from sentry.service_accounts.auth import is_service_account_auth
 from sentry.services.organization.provisioning import organization_provisioning_service
 from sentry.tasks.console_platform_cleanup import remove_inaccessible_console_platform_sources
 from sentry.users.services.user.serial import serialize_generic_user
@@ -196,8 +195,6 @@ ORG_OPTIONS = (
         bool,
         METRIC_ALERTS_THREAD_DEFAULT,
     ),
-    ("targetSampleRate", "sentry:target_sample_rate", float, TARGET_SAMPLE_RATE_DEFAULT),
-    ("samplingMode", "sentry:sampling_mode", str, SAMPLING_MODE_DEFAULT),
     ("rollbackEnabled", "sentry:rollback_enabled", bool, ROLLBACK_ENABLED_DEFAULT),
     (
         # Sets the default value for new projects created in this organization
@@ -249,6 +246,12 @@ ORG_OPTIONS = (
         AUTO_ENABLE_CODE_REVIEW,
     ),
     (
+        "seerInvestigationSlackChannelId",
+        "sentry:first_class_slack_seer_channel",
+        str,
+        None,
+    ),
+    (
         "defaultCodeReviewTriggers",
         "sentry:default_code_review_triggers",
         list,
@@ -278,6 +281,12 @@ ORG_OPTIONS = (
         "sentry:dashboards-async-queue-parallel-limit",
         int,
         DASHBOARDS_ASYNC_QUEUE_PARALLEL_LIMIT_DEFAULT,
+    ),
+    (
+        "storedAgenticTriageCohort",
+        AGENTIC_TRIAGE_COHORT_OPTION,
+        str,
+        None,
     ),
 )
 
@@ -332,8 +341,6 @@ class OrganizationSerializer(BaseOrganizationSerializer):
     relayPiiConfig = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     relayDsnEndpoint = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     apdexThreshold = serializers.IntegerField(min_value=1, required=False)
-    targetSampleRate = serializers.FloatField(required=False, min_value=0, max_value=1)
-    samplingMode = serializers.ChoiceField(choices=DynamicSamplingMode.choices, required=False)
     rollbackEnabled = serializers.BooleanField(required=False)
     rollbackSharingEnabled = serializers.BooleanField(required=False)
     defaultAutofixAutomationTuning = serializers.ChoiceField(
@@ -349,6 +356,11 @@ class OrganizationSerializer(BaseOrganizationSerializer):
     )
     consoleSdkInviteQuota = serializers.IntegerField(required=False, min_value=0)
     dashboardsAsyncQueueParallelLimit = serializers.IntegerField(required=False, min_value=1)
+    storedAgenticTriageCohort = serializers.ChoiceField(
+        choices=[cohort.value for cohort in AgenticTriageCohort],
+        required=False,
+        allow_null=True,
+    )
     enableSeerCoding = serializers.BooleanField(required=False)
     defaultCodingAgent = serializers.ChoiceField(
         choices=["seer", "cursor", "claude_code", "cursor_background_agent", "claude_code_agent"],
@@ -356,6 +368,9 @@ class OrganizationSerializer(BaseOrganizationSerializer):
         allow_null=True,
     )
     defaultCodingAgentIntegrationId = serializers.IntegerField(required=False, allow_null=True)
+    seerInvestigationSlackChannelId = serializers.CharField(
+        required=False, allow_null=True, max_length=255
+    )
     defaultAutomatedRunStoppingPoint = serializers.CharField(required=False)
     autoOpenPrs = serializers.BooleanField(required=False)
     autoEnableCodeReview = serializers.BooleanField(required=False)
@@ -376,12 +391,12 @@ class OrganizationSerializer(BaseOrganizationSerializer):
         help_text="List of user IDs that have access to replay data. Only modifiable by owners and managers.",
     )
 
-    def _has_sso_enabled(self):
+    def _has_sso_enabled(self) -> bool:
         org = self.context["organization"]
         org_auth_provider = auth_service.get_auth_provider(organization_id=org.id)
         return org_auth_provider is not None
 
-    def validate_relayPiiConfig(self, value):
+    def validate_relayPiiConfig(self, value: str | None) -> str | None:
         organization = self.context["organization"]
         return validate_pii_config_update(organization, value)
 
@@ -404,39 +419,49 @@ class OrganizationSerializer(BaseOrganizationSerializer):
             raise serializers.ValidationError("Integration does not exist.")
         return value
 
+    def validate_seerInvestigationSlackChannelId(self, value: str | None) -> str | None:
+        # Clearing the channel always works, so only setting one needs the flag.
+        if value is not None and not features.has(
+            "organizations:investigations-first-class-slack",
+            self.context["organization"],
+            actor=self.context["user"],
+        ):
+            raise serializers.ValidationError("This organization can't choose a channel yet.")
+        return value
+
     def validate_defaultAutomatedRunStoppingPoint(self, value: str) -> str:
         organization = self.context["organization"]
         if value not in get_valid_automated_run_stopping_points(organization):
             raise serializers.ValidationError(f'"{value}" is not a valid choice.')
         return value
 
-    def validate_sensitiveFields(self, value):
+    def validate_sensitiveFields(self, value: list[str]) -> list[str]:
         if value and not all(value):
             raise serializers.ValidationError("Empty values are not allowed.")
         if sum(map(len, value)) > MAX_SENSITIVE_FIELD_CHARS:
             raise serializers.ValidationError("List of sensitive fields is too long.")
         return value
 
-    def validate_safeFields(self, value):
+    def validate_safeFields(self, value: list[str]) -> list[str]:
         if value and not all(value):
             raise serializers.ValidationError("Empty values are not allowed.")
         return validate_pii_selectors(value)
 
-    def validate_attachmentsRole(self, value):
+    def validate_attachmentsRole(self, value: str) -> str:
         try:
             roles.get(value)
         except KeyError:
             raise serializers.ValidationError("Invalid role")
         return value
 
-    def validate_debugFilesRole(self, value):
+    def validate_debugFilesRole(self, value: str) -> str:
         try:
             roles.get(value)
         except KeyError:
             raise serializers.ValidationError("Invalid role")
         return value
 
-    def validate_require2FA(self, value):
+    def validate_require2FA(self, value: bool) -> bool:
         user = self.context["user"]
         has_2fa = user.has_2fa()
         if value and not has_2fa:
@@ -446,7 +471,7 @@ class OrganizationSerializer(BaseOrganizationSerializer):
             raise serializers.ValidationError(ERR_SSO_ENABLED)
         return value
 
-    def validate_trustedRelays(self, value):
+    def validate_trustedRelays(self, value: list[dict[str, object]]) -> list[dict[str, object]]:
         # make sure we don't have multiple instances of one public key
         public_keys = set()
         if value is not None:
@@ -486,7 +511,7 @@ class OrganizationSerializer(BaseOrganizationSerializer):
 
         return value.rstrip("/")
 
-    def validate_enabledConsolePlatforms(self, value):
+    def validate_enabledConsolePlatforms(self, value: list[str] | None) -> list[str] | None:
         request = self.context["request"]
 
         if not is_active_staff(request):
@@ -498,7 +523,7 @@ class OrganizationSerializer(BaseOrganizationSerializer):
 
         return value
 
-    def validate_consoleSdkInviteQuota(self, value):
+    def validate_consoleSdkInviteQuota(self, value: int) -> int:
         request = self.context["request"]
 
         if not is_active_staff(request):
@@ -508,47 +533,22 @@ class OrganizationSerializer(BaseOrganizationSerializer):
 
         return value
 
-    def validate_targetSampleRate(self, value):
-        organization = self.context["organization"]
-        request = self.context["request"]
-        has_dynamic_sampling_custom = has_custom_dynamic_sampling(organization, actor=request.user)
-        if not has_dynamic_sampling_custom:
+    def validate_storedAgenticTriageCohort(self, value: str | None) -> str | None:
+        if not is_active_staff(self.context["request"]):
             raise serializers.ValidationError(
-                "Organization does not have the custom dynamic sample rate feature enabled."
+                "Only staff members can change the agentic triage cohort."
             )
-
         return value
 
-    def validate_samplingMode(self, value):
-        organization = self.context["organization"]
-        request = self.context["request"]
-        has_dynamic_sampling_custom = has_custom_dynamic_sampling(organization, actor=request.user)
-        if not has_dynamic_sampling_custom:
-            raise serializers.ValidationError(
-                "Organization does not have the custom dynamic sample rate feature enabled."
-            )
-
-        # Manual Mode is closed to new organizations. An organization already in it keeps it
-        # until it switches back, and may keep sending its current mode.
-        if value == DynamicSamplingMode.PROJECT.value and not is_project_mode_sampling(
-            organization
-        ):
-            raise serializers.ValidationError(
-                "Manual Mode is no longer available. Sample rates are configured for the "
-                "whole organization."
-            )
-
-        return value
-
-    def validate_hasGranularReplayPermissions(self, value):
+    def validate_hasGranularReplayPermissions(self, value: bool) -> bool:
         self._validate_granular_replay_permissions()
         return value
 
-    def validate_replayAccessMembers(self, value):
+    def validate_replayAccessMembers(self, value: list[int] | None) -> list[int] | None:
         self._validate_granular_replay_permissions()
         return value
 
-    def _validate_granular_replay_permissions(self):
+    def _validate_granular_replay_permissions(self) -> None:
         request = self.context["request"]
 
         if not request.access.has_scope("org:write"):
@@ -556,7 +556,7 @@ class OrganizationSerializer(BaseOrganizationSerializer):
                 "You do not have permission to modify granular replay permissions."
             )
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, object]) -> dict[str, object]:
         attrs = super().validate(attrs)
         if attrs.get("avatarType") == "upload":
             has_existing_file = OrganizationAvatar.objects.filter(
@@ -567,25 +567,14 @@ class OrganizationSerializer(BaseOrganizationSerializer):
                     {"avatarType": "Cannot set avatarType to upload without avatar"}
                 )
 
-        organization = self.context["organization"]
-        sampling_mode = organization.get_option("sentry:sampling_mode", SAMPLING_MODE_DEFAULT)
-        request_sampling_mode = attrs.get("samplingMode")
-        request_target_sample_rate = attrs.get("targetSampleRate")
-
-        if (
-            request_sampling_mode == DynamicSamplingMode.PROJECT.value
-            or (
-                sampling_mode == DynamicSamplingMode.PROJECT.value
-                and request_sampling_mode != DynamicSamplingMode.ORGANIZATION.value
-            )
-        ) and request_target_sample_rate is not None:
-            raise serializers.ValidationError(
-                "Must be in Automatic Mode to configure the organization sample rate."
-            )
-
         return attrs
 
-    def save_trusted_relays(self, incoming, changed_data, organization):
+    def save_trusted_relays(
+        self,
+        incoming: list[dict[str, object]],
+        changed_data: dict[str, str],
+        organization: Organization,
+    ) -> list[dict[str, object]]:
         timestamp_now = datetime.now(timezone.utc).isoformat()
         option_key = "sentry:trusted-relays"
         try:
@@ -603,7 +592,7 @@ class OrganizationSerializer(BaseOrganizationSerializer):
         modified = False
         for option in incoming:
             public_key = option.get("public_key")
-            existing_info = key_dict.get(public_key, {})
+            existing_info: dict[str, object] = key_dict.get(public_key, {})
 
             option["created"] = existing_info.get("created", timestamp_now)
             option["last_modified"] = existing_info.get("last_modified")
@@ -637,7 +626,7 @@ class OrganizationSerializer(BaseOrganizationSerializer):
 
         return incoming
 
-    def save(self, **kwargs):
+    def save(self, **kwargs: object) -> tuple[Organization, dict[str, str]]:
         org = self.context["organization"]
         changed_data = {}
         if not hasattr(org, "__data"):
@@ -748,6 +737,7 @@ class OrganizationSerializer(BaseOrganizationSerializer):
             org.flags.enhanced_privacy = data["enhancedPrivacy"]
         if "isEarlyAdopter" in data:
             org.flags.early_adopter = data["isEarlyAdopter"]
+        require_2fa_before = org.flags.require_2fa.is_set
         if "require2FA" in data:
             org.flags.require_2fa = data["require2FA"]
         if "allowMemberProjectCreation" in data:
@@ -789,7 +779,12 @@ class OrganizationSerializer(BaseOrganizationSerializer):
                     if flag_has_changed(org, f):
                         changed_data[f] = f"to {v}"
 
-        org.save()
+        # Control reads require_2fa to stop members removing their last authenticator.
+        with outbox_context(
+            transaction.atomic(router.db_for_write(Organization)),
+            flush=True if org.flags.require_2fa.is_set != require_2fa_before else None,
+        ):
+            org.save()
 
         if "avatar" in data or "avatarType" in data:
             OrganizationAvatar.save_avatar(
@@ -808,7 +803,7 @@ class OwnerOrganizationSerializer(OrganizationSerializer):
     cancelDeletion = serializers.BooleanField(required=False)
     idempotencyKey = serializers.CharField(max_length=IDEMPOTENCY_KEY_LENGTH, required=False)
 
-    def save(self, *args, **kwargs):
+    def save(self, *args: object, **kwargs: object) -> tuple[Organization, dict[str, str]]:
         org = self.context["organization"]
         update_tracked_data(org)
         data = self.validated_data
@@ -826,7 +821,7 @@ from rest_framework.response import Response
 
 def post_org_pending_deletion(
     *, request: Request, org_delete_response: RpcOrganizationDeleteResponse
-):
+) -> None:
     if org_delete_response.response_state == RpcOrganizationDeleteState.PENDING_DELETION:
         updated_organization = org_delete_response.updated_organization
         assert updated_organization
@@ -845,7 +840,7 @@ def post_org_pending_deletion(
                 OrganizationRemoved(
                     organization_id=updated_organization.id,
                     slug=updated_organization.slug,
-                    user_id=request.user.id if request.user.is_authenticated else None,
+                    user_id=acting_user_id(request.user),
                     deletion_request_datetime=entry.datetime.isoformat(),
                     deletion_datetime=(entry.datetime + timedelta(seconds=ONE_DAY)).isoformat(),
                 )
@@ -854,7 +849,7 @@ def post_org_pending_deletion(
             capture_exception(e)
 
         delete_confirmation_args: DeleteConfirmationArgs = {
-            "username": request.user.get_username(),
+            "username": require_user(request).get_username(),
             "ip_address": entry.ip_address,
             "deletion_datetime": entry.datetime,
             "countdown": ONE_DAY,
@@ -864,8 +859,11 @@ def post_org_pending_deletion(
 
 
 def create_console_platform_audit_log(
-    request, organization, previously_enabled_platforms, currently_requested_platforms
-):
+    request: Request,
+    organization: Organization,
+    previously_enabled_platforms: list[str] | None,
+    currently_requested_platforms: list[str] | None,
+) -> None:
     """Create a single audit log entry for console platform changes."""
     prev = set(previously_enabled_platforms or [])
     curr = set(currently_requested_platforms or [])
@@ -1093,6 +1091,8 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "PUT": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
+    idempotent_methods = frozenset()
 
     @extend_schema(
         operation_id="getOrganization",
@@ -1167,6 +1167,11 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
         """
         Update various attributes and configurable settings for the given organization.
         """
+        # Org settings reach every project, including ones a service account isn't
+        # linked to, so only a person may change them.
+        if is_service_account_auth(request.auth):
+            raise UserRequired()
+
         # This param will be used to determine if we should include feature flags in the response
         include_feature_flags = request.GET.get("include_feature_flags", "0") != "0"
 
@@ -1208,38 +1213,6 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
                     return self.respond(slug_err, status=status.HTTP_400_BAD_REQUEST)
             with transaction.atomic(router.db_for_write(Organization)):
                 organization, changed_data = serializer.save()
-
-            if request.access.has_scope("org:write") and has_custom_dynamic_sampling(organization):
-                is_org_mode = is_organization_mode_sampling(organization)
-
-                # Manual Mode cannot be entered any more, so a changed sampling mode is always
-                # a switch back to Automatic Mode: the project rates give way to the org rate.
-                if "samplingMode" in changed_data and is_org_mode:
-                    with transaction.atomic(router.db_for_write(ProjectOption)):
-                        if "targetSampleRate" in changed_data:
-                            organization.update_option(
-                                "sentry:target_sample_rate",
-                                serializer.validated_data["targetSampleRate"],
-                            )
-                        changed_data["samplingMode"] = "to Default Mode"
-
-                        ProjectOption.objects.filter(
-                            project__organization_id=organization.id,
-                            key="sentry:target_sample_rate",
-                        ).delete()
-
-                # If the target sample rate for the org was changed, update the org option
-                if is_org_mode and "targetSampleRate" in changed_data:
-                    organization.update_option(
-                        "sentry:target_sample_rate", serializer.validated_data["targetSampleRate"]
-                    )
-
-                # If the sampling mode was changed to org mode or the target sample rate was changed (or both),
-                # trigger the rebalancing of project sample rates.
-                if is_org_mode and (
-                    "samplingMode" in changed_data or "targetSampleRate" in changed_data
-                ):
-                    run_calculations_per_org_task_entry.delay(organization.id)
 
             if was_pending_deletion:
                 self.create_audit_entry(
@@ -1294,7 +1267,7 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
             return self.respond(context)
         return self.respond(as_validation_errors(serializer), status=status.HTTP_400_BAD_REQUEST)
 
-    def handle_delete(self, request: Request, organization: Organization):
+    def handle_delete(self, request: Request, organization: Organization) -> Response:
         """
         This method exists as a way for getsentry to override this endpoint with less duplication.
         """
@@ -1334,7 +1307,7 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
         return self.respond(context, status=202)
 
     @sudo_required
-    def delete(self, request: Request, organization) -> Response:
+    def delete(self, request: Request, organization: Organization) -> Response:
         """
         Delete an Organization
         ``````````````````````
@@ -1351,18 +1324,19 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
                                           team should be created for.
         :auth: required, user-context-needed
         """
+        require_user(request)
         return self.handle_delete(request, organization)
 
 
-def flag_has_changed(org, flag_name):
+def flag_has_changed(org: Organization, flag_name: str) -> bool:
     "Returns ``True`` if ``flag`` has changed since initialization."
-    return getattr(old_value(org, "flags"), flag_name, None) != getattr(org.flags, flag_name)
+    return bool(getattr(old_value(org, "flags"), flag_name, None) != getattr(org.flags, flag_name))
 
 
-def update_tracked_data(model):
+def update_tracked_data(model: models.Model) -> None:
     "Updates a local copy of attributes values"
-    if model.id:
-        data = {}
+    if model.pk:
+        data: dict[str, object] = {}
         for f in model._meta.fields:
             # XXX(dcramer): this is how Django determines this (copypasta from Model)
             if isinstance(type(f).__dict__.get(f.attname), DeferredAttribute) or f.column is None:
@@ -1376,9 +1350,9 @@ def update_tracked_data(model):
                 if isinstance(v, BitHandler):
                     v = copy(v)
                 data[f.column] = v
-        model.__data = data
+        setattr(model, "__data", data)
     else:
-        model.__data = UNSAVED
+        setattr(model, "__data", UNSAVED)
 
 
 class DeleteConfirmationArgs(TypedDict):
@@ -1389,7 +1363,7 @@ class DeleteConfirmationArgs(TypedDict):
     countdown: int
 
 
-def send_delete_confirmation(delete_confirmation_args: DeleteConfirmationArgs):
+def send_delete_confirmation(delete_confirmation_args: DeleteConfirmationArgs) -> None:
     from sentry.utils.email import MessageBuilder
 
     organization = delete_confirmation_args["organization"]
@@ -1412,7 +1386,7 @@ def send_delete_confirmation(delete_confirmation_args: DeleteConfirmationArgs):
     }
 
     message = MessageBuilder(
-        subject="{}Organization Queued for Deletion".format(options.get("mail.subject-prefix")),
+        subject=f"{settings.EMAIL_SUBJECT_PREFIX}Organization Queued for Deletion",
         template="sentry/emails/org_delete_confirm.txt",
         html_template="sentry/emails/org_delete_confirm.html",
         type="org.confirm_delete",
@@ -1423,7 +1397,7 @@ def send_delete_confirmation(delete_confirmation_args: DeleteConfirmationArgs):
     message.send_async([o.email for o in owners])
 
 
-def get_field_value(model, field):
+def get_field_value(model: models.Model, field: Any) -> object:
     if isinstance(type(field).__dict__.get(field.attname), DeferredAttribute):
         return DEFERRED
     if isinstance(field, models.ForeignKey):
@@ -1431,22 +1405,24 @@ def get_field_value(model, field):
     return getattr(model, field.attname, None)
 
 
-def has_changed(model, field_name):
+def has_changed(model: models.Model, field_name: str) -> bool:
     "Returns ``True`` if ``field`` has changed since initialization."
-    if model.__data is UNSAVED:
+    tracked = getattr(model, "__data")
+    if tracked is UNSAVED:
         return False
     field = model._meta.get_field(field_name)
     value = get_field_value(model, field)
     if value is DEFERRED:
         return False
-    return model.__data.get(field_name) != value
+    return bool(tracked.get(field_name) != value)
 
 
-def old_value(model, field_name):
+def old_value(model: models.Model, field_name: str) -> object | None:
     "Returns the previous value of ``field``"
-    if model.__data is UNSAVED:
+    tracked = getattr(model, "__data")
+    if tracked is UNSAVED:
         return None
-    value = model.__data.get(field_name)
+    value = tracked.get(field_name)
     if value is DEFERRED:
         return None
-    return model.__data.get(field_name)
+    return value

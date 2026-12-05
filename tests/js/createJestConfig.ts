@@ -10,25 +10,14 @@ const rootDir = path.resolve(import.meta.dirname, '../..');
 
 const swcConfig: SwcOptions = {
   isModule: true,
-  module: {
-    type: 'commonjs',
-  },
+  module: {type: 'commonjs'},
   sourceMaps: 'inline',
   jsc: {
     target: 'esnext',
-    parser: {
-      syntax: 'typescript',
-      tsx: true,
-      dynamicImport: true,
-    },
+    parser: {syntax: 'typescript', tsx: true, dynamicImport: true},
     transform: {
-      react: {
-        runtime: 'automatic',
-        importSource: '@emotion/react',
-      },
-      optimizer: {
-        globals: {vars: {'import.meta.hot': 'undefined'}},
-      },
+      react: {runtime: 'automatic', importSource: '@emotion/react'},
+      optimizer: {globals: {vars: {'import.meta.hot': 'undefined'}}},
     },
     experimental: {
       plugins: [[fileURLToPath(import.meta.resolve('@swc-contrib/mut-cjs-exports')), {}]],
@@ -44,6 +33,8 @@ const {
   GITHUB_PR_REF,
   GITHUB_RUN_ID,
   GITHUB_RUN_ATTEMPT,
+  GITHUB_WORKFLOW,
+  JEST_RUN_STARTED_AT,
   SENTRY_DSN,
 } = process.env;
 
@@ -96,13 +87,6 @@ function getTestsForGroup(
     return [];
   }
 
-  const speculatedSuiteDuration = Object.values(testStats).reduce((a, b) => a + b, 0);
-  const targetDuration = speculatedSuiteDuration / nodeTotal;
-
-  if (speculatedSuiteDuration <= 0) {
-    throw new Error('Speculated suite duration is <= 0');
-  }
-
   // We are going to take all of our tests and split them into groups.
   // If we have a test without a known duration, we will default it to 2 second
   // This is to ensure that we still assign some weight to the tests and still attempt to somewhat balance them.
@@ -137,6 +121,11 @@ function getTestsForGroup(
       `All tests should be accounted for, missing ${allTests.length - tests.size}`
     );
   }
+
+  // Reports also contain standalone package tests. Balance only the selected
+  // global list, including the default duration for tests without history.
+  const speculatedSuiteDuration = Array.from(tests.values()).reduce((a, b) => a + b, 0);
+  const targetDuration = speculatedSuiteDuration / nodeTotal;
 
   const groups: string[][] = [];
 
@@ -195,7 +184,7 @@ function getTestsForGroup(
   if (!groups[nodeIndex]?.length) {
     return ['<rootDir>/__no_tests_for_this_shard__'];
   }
-  return groups[nodeIndex].map(test => `<rootDir>/${test}`);
+  return groups[nodeIndex].map(test => `<rootDir>${test}`);
 }
 
 if (JEST_TESTS && CI_NODE_TOTAL !== undefined && CI_NODE_INDEX !== undefined) {
@@ -238,6 +227,11 @@ if (JEST_TESTS && CI_NODE_TOTAL !== undefined && CI_NODE_INDEX !== undefined) {
   }
 }
 
+// An empty selection must not fall back to the workspace's full test suite.
+if (testMatch?.length === 0) {
+  testMatch = ['<rootDir>/__no_tests_for_this_shard__'];
+}
+
 /**
  * For performance we don't want to try and compile everything in the
  * node_modules, but some packages which use ES6 syntax only NEED to be
@@ -254,19 +248,45 @@ const ESM_NODE_MODULES = [
   'color',
   'marked',
   '@sentry\\+sqlish',
+  '@tanstack\\+(?:react-)?hotkeys@',
 ];
+
+const sentryConfig = {
+  init: {
+    // jest project under Sentry organization (dev productivity team)
+    dsn: Boolean(CI) && Boolean(GITHUB_PR_REF) && SENTRY_DSN ? SENTRY_DSN : false,
+    // Use production env to reduce sampling of commits on master
+    environment: CI ? (IS_MASTER_BRANCH ? 'ci:master' : 'ci:pull_request') : 'local',
+    // Trace every master run so failures there are always traceable; sample PRs
+    tracesSampleRate: CI ? (IS_MASTER_BRANCH ? 1 : 0.75) : 0,
+    profilesSampleRate: 0,
+    transportOptions: {keepAlive: true},
+  },
+  // Applied to the isolation scope, so these land on error events as well as
+  // on the test suite, test and `jest run` transactions.
+  tags: {
+    ...optionalTags,
+    'ci.branch': BRANCH,
+    'ci.commit': GITHUB_PR_SHA,
+    'ci.github_run_attempt': GITHUB_RUN_ATTEMPT,
+    'ci.github_actions_run': `https://github.com/getsentry/sentry/actions/runs/${GITHUB_RUN_ID}`,
+    // The scheduled balancer workflow reruns the suite on a master commit, so
+    // per-run queries need it to tell those runs apart from pushes.
+    'ci.workflow': GITHUB_WORKFLOW,
+  },
+};
 
 const config: Config.InitialOptions = {
   rootDir,
   verbose: false,
-  cacheDirectory: `.cache/jest/router-v${process.env.SENTRY_REACT_ROUTER_VERSION ?? '6'}`,
+  cacheDirectory: '.cache/jest',
   collectCoverageFrom: [
     'static/app/**/*.{js,jsx,ts,tsx}',
     '!static/app/**/*.spec.{js,jsx,ts,tsx}',
   ],
   coverageReporters: ['html', 'cobertura'],
   coverageDirectory: '.artifacts/coverage',
-  resolver: '<rootDir>/tests/js/jestReactRouterResolver.cjs',
+  resolver: '<rootDir>/tests/js/jestWorkspaceResolver.cjs',
   moduleNameMapper: {
     '\\.(css|less|png|gif|jpg|avif|webp|woff|mp4)$':
       '<rootDir>/tests/js/sentry-test/mocks/importStyleMock.js',
@@ -274,8 +294,6 @@ const config: Config.InitialOptions = {
       '<rootDir>/tests/js/sentry-test/mocks/storyManifestMock.ts',
     '^\\./storyManifest\\.generated$':
       '<rootDir>/tests/js/sentry-test/mocks/storyManifestMock.ts',
-    '^@sentry/scraps/text$': '<rootDir>/static/app/components/core/text',
-    '^@sentry/scraps$': '<rootDir>/static/packages/scraps/src/index.ts',
     // The app falls back to core components until they move into scraps.
     '^@sentry/scraps/(.*)$': [
       '<rootDir>/static/packages/scraps/src/$1',
@@ -306,13 +324,13 @@ const config: Config.InitialOptions = {
     '<rootDir>/tests/js/setup.ts',
     '<rootDir>/tests/js/setupFramework.ts',
   ],
-  testMatch: testMatch?.length
-    ? testMatch
-    : ['<rootDir>/(static|tests/js)/**/?(*.)+(spec|test).[jt]s?(x)'],
+  testMatch: testMatch ?? ['<rootDir>/(static|tests/js)/**/?(*.)+(spec|test).[jt]s?(x)'],
   testPathIgnorePatterns: [
     '<rootDir>/tests/sentry/lang/javascript/',
+    '<rootDir>/static/packages/api/',
     '<rootDir>/static/packages/scraps/',
     '<rootDir>/static/packages/icons/',
+    '<rootDir>/static/packages/search-syntax/',
   ],
   // Coding agents check out nested git worktrees under .claude/worktrees/, each a
   // full copy of this repo. jest-haste-map crawls all of rootDir, so every manual
@@ -320,10 +338,7 @@ const config: Config.InitialOptions = {
   // jest.mock() is decided by crawl order. Keep the module map to this checkout.
   modulePathIgnorePatterns: ['<rootDir>/\\.claude/'],
 
-  unmockedModulePathPatterns: [
-    '<rootDir>/node_modules/react',
-    '<rootDir>/node_modules/reflux',
-  ],
+  unmockedModulePathPatterns: ['<rootDir>/node_modules/react'],
   transform: {
     '^.+\\.[mc]?[jt]sx?$': [fileURLToPath(import.meta.resolve('@swc/jest')), swcConfig],
     '^.+\\.pegjs?$': '<rootDir>/tests/js/jest-pegjs-transform.js',
@@ -335,9 +350,21 @@ const config: Config.InitialOptions = {
   ],
 
   moduleFileExtensions: ['js', 'ts', 'jsx', 'tsx', 'pegjs'],
-  globals: {},
+  // Matches setupStatics, so tests run Zod's jitless parsers like production does.
+  globals: {__zod_globalConfig: {jitless: true}},
 
-  reporters: ['default'],
+  reporters: [
+    'default',
+    [
+      '<rootDir>/tests/js/sentry-test/testCountReporter.ts',
+      {
+        ...sentryConfig,
+        runStartTime: JEST_RUN_STARTED_AT
+          ? Number(JEST_RUN_STARTED_AT) * 1000
+          : undefined,
+      },
+    ],
+  ],
   /**
    * jest.clearAllMocks() automatically called before each test
    * @link - https://jestjs.io/docs/configuration#clearmocks-boolean
@@ -345,30 +372,7 @@ const config: Config.InitialOptions = {
   clearMocks: true,
 
   testEnvironment: '<rootDir>/tests/js/sentry-test/jest-environment.cjs',
-  testEnvironmentOptions: {
-    globalsCleanup: 'on',
-    sentryConfig: {
-      init: {
-        // jest project under Sentry organization (dev productivity team)
-        dsn: Boolean(CI) && Boolean(GITHUB_PR_REF) && SENTRY_DSN ? SENTRY_DSN : false,
-        // Use production env to reduce sampling of commits on master
-        environment: CI ? (IS_MASTER_BRANCH ? 'ci:master' : 'ci:pull_request') : 'local',
-        // Trace every master run so failures there are always traceable; sample PRs
-        tracesSampleRate: CI ? (IS_MASTER_BRANCH ? 1 : 0.75) : 0,
-        profilesSampleRate: 0,
-        transportOptions: {keepAlive: true},
-      },
-      // Applied to the isolation scope, so these land on error events as well as
-      // on the test suite and test transactions.
-      tags: {
-        ...optionalTags,
-        'ci.branch': BRANCH,
-        'ci.commit': GITHUB_PR_SHA,
-        'ci.github_run_attempt': GITHUB_RUN_ATTEMPT,
-        'ci.github_actions_run': `https://github.com/getsentry/sentry/actions/runs/${GITHUB_RUN_ID}`,
-      },
-    },
-  },
+  testEnvironmentOptions: {globalsCleanup: 'on', sentryConfig},
 };
 
 /** Scope discovery and coverage, with a Node environment for standalone tools. */

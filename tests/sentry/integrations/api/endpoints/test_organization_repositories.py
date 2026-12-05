@@ -1,3 +1,4 @@
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 from django.urls import reverse
@@ -6,6 +7,7 @@ from sentry.constants import ObjectStatus
 from sentry.integrations.example import ExampleRepositoryProvider
 from sentry.models.repository import Repository
 from sentry.models.repositorysettings import CodeReviewTrigger
+from sentry.seer.scm_connect import SCM_CONNECT_HEADER
 from sentry.testutils.cases import APITestCase
 
 
@@ -227,6 +229,92 @@ class OrganizationRepositoriesListTest(APITestCase):
         assert response.data[0]["settings"] is None
 
 
+class OrganizationRepositoriesScmConnectHeaderTest(APITestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.org = self.create_organization(owner=self.user)
+        self.url = reverse("sentry-api-0-organization-repositories", args=[self.org.slug])
+        self.login_as(user=self.user)
+
+    def test_empty_list_without_source_control(self) -> None:
+        response = self.client.get(self.url, format="json")
+
+        assert response.status_code == 200, response.content
+        assert response.data == []
+        assert response[SCM_CONNECT_HEADER] == "no_scm_integration"
+
+    def test_empty_list_with_only_source_control_seer_cant_use(self) -> None:
+        self.create_integration(organization=self.org, provider="example", external_id="example:1")
+
+        response = self.client.get(self.url, format="json")
+
+        assert response.status_code == 200, response.content
+        assert response[SCM_CONNECT_HEADER] == "no_scm_integration"
+
+    def test_empty_list_with_source_control_connected(self) -> None:
+        # Connected, but no repositories added yet: connecting source control wouldn't help.
+        self.create_integration(organization=self.org, provider="github", external_id="github:1")
+
+        response = self.client.get(self.url, format="json")
+
+        assert response.status_code == 200, response.content
+        assert response.data == []
+        assert SCM_CONNECT_HEADER not in response
+
+    def test_list_with_repositories(self) -> None:
+        self.create_repo(project=self.create_project(organization=self.org), name="example")
+
+        response = self.client.get(self.url, format="json")
+
+        assert response.status_code == 200, response.content
+        assert len(response.data) == 1
+        assert SCM_CONNECT_HEADER not in response
+
+    def test_empty_later_page(self) -> None:
+        response = self.client.get(self.url, {"cursor": "100:1:0"}, format="json")
+
+        assert response.status_code == 200, response.content
+        assert response.data == []
+        assert SCM_CONNECT_HEADER not in response
+
+
+class OrganizationRepositoriesSeerTest(APITestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.org = self.create_organization(owner=self.user)
+        self.project = self.create_project(organization=self.org)
+        self.url = reverse("sentry-api-0-organization-repositories", args=[self.org.slug])
+        self.login_as(user=self.user)
+        self.integrationless_repo = self.create_repo(project=self.project, name="org/orphaned")
+
+    def get_as_seer(self) -> Any:
+        return self.client.get(self.url, format="json", HTTP_X_SEER_REFERRER="seer-agent")
+
+    def test_seer_leaves_out_repo_without_integration(self) -> None:
+        integration = self.create_integration(
+            organization=self.org, provider="github", external_id="github:1"
+        )
+        repo = self.create_repo(
+            project=self.project,
+            name="org/connected",
+            provider="integrations:github",
+            integration_id=integration.id,
+        )
+
+        response = self.get_as_seer()
+
+        assert response.status_code == 200, response.content
+        assert [row["id"] for row in response.data] == [str(repo.id)]
+        assert int(response["X-Hits"]) == 1
+
+    def test_user_still_sees_repo_without_integration(self) -> None:
+        response = self.client.get(self.url, format="json")
+
+        assert response.status_code == 200, response.content
+        assert [row["id"] for row in response.data] == [str(self.integrationless_repo.id)]
+        assert SCM_CONNECT_HEADER not in response
+
+
 class OrganizationRepositoriesCreateTest(APITestCase):
     def test_simple(self) -> None:
         self.login_as(user=self.user)
@@ -300,6 +388,17 @@ class OrganizationRepositoriesCreateTest(APITestCase):
         )
 
         assert response.status_code == 201, (response.status_code, response.content)
+
+    def test_non_string_provider(self) -> None:
+        self.login_as(user=self.user)
+
+        org = self.create_organization(owner=self.user, name="baz")
+
+        url = reverse("sentry-api-0-organization-repositories", args=[org.slug])
+        response = self.client.post(url, data={"provider": {}}, format="json")
+
+        assert response.status_code == 400, (response.status_code, response.content)
+        assert response.data["error_type"] == "validation"
 
 
 class OrganizationIntegrationRepositoriesCreateTest(APITestCase):
@@ -382,7 +481,7 @@ class OrganizationIntegrationRepositoriesCreateTest(APITestCase):
             name="getsentry/sentry",
             status=0,
             external_id="my_external_id",
-            integration_id="2",
+            integration_id=2,
             provider="integrations:example",
             url="https://github.com/getsentry/sentry",
         )

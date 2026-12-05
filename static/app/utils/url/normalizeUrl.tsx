@@ -4,8 +4,8 @@ import {ConfigStore} from 'sentry/stores/configStore';
 
 // If you change this also update the patterns in sentry.api.utils
 const NORMALIZE_PATTERNS: Array<[pattern: RegExp, replacement: string]> = [
-  // /organizations/slug/section, but not /organizations/new
-  [/\/organizations\/(?!new)[^/]+\/(.*)/, '/$1'],
+  // /organizations/slug/section, but not /organizations/new/ (slugs like new-moray still match)
+  [/\/organizations\/(?!new\/)[^/]+\/(.*)/, '/$1'],
   // For /settings/:orgId/ -> /settings/organization/
   [
     /\/settings\/(?!account\/|billing\/|projects\/|teams\/|stats\/|seer\/)[^/]+\/?$/,
@@ -25,9 +25,7 @@ const NORMALIZE_PATTERNS: Array<[pattern: RegExp, replacement: string]> = [
   [/^\/?checkout\/[^/]+\/(.*)/, '/checkout/$1'],
 ];
 
-type NormalizeUrlOptions = {
-  forceCustomerDomain: boolean;
-};
+type NormalizeUrlOptions = {forceCustomerDomain: boolean};
 
 /**
  * Normalize a URL for customer domains based on the organization that was
@@ -66,8 +64,7 @@ export function normalizeUrl(
   }
 
   for (const patternData of NORMALIZE_PATTERNS) {
-    // @ts-expect-error TS(7022): 'replacement' implicitly has type 'any' because it... Remove this comment to see the full error message
-    const replacement = resolved.pathname.replace(patternData[0], patternData[1]);
+    const replacement: string = resolved.pathname.replace(patternData[0], patternData[1]);
     if (replacement !== resolved.pathname) {
       return {...resolved, pathname: replacement};
     }

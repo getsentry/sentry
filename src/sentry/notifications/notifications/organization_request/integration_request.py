@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping, Sequence
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote, urlencode
 
 from sentry.integrations.types import ExternalProviders
 from sentry.notifications.class_manager import register
@@ -23,9 +24,36 @@ provider_types = {
     "sentry_app": "sentry-apps",
 }
 
+# A request can name a category of the integrations directory instead of one provider, with
+# provider type "category" and the category as the slug, when any integration in it would do.
+CATEGORY_PROVIDER_TYPE = "category"
+SCM_CATEGORY = "source code management"
+# The categories a request can name, each with how the email says what was requested.
+REQUESTABLE_CATEGORIES: Mapping[str, str] = {
+    SCM_CATEGORY: "a source code management integration",
+}
+CONNECT_SCM_REPO_PARAM = "connectScmRepo"
 
-def get_url(organization: Organization, provider_type: str, provider_slug: str) -> str:
-    type_name = provider_types.get(provider_type, "")
+
+def get_url(
+    organization: Organization,
+    provider_type: str | None,
+    provider_slug: str | None,
+    repo_name: str | None = None,
+) -> str:
+    if provider_slug is None or provider_type == CATEGORY_PROVIDER_TYPE:
+        query = {"referrer": "request_email"}
+        if repo_name is not None:
+            query = {CONNECT_SCM_REPO_PARAM: repo_name, **query}
+        if provider_slug is not None:
+            query = {"category": provider_slug, **query}
+        return str(
+            organization.absolute_url(
+                f"/settings/{organization.slug}/integrations/",
+                query=urlencode(query, quote_via=quote),
+            )
+        )
+    type_name = provider_types.get(provider_type or "", "")
     return str(
         organization.absolute_url(
             f"/settings/{organization.slug}/{type_name}/{provider_slug}/",
@@ -45,21 +73,44 @@ class IntegrationRequestNotification(OrganizationRequestNotification):
         self,
         organization: Organization,
         requester: User,
-        provider_type: str,
-        provider_slug: str,
-        provider_name: str,
+        provider_type: str | None,
+        provider_slug: str | None,
+        provider_name: str | None,
         message: str | None = None,
+        repo_name: str | None = None,
     ) -> None:
+        """With no provider, the request is for any integration. With a category as the provider
+        (`CATEGORY_PROVIDER_TYPE`), it's for any integration in that category."""
         super().__init__(organization, requester)
         self.provider_type = provider_type
         self.provider_slug = provider_slug
         self.provider_name = provider_name
         self.message = message
+        self.repo_name = repo_name
         self.integration_link = get_url(
             self.organization,
             self.provider_type,
             self.provider_slug,
+            self.repo_name,
         )
+
+    def _is_one_provider(self) -> bool:
+        return self.provider_name is not None and self.provider_type != CATEGORY_PROVIDER_TYPE
+
+    def _install_label(self) -> str:
+        if self._is_one_provider():
+            return f"Install {self.provider_name}"
+        if self.repo_name is not None:
+            return "Connect source control"
+        return "Install integration"
+
+    def _requested(self) -> str:
+        """What was requested, for the middle of a sentence."""
+        if self._is_one_provider():
+            return f"the {sanitize_outbound_name(self.provider_name or '')} integration"
+        if self.provider_type == CATEGORY_PROVIDER_TYPE and self.provider_slug:
+            return REQUESTABLE_CATEGORIES.get(self.provider_slug, "an integration")
+        return "an integration"
 
     def get_context(self) -> MutableMapping[str, Any]:
         return {
@@ -67,12 +118,17 @@ class IntegrationRequestNotification(OrganizationRequestNotification):
             "requester_name": self.requester.get_display_name(),
             "organization_name": self.organization.name,
             "integration_link": self.integration_link,
-            "integration_name": self.provider_name,
+            "requested": (
+                f"the installation of {self.provider_name}"
+                if self._is_one_provider()
+                else self._requested()
+            ),
+            "install_label": self._install_label(),
             "message": self.message,
         }
 
     def get_subject(self, context: Mapping[str, Any] | None = None) -> str:
-        return f"Your team member requested the {sanitize_outbound_name(self.provider_name)} integration on Sentry"
+        return f"Your team member requested {self._requested()} on Sentry"
 
     def get_notification_title(
         self, provider: ExternalProviders, context: Mapping[str, Any] | None = None
@@ -89,7 +145,7 @@ class IntegrationRequestNotification(OrganizationRequestNotification):
             if self.message
             else ""
         )
-        return f"{requester_name} is requesting to install the {sanitize_outbound_name(self.provider_name)} integration into {sanitize_outbound_name(self.organization.name)}.{optional_message}"
+        return f"{requester_name} is requesting to install {self._requested()} into {sanitize_outbound_name(self.organization.name)}.{optional_message}"
 
     def get_message_actions(
         self, recipient: Actor, provider: ExternalProviders

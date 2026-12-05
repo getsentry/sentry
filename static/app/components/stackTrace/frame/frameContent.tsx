@@ -1,25 +1,24 @@
 import {Activity, useRef} from 'react';
 import styled from '@emotion/styled';
 
-import {Container} from '@sentry/scraps/layout';
+import {Container, Grid} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {Assembly} from 'sentry/components/events/interfaces/frame/assembly';
-import {FrameRegisters} from 'sentry/components/events/interfaces/frame/frameRegisters';
-import {usePrismTokensSourceContext} from 'sentry/components/events/interfaces/frame/usePrismTokensSourceContext';
-import {
-  hasAssembly,
-  hasContextRegisters,
-} from 'sentry/components/events/interfaces/frame/utils';
 import {parseAssembly} from 'sentry/components/events/interfaces/utils';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {FrameVariablesGrid} from 'sentry/components/stackTrace/frame/frameVariablesGrid';
 import {
   useStackTraceContext,
   useStackTraceFrameContext,
 } from 'sentry/components/stackTrace/stackTraceContext';
 import {t} from 'sentry/locale';
 import {getFileExtension} from 'sentry/utils/fileExtension';
+import {useOrganization} from 'sentry/utils/useOrganization';
+
+import {Assembly} from './assembly';
+import {FrameRegisters} from './frameRegisters';
+import {FrameVariablesGrid} from './frameVariablesGrid';
+import {usePrismTokensSourceContext} from './usePrismTokensSourceContext';
+import {hasAssembly, hasContextRegisters} from './utils';
 
 interface FrameContentProps {
   effectiveContext?: Array<[number, string | null]>;
@@ -33,6 +32,7 @@ export function FrameContent({
   const {event, frame, frameContextId, frameIndex, isExpanded, platform} =
     useStackTraceFrameContext();
   const {frames, lastFrameIndex, meta, stacktrace} = useStackTraceContext();
+  const organization = useOrganization({allowNull: true});
 
   // Lazy: don't mount until first expanded, then preserve via Activity.
   // A ref is sufficient — the re-render is already triggered by isExpanded changing.
@@ -57,6 +57,9 @@ export function FrameContent({
   const hasSourceContext = contextLines.length > 0;
   const hasFrameVariables = !!frameVariables && Object.keys(frameVariables).length > 0;
   const hasFrameRegisters = !!expandedFrameRegisters;
+  // Extracted variables answer most of what the registers are read for.
+  const collapseRegisters =
+    hasFrameVariables && !!organization?.features.includes('native-variable-extraction');
   const hasAnyFrameDetails =
     hasSourceContext ||
     isLoadingSourceContext ||
@@ -85,7 +88,7 @@ export function FrameContent({
             {t('Loading source context…')}
           </Container>
         ) : hasSourceContext ? (
-          <FrameSourceGrid>
+          <Grid width="100%" minWidth="0" columns="minmax(min-content, max-content) 1fr">
             {contextLines.map(([lineNumber, lineValue], lineIndex) => (
               <FrameSourceRow
                 key={`${lineNumber}-${lineIndex}`}
@@ -112,7 +115,7 @@ export function FrameContent({
                 </FrameSourceCode>
               </FrameSourceRow>
             ))}
-          </FrameSourceGrid>
+          </Grid>
         ) : shouldShowNoDetails ? (
           <Container padding="sm md">
             <Text size="xs" variant="muted">
@@ -128,16 +131,17 @@ export function FrameContent({
           />
         ) : null}
         {hasFrameRegisters ? (
-          <Container borderTop="primary">
+          <Container borderTopColor="primary">
             <FrameRegisters
               registers={expandedFrameRegisters}
+              collapsedByDefault={collapseRegisters}
               meta={meta?.registers}
               deviceArch={event.contexts?.device?.arch}
             />
           </Container>
         ) : null}
         {hasFrameAssembly ? (
-          <Container borderTop="primary">
+          <Container borderTopColor="primary">
             <Assembly {...parseAssembly(frame.package ?? null)} />
           </Container>
         ) : null}
@@ -145,13 +149,6 @@ export function FrameContent({
     </Activity>
   );
 }
-
-const FrameSourceGrid = styled('div')`
-  display: grid;
-  grid-template-columns: minmax(min-content, max-content) 1fr;
-  width: 100%;
-  min-width: 0;
-`;
 
 const FrameSourceRow = styled('div')<{isActive: boolean}>`
   display: grid;
@@ -162,9 +159,7 @@ const FrameSourceRow = styled('div')<{isActive: boolean}>`
   background: ${p => (p.isActive ? p.theme.tokens.background.secondary : 'transparent')};
 `;
 
-const FrameSourceLineNumber = styled('div')<{
-  isActive: boolean;
-}>`
+const FrameSourceLineNumber = styled('div')<{isActive: boolean}>`
   display: flex;
   align-items: center;
   justify-content: flex-end;

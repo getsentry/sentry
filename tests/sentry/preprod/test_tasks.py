@@ -1,6 +1,7 @@
 from datetime import timedelta
 from hashlib import sha1
-from unittest.mock import patch
+from typing import Any
+from unittest.mock import MagicMock, patch
 
 import pytest
 import sentry_sdk
@@ -33,6 +34,7 @@ from sentry.tasks.assemble import (
     get_assemble_status,
 )
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.thread_leaks.pytest import thread_leak_allowlist
 from tests.sentry.tasks.test_assemble import BaseAssembleTest
 
@@ -295,6 +297,7 @@ class AssemblePreprodArtifactTest(BaseAssembleTest):
             AssembleTask.PREPROD_ARTIFACT, self.project.id, wrong_checksum
         )
         assert status == ChunkFileState.ERROR
+        assert details is not None
         assert "Reported checksum mismatch" in details
 
         delete_assemble_status(AssembleTask.PREPROD_ARTIFACT, self.project.id, wrong_checksum)
@@ -323,6 +326,7 @@ class AssemblePreprodArtifactTest(BaseAssembleTest):
             AssembleTask.PREPROD_ARTIFACT, self.project.id, total_checksum
         )
         assert status == ChunkFileState.ERROR
+        assert details is not None
         assert "Not all chunks available for assembling" in details
 
         delete_assemble_status(AssembleTask.PREPROD_ARTIFACT, self.project.id, total_checksum)
@@ -393,7 +397,9 @@ class AssemblePreprodArtifactTest(BaseAssembleTest):
     # assemble_result.build_configuration which doesn't exist
 
     @patch("sentry.preprod.tasks.dispatch_taskbroker")
-    def test_assemble_preprod_artifact_dispatches_to_taskbroker(self, mock_dispatch) -> None:
+    def test_assemble_preprod_artifact_dispatches_to_taskbroker(
+        self, mock_dispatch: MagicMock
+    ) -> None:
         content = b"test preprod artifact content no query"
         fileobj = ContentFile(content)
         total_checksum = sha1(content).hexdigest()
@@ -462,6 +468,25 @@ class CreatePreprodArtifactTest(TestCase):
         assert artifact is not None
         assert artifact.commit_comparison is None
 
+    @freeze_time("2026-01-01T00:00:00Z")
+    def test_create_preprod_artifact_stamps_expiry_from_current_retention(self) -> None:
+        retention = {DataCategory.SIZE_ANALYSIS: 30, DataCategory.INSTALLABLE_BUILD: 396}
+
+        with patch(
+            "sentry.quotas.backend.get_event_retention",
+            side_effect=lambda organization, category: retention[category],
+        ):
+            artifact = create_preprod_artifact(
+                org_id=self.organization.id,
+                project_id=self.project.id,
+                checksum=sha1(b"test expiry").hexdigest(),
+            )
+
+        assert artifact is not None
+        artifact.refresh_from_db()
+        assert artifact.date_expires == artifact.date_added + timedelta(days=396)
+        assert artifact.date_size_analysis_expires == artifact.date_added + timedelta(days=30)
+
     def test_create_preprod_artifact_succeeds_with_both_quotas_available(self) -> None:
         """Test that create_preprod_artifact succeeds when both quotas are available"""
         content = b"test with both quotas"
@@ -486,7 +511,7 @@ class CreatePreprodArtifactTest(TestCase):
         content = b"test with size analysis quota only"
         total_checksum = sha1(content).hexdigest()
 
-        def quota_side_effect(org_id, data_category):
+        def quota_side_effect(org_id: int, data_category: int) -> bool:
             return data_category == DataCategory.SIZE_ANALYSIS
 
         with self.feature(
@@ -511,7 +536,7 @@ class CreatePreprodArtifactTest(TestCase):
         content = b"test with installable build quota only"
         total_checksum = sha1(content).hexdigest()
 
-        def quota_side_effect(org_id, data_category):
+        def quota_side_effect(org_id: int, data_category: int) -> bool:
             return data_category == DataCategory.INSTALLABLE_BUILD
 
         with self.feature(
@@ -562,8 +587,14 @@ class AssemblePreprodArtifactInstallableAppTest(BaseAssembleTest):
         )
 
     def _run_task_and_verify_status(
-        self, content, checksum=None, chunks=None, artifact_id=None, org_id=None, project_id=None
-    ):
+        self,
+        content: bytes,
+        checksum: str | None = None,
+        chunks: list[str] | None = None,
+        artifact_id: int | None = None,
+        org_id: int | None = None,
+        project_id: int | None = None,
+    ) -> tuple[Any, Any]:
         checksum = checksum or sha1(content).hexdigest()
         blob = FileBlob.from_file_with_organization(ContentFile(content), self.organization)
         chunks = chunks or [blob.checksum]
@@ -585,7 +616,9 @@ class AssemblePreprodArtifactInstallableAppTest(BaseAssembleTest):
         return status, details
 
     @patch("sentry.preprod.tasks.send_build_distribution_webhook")
-    def test_assemble_preprod_artifact_installable_app_success(self, mock_send_webhook) -> None:
+    def test_assemble_preprod_artifact_installable_app_success(
+        self, mock_send_webhook: MagicMock
+    ) -> None:
         status, details = self._run_task_and_verify_status(b"test installable app content")
 
         assert status == ChunkFileState.OK
@@ -606,7 +639,9 @@ class AssemblePreprodArtifactInstallableAppTest(BaseAssembleTest):
         assert call_kwargs.kwargs["organization_id"] == self.organization.id
 
     @patch("sentry.preprod.tasks.send_build_distribution_webhook")
-    def test_assemble_preprod_artifact_installable_app_error_cases(self, mock_send_webhook) -> None:
+    def test_assemble_preprod_artifact_installable_app_error_cases(
+        self, mock_send_webhook: MagicMock
+    ) -> None:
         # Test nonexistent artifact
         status, details = self._run_task_and_verify_status(
             b"nonexistent artifact", artifact_id=99999
@@ -649,8 +684,14 @@ class AssemblePreprodArtifactSizeAnalysisTest(BaseAssembleTest):
         )
 
     def _run_task_and_verify_status(
-        self, content, checksum=None, chunks=None, artifact_id=None, org_id=None, project_id=None
-    ):
+        self,
+        content: bytes,
+        checksum: str | None = None,
+        chunks: list[str] | None = None,
+        artifact_id: int | None = None,
+        org_id: int | None = None,
+        project_id: int | None = None,
+    ) -> tuple[Any, Any]:
         checksum = checksum or sha1(content).hexdigest()
         blob = FileBlob.from_file_with_organization(ContentFile(content), self.organization)
         chunks = chunks or [blob.checksum]
@@ -1133,6 +1174,47 @@ class DetectExpiredPreprodArtifactsTest(TestCase):
         assert (
             expired_size_comparison.error_message
             and "30 minutes" in expired_size_comparison.error_message
+        )
+
+    @freeze_time("2026-01-01T00:00:00Z")
+    @patch("sentry.preprod.tasks.create_preprod_status_check_task")
+    def test_detect_expired_preprod_artifacts_expired_size_metric_triggers_status_check(
+        self, mock_status_check_task: MagicMock
+    ) -> None:
+        old_time = timezone.now() - timedelta(minutes=35)
+
+        expired_artifact = self.create_preprod_artifact(
+            project=self.project,
+            state=PreprodArtifact.ArtifactState.PROCESSED,
+        )
+        expired_size_metric = self.create_preprod_artifact_size_metrics(
+            expired_artifact,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.PROCESSING,
+            metrics_type=PreprodArtifactSizeMetrics.MetricsArtifactType.MAIN_ARTIFACT,
+        )
+        PreprodArtifactSizeMetrics.objects.filter(id=expired_size_metric.id).update(
+            date_updated=old_time
+        )
+
+        fresh_artifact = self.create_preprod_artifact(
+            project=self.project,
+            state=PreprodArtifact.ArtifactState.PROCESSED,
+        )
+        fresh_size_metric = self.create_preprod_artifact_size_metrics(
+            fresh_artifact,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.PROCESSING,
+            metrics_type=PreprodArtifactSizeMetrics.MetricsArtifactType.MAIN_ARTIFACT,
+        )
+
+        detect_expired_preprod_artifacts()
+
+        expired_size_metric.refresh_from_db()
+        fresh_size_metric.refresh_from_db()
+        assert expired_size_metric.state == PreprodArtifactSizeMetrics.SizeAnalysisState.FAILED
+        assert fresh_size_metric.state == PreprodArtifactSizeMetrics.SizeAnalysisState.PROCESSING
+
+        mock_status_check_task.apply_async.assert_called_once_with(
+            kwargs={"preprod_artifact_id": expired_artifact.id, "caller": "expired_size_metrics"}
         )
 
     def _create_snapshot_comparison(self, state: int) -> PreprodSnapshotComparison:

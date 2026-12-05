@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import re
 import types
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, cast
 from unittest import mock
 
 import pytest
@@ -94,7 +95,7 @@ ORG_ID = 1
 USE_CASE_ID = UseCaseID.SESSIONS
 
 
-def get_entity_of_metric_mocked(_, metric_name, use_case_id):
+def get_entity_of_metric_mocked(_: object, metric_name: str, use_case_id: UseCaseID) -> str:
     return {
         "sentry.sessions.session": EntityKey.MetricsCounters,
         SessionMRI.RAW_SESSION.value: EntityKey.MetricsCounters,
@@ -184,14 +185,7 @@ def get_entity_of_metric_mocked(_, metric_name, use_case_id):
             'transaction:"/bar/:orgId/"',
             lambda: [
                 Condition(
-                    Function(
-                        function="transform",
-                        parameters=[
-                            Column(name=resolve_tag_key(USE_CASE_ID, ORG_ID, "transaction")),
-                            [""],
-                            [resolve_tag_value(USE_CASE_ID, ORG_ID, "<< unparameterized >>")],
-                        ],
-                    ),
+                    Column(name=resolve_tag_key(USE_CASE_ID, ORG_ID, "transaction")),
                     Op.EQ,
                     rhs=resolve_tag_value(USE_CASE_ID, ORG_ID, "/bar/:orgId/"),
                 )
@@ -248,7 +242,7 @@ def get_entity_of_metric_mocked(_, metric_name, use_case_id):
         ),
     ],
 )
-def test_parse_conditions(query_string, expected) -> None:
+def test_parse_conditions(query_string: str, expected: Callable[[], object]) -> None:
     org_id = ORG_ID
     use_case_id = UseCaseID.SESSIONS
     for s in ("myapp@2.0.0", "/bar/:orgId/"):
@@ -297,14 +291,19 @@ def test_round_range() -> None:
         ("2022-10-01 09:20:00", "2h", {"timeframe": "91d"}, ("08:00:00 07-02", "10:00:00 10-01")),
     ],
 )
-def test_get_date_range(now, interval, parameters, expected) -> None:
-    def _to_datetimestring(d):
+def test_get_date_range(
+    now: str,
+    interval: str | None,
+    parameters: dict[str, str],
+    expected: tuple[str, str],
+) -> None:
+    def _to_datetimestring(d: datetime) -> str:
         return d.strftime("%H:%M:%S %m-%d")
 
     if interval is not None:
         parameters["interval"] = interval
     with freeze_time(now):
-        start, end, interval = get_date_range(parameters)
+        start, end, _rollup = get_date_range(parameters)
 
         start_actual = _to_datetimestring(start)
         end_actual = _to_datetimestring(end)
@@ -375,11 +374,16 @@ def test_build_snuba_query(mock_now: mock.MagicMock, mock_now2: mock.MagicMock) 
     org_id = 1
     use_case_id = UseCaseID.SESSIONS
 
-    def expected_query(match, select, extra_groupby, metric_name):
+    def expected_query(
+        match: str,
+        select: tuple[str, str, str],
+        extra_groupby: list[Column],
+        metric_name: str,
+    ) -> Query:
         function, column, alias = select
 
         select_function = Function(
-            OP_TO_SNUBA_FUNCTION[match][alias],
+            cast("dict[str, dict[str, str]]", OP_TO_SNUBA_FUNCTION)[match][alias],
             [
                 Column("value"),
                 Function(
@@ -483,7 +487,7 @@ def test_build_snuba_query(mock_now: mock.MagicMock, mock_now2: mock.MagicMock) 
 @mock.patch(
     "sentry.snuba.metrics.fields.base._get_entity_of_metric_mri", get_entity_of_metric_mocked
 )
-def test_build_snuba_query_mri(mock_now, mock_now2) -> None:
+def test_build_snuba_query_mri(mock_now: mock.MagicMock, mock_now2: mock.MagicMock) -> None:
     org_id = 1
     use_case_id = UseCaseID.SESSIONS
     # Your typical release health query querying everything
@@ -566,7 +570,9 @@ def test_build_snuba_query_mri(mock_now, mock_now2) -> None:
 @mock.patch(
     "sentry.snuba.metrics.fields.base._get_entity_of_metric_mri", get_entity_of_metric_mocked
 )
-def test_build_snuba_query_derived_metrics(mock_now, mock_now2) -> None:
+def test_build_snuba_query_derived_metrics(
+    mock_now: mock.MagicMock, mock_now2: mock.MagicMock
+) -> None:
     org_id = 1
     use_case_id = UseCaseID.SESSIONS
     # Your typical release health query querying everything
@@ -970,7 +976,7 @@ def test_translate_results_derived_metrics(_1: mock.MagicMock, _2: mock.MagicMoc
         }
     )
     query_definition = QueryDefinition([PseudoProject(1, 1)], query_params)
-    fields_in_entities: dict[MetricEntity, list[tuple[str | None, str, str]]] = {
+    fields_in_entities: dict[MetricEntity, list[tuple[MetricOperationType | None, str, str]]] = {
         "metrics_counters": [
             (
                 None,
@@ -997,7 +1003,7 @@ def test_translate_results_derived_metrics(_1: mock.MagicMock, _2: mock.MagicMoc
     intervals = list(
         get_intervals(query_definition.start, query_definition.end, query_definition.rollup)
     )
-    results = {
+    results: dict[str, dict[str, dict[str, list[dict[str, Any]]]]] = {
         "metrics_counters": {
             "totals": {
                 "data": [
@@ -1091,13 +1097,13 @@ def test_translate_results_missing_slots(_1: mock.MagicMock, _2: mock.MagicMock)
         }
     )
     query_definition = QueryDefinition([PseudoProject(1, 1)], query_params)
-    fields_in_entities: dict[MetricEntity, list[tuple[str | None, str, str]]] = {
+    fields_in_entities: dict[MetricEntity, list[tuple[MetricOperationType | None, str, str]]] = {
         "metrics_counters": [
             ("sum", SessionMRI.RAW_SESSION.value, "sum(sentry.sessions.session)"),
         ],
     }
 
-    results = {
+    results: dict[str, dict[str, dict[str, list[dict[str, Any]]]]] = {
         "metrics_counters": {
             "totals": {
                 "data": [
@@ -1151,8 +1157,7 @@ def test_translate_results_missing_slots(_1: mock.MagicMock, _2: mock.MagicMock)
 
 def test_translate_meta_results() -> None:
     meta = [
-        {"name": "p50(d:spans/duration@millisecond)", "type": "Float64"},
-        {"name": "team_key_transaction", "type": "UInt8"},
+        {"name": "p50(d:sessions/duration@second)", "type": "Float64"},
         {"name": "transaction", "type": "UInt64"},
         {"name": "project_id", "type": "UInt64"},
         {"name": "metric_id", "type": "UInt64"},
@@ -1163,28 +1168,20 @@ def test_translate_meta_results() -> None:
     assert translate_meta_results(
         meta,
         {
-            "p50(span.duration)": MetricField(
+            "p50(sentry.sessions.session.duration)": MetricField(
                 op="p50",
-                metric_mri="d:spans/duration@millisecond",
-                alias="p50(span.duration)",
+                metric_mri="d:sessions/duration@second",
+                alias="p50(sentry.sessions.session.duration)",
             ),
         },
         {
             "transaction": MetricGroupByField("transaction"),
-            "team_key_transaction": MetricGroupByField(
-                field=MetricField(
-                    op="team_key_transaction",
-                    metric_mri="c:transactions/count_per_root_project@none",
-                    alias="team_key_transaction",
-                )
-            ),
             "project.id": MetricGroupByField(field="project_id"),
             "time": MetricGroupByField(field="bucketed_time"),
         },
     ) == sorted(
         [
-            {"name": "p50(span.duration)", "type": "Float64"},
-            {"name": "team_key_transaction", "type": "boolean"},
+            {"name": "p50(sentry.sessions.session.duration)", "type": "Float64"},
             {"name": "transaction", "type": "string"},
             {"name": "project_id", "type": "UInt64"},
             {"name": "metric_id", "type": "UInt64"},
@@ -1198,8 +1195,8 @@ def test_translate_meta_results() -> None:
 
 def test_translate_meta_results_with_duplicates() -> None:
     meta = [
-        {"name": "p50(d:spans/duration@millisecond)", "type": "Float64"},
-        {"name": "p50(d:spans/duration@millisecond)", "type": "Float64"},
+        {"name": "p50(d:sessions/duration@second)", "type": "Float64"},
+        {"name": "p50(d:sessions/duration@second)", "type": "Float64"},
         {"name": "transaction", "type": "UInt64"},
         {"name": "transaction", "type": "UInt64"},
         {"name": "project_id", "type": "UInt64"},
@@ -1208,16 +1205,16 @@ def test_translate_meta_results_with_duplicates() -> None:
     assert translate_meta_results(
         meta,
         {
-            "p50(span.duration)": MetricField(
+            "p50(sentry.sessions.session.duration)": MetricField(
                 op="p50",
-                metric_mri="d:spans/duration@millisecond",
-                alias="p50(span.duration)",
+                metric_mri="d:sessions/duration@second",
+                alias="p50(sentry.sessions.session.duration)",
             )
         },
         {"transaction": MetricGroupByField("transaction")},
     ) == sorted(
         [
-            {"name": "p50(span.duration)", "type": "Float64"},
+            {"name": "p50(sentry.sessions.session.duration)", "type": "Float64"},
             {"name": "transaction", "type": "string"},
             {"name": "project_id", "type": "UInt64"},
         ],
@@ -1228,37 +1225,37 @@ def test_translate_meta_results_with_duplicates() -> None:
 @mock.patch(
     "sentry.snuba.metrics.query_builder.get_metric_object_from_metric_field",
     return_value=SingularEntityDerivedMetric(
-        metric_mri="e:transactions/failure_rate@ratio",
+        metric_mri="e:sessions/crash_rate@ratio",
         metrics=[
-            "e:transactions/failure_count@none",
-            "e:transactions/all@none",
+            "e:sessions/crashed@none",
+            "e:sessions/all@none",
         ],
-        unit="transactions",
-        snql=lambda failure_count, tx_count, org_id, metric_ids, alias=None: division_float(
-            failure_count, tx_count, alias=alias
+        unit="sessions",
+        snql=lambda crashed_count, session_count, org_id, metric_ids, alias=None: division_float(
+            crashed_count, session_count, alias=alias
         ),
         meta_type="ratio",
     ),
 )
 def test_translate_meta_result_type_singular_entity_derived_metric(_: mock.MagicMock) -> None:
     meta = [
-        {"name": "transaction.failure_rate", "type": "Array(Float64)"},
+        {"name": "session.crash_rate", "type": "Array(Float64)"},
         {"name": "transaction", "type": "UInt64"},
         {"name": "project_id", "type": "UInt64"},
     ]
     assert translate_meta_results(
         meta,
         {
-            "transaction.failure_rate": MetricField(
+            "session.crash_rate": MetricField(
                 op=None,
-                metric_mri="e:transactions/failure_rate@ratio",
-                alias="transaction.failure_rate",
+                metric_mri="e:sessions/crash_rate@ratio",
+                alias="session.crash_rate",
             )
         },
         {"transaction": MetricGroupByField("transaction")},
     ) == sorted(
         [
-            {"name": "transaction.failure_rate", "type": "ratio"},
+            {"name": "session.crash_rate", "type": "ratio"},
             {"name": "transaction", "type": "string"},
             {"name": "project_id", "type": "UInt64"},
         ],
@@ -1324,72 +1321,23 @@ def test_translate_meta_result_type_composite_entity_derived_metric(_: mock.Magi
         ),
         pytest.param(
             [
-                MetricField("count", "d:transactions/duration@millisecond"),
-            ],
-            [
-                MetricGroupByField(MetricField("count", "d:transactions/duration@millisecond")),
-            ],
-            UseCaseID.TRANSACTIONS,
-            re.escape("Cannot group by metrics expression count(transaction.duration)"),
-            id="invalid grouping by metric expression - performance",
-            marks=pytest.mark.skip(
-                reason="Generic metrics sets, gauges, and distributions are no longer queryable"
-            ),
-        ),
-        pytest.param(
-            [
-                MetricField(None, "e:transactions/failure_rate@ratio"),
-            ],
-            [
-                MetricGroupByField(MetricField(None, "e:transactions/failure_rate@ratio")),
-            ],
-            UseCaseID.TRANSACTIONS,
-            "Cannot group by metric transaction.failure_rate",
-            id="invalid grouping by derived metric - release_health",
-            marks=pytest.mark.skip(
-                reason="Generic metrics sets, gauges, and distributions are no longer queryable"
-            ),
-        ),
-        pytest.param(
-            [
                 MetricField(None, SessionMRI.ERRORED.value),
             ],
             [
                 MetricGroupByField(MetricField(None, SessionMRI.ERRORED.value)),
             ],
-            UseCaseID.TRANSACTIONS,
+            UseCaseID.SESSIONS,
             "Cannot group by metric session.errored",
             id="invalid grouping by composite entity derived metric - release_health",
-        ),
-        pytest.param(
-            [
-                MetricField(
-                    "team_key_transaction",
-                    "d:transactions/duration@millisecond",
-                    params={"team_key_condition_rhs": [(1, "foo")]},
-                ),
-            ],
-            [
-                MetricGroupByField(
-                    MetricField(
-                        "team_key_transaction",
-                        "d:transactions/duration@millisecond",
-                        params={"team_key_condition_rhs": [(1, "foo")]},
-                    )
-                ),
-            ],
-            UseCaseID.TRANSACTIONS,
-            "",
-            id="valid grouping by metrics expression",
-            marks=pytest.mark.skip(
-                reason="Generic metrics sets, gauges, and distributions are no longer queryable"
-            ),
         ),
     ],
 )
 def test_only_can_groupby_operations_can_be_added_to_groupby(
-    select, groupby, usecase, error_string
-):
+    select: list[MetricField],
+    groupby: list[MetricGroupByField] | None,
+    usecase: UseCaseID,
+    error_string: str,
+) -> None:
     query_definition = DeprecatingMetricsQuery(
         org_id=1,
         project_ids=[1],
@@ -1428,77 +1376,22 @@ def test_only_can_groupby_operations_can_be_added_to_groupby(
         ),
         pytest.param(
             [
-                MetricField("count", "d:transactions/duration@millisecond"),
-            ],
-            [
-                MetricConditionField(
-                    MetricField("count", "d:transactions/duration@millisecond"), Op.LT, 2
-                ),
-            ],
-            UseCaseID.TRANSACTIONS,
-            re.escape("Cannot filter by metrics expression count(transaction.duration)"),
-            id="invalid filtering by metric expression - performance",
-            marks=pytest.mark.skip(
-                reason="Generic metrics sets, gauges, and distributions are no longer queryable"
-            ),
-        ),
-        pytest.param(
-            [
-                MetricField(None, "e:transactions/failure_rate@ratio"),
-            ],
-            [
-                MetricConditionField(
-                    MetricField(None, "e:transactions/failure_rate@ratio"), Op.EQ, 0.5
-                ),
-            ],
-            UseCaseID.TRANSACTIONS,
-            "Cannot filter by metric transaction.failure_rate",
-            id="invalid filtering by derived metric - release_health",
-            marks=pytest.mark.skip(
-                reason="Generic metrics sets, gauges, and distributions are no longer queryable"
-            ),
-        ),
-        pytest.param(
-            [
                 MetricField(None, SessionMRI.ERRORED.value),
             ],
             [
                 MetricConditionField(MetricField(None, SessionMRI.ERRORED.value), Op.EQ, 7),
             ],
-            UseCaseID.TRANSACTIONS,
+            UseCaseID.SESSIONS,
             "Cannot filter by metric session.errored",
             id="invalid filtering by composite entity derived metric - release_health",
-        ),
-        pytest.param(
-            [
-                MetricField(
-                    "team_key_transaction",
-                    "d:transactions/duration@millisecond",
-                    params={"team_key_condition_rhs": [(1, "foo")]},
-                ),
-            ],
-            [
-                MetricConditionField(
-                    MetricField(
-                        "team_key_transaction",
-                        "d:transactions/duration@millisecond",
-                        params={"team_key_condition_rhs": [(1, "foo")]},
-                    ),
-                    Op.EQ,
-                    1,
-                ),
-            ],
-            UseCaseID.TRANSACTIONS,
-            "",
-            id="valid filtering by metrics expression",
-            marks=pytest.mark.skip(
-                reason="Generic metrics sets, gauges, and distributions are no longer queryable"
-            ),
         ),
     ],
 )
 def test_only_can_filter_operations_can_be_added_to_where(
-    select, where, usecase, error_string
+    select: list[MetricField],
+    where: list[MetricConditionField],
+    usecase: UseCaseID,
+    error_string: str,
 ) -> None:
     query_definition = DeprecatingMetricsQuery(
         org_id=1,
@@ -1591,16 +1484,16 @@ class QueryDefinitionTestCase(TestCase):
 class ResolveTagsTestCase(TestCase):
     def setUp(self) -> None:
         self.org_id = ORG_ID
-        self.use_case_id = UseCaseID.TRANSACTIONS
+        self.use_case_id = UseCaseID.SESSIONS
 
     def test_resolve_tags_with_unary_tuple(self) -> None:
-        transactions = ["/foo", "/bar"]
+        releases = ["1.0", "2.0"]
 
-        for transaction in ["transaction"] + transactions:
+        for release in ["release"] + releases:
             indexer.record(
                 use_case_id=self.use_case_id,
                 org_id=self.org_id,
-                string=transaction,
+                string=release,
             )
 
         resolved_query = resolve_tags(
@@ -1611,14 +1504,14 @@ class ResolveTagsTestCase(TestCase):
                     function="tuple",
                     parameters=[
                         Column(
-                            name="tags[transaction]",
+                            name="tags[release]",
                         )
                     ],
                 ),
                 op=Op.IN,
                 rhs=Function(
                     function="tuple",
-                    parameters=[(transaction,) for transaction in transactions],
+                    parameters=[(release,) for release in releases],
                 ),
             ),
             [],
@@ -1627,41 +1520,26 @@ class ResolveTagsTestCase(TestCase):
         assert resolved_query == Condition(
             lhs=Function(
                 function="tuple",
-                parameters=[
-                    Function(
-                        function="transform",
-                        parameters=[
-                            Column(
-                                name=resolve_tag_key(self.use_case_id, self.org_id, "transaction")
-                            ),
-                            [""],
-                            [
-                                resolve_tag_value(
-                                    self.use_case_id, self.org_id, "<< unparameterized >>"
-                                )
-                            ],
-                        ],
-                    )
-                ],
+                parameters=[Column(name=resolve_tag_key(self.use_case_id, self.org_id, "release"))],
             ),
             op=Op.IN,
             rhs=Function(
                 function="tuple",
                 parameters=[
-                    (resolve_tag_value(self.use_case_id, self.org_id, transaction),)
-                    for transaction in transactions
+                    (resolve_tag_value(self.use_case_id, self.org_id, release),)
+                    for release in releases
                 ],
             ),
         )
 
     def test_resolve_tags_with_binary_tuple(self) -> None:
-        tags = [("/foo", "ios"), ("/bar", "android")]
+        tags = [("1.0", "ios"), ("2.0", "android")]
 
-        for transaction, platform in [("transaction", "platform")] + tags:
+        for release, platform in [("release", "platform")] + tags:
             indexer.record(
                 use_case_id=self.use_case_id,
                 org_id=self.org_id,
-                string=transaction,
+                string=release,
             )
             indexer.record(
                 use_case_id=self.use_case_id,
@@ -1677,7 +1555,7 @@ class ResolveTagsTestCase(TestCase):
                     function="tuple",
                     parameters=[
                         Column(
-                            name="tags[transaction]",
+                            name="tags[release]",
                         ),
                         Column(
                             name="tags[platform]",
@@ -1687,7 +1565,7 @@ class ResolveTagsTestCase(TestCase):
                 op=Op.IN,
                 rhs=Function(
                     function="tuple",
-                    parameters=[(transaction, platform) for transaction, platform in tags],
+                    parameters=[(release, platform) for release, platform in tags],
                 ),
             ),
             [],
@@ -1697,20 +1575,7 @@ class ResolveTagsTestCase(TestCase):
             lhs=Function(
                 function="tuple",
                 parameters=[
-                    Function(
-                        function="transform",
-                        parameters=[
-                            Column(
-                                name=resolve_tag_key(self.use_case_id, self.org_id, "transaction")
-                            ),
-                            [""],
-                            [
-                                resolve_tag_value(
-                                    self.use_case_id, self.org_id, "<< unparameterized >>"
-                                )
-                            ],
-                        ],
-                    ),
+                    Column(name=resolve_tag_key(self.use_case_id, self.org_id, "release")),
                     Column(
                         name=resolve_tag_key(self.use_case_id, self.org_id, "platform"),
                     ),
@@ -1721,16 +1586,16 @@ class ResolveTagsTestCase(TestCase):
                 function="tuple",
                 parameters=[
                     (
-                        resolve_tag_value(self.use_case_id, self.org_id, transaction),
+                        resolve_tag_value(self.use_case_id, self.org_id, release),
                         resolve_tag_value(self.use_case_id, self.org_id, platform),
                     )
-                    for transaction, platform in tags
+                    for release, platform in tags
                 ],
             ),
         )
 
     def test_resolve_tags_with_has(self) -> None:
-        tag_key = "transaction"
+        tag_key = "release"
 
         indexer.record(
             use_case_id=self.use_case_id,
@@ -1748,7 +1613,7 @@ class ResolveTagsTestCase(TestCase):
                         Column(
                             name="tags.key",
                         ),
-                        "transaction",
+                        "release",
                     ],
                 ),
                 op=Op.EQ,
@@ -1939,7 +1804,7 @@ class ResolveTagsTestCase(TestCase):
                             Column(
                                 name="tags[project]",
                             ),
-                            "transaction",
+                            "release",
                         ],
                     ),
                     op=Op.EQ,
@@ -1965,7 +1830,7 @@ class ResolveTagsTestCase(TestCase):
                             Column(
                                 name="tags[project]",
                             ),
-                            "transaction",
+                            "release",
                         ],
                     ),
                     op=Op.EQ,
@@ -2033,7 +1898,7 @@ def test_timestamp_operators(op: MetricOperationType, clickhouse_op: str) -> Non
         [False, True],
     ],
 )
-def test_having_clause(include_totals, include_series) -> None:
+def test_having_clause(include_totals: bool, include_series: bool) -> None:
     """
     Tests that the having clause ends up in the snql queries in the expected form
     """

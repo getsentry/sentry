@@ -3,7 +3,7 @@ from __future__ import annotations
 import itertools
 import logging
 from collections.abc import Callable, Iterable, Sequence
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from urllib.parse import quote as urlquote
 
@@ -11,6 +11,7 @@ import sentry_sdk
 from django.contrib.auth.models import AnonymousUser
 from django.http.request import HttpRequest
 from django.utils import timezone
+from drf_spectacular.utils import OpenApiResponse
 from rest_framework.exceptions import ParseError, ValidationError
 from rest_framework.request import Request
 from sentry_protos.snuba.v1.trace_item_attribute_pb2 import ExtrapolationMode
@@ -30,6 +31,7 @@ from sentry.api.helpers.mobile import get_readable_device_name
 from sentry.api.helpers.teams import get_teams
 from sentry.api.serializers.snuba import SnubaTSResultSerializer
 from sentry.api.utils import handle_query_errors
+from sentry.auth.principal import has_user
 from sentry.discover.arithmetic import is_equation, parse_arithmetic, strip_equation
 from sentry.discover.models import (
     DatasetSourcesTypes,
@@ -55,9 +57,9 @@ from sentry.search.eap.types import AdditionalQueries, SupportedTraceItemType
 from sentry.search.events.constants import DURATION_UNITS, SIZE_UNITS
 from sentry.search.events.fields import get_function_alias, is_function
 from sentry.search.events.types import SAMPLING_MODES, SnubaParams
-from sentry.snuba import discover, metrics_enhanced_performance, metrics_performance
+from sentry.service_accounts.principal import ServiceAccountPrincipal
+from sentry.snuba import discover
 from sentry.snuba.dataset import Dataset
-from sentry.snuba.metrics.extraction import MetricSpecType
 from sentry.snuba.utils import (
     DATASET_LABELS,
     PUBLIC_DATASET_LABELS,
@@ -76,6 +78,56 @@ from sentry.utils.http import absolute_uri
 from sentry.utils.snuba import MAX_FIELDS, SnubaTSResult
 
 logger = logging.getLogger(__name__)
+
+LEGACY_DATASETS_DEPRECATION_DATE = datetime(2026, 12, 4, tzinfo=UTC)
+LEGACY_DATASETS_BROWNOUT_KEY = "api.deprecation.legacy-datasets"
+LEGACY_DATASETS_GONE_MESSAGE = (
+    "The transactions, discover, and events datasets are no longer available through the API. "
+    "Query the spans or errors dataset instead: "
+    "https://www.sentry.help/en/articles/17632566-migrating-from-the-transactions-and-discover-api-datasets"
+)
+LEGACY_DATASETS_GONE_RESPONSE = OpenApiResponse(
+    description="The transactions, discover, and events datasets are deprecated and no longer available."
+)
+_LEGACY_DATASET_LABELS = frozenset(
+    {Dataset.Discover.value, Dataset.Events.value, Dataset.Transactions.value}
+)
+_LEGACY_DATASET_REQUESTED_DATASET_ATTRIBUTE = "api.deprecated.legacy_dataset.requested_dataset"
+
+
+def _requests_legacy_dataset(request: Request, organization: Organization, param_name: str) -> bool:
+    """
+    Whether a request asks for one of the legacy datasets, from any caller, the Sentry UI
+    included. Leaving the parameter out counts, because these endpoints default to discover.
+
+    Organizations outside the brownout feature flag's rollout are excluded.
+    """
+    if request.GET.get(param_name, Dataset.Discover.value) not in _LEGACY_DATASET_LABELS:
+        return False
+    return features.has(
+        "organizations:legacy-datasets-api-brownout", organization, actor=request.user
+    )
+
+
+def requests_legacy_dataset(request: Request, organization: Organization) -> bool:
+    return _requests_legacy_dataset(request, organization, "dataset")
+
+
+def requests_legacy_replay_data_source(request: Request, organization: Organization) -> bool:
+    return _requests_legacy_dataset(request, organization, "data_source")
+
+
+def legacy_dataset_metric_attributes(
+    request: Request, organization: Organization
+) -> dict[str, str]:
+    # An empty value means the caller left the parameter out and got the discover default.
+    return {_LEGACY_DATASET_REQUESTED_DATASET_ATTRIBUTE: request.GET.get("dataset", "(none)")}
+
+
+def legacy_replay_data_source_metric_attributes(
+    request: Request, organization: Organization
+) -> dict[str, str]:
+    return {_LEGACY_DATASET_REQUESTED_DATASET_ATTRIBUTE: request.GET.get("data_source", "(none)")}
 
 
 def get_query_columns(columns: list[str], rollup: int) -> list[str]:
@@ -112,17 +164,6 @@ def resolve_axis_column(
 class OrganizationEventsEndpointBase(OrganizationEndpoint):
     owner = ApiOwner.DATA_BROWSING
 
-    def has_feature(self, organization: Organization, request: Request) -> bool:
-        return (
-            features.has("organizations:discover-basic", organization, actor=request.user)
-            or features.has("organizations:performance-view", organization, actor=request.user)
-            or features.has(
-                "organizations:visibility-explore-view",
-                organization,
-                actor=request.user,
-            )
-        )
-
     def get_equation_list(
         self, organization: Organization, request: Request, param_name: str = "field"
     ) -> list[str]:
@@ -148,21 +189,28 @@ class OrganizationEventsEndpointBase(OrganizationEndpoint):
 
         return [team for team in teams]
 
+    def _occurrences_dataset_allowed(self, request: Request, organization: Organization) -> bool:
+        return features.has(
+            "organizations:test-occurrences-dataset", organization, actor=request.user
+        ) or EAPOccurrencesComparator.should_use_experimental_data("api.events.endpoints")
+
     def get_dataset(self, request: Request, organization: Organization) -> Any:
         dataset_label = request.GET.get("dataset", Dataset.Discover.value)
-        # Feature flag the occurrence endpoint
         if (
             dataset_label == SupportedTraceItemType.OCCURRENCES.value
-            and not EAPOccurrencesComparator.should_use_experimental_data("api.events.endpoints")
+            and not self._occurrences_dataset_allowed(request, organization)
         ):
             raise ParseError(detail=f"{dataset_label} is not supported currently")
+        elif (
+            dataset_label == SupportedTraceItemType.ENRICHMENT_ATTRIBUTES.value
+            and not features.has("organizations:classifiers-ui", organization, actor=request.user)
+        ):
+            raise ParseError(detail=f"dataset must be one of: {', '.join(PUBLIC_DATASET_LABELS)}")
         elif dataset_label == SupportedTraceItemType.REPLAYS.value:
             raise ParseError(detail=f"dataset must be one of: {', '.join(PUBLIC_DATASET_LABELS)}")
         result = get_dataset(dataset_label)
         if result is None:
             raise ParseError(detail=f"dataset must be one of: {', '.join(PUBLIC_DATASET_LABELS)}")
-        if result is metrics_performance and request.GET.get("useOnDemandMetrics") != "true":
-            result = metrics_enhanced_performance
         sentry_sdk.set_tag("query.dataset", dataset_label)
         sentry_sdk.set_attribute("query.dataset", dataset_label)
         return result
@@ -203,15 +251,13 @@ class OrganizationEventsEndpointBase(OrganizationEndpoint):
                 end=filter_params["end"],
                 environments=filter_params.get("environment_objects", []),
                 projects=filter_params["project_objects"],
-                user=serialize_generic_user(
-                    request.user if request.user.is_authenticated else None
-                ),
+                user=serialize_generic_user(request.user if has_user(request.user) else None),
                 teams=self.get_teams(request, organization),
                 organization=organization,
                 query_string=query,
                 sampling_mode=sampling_mode,
                 debug=request.user.is_superuser and request.GET.get("debug", False),
-                case_insensitive=request.GET.get("caseInsensitive", "0") == "1",
+                case_insensitive=request.GET.get("caseInsensitive") in ("1", "true"),
             )
             return params
 
@@ -272,22 +318,13 @@ class OrganizationEventsEndpointBase(OrganizationEndpoint):
             has_results="true" if bool(cursor) else "false",
         )
 
-    def handle_on_demand(self, request: Request) -> tuple[bool, MetricSpecType]:
-        use_on_demand_metrics = request.GET.get("useOnDemandMetrics") == "true"
-        on_demand_metric_type = MetricSpecType.SIMPLE_QUERY
-        on_demand_metric_type_value = request.GET.get("onDemandType")
-        if use_on_demand_metrics and on_demand_metric_type_value:
-            on_demand_metric_type = MetricSpecType(on_demand_metric_type_value)
-
-        return use_on_demand_metrics, on_demand_metric_type
-
     def save_split_decision(
         self,
         widget: DashboardWidget,
         has_errors: bool,
         has_transactions_data: bool,
         organization: Organization,
-        user: User | AnonymousUser,
+        user: User | AnonymousUser | ServiceAccountPrincipal,
     ) -> int | None:
         """This can be removed once the discover dataset has been fully split"""
         source = DashboardDatasetSourcesTypes.INFERRED.value
@@ -575,9 +612,10 @@ class OrganizationEventsEndpointBase(OrganizationEndpoint):
             # on RPC don't use default interval on error
             if use_rpc:
                 raise
-            sentry_sdk.set_tag("user.invalid_interval", request.GET.get("interval"))
-            if request.GET.get("interval"):
-                sentry_sdk.set_attribute("user.invalid_interval", request.GET.get("interval"))
+            invalid_interval = request.GET.get("interval")
+            sentry_sdk.set_tag("user.invalid_interval", invalid_interval)
+            if invalid_interval:
+                sentry_sdk.set_attribute("user.invalid_interval", invalid_interval)
             date_range = snuba_params.date_range
             stats_period = parse_stats_period(get_interval_from_range(date_range, False))
             rollup = int(stats_period.total_seconds()) if stats_period is not None else 3600
@@ -692,10 +730,6 @@ class OrganizationEventsEndpointBase(OrganizationEndpoint):
                             transform_alias_to_input_format=transform_alias_to_input_format,
                             use_rpc=use_rpc,
                         )
-                        if request.query_params.get("useOnDemandMetrics") == "true":
-                            results[key]["isMetricsExtractedData"] = self._query_if_extracted_data(
-                                results, key, query_columns
-                            )
                     else:
                         column = resolve_axis_column(
                             query_columns[0],
@@ -765,21 +799,6 @@ class OrganizationEventsEndpointBase(OrganizationEndpoint):
                 serialized_result["meta"] = meta
 
             return serialized_result
-
-    def _query_if_extracted_data(
-        self, results: dict[str, Any], key: str, query_columns: list[str]
-    ) -> bool:
-        ret_value = False
-        try:
-            for c in query_columns:
-                # At least one of the columns has required extracted data
-                if results[key][c].get("meta", {}).get("isMetricsExtractedData"):
-                    ret_value = True
-                    break
-        except Exception as error:
-            sentry_sdk.capture_exception(error)
-
-        return ret_value
 
     def serialize_multiple_axis(
         self,
@@ -875,9 +894,6 @@ class OrganizationEventsEndpointBase(OrganizationEndpoint):
 
 
 class KeyTransactionBase(OrganizationEventsEndpointBase):
-    def has_feature(self, organization: Organization, request: Request) -> bool:
-        return features.has("organizations:performance-view", organization, actor=request.user)
-
     def get_project(self, request: Request, organization: Organization) -> Project:
         projects = self.get_projects(request, organization)
 

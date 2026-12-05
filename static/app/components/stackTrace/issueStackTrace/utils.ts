@@ -1,4 +1,4 @@
-import {displayRawContent as rawStacktraceContent} from 'sentry/components/events/interfaces/crashContent/stackTrace/rawContent';
+import {displayRawContent as rawStacktraceContent} from 'sentry/components/stackTrace/rawContent';
 import type {StackTraceView} from 'sentry/components/stackTrace/types';
 import type {Event, ExceptionValue} from 'sentry/types/event';
 import {EntryType} from 'sentry/types/event';
@@ -32,6 +32,27 @@ export function getOrderedExceptions(
   return isNewestFirst && view !== 'raw' ? indexed.reverse() : indexed;
 }
 
+export function getFirstVisibleStacktraceIndex(
+  exceptions: ExceptionValue[],
+  isMinified: boolean,
+  hiddenExceptions: Record<number, boolean>
+): number {
+  return exceptions.findIndex(exc => {
+    if (
+      !exc.stacktrace ||
+      (exc.mechanism?.parent_id !== undefined &&
+        hiddenExceptions[exc.mechanism.parent_id])
+    ) {
+      return false;
+    }
+
+    const stacktrace = isMinified
+      ? (exc.rawStacktrace ?? exc.stacktrace)
+      : exc.stacktrace;
+    return (stacktrace.frames?.length ?? 0) > 0;
+  });
+}
+
 /**
  * Looks up the _meta entry for the exception or stacktrace.
  */
@@ -58,13 +79,15 @@ export function formatExceptionsAsText({
   platform: Event['platform'];
 }): string {
   return exceptions
-    .map(exc =>
-      rawStacktraceContent({
-        data: isMinified ? (exc.rawStacktrace ?? exc.stacktrace) : exc.stacktrace,
-        platform,
+    .map(exc => {
+      const data = isMinified ? (exc.rawStacktrace ?? exc.stacktrace) : exc.stacktrace;
+      return rawStacktraceContent({
+        data,
+        // Mixed events (e.g. JavaScript threads in a native event) format by frame platform.
+        platform: data?.frames?.[0]?.platform ?? platform,
         exception: isStandalone ? undefined : exc,
         isMinified,
-      })
-    )
+      });
+    })
     .join('\n\n');
 }

@@ -1,3 +1,6 @@
+from rest_framework.response import Response
+
+from sentry.models.apikey import ApiKey
 from sentry.models.apitoken import ApiToken
 from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.orgauthtoken import OrgAuthToken
@@ -362,6 +365,44 @@ class TestReplayGranularPermissions(APITestCase):
             response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {api_token.token}")
             assert response.status_code == 403
 
+    def test_personal_token_with_replay_read_scope(self) -> None:
+        with self.feature("organizations:session-replay"):
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                api_token = ApiToken.objects.create(
+                    user=self.user_with_access, scope_list=["replay:read"]
+                )
+
+            url = f"/api/0/organizations/{self.organization.slug}/replays/"
+            response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {api_token.token}")
+            assert response.status_code == 200
+
+    def test_personal_token_with_replay_read_scope_still_needs_allowlist(self) -> None:
+        with self.feature("organizations:session-replay"):
+            self._enable_granular_permissions()
+            OrganizationMemberReplayAccess.objects.create(
+                organizationmember=self.member_with_access
+            )
+
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                api_token = ApiToken.objects.create(
+                    user=self.user_without_access, scope_list=["replay:read"]
+                )
+
+            url = f"/api/0/organizations/{self.organization.slug}/replays/"
+            response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {api_token.token}")
+            assert response.status_code == 403
+
+    def test_personal_token_without_replay_or_org_scope_denied(self) -> None:
+        with self.feature("organizations:session-replay"):
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                api_token = ApiToken.objects.create(
+                    user=self.user_with_access, scope_list=["dashboard:read"]
+                )
+
+            url = f"/api/0/organizations/{self.organization.slug}/replays/"
+            response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {api_token.token}")
+            assert response.status_code == 403
+
     def test_sentry_app_with_event_read_scope_has_access(self) -> None:
         """SentryApp with event:read scope should have access to replays"""
         with self.feature("organizations:session-replay"):
@@ -382,6 +423,7 @@ class TestReplayGranularPermissions(APITestCase):
                 user=self.user_with_access,
             )
 
+            assert installation.api_token is not None
             url = f"/api/0/organizations/{self.organization.slug}/replays/"
             response = self.client.get(
                 url,
@@ -410,6 +452,7 @@ class TestReplayGranularPermissions(APITestCase):
                 user=self.user_with_access,
             )
 
+            assert installation.api_token is not None
             url = f"/api/0/organizations/{self.organization.slug}/replays/"
             response = self.client.get(
                 url,
@@ -435,6 +478,7 @@ class TestReplayGranularPermissions(APITestCase):
                 user=self.user_with_access,
             )
 
+            assert installation.api_token is not None
             url = f"/api/0/organizations/{self.organization.slug}/replays/"
             response = self.client.get(
                 url,
@@ -442,3 +486,37 @@ class TestReplayGranularPermissions(APITestCase):
             )
             # SentryApp with event:read bypasses member allowlist
             assert response.status_code == 200
+
+    def _api_key_get_replays(self) -> Response:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            key = ApiKey.objects.create(
+                organization_id=self.organization.id, scope_list=["org:read", "event:read"]
+            )
+        url = f"/api/0/organizations/{self.organization.slug}/replays/"
+        return self.client.get(url, HTTP_AUTHORIZATION=self.create_basic_auth_header(key.key))
+
+    def test_api_key_does_not_get_a_pending_invites_access(self) -> None:
+        with self.feature("organizations:session-replay"):
+            self._enable_granular_permissions()
+            OrganizationMemberReplayAccess.objects.create(
+                organizationmember=self.member_with_access
+            )
+            # An org requiring 2FA turns non-compliant members back into pending invites,
+            # keeping their allowlist entry.
+            self.member_with_access.remove_user()
+            self.member_with_access.save()
+
+            response = self._api_key_get_replays()
+            assert response.status_code == 403
+
+    def test_api_key_with_several_pending_invites_denied(self) -> None:
+        with self.feature("organizations:session-replay"):
+            self._enable_granular_permissions()
+            OrganizationMemberReplayAccess.objects.create(
+                organizationmember=self.member_with_access
+            )
+            self.create_member(organization=self.organization, email="a@example.com")
+            self.create_member(organization=self.organization, email="b@example.com")
+
+            response = self._api_key_get_replays()
+            assert response.status_code == 403

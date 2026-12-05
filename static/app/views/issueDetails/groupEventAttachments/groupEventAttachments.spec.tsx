@@ -1,3 +1,4 @@
+import {ConfigFixture} from 'sentry-fixture/config';
 import {EnvironmentsFixture} from 'sentry-fixture/environments';
 import {EventAttachmentFixture} from 'sentry-fixture/eventAttachment';
 import {GroupFixture} from 'sentry-fixture/group';
@@ -7,7 +8,6 @@ import {TagsFixture} from 'sentry-fixture/tags';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {
-  act,
   render,
   renderGlobalModal,
   screen,
@@ -83,12 +83,7 @@ describe('GroupEventAttachments', () => {
     await userEvent.click(screen.getByRole('radio', {name: 'Screenshots'}));
     expect(getAttachmentsMock).toHaveBeenCalledWith(
       '/organizations/org-slug/issues/group-id/attachments/',
-      expect.objectContaining({
-        query: {
-          screenshot: '1',
-          environment: [],
-        },
-      })
+      expect.objectContaining({query: {screenshot: '1', environment: []}})
     );
   });
 
@@ -97,16 +92,14 @@ describe('GroupEventAttachments', () => {
     {
       label: 'Only Crash Reports',
       filter: 'onlyCrash',
-      filterQuery: {types: ['event.minidump', 'event.applecrashreport']},
+      filterQuery: {
+        types: ['event.minidump', 'event.applecrashreport', 'playstation.prosperodump'],
+      },
     },
   ])(
     'restarts pagination when switching to $label',
     async ({label, filter, filterQuery}) => {
-      const query = {
-        environment: 'production',
-        statsPeriod: '7d',
-        query: 'release:1.0',
-      };
+      const query = {environment: 'production', statsPeriod: '7d', query: 'release:1.0'};
       const {router} = render(<GroupEventAttachments project={project} group={group} />, {
         organization,
         initialRouterConfig: {
@@ -137,8 +130,56 @@ describe('GroupEventAttachments', () => {
         );
       });
       expect(router.location.query).toEqual({...query, attachmentFilter: filter});
+      expect(router.historyAction).toBe('REPLACE');
     }
   );
+
+  it('drops the cursor when picking a filter while none is set', async () => {
+    const {router} = render(<GroupEventAttachments project={project} group={group} />, {
+      organization,
+      initialRouterConfig: {
+        ...initialRouterConfig,
+        location: {
+          pathname: `/organizations/${organization.slug}/issues/${groupId}/attachments/`,
+          query: {cursor: '2:0:0', statsPeriod: '7d'},
+        },
+      },
+    });
+
+    await userEvent.click(await screen.findByRole('radio', {name: 'Screenshots'}));
+
+    await waitFor(() => {
+      expect(router.location.query).toEqual({
+        statsPeriod: '7d',
+        attachmentFilter: 'screenshot',
+      });
+    });
+  });
+
+  it('restores the previously used filter into the URL when none is set', async () => {
+    localStorageWrapper.setItem(
+      `issue-details-attachments-default-tab-${project.id}`,
+      JSON.stringify('screenshot')
+    );
+    const {router} = render(<GroupEventAttachments project={project} group={group} />, {
+      organization,
+      initialRouterConfig: {
+        ...initialRouterConfig,
+        location: {
+          pathname: `/organizations/${organization.slug}/issues/${groupId}/attachments/`,
+          query: {statsPeriod: '7d'},
+        },
+      },
+    });
+
+    await waitFor(() => {
+      expect(router.location.query).toEqual({
+        statsPeriod: '7d',
+        attachmentFilter: 'screenshot',
+      });
+    });
+    expect(router.historyAction).toBe('REPLACE');
+  });
 
   it('calls opens modal when clicking on panel body', async () => {
     render(<GroupEventAttachments project={project} group={group} />, {
@@ -211,10 +252,7 @@ describe('GroupEventAttachments', () => {
   });
 
   it('filters by date/query on issue details', () => {
-    ConfigStore.init();
-    const user = UserFixture();
-    user.options.prefersIssueDetailsStreamlinedUI = true;
-    act(() => ConfigStore.set('user', user));
+    ConfigStore.loadInitialData(ConfigFixture({user: UserFixture()}));
 
     render(<GroupEventAttachments project={project} group={group} />, {
       initialRouterConfig: {

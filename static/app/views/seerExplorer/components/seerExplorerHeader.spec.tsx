@@ -4,8 +4,9 @@ import {UserFixture} from 'sentry-fixture/user';
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {ConfigStore} from 'sentry/stores/configStore';
-import {SeerExplorerHeader} from 'sentry/views/seerExplorer/components/seerExplorerHeader';
 import {SeerExplorerSessionsProvider} from 'sentry/views/seerExplorer/seerExplorerSessionContext';
+
+import {SeerExplorerHeader} from './seerExplorerHeader';
 
 const BASE_FEATURES = ['seer-explorer'];
 
@@ -23,12 +24,6 @@ function defaultProps(overrides = {}) {
     onChangeSession: jest.fn(),
     onCopySessionClick: jest.fn(),
     onCopyLinkClick: jest.fn(),
-    overrideCtxEngEnable: false,
-    onOverrideCtxEngEnableToggle: jest.fn(),
-    overrideBashModeEnabled: false,
-    onOverrideBashModeToggle: jest.fn(),
-    showThinking: false,
-    onShowThinkingToggle: jest.fn(),
     isPipSupported: false,
     isPoppedOut: false,
     onTogglePictureInPicture: jest.fn(),
@@ -52,6 +47,20 @@ describe('SeerExplorerHeader', () => {
   // New Chat buttons) are always in the DOM here. These tests assert presence and
   // behavior; which variant is actually visible at a given width is a CSS concern
   // verified visually.
+  function mockChatHistory() {
+    MockApiClient.addMockResponse({
+      url: `/organizations/org-slug/seer/runs/`,
+      method: 'GET',
+      body: [{id: 1, title: 'Flaky deploy', lastTriggeredAt: '2026-11-11T00:00:00Z'}],
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/org-slug/seer/runs/`,
+      method: 'GET',
+      body: [],
+      match: [MockApiClient.matchQuery({query: 'nothing'})],
+    });
+  }
+
   async function renderHeader(props = {}, org = orgWith()) {
     const result = render(
       <SeerExplorerSessionsProvider>
@@ -63,91 +72,6 @@ describe('SeerExplorerHeader', () => {
     await screen.findByText('Seer Agent');
     return result;
   }
-
-  describe('Debug menu', () => {
-    beforeEach(() => {
-      ConfigStore.set(
-        'user',
-        UserFixture({
-          emails: [{email: 'employee@sentry.io', is_verified: true, id: '1'}],
-        })
-      );
-    });
-
-    it('does not render when no debug feature flags are enabled', async () => {
-      await renderHeader();
-      expect(screen.queryByRole('button', {name: 'Debug'})).not.toBeInTheDocument();
-    });
-
-    it('does not render for non-employees with a debug flag enabled', async () => {
-      ConfigStore.set('user', UserFixture());
-      await renderHeader({}, orgWith('seer-explorer-allow-bash-mode'));
-
-      expect(screen.queryByRole('button', {name: 'Debug'})).not.toBeInTheDocument();
-    });
-
-    it('renders only the enabled toggle', async () => {
-      await renderHeader({}, orgWith('seer-explorer-thinking-blocks'));
-
-      await userEvent.click(screen.getByRole('button', {name: 'Debug'}));
-
-      expect(screen.getByRole('option', {name: /Show thinking/})).toBeInTheDocument();
-      expect(
-        screen.queryByRole('option', {name: /Context Engine/})
-      ).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole('option', {name: /Force bash mode on/})
-      ).not.toBeInTheDocument();
-    });
-
-    it('hides the thinking toggle when code mode tools is enabled', async () => {
-      await renderHeader(
-        {},
-        orgWith('seer-explorer-thinking-blocks', 'seer-explorer-code-mode-tools')
-      );
-
-      // Code mode always shows thinking, so the Debug menu has nothing left to
-      // offer when only the thinking toggle would have been present.
-      expect(screen.queryByRole('button', {name: 'Debug'})).not.toBeInTheDocument();
-    });
-
-    it('renders the force bash mode toggle behind its own flag', async () => {
-      const onOverrideBashModeToggle = jest.fn();
-      await renderHeader(
-        {overrideBashModeEnabled: true, onOverrideBashModeToggle},
-        orgWith('seer-explorer-allow-bash-mode')
-      );
-
-      await userEvent.click(screen.getByRole('button', {name: 'Debug'}));
-
-      expect(screen.getByRole('option', {name: /Force bash mode on/})).toHaveAttribute(
-        'aria-selected',
-        'true'
-      );
-
-      await userEvent.click(screen.getByRole('option', {name: /Force bash mode on/}));
-      expect(onOverrideBashModeToggle).toHaveBeenCalled();
-      expect(screen.getByRole('listbox')).toBeInTheDocument();
-    });
-
-    it('reflects the toggle state and fires the handler', async () => {
-      const onOverrideCtxEngEnableToggle = jest.fn();
-      await renderHeader(
-        {overrideCtxEngEnable: true, onOverrideCtxEngEnableToggle},
-        orgWith('seer-explorer-context-engine-fe-override-ui-flag')
-      );
-
-      await userEvent.click(screen.getByRole('button', {name: 'Debug'}));
-
-      expect(screen.getByRole('option', {name: /Context Engine/})).toHaveAttribute(
-        'aria-selected',
-        'true'
-      );
-
-      await userEvent.click(screen.getByRole('option', {name: /Context Engine/}));
-      expect(onOverrideCtxEngEnableToggle).toHaveBeenCalled();
-    });
-  });
 
   describe('New chat', () => {
     // The labelled button and the icon-only fallback are both rendered; a
@@ -214,6 +138,7 @@ describe('SeerExplorerHeader', () => {
     });
 
     it('opens a searchable chat history dropdown', async () => {
+      mockChatHistory();
       await renderHeader();
 
       // Both the inline and overflow variants mount a chat history trigger.
@@ -222,6 +147,28 @@ describe('SeerExplorerHeader', () => {
       expect(
         await screen.findByPlaceholderText('Search chats\u2026')
       ).toBeInTheDocument();
+    });
+
+    it('shows an empty state when there is no chat history', async () => {
+      await renderHeader();
+
+      const [chatHistory] = screen.getAllByRole('button', {name: 'Chat history'});
+      await userEvent.click(chatHistory!);
+      expect(await screen.findByText('No chats yet')).toBeInTheDocument();
+      expect(screen.queryByPlaceholderText('Search chats\u2026')).not.toBeInTheDocument();
+    });
+
+    it('shows a no-results state when a search matches nothing', async () => {
+      mockChatHistory();
+      await renderHeader();
+
+      const [chatHistory] = screen.getAllByRole('button', {name: 'Chat history'});
+      await userEvent.click(chatHistory!);
+      await userEvent.type(
+        await screen.findByPlaceholderText('Search chats\u2026'),
+        'nothing'
+      );
+      expect(await screen.findByText('No chats match your search.')).toBeInTheDocument();
     });
   });
 });

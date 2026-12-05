@@ -2,6 +2,7 @@ import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import type {Location} from 'history';
 import pick from 'lodash/pick';
+import {parseAsString} from 'nuqs';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
@@ -16,9 +17,11 @@ import {DEFAULT_RELATIVE_PERIODS} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {decodeScalar} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {removeTracingKeysFromSearch} from 'sentry/views/performance/utils';
+
+const relatedIssuesParsers = {query: parseAsString.withDefault('')};
 
 type Props = {
   location: Location;
@@ -46,19 +49,17 @@ export function RelatedIssues({
       sort: 'trends',
       ...pick(location.query, [...Object.values(URL_PARAM), 'cursor']),
     };
-    const currentFilter = new MutableSearch(decodeScalar(location.query.query, ''));
+    const currentFilter = new MutableSearch(
+      loadQueryParamsFromLocation(relatedIssuesParsers, location).query
+    );
     currentFilter.renameFilter('request.method', 'http.method');
+    currentFilter.renameFilter('http.request.method', 'http.method');
     removeTracingKeysFromSearch(currentFilter);
     currentFilter
       .addFreeText('is:unresolved')
       .setFilterValues('transaction', [transaction]);
 
-    return {
-      queryParams: {
-        ...queryParams,
-        query: currentFilter.formatString(),
-      },
-    };
+    return {queryParams: {...queryParams, query: currentFilter.formatString()}};
   };
 
   const handleOpenClick = () => {
@@ -67,8 +68,9 @@ export function RelatedIssues({
     });
   };
 
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expression of type 'string | null | undefined' can't be used to index type
-  const selectedTimePeriod = statsPeriod && DEFAULT_RELATIVE_PERIODS[statsPeriod];
+  const selectedTimePeriod =
+    statsPeriod &&
+    DEFAULT_RELATIVE_PERIODS[statsPeriod as keyof typeof DEFAULT_RELATIVE_PERIODS];
   const displayedPeriod = selectedTimePeriod
     ? selectedTimePeriod.toLowerCase()
     : t('given timeframe');

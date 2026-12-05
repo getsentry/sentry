@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from itertools import chain
-from typing import Any
+from typing import Any, TypedDict, cast
 
 from django.http.request import HttpRequest
 from django.urls import reverse
@@ -25,6 +25,7 @@ from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
 )
+from sentry.integrations.source_code_management.url import url_is_under
 from sentry.integrations.tasks.migrate_repo import migrate_repo
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.atlassian_connect import (
@@ -36,7 +37,7 @@ from sentry.models.repository import Repository
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.pipeline.types import PipelineStepResult
 from sentry.pipeline.views.base import ApiPipelineSteps
-from sentry.shared_integrations.exceptions import ApiError
+from sentry.shared_integrations.exceptions import ApiError, ApiPaginationTruncated
 from sentry.utils.http import absolute_uri
 
 from .client import BitbucketApiClient
@@ -103,6 +104,15 @@ metadata = IntegrationMetadata(
 scopes = ("issue:write", "pullrequest", "webhook", "repository")
 
 
+class BitbucketRepoPayload(TypedDict, total=False):
+    full_name: str
+    uuid: str
+
+
+class BitbucketSearchResponse(TypedDict, total=False):
+    values: list[BitbucketRepoPayload]
+
+
 class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient], BitbucketIssuesSpec):
     codeowners_locations = [".bitbucket/CODEOWNERS"]
 
@@ -115,8 +125,9 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient], BitbucketI
 
     # IntegrationInstallation methods
 
-    def error_message_from_json(self, data):
-        return data.get("error", {}).get("message", "unknown error")
+    def error_message_from_json(self, data: Mapping[str, object]) -> object:
+        error = cast(Mapping[str, object], data.get("error", {}))
+        return error.get("message", "unknown error")
 
     # RepositoryIntegration methods
 
@@ -134,15 +145,26 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient], BitbucketI
     ) -> list[RepositoryInfo]:
         username = self.model.metadata.get("uuid", self.username)
         if not query:
-            all_repos = self.get_client().get_repos(username, page_number_limit=page_number_limit)
-            return [
-                {
-                    "identifier": repo["full_name"],
-                    "name": repo["full_name"],
-                    "external_id": self.get_repo_external_id(repo),
-                }
-                for repo in all_repos
-            ]
+
+            def to_repo_info(repos: list[dict[str, Any]]) -> list[RepositoryInfo]:
+                return [
+                    {
+                        "identifier": repo["full_name"],
+                        "name": repo["full_name"],
+                        "external_id": self.get_repo_external_id(repo),
+                    }
+                    for repo in repos
+                ]
+
+            try:
+                all_repos = self.get_client().get_repos(
+                    username,
+                    page_number_limit=page_number_limit,
+                    raise_on_page_limit=raise_on_page_limit,
+                )
+            except ApiPaginationTruncated as e:
+                raise ApiPaginationTruncated(to_repo_info(e.partial_data)) from e
+            return to_repo_info(all_repos)
 
         client = self.get_client()
         exact_query = f'name="{query}"'
@@ -177,9 +199,9 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient], BitbucketI
         return True
 
     def source_url_matches(self, url: str) -> bool:
-        return url.startswith(f"https://{self.model.metadata['domain_name']}") or url.startswith(
-            "https://bitbucket.org",
-        )
+        # domain_name is "bitbucket.org/<workspace>" for teams but a bare username for
+        # personal accounts, so it can't narrow this down to one workspace.
+        return url_is_under(url, "https://bitbucket.org")
 
     def format_source_url(self, repo: Repository, filepath: str, branch: str | None) -> str:
         return f"https://bitbucket.org/{repo.name}/src/{branch}/{filepath}"
@@ -316,7 +338,7 @@ class BitbucketIntegrationProvider(IntegrationProvider):
                 "expect_exists": True,
             }
 
-    def setup(self):
+    def setup(self) -> None:
         from sentry.plugins.base import bindings
 
         bindings.add(

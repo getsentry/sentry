@@ -2,6 +2,7 @@ import styled from '@emotion/styled';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
+import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import type {CursorHandler} from '@sentry/scraps/pagination';
@@ -11,7 +12,6 @@ import type {TableColumnConfig} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ActivityAvatar} from 'sentry/components/activity/item/avatar';
-import {DateTime} from 'sentry/components/dateTime';
 import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {
   TimeRangeSelector,
@@ -28,18 +28,14 @@ import type {AuditLog, Organization} from 'sentry/types/organization';
 import type {User} from 'sentry/types/user';
 import {getInternalDate} from 'sentry/utils/dates';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {useUser} from 'sentry/utils/useUser';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {retentionPrioritiesLabels} from 'sentry/views/settings/projectPerformance';
 import {projectDetectorSettingsId} from 'sentry/views/settings/projectPerformance/detectors/detectorFieldGroups';
 
-const avatarStyle = {
-  width: 36,
-  height: 36,
-  marginRight: 8,
-};
+const avatarStyle = {width: 36, height: 36, marginRight: 8};
 
 const AUDIT_LOG_COLUMNS: TableColumnConfig[] = [
   {key: 'member', width: 'auto'},
@@ -98,21 +94,12 @@ const getEventOptions = (eventTypes: string[] | null) =>
       // to filter.
       // See https://github.com/getsentry/sentry/issues/46997
       if (type.startsWith('rule.')) {
-        return {
-          label: type.replace('rule.', 'issue-alert.'),
-          value: type,
-        };
+        return {label: type.replace('rule.', 'issue-alert.'), value: type};
       }
       if (type.startsWith('alertrule.')) {
-        return {
-          label: type.replace('alertrule.', 'metric-alert.'),
-          value: type,
-        };
+        return {label: type.replace('alertrule.', 'metric-alert.'), value: type};
       }
-      return {
-        label: type,
-        value: type,
-      };
+      return {label: type, value: type};
     })
     .sort((a, b) => a.label.localeCompare(b.label));
 
@@ -209,8 +196,10 @@ function AuditNote({
                 {entry.data.slug}
               </Link>
             ),
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-            biasLabel: retentionPrioritiesLabels[entry.data.name],
+            biasLabel:
+              retentionPrioritiesLabels[
+                entry.data.name as keyof typeof retentionPrioritiesLabels
+              ],
           }
         )}
       </Note>
@@ -228,8 +217,10 @@ function AuditNote({
                 {entry.data.slug}
               </Link>
             ),
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-            biasLabel: retentionPrioritiesLabels[entry.data.name],
+            biasLabel:
+              retentionPrioritiesLabels[
+                entry.data.name as keyof typeof retentionPrioritiesLabels
+              ],
           }
         )}
       </Note>
@@ -260,7 +251,7 @@ type Props = {
   isLoading: boolean;
   onCursor: CursorHandler;
   onDateSelect: (data: ChangeData) => void;
-  onEventSelect: (value: string) => void;
+  onEventSelect: (value: string | null) => void;
   pageLinks: string | null;
   statsPeriod: string | null;
   end?: DateString;
@@ -282,7 +273,6 @@ export function AuditLogList({
   statsPeriod,
   utc = false,
 }: Props) {
-  const is24Hours = useUser().options?.clock24Hours;
   const organization = useOrganization();
   const hasEntries = entries && entries.length > 0;
   const ipv4Length = 15;
@@ -329,10 +319,7 @@ export function AuditLogList({
         end={end}
         relative={statsPeriod || allTime}
         onChange={onDateSelect}
-        relativeOptions={{
-          allTime,
-          ...arbitraryRelativePeriods,
-        }}
+        relativeOptions={{allTime, ...arbitraryRelativePeriods}}
         utc={utc}
         maxPickableDays={getDaysSinceDate(organization.dateCreated)}
         trigger={triggerProps => (
@@ -343,13 +330,13 @@ export function AuditLogList({
       />
       <EventSelector
         clearable
-        isDisabled={isLoading}
+        disabled={isLoading}
         name="eventFilter"
-        value={eventType}
+        value={eventType ?? null}
         placeholder={t('Select Action: ')}
-        options={getEventOptions(eventTypes)}
-        onChange={(options: any) => {
-          onEventSelect(options?.value);
+        options={getEventOptions(eventTypes) ?? []}
+        onChange={(option: {value: string} | null) => {
+          onEventSelect(option?.value ?? null);
         }}
       />
     </Grid>
@@ -403,18 +390,14 @@ export function AuditLogList({
                   )}
                 </SimpleTable.RowCell>
                 <TimestampInfo>
-                  <DateTime dateOnly date={entry.dateCreated} />
-                  <DateTime
-                    timeOnly
-                    format={is24Hours ? 'HH:mm z' : 'LT z'}
-                    date={entry.dateCreated}
-                  />
+                  <DateTime date={entry.dateCreated} mode="date" />
+                  <DateTime showTimezone date={entry.dateCreated} mode="time" />
                 </TimestampInfo>
               </SimpleTable.Row>
             );
           })}
       </SimpleTable>
-      {pageLinks && <Pagination pageLinks={pageLinks} onCursor={onCursor} />}
+      {pageLinks && <Pagination {...getPaginationProps(pageLinks)} onCursor={onCursor} />}
     </div>
   );
 }
@@ -429,7 +412,7 @@ const Name = styled('strong')`
 
 const EventSelector = styled(Select)`
   width: 250px;
-`;
+` as typeof Select;
 
 const UserInfo = styled(SimpleTable.RowCell)`
   display: flex;

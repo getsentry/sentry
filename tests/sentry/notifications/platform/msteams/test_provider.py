@@ -18,11 +18,14 @@ from sentry.notifications.platform.provider import SendFailure, SendFailureStatu
 from sentry.notifications.platform.target import IntegrationNotificationTarget
 from sentry.notifications.platform.tracking import NotificationLinkDecorator
 from sentry.notifications.platform.types import (
+    MarkdownSection,
     NotificationProviderKey,
     NotificationRenderedAction,
     NotificationRenderedTemplate,
     NotificationTargetResourceType,
+    PlainTextBlock,
 )
+from sentry.organizations.services.organization.serial import serialize_organization_summary
 from sentry.testutils.cases import TestCase
 from sentry.testutils.notifications.platform import MockNotification, MockNotificationTemplate
 from tests.sentry.integrations.msteams.test_message_builder import _is_open_url_action
@@ -104,6 +107,15 @@ class MSTeamsRendererTest(TestCase):
         assert footer_block["type"] == "TextBlock"
         assert footer_block["text"] == "Sent via `sentry-alerts`"
         assert footer_block["size"] == TextSize.SMALL
+
+    def test_markdown_section(self) -> None:
+        markdown = "**@Jane Doe** take a look"
+
+        [block] = MSTeamsRenderer.render_body_blocks(
+            [MarkdownSection(blocks=[PlainTextBlock(text=markdown)])]
+        )
+
+        assert block == {"type": "TextBlock", "text": markdown, "size": "Medium", "wrap": True}
 
     def test_renderer_without_chart(self) -> None:
         data = MockNotification(message="test")
@@ -236,7 +248,12 @@ class MSTeamsNotificationProviderTest(TestCase):
 
     def test_is_available(self) -> None:
         assert MSTeamsNotificationProvider.is_available() is False
-        assert MSTeamsNotificationProvider.is_available(organization=self.organization) is False
+        assert (
+            MSTeamsNotificationProvider.is_available(
+                organization=serialize_organization_summary(self.organization)
+            )
+            is False
+        )
 
 
 class MSTeamsNotificationProviderSendTest(TestCase):

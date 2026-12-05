@@ -21,7 +21,7 @@ function ScrollHint({label}: {label: string}) {
   return (
     <Flex align="center" gap="xs">
       {label}
-      <Hotkey value="command" />
+      <Hotkey value="Mod" />
       <Kbd>{t('Scroll')}</Kbd>
     </Flex>
   );
@@ -77,7 +77,7 @@ export function ZoomableArea({children}: {children: React.ReactNode}) {
       height="100%"
       flex={1}
       minHeight={0}
-      border="primary"
+      borderColor="primary"
       radius="md"
       overflow="hidden"
       background="secondary"

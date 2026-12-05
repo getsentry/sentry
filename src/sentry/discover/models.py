@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import Enum
 from typing import ClassVar
 
@@ -11,6 +12,7 @@ from sentry import features
 from sentry.backup.scopes import RelocationScope
 from sentry.db.models import FlexibleForeignKey, Model, cell_silo_model, sane_repr
 from sentry.db.models.base import DefaultFieldsModel
+from sentry.db.models.creator_reference import CreatorReferenceModel, single_creator_constraint
 from sentry.db.models.fields.bounded import BoundedBigIntegerField, BoundedPositiveIntegerField
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 from sentry.db.models.manager.base import BaseManager
@@ -63,7 +65,7 @@ class DatasetSourcesTypes(Enum):
     FORCED = 3
 
     @classmethod
-    def as_choices(cls):
+    def as_choices(cls) -> tuple[tuple[int, str], ...]:
         return tuple((source.value, source.name.lower()) for source in cls)
 
 
@@ -81,7 +83,7 @@ class DiscoverSavedQueryProject(Model):
 
 
 @cell_silo_model
-class DiscoverSavedQuery(Model):
+class DiscoverSavedQuery(CreatorReferenceModel, Model):
     """
     A saved Discover query
     """
@@ -90,7 +92,6 @@ class DiscoverSavedQuery(Model):
 
     projects = models.ManyToManyField("sentry.Project", through=DiscoverSavedQueryProject)
     organization = FlexibleForeignKey("sentry.Organization")
-    created_by_id = HybridCloudForeignKey("sentry.User", null=True, on_delete="SET_NULL")
     name = models.CharField(max_length=255)
     query = models.JSONField()
     version = models.IntegerField(null=True)
@@ -124,12 +125,13 @@ class DiscoverSavedQuery(Model):
                 fields=["organization", "created_by_id", "is_homepage"],
                 condition=Q(is_homepage=True),
                 name="unique_user_homepage_query",
-            )
+            ),
+            single_creator_constraint("sentry_discoversavedquery_single_creator"),
         ]
 
     __repr__ = sane_repr("organization_id", "created_by_id", "name")
 
-    def set_projects(self, project_ids):
+    def set_projects(self, project_ids: Sequence[int]) -> None:
         with transaction.atomic(router.db_for_write(DiscoverSavedQueryProject)):
             DiscoverSavedQueryProject.objects.filter(discover_saved_query=self).exclude(
                 project__in=project_ids
@@ -151,7 +153,9 @@ class DiscoverSavedQuery(Model):
 
 class TeamKeyTransactionModelManager(BaseManager["TeamKeyTransaction"]):
     @staticmethod
-    def __schedule_invalidate_project_config_transaction_commit(instance, trigger):
+    def __schedule_invalidate_project_config_transaction_commit(
+        instance: TeamKeyTransaction, trigger: str
+    ) -> None:
         try:
             project = getattr(instance.project_team, "project", None)
         except ProjectTeam.DoesNotExist:
@@ -184,7 +188,7 @@ class TeamKeyTransactionModelManager(BaseManager["TeamKeyTransaction"]):
             instance, "teamkeytransaction.post_save"
         )
 
-    def post_delete(self, instance, **kwargs):
+    def post_delete(self, instance: TeamKeyTransaction, **kwargs: object) -> None:
         # this hook may be called from model hooks during an
         # open transaction. In that case, wait until the current transaction has
         # been committed or rolled back to ensure we don't read stale data in the
@@ -228,7 +232,7 @@ class DiscoverSavedQueryStarredManager(BaseManager["DiscoverSavedQueryStarred"])
         """
         return self.filter(
             organization=organization, user_id=user_id, discover_saved_query=query
-        ).first()
+        ).first()  # noqa: S035
 
     def insert_starred_query(
         self,

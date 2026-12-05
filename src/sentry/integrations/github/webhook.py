@@ -22,7 +22,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 from sentry_sdk import traces
 
-from sentry import analytics, options
+from sentry import analytics
 from sentry.analytics.events.pr_iteration_events import (
     AiAutofixPrIterationMissingPermissionsEvent,
 )
@@ -32,6 +32,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, all_silo_endpoint
 from sentry.constants import EXTENSION_LANGUAGE_MAP, ObjectStatus
 from sentry.identity.services.identity.service import identity_service
+from sentry.integrations.analytics import IntegrationInstallationReposAddedEvent
 from sentry.integrations.base import IntegrationDomain
 from sentry.integrations.github.client import GitHubApiClient, GitHubBaseClient
 from sentry.integrations.github.webhook_types import (
@@ -47,6 +48,11 @@ from sentry.integrations.services.integration.model import (
 )
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.services.repository.service import repository_service
+from sentry.integrations.source_code_management.repo_rename import get_repo_rename
+from sentry.integrations.source_code_management.repo_sync_status import (
+    RepoSyncTrigger,
+    record_sync_requested,
+)
 from sentry.integrations.source_code_management.webhook import SCMWebhook
 from sentry.integrations.types import (
     ExternalActorSource,
@@ -314,13 +320,14 @@ class GitHubWebhook(SCMWebhook, ABC):
                     id__in=[install.organization_id for install in installs]
                 )
             }
-            repos = Repository.objects.filter(
+            repos_qs = Repository.objects.filter(
                 organization_id__in=orgs.keys(),
                 provider=f"integrations:{self.provider}",
                 external_id=str(event["repository"]["id"]),
             )
+            repos = list(repos_qs)
 
-            if not repos.exists():
+            if not repos:
                 provider = get_integration_repository_provider(integration)
 
                 config = {
@@ -349,9 +356,11 @@ class GitHubWebhook(SCMWebhook, ABC):
                     )
                     metrics.incr("github.webhook.repository_created")
 
-                repos = repos.all()
+                repos = list(repos_qs.all())
 
-            for repo in repos.exclude(status=ObjectStatus.HIDDEN):
+            for repo in repos:
+                if repo.status == ObjectStatus.HIDDEN:
+                    continue
                 self.update_repo_data(repo, event)
                 with webhook_viewer_context(repo.organization_id):
                     self._handle(
@@ -379,17 +388,10 @@ class GitHubWebhook(SCMWebhook, ABC):
         name_from_event = event["repository"]["full_name"]
         url_from_event = event["repository"]["html_url"]
 
-        if (
-            repo.name != name_from_event
-            or repo.config.get("name") != name_from_event
-            or repo.url != url_from_event
-        ):
+        rename = get_repo_rename(repo, name=name_from_event, url=url_from_event)
+        if rename is not None:
             try:
-                repo.update(
-                    name=name_from_event,
-                    url=url_from_event,
-                    config=dict(repo.config, name=name_from_event),
-                )
+                repo.update(**rename)
             except IntegrityError:
                 logger.warning(
                     "github.webhook.update_repo_data.integrity_error",
@@ -410,7 +412,7 @@ class GitHubWebhook(SCMWebhook, ABC):
         return f"github:{username}"
 
     def get_idp_external_id(self, integration: RpcIntegration, host: str | None = None) -> str:
-        return options.get("github-app.id")
+        return str(settings.SENTRY_GITHUB_APP_ID)
 
     def maybe_create_external_actor(
         self,
@@ -673,6 +675,11 @@ class InstallationRepositoriesEventWebhook(GitHubWebhook):
 
         from .tasks.sync_repos_on_install_change import sync_repos_on_install_change
 
+        if repos_added:
+            for org_integration in result.organization_integrations:
+                record_sync_requested(
+                    org_integration.organization_id, integration.id, RepoSyncTrigger.WEBHOOK
+                )
         sync_repos_on_install_change.apply_async(
             kwargs={
                 "integration_id": integration.id,
@@ -682,6 +689,27 @@ class InstallationRepositoriesEventWebhook(GitHubWebhook):
                 "repository_selection": repository_selection,
             }
         )
+
+        if not repos_added:
+            return
+        for organization_integration in result.organization_integrations:
+            try:
+                analytics.record(
+                    IntegrationInstallationReposAddedEvent(
+                        provider=self.provider,
+                        integration_id=integration.id,
+                        organization_id=organization_integration.organization_id,
+                        repos_added=len(repos_added),
+                    )
+                )
+            except Exception:
+                logger.exception(
+                    "github.installation_repositories.analytics_failed",
+                    extra={
+                        "organization_id": organization_integration.organization_id,
+                        "integration_id": integration.id,
+                    },
+                )
 
 
 class PushEventWebhook(GitHubWebhook):
@@ -1433,7 +1461,8 @@ class GitHubIntegrationsWebhookEndpoint(Endpoint):
         }
 
     def get_secret(self) -> str | None:
-        return options.get("github-app.webhook-secret")
+        secret = settings.SENTRY_GITHUB_APP_WEBHOOK_SECRET
+        return secret
 
     def post(self, request: HttpRequest) -> HttpResponse:
         with action_context_scope(ActionSource.GITHUB, resolve_action_actor(request)):

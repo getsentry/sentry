@@ -9,13 +9,17 @@ from sentry import analytics
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
+from sentry.auth.principal import acting_user_id
 from sentry.models.project import Project
 from sentry.preprod.analytics import PreprodArtifactApiGetBuildDetailsEvent
 from sentry.preprod.api.bases.preprod_artifact_endpoint import PreprodArtifactEndpoint
 from sentry.preprod.api.models.project_preprod_build_details_models import (
+    SizeInfoCompleted,
+    SizeInfoNotRan,
     transform_preprod_artifact_to_build_details,
 )
-from sentry.preprod.models import PreprodArtifact
+from sentry.preprod.approvals import can_approve
+from sentry.preprod.models import PreprodArtifact, PreprodComparisonApproval
 from sentry.preprod.quotas import get_size_retention_cutoff
 
 logger = logging.getLogger(__name__)
@@ -53,7 +57,7 @@ class ProjectPreprodBuildDetailsEndpoint(PreprodArtifactEndpoint):
             PreprodArtifactApiGetBuildDetailsEvent(
                 organization_id=project.organization_id,
                 project_id=project.id,
-                user_id=request.user.id,
+                user_id=acting_user_id(request.user),
                 artifact_id=str(head_artifact_id),
             )
         )
@@ -66,4 +70,11 @@ class ProjectPreprodBuildDetailsEndpoint(PreprodArtifactEndpoint):
             return Response({"error": head_artifact.error_message}, status=400)
         else:
             build_details = transform_preprod_artifact_to_build_details(head_artifact)
+            size_info = build_details.size_info
+            if (
+                isinstance(size_info, (SizeInfoCompleted, SizeInfoNotRan))
+                and size_info.approval_status is None
+                and can_approve(head_artifact, PreprodComparisonApproval.FeatureType.SIZE)
+            ):
+                size_info.approval_status = "requires_approval"
             return Response(build_details.dict())

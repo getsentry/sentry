@@ -370,7 +370,6 @@ export enum IsFieldValues {
   REGRESSED = 'regressed',
   ASSIGNED = 'assigned',
   UNASSIGNED = 'unassigned',
-  FOR_REVIEW = 'for_review',
   LINKED = 'linked',
   UNLINKED = 'unlinked',
 }
@@ -384,12 +383,11 @@ const IsFieldDescriptions: Record<IsFieldValues, string> = {
   ),
   [IsFieldValues.NEW]: t('Issues that first occurred in the last 7 days'),
   [IsFieldValues.ONGOING]: t(
-    'Issues created more than 7 days ago or manually been marked as reviewed'
+    'Unresolved issues that are no longer new, regressed, or escalating'
   ),
   [IsFieldValues.REGRESSED]: t('Issues resolved then occurred again'),
   [IsFieldValues.ASSIGNED]: t('Issues assigned to a team member'),
   [IsFieldValues.UNASSIGNED]: t('Issues not assigned to anyone'),
-  [IsFieldValues.FOR_REVIEW]: t('Issues pending review'),
   [IsFieldValues.LINKED]: t('Issues linked via an integration'),
   [IsFieldValues.UNLINKED]: t('Issues not linked via an integration'),
 };
@@ -2277,20 +2275,13 @@ const FIELD_DEFINITION_OVERRIDES: Record<string, Partial<FieldDefinition>> = {
   [FieldKey.PROFILER_ID]: {allowWildcard: false},
   [FieldKey.DEVICE_CLASS]: {allowWildcard: false},
   [FieldKey.RELEASE]: {allowWildcard: false},
-  [SpanHttpField.HTTP_DECODED_RESPONSE_CONTENT_LENGTH]: {
-    kind: FieldKind.MEASUREMENT,
-  },
+  [SpanHttpField.HTTP_DECODED_RESPONSE_CONTENT_LENGTH]: {kind: FieldKind.MEASUREMENT},
   [SpanHttpField.HTTP_RESPONSE_CONTENT_LENGTH]: {kind: FieldKind.MEASUREMENT},
   [SpanHttpField.HTTP_RESPONSE_TRANSFER_SIZE]: {kind: FieldKind.MEASUREMENT},
   [SpanFields.GEN_AI_COST_INPUT_TOKENS]: {valueType: FieldValueType.CURRENCY},
-  [SpanFields.GEN_AI_COST_OUTPUT_TOKENS]: {
-    valueType: FieldValueType.CURRENCY,
-  },
+  [SpanFields.GEN_AI_COST_OUTPUT_TOKENS]: {valueType: FieldValueType.CURRENCY},
   [SpanFields.GEN_AI_COST_TOTAL_TOKENS]: {valueType: FieldValueType.CURRENCY},
-  [OurLogKnownFieldKey.REPLAY_ID]: {
-    kind: FieldKind.TAG,
-    allowWildcard: false,
-  },
+  [OurLogKnownFieldKey.REPLAY_ID]: {kind: FieldKind.TAG, allowWildcard: false},
 };
 
 const EVENT_FIELD_DEFINITIONS = applyAttributeSearchFieldOverrides(
@@ -3366,6 +3357,10 @@ function _getFieldFromMappings(
         return {kind: FieldKind.FIELD, valueType: FieldValueType.BOOLEAN};
       }
 
+      if (kind === FieldKind.ARRAY) {
+        return {kind: FieldKind.ARRAY, valueType: FieldValueType.STRING};
+      }
+
       return null;
 
     case 'span':
@@ -3466,11 +3461,43 @@ export type GetFieldDefinitionType =
   | 'uptime'
   | 'tracemetric';
 
-export const getFieldDefinition = (
+const TYPED_TAG_KEY_RE = /tags\[(\S*),(\S*)\]/;
+
+export function isTypedTagKey(key: string): boolean {
+  return TYPED_TAG_KEY_RE.test(key);
+}
+
+/**
+ * Returns the `@sentry/conventions` definition matching both the name and type of a
+ * `tags[<name>,<type>]` key, or null if there is none.
+ */
+function getTypedTagKeyConventionDefinition(key: string): FieldDefinition | null {
+  const [, name, keyType] = key.match(TYPED_TAG_KEY_RE) ?? [];
+  if (!name || !Object.hasOwn(ATTRIBUTE_SEARCH_FIELD_DEFINITIONS, name)) {
+    return null;
+  }
+
+  const convention = ATTRIBUTE_SEARCH_FIELD_DEFINITIONS[name]!;
+  const {valueType} = convention;
+  // The backend stores every numeric convention (duration, size, ...) as `number`.
+  const storedType =
+    valueType === FieldValueType.STRING ||
+    valueType === FieldValueType.BOOLEAN ||
+    valueType === FieldValueType.ARRAY
+      ? valueType
+      : FieldValueType.NUMBER;
+  if (storedType !== keyType) {
+    return null;
+  }
+
+  return {...convention, valueType: storedType};
+}
+
+function getMappedFieldDefinition(
   key: string,
-  type: GetFieldDefinitionType = 'event',
+  type: GetFieldDefinitionType,
   kind?: FieldKind
-): FieldDefinition | null => {
+): FieldDefinition | null {
   const definition = _getFieldFromMappings(type, key, kind);
   if (definition) {
     return mergeAttributeSearchMetadata(key, definition, {
@@ -3489,6 +3516,20 @@ export const getFieldDefinition = (
   }
 
   return null;
+}
+
+export const getFieldDefinition = (
+  key: string,
+  type: GetFieldDefinitionType = 'event',
+  kind?: FieldKind
+): FieldDefinition | null => {
+  const definition = getMappedFieldDefinition(key, type, kind);
+  const isTraceItem = type === 'span' || type === 'log' || type === 'tracemetric';
+  if (definition?.desc || !isTraceItem) {
+    return definition;
+  }
+
+  return getTypedTagKeyConventionDefinition(key) ?? definition;
 };
 
 /**
@@ -3537,8 +3578,6 @@ export function isDeviceClass(key: any): boolean {
 }
 
 export const DEVICE_CLASS_TAG_VALUES = ['high', 'medium', 'low'];
-
-const TYPED_TAG_KEY_RE = /tags\[(\S*),(\S*)\]/;
 
 export function classifyTagKey(key: string): FieldKind {
   const result = key.match(TYPED_TAG_KEY_RE);

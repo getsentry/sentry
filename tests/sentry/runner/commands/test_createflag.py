@@ -11,7 +11,10 @@ from sentry.testutils.cases import CliTestCase
 def parse_generated_yaml(output: str) -> dict[str, Any]:
     split_output = output.split("=== GENERATED YAML ===\n")
     assert len(split_output) == 2
-    return yaml.safe_load(split_output[1])
+    generated = yaml.safe_load(split_output[1])
+    if not isinstance(generated, dict):
+        raise TypeError("Generated flag YAML is not a mapping")
+    return generated
 
 
 class TestCreateFlag(CliTestCase):
@@ -111,17 +114,6 @@ class TestCreateIssueFlag(CliTestCase):
                             "property": "organization_slug",
                             "operator": "in",
                             "value": ["sentry", "sentry-eu", "sentry-sdks", "sentry-st"],
-                        }
-                    ],
-                },
-                {
-                    "name": "EA",
-                    "rollout": 0,
-                    "conditions": [
-                        {
-                            "property": "organization_is-early-adopter",
-                            "operator": "equals",
-                            "value": True,
                         }
                     ],
                 },

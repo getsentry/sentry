@@ -6,18 +6,11 @@ import {HomePage} from 'admin/views/home';
 
 const US_URL = 'https://us.example.com/api/0/';
 
-const projectResult = {
-  id: '123',
-  slug: 'my-proj',
-  organization: {slug: 'my-org'},
-};
+const projectResult = {id: '123', slug: 'my-proj', organization: {slug: 'my-org'}};
 
 function renderHomePage() {
   return render(<HomePage />, {
-    initialRouterConfig: {
-      location: {pathname: '/_admin/'},
-      route: '/_admin/',
-    },
+    initialRouterConfig: {location: {pathname: '/_admin/'}, route: '/_admin/'},
   });
 }
 
@@ -36,7 +29,7 @@ describe('HomePage project search', () => {
     const {router} = renderHomePage();
     const user = userEvent.setup();
 
-    await user.type(screen.getByRole('textbox', {name: 'Projects (by ID)'}), '123');
+    await user.type(screen.getByRole('combobox', {name: 'Projects (by ID)'}), '123');
 
     expect(await screen.findByText('my-org')).toBeInTheDocument();
     expect(projectsMock).toHaveBeenCalledWith(
@@ -60,14 +53,12 @@ describe('HomePage project search', () => {
     renderHomePage();
     const user = userEvent.setup();
 
-    await user.type(screen.getByRole('textbox', {name: 'Projects (by ID)'}), 'id:123');
+    await user.type(screen.getByRole('combobox', {name: 'Projects (by ID)'}), 'id:123');
 
     expect(await screen.findByText('my-org')).toBeInTheDocument();
     expect(projectsMock).toHaveBeenCalledWith(
       '/projects/',
-      expect.objectContaining({
-        query: expect.objectContaining({query: 'id:123'}),
-      })
+      expect.objectContaining({query: expect.objectContaining({query: 'id:123'})})
     );
   });
 
@@ -80,7 +71,7 @@ describe('HomePage project search', () => {
     renderHomePage();
     const user = userEvent.setup();
 
-    await user.type(screen.getByRole('textbox', {name: 'Projects (by ID)'}), 'my-proj');
+    await user.type(screen.getByRole('combobox', {name: 'Projects (by ID)'}), 'my-proj');
 
     expect(await screen.findByText('No results found')).toBeInTheDocument();
     expect(projectsMock).not.toHaveBeenCalled();

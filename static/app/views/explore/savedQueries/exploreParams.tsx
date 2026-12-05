@@ -1,5 +1,6 @@
-import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useLayoutEffect, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
+import {useObjectRef} from '@react-aria/utils';
 import debounce from 'lodash/debounce';
 
 import {Flex} from '@sentry/scraps/layout';
@@ -21,6 +22,7 @@ type SingleQueryProps = {
   visualizes: BaseVisualize[];
   agent?: string[];
   allowRegexOperators?: boolean;
+  errorsOnly?: boolean;
   groupBys?: string[]; // This needs to be passed in because saveQuery relies on being within the Explore PageParamsContext to fetch params
 };
 
@@ -30,12 +32,12 @@ export function ExploreParams({
   visualizes,
   groupBys,
   agent,
+  errorsOnly,
   className,
 }: SingleQueryProps & {className?: string}) {
   const yAxes = visualizes.flatMap(visualize => visualize.yAxes);
-  const containerRef = useRef<HTMLSpanElement>(null);
-
-  const {width} = useDimensions({elementRef: containerRef});
+  const {ref: measureContainerRef, width} = useDimensions();
+  const containerRef = useObjectRef<HTMLSpanElement>(measureContainerRef);
   const [childWidths, setChildWidths] = useState<number[]>([]);
   const [containerWidth, setContainerWidth] = useState(0);
 
@@ -133,6 +135,13 @@ export function ExploreParams({
         </Flex>
       );
     });
+  }
+  if (errorsOnly) {
+    tokens.push(
+      <Flex as="span" wrap="wrap" gap="xs" overflow="hidden" key="errorsOnly">
+        <ExploreParamTitle>{t('Errors only')}</ExploreParamTitle>
+      </Flex>
+    );
   }
   if (groupBys && groupBys.length > 0) {
     tokens.push(

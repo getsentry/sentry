@@ -1,11 +1,12 @@
 import {initializeOrg} from 'sentry-test/initializeOrg';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {TransactionsList} from 'sentry/components/discover/transactionsList';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {MEPSettingProvider} from 'sentry/utils/performance/contexts/metricsEnhancedSetting';
+
+import {TransactionsList} from './transactionsList';
 
 function WrapperComponent(props: any) {
   return (
@@ -34,10 +35,7 @@ describe('TransactionsList', () => {
   };
 
   beforeEach(() => {
-    location = {
-      pathname: '/',
-      query: {},
-    };
+    location = {pathname: '/', query: {}};
   });
 
   describe('Basic', () => {
@@ -53,11 +51,7 @@ describe('TransactionsList', () => {
         projects: [project.id],
       });
       options = [
-        {
-          sort: {kind: 'asc', field: 'transaction'},
-          value: 'name',
-          label: 'Transactions',
-        },
+        {sort: {kind: 'asc', field: 'transaction'}, value: 'name', label: 'Transactions'},
         {
           sort: {kind: 'desc', field: 'count'},
           value: 'count',
@@ -150,7 +144,6 @@ describe('TransactionsList', () => {
       render(
         <WrapperComponent
           api={api}
-          location={location}
           organization={organization}
           eventView={eventView}
           selected={options[0]}
@@ -160,29 +153,47 @@ describe('TransactionsList', () => {
       );
 
       expect(await screen.findByTestId('transactions-table')).toBeInTheDocument();
-      expect(
-        screen.getByRole('button', {
-          name: 'Open in Explore',
-        })
-      ).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Open in Explore'})).toBeInTheDocument();
 
       expect(screen.getAllByRole('columnheader')).toHaveLength(2);
       expect(
         screen.getByRole('button', {name: 'Filter Transactions'})
       ).toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'Previous'})).toBeInTheDocument();
+      expect(await screen.findByRole('button', {name: 'Previous'})).toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Next'})).toBeInTheDocument();
 
       const gridCells = screen.getAllByTestId('grid-cell');
       expect(gridCells.map(e => e.textContent)).toEqual(['/a', '100', '/b', '1,000']);
     });
 
-    it('links "Open in Explore" to Explore > Traces', async () => {
-      initialize({
-        organization: {
-          features: ['discover-basic'],
-        },
+    it('keeps custom cursor keys and the app location when paginating', async () => {
+      const paginationLocation = {
+        pathname: '/transactions/',
+        query: {environment: ['production', 'staging'], query: 'transaction:checkout'},
+      };
+      const {router} = render(
+        <WrapperComponent
+          organization={organization}
+          eventView={eventView}
+          selected={options[0]}
+          options={options}
+          handleDropdownChange={handleDropdownChange}
+        />,
+        {initialRouterConfig: {location: paginationLocation}}
+      );
+      await screen.findByTestId('transactions-table');
+      await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
+      await waitFor(() => {
+        expect(router.location.query).toEqual({
+          ...paginationLocation.query,
+          transactionCursor: '0:20:0',
+        });
       });
+      expect(router.location.pathname).toBe('/transactions/');
+    });
+
+    it('links "Open in Explore" to Explore > Traces', async () => {
+      initialize({organization: {features: ['discover-basic']}});
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/events/`,
         body: {
@@ -204,7 +215,6 @@ describe('TransactionsList', () => {
       render(
         <WrapperComponent
           api={api}
-          location={location}
           organization={organization}
           eventView={spansEventView}
           selected={{sort: {kind: 'desc', field: 'failure_count'}, value: 'count'}}
@@ -243,7 +253,6 @@ describe('TransactionsList', () => {
       render(
         <WrapperComponent
           api={api}
-          location={location}
           organization={organization}
           trendView={eventView}
           selected={options[2]}
@@ -268,9 +277,7 @@ describe('TransactionsList', () => {
       ]);
 
       expect(
-        screen.queryByRole('button', {
-          name: 'Open in Explore',
-        })
+        screen.queryByRole('button', {name: 'Open in Explore'})
       ).not.toBeInTheDocument();
 
       expect(screen.getByRole('button', {name: 'Previous'})).toBeInTheDocument();
@@ -300,7 +307,6 @@ describe('TransactionsList', () => {
       render(
         <WrapperComponent
           api={api}
-          location={location}
           organization={organization}
           eventView={eventView}
           selected={options[0]}
@@ -319,7 +325,6 @@ describe('TransactionsList', () => {
       render(
         <WrapperComponent
           api={api}
-          location={location}
           organization={organization}
           eventView={eventView}
           selected={options[0]}
@@ -339,7 +344,6 @@ describe('TransactionsList', () => {
       const {rerender} = render(
         <WrapperComponent
           api={api}
-          location={location}
           organization={organization}
           eventView={eventView}
           selected={options[0]}
@@ -353,9 +357,7 @@ describe('TransactionsList', () => {
       const gridCells = await screen.findAllByTestId('grid-cell');
       expect(gridCells.map(e => e.textContent)).toEqual(['/a', '100', '/b', '1,000']);
 
-      const filterDropdown = screen.getByRole('button', {
-        name: 'Filter Transactions',
-      });
+      const filterDropdown = screen.getByRole('button', {name: 'Filter Transactions'});
       expect(filterDropdown).toBeInTheDocument();
       await userEvent.click(filterDropdown);
 
@@ -374,7 +376,6 @@ describe('TransactionsList', () => {
         <WrapperComponent
           selected={newSelected}
           api={api}
-          location={location}
           organization={organization}
           eventView={eventView}
           options={options}
@@ -394,7 +395,6 @@ describe('TransactionsList', () => {
       render(
         <WrapperComponent
           api={api}
-          location={location}
           organization={organization}
           eventView={eventView}
           selected={options[0]}
@@ -418,39 +418,60 @@ describe('TransactionsList', () => {
       );
     });
 
-    it('handles forceLoading correctly', async () => {
-      const component = render(
+    it('requests the page from the transactionCursor URL param when one is set', async () => {
+      const cursorRequest = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events/`,
+        body: {
+          meta: {fields: {transaction: 'string', 'count()': 'number'}},
+          data: [{transaction: '/c', 'count()': 10}],
+        },
+        match: [MockApiClient.matchQuery({cursor: '0:5:0'})],
+      });
+
+      render(
         <WrapperComponent
-          api={null}
-          location={location}
           organization={organization}
           eventView={eventView}
           selected={options[0]}
           options={options}
           handleDropdownChange={handleDropdownChange}
-          forceLoading
-        />
+        />,
+        {
+          initialRouterConfig: {
+            location: {pathname: '/', query: {transactionCursor: '0:5:0'}},
+          },
+        }
       );
 
-      expect(await screen.findByTestId('loading-indicator')).toBeInTheDocument();
+      expect(await screen.findByText('/c')).toBeInTheDocument();
+      expect(cursorRequest).toHaveBeenCalled();
+    });
 
-      component.rerender(
+    it('pushes the next cursor into the URL while keeping other params when paginating', async () => {
+      const onNuqsUrlUpdate = jest.fn();
+
+      const {router} = render(
         <WrapperComponent
-          api={null}
-          location={location}
           organization={organization}
           eventView={eventView}
           selected={options[0]}
           options={options}
           handleDropdownChange={handleDropdownChange}
-        />
+        />,
+        {
+          onNuqsUrlUpdate,
+          initialRouterConfig: {location: {pathname: '/', query: {project: '1'}}},
+        }
       );
 
-      expect(await screen.findByTestId('transactions-table')).toBeInTheDocument();
-      const gridCells = await screen.findAllByTestId('grid-cell');
-      expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument();
+      await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
 
-      expect(gridCells.map(e => e.textContent)).toEqual(['/a', '100', '/b', '1,000']);
+      await waitFor(() =>
+        expect(router.location.query).toEqual({project: '1', transactionCursor: '0:20:0'})
+      );
+      expect(onNuqsUrlUpdate).toHaveBeenLastCalledWith(
+        expect.objectContaining({options: expect.objectContaining({history: 'push'})})
+      );
     });
   });
 });

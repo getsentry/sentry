@@ -2,11 +2,7 @@ import {RuleTester} from 'oxlint/plugins-dev';
 
 import {requireFieldComponent} from './requireFieldComponent';
 
-const ruleTester = new RuleTester({
-  languageOptions: {
-    parserOptions: {lang: 'tsx'},
-  },
-});
+const ruleTester = new RuleTester({languageOptions: {parserOptions: {lang: 'tsx'}}});
 
 const errors = [{messageId: 'missingComponent'}];
 
@@ -41,8 +37,12 @@ ruleTester.run('require-field-component', requireFieldComponent, {
       code: '<form.AppField name="name">{nameField => <nameField.Select />}</form.AppField>',
     },
     {
-      name: 'accepts layout and meta components',
-      code: '<form.AppField name="name">{field => <field.Layout.Row><CustomInput /><field.Meta /></field.Layout.Row>}</form.AppField>',
+      name: 'accepts a bound control with layout and meta components',
+      code: '<form.AppField name="name">{field => <field.Layout.Row><field.Input /><field.Meta /></field.Layout.Row>}</form.AppField>',
+    },
+    {
+      name: 'accepts other field components',
+      code: '<form.AppField name="name">{field => <field.CustomControl />}</form.AppField>',
     },
     {
       name: 'finds a field component inside wrappers and fragments',
@@ -81,12 +81,12 @@ ruleTester.run('require-field-component', requireFieldComponent, {
       code: '<form.AppField name="name">{({Input: NameInput}) => <NameInput />}</form.AppField>',
     },
     {
-      name: 'supports destructured component namespaces',
-      code: '<form.AppField name="name">{({Layout}) => <Layout.Row />}</form.AppField>',
+      name: 'supports destructured Base with layout and meta components',
+      code: '<form.AppField name="name">{({Base, Layout, Meta}) => <Layout.Row><Base><CustomInput /></Base><Meta /></Layout.Row>}</form.AppField>',
     },
     {
-      name: 'supports nested destructuring',
-      code: '<form.AppField name="name">{({Layout: {Row}}) => <Row />}</form.AppField>',
+      name: 'supports other destructured field components and aliases',
+      code: '<form.AppField name="name">{({CustomControl: Input}) => <Input />}</form.AppField>',
     },
     {
       name: 'supports default parameters',
@@ -124,8 +124,63 @@ ruleTester.run('require-field-component', requireFieldComponent, {
       name: 'ignores callbacks that are not inline',
       code: '<form.AppField name="name">{renderField}</form.AppField>',
     },
+    {
+      name: 'supports string-keyed destructured field components',
+      code: '<form.AppField name="name">{({"Input": NameInput}) => <NameInput />}</form.AppField>',
+    },
+    {
+      name: 'ignores Field render functions',
+      code: '<><form.AppField name="name">{field => <field.Input />}</form.AppField><form.Field name="other">{field => <CustomInput value={field.state.value} />}</form.Field></>',
+    },
   ],
   invalid: [
+    {
+      name: 'rejects layout and meta without a bound control',
+      code: '<form.AppField name="name">{field => <field.Layout.Row><CustomInput /><field.Meta /></field.Layout.Row>}</form.AppField>',
+      errors,
+    },
+    ...['Layout', 'Meta'].flatMap(component => [
+      {
+        name: `rejects ${component} alone`,
+        code: `<form.AppField name="name">{field => <field.${component} />}</form.AppField>`,
+        errors,
+      },
+      {
+        name: `rejects destructured ${component}`,
+        code: `<form.AppField name="name">{({${component}}) => <${component} />}</form.AppField>`,
+        errors,
+      },
+      {
+        name: `rejects aliased ${component}`,
+        code: `<form.AppField name="name">{({${component}: Input}) => <Input />}</form.AppField>`,
+        errors,
+      },
+      {
+        name: `rejects ${component} on a rest binding`,
+        code: `<form.AppField name="name">{({state, ...field}) => <field.${component} />}</form.AppField>`,
+        errors,
+      },
+      {
+        name: `rejects ${component} alone in AutoSaveForm`,
+        code: `import {AutoSaveForm} from "@sentry/scraps/form"; <AutoSaveForm>{field => <field.${component} />}</AutoSaveForm>`,
+        errors,
+      },
+    ]),
+    {
+      name: 'rejects a layout namespace member',
+      code: '<form.AppField name="name">{field => <field.Layout.Row />}</form.AppField>',
+      errors,
+    },
+    {
+      name: 'rejects a destructured layout namespace member',
+      code: '<form.AppField name="name">{({Layout}) => <Layout.Row />}</form.AppField>',
+      errors,
+    },
+    {
+      name: 'rejects nested layout destructuring',
+      code: '<form.AppField name="name">{({Layout: {Row: Input}}) => <Input />}</form.AppField>',
+      errors,
+    },
     {
       name: 'checks item fields inside an exempt array-mode AppField',
       code: '<form.AppField name="items" mode="array">{arrayField => arrayField.state.value.map((_, index) => <form.AppField key={index} name={`items[${index}].name`}>{field => <CustomInput value={field.state.value} />}</form.AppField>)}</form.AppField>',
@@ -239,6 +294,36 @@ ruleTester.run('require-field-component', requireFieldComponent, {
     {
       name: 'checks namespace AutoSaveForm imports',
       code: 'import * as Forms from "@sentry/scraps/form"; <Forms.AutoSaveForm>{field => <CustomInput />}</Forms.AutoSaveForm>',
+      errors,
+    },
+    {
+      name: 'does not count a destructured field component that is not rendered',
+      code: '<form.AppField name="name">{({Input}) => <CustomInput />}</form.AppField>',
+      errors,
+    },
+    {
+      name: 'does not count computed destructured keys',
+      code: '<form.AppField name="name">{({[Input]: NameInput}) => <NameInput />}</form.AppField>',
+      errors,
+    },
+    {
+      name: 'rejects array destructuring of the field',
+      code: '<form.AppField name="name">{([field]) => <field.Input />}</form.AppField>',
+      errors,
+    },
+    {
+      name: 'does not exempt other attributes with an array value',
+      code: '<form.AppField name="array">{field => <CustomInput value={field.state.value} />}</form.AppField>',
+      errors,
+    },
+    {
+      name: 'does not exempt spread mode attributes',
+      code: '<form.AppField name="name" {...{mode: "array"}}>{field => <CustomInput value={field.state.value} />}</form.AppField>',
+      errors,
+    },
+    {
+      name: 'does not exempt mode attributes without a value',
+      code: '<form.AppField name="name" mode>{field => <CustomInput value={field.state.value} />}</form.AppField>',
       errors,
     },
   ],

@@ -12,6 +12,8 @@ logger = logging.getLogger(__name__)
 class Referrer(StrEnum):
     ALERTRULESERIALIZER_TEST_QUERY_PRIMARY = "alertruleserializer.test_query.primary"
     ALERTRULESERIALIZER_TEST_QUERY = "alertruleserializer.test_query"
+    ANOMALY_DETECTION_COLLECT = "anomaly-detection.collect"
+    ANOMALY_DETECTION_ENRICH = "anomaly-detection.enrich"
     ANOMALY_DETECTION_HISTORICAL_DATA_QUERY = "anomaly_detection_historical_data_query"
     ANOMALY_DETECTION_RETURN_HISTORICAL_ANOMALIES = (
         "anomaly_detection_get_historical_anomalies_query"
@@ -26,6 +28,7 @@ class Referrer(StrEnum):
     )
     API_AUTH_TOKEN_EVENTS = "api.auth-token.events"
     API_AUTH_TOKEN_EVENTS_FIND_TOPN = "api.auth-token.events.find-topn"
+    API_CLASSIFIERS_DETAIL_INSTANCES_CHART = "api.classifiers.detail.instances-chart"
 
     # ** Dashboards **
 
@@ -127,12 +130,15 @@ class Referrer(StrEnum):
     API_EXPLORE_OURLOGS_TIMESERIES = "api.explore.ourlogs-timeseries"
     API_EXPLORE_TRACEMETRICS_TIMESERIES = "api.explore.tracemetrics-timeseries"
     API_EXPLORE_TRACEMETRICS_METRICS_LIST = "api.explore.tracemetrics.metrics-list"
+    API_EXPLORE_METRIC_TRACE_DETAIL = "api.explore.metric-trace-detail"
     API_EXPLORE_SPANS_AGGREGATES_TABLE = "api.explore.spans-aggregates-table"
     API_EXPLORE_SPANS_SAMPLES_TABLE = "api.explore.spans-samples-table"
     API_EXPLORE_SPAN_ITEM_DETAILS = "api.explore.span-item-details"
+    API_EXPLORE_LOG_ITEM_DETAILS = "api.explore.log-item-details"
     API_EXPLORE_SPANS_EXTRAPOLATION_META = "api.explore.spans-extrapolation-meta"
     API_EXPLORE_LOGS_TABLE = "api.explore.logs-table"
     API_EXPLORE_LOGS_TABLE_ROW = "api.explore.logs-table-row"
+    API_EXPLORE_DROPPED_DATA_SDK_VERSIONS = "api.explore.dropped-data.sdk-versions"
     API_EXPLORE_SPANS_RAW_COUNT_NORMAL = "api.explore.spans.raw-count.normal"
     API_EXPLORE_SPANS_RAW_COUNT_HIGH_ACCURACY = "api.explore.spans.raw-count.high-accuracy"
     API_EXPLORE_LOGS_RAW_COUNT_NORMAL = "api.explore.logs.raw-count.normal"
@@ -399,23 +405,11 @@ class Referrer(StrEnum):
     API_INSIGHTS_BROWSER_RESOURCES_PAGE_SELECTOR = "api.insights.browser.resources.page-selector"
 
     # AI Agents
-    API_INSIGHTS_AGENTS_MODELS_TABLE = "api.insights.agent-monitoring.models-table"
-    API_INSIGHTS_AGENTS_TOOLS_TABLE = "api.insights.agent-monitoring.tools-table"
-    API_INSIGHTS_AGENTS_TRACE_DRAWER = "api.insights.agent-monitoring.trace-drawer"
-    API_INSIGHTS_AGENTS_TRACE_DRAWER_TOOL_USAGE = (
-        "api.insights.agent-monitoring.trace-drawer-tool-usage"
+    API_INSIGHTS_AGENTS_SPAN_DETAILS = "api.insights.agent-monitoring.span-details"
+    API_INSIGHTS_AGENTS_SPAN_DETAILS_TOOL_USAGE = (
+        "api.insights.agent-monitoring.span-details-tool-usage"
     )
     API_INSIGHTS_AGENTS_TRACES_TABLE = "api.insights.agent-monitoring.traces-table"
-    API_INSIGHTS_AGENTS_TOKEN_USAGE_WIDGET = "api.insights.agent-monitoring.token-usage-widget"
-    API_INSIGHTS_AGENTS_TOKEN_COST_WIDGET = "api.insights.agent-monitoring.token-cost-widget"
-    API_INSIGHTS_AGENTS_TOKEN_TYPES_WIDGET = "api.insights.agent-monitoring.token-types-widget"
-    API_INSIGHTS_AGENTS_TOOL_CALLS_WIDGET = "api.insights.agent-monitoring.tool-calls-widget"
-    API_INSIGHTS_AGENTS_TOOL_ERRORS_WIDGET = "api.insights.agent-monitoring.tool-errors-widget"
-    API_INSIGHTS_AGENTS_LLM_CALLS_WIDGET = "api.insights.agent-monitoring.llm-calls-widget"
-    API_INSIGHTS_AGENTS_AGENT_RUNS_WIDGET = "api.insights.agent-monitoring.agent-runs-widget"
-    API_INSIGHTS_AGENTS_AGENT_DURATION_WIDGET = (
-        "api.insights.agent-monitoring.agent-duration-widget"
-    )
     API_INSIGHTS_AGENTS_ONBOARDING = "api.insights.agent-monitoring.onboarding"
 
     # MCP (Model Context Protocol)
@@ -453,18 +447,6 @@ class Referrer(StrEnum):
     API_ORGANIZATION_EVENT_STATS_FIND_TOPN = "api.organization-event-stats.find-topn"
     API_ORGANIZATION_EVENT_STATS_METRICS_ENHANCED = "api.organization-event-stats.metrics-enhanced"
     API_ORGANIZATION_EVENT_STATS = "api.organization-event-stats"
-    API_ORGANIZATION_EVENTS_FACETS_PERFORMANCE_HISTOGRAM_TOP_TAGS = (
-        "api.organization-events-facets-performance-histogram.top_tags"
-    )
-    API_ORGANIZATION_EVENTS_FACETS_PERFORMANCE_HISTOGRAM = (
-        "api.organization-events-facets-performance-histogram"
-    )
-    API_ORGANIZATION_EVENTS_FACETS_PERFORMANCE_TOP_TAGS_ALL_TRANSACTIONS = (
-        "api.organization-events-facets-performance.top-tags.all_transactions"
-    )
-    API_ORGANIZATION_EVENTS_FACETS_PERFORMANCE_TOP_TAGS_TAG_VALUES = (
-        "api.organization-events-facets-performance.top-tags.tag_values"
-    )
     API_ORGANIZATION_EVENTS_FACETS_TOP_TAGS = "api.organization-events-facets.top-tags"
     API_ORGANIZATION_EVENTS_HISTOGRAM_MIN_MAX_METRICS_ENHANCED_PRIMARY = (
         "api.organization-events-histogram-min-max.metrics-enhanced.primary"
@@ -515,6 +497,7 @@ class Referrer(StrEnum):
     API_AI_CONVERSATIONS_COMPLETE = "api.ai-conversations.complete"
     API_AI_CONVERSATION_DETAILS = "api.ai-conversation-details"
     API_AI_CONVERSATION_DETAILS_ISSUES = "api.ai-conversation-details.issues"
+    API_AI_CONVERSATION_DETAILS_RELATED = "api.ai-conversation-details.related"
     API_AI_PIPELINES_VIEW = "api.ai-pipelines.view"
     API_AI_PIPELINES_DETAILS_VIEW = "api.ai-pipelines.details.view"
     API_PROFILING_ONBOARDING = "profiling-onboarding"
@@ -592,6 +575,10 @@ class Referrer(StrEnum):
     API_PREPROD_TAG_VALUES_RPC = "api.preprod.tags-values.rpc"
     API_PROCESSING_ERRORS_TAG_KEYS_RPC = "api.processing-errors.tags-keys.rpc"
     API_PROCESSING_ERRORS_TAG_VALUES_RPC = "api.processing-errors.tags-values.rpc"
+    API_TRACE_ITEM_ATTRIBUTE_CARDINALITY = "api.trace-item.attribute-cardinality"
+    API_TRACE_ITEM_ATTRIBUTE_LAST_SEEN = "api.trace-item.attribute-last-seen"
+    API_TRACE_ITEM_ATTRIBUTE_LAST_SEEN_FALLBACK = "api.trace-item.attribute-last-seen-fallback"
+    API_TRACE_ITEM_ATTRIBUTE_MODIFIED_COUNT = "api.trace-item.attribute-modified-count"
     API_TRACE_ITEM_ATTRIBUTE_VALIDATE = "api.trace-item.attribute-validate"
     API_SPANS_TAG_KEYS = "api.spans.tags-keys"
     API_SPANS_TAG_KEYS_RPC = "api.spans.tags-keys.rpc"
@@ -602,6 +589,13 @@ class Referrer(StrEnum):
     API_OCCURRENCES_FREQUENCY_STATS_RPC = "api.occurrences.fields-stats.rpc"
     API_TRACE_METRICS_TAG_KEYS_RPC = "api.tracemetrics.tags-keys.rpc"
     API_TRACE_METRICS_TAG_VALUES_RPC = "api.tracemetrics.tags-values.rpc"
+    # Two queries, two referrers: a single grouped scan over all projects (cheap) vs. the
+    # per-distinct-hash payload fetches (the latency-sensitive fan-out). Separate referrers keep
+    # them distinct in query analytics so each can be measured on its own.
+    API_TIMESERIES_ANNOTATIONS_SDK_CONFIG_TIMELINE = (
+        "api.timeseries-annotations.sdk-config.timeline"
+    )
+    API_TIMESERIES_ANNOTATIONS_SDK_CONFIG_PAYLOAD = "api.timeseries-annotations.sdk-config.payload"
 
     API_SPAN_SAMPLE_GET_BOUNDS = "api.spans.sample-get-bounds"
     API_SPAN_SAMPLE_GET_SPAN_DATA = "api.spans.sample-get-span-data"
@@ -657,7 +651,6 @@ class Referrer(StrEnum):
     DYNAMIC_SAMPLING_PER_ORG_GET_EAP_TRANSACTION_VOLUMES = (
         "dynamic_sampling.per_org.get_eap_transaction_volumes"
     )
-    DYNAMIC_SAMPLING_SETTINGS_GET_SPAN_COUNTS = "dynamic_sampling.settings.get_project_span_counts"
     ESCALATING_GROUPS = "sentry.issues.escalating"
     EVENTSTORE_GET_EVENT_BY_ID_NODESTORE = "eventstore.backend.get_event_by_id_nodestore"
     EVENTSTORE_GET_EVENTS = "eventstore.get_events"
@@ -666,6 +659,8 @@ class Referrer(StrEnum):
     EVENTSTORE_GET_UNFETCHED_TRANSACTIONS = "eventstore.get_unfetched_transactions"
     EXPORT_EVENTS = "export-events"
     FETCH_EVENTS_FOR_DELETION = "fetch_events_for_deletion"
+    GETSENTRY_API_CUSTOMER_LLM_COST_STATS = "getsentry.api.customer-llm-cost-stats"
+    GETSENTRY_API_CUSTOMER_SEER_USAGE_STATS = "getsentry.api.customer-seer-usage-stats"
     GETSENTRY_API_PENDO_DETAILS = "getsentry.api.pendo-details"
     GETSENTRY_EXPORT_SPANS_GET_TRACES = "getsentry.export.spans.get_traces"
     GETSENTRY_EXPORT_SPANS_GET_ITEM_DETAILS = "getsentry.export.spans.get_item_details"
@@ -684,10 +679,12 @@ class Referrer(StrEnum):
     ISSUE_DETAILS_STREAMLINE_GRAPH = "issue_details.streamline_graph"
     ISSUE_DETAILS_STREAMLINE_LIST = "issue_details.streamline_list"
     ISSUES_ESCALATING_ISSUE_VELOCITY = "sentry.issues.escalating.issue_velocity"
-    ISSUES_LLM_CACHE_DETECTION = "issues.llm_cache_detection"
+    ISSUES_IMPACT_SCHEDULED_CANDIDATES = "issues.impact.scheduled.candidates"
     ISSUES_LLM_ISSUE_DETECTION_TRANSACTION = "issues.llm_issue_detection.transaction"
     ISSUES_LLM_ISSUE_DETECTION_TRACE = "issues.llm_issue_detection.trace"
     ISSUES_LLM_ISSUE_DETECTION_SPAN_COUNT = "issues.llm_issue_detection.span_count"
+    ISSUES_MERGE_COMPLETION = "issues.merge.completion"
+    ISSUES_UNMERGE_COMPLETION = "issues.unmerge.completion"
 
     INSIGHTS_MOBILE_HAS_TTFDCONFIGURED = "insights.mobile.hasTTFDConfigured"
     INSIGHTS_TIME_SPENT_TOTAL_TIME = "insights.time_spent.total_time"
@@ -811,6 +808,7 @@ class Referrer(StrEnum):
     SEER_EXPLORER_TOOLS = "seer.explorer_tools"
     SEER_AUTOFIX_GET_TRACE_EVENTS = "seer.autofix.trace.get-events"
     SEER_AGENT_IN_CHAT_LINK = "seer.agent.in-chat-link"
+    SEER_DASHBOARDS_GENERATE_DRY_RUN = "seer.dashboards.generate.dry-run"
     SUPERGROUPS_BACKFILL_LIGHTWEIGHT_GET_LATEST_EVENTS = (
         "supergroups_backfill_lightweight.get_latest_events"
     )
@@ -888,6 +886,8 @@ class Referrer(StrEnum):
     TASKS_PROCESS_PROJECTS_WITH_SESSIONS_SESSION_COUNT = (
         "tasks.process_projects_with_sessions.session_count"
     )
+    TELEMETRY_CLASSIFIERS_CONVERSATIONS_SELECT = "telemetry_classifiers.conversations.select"
+    TELEMETRY_CLASSIFIERS_CONVERSATIONS_LOAD = "telemetry_classifiers.conversations.load"
     TRANSACTION_ANOMALY_DETECTION = "transaction-anomaly-detection"
 
     TSDB_MODELID_1 = "tsdb-modelid:1"
@@ -920,8 +920,6 @@ class Referrer(StrEnum):
     TSDB_MODELID_609 = "tsdb-modelid:609"
     TSDB_MODELID_610 = "tsdb-modelid:610"
     TSDB_MODELID_611 = "tsdb-modelid:611"
-    TSDB_MODELID_800 = "tsdb-modelid:800"
-    TSDB_MODELID_801 = "tsdb-modelid:801"
 
     TSDB_MODELID_4_frequency_snoozes = "tsdb-modelid:4.frequency_snoozes"
     TSDB_MODELID_300_user_count_snoozes = "tsdb-modelid:300.user_count_snoozes"
@@ -970,6 +968,24 @@ def is_valid_referrer(referrer: str | None) -> bool:
             return True
 
     return False
+
+
+# Snuba's allocation policies exempt these from quotas, so only server-side callers may send them.
+SERVER_ONLY_REFERRER_PREFIXES = (Referrer.SUBSCRIPTIONS_EXECUTOR.value, "tsdb-modelid:")
+
+
+def is_valid_client_referrer(referrer: str | None) -> bool:
+    if referrer and referrer.startswith(SERVER_ONLY_REFERRER_PREFIXES):
+        return False
+
+    return is_valid_referrer(referrer)
+
+
+def resolve_client_referrer(referrer: str | None, default: str) -> str:
+    if referrer and is_valid_client_referrer(referrer):
+        return referrer
+
+    return default
 
 
 def validate_referrer(referrer: str | None) -> bool:

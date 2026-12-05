@@ -6,6 +6,7 @@ import {IconClose} from '@sentry/icons/close';
 import {IconPin} from '@sentry/icons/pin';
 
 import {Button} from '@sentry/scraps/button';
+import {Grid} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
 import {
@@ -14,10 +15,6 @@ import {
 } from 'sentry/utils/profiling/hooks/useVirtualizedTree/virtualizedTreeUtils';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {traceAnalytics} from 'sentry/views/performance/traceDetails/traceAnalytics';
-import {
-  usePassiveResizableDrawer,
-  type UsePassiveResizableDrawerOptions,
-} from 'sentry/views/performance/traceDetails/traceDrawer/usePassiveResizeableDrawer';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 import type {TraceScheduler} from 'sentry/views/performance/traceDetails/traceRenderers/traceScheduler';
@@ -32,6 +29,12 @@ import {
   useTraceStateDispatch,
 } from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
 import {type TraceTabsReducerState} from 'sentry/views/performance/traceDetails/traceState/traceTabs';
+
+import {TraceTreeNodeDetails} from './tabs/traceTreeNodeDetails';
+import {
+  usePassiveResizableDrawer,
+  type UsePassiveResizableDrawerOptions,
+} from './usePassiveResizeableDrawer';
 
 type TraceDrawerProps = {
   manager: VirtualizedViewManager;
@@ -49,15 +52,19 @@ export function TraceDrawer(props: TraceDrawerProps) {
   const traceDispatch = useTraceStateDispatch();
 
   const traceStateRef = useRef(traceState);
+  // oxlint-disable-next-line react/refs
   traceStateRef.current = traceState;
 
   const isDrawerMinimized =
+    // oxlint-disable-next-line react/refs
     traceStateRef.current.preferences.drawer.minimized ||
+    // oxlint-disable-next-line react/refs
     !traceStateRef.current.tabs.current_tab?.node;
 
   const minimizedBottomDrawerSize = 0;
 
   const initialSizeRef = useRef<Record<string, number> | null>(null);
+  // oxlint-disable-next-line react/refs
   if (!initialSizeRef.current) {
     initialSizeRef.current = {};
   }
@@ -91,10 +98,7 @@ export function TraceDrawer(props: TraceDrawerProps) {
         size > min &&
         minimized
       ) {
-        traceDispatch({
-          type: 'minimize drawer',
-          payload: false,
-        });
+        traceDispatch({type: 'minimize drawer', payload: false});
       }
 
       const {width, height} = props.traceGridRef.getBoundingClientRect();
@@ -114,10 +118,7 @@ export function TraceDrawer(props: TraceDrawerProps) {
             ? drawerHeight
             : drawerWidth;
 
-        traceDispatch({
-          type: 'set drawer dimension',
-          payload: drawer_size,
-        });
+        traceDispatch({type: 'set drawer dimension', payload: drawer_size});
       }, 1000);
 
       if (traceStateRef.current.preferences.layout === 'drawer bottom') {
@@ -127,6 +128,7 @@ export function TraceDrawer(props: TraceDrawerProps) {
       }
 
       if (traceStateRef.current.preferences.layout === 'drawer bottom') {
+        // oxlint-disable-next-line react/immutability
         props.traceGridRef.style.gridTemplateColumns = '1fr';
         props.traceGridRef.style.gridTemplateRows = `1fr minmax(${min}px, ${drawerHeight * 100}%)`;
       } else if (traceStateRef.current.preferences.layout === 'drawer left') {
@@ -159,6 +161,7 @@ export function TraceDrawer(props: TraceDrawerProps) {
         height: 0,
       };
 
+      // oxlint-disable-next-line react/refs
       const initialSize = isDrawerMinimized
         ? 0
         : traceState.preferences.layout === 'drawer bottom'
@@ -170,7 +173,7 @@ export function TraceDrawer(props: TraceDrawerProps) {
         initialSize,
         ref: drawerRef,
       };
-      // eslint-disable-next-line react-hooks/exhaustive-deps
+      // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
     }, [props.traceGridRef, traceState.preferences.layout, drawerRef, isDrawerMinimized]);
 
   const resizableDrawerOptions: UsePassiveResizableDrawerOptions = useMemo(() => {
@@ -189,10 +192,7 @@ export function TraceDrawer(props: TraceDrawerProps) {
   const {onMouseDown, size} = usePassiveResizableDrawer(resizableDrawerOptions);
   const onMinimizeClick = useCallback(() => {
     traceAnalytics.trackDrawerMinimize(organization);
-    traceDispatch({
-      type: 'minimize drawer',
-      payload: !isDrawerMinimized,
-    });
+    traceDispatch({type: 'minimize drawer', payload: !isDrawerMinimized});
     if (isDrawerMinimized) {
       if (drawerOptions.initialSize === 0) {
         const userPreference =
@@ -208,6 +208,7 @@ export function TraceDrawer(props: TraceDrawerProps) {
           traceStateRef.current.preferences.layout === 'drawer bottom' ? height : width;
         const drawer_size = containerSize * userPreference;
         onResize(drawer_size, drawerOptions.min, true, false);
+        // oxlint-disable-next-line react/immutability
         size.current = userPreference;
         return;
       }
@@ -245,6 +246,7 @@ export function TraceDrawer(props: TraceDrawerProps) {
     const drawer_size = containerSize * initialSize;
 
     onResize(drawer_size, drawerOptions.min, true, false);
+    // oxlint-disable-next-line react/immutability
     size.current = drawer_size;
   }, [
     size,
@@ -264,8 +266,10 @@ export function TraceDrawer(props: TraceDrawerProps) {
     }
     if (isDrawerMinimized && props.traceGridRef) {
       if (traceStateRef.current.preferences.layout === 'drawer bottom') {
+        // oxlint-disable-next-line react/immutability
         props.traceGridRef.style.gridTemplateColumns = '1fr';
         props.traceGridRef.style.gridTemplateRows = `1fr minmax(${minimizedBottomDrawerSize}px, 0%)`;
+        // oxlint-disable-next-line react/immutability
         size.current = minimizedBottomDrawerSize;
       } else if (traceStateRef.current.preferences.layout === 'drawer left') {
         props.traceGridRef.style.gridTemplateColumns = 'minmax(0px, 0%) 1fr';
@@ -278,7 +282,7 @@ export function TraceDrawer(props: TraceDrawerProps) {
       }
       initializedRef.current = true;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [props.traceGridRef, minimizedBottomDrawerSize]);
 
   // Syncs the height of the tabs with the trace indicators
@@ -286,6 +290,7 @@ export function TraceDrawer(props: TraceDrawerProps) {
     props.trace.indicators.length > 0 &&
     traceState.preferences.layout !== 'drawer bottom';
 
+  // oxlint-disable-next-line react/refs
   if (isDrawerMinimized) {
     return null;
   }
@@ -302,7 +307,13 @@ export function TraceDrawer(props: TraceDrawerProps) {
         onDoubleClick={onDoubleClickResetToDefault}
         hasIndicators={hasIndicators}
       >
-        <TabsLayout data-test-id="trace-drawer-tabs">
+        <Grid
+          paddingLeft="md"
+          paddingRight="xs"
+          width="100%"
+          columns="auto 1fr auto"
+          data-test-id="trace-drawer-tabs"
+        >
           <TabActions>
             <TabLayoutControlItem>
               <TraceLayoutMinimizeButton
@@ -348,21 +359,22 @@ export function TraceDrawer(props: TraceDrawerProps) {
               />
             ) : null}
           </TabsContainer>
-        </TabsLayout>
+        </Grid>
       </TabsHeightContainer>
+      {/* oxlint-disable-next-line react/refs */}
       {isDrawerMinimized ? null : (
         <Content layout={traceState.preferences.layout} data-test-id="trace-drawer">
           <ContentWrapper>
             {traceState.tabs.current_tab &&
-            typeof traceState.tabs.current_tab.node !== 'string'
-              ? traceState.tabs.current_tab.node.renderDetails({
-                  node: traceState.tabs.current_tab.node,
-                  onTabScrollToNode: props.onTabScrollToNode,
-                  organization,
-                  traceId: props.traceId,
-                  tree: props.trace,
-                })
-              : null}
+            typeof traceState.tabs.current_tab.node !== 'string' ? (
+              <TraceTreeNodeDetails
+                node={traceState.tabs.current_tab.node}
+                onTabScrollToNode={props.onTabScrollToNode}
+                organization={organization}
+                traceId={props.traceId}
+                tree={props.trace}
+              />
+            ) : null}
           </ContentWrapper>
         </Content>
       )}
@@ -525,14 +537,6 @@ const TabsHeightContainer = styled('div')<{
   height: 38px;
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
   display: flex;
-`;
-
-const TabsLayout = styled('div')`
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  padding-left: ${p => p.theme.space.md};
-  padding-right: ${p => p.theme.space.xs};
-  width: 100%;
 `;
 
 const TabsContainer = styled('ul')`

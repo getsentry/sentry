@@ -15,6 +15,7 @@ from sentry.deletions.tasks.hybrid_cloud import schedule_hybrid_cloud_foreign_ke
 from sentry.incidents.models.alert_rule import AlertRule
 from sentry.models.activity import Activity
 from sentry.models.authidentity import AuthIdentity
+from sentry.models.custominboundfilter import CustomInboundFilter
 from sentry.models.dashboard import (
     Dashboard,
     DashboardFavoriteUser,
@@ -36,12 +37,13 @@ from sentry.models.organizationmembermapping import OrganizationMemberMapping
 from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.models.projectbookmark import ProjectBookmark
 from sentry.models.recentsearch import RecentSearch
-from sentry.models.rule import Rule, RuleActivity
-from sentry.models.rulesnooze import RuleSnooze
+from sentry.models.rule import Rule
 from sentry.models.search_common import SearchType
 from sentry.models.tombstone import CellTombstone
 from sentry.monitors.models import Monitor
+from sentry.service_accounts.models import ServiceAccount
 from sentry.silo.base import SiloMode
+from sentry.telemetry_classifiers.models import TelemetryClassifier
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.backups import BackupTestCase
 from sentry.testutils.hybrid_cloud import HybridCloudTestMixin
@@ -471,6 +473,7 @@ class UserMergeToTest(BackupTestCase, HybridCloudTestMixin):
         ORG_MEMBER_MERGE_TESTED,
         Activity,
         AlertRule,
+        CustomInboundFilter,
         Dashboard,
         DashboardFavoriteUser,
         DashboardLastVisited,
@@ -490,8 +493,8 @@ class UserMergeToTest(BackupTestCase, HybridCloudTestMixin):
         ProjectBookmark,
         RecentSearch,
         Rule,
-        RuleActivity,
-        RuleSnooze,
+        ServiceAccount,
+        TelemetryClassifier,
     )
     def test_only_source_user_is_member_of_organization(
         self, expected_models: list[type[Model]]
@@ -513,6 +516,7 @@ class UserMergeToTest(BackupTestCase, HybridCloudTestMixin):
         ORG_MEMBER_MERGE_TESTED,
         Activity,
         AlertRule,
+        CustomInboundFilter,
         Dashboard,
         DashboardFavoriteUser,
         DashboardLastVisited,
@@ -532,8 +536,8 @@ class UserMergeToTest(BackupTestCase, HybridCloudTestMixin):
         ProjectBookmark,
         RecentSearch,
         Rule,
-        RuleActivity,
-        RuleSnooze,
+        ServiceAccount,
+        TelemetryClassifier,
     )
     def test_both_users_are_members_of_organization(
         self, expected_models: list[type[Model]]

@@ -1,6 +1,6 @@
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, TypeIs, cast, get_args
 
 import sentry_sdk
 from django.db.models import Q
@@ -10,7 +10,7 @@ from google.protobuf.timestamp_pb2 import Timestamp
 from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
-from sentry_conventions.attributes import ATTRIBUTE_METADATA
+from sentry_conventions.attributes import ATTRIBUTE_METADATA, AttributeMetadata
 from sentry_protos.snuba.v1.endpoint_trace_item_attributes_pb2 import (
     TraceItemAttributeNamesRequest,
     TraceItemAttributeNamesResponse,
@@ -38,6 +38,7 @@ from sentry.api.endpoints.organization_trace_item_attributes_types import (
     TraceItemAttributeContext,
     TraceItemAttributeKey,
     TraceItemAttributeSource,
+    TraceItemAttributeUnit,
     TraceItemAttributeValidateResponse,
     TraceItemAttributeValidationResult,
 )
@@ -64,13 +65,14 @@ from sentry.apidocs.response_types import (
     as_validation_errors,
 )
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.auth.principal import acting_user
 from sentry.auth.staff import is_active_staff
 from sentry.auth.superuser import is_active_superuser
 from sentry.exceptions import InvalidSearchQuery
 from sentry.explore.models import TraceItemAttributeContext as TraceItemAttributeContextModel
 from sentry.explore.models import TraceItemAttributeTypes, TraceItemTypes
 from sentry.models.organization import Organization
-from sentry.models.release import Release
+from sentry.models.release import Release, ReleaseStatus
 from sentry.models.releaseenvironment import ReleaseEnvironment
 from sentry.models.releaseprojectenvironment import ReleaseStages
 from sentry.models.releases.release_project import ReleaseProject
@@ -117,8 +119,8 @@ from sentry.utils import snuba_rpc
 from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 from sentry.utils.cursors import Cursor, CursorResult
 
-SCALAR_ATTRIBUTE_TYPES = ["string", "number", "boolean"]
-POSSIBLE_ATTRIBUTE_TYPES = [*SCALAR_ATTRIBUTE_TYPES, "array"]
+SCALAR_ATTRIBUTE_TYPES: list[ColumnType] = ["string", "number", "boolean"]
+POSSIBLE_ATTRIBUTE_TYPES: list[ColumnType] = [*SCALAR_ATTRIBUTE_TYPES, "array"]
 
 # Max whole-array rows the attribute-values RPC will return in one call.
 MAX_ATTRIBUTE_VALUE_ROWS = 10_000
@@ -150,10 +152,12 @@ class TraceItemAttributesNamesPaginator:
     even if it exceeds limit + 1.
     """
 
-    def __init__(self, data_fn):
+    def __init__(self, data_fn: Callable[..., list[TraceItemAttributeKey]]):
         self.data_fn = data_fn
 
-    def get_result(self, limit, cursor=None):
+    def get_result(
+        self, limit: int, cursor: Cursor | None = None
+    ) -> CursorResult[TraceItemAttributeKey]:
         if limit <= 0:
             raise ValueError(f"invalid limit for paginator, expected >0, got {limit}")
 
@@ -254,7 +258,7 @@ class OrganizationTraceItemAttributesEndpointBase(OrganizationEventsEndpointBase
 
     def has_feature(self, organization: Organization, request: Request) -> bool:
         batch_features = features.batch_has(
-            self.feature_flags, organization=organization, actor=request.user
+            self.feature_flags, organization=organization, actor=acting_user(request.user)
         )
 
         if batch_features is None:
@@ -344,6 +348,13 @@ _CONVENTION_TYPE_TO_SEARCH_TYPE: dict[str, str] = {
 }
 
 
+_TRACE_ITEM_ATTRIBUTE_UNITS: frozenset[str] = frozenset(get_args(TraceItemAttributeUnit))
+
+
+def _is_trace_item_attribute_unit(value: str) -> TypeIs[TraceItemAttributeUnit]:
+    return value in _TRACE_ITEM_ATTRIBUTE_UNITS
+
+
 SENTRY_ALWAYS_INCLUDED_ATTRIBUTES: dict[SupportedTraceItemType, frozenset[str]] = {
     SupportedTraceItemType.SPANS: frozenset({"span.description"}),
     SupportedTraceItemType.LOGS: frozenset({"message"}),
@@ -360,6 +371,37 @@ def _search_type_to_context_type(search_type: str) -> ColumnType:
     return "number"
 
 
+def _lookup_convention_metadata(public_name: str, internal_name: str) -> AttributeMetadata | None:
+    public_metadata = ATTRIBUTE_METADATA.get(public_name)
+    internal_metadata = ATTRIBUTE_METADATA.get(internal_name)
+    # A stored replacement can surface under its deprecated name, e.g. `sentry.release` as `release`.
+    if (
+        public_metadata is not None
+        and internal_metadata is not None
+        and public_metadata.deprecation is not None
+        and public_metadata.deprecation.replacement == internal_name
+    ):
+        return internal_metadata
+    return public_metadata or internal_metadata
+
+
+def get_sentry_convention_metadata(
+    public_name: str,
+    internal_name: str,
+    attribute_type: ColumnType | None = None,
+) -> AttributeMetadata | None:
+    metadata = _lookup_convention_metadata(public_name, internal_name)
+    if metadata is None:
+        return None
+
+    if attribute_type is not None:
+        expected_type = _CONVENTION_TYPE_TO_SEARCH_TYPE.get(metadata.type.value)
+        if expected_type is not None and expected_type != attribute_type:
+            return None
+
+    return metadata
+
+
 def build_sentry_convention_context(
     public_name: str,
     internal_name: str,
@@ -374,7 +416,8 @@ def build_sentry_convention_context(
     alias or the internal name (see
     ``_update_attribute_definitions_with_deprecations`` in
     ``search/eap/spans/attributes.py``), so we try the public name first and
-    fall back to the internal name. The lookup is purely by name and does not
+    fall back to the internal name, unless the public name is a deprecated
+    convention whose replacement is the internal name. The lookup is purely by name and does not
     depend on the attribute's source, so conventions defined in
     ``sentry_conventions`` but not in ``attributes.py`` (e.g. ``http.route``)
     still resolve.
@@ -383,14 +426,9 @@ def build_sentry_convention_context(
     expected type is compatible, so a custom attribute that merely shares a name
     with a convention but has a different type isn't treated as that convention.
     """
-    metadata = ATTRIBUTE_METADATA.get(public_name) or ATTRIBUTE_METADATA.get(internal_name)
+    metadata = get_sentry_convention_metadata(public_name, internal_name, attribute_type)
     if metadata is None:
         return None
-
-    if attribute_type is not None:
-        expected_type = _CONVENTION_TYPE_TO_SEARCH_TYPE.get(metadata.type.value)
-        if expected_type is not None and expected_type != attribute_type:
-            return None
 
     deprecation = metadata.deprecation
 
@@ -420,6 +458,9 @@ def build_sentry_convention_context(
 
     if deprecation is not None and deprecation.replacement:
         context["replacementAttribute"] = deprecation.replacement
+
+    if metadata.is_in_otel:
+        context["isInOtel"] = True
 
     return context
 
@@ -479,6 +520,8 @@ def build_custom_attribute_context(
         context["details"] = [row.additional_context]
     if row.examples:
         context["examples"] = list(row.examples)
+    if row.project_id is not None:
+        context["isProjectScoped"] = True
     return context
 
 
@@ -512,18 +555,23 @@ def attach_custom_attribute_context(
     if scoped_project_id is not None:
         project_scope |= Q(project_id=scoped_project_id)
 
+    item_type_id = TraceItemTypes.get_id_for_type_name(item_type.value)
+    if item_type_id is None:
+        return
+
     rows = TraceItemAttributeContextModel.objects.filter(
         project_scope,
         organization=organization,
-        item_type=TraceItemTypes.get_id_for_type_name(item_type.value),
+        item_type=item_type_id,
         attribute_key__in={name for name, _ in describable},
     )
 
     # Org-wide rows first, so a project-scoped row overwrites them.
     for row in sorted(rows, key=lambda row: row.project_id is not None):
-        attribute = describable.get(
-            (row.attribute_key, TraceItemAttributeTypes.get_type_name(row.attribute_type))
-        )
+        attribute_type = TraceItemAttributeTypes.get_type_name(row.attribute_type)
+        if attribute_type is None:
+            continue
+        attribute = describable.get((row.attribute_key, cast(ColumnType, attribute_type)))
         if attribute is None:
             continue
         attribute["context"] = build_custom_attribute_context(row)
@@ -541,6 +589,39 @@ def is_known_attribute(name: str, definitions: ColumnDefinitions) -> bool:
     if name in {column.internal_name for column in definitions.columns.values()}:
         return True
     return ATTRIBUTE_METADATA.get(name) is not None
+
+
+def is_sentry_defined_attribute(
+    attribute: ResolvedAttribute, definitions: ColumnDefinitions
+) -> bool:
+    # Check both resolved forms, since conventions may key on either.
+    return is_known_attribute(attribute.public_alias, definitions) or is_known_attribute(
+        attribute.internal_name, definitions
+    )
+
+
+def resolve_attribute_unit(
+    name: str,
+    public_name: str,
+    attr_type: ColumnType,
+    item_type: SupportedTraceItemType,
+) -> TraceItemAttributeUnit | None:
+    if attr_type != "number":
+        return None
+
+    # A user attribute can share a column's public alias without being that column.
+    column = get_column_definitions(item_type).columns.get(public_name)
+    if column is not None and column.internal_name == name and not column.secondary_alias:
+        if _is_trace_item_attribute_unit(column.search_type):
+            return column.search_type
+
+    metadata = _lookup_convention_metadata(public_name, name)
+    if metadata is None or metadata.search_alias is None or metadata.search_alias.type is None:
+        return None
+    if _CONVENTION_TYPE_TO_SEARCH_TYPE.get(metadata.type.value, "number") != "number":
+        return None
+    unit = metadata.search_alias.type
+    return unit if _is_trace_item_attribute_unit(unit) else None
 
 
 def _replacement_superseded_by_present_source(
@@ -620,13 +701,22 @@ def as_attribute_key(
         # convention whose name is already the same internally -- e.g.
         # `http.route` -- is missing from it and resolves as a `user` source
         # attribute. A Sentry-defined attribute that isn't a convention (e.g.
-        # `span.description`) instead carries its context on the definition.
-        # Custom attributes get an empty context here; see
-        # attach_custom_attribute_context.
-        context = build_sentry_convention_context(
-            public_name, name, attr_type
-        ) or build_sentry_attribute_context(public_name, attr_type, item_type)
-        attribute_key["context"] = context or {}
+        # `span.description`) instead carries its context on the definition, which
+        # a user attribute merely shadowing its name doesn't share. Custom
+        # attributes get an empty context here; see attach_custom_attribute_context.
+        context: TraceItemAttributeContext = (
+            build_sentry_convention_context(public_name, name, attr_type)
+            or (
+                build_sentry_attribute_context(public_name, attr_type, item_type)
+                if serialized_source["source_type"] == AttributeSourceType.SENTRY.value
+                else None
+            )
+            or {}
+        )
+        unit = resolve_attribute_unit(name, public_name, attr_type, item_type)
+        if unit is not None:
+            context["unit"] = unit
+        attribute_key["context"] = context
 
     return attribute_key
 
@@ -721,6 +811,7 @@ class OrganizationTraceItemAttributesEndpoint(OrganizationTraceItemAttributesEnd
             200: inline_sentry_response_serializer(
                 "ListTraceItemAttributesResponse", list[TraceItemAttributeKey]
             ),
+            400: RESPONSE_BAD_REQUEST,
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
@@ -801,18 +892,11 @@ class OrganizationTraceItemAttributesEndpoint(OrganizationTraceItemAttributesEnd
         include_internal = is_active_superuser(request) or is_active_staff(request)
         include_internal_convention_attributes = request.user.is_staff or request.user.is_superuser
         debug = request.user.is_superuser and request.GET.get("debug", False)
-        debug_infos: list[dict] = []
+        debug_infos: list[dict[str, Any]] = []
 
-        # Expand the sentry conventions context when explicitly requested via
-        # `expand=context`. The conventions metadata is static with no data
-        # implications, so it isn't gated.
+        # Expand both the sentry conventions context and the custom (user-authored)
+        # context when explicitly requested via `expand=context`.
         include_context = "context" in serialized.get("expand", set())
-
-        # Custom (user-authored) context is gated behind the
-        # data-browsing-attribute-context feature, unlike conventions context.
-        include_custom_context = include_context and features.has(
-            "organizations:data-browsing-attribute-context", organization, actor=request.user
-        )
 
         def data_fn(offset: int, limit: int) -> list[TraceItemAttributeKey]:
             futures = []
@@ -845,7 +929,7 @@ class OrganizationTraceItemAttributesEndpoint(OrganizationTraceItemAttributesEnd
                 if result_debug_info is not None:
                     debug_infos.append(result_debug_info)
             # Attach once all types are in, so the lookup is one query per page.
-            if include_custom_context:
+            if include_context:
                 attach_custom_attribute_context(
                     attributes,
                     organization,
@@ -879,8 +963,8 @@ class OrganizationTraceItemAttributesEndpoint(OrganizationTraceItemAttributesEnd
         include_context: bool = False,
         debug: str | bool = False,
         include_internal_convention_attributes: bool = False,
-    ) -> tuple[list[TraceItemAttributeKey], dict | None]:
-        debug_info: dict | None = None
+    ) -> tuple[list[TraceItemAttributeKey], dict[str, Any] | None]:
+        debug_info: dict[str, Any] | None = None
         value_substring_match = translate_escape_sequences(substring_match)
         attr_type = constants.ATTRIBUTES_QUERY_PARAM_TO_ATTRIBUTE_TYPE_MAP.get(
             attribute_type, AttributeKey.Type.TYPE_STRING
@@ -1161,19 +1245,18 @@ class OrganizationTraceItemAttributeValuesEndpoint(OrganizationTraceItemAttribut
 
         definitions = get_column_definitions(SupportedTraceItemType(dataset))
 
-        def data_fn(offset: int, limit: int):
-            executor = TraceItemAttributeValuesAutocompletionExecutor(
-                organization=organization,
-                snuba_params=snuba_params,
-                key=key,
-                query=substring_match,
-                limit=limit,
-                offset=offset,
-                definitions=definitions,
-                supports_arrays=supports_arrays,
-            )
-
+        def data_fn(offset: int, limit: int) -> list[TagValue]:
             with handle_query_errors():
+                executor = TraceItemAttributeValuesAutocompletionExecutor(
+                    organization=organization,
+                    snuba_params=snuba_params,
+                    key=key,
+                    query=substring_match,
+                    limit=limit,
+                    offset=offset,
+                    definitions=definitions,
+                    supports_arrays=supports_arrays,
+                )
                 tag_values = executor.execute()
             tag_values.sort(
                 key=lambda tag: (
@@ -1190,6 +1273,10 @@ class OrganizationTraceItemAttributeValuesEndpoint(OrganizationTraceItemAttribut
             default_per_page=max_attribute_values,
             max_per_page=max_attribute_values,
         )
+
+
+# status is nullable; a null status predates the field and means OPEN.
+NON_ARCHIVED_RELEASES = Q(status=ReleaseStatus.OPEN) | Q(status__isnull=True)
 
 
 class TraceItemAttributeValuesAutocompletionExecutor:
@@ -1294,7 +1381,7 @@ class TraceItemAttributeValuesAutocompletionExecutor:
             if not self.query or self.query in project.slug
         ]
 
-    def release_stage_autocomplete_function(self):
+    def release_stage_autocomplete_function(self) -> list[TagValue]:
         return [
             TagValue(
                 key=self.key,
@@ -1307,8 +1394,8 @@ class TraceItemAttributeValuesAutocompletionExecutor:
             if not self.query or self.query in stage.value
         ]
 
-    def semver_autocomplete_function(self):
-        versions = Release.objects.filter(version__contains="@" + self.query)
+    def semver_autocomplete_function(self) -> list[TagValue]:
+        versions = Release.objects.filter(NON_ARCHIVED_RELEASES, version__contains="@" + self.query)
 
         project_ids = self.snuba_params.project_ids
         if project_ids:
@@ -1356,7 +1443,7 @@ class TraceItemAttributeValuesAutocompletionExecutor:
 
         return formatted_versions
 
-    def semver_build_autocomplete_function(self):
+    def semver_build_autocomplete_function(self) -> list[TagValue]:
         build = self.query if self.query else ""
         if not build.endswith("*"):
             build += "*"
@@ -1369,7 +1456,7 @@ class TraceItemAttributeValuesAutocompletionExecutor:
             "exact",
             build,
             self.snuba_params.project_ids,
-        )
+        ).filter(NON_ARCHIVED_RELEASES)
 
         environment_ids = self.snuba_params.environment_ids
         if environment_ids:
@@ -1395,7 +1482,7 @@ class TraceItemAttributeValuesAutocompletionExecutor:
             for build in builds
         ]
 
-    def semver_package_autocomplete_function(self):
+    def semver_package_autocomplete_function(self) -> list[TagValue]:
         assert self.snuba_params.organization_id is not None
         packages = (
             Release.objects.filter(
@@ -1407,6 +1494,7 @@ class TraceItemAttributeValuesAutocompletionExecutor:
         )
 
         versions = Release.objects.filter(
+            NON_ARCHIVED_RELEASES,
             organization_id=self.snuba_params.organization_id,
             package__in=packages,
             id__in=ReleaseProject.objects.filter(

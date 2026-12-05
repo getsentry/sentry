@@ -6,7 +6,6 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 
 import type {FeedbackIntegration} from 'sentry/components/feedbackButton/useFeedbackSDKIntegration';
 import {SearchQueryBuilder} from 'sentry/components/searchQueryBuilder';
-import {AskSeerPollingComboBox} from 'sentry/components/searchQueryBuilder/askSeerCombobox/askSeerPollingComboBox';
 import {
   SearchQueryBuilderProvider,
   useSearchQueryBuilderAI,
@@ -18,6 +17,10 @@ import {
   useAsyncSDKIntegrationStore,
 } from 'sentry/views/app/asyncSDKIntegrationProvider';
 
+import {AiQueryProvider} from './aiQueryContext';
+import {AskSeerPollingComboBox} from './askSeerPollingComboBox';
+import type {AskSeerStrategy} from './types';
+
 const defaultProviderProps = {
   enableAISearch: true,
   filterKeys: {},
@@ -27,7 +30,12 @@ const defaultProviderProps = {
 };
 
 const feedbackIntegration = {
-  createForm: jest.fn(),
+  createForm: jest.fn(() => ({
+    appendToDom: jest.fn(),
+    open: jest.fn(),
+    close: jest.fn(),
+    removeFromDom: jest.fn(),
+  })),
 } as unknown as FeedbackIntegration;
 
 function FeedbackProvider({children}: {children: React.ReactNode}) {
@@ -49,20 +57,31 @@ function InstallFeedbackIntegration() {
   return null;
 }
 
-function renderPollingComboBox(withFeedback = true) {
+function renderPollingComboBox(
+  withFeedback = true,
+  fallbackMutationOptions?: React.ComponentProps<
+    typeof AskSeerPollingComboBox
+  >['fallbackMutationOptions']
+) {
   const {organization} = initializeOrg({
-    organization: {hideAiFeatures: false},
+    organization: {
+      hideAiFeatures: false,
+      features: ['explore-interpolation-and-smoothing', 'seer-assisted-query-codemode'],
+    },
   });
 
   render(
-    <SearchQueryBuilderProvider {...defaultProviderProps}>
-      <AskSeerPollingComboBox
-        initialQuery=""
-        projectIds={[]}
-        strategy="Traces"
-        applySeerSearchQuery={() => {}}
-      />
-    </SearchQueryBuilderProvider>,
+    <AiQueryProvider strategy="Traces">
+      <SearchQueryBuilderProvider {...defaultProviderProps}>
+        <AskSeerPollingComboBox
+          initialQuery=""
+          projectIds={[]}
+          strategy="Traces"
+          applySeerSearchQuery={() => {}}
+          fallbackMutationOptions={fallbackMutationOptions}
+        />
+      </SearchQueryBuilderProvider>
+    </AiQueryProvider>,
     withFeedback ? {organization, additionalWrapper: FeedbackProvider} : {organization}
   );
 
@@ -103,6 +122,83 @@ describe('AskSeerPollingComboBox results', () => {
     MockApiClient.clearMockResponses();
   });
 
+  it.each<{
+    chartType: number;
+    reason: string;
+    strategy: AskSeerStrategy;
+    yAxes: string[];
+  }>([
+    {
+      strategy: 'Issues',
+      chartType: 1,
+      yAxes: ['count()'],
+      reason: 'Chart transformations are not available for this search.',
+    },
+    {
+      strategy: 'Traces',
+      chartType: 3,
+      yAxes: ['count()'],
+      reason: 'Chart transformations are not supported on heatmaps.',
+    },
+    {
+      strategy: 'Metrics',
+      chartType: 1,
+      yAxes: ['count()', 'equation|1 + 2'],
+      reason:
+        'This suggestion combines equations and other metric charts. Ask Seer for separate suggestions.',
+    },
+  ])(
+    'rejects unsupported $strategy transformations with chart=$chartType',
+    async ({strategy, chartType, yAxes, reason}) => {
+      const apply = jest.fn();
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/search-agent/start/',
+        method: 'POST',
+        body: {run_id: 1},
+      });
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/search-agent/state/1/',
+        body: {
+          session: {
+            status: 'completed',
+            final_response: {
+              query: '',
+              visualizations: [
+                {chartType, yAxes, transformations: ['fill(locf)', 'smooth(sma,5)']},
+              ],
+            },
+          },
+        },
+      });
+      const {organization} = initializeOrg({
+        organization: {
+          features: [
+            'explore-interpolation-and-smoothing',
+            'seer-assisted-query-codemode',
+          ],
+        },
+      });
+      render(
+        <AiQueryProvider strategy={strategy}>
+          <SearchQueryBuilderProvider {...defaultProviderProps}>
+            <AskSeerPollingComboBox
+              initialQuery=""
+              projectIds={[]}
+              strategy={strategy}
+              applySeerSearchQuery={apply}
+            />
+          </SearchQueryBuilderProvider>
+        </AiQueryProvider>,
+        {organization}
+      );
+      await submitQuery();
+      expect(await screen.findByText(reason)).toBeInTheDocument();
+      expect(screen.queryByRole('option')).not.toBeInTheDocument();
+      await userEvent.keyboard('{ArrowDown}{Enter}');
+      expect(apply).not.toHaveBeenCalled();
+    }
+  );
+
   it('regenerates results when feedback is unavailable', async () => {
     const trackAnalyticsSpy = jest.spyOn(analytics, 'trackAnalytics');
     const startRequest = MockApiClient.addMockResponse({
@@ -124,18 +220,14 @@ describe('AskSeerPollingComboBox results', () => {
     const {organization} = renderPollingComboBox(false);
 
     await submitQuery();
-    const regenerateButton = await screen.findByRole('button', {
-      name: 'Generate again',
-    });
+    const regenerateButton = await screen.findByRole('button', {name: 'Generate again'});
     expect(regenerateButton).toBeEnabled();
     expect(screen.getByText('Filter')).toBeInTheDocument();
     expect(
       screen.queryByText('Do any of these look right to you?')
     ).not.toBeInTheDocument();
 
-    const input = screen.getByRole('combobox', {
-      name: 'Ask Seer with Natural Language',
-    });
+    const input = screen.getByRole('combobox', {name: 'Ask Seer with Natural Language'});
     await userEvent.clear(input);
     expect(regenerateButton).toBeEnabled();
 
@@ -174,14 +266,12 @@ describe('AskSeerPollingComboBox results', () => {
     await waitFor(() =>
       expect(startRequest).toHaveBeenCalledWith(
         '/organizations/org-slug/search-agent/start/',
-        expect.objectContaining({
-          data: expect.objectContaining({referrer: 'search_bar'}),
-        })
+        expect.objectContaining({data: expect.objectContaining({referrer: 'search_bar'})})
       )
     );
   });
 
-  it('shows result feedback in the footer', async () => {
+  it('shows result feedback in the footer and submits per-axis transformations', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/search-agent/start/',
       method: 'POST',
@@ -194,7 +284,13 @@ describe('AskSeerPollingComboBox results', () => {
           status: 'completed',
           current_step: null,
           completed_steps: [],
-          final_response: {query: 'span.duration:>30s'},
+          final_response: {
+            query: 'span.duration:>30s',
+            visualizations: [
+              {yAxes: ['count()'], transformations: ['fill(locf)', 'smooth(sma,5)']},
+              {yAxes: ['count()'], transformations: ['smooth(ema)']},
+            ],
+          },
         },
       },
     });
@@ -208,6 +304,20 @@ describe('AskSeerPollingComboBox results', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Generate again'})).toBeInTheDocument();
     expect(screen.getByRole('option', {name: /Query parameters:/})).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Give Feedback'}));
+    expect(feedbackIntegration.createForm).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          'feedback.raw_result': JSON.stringify({
+            query: 'span.duration:>30s',
+            visualizations: [
+              {yAxes: ['count()'], transformations: ['fill(locf)', 'smooth(sma,5)']},
+              {yAxes: ['count()'], transformations: ['smooth(ema)']},
+            ],
+          }),
+        }),
+      })
+    );
   });
 
   it('does not autofocus the query builder after applying a selected query', async () => {
@@ -227,11 +337,7 @@ describe('AskSeerPollingComboBox results', () => {
         },
       },
     });
-    const {organization} = initializeOrg({
-      organization: {
-        hideAiFeatures: false,
-      },
-    });
+    const {organization} = initializeOrg({organization: {hideAiFeatures: false}});
 
     function TestComponent() {
       const [query, setQuery] = useState('');
@@ -290,13 +396,7 @@ describe('AskSeerPollingComboBox error state', () => {
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/search-agent/state/123/',
-      body: {
-        session: {
-          status: 'error',
-          current_step: null,
-          completed_steps: [],
-        },
-      },
+      body: {session: {status: 'error', current_step: null, completed_steps: []}},
     });
     renderPollingComboBox();
 
@@ -309,6 +409,81 @@ describe('AskSeerPollingComboBox error state', () => {
     expect(screen.getByRole('button', {name: 'Give Feedback'})).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
+
+    await waitFor(() => expect(startRequest).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows why access was denied when the start request is forbidden', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/search-agent/start/',
+      method: 'POST',
+      statusCode: 403,
+      body: {detail: 'AI features are disabled for this organization.'},
+    });
+    const fallbackMutationFn = jest.fn();
+    renderPollingComboBox(true, {mutationFn: fallbackMutationFn});
+
+    await submitQuery();
+
+    // Shown both in the toast and in the combobox error header
+    expect(
+      await screen.findAllByText('AI features are disabled for this organization.')
+    ).toHaveLength(2);
+    expect(screen.getByRole('img', {name: 'Error'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Try again'})).toBeInTheDocument();
+    expect(fallbackMutationFn).not.toHaveBeenCalled();
+  });
+
+  it('shows an error instead of loading forever when polling fails', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/search-agent/start/',
+      method: 'POST',
+      body: {run_id: 123},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/search-agent/state/123/',
+      statusCode: 500,
+      body: {detail: 'Failed to fetch run state'},
+    });
+    renderPollingComboBox();
+
+    await submitQuery();
+
+    expect(
+      await screen.findByText('Seer failed to process your search. Please try again.')
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument();
+  });
+
+  it('explains when Seer returns no queries', async () => {
+    const startRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/search-agent/start/',
+      method: 'POST',
+      body: {run_id: 123},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/search-agent/state/123/',
+      body: {
+        session: {
+          status: 'completed',
+          current_step: null,
+          completed_steps: [],
+          final_response: null,
+        },
+      },
+    });
+    renderPollingComboBox();
+
+    await submitQuery();
+
+    expect(
+      await screen.findByText(
+        "Seer couldn't turn that into a search. Try rephrasing your question."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Give Feedback'})).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Generate again'}));
 
     await waitFor(() => expect(startRequest).toHaveBeenCalledTimes(2));
   });

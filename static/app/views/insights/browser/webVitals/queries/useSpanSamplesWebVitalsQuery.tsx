@@ -7,6 +7,10 @@ import {
   type SpanSampleRowWithScore,
   type WebVitals,
 } from 'sentry/views/insights/browser/webVitals/types';
+import {
+  getBrowserFilter,
+  type DeviceType,
+} from 'sentry/views/insights/browser/webVitals/utils/deviceType';
 import type {BrowserType} from 'sentry/views/insights/browser/webVitals/utils/queryParameterDecoders/browserType';
 import {useWebVitalsSort} from 'sentry/views/insights/browser/webVitals/utils/useWebVitalsSort';
 import {useSpans} from 'sentry/views/insights/common/queries/useDiscover';
@@ -30,11 +34,13 @@ export function useSpanSamplesWebVitalsQuery({
   enabled,
   filter = SPANS_FILTER,
   browserTypes,
+  deviceType,
   subregions,
   webVital = 'inp',
 }: {
   limit: number;
   browserTypes?: BrowserType[];
+  deviceType?: DeviceType;
   enabled?: boolean;
   filter?: string;
   subregions?: SubregionCode[];
@@ -54,11 +60,12 @@ export function useSpanSamplesWebVitalsQuery({
   if (transaction !== undefined) {
     mutableSearch.addFilterValue(SpanFields.TRANSACTION, transaction);
   }
-  if (browserTypes) {
-    mutableSearch.addDisjunctionFilterValues(SpanFields.BROWSER_NAME, browserTypes);
+  const browserFilter = getBrowserFilter(browserTypes, deviceType);
+  if (browserFilter) {
+    mutableSearch.addFilterValueList(browserFilter.key, browserFilter.values);
   }
-  if (subregions) {
-    mutableSearch.addDisjunctionFilterValues(SpanFields.USER_GEO_SUBREGION, subregions);
+  if (subregions?.length) {
+    mutableSearch.addFilterValueList(SpanFields.USER_GEO_SUBREGION, subregions);
   }
 
   let field: SpanFields | undefined;
@@ -141,9 +148,5 @@ export function useSpanSamplesWebVitalsQuery({
           };
         })
       : [];
-  return {
-    data: tableData,
-    isPending,
-    ...rest,
-  };
+  return {data: tableData, isPending, ...rest};
 }

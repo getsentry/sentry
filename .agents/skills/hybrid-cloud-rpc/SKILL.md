@@ -18,11 +18,16 @@ This skill guides you through creating, modifying, and deprecating RPC services 
 
 > **ONLY** serializable types are allowed: `int`, `str`, `bool`, `float`, `None`, `Optional[T]`, `list[T]`, `dict[str, T]`, `RpcModel` subclasses, `Enum` subclasses, `datetime.datetime`.
 
-> The service **MUST** live in one of the 12 registered discovery packages (see Step 3).
+> The service **MUST** live in one of the registered discovery packages (see Step 3).
 
 > Use `Field(repr=False)` on sensitive fields (tokens, secrets, keys, config blobs,
 > metadata dicts) to prevent them from leaking into logs and error reports.
 > See `references/rpc-models.md` for the full guide.
+
+> **NEVER** add an RPC method and its first production caller in the same PR.
+> Silos deploy separately, and control deploys after the cells. A cell that calls a
+> new control method before control has it gets `Service unavailable (404 status)`
+> on every call. See "Deploy order for new methods" in Step 4.
 
 ## Step 1: Determine Operation
 
@@ -65,24 +70,7 @@ src/sentry/{domain}/services/{service_name}/
 
 ### Registration
 
-The service package MUST be a sub-package of one of these 12 registered discovery packages:
-
-```
-sentry.auth.services
-sentry.audit_log.services
-sentry.backup.services
-sentry.hybridcloud.services
-sentry.identity.services
-sentry.integrations.services
-sentry.issues.services
-sentry.notifications.services
-sentry.organizations.services
-sentry.projects.services
-sentry.sentry_apps.services
-sentry.users.services
-```
-
-If your service doesn't fit any of these, add a new entry to the `service_packages` tuple in `src/sentry/hybridcloud/rpc/service.py:list_all_service_method_signatures()`.
+The service package MUST be a sub-package of one of the registered discovery packages listed in the `service_packages` tuple in `src/sentry/hybridcloud/rpc/service.py:list_all_service_method_signatures()`. If your service doesn't fit any of them, add a new entry to that tuple.
 
 ### Checklist for new services
 
@@ -94,6 +82,15 @@ If your service doesn't fit any of these, add a new entry to the `service_packag
 - [ ] No `from __future__ import annotations` in `service.py` or `model.py`
 
 ## Step 4: Add or Update Methods
+
+### Deploy order for new methods
+
+A new method works only after the silo that serves it has deployed. Ship it in two PRs:
+
+1. **Method PR:** the abstract method, the implementation, and its service tests. Nothing in production calls it yet.
+2. **Caller PR:** the code that calls the method. Open it as a draft, and merge it only after the method PR has deployed to every silo that serves the method. For `SiloMode.CONTROL` services, that means the control deploy.
+
+Tests can't catch this, because tests run every silo from the same commit. If the caller can't wait, gate it behind an option that stays off until the method has deployed.
 
 ### For CELL silo services
 

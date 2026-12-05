@@ -5,7 +5,20 @@ from typing import Required, TypedDict
 
 import sentry_sdk
 from django.db import IntegrityError, router, transaction
-from django.db.models import Case, Exists, F, IntegerField, OrderBy, OuterRef, Subquery, Value, When
+from django.db.models import (
+    Case,
+    Exists,
+    F,
+    Func,
+    IntegerField,
+    OrderBy,
+    OuterRef,
+    Q,
+    Subquery,
+    TextField,
+    Value,
+    When,
+)
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.request import Request
@@ -17,6 +30,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
+from sentry.api.endpoints.organization_explore_formulas import saved_formula_regex
 from sentry.api.paginator import ChainPaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.dashboard import (
@@ -31,6 +45,7 @@ from sentry.apidocs.constants import (
     RESPONSE_CONFLICT,
     RESPONSE_FORBIDDEN,
     RESPONSE_NOT_FOUND,
+    RESPONSE_UNAUTHORIZED,
 )
 from sentry.apidocs.examples.dashboard_examples import DashboardExamples
 from sentry.apidocs.parameters import (
@@ -41,6 +56,7 @@ from sentry.apidocs.parameters import (
 )
 from sentry.apidocs.response_types import ValidationErrorResponse, as_validation_errors
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.auth.principal import acting_user_id, is_owned_by_acting_user, require_user
 from sentry.auth.superuser import is_active_superuser
 from sentry.db.models.fields.text import CharField
 from sentry.locks import locks
@@ -49,6 +65,7 @@ from sentry.models.dashboard import (
     DashboardFavoriteUser,
     DashboardLastVisited,
 )
+from sentry.models.dashboard_widget import DashboardWidgetQuery
 from sentry.models.organization import Organization
 from sentry.organizations.services.organization.model import (
     RpcOrganization,
@@ -91,6 +108,7 @@ class PrebuiltDashboardId(IntEnum):
     BACKEND_QUEUE_SUMMARY = 27
     BACKEND_CACHES = 28
     NODE_RUNTIME_METRICS = 29
+    ELIXIR_RUNTIME_METRICS = 30
 
 
 class PrebuiltDashboard(TypedDict, total=False):
@@ -237,6 +255,11 @@ PREBUILT_DASHBOARDS: list[PrebuiltDashboard] = [
         "title": "Node.js Runtime Metrics",
         "required_feature_flags": ["organizations:tracemetrics-enabled"],
     },
+    {
+        "prebuilt_id": PrebuiltDashboardId.ELIXIR_RUNTIME_METRICS,
+        "title": "Elixir Runtime Metrics",
+        "required_feature_flags": ["organizations:tracemetrics-enabled"],
+    },
 ]
 
 
@@ -377,8 +400,11 @@ class OrganizationDashboardsPermission(OrganizationPermission):
         "GET": ["org:read", "org:write", "org:admin", "dashboard:read"],
         "POST": ["org:read", "org:write", "org:admin", "dashboard:write"],
         "PUT": ["org:read", "org:write", "org:admin", "dashboard:write"],
-        "DELETE": ["org:read", "org:write", "org:admin", "dashboard:delete"],
+        "DELETE": ["org:read", "org:write", "org:admin", "dashboard:write"],
     }
+
+    # dashboard:read and dashboard:write replace org:read in orgs with granular scopes.
+    rejects_deprecated_scopes = True
 
     def has_object_permission(
         self,
@@ -394,29 +420,20 @@ class OrganizationDashboardsPermission(OrganizationPermission):
             # allow strictly for Owners and superusers, this allows them to delete dashboards
             # of users that no longer have access to the organization
             if is_superuser or request.access.has_role_in_organization(
-                role=roles.get_top_dog().id, organization=obj.organization, user_id=request.user.id
+                role=roles.get_top_dog().id,
+                organization=obj.organization,
+                user_id=acting_user_id(request.user),
             ):
                 return True
 
             # check if user is restricted from editing dashboard
             if hasattr(obj, "permissions"):
-                return obj.permissions.has_edit_permissions(request.user.id)
+                return obj.permissions.has_edit_permissions(acting_user_id(request.user))
 
             # if no permissions are assigned, it is considered accessible to all users
             return True
 
         return True
-
-
-class OrganizationDashboardsCreatePermission(OrganizationDashboardsPermission):
-    # `dashboard:create` is only accepted here, where POST creates a new dashboard.
-    # Other dashboard endpoints use POST to modify existing dashboards (e.g.
-    # revision restore), so the shared permission must not accept it.
-    # `dashboard:write` stays listed for tokens whose stored scopes predate `dashboard:create`.
-    scope_map = {
-        **OrganizationDashboardsPermission.scope_map,
-        "POST": ["org:read", "org:write", "org:admin", "dashboard:create", "dashboard:write"],
-    }
 
 
 @extend_schema(tags=["Dashboards"])
@@ -426,8 +443,10 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "POST": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
+    idempotent_methods = frozenset()
     owner = ApiOwner.DASHBOARDS
-    permission_classes = (OrganizationDashboardsCreatePermission,)
+    permission_classes = (OrganizationDashboardsPermission,)
 
     @extend_schema(
         operation_id="listOrganizationDashboards",
@@ -447,6 +466,7 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
                 "DashboardListResponse", list[DashboardListResponse]
             ),
             400: RESPONSE_BAD_REQUEST,
+            401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
         },
@@ -460,13 +480,6 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
         """
         if not request.user.is_authenticated:
             return Response(status=status.HTTP_401_UNAUTHORIZED)
-
-        if not features.has("organizations:dashboards-basic", organization, actor=request.user):
-            return Response(status=404)
-
-        has_dashboards_starred = features.has(
-            "organizations:dashboards-starred", organization, actor=request.user
-        )
 
         if features.has(
             "organizations:dashboards-prebuilt-insights-dashboards",
@@ -487,15 +500,16 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
             except Exception as err:
                 sentry_sdk.capture_exception(err)
 
-            if has_dashboards_starred:
+            user_id = acting_user_id(request.user)
+            if user_id is not None:
                 try:
                     favorite_lock = locks.get(
-                        f"dashboards:sync_prebuilt_dashboards_favorited:{organization.id}:{request.user.id}",
+                        f"dashboards:sync_prebuilt_dashboards_favorited:{organization.id}:{user_id}",
                         duration=10,
                         name="sync_prebuilt_dashboards_favorited",
                     )
                     with favorite_lock.acquire():
-                        sync_prebuilt_dashboards_favorited(organization, request.user.id)
+                        sync_prebuilt_dashboards_favorited(organization, user_id)
                 except UnableToAcquireLock:
                     pass
                 except Exception as err:
@@ -507,18 +521,22 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
         for f in filters:
             if f == "onlyFavorites":
                 dashboards = dashboards.filter(
-                    dashboardfavoriteuser__user_id=request.user.id,
+                    is_owned_by_acting_user(request.user, "dashboardfavoriteuser__user_id"),
                     dashboardfavoriteuser__favorited=True,
                 )
             elif f == "excludeFavorites":
                 dashboards = dashboards.exclude(
-                    dashboardfavoriteuser__user_id=request.user.id,
+                    is_owned_by_acting_user(request.user, "dashboardfavoriteuser__user_id"),
                     dashboardfavoriteuser__favorited=True,
                 )
             elif f == "owned":
-                dashboards = dashboards.filter(created_by_id=request.user.id)
+                dashboards = dashboards.filter(
+                    is_owned_by_acting_user(request.user, "created_by_id")
+                )
             elif f == "shared":
-                dashboards = dashboards.exclude(created_by_id=request.user.id)
+                dashboards = dashboards.exclude(
+                    is_owned_by_acting_user(request.user, "created_by_id")
+                )
             elif f == "excludePrebuilt":
                 dashboards = dashboards.exclude(prebuilt_id__isnull=False)
             elif f == "onlyPrebuilt":
@@ -546,13 +564,32 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
 
         if query:
             dashboards = dashboards.filter(title__icontains=query)
+
+        formula = request.query_params.get("formula")
+        if formula is not None and features.has(
+            "organizations:explore-saved-formulas", organization, actor=request.user
+        ):
+            regex = saved_formula_regex(formula)
+            matching_widget_queries = (
+                DashboardWidgetQuery.objects.filter(widget__dashboard_id=OuterRef("pk"))
+                .annotate(
+                    aggregates_text=Func(
+                        F("aggregates"),
+                        Value(" ", output_field=TextField()),
+                        function="array_to_string",
+                        output_field=TextField(),
+                    )
+                )
+                .filter(
+                    Q(conditions__regex=regex)
+                    | Q(orderby__regex=regex)
+                    | Q(aggregates_text__regex=regex)
+                )
+            )
+            dashboards = dashboards.filter(Exists(matching_widget_queries))
+
         if should_filter_by_prebuilt_ids:
             dashboards = dashboards.filter(prebuilt_id__in=prebuilt_ids)
-
-        # TODO: Only keep the last_visited per user logic once `dashboards-user-last-visited` is fully rolled out
-        use_user_last_visited = features.has(
-            "organizations:dashboards-user-last-visited", organization, actor=request.user
-        )
 
         sort_by = request.query_params.get("sort")
         if sort_by and sort_by.startswith("-"):
@@ -560,14 +597,11 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
         else:
             desc = False
 
-        if use_user_last_visited and sort_by in (
-            "recentlyViewed",
-            "myDashboardsAndRecentlyViewed",
-        ):
+        if sort_by in ("recentlyViewed", "myDashboardsAndRecentlyViewed"):
             dashboards = dashboards.annotate(
                 user_last_visited=Subquery(
                     DashboardLastVisited.objects.filter(
-                        user_id=request.user.id,
+                        is_owned_by_acting_user(request.user),
                         dashboard_id=OuterRef("id"),
                     ).values("last_visited")[:1]
                 )
@@ -590,15 +624,11 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
             ]
 
         elif sort_by == "recentlyViewed":
-            # TODO: Only keep the last_visited per user logic once `dashboards-user-last-visited` is fully rolled out
-            if use_user_last_visited:
-                order_by = [
-                    F("user_last_visited").asc(nulls_last=True)
-                    if desc
-                    else F("user_last_visited").desc(nulls_last=True)
-                ]
-            else:
-                order_by = ["last_visited" if desc else "-last_visited"]
+            order_by = [
+                F("user_last_visited").asc(nulls_last=True)
+                if desc
+                else F("user_last_visited").desc(nulls_last=True)
+            ]
 
         elif sort_by == "mydashboards":
             user_name_dict = {
@@ -625,7 +655,7 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
             )
             order_by = [
                 Case(
-                    When(created_by_id=request.user.id, then=-1),
+                    When(is_owned_by_acting_user(request.user, "created_by_id"), then=-1),
                     default=1,
                     output_field=IntegerField(),
                 ),
@@ -634,16 +664,15 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
             ]
 
         elif sort_by == "myDashboardsAndRecentlyViewed":
-            # TODO: Only keep the last_visited per user logic once `dashboards-user-last-visited` is fully rolled out
             order_by = [
-                Case(When(created_by_id=request.user.id, then=-1), default=1),
-                F("user_last_visited").desc(nulls_last=True)
-                if use_user_last_visited
-                else "-last_visited",
+                Case(
+                    When(is_owned_by_acting_user(request.user, "created_by_id"), then=-1), default=1
+                ),
+                F("user_last_visited").desc(nulls_last=True),
             ]
-        elif "onlyFavorites" in filters and has_dashboards_starred:
+        elif "onlyFavorites" in filters:
             favorite_dashboards = DashboardFavoriteUser.objects.get_favorite_dashboards(
-                organization, request.user.id
+                organization, require_user(request).id
             ).filter(dashboard_id=OuterRef("id"))
             dashboards = dashboards.annotate(
                 favorite_position=Subquery(favorite_dashboards.values("position")[:1])
@@ -654,13 +683,12 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
 
         # Entries with null last visited need a deterministic tiebreaker,
         # hence adding id to serve this purpose.
-        if use_user_last_visited:
-            order_by.append("-id")
+        order_by.append("-id")
 
         pin_by = request.query_params.get("pin")
         if pin_by == "favorites":
             favorited_by_subquery = DashboardFavoriteUser.objects.filter(
-                dashboard=OuterRef("pk"), user_id=request.user.id, favorited=True
+                is_owned_by_acting_user(request.user), dashboard=OuterRef("pk"), favorited=True
             )
 
             order_by_favorites = [
@@ -677,12 +705,7 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
         list_serializer = DashboardListSerializer()
 
         def handle_results(results: list[Dashboard]) -> list[DashboardListResponse]:
-            return serialize(
-                results,
-                request.user,
-                serializer=list_serializer,
-                context={"organization": organization},
-            )
+            return serialize(results, request.user, serializer=list_serializer)
 
         return self.paginate(
             request=request,
@@ -699,6 +722,7 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
         responses={
             201: DashboardDetailsModelSerializer,
             400: RESPONSE_BAD_REQUEST,
+            401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
             409: RESPONSE_CONFLICT,
@@ -718,9 +742,6 @@ class OrganizationDashboardsEndpoint(OrganizationEndpoint):
         """
         if not request.user.is_authenticated:
             return Response(status=status.HTTP_401_UNAUTHORIZED)
-
-        if not features.has("organizations:dashboards-edit", organization, actor=request.user):
-            return Response(status=404)
 
         projects = self.get_projects(request, organization)
         serializer = DashboardSerializer(

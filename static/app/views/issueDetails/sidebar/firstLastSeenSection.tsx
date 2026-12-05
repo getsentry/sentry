@@ -18,7 +18,10 @@ import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useOpenPeriods} from 'sentry/views/detectors/hooks/useOpenPeriods';
 import {issueFirstLastReleaseQueryOptions} from 'sentry/views/issueDetails/issueFirstLastReleaseQueryOptions';
-import {groupApiOptions} from 'sentry/views/issueDetails/useGroup';
+import {
+  groupApiOptions,
+  shouldExpandDerivedData,
+} from 'sentry/views/issueDetails/useGroup';
 import {useEnvironmentsFromUrl} from 'sentry/views/issueDetails/utils';
 
 function useFetchAllEnvsGroupData(organization: Organization, group: Group) {
@@ -27,7 +30,7 @@ function useFetchAllEnvsGroupData(organization: Organization, group: Group) {
       organizationSlug: organization.slug,
       groupId: group.id,
       environments: [],
-      expandDerivedData: organization.features.includes('issue-inbox'),
+      expandDerivedData: shouldExpandDerivedData(organization),
     }),
     gcTime: 30_000,
   });
@@ -136,7 +139,7 @@ function ReleaseText({
           {t('in release')}{' '}
         </Text>
       </Container>
-      <ReleaseVersionWrapper>
+      <Flex as="span" align="center" minWidth="0" maxWidth="100%" overflow="hidden">
         <VersionHoverCard
           organization={organization}
           projectSlug={project.slug}
@@ -144,7 +147,7 @@ function ReleaseText({
         >
           <ReleaseVersion version={release.version} projectId={project.id} truncate />
         </VersionHoverCard>
-      </ReleaseVersionWrapper>
+      </Flex>
     </Grid>
   );
 }
@@ -156,14 +159,6 @@ function ReleaseTextPlaceholder() {
     </Container>
   );
 }
-
-const ReleaseVersionWrapper = styled('span')`
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-`;
 
 const ReleaseVersion = styled(Version)`
   display: block;

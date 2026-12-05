@@ -38,8 +38,10 @@ class ParamsType(TypedDict, total=False):
     organization_id: NotRequired[int | None]
     use_case_id: NotRequired[str]
     team_id: NotRequired[list[int]]
+    aliases: NotRequired[Mapping[str, Alias]]
     environment_objects: NotRequired[list[Environment]]
     statsPeriod: NotRequired[str]
+    user_id: NotRequired[int | None]
 
 
 SelectType = Union[AliasedExpression, Column, Function, CurriedFunction]
@@ -84,7 +86,12 @@ class EventsResponse(TypedDict):
 
 
 SAMPLING_MODES = Literal[
-    "BEST_EFFORT", "PREFLIGHT", "NORMAL", "HIGHEST_ACCURACY", "HIGHEST_ACCURACY_FLEX_TIME"
+    "BEST_EFFORT",
+    "PREFLIGHT",
+    "NORMAL",
+    "LOW_PRIORITY",
+    "HIGHEST_ACCURACY",
+    "HIGHEST_ACCURACY_FLEX_TIME",
 ]
 
 
@@ -255,8 +262,6 @@ class QueryBuilderConfig:
     # Currently this is only used for avoiding conflicting values when doing the first query
     # of a top events request
     skip_tag_resolution: bool = False
-    on_demand_metrics_enabled: bool = False
-    on_demand_metrics_type: Any | None = None
     skip_field_validation_for_entity_subscription_deletion: bool = False
     allow_metric_aggregates: bool | None = False
     # Allow the errors query builder to use the entity prefix for fields

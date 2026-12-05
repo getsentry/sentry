@@ -5,7 +5,7 @@ category: status
 source: '@sentry/scraps/badge'
 resources:
   figma: https://www.figma.com/design/eTJz6aPgudMY9E6mzyZU0B/ChonkUI--App-Components--WIP-?node-id=3574-5336
-  js: https://github.com/getsentry/sentry/blob/481d8d642e9cf549eb46fbaac1d0527395e8b490/static/app/components/core/badge/index.tsx
+  js: https://github.com/getsentry/sentry/blob/master/static/packages/scraps/src/badge/index.tsx
   a11y:
     WCAG 1.4.3: https://www.w3.org/TR/WCAG22/#contrast-minimum
 ---
@@ -13,13 +13,10 @@ resources:
 import {useState} from 'react';
 
 import {Button} from '@sentry/scraps/button';
-import {
-  AlertBadge,
-  DeployBadge,
-  FeatureBadge,
-  ProjectsBadge,
-  Tag,
-} from '@sentry/scraps/badge';
+import {FeatureBadge, Tag} from '@sentry/scraps/badge';
+import {AlertBadge} from 'sentry/components/core/badge/alertBadge';
+import {DeployBadge} from 'sentry/components/core/badge/deployBadge';
+import {ProjectsBadge} from 'sentry/components/core/badge/projectsBadge';
 import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
@@ -106,7 +103,7 @@ it sits beside.
 
 ## FeatureBadge
 
-The `FeatureBadge` component should be used to annotate new features as they move through the various stages of rollout. Each badge includes a tooltip with a standard message describing the rollout stage.
+Use `FeatureBadge` to label a feature's product stage next to its name. Each badge includes a tooltip with a standard message for its label. The `type` prop accepts only `alpha`, `beta`, `new`, `experimental`, and `debug`.
 
 <Storybook.Demo>
   <FeatureBadge type="alpha" />
@@ -123,6 +120,37 @@ The `FeatureBadge` component should be used to annotate new features as they mov
 <FeatureBadge type="experimental" />
 <FeatureBadge type="debug" />
 ```
+
+### Labels and rollout
+
+The badge label is a product decision, separate from who can access the feature. A feature flag controls access. The badge tells users how settled the feature is. Releasing a feature to everyone doesn't remove its `beta` or `new` badge; remove or change the label only when the product owner decides the stage has changed.
+
+For example, a feature can be available to every organization and keep a `beta` badge while its behavior may still change:
+
+<Storybook.Demo>
+  <Flex gap="sm" align="center">
+    <Text>Example feature</Text>
+    <FeatureBadge
+      type="beta"
+      tooltipProps={{
+        title: 'Available to everyone. Still in beta while we finish the layout.',
+      }}
+    />
+  </Flex>
+</Storybook.Demo>
+```jsx
+<Flex gap="sm" align="center">
+  <Text>Example feature</Text>
+  <FeatureBadge
+    type="beta"
+    tooltipProps={{
+      title: 'Available to everyone. Still in beta while we finish the layout.',
+    }}
+  />
+</Flex>
+```
+
+In review, don't ask to change or remove a badge because a flag rolled out. Ask the product owner whether the product stage changed.
 
 ### Nested interactive controls
 
@@ -172,7 +200,7 @@ The `AlertBadge` component displays an indicator for all Alert types that Sentry
   <AlertBadge status={IncidentStatus.WARNING} />
   <AlertBadge status={IncidentStatus.CRITICAL} />
 </Storybook.Demo>
-```jsx import {AlertBadge} from '@sentry/scraps/badge';
+```jsx import {AlertBadge} from 'sentry/components/core/badge/alertBadge';
 
 <AlertBadge status={IncidentStatus.OPENED} />
 <AlertBadge status={IncidentStatus.CLOSED} />
@@ -199,7 +227,7 @@ The text of each badge is derived from the `environment` passed to the `deploy` 
 <Storybook.Demo>
   <DeployBadge deploy={deploy} orgSlug="sentry" version="1.2.3" projectId={1} />
 </Storybook.Demo>
-```jsx import {DeployBadge} from '@sentry/scraps/badge';
+```jsx import {DeployBadge} from 'sentry/components/core/badge/deployBadge';
 
 <DeployBadge deploy={deploy} orgSlug="sentry" version="1.2.3" projectId={1} />
 ```

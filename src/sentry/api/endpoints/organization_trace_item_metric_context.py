@@ -5,7 +5,6 @@ from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
@@ -16,6 +15,7 @@ from sentry.api.endpoints.organization_trace_item_attributes import (
     full_retention_window,
     resolve_attribute_values_referrer,
 )
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.trace_item_attribute_value_context import (
     TraceItemAttributeValueContextResponse,
@@ -36,6 +36,7 @@ from sentry.apidocs.response_types import (
     as_validation_errors,
 )
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.auth.principal import acting_user_id
 from sentry.explore.models import (
     TraceItemAttributeValueContext,
     TraceItemTypes,
@@ -158,12 +159,6 @@ class OrganizationTraceItemMetricContextEndpoint(OrganizationTraceItemAttributes
         if not self.has_feature(organization, request):
             return Response(status=404)
 
-        # Custom context is gated; sentry conventions context is served separately.
-        if not features.has(
-            "organizations:data-browsing-attribute-context", organization, actor=request.user
-        ):
-            return Response(status=404)
-
         serializer = OrganizationTraceItemMetricContextPutSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(as_validation_errors(serializer), status=400)
@@ -210,7 +205,7 @@ class OrganizationTraceItemMetricContextEndpoint(OrganizationTraceItemAttributes
         optional_fields = {field: data[field] for field in ("additional_context",) if field in data}
         defaults = {
             "brief": data["brief"],
-            "updated_by_id": request.user.id,
+            "updated_by_id": acting_user_id(request.user),
             **optional_fields,
         }
         # Race-safe: the lookup kwargs match the unique constraints, so a losing
@@ -228,7 +223,7 @@ class OrganizationTraceItemMetricContextEndpoint(OrganizationTraceItemAttributes
             create_defaults={
                 "additional_context": None,
                 **defaults,
-                "created_by_id": request.user.id,
+                **get_creator_reference(request),
             },
         )
 

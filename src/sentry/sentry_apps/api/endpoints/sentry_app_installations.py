@@ -42,6 +42,7 @@ class SentryAppInstallationsEndpoint(SentryAppInstallationsBaseEndpoint):
         "GET": ApiPublishStatus.PRIVATE,
         "POST": ApiPublishStatus.PRIVATE,
     }
+    project_scope = {"GET": "org-metadata"}
 
     @extend_schema(
         operation_id="List an Organization's Sentry App Installations",
@@ -73,7 +74,7 @@ class SentryAppInstallationsEndpoint(SentryAppInstallationsBaseEndpoint):
             ),
         )
 
-    def post(self, request: Request, organization) -> Response:
+    def post(self, request: Request, organization: Organization) -> Response:
         serializer = SentryAppInstallationsSerializer(data=request.data)
 
         if not serializer.is_valid():
@@ -82,7 +83,7 @@ class SentryAppInstallationsEndpoint(SentryAppInstallationsBaseEndpoint):
         slug = serializer.validated_data.get("slug")
 
         # only published or owned apps are allowed to be installed
-        app = SentryApp.objects.filter(slug=slug).first()
+        app = SentryApp.objects.get_or_none(slug=slug)
         if app is None or (
             app.status != SentryAppStatus.PUBLISHED
             and app.owner_id != organization.id

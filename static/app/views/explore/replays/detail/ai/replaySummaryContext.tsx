@@ -3,11 +3,8 @@ import {createContext, useContext} from 'react';
 import {useOrganizationSeerSetup} from 'sentry/components/events/autofix/useOrganizationSeerSetup';
 import {useEmitTimestampChanges} from 'sentry/utils/replays/playback/hooks/useEmitTimestampChanges';
 import type {ReplayReader} from 'sentry/utils/replays/replayReader';
-import {useOrganization} from 'sentry/utils/useOrganization';
-import {
-  useReplaySummary,
-  type UseReplaySummaryResult,
-} from 'sentry/views/explore/replays/detail/ai/useReplaySummary';
+
+import {useReplaySummary, type UseReplaySummaryResult} from './useReplaySummary';
 
 const ReplaySummaryContext = createContext<UseReplaySummaryResult>({
   summaryData: undefined,
@@ -30,21 +27,12 @@ export function ReplaySummaryContextProvider({
   projectSlug: string | null;
   replay: ReplayReader;
 }) {
-  const organization = useOrganization();
   const {areAiFeaturesAllowed} = useOrganizationSeerSetup();
-  const mobileProject = replay.isVideoReplay();
-  const hasAiSummary =
-    organization.features.includes('replay-ai-summaries') && areAiFeaturesAllowed;
-  const hasMobileSummary = organization.features.includes('replay-ai-summaries-mobile');
+  const hasAiSummary = areAiFeaturesAllowed;
 
   const summaryResult = useReplaySummary(replay, {
     staleTime: 0,
-    enabled: Boolean(
-      replay.getReplay().id &&
-      projectSlug &&
-      hasAiSummary &&
-      (!mobileProject || hasMobileSummary)
-    ),
+    enabled: Boolean(replay.getReplay().id && projectSlug && hasAiSummary),
   });
   useEmitTimestampChanges();
 

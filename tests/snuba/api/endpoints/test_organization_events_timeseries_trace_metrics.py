@@ -1,6 +1,10 @@
 from datetime import timedelta
+from typing import Any
 
+import pytest
 from django.urls import reverse
+from rest_framework.response import Response
+from sentry_protos.snuba.v1.trace_item_pb2 import TraceItem
 
 from sentry.testutils.helpers.datetime import before_now
 from tests.snuba.api.endpoints.test_organization_events import (
@@ -31,7 +35,9 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
             kwargs={"organization_id_or_slug": self.project.organization.slug},
         )
 
-    def _do_request(self, data, url=None, features=None):
+    def _do_request(
+        self, data: dict[str, Any], url: str | None = None, features: dict[str, bool] | None = None
+    ) -> Response:
         return self.client_get(data=data, url=self.url if url is None else url)
 
     def test_simple(self) -> None:
@@ -87,7 +93,7 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
             [
                 self.create_trace_metric(
                     "foo",
-                    1,
+                    2,
                     "counter",
                     timestamp=self.start + timedelta(minutes=1),
                     attributes={"environment": {"string_value": "prod"}},
@@ -129,6 +135,7 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
                 "dataset": "tracemetrics",
                 "excludeOther": 0,
                 "topEvents": 2,
+                "orderby": "-sum(value)",
             }
         )
 
@@ -145,7 +152,7 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
         assert len(timeseries["values"]) == 6
         assert timeseries["yAxis"] == "sum(value)"
         assert timeseries["values"] == build_expected_timeseries(
-            self.start, 60_000, [0, 2, 0, 0, 0, 0], ignore_accuracy=True
+            self.start, 60_000, [0, 3, 0, 0, 0, 0], ignore_accuracy=True
         )
         assert timeseries["groupBy"] == [{"key": "environment", "value": "prod"}]
         assert timeseries["meta"] == {
@@ -210,6 +217,41 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
 
         # The valueType should be "integer" since count aggregates return integer
         assert timeseries["meta"]["valueType"] == "integer"
+        assert timeseries["meta"]["valueUnit"] is None
+
+    def test_timeseries_attribute_aggregates_keep_the_attribute_type(self) -> None:
+        """The metric unit belongs to `value`; aggregates of other attributes keep their own type."""
+        self.store_eap_items(
+            [
+                self.create_trace_metric(
+                    "browser.web_vital.lcp",
+                    100.0,
+                    "distribution",
+                    metric_unit="millisecond",
+                    timestamp=self.start + timedelta(hours=1),
+                    attributes={"score.ratio.lcp": 0.5},
+                )
+            ]
+        )
+
+        y_axis = (
+            "avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)"
+        )
+        response = self._do_request(
+            data={
+                "start": self.start,
+                "end": self.end,
+                "interval": "1h",
+                "yAxis": y_axis,
+                "project": self.project.id,
+                "dataset": "tracemetrics",
+            },
+        )
+        assert response.status_code == 200, response.content
+
+        timeseries = response.data["timeSeries"][0]
+        assert timeseries["yAxis"] == y_axis
+        assert timeseries["meta"]["valueType"] == "percentage"
         assert timeseries["meta"]["valueUnit"] is None
 
     def test_timeseries_count_aggregates_return_integer_in_meta(self) -> None:
@@ -363,7 +405,7 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
         assert timeseries["meta"]["valueType"] == "rate"
         assert timeseries["meta"]["valueUnit"] == "1/minute"
 
-    def test_aggregate_with_unit_filters_for_correct_items(self):
+    def test_aggregate_with_unit_filters_for_correct_items(self) -> None:
         trace_metrics = [
             self.create_trace_metric("request_count", 1, "counter", timestamp=self.start),
             self.create_trace_metric(
@@ -400,7 +442,7 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
         # only the metrics with a unit of millisecond should be counted
         assert response.data["timeSeries"][0]["values"][0]["value"] == 2
 
-    def test_aggregate_with_placeholder_unit_returns_metrics_for_all_unit_types(self):
+    def test_aggregate_with_placeholder_unit_returns_metrics_for_all_unit_types(self) -> None:
         trace_metrics = [
             self.create_trace_metric("request_count", 1, "counter", timestamp=self.start),
             self.create_trace_metric(
@@ -440,7 +482,7 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
         # all metrics should be counted
         assert response.data["timeSeries"][0]["values"][0]["value"] == 4
 
-    def test_aggregate_with_explicit_none_unit_returns_metrics_for_no_unit_items(self):
+    def test_aggregate_with_explicit_none_unit_returns_metrics_for_no_unit_items(self) -> None:
         trace_metrics = [
             self.create_trace_metric("request_count", 1, "counter", timestamp=self.start),
             self.create_trace_metric(
@@ -480,7 +522,7 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
         # only the metrics with a unit of none should be counted
         assert response.data["timeSeries"][0]["values"][0]["value"] == 1
 
-    def test_equation_where_one_term_has_no_data(self):
+    def test_equation_where_one_term_has_no_data(self) -> None:
         trace_metrics = []
         for hour in range(5):
             trace_metrics.append(
@@ -519,3 +561,91 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
         assert timeseries["values"] == build_expected_timeseries(
             self.start, 3_600_000, [2, 2, 2, 1, 2], ignore_accuracy=True
         )
+
+    def _create_web_vital_score(
+        self, vital: str, ratio: float, hour: int, transaction: str = "/"
+    ) -> TraceItem:
+        return self.create_trace_metric(
+            f"browser.web_vital.{vital}",
+            1000.0,
+            "distribution",
+            timestamp=self.start + timedelta(hours=hour, minutes=1),
+            attributes={"sentry.segment.name": transaction, f"score.ratio.{vital}": ratio},
+        )
+
+    def test_web_vital_total_performance_score(self) -> None:
+        self.store_eap_items(
+            [
+                self._create_web_vital_score("lcp", 1.0, hour=0),
+                self._create_web_vital_score("cls", 0.5, hour=0),
+                self._create_web_vital_score("lcp", 0.5, hour=1),
+                self._create_web_vital_score("lcp", 1.0, hour=2),
+                self._create_web_vital_score("cls", 1.0, hour=2),
+            ]
+        )
+
+        self.end = self.start + timedelta(hours=3)
+        response = self._do_request(
+            data={
+                "start": self.start,
+                "end": self.end,
+                "interval": "1h",
+                "yAxis": "performance_score()",
+                "project": self.project.id,
+                "dataset": "tracemetrics",
+            },
+        )
+
+        assert response.status_code == 200, response.content
+        assert len(response.data["timeSeries"]) == 1
+        timeseries = response.data["timeSeries"][0]
+        assert timeseries["yAxis"] == "performance_score()"
+        # only the vitals with data in each bucket contribute their weight (LCP 0.30, CLS 0.15)
+        assert [bucket["value"] for bucket in timeseries["values"]] == pytest.approx(
+            [(1.0 * 0.30 + 0.5 * 0.15) / 0.45, 0.5, 1.0]
+        )
+        assert timeseries["meta"] == {
+            "dataScanned": "full",
+            "valueType": "percentage",
+            "valueUnit": None,
+            "interval": 3_600_000,
+        }
+
+    def test_web_vital_total_opportunity_score_top_events(self) -> None:
+        self.store_eap_items(
+            [
+                self._create_web_vital_score("lcp", 0.5, hour=0, transaction="/slow"),
+                self._create_web_vital_score("lcp", 0.5, hour=0, transaction="/slow"),
+                self._create_web_vital_score("lcp", 1.0, hour=0, transaction="/fast"),
+                self._create_web_vital_score("lcp", 0.0, hour=1, transaction="/slow"),
+                self._create_web_vital_score("lcp", 1.0, hour=1, transaction="/fast"),
+            ]
+        )
+
+        self.end = self.start + timedelta(hours=2)
+        response = self._do_request(
+            data={
+                "start": self.start,
+                "end": self.end,
+                "interval": "1h",
+                "yAxis": "opportunity_score()",
+                "groupBy": ["transaction"],
+                "orderby": "-opportunity_score()",
+                "project": self.project.id,
+                "dataset": "tracemetrics",
+                "excludeOther": 0,
+                "topEvents": 2,
+            },
+        )
+
+        assert response.status_code == 200, response.content
+        assert len(response.data["timeSeries"]) == 2
+
+        slow, fast = response.data["timeSeries"]
+        assert slow["groupBy"] == [{"key": "transaction", "value": "/slow"}]
+        assert [bucket["value"] for bucket in slow["values"]] == pytest.approx(
+            [(2 - 1.0) / 5, (1 - 0.0) / 5]
+        )
+        assert fast["groupBy"] == [{"key": "transaction", "value": "/fast"}]
+        assert [bucket["value"] for bucket in fast["values"]] == pytest.approx([0.0, 0.0])
+        assert slow["meta"]["valueType"] == "percentage"

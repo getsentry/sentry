@@ -3,11 +3,10 @@ import {closestCenter, DndContext, DragOverlay} from '@dnd-kit/core';
 import {arrayMove, SortableContext, verticalListSortingStrategy} from '@dnd-kit/sortable';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {IconDelete} from '@sentry/icons/delete';
 import cloneDeep from 'lodash/cloneDeep';
 
 import {Button} from '@sentry/scraps/button';
-import {Container, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Radio} from '@sentry/scraps/radio';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import type {SelectValue} from '@sentry/scraps/select';
@@ -25,15 +24,44 @@ import {useTags} from 'sentry/utils/useTags';
 import {getDatasetConfig} from 'sentry/views/dashboards/datasetConfig/base';
 import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
 import {usesTimeSeriesData} from 'sentry/views/dashboards/utils';
+import {supportsWidgetTransformations} from 'sentry/views/dashboards/utils/transformations';
 import {correctDragOverlayOffset} from 'sentry/views/dashboards/widgetBuilder/components/common/draggableUtils';
 import {SectionHeader} from 'sentry/views/dashboards/widgetBuilder/components/common/sectionHeader';
 import {SortableVisualizeFieldWrapper} from 'sentry/views/dashboards/widgetBuilder/components/common/sortableFieldWrapper';
 import {ExploreArithmeticBuilder} from 'sentry/views/dashboards/widgetBuilder/components/exploreArithmeticBuilder';
-import {AggregateParameterField} from 'sentry/views/dashboards/widgetBuilder/components/visualize/aggregateParameterField';
-import {SelectRow} from 'sentry/views/dashboards/widgetBuilder/components/visualize/selectRow';
-import {buildTraceItemColumnOptions} from 'sentry/views/dashboards/widgetBuilder/components/visualize/traceItemColumnOptions';
-import {MetricSelectRow} from 'sentry/views/dashboards/widgetBuilder/components/visualize/traceMetrics/metricSelectRow';
-import {MetricsEquationVisualize} from 'sentry/views/dashboards/widgetBuilder/components/visualize/traceMetrics/metricsEquationVisualize';
+import {BuilderStateAction} from 'sentry/views/dashboards/widgetBuilder/constants';
+import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/useWidgetBuilderContext';
+import {useDashboardWidgetSource} from 'sentry/views/dashboards/widgetBuilder/hooks/useDashboardWidgetSource';
+import {useDisableTransactionWidget} from 'sentry/views/dashboards/widgetBuilder/hooks/useDisableTransactionWidget';
+import {useIsEditingWidget} from 'sentry/views/dashboards/widgetBuilder/hooks/useIsEditingWidget';
+import type {TraceMetricsVisualizeModeState} from 'sentry/views/dashboards/widgetBuilder/hooks/useTraceMetricsVisualizeModeState';
+import {useWidgetBuilderTraceItemConfig} from 'sentry/views/dashboards/widgetBuilder/hooks/useWidgetBuilderTraceItemConfig';
+import {SESSIONS_TAGS} from 'sentry/views/dashboards/widgetBuilder/releaseWidget/fields';
+import {hasUnifiedTraceMetricsVisualize} from 'sentry/views/dashboards/widgetBuilder/utils/hasUnifiedTraceMetricsVisualize';
+import {FieldValueKind} from 'sentry/views/discover/table/types';
+import {
+  AddTransformationButton,
+  VisualizeTransformationRows,
+} from 'sentry/views/explore/components/toolbar/toolbarVisualize/visualizeTransformations';
+import {TypeBadge} from 'sentry/views/explore/components/typeBadge';
+import {useTraceItemDatasetAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
+import {HiddenTraceMetricSearchFields} from 'sentry/views/explore/metrics/constants';
+import {MAX_METRICS_ALLOWED} from 'sentry/views/explore/metrics/multiMetricsQueryParams';
+import {TraceItemDataset} from 'sentry/views/explore/types';
+import {
+  supportsConditionalAggregateFilter,
+  withBaseConditionalAggregateField,
+} from 'sentry/views/explore/utils/conditionalAggregate';
+
+import {MetricSelectRow} from './traceMetrics/metricSelectRow';
+import {MetricsEquationVisualize} from './traceMetrics/metricsEquationVisualize';
+import {RowLabel} from './traceMetrics/rowLabel';
+import {TraceMetricEquationRow} from './traceMetrics/traceMetricEquationRow';
+import {HiddenTraceMetricRow, TraceMetricRow} from './traceMetrics/traceMetricRow';
+import {useUnifiedTraceMetricRows} from './traceMetrics/useUnifiedTraceMetricRows';
+import {AggregateParameterField} from './aggregateParameterField';
+import {SelectRow} from './selectRow';
+import {buildTraceItemColumnOptions} from './traceItemColumnOptions';
 import {
   NONE,
   _sortFn,
@@ -45,23 +73,10 @@ import {
   FieldBar,
   FieldRow,
   FieldExtras,
+  DeleteFieldButton,
   StyledArithmeticInput,
-} from 'sentry/views/dashboards/widgetBuilder/components/visualize/utils';
-import {VisualizeGhostField} from 'sentry/views/dashboards/widgetBuilder/components/visualize/visualizeGhostField';
-import {BuilderStateAction} from 'sentry/views/dashboards/widgetBuilder/constants';
-import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/useWidgetBuilderContext';
-import {useDashboardWidgetSource} from 'sentry/views/dashboards/widgetBuilder/hooks/useDashboardWidgetSource';
-import {useDisableTransactionWidget} from 'sentry/views/dashboards/widgetBuilder/hooks/useDisableTransactionWidget';
-import {useIsEditingWidget} from 'sentry/views/dashboards/widgetBuilder/hooks/useIsEditingWidget';
-import type {TraceMetricsVisualizeModeState} from 'sentry/views/dashboards/widgetBuilder/hooks/useTraceMetricsVisualizeModeState';
-import {useWidgetBuilderTraceItemConfig} from 'sentry/views/dashboards/widgetBuilder/hooks/useWidgetBuilderTraceItemConfig';
-import {SESSIONS_TAGS} from 'sentry/views/dashboards/widgetBuilder/releaseWidget/fields';
-import {FieldValueKind} from 'sentry/views/discover/table/types';
-import {TypeBadge} from 'sentry/views/explore/components/typeBadge';
-import {useTraceItemDatasetAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
-import {HiddenTraceMetricSearchFields} from 'sentry/views/explore/metrics/constants';
-import {MAX_METRICS_ALLOWED} from 'sentry/views/explore/metrics/multiMetricsQueryParams';
-import {withBaseConditionalAggregateField} from 'sentry/views/explore/utils/conditionalAggregate';
+} from './utils';
+import {VisualizeGhostField} from './visualizeGhostField';
 
 const NONE_AGGREGATE = {
   textValue: t('field'),
@@ -121,11 +136,21 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
   // Heat maps store their single "Visualize" aggregate in state.fields and use
   // radio selection, mirroring Big Number.
   const isHeatmapWidget = state.displayType === DisplayType.HEATMAP;
+  // These display types show one selected series, so hiding one changes nothing.
+  const hasRadioSelection =
+    isBigNumberWidget || isCategoricalBarWidget || isHeatmapWidget;
+
+  // Behind the flag, aggregates and equations share one list with no mode toggle.
+  const isUnifiedTraceMetrics =
+    state.dataset === WidgetType.TRACEMETRICS &&
+    hasUnifiedTraceMetricsVisualize(organization);
 
   // Heat maps don't support equations, so the equation mode toggle and the
   // "Add Equation" affordances are hidden for them.
   const canShowTraceMetricEquations =
-    state.dataset === WidgetType.TRACEMETRICS && !isHeatmapWidget;
+    state.dataset === WidgetType.TRACEMETRICS &&
+    !isHeatmapWidget &&
+    !isUnifiedTraceMetrics;
 
   const {isEquationMode, handleModeToggle, equationSnapshot} =
     traceMetricsVisualizeMode ?? {
@@ -139,6 +164,15 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
     hiddenKeys = HiddenTraceMetricSearchFields;
   }
   const {traceItemType, ...traceItemOptions} = useWidgetBuilderTraceItemConfig();
+  const transformationDataset =
+    supportsWidgetTransformations(state.dataset, state.displayType) &&
+    organization.features.includes('explore-interpolation-and-smoothing') &&
+    !isEquationMode &&
+    (traceItemType === TraceItemDataset.SPANS ||
+      traceItemType === TraceItemDataset.LOGS ||
+      traceItemType === TraceItemDataset.TRACEMETRICS)
+      ? traceItemType
+      : undefined;
   const {attributes: numericSpanTags} = useTraceItemDatasetAttributes(
     traceItemType,
     traceItemOptions,
@@ -202,6 +236,10 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
 
   const datasetConfig = useMemo(() => getDatasetConfig(state.dataset), [state.dataset]);
 
+  // Heat maps do not support equations.
+  const enableEquations =
+    datasetConfig.enableEquations || (isUnifiedTraceMetrics && !isHeatmapWidget);
+
   // Determines which state field stores the visualization fields:
 
   // - Line, Area, Bar (Time Series): use state.yAxis for aggregates
@@ -235,7 +273,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
     isTimeSeriesWidget ||
     isTableWidget ||
     ((isBigNumberWidget || isCategoricalBarWidget || isHeatmapWidget) &&
-      (datasetConfig.enableEquations || canShowTraceMetricEquations));
+      (enableEquations || canShowTraceMetricEquations));
   // Determines which action to use for updating visualization fields:
   // - Line, Area, Bar (Time Series): SET_Y_AXIS for Y-axis aggregates
   // - Bar (Categorical): SET_CATEGORICAL_AGGREGATE (reducer handles merging with X-axis)
@@ -439,6 +477,55 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
         field.kind as FieldValueKind
       )
     )?.length ?? 0) >= MAX_METRICS_ALLOWED;
+  const maxMetricsTooltip = t(
+    'A widget can have up to %s metrics and equations.',
+    MAX_METRICS_ALLOWED
+  );
+
+  // Row model for the unified list. Labels stay with their rows; the builder
+  // fields are derived from it.
+  const unifiedRows = useUnifiedTraceMetricRows({
+    enabled: isUnifiedTraceMetrics,
+    fields: fields ?? [],
+    selectedAggregate: state.selectedAggregate,
+    updateAction,
+    usesYAxisState,
+    dispatch,
+  });
+
+  const trackRowVisibility = (visible: boolean) =>
+    trackAnalytics('dashboards_views.widget_builder.change', {
+      builder_version: WidgetBuilderVersion.SLIDEOUT,
+      field: 'visualize.toggleRowVisibility',
+      from: source,
+      new_widget: !isEditing,
+      value: visible ? 'show' : 'hide',
+      widget_type: state.dataset ?? '',
+      organization,
+    });
+
+  // Hidden rows render above the field at `anchorIndex`, or after the last one.
+  const renderHiddenRows = (anchorIndex: number, indent: boolean) =>
+    isUnifiedTraceMetrics
+      ? (unifiedRows.hiddenRowsByAnchor.get(anchorIndex)?.map(row => (
+          <HiddenTraceMetricRow
+            key={row.id}
+            row={row}
+            indent={indent}
+            disabled={disableTransactionWidget}
+            onFieldChange={nextField => {
+              unifiedRows.setHiddenRowField(row, nextField);
+              setError?.({...error, queries: []});
+            }}
+            onShow={() => {
+              unifiedRows.show(row);
+              trackRowVisibility(true);
+            }}
+            showDisabledReason={hasMaxMetrics ? maxMetricsTooltip : undefined}
+            transformationDataset={transformationDataset}
+          />
+        )) ?? [])
+      : [];
 
   return (
     <Fragment>
@@ -481,10 +568,19 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                   const activeIndex = getIndex(active.id);
                   const overIndex = getIndex(over.id);
 
-                  if (activeIndex !== overIndex) {
+                  if (activeIndex !== overIndex && isUnifiedTraceMetrics) {
+                    unifiedRows.move(activeIndex, overIndex);
+                  } else if (activeIndex !== overIndex) {
                     dispatch({
                       type: updateAction,
                       payload: arrayMove(fields ?? [], activeIndex, overIndex),
+                      ...(usesYAxisState && {
+                        sourceIndices: arrayMove(
+                          (fields ?? []).map((_, index) => index),
+                          activeIndex,
+                          overIndex
+                        ),
+                      }),
                     });
                   }
                 }
@@ -509,10 +605,11 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                       fields.some(
                         fieldItem => fieldItem.kind === FieldValueKind.EQUATION
                       ) &&
-                      // The spans dataset can have a single equation, so isOnlyFieldOrAggregate
+                      // The spans and metrics datasets can have a single equation, so isOnlyFieldOrAggregate
                       // is not applicable. The errors dataset requires one series to be
                       // selected for equations to work.
-                      state.dataset !== WidgetType.SPANS;
+                      state.dataset !== WidgetType.SPANS &&
+                      state.dataset !== WidgetType.TRACEMETRICS;
 
                     // Depending on the dataset and the display type, we use different options for
                     // displaying in the column select.
@@ -593,321 +690,444 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                         matchingAggregate?.value.meta.parameters.length !== 0) ||
                       fields[index]!.kind === FieldValueKind.FIELD;
 
-                    return (
+                    const fieldTransformationDataset =
+                      field.kind === FieldValueKind.FIELD
+                        ? undefined
+                        : transformationDataset;
+                    const baseField = withBaseConditionalAggregateField(field);
+                    const hasSeriesFilter =
+                      state.dataset === WidgetType.SPANS &&
+                      baseField.kind === FieldValueKind.FUNCTION &&
+                      supportsConditionalAggregateFilter(baseField.function[0]);
+                    const fieldTransformations =
+                      state.transformations?.[0]?.[index] ?? [];
+                    const setFieldTransformations = (
+                      transformations: readonly string[]
+                    ) => {
+                      dispatch({
+                        type: BuilderStateAction.SET_AGGREGATE_TRANSFORMATIONS,
+                        payload: {index, transformations},
+                      });
+                      setError?.({...error, queries: []});
+                    };
+
+                    const rowLabel = isUnifiedTraceMetrics
+                      ? unifiedRows.getLabel(index)
+                      : undefined;
+                    const isReferencedByEquation =
+                      isUnifiedTraceMetrics && unifiedRows.isReferenced(index);
+                    const unifiedRowLabel = rowLabel ? (
+                      <RowLabel
+                        label={rowLabel}
+                        disabled={disableTransactionWidget}
+                        onToggle={
+                          isReferencedByEquation && !hasRadioSelection
+                            ? () => {
+                                unifiedRows.hide(index);
+                                trackRowVisibility(false);
+                              }
+                            : undefined
+                        }
+                      />
+                    ) : null;
+                    const aliasInput = canHaveAlias ? (
+                      <LegendAliasInput
+                        name="alias"
+                        placeholder={t('Add Alias')}
+                        value={field.alias ?? ''}
+                        disabled={disableTransactionWidget}
+                        onChange={e => {
+                          const newFields = cloneDeep(fields);
+                          newFields[index]!.alias = e.target.value;
+                          dispatch(
+                            {type: updateAction, payload: newFields},
+                            {debounceUrl: true}
+                          );
+                        }}
+                        onBlur={e => {
+                          const newFields = cloneDeep(fields);
+                          newFields[index]!.alias = e.target.value;
+                          dispatch({type: updateAction, payload: newFields});
+                          trackAnalytics('dashboards_views.widget_builder.change', {
+                            builder_version: WidgetBuilderVersion.SLIDEOUT,
+                            field: 'visualize.legendAlias',
+                            from: source,
+                            new_widget: !isEditing,
+                            value: '',
+                            widget_type: state.dataset ?? '',
+                            organization,
+                          });
+                        }}
+                      />
+                    ) : null;
+
+                    const metricSelectRow = (
+                      <MetricSelectRow
+                        // Heat maps always count() the metric, so the aggregate
+                        // function is locked (only the metric is selectable),
+                        // mirroring Explore.
+                        disabled={disableTransactionWidget || isHeatmapWidget}
+                        field={field}
+                        onFieldChange={
+                          isUnifiedTraceMetrics
+                            ? nextField => {
+                                unifiedRows.setField(index, nextField);
+                                setError?.({...error, queries: []});
+                              }
+                            : undefined
+                        }
+                        excludeDefaultAggregates={
+                          isUnifiedTraceMetrics ? unifiedRows.hiddenAggregates : undefined
+                        }
+                        fieldSelector={autoSelectFirstColumn =>
+                          field.kind === FieldValueKind.FIELD ? (
+                            <SelectRow
+                              autoSelectFirstColumn={autoSelectFirstColumn}
+                              showAggregateSelector={false}
+                              field={field}
+                              index={index}
+                              hasColumnParameter={hasColumnParameter}
+                              columnOptions={columnOptions}
+                              aggregateOptions={aggregateOptions}
+                              stringFields={stringFields}
+                              error={error}
+                              setError={setError}
+                              fields={fields}
+                              source={source}
+                              isEditing={isEditing}
+                              fieldOptions={fieldOptions}
+                              columnFilterMethod={columnFilterMethod}
+                              aggregates={aggregates}
+                              disabled={disableTransactionWidget}
+                            />
+                          ) : undefined
+                        }
+                        index={index}
+                      />
+                    );
+
+                    return [
+                      ...renderHiddenRows(index, !!canDrag),
                       <SortableVisualizeFieldWrapper
                         dragId={draggableFieldIds[index] ?? ''}
                         canDrag={!!canDrag}
                         key={draggableFieldIds[index]}
                       >
                         {activeId !== null && index === Number(activeId) ? null : (
-                          <FieldRow>
-                            {fields.length > 1 &&
-                              (state.displayType === DisplayType.BIG_NUMBER ||
-                                state.displayType === DisplayType.CATEGORICAL_BAR ||
-                                state.displayType === DisplayType.HEATMAP) && (
-                                <RadioLineItem
-                                  index={index}
-                                  role="radio"
-                                  aria-label="aggregate-selector"
-                                >
-                                  <Radio
-                                    checked={index === state.selectedAggregate}
-                                    onChange={() => {
-                                      dispatch({
-                                        type: BuilderStateAction.SET_SELECTED_AGGREGATE,
-                                        payload: index,
-                                      });
-                                    }}
-                                    onClick={() => {
-                                      trackAnalytics(
-                                        'dashboards_views.widget_builder.change',
-                                        {
-                                          builder_version: WidgetBuilderVersion.SLIDEOUT,
-                                          field: 'visualize.selectAggregate',
-                                          from: source,
-                                          new_widget: !isEditing,
-                                          value: '',
-                                          widget_type: state.dataset ?? '',
-                                          organization,
-                                        }
-                                      );
-                                    }}
-                                    aria-label={'field' + index}
-                                  />
-                                </RadioLineItem>
-                              )}
-                            <FieldBar data-testid="field-bar">
-                              {field.kind === FieldValueKind.EQUATION ? (
-                                state.dataset === WidgetType.SPANS ? (
-                                  <ExploreArithmeticBuilder
-                                    equation={field.field}
-                                    onUpdate={value => {
-                                      dispatch({
-                                        type: updateAction,
-                                        payload: fields.map((_field, i) =>
-                                          i === index ? {..._field, field: value} : _field
-                                        ),
-                                      });
-                                      setError?.({...error, queries: []});
-                                      trackAnalytics(
-                                        'dashboards_views.widget_builder.change',
-                                        {
-                                          builder_version: WidgetBuilderVersion.SLIDEOUT,
-                                          field: 'visualize.updateEquation',
-                                          from: source,
-                                          new_widget: !isEditing,
-                                          value: '',
-                                          widget_type: state.dataset ?? '',
-                                          organization,
-                                        }
-                                      );
-                                    }}
-                                  />
-                                ) : (
-                                  <StyledArithmeticInput
-                                    name="arithmetic"
-                                    key="parameter:text"
-                                    type="text"
-                                    value={field.field}
-                                    disabled={disableTransactionWidget}
-                                    onUpdate={value => {
-                                      dispatch({
-                                        type: updateAction,
-                                        payload: fields.map((_field, i) =>
-                                          i === index ? {..._field, field: value} : _field
-                                        ),
-                                      });
-                                      setError?.({...error, queries: []});
-                                      trackAnalytics(
-                                        'dashboards_views.widget_builder.change',
-                                        {
-                                          builder_version: WidgetBuilderVersion.SLIDEOUT,
-                                          field: 'visualize.updateEquation',
-                                          from: source,
-                                          new_widget: !isEditing,
-                                          value: '',
-                                          widget_type: state.dataset ?? '',
-                                          organization,
-                                        }
-                                      );
-                                    }}
-                                    options={fields}
-                                    placeholder={t('Equation')}
-                                    aria-label={t('Equation')}
-                                  />
-                                )
-                              ) : (
-                                <Fragment>
-                                  {state.dataset === WidgetType.TRACEMETRICS ? (
-                                    <MetricSelectRow
-                                      // Heat maps always count() the metric, so
-                                      // the aggregate function is locked (only the
-                                      // metric is selectable), mirroring Explore.
-                                      disabled={
-                                        disableTransactionWidget || isHeatmapWidget
-                                      }
-                                      field={field}
-                                      fieldSelector={autoSelectFirstColumn =>
-                                        field.kind === FieldValueKind.FIELD ? (
-                                          <SelectRow
-                                            autoSelectFirstColumn={autoSelectFirstColumn}
-                                            showAggregateSelector={false}
-                                            field={field}
-                                            index={index}
-                                            hasColumnParameter={hasColumnParameter}
-                                            columnOptions={columnOptions}
-                                            aggregateOptions={aggregateOptions}
-                                            stringFields={stringFields}
-                                            error={error}
-                                            setError={setError}
-                                            fields={fields}
-                                            source={source}
-                                            isEditing={isEditing}
-                                            fieldOptions={fieldOptions}
-                                            columnFilterMethod={columnFilterMethod}
-                                            aggregates={aggregates}
-                                            disabled={disableTransactionWidget}
-                                          />
-                                        ) : undefined
-                                      }
-                                      index={index}
+                          <Stack gap="md" flex="1" minWidth="0">
+                            <FieldRow>
+                              {fields.length > 1 &&
+                                (state.displayType === DisplayType.BIG_NUMBER ||
+                                  state.displayType === DisplayType.CATEGORICAL_BAR ||
+                                  state.displayType === DisplayType.HEATMAP) && (
+                                  <RadioLineItem
+                                    index={index}
+                                    role="radio"
+                                    aria-label="aggregate-selector"
+                                  >
+                                    <Radio
+                                      checked={index === state.selectedAggregate}
+                                      onChange={() => {
+                                        dispatch({
+                                          type: BuilderStateAction.SET_SELECTED_AGGREGATE,
+                                          payload: index,
+                                        });
+                                      }}
+                                      onClick={() => {
+                                        trackAnalytics(
+                                          'dashboards_views.widget_builder.change',
+                                          {
+                                            builder_version:
+                                              WidgetBuilderVersion.SLIDEOUT,
+                                            field: 'visualize.selectAggregate',
+                                            from: source,
+                                            new_widget: !isEditing,
+                                            value: '',
+                                            widget_type: state.dataset ?? '',
+                                            organization,
+                                          }
+                                        );
+                                      }}
+                                      aria-label={'field' + index}
                                     />
-                                  ) : (
-                                    <SelectRow
+                                  </RadioLineItem>
+                                )}
+                              <FieldBar data-testid="field-bar">
+                                {field.kind === FieldValueKind.EQUATION ? (
+                                  state.dataset === WidgetType.SPANS ? (
+                                    <ExploreArithmeticBuilder
+                                      equation={field.field}
+                                      onUpdate={value => {
+                                        dispatch({
+                                          type: updateAction,
+                                          payload: fields.map((_field, i) =>
+                                            i === index
+                                              ? {..._field, field: value}
+                                              : _field
+                                          ),
+                                        });
+                                        setError?.({...error, queries: []});
+                                        trackAnalytics(
+                                          'dashboards_views.widget_builder.change',
+                                          {
+                                            builder_version:
+                                              WidgetBuilderVersion.SLIDEOUT,
+                                            field: 'visualize.updateEquation',
+                                            from: source,
+                                            new_widget: !isEditing,
+                                            value: '',
+                                            widget_type: state.dataset ?? '',
+                                            organization,
+                                          }
+                                        );
+                                      }}
+                                    />
+                                  ) : isUnifiedTraceMetrics ? (
+                                    <TraceMetricRow
+                                      label={unifiedRowLabel}
+                                      alias={aliasInput}
                                       field={field}
-                                      index={index}
-                                      hasColumnParameter={hasColumnParameter}
-                                      columnOptions={columnOptions}
-                                      aggregateOptions={aggregateOptions}
-                                      stringFields={stringFields}
-                                      error={error}
-                                      setError={setError}
-                                      fields={fields}
-                                      source={source}
-                                      isEditing={isEditing}
-                                      fieldOptions={fieldOptions}
-                                      columnFilterMethod={columnFilterMethod}
-                                      aggregates={aggregates}
                                       disabled={disableTransactionWidget}
-                                    />
-                                  )}
-                                  {field.kind === FieldValueKind.FUNCTION &&
-                                    parameterRefinements.length > 0 && (
-                                      <ParameterRefinements>
-                                        {parameterRefinements.map(
-                                          (parameter: any, parameterIndex: any) => {
-                                            // The current value is displaced by 2 because the first two parameters
-                                            // are the aggregate name and the column selection
-                                            const currentValue =
-                                              field.function[parameterIndex + 2] || '';
-                                            const key = `${field.function.join('_')}-${parameterIndex}`;
-                                            return (
-                                              <AggregateParameterField
-                                                key={key}
-                                                parameter={parameter}
-                                                fieldValue={field}
-                                                currentValue={currentValue}
-                                                onChange={value => {
-                                                  const newFields = cloneDeep(fields);
-                                                  if (
-                                                    newFields[index]!.kind !==
-                                                    FieldValueKind.FUNCTION
-                                                  ) {
-                                                    return;
-                                                  }
-                                                  newFields[index]!.function[
-                                                    parameterIndex + 2
-                                                  ] = value;
-                                                  dispatch({
-                                                    type: updateAction,
-                                                    payload: newFields,
-                                                  });
-                                                  setError?.({...error, queries: []});
-                                                }}
-                                              />
-                                            );
-                                          }
-                                        )}
-                                      </ParameterRefinements>
-                                    )}
-                                  {isApdexOrUserMisery &&
-                                    field.kind === FieldValueKind.FUNCTION && (
-                                      <AggregateParameterField
-                                        parameter={
-                                          matchingAggregate?.value.meta.parameters[0]
-                                        }
-                                        fieldValue={field}
-                                        currentValue={field.function[1]}
-                                        onChange={value => {
-                                          const newFields = cloneDeep(fields);
-                                          if (
-                                            newFields[index]!.kind !==
-                                            FieldValueKind.FUNCTION
-                                          ) {
-                                            return;
-                                          }
-                                          newFields[index]!.function[1] = value;
-                                          dispatch({
-                                            type: updateAction,
-                                            payload: newFields,
-                                          });
+                                    >
+                                      <TraceMetricEquationRow
+                                        expression={unifiedRows.getExpression(index)}
+                                        resolved={field.field}
+                                        referenceMap={unifiedRows.referenceMap}
+                                        disabled={disableTransactionWidget}
+                                        onChange={expression => {
+                                          unifiedRows.setExpression(index, expression);
                                           setError?.({...error, queries: []});
                                         }}
                                       />
+                                    </TraceMetricRow>
+                                  ) : (
+                                    <StyledArithmeticInput
+                                      name="arithmetic"
+                                      key="parameter:text"
+                                      type="text"
+                                      value={field.field}
+                                      disabled={disableTransactionWidget}
+                                      onUpdate={value => {
+                                        dispatch({
+                                          type: updateAction,
+                                          payload: fields.map((_field, i) =>
+                                            i === index
+                                              ? {..._field, field: value}
+                                              : _field
+                                          ),
+                                        });
+                                        setError?.({...error, queries: []});
+                                        trackAnalytics(
+                                          'dashboards_views.widget_builder.change',
+                                          {
+                                            builder_version:
+                                              WidgetBuilderVersion.SLIDEOUT,
+                                            field: 'visualize.updateEquation',
+                                            from: source,
+                                            new_widget: !isEditing,
+                                            value: '',
+                                            widget_type: state.dataset ?? '',
+                                            organization,
+                                          }
+                                        );
+                                      }}
+                                      options={fields}
+                                      placeholder={t('Equation')}
+                                      aria-label={t('Equation')}
+                                    />
+                                  )
+                                ) : (
+                                  <Fragment>
+                                    {state.dataset === WidgetType.TRACEMETRICS ? (
+                                      isUnifiedTraceMetrics ? (
+                                        <TraceMetricRow
+                                          label={unifiedRowLabel}
+                                          alias={aliasInput}
+                                          field={field}
+                                          disabled={disableTransactionWidget}
+                                          onFieldChange={nextField => {
+                                            unifiedRows.setField(index, nextField);
+                                            setError?.({...error, queries: []});
+                                          }}
+                                        >
+                                          {metricSelectRow}
+                                        </TraceMetricRow>
+                                      ) : (
+                                        metricSelectRow
+                                      )
+                                    ) : (
+                                      <SelectRow
+                                        field={field}
+                                        index={index}
+                                        hasColumnParameter={hasColumnParameter}
+                                        columnOptions={columnOptions}
+                                        aggregateOptions={aggregateOptions}
+                                        stringFields={stringFields}
+                                        error={error}
+                                        setError={setError}
+                                        fields={fields}
+                                        source={source}
+                                        isEditing={isEditing}
+                                        fieldOptions={fieldOptions}
+                                        columnFilterMethod={columnFilterMethod}
+                                        aggregates={aggregates}
+                                        disabled={disableTransactionWidget}
+                                      />
                                     )}
-                                </Fragment>
-                              )}
-                            </FieldBar>
-                            <FieldExtras
-                              compact={
-                                isTimeSeriesWidget ||
-                                isBigNumberWidget ||
-                                isCategoricalBarWidget ||
-                                isHeatmapWidget
-                              }
-                            >
-                              {canHaveAlias && (
-                                <LegendAliasInput
-                                  name="alias"
-                                  placeholder={t('Add Alias')}
-                                  value={field.alias ?? ''}
-                                  disabled={disableTransactionWidget}
-                                  onChange={e => {
-                                    const newFields = cloneDeep(fields);
-                                    newFields[index]!.alias = e.target.value;
-                                    dispatch(
-                                      {
-                                        type: updateAction,
-                                        payload: newFields,
-                                      },
-                                      {debounceUrl: true}
-                                    );
-                                  }}
-                                  onBlur={e => {
-                                    const newFields = cloneDeep(fields);
-                                    newFields[index]!.alias = e.target.value;
-                                    dispatch({
-                                      type: updateAction,
-                                      payload: newFields,
-                                    });
-                                    trackAnalytics(
-                                      'dashboards_views.widget_builder.change',
-                                      {
-                                        builder_version: WidgetBuilderVersion.SLIDEOUT,
-                                        field: 'visualize.legendAlias',
-                                        from: source,
-                                        new_widget: !isEditing,
-                                        value: '',
-                                        widget_type: state.dataset ?? '',
-                                        organization,
+                                    {field.kind === FieldValueKind.FUNCTION &&
+                                      parameterRefinements.length > 0 && (
+                                        <ParameterRefinements>
+                                          {parameterRefinements.map(
+                                            (parameter: any, parameterIndex: any) => {
+                                              // The current value is displaced by 2 because the first two parameters
+                                              // are the aggregate name and the column selection
+                                              const currentValue =
+                                                field.function[parameterIndex + 2] || '';
+                                              const key = `${field.function.join('_')}-${parameterIndex}`;
+                                              return (
+                                                <AggregateParameterField
+                                                  key={key}
+                                                  parameter={parameter}
+                                                  fieldValue={field}
+                                                  currentValue={currentValue}
+                                                  onChange={value => {
+                                                    const newFields = cloneDeep(fields);
+                                                    if (
+                                                      newFields[index]!.kind !==
+                                                      FieldValueKind.FUNCTION
+                                                    ) {
+                                                      return;
+                                                    }
+                                                    newFields[index]!.function[
+                                                      parameterIndex + 2
+                                                    ] = value;
+                                                    dispatch({
+                                                      type: updateAction,
+                                                      payload: newFields,
+                                                    });
+                                                    setError?.({...error, queries: []});
+                                                  }}
+                                                />
+                                              );
+                                            }
+                                          )}
+                                        </ParameterRefinements>
+                                      )}
+                                    {isApdexOrUserMisery &&
+                                      field.kind === FieldValueKind.FUNCTION && (
+                                        <AggregateParameterField
+                                          parameter={
+                                            matchingAggregate?.value.meta.parameters[0]
+                                          }
+                                          fieldValue={field}
+                                          currentValue={field.function[1]}
+                                          onChange={value => {
+                                            const newFields = cloneDeep(fields);
+                                            if (
+                                              newFields[index]!.kind !==
+                                              FieldValueKind.FUNCTION
+                                            ) {
+                                              return;
+                                            }
+                                            newFields[index]!.function[1] = value;
+                                            dispatch({
+                                              type: updateAction,
+                                              payload: newFields,
+                                            });
+                                            setError?.({...error, queries: []});
+                                          }}
+                                        />
+                                      )}
+                                  </Fragment>
+                                )}
+                              </FieldBar>
+                              <FieldExtras
+                                compact={
+                                  isTimeSeriesWidget ||
+                                  isBigNumberWidget ||
+                                  isCategoricalBarWidget ||
+                                  isHeatmapWidget ||
+                                  isUnifiedTraceMetrics
+                                }
+                              >
+                                {!isUnifiedTraceMetrics && aliasInput}
+                                <Flex
+                                  direction={hasSeriesFilter ? 'column' : 'row'}
+                                  gap="md"
+                                  alignSelf="start"
+                                >
+                                  {fieldTransformationDataset && (
+                                    <Flex align="center" height={theme.form.md.height}>
+                                      <AddTransformationButton
+                                        iconOnly
+                                        analyticsSource="dashboards"
+                                        traceItemDataset={fieldTransformationDataset}
+                                        transformations={fieldTransformations}
+                                        onChange={setFieldTransformations}
+                                      />
+                                    </Flex>
+                                  )}
+                                  {(!isBigNumberWidget ||
+                                    enableEquations ||
+                                    (isBigNumberWidget && fields.length > 1)) && (
+                                    <DeleteFieldButton
+                                      disabled={
+                                        fields.length <= 1 ||
+                                        !canDelete ||
+                                        isOnlyFieldOrAggregate ||
+                                        isReferencedByEquation
                                       }
-                                    );
-                                  }}
-                                />
-                              )}
-                              {(!isBigNumberWidget ||
-                                datasetConfig.enableEquations ||
-                                (isBigNumberWidget && fields.length > 1)) && (
-                                <Button
-                                  variant="transparent"
-                                  icon={<IconDelete />}
-                                  size="zero"
-                                  disabled={
-                                    fields.length <= 1 ||
-                                    !canDelete ||
-                                    isOnlyFieldOrAggregate
-                                  }
-                                  onClick={() => {
-                                    dispatch({
-                                      type: BuilderStateAction.DELETE_AGGREGATE,
-                                      payload: index,
-                                    });
+                                      disabledReason={
+                                        isReferencedByEquation
+                                          ? t('This series is used in an equation.')
+                                          : undefined
+                                      }
+                                      onClick={() => {
+                                        dispatch({
+                                          type: BuilderStateAction.DELETE_AGGREGATE,
+                                          payload: index,
+                                        });
 
-                                    trackAnalytics(
-                                      'dashboards_views.widget_builder.change',
-                                      {
-                                        builder_version: WidgetBuilderVersion.SLIDEOUT,
-                                        field:
-                                          field.kind === FieldValueKind.EQUATION
-                                            ? 'visualize.deleteEquation'
-                                            : 'visualize.deleteField',
-                                        from: source,
-                                        new_widget: !isEditing,
-                                        value: '',
-                                        widget_type: state.dataset ?? '',
-                                        organization,
-                                      }
-                                    );
-                                  }}
-                                  aria-label={t('Remove field')}
+                                        trackAnalytics(
+                                          'dashboards_views.widget_builder.change',
+                                          {
+                                            builder_version:
+                                              WidgetBuilderVersion.SLIDEOUT,
+                                            field:
+                                              field.kind === FieldValueKind.EQUATION
+                                                ? 'visualize.deleteEquation'
+                                                : 'visualize.deleteField',
+                                            from: source,
+                                            new_widget: !isEditing,
+                                            value: '',
+                                            widget_type: state.dataset ?? '',
+                                            organization,
+                                          }
+                                        );
+                                      }}
+                                    />
+                                  )}
+                                </Flex>
+                              </FieldExtras>
+                            </FieldRow>
+                            {fieldTransformationDataset &&
+                              fieldTransformations.length > 0 && (
+                                <VisualizeTransformationRows
+                                  traceItemDataset={fieldTransformationDataset}
+                                  analyticsSource="dashboards"
+                                  transformations={fieldTransformations}
+                                  layout="inline"
+                                  size="sm"
+                                  gap="md"
+                                  onChange={setFieldTransformations}
                                 />
                               )}
-                            </FieldExtras>
-                          </FieldRow>
+                          </Stack>
                         )}
-                      </SortableVisualizeFieldWrapper>
-                    );
+                      </SortableVisualizeFieldWrapper>,
+                    ];
                   })}
+                  {renderHiddenRows(fields?.length ?? 0, !!canDrag)}
                 </Stack>
               </SortableContext>
               <DragOverlay
@@ -929,10 +1149,11 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
             </DndContext>
           </StyledFieldGroup>
           {canAddFields && (
-            <AddButtons>
+            <Flex display="inline-flex" gap="lg">
               <AddButton
                 variant="link"
                 disabled={disableTransactionWidget || hasMaxMetrics}
+                tooltipProps={hasMaxMetrics ? {title: maxMetricsTooltip} : undefined}
                 aria-label={
                   isTimeSeriesWidget
                     ? t('Add Series')
@@ -941,13 +1162,16 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                       : t('Add Column')
                 }
                 onClick={() => {
+                  // New trace metric rows copy the last metric row, never an equation.
+                  const lastMetricField =
+                    state.dataset === WidgetType.TRACEMETRICS
+                      ? fields?.findLast(f => f.kind === FieldValueKind.FUNCTION)
+                      : undefined;
                   dispatch({
                     type: updateAction,
                     payload: [
                       ...(fields ?? []),
-                      state.dataset === WidgetType.TRACEMETRICS && fields?.length
-                        ? cloneDeep(fields?.[fields.length - 1]!)
-                        : cloneDeep(defaultField),
+                      cloneDeep(lastMetricField ?? defaultField),
                     ],
                   });
 
@@ -968,11 +1192,12 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                     ? t('+ Add Field')
                     : t('+ Add Column')}
               </AddButton>
-              {datasetConfig.enableEquations &&
-                state.dataset !== WidgetType.TRACEMETRICS && (
+              {enableEquations &&
+                (state.dataset !== WidgetType.TRACEMETRICS || isUnifiedTraceMetrics) && (
                   <AddButton
                     variant="link"
-                    disabled={disableTransactionWidget}
+                    disabled={disableTransactionWidget || hasMaxMetrics}
+                    tooltipProps={hasMaxMetrics ? {title: maxMetricsTooltip} : undefined}
                     aria-label={t('Add Equation')}
                     onClick={() => {
                       dispatch({
@@ -997,7 +1222,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                     {t('+ Add Equation')}
                   </AddButton>
                 )}
-            </AddButtons>
+            </Flex>
           )}
         </Fragment>
       )}
@@ -1007,11 +1232,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
 
 const AddButton = styled(Button)`
   margin-top: ${p => p.theme.space.md};
-`;
-
-const AddButtons = styled('div')`
-  display: inline-flex;
-  gap: ${p => p.theme.space.lg};
 `;
 
 const StyledFieldGroup = styled(FieldGroup)`

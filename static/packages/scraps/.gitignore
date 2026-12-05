@@ -1,4 +1,4 @@
 dist/
 .types/
-.verify-*/
 .artifacts/
+public/

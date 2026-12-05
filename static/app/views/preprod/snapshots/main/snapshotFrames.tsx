@@ -1,8 +1,12 @@
 import {useTheme, css} from '@emotion/react';
 import styled from '@emotion/styled';
 
-import {Container, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Heading} from '@sentry/scraps/text';
+
+import {t} from 'sentry/locale';
+
+import {ViewedCheckbox} from './viewedCheckbox';
 
 export function SnapshotCardFrame({
   children,
@@ -18,7 +22,7 @@ export function SnapshotCardFrame({
       gap="0"
       width="100%"
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="md"
       overflow="hidden"
       {...(fillHeight ? {flex: '1', minHeight: '0'} : {})}
@@ -29,13 +33,35 @@ export function SnapshotCardFrame({
   );
 }
 
-export function SnapshotGroupHeader({name}: {name: string}) {
+export function SnapshotGroupHeader({
+  name,
+  isViewed = false,
+  onToggleViewed,
+}: {
+  name: string;
+  isViewed?: boolean | 'indeterminate';
+  onToggleViewed?: () => void;
+}) {
   return (
-    <Container padding="lg xl" borderBottom="secondary" background="primary">
-      <Heading as="h3" size="md">
+    <Flex
+      align="center"
+      justify="between"
+      gap="md"
+      padding="lg xl"
+      borderBottomColor={isViewed === true ? undefined : 'secondary'}
+      background="primary"
+    >
+      <Heading as="h3" size="md" ellipsis>
         {name}
       </Heading>
-    </Container>
+      {onToggleViewed && (
+        <ViewedCheckbox
+          checked={isViewed}
+          onChange={onToggleViewed}
+          aria-label={t('All in %s viewed', name)}
+        />
+      )}
+    </Flex>
   );
 }
 
@@ -63,9 +89,7 @@ export function SnapshotVariantFrame({
           position="absolute"
           inset={0}
           pointerEvents="none"
-          style={{
-            border: `1px solid ${theme.tokens.border.accent.vibrant}`,
-          }}
+          style={{border: `1px solid ${theme.tokens.border.accent.vibrant}`}}
         />
       ) : null}
     </SnapshotVariantContainer>
@@ -74,7 +98,7 @@ export function SnapshotVariantFrame({
 
 export function SnapshotCanvasWrapper({children}: {children: React.ReactNode}) {
   return (
-    <Container background="secondary" border="primary" radius="sm" overflow="hidden">
+    <Container background="secondary" borderColor="primary" radius="sm" overflow="hidden">
       {children}
     </Container>
   );

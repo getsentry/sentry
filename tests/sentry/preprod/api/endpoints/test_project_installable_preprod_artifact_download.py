@@ -1,3 +1,4 @@
+import plistlib
 from datetime import timedelta
 
 from django.utils import timezone
@@ -36,7 +37,12 @@ class ProjectInstallablePreprodArtifactDownloadEndpointTest(TestCase):
             download_count=0,
         )
 
-    def _get_url(self, organization_id_or_slug=None, project_id_or_slug=None, url_path=None):
+    def _get_url(
+        self,
+        organization_id_or_slug: str | None = None,
+        project_id_or_slug: str | None = None,
+        url_path: str | None = None,
+    ) -> str:
         org = organization_id_or_slug or self.organization.slug
         proj = project_id_or_slug or self.project.slug
         path = url_path or self.installable.url_path
@@ -93,6 +99,23 @@ class ProjectInstallablePreprodArtifactDownloadEndpointTest(TestCase):
         initial_count = self.installable.download_count or 0
         self.installable.refresh_from_db()
         assert self.installable.download_count == initial_count
+
+    def test_download_plist_escapes_xml_special_characters(self) -> None:
+        self.mobile_app_info.app_name = "A&B <App>"
+        self.mobile_app_info.save()
+
+        url = self._get_url() + "?response_format=plist"
+        response = self.client.get(url)
+
+        assert response.status_code == 200
+        manifest = plistlib.loads(response.content)
+        assert manifest["items"][0]["metadata"] == {
+            "bundle-identifier": "com.example.TestApp",
+            "bundle-version": "1.2.3",
+            "kind": "software",
+            "platform-identifier": "com.apple.platform.iphoneos",
+            "title": "A&B <App>",
+        }
 
     def test_installable_not_found(self) -> None:
         url = self._get_url(url_path="nonexistent-path")

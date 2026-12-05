@@ -1,22 +1,20 @@
 import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
 
+import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {openNavigateToExternalLinkModal} from 'sentry/actionCreators/modal';
-import {
-  getLeadHint,
-  getPlatform,
-  isDotnet,
-  isPotentiallyThirdPartyFrame,
-} from 'sentry/components/events/interfaces/frame/utils';
 import {useStackTraceFrameContext} from 'sentry/components/stackTrace/stackTraceContext';
+import type {StackTraceFrameHeaderProps} from 'sentry/components/stackTrace/types';
 import {t} from 'sentry/locale';
 import type {Event, Frame} from 'sentry/types/event';
 import type {PlatformKey} from 'sentry/types/platform';
 import {defined} from 'sentry/utils/defined';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
+
+import {getLeadHint, getPlatform, isDotnet, isPotentiallyThirdPartyFrame} from './utils';
 
 function getFrameDisplayPath(frame: Frame, platform: PlatformKey, event: Event) {
   const framePlatform = getPlatform(frame.platform, platform);
@@ -51,25 +49,10 @@ function formatFrameLocation(
   return `${path}:${lineNo}:${colNo}`;
 }
 
-interface FrameHeaderProps {
-  /**
-   * Custom trailing actions for this frame. Pass a ReactNode, or a render
-   * function that receives `isHovering`.
-   */
-  actions?: React.ReactNode | ((props: {isHovering: boolean}) => React.ReactNode);
-}
-
-export function FrameHeader({actions}: FrameHeaderProps) {
+export function FrameHeader({actions}: StackTraceFrameHeaderProps) {
   const [isHovering, setIsHovering] = useState(false);
-  const {
-    frame,
-    frameContextId,
-    isExpandable,
-    isExpanded,
-    nextFrame,
-    platform,
-    toggleExpansion,
-  } = useStackTraceFrameContext();
+  const {frame, isExpandable, isExpanded, nextFrame, platform, toggleExpansion} =
+    useStackTraceFrameContext();
 
   const resolvedActions = typeof actions === 'function' ? actions({isHovering}) : actions;
   const leadsToApp = !frame.inApp && (nextFrame?.inApp || !nextFrame);
@@ -80,8 +63,6 @@ export function FrameHeader({actions}: FrameHeaderProps) {
       data-test-id="core-stacktrace-frame-title"
       isExpandable={isExpandable}
       hasLeadHint={hasLeadHint}
-      aria-expanded={isExpandable ? isExpanded : undefined}
-      aria-controls={isExpandable ? frameContextId : undefined}
       onClick={() => {
         const selectedText = window.getSelection()?.toString();
         if (isExpandable && !selectedText) {
@@ -102,11 +83,11 @@ export function FrameHeader({actions}: FrameHeaderProps) {
         <FrameContext frame={frame} platform={platform} />
       </MainContent>
 
-      <ActionArea>
+      <Flex align="center" gap="xs" minWidth="0">
         <TrailingActions data-test-id="core-stacktrace-frame-trailing">
           {resolvedActions}
         </TrailingActions>
-      </ActionArea>
+      </Flex>
     </HeaderGrid>
   );
 }
@@ -172,20 +153,36 @@ function FrameContext({frame, platform}: {frame: Frame; platform: PlatformKey}) 
   return (
     <ContextWrapper>
       {hasFrameFunction ? (
-        <FunctionContext>
+        <Flex
+          as="span"
+          display="inline-flex"
+          align="baseline"
+          flex="0 1 auto"
+          gap="sm"
+          minWidth="0"
+          overflow="hidden"
+        >
           <Text as="span" size="xs" variant="muted" monospace>
             {t('in')}
           </Text>
           <FuncName>{frameFunctionName}</FuncName>
-        </FunctionContext>
+        </Flex>
       ) : null}
       {showPackage ? (
-        <PackageContext>
+        <Flex
+          as="span"
+          display="inline-flex"
+          align="baseline"
+          flex="0 999 auto"
+          gap="sm"
+          minWidth="0"
+          overflow="hidden"
+        >
           <Text as="span" size="xs" variant="muted" monospace>
             {t('within')}
           </Text>
           <PkgName>{frame.package}</PkgName>
-        </PackageContext>
+        </Flex>
       ) : null}
     </ContextWrapper>
   );
@@ -281,13 +278,6 @@ const MainContent = styled('div')<{isExpanded: boolean; isMuted: boolean}>`
   min-width: 0;
 `;
 
-const ActionArea = styled('div')`
-  display: flex;
-  align-items: center;
-  gap: ${p => p.theme.space.xs};
-  min-width: 0;
-`;
-
 const TrailingActions = styled('div')`
   display: flex;
   align-items: center;
@@ -295,10 +285,7 @@ const TrailingActions = styled('div')`
   margin-left: auto;
 `;
 
-const LocationWrapper = styled('span')<{
-  hasFunction: boolean;
-  isExpanded: boolean;
-}>`
+const LocationWrapper = styled('span')<{hasFunction: boolean; isExpanded: boolean}>`
   display: inline-flex;
   align-items: baseline;
   min-width: 0;
@@ -342,24 +329,6 @@ const ContextWrapper = styled('span')`
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-`;
-
-const FunctionContext = styled('span')`
-  display: inline-flex;
-  align-items: baseline;
-  flex: 0 1 auto;
-  gap: ${p => p.theme.space.sm};
-  min-width: 0;
-  overflow: hidden;
-`;
-
-const PackageContext = styled('span')`
-  display: inline-flex;
-  align-items: baseline;
-  flex: 0 999 auto;
-  gap: ${p => p.theme.space.sm};
-  min-width: 0;
-  overflow: hidden;
 `;
 
 const FuncName = styled('span')`

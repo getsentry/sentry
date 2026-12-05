@@ -36,6 +36,7 @@ _BASE_RESPONSE = {
     "baseBuildId": None,
     "baseAppInfo": None,
     "comparisons": None,
+    "status": None,
 }
 
 
@@ -88,7 +89,7 @@ class PreprodExamples:
                         "baseSize": 4096,
                         "path": "lib/armeabi-v7a/libnative.so",
                         "itemType": "native_library",
-                        "type": "modified",
+                        "type": "increased",
                         "diffItems": None,
                     }
                 ],
@@ -388,6 +389,7 @@ class PreprodExamples:
         "diff_threshold": 0.01,
         "comparison_state": "success",
         "approval_status": "requires_approval",
+        "status": "action_required",
         "comparison_error_message": None,
         "approvers": [],
     }
@@ -429,6 +431,7 @@ class PreprodExamples:
         "diff_threshold": 0.01,
         "comparison_state": None,
         "approval_status": None,
+        "status": None,
         "comparison_error_message": None,
         "approvers": [],
     }
@@ -570,6 +573,48 @@ class PreprodExamples:
             "Latest Base Snapshot",
             value=EXAMPLE_LATEST_BASE_SNAPSHOT,
             status_codes=["200"],
+            response_only=True,
+        ),
+    ]
+
+    ASSEMBLE_ARTIFACT = [
+        OpenApiExample(
+            "Build created",
+            value={
+                "state": "created",
+                "missingChunks": [],
+                "artifactUrl": "https://org-slug.sentry.io/preprod/size/123/",
+            },
+            status_codes=["200"],
+            response_only=True,
+        ),
+        OpenApiExample(
+            "Chunks missing",
+            value={
+                "state": "not_found",
+                "missingChunks": ["5b1e9c6d0f2a4e8b7c3d1a9f0e6b2c4d8a7f3e1b"],
+            },
+            status_codes=["200"],
+            response_only=True,
+        ),
+    ]
+
+    SNAPSHOT_ARCHIVE_STATUS = [
+        OpenApiExample(
+            "Archive ready",
+            value={"ready": True},
+            status_codes=["200"],
+            response_only=True,
+        ),
+    ]
+
+    START_SNAPSHOT_ARCHIVE = [
+        OpenApiExample(
+            "Archive build started",
+            value={
+                "detail": "Building your snapshot archive — we'll email you a download link when it's ready."
+            },
+            status_codes=["202"],
             response_only=True,
         ),
     ]

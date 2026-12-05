@@ -5,7 +5,7 @@ import {Link} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import Feature from 'sentry/components/acl/feature';
+import {Feature} from 'sentry/components/acl/feature';
 import {t, tct} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeMonitorBasePathname} from 'sentry/views/detectors/pathnames';
@@ -61,10 +61,16 @@ function InsightsSecondaryNavigationImpl() {
     hasInsightsToDashboards,
   });
 
-  return (
-    <Fragment>
-      <SecondaryNavigation.Header>{t('Insights')}</SecondaryNavigation.Header>
-      <SecondaryNavigation.Body>
+  const header = (
+    <SecondaryNavigation.Header>
+      <SecondaryNavigation.HeaderTitle>{t('Insights')}</SecondaryNavigation.HeaderTitle>
+    </SecondaryNavigation.Header>
+  );
+  const tabs = [
+    {
+      id: 'insights-main',
+      label: t('Domains'),
+      content: (
         <SecondaryNavigation.Section id="insights-main">
           <SecondaryNavigation.List>
             <SecondaryNavigation.ListItem>
@@ -93,7 +99,12 @@ function InsightsSecondaryNavigationImpl() {
             </SecondaryNavigation.ListItem>
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
-        <SecondaryNavigation.Separator />
+      ),
+    },
+    {
+      id: 'insights-ai',
+      label: t('AI'),
+      content: (
         <SecondaryNavigation.Section id="insights-ai" title={t('AI')}>
           <SecondaryNavigation.List>
             <SecondaryNavigation.ListItem>
@@ -114,7 +125,12 @@ function InsightsSecondaryNavigationImpl() {
             </SecondaryNavigation.ListItem>
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
-        <SecondaryNavigation.Separator />
+      ),
+    },
+    {
+      id: 'insights-monitors',
+      label: t('Monitors'),
+      content: (
         <SecondaryNavigation.Section id="insights-monitors">
           <SecondaryNavigation.List>
             <SecondaryNavigation.ListItem>
@@ -177,16 +193,24 @@ function InsightsSecondaryNavigationImpl() {
             </Feature>
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
-        {!hasInsightsToDashboards && (
-          <Fragment>
-            <SecondaryNavigation.Separator />
-            <ProjectsNavigationItems
-              allProjectsAnalyticsItemName="insights_projects_all"
-              starredAnalyticsItemName="insights_project_starred"
-            />
-          </Fragment>
-        )}
-      </SecondaryNavigation.Body>
+      ),
+    },
+    !hasInsightsToDashboards && {
+      id: 'insights-projects',
+      label: t('Projects'),
+      content: (
+        <ProjectsNavigationItems
+          allProjectsAnalyticsItemName="insights_projects_all"
+          starredAnalyticsItemName="insights_project_starred"
+        />
+      ),
+    },
+  ];
+
+  return (
+    <Fragment>
+      {header}
+      <SecondaryNavigation.Body tabs={tabs} />
     </Fragment>
   );
 }

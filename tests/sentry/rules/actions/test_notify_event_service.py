@@ -1,4 +1,5 @@
-from typing import cast
+from datetime import timedelta
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -9,29 +10,31 @@ from django.utils import timezone
 from sentry.eventstream.types import EventStreamEventType
 from sentry.grouping.grouptype import ErrorGroupType
 from sentry.incidents.endpoints.serializers.incident import IncidentSerializerResponse
+from sentry.incidents.grouptype import MetricIssue
+from sentry.incidents.models.alert_rule import AlertRuleDetectionType, AlertRuleThresholdType
 from sentry.incidents.models.incident import IncidentStatus
 from sentry.incidents.typings.metric_detector import (
     AlertContext,
     MetricIssueContext,
     NotificationContext,
 )
+from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.options.project_option import ProjectOption
-from sentry.models.rule import Rule
 from sentry.rules.actions.notify_event_service import (
     NotifyEventServiceAction,
     send_incident_alert_notification,
 )
 from sentry.sentry_apps.tasks.sentry_apps import notify_sentry_app
 from sentry.silo.base import SiloMode
+from sentry.snuba.dataset import Dataset
+from sentry.snuba.models import SnubaQuery
+from sentry.snuba.subscriptions import create_snuba_query
 from sentry.tasks.post_process import post_process_group
 from sentry.testutils.cases import RuleTestCase, TestCase
-from sentry.testutils.helpers.issue_alert_migration import IssueAlertMigrator
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_snuba
 from sentry.utils import json
-from sentry.workflow_engine.models import DataConditionGroupAction, WorkflowDataConditionGroup
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
-from sentry.workflow_engine.typings.notification_action import ActionTarget
 from tests.sentry.workflow_engine.test_base import BaseWorkflowTest
 
 pytestmark = [requires_snuba]
@@ -48,19 +51,6 @@ class NotifyEventServiceWebhookActionTest(RuleTestCase, BaseWorkflowTest):
         ProjectOption.objects.set_value(
             project=self.event.project, key="webhooks:enabled", value=True
         )
-
-        self.rule_webhook_data = {
-            "conditions": [
-                {"id": "sentry.rules.conditions.first_seen_event.FirstSeenEventCondition"}
-            ],
-            "actions": [
-                {
-                    "id": "sentry.rules.actions.notify_event_service.NotifyEventServiceAction",
-                    "service": "webhooks",
-                    "uuid": uuid4().hex,
-                }
-            ],
-        }
 
     @responses.activate
     def test_applies_correctly_for_legacy_webhooks_aci(self) -> None:
@@ -117,49 +107,15 @@ class NotifyEventServiceWebhookActionTest(RuleTestCase, BaseWorkflowTest):
         assert payload["event"]["event_id"] == self.event.event_id
         assert payload["triggering_rules"] == ["error_workflow"]
 
-    @responses.activate
-    def test_legacy_webhooks_uneven_dual_write_aci(self) -> None:
-        """
-        Test that if a dual written Rule has it's Action updated to email instead that we do not fire a response to the webhook
-        """
-        responses.add(method=responses.POST, url="http://my-fake-webhook.io", json={}, status=408)
-        rule = Rule.objects.create(
-            label="bad stuff happening",
-            project=self.event.project,
-            data=self.rule_webhook_data,
-        )
-        # dual write the rule to replicate current reality
-        workflow = IssueAlertMigrator(rule, self.user.id).run()
-        wdcg = WorkflowDataConditionGroup.objects.get(workflow=workflow)
-        dcga = DataConditionGroupAction.objects.get(condition_group=wdcg.condition_group)
-        action = dcga.action
-
-        action_config = {
-            "target_type": ActionTarget.USER.value,
-            "target_display": None,
-            "target_identifier": str(self.user.id),
-        }
-        action.update(config=action_config, type="email", data={})
-
-        with self.tasks():
-            post_process_group(
-                is_new=True,
-                is_regression=False,
-                is_new_group_environment=False,
-                group_id=self.event.group_id,
-                event_id=self.event.event_id,
-                project_id=self.event.project.id,
-                eventstream_type=EventStreamEventType.Error.value,
-            )
-
-        assert len(responses.calls) == 0
-
 
 class NotifyEventServiceSentryAppActionTest(RuleTestCase, BaseWorkflowTest):
     rule_cls = NotifyEventServiceAction
 
+    def get_rule(self, **kwargs: Any) -> NotifyEventServiceAction:
+        return cast(NotifyEventServiceAction, super().get_rule(**kwargs))
+
     def test_applies_correctly_for_sentry_apps(self) -> None:
-        event = self.get_event()
+        event = self.get_group_event()
 
         self.create_sentry_app(
             organization=event.organization, name="Test Application", is_alertable=True
@@ -200,16 +156,42 @@ class TestSendIncidentAlertNotification(TestCase):
     def setUp(self) -> None:
         self.project = self.create_project(organization=self.organization)
         self.sentry_app = self.create_sentry_app(organization=self.organization)
-        self.alert_rule = self.create_alert_rule()
-        self.incident = self.create_incident(alert_rule=self.alert_rule)
-        self.alert_context = AlertContext.from_alert_rule_incident(self.alert_rule)
-        self.metric_issue_context = MetricIssueContext.from_legacy_models(
-            self.incident, IncidentStatus.CRITICAL, metric_value=100.0
+        snuba_query = create_snuba_query(
+            query_type=SnubaQuery.Type.ERROR,
+            dataset=Dataset.Events,
+            query="level:error",
+            aggregate="count()",
+            time_window=timedelta(minutes=10),
+            resolution=timedelta(minutes=1),
+            environment=None,
+        )
+        group = self.create_group(project=self.project, type=MetricIssue.type_id)
+        open_period = GroupOpenPeriod.objects.get(group=group)
+        self.detector = self.create_detector(project=self.project)
+        self.alert_context = AlertContext(
+            name="Test Alert",
+            action_identifier_id=self.detector.id,
+            threshold_type=AlertRuleThresholdType.ABOVE,
+            detection_type=AlertRuleDetectionType.STATIC,
+            comparison_delta=None,
+            sensitivity=None,
+            alert_threshold=None,
+            resolve_threshold=None,
+        )
+        self.metric_issue_context = MetricIssueContext(
+            id=group.id,
+            open_period_identifier=open_period.id,
+            snuba_query=snuba_query,
+            subscription=None,
+            new_status=IncidentStatus.CRITICAL,
+            metric_value=100.0,
+            group=group,
+            title=group.title,
         )
         self.incident_serialized_response = cast(IncidentSerializerResponse, {})
         self.notification_context = NotificationContext(
             id=1,
-            sentry_app_id=self.sentry_app.id,
+            sentry_app_id=str(self.sentry_app.id),
         )
         self.notification_uuid = str(uuid4())
 
@@ -231,7 +213,7 @@ class TestSendIncidentAlertNotification(TestCase):
         assert call_kwargs["new_status"] == IncidentStatus.CRITICAL.value
         assert call_kwargs["organization_id"] == self.organization.id
         assert call_kwargs["project_id"] == self.project.id
-        assert call_kwargs["alert_id"] == self.alert_rule.id
+        assert call_kwargs["alert_id"] == self.detector.id
         assert call_kwargs["notification_uuid"] == self.notification_uuid
 
         attachment = json.loads(call_kwargs["incident_attachment_json"])

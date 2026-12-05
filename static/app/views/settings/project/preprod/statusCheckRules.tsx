@@ -1,4 +1,6 @@
-import {t} from 'sentry/locale';
+import {ExternalLink} from '@sentry/scraps/link';
+
+import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectSettingsOutlet} from 'sentry/views/settings/project/projectSettingsLayout';
@@ -20,8 +22,8 @@ export function StatusCheckRules() {
           rulesField: 'preprodSizeStatusChecksRules',
           rulesOptionKey: 'sentry:preprod_size_status_checks_rules',
           toasts: {
-            enabled: t('Status checks enabled.'),
-            disabled: t('Status checks disabled.'),
+            enabled: t('Status checks and approval enabled.'),
+            disabled: t('Status checks and approval disabled.'),
             created: t('Status check rule created.'),
             saved: t('Status check rule saved.'),
             deleted: t('Status check rule deleted.'),
@@ -29,19 +31,34 @@ export function StatusCheckRules() {
         },
         copy: {
           panelTitle: t('Size Analysis - Status Checks'),
-          enabledLabel: t('Status Checks Enabled'),
+          docsHint: {
+            text: tct(
+              "Fails your PR's status check when a build exceeds one of these rules. Rules are also available via the [link:API].",
+              {
+                link: (
+                  <ExternalLink href="https://docs.sentry.io/api/mobile-builds/retrieve-size-analysis-status-check-rules-for-a-project/" />
+                ),
+              }
+            ),
+            docsUrl: 'https://docs.sentry.io/product/size-analysis/#status-checks',
+          },
+          enabledLabel: t('Status Checks & Approval'),
           enabledDescription: t(
-            "Sentry will post status checks based on your build's app size."
+            'A build that breaks one of these rules fails its status check until someone approves it.'
           ),
-          toggleAriaLabel: t('Toggle status checks'),
+          toggleAriaLabel: t('Toggle status checks and approval'),
+          disabledTooltip: tct(
+            "Builds aren't checked against these rules. You can still manage rules through the [link:API].",
+            {
+              link: (
+                <ExternalLink href="https://docs.sentry.io/api/mobile-builds/retrieve-size-analysis-status-check-rules-for-a-project/" />
+              ),
+            }
+          ),
           emptyRulesText: t(
             'No status check rules configured. Create one to get started.'
           ),
-          disabledHintText: t('Enable status checks above to configure rules.'),
           addRuleButtonLabel: t('Create Status Check Rule'),
-          connectRepoText: t(
-            'Connect at least one repository to get Size Analysis status checks'
-          ),
           form: {
             headerLabel: t('Fail Status Check When'),
             deleteConfirmHeader: t(

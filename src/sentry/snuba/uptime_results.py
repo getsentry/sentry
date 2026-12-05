@@ -1,10 +1,12 @@
 import logging
+from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from typing import Any
 
 from sentry_protos.snuba.v1.request_common_pb2 import PageToken
 from sentry_sdk import traces
 
+from sentry.api.helpers.timeseries_transformations import Transformation
 from sentry.search.eap.resolver import SearchResolver
 from sentry.search.eap.types import AdditionalQueries, EAPResponse, SearchResolverConfig
 from sentry.search.eap.uptime_results.definitions import UPTIME_RESULT_DEFINITIONS
@@ -67,6 +69,8 @@ class UptimeResults(rpc_dataset_common.RPCBase):
         sampling_mode: SAMPLING_MODES | None,
         comparison_delta: timedelta | None = None,
         additional_queries: AdditionalQueries | None = None,
+        transformations: Mapping[int, Sequence[Transformation]] | None = None,
+        search_resolver: SearchResolver | None = None,
     ) -> SnubaTSResult:
         """Wasn't implemented before a refactor to move the timeseries code into RPCBase, but can just delete this
         function entirely if we want timeseries"""
@@ -89,7 +93,29 @@ class UptimeResults(rpc_dataset_common.RPCBase):
         sampling_mode: SAMPLING_MODES | None,
         equations: list[str] | None = None,
         additional_queries: AdditionalQueries | None = None,
+        transformations: Mapping[int, Sequence[Transformation]] | None = None,
+        top_events: EAPResponse | None = None,
+        timeseries_query_string: str | None = None,
     ) -> Any:
         """Since run_timeseries_query isn't implemented, this is also being marked as not implemented, should be able to
         just delete this if top_events are wanted on this dataset"""
+        raise NotImplementedError()
+
+    @classmethod
+    def run_top_events_table_query(
+        cls,
+        *,
+        params: SnubaParams,
+        query_string: str,
+        y_axes: list[str],
+        raw_groupby: list[str],
+        orderby: list[str] | None,
+        limit: int,
+        referrer: str,
+        config: SearchResolverConfig,
+        sampling_mode: SAMPLING_MODES | None,
+        equations: list[str] | None = None,
+        additional_queries: AdditionalQueries | None = None,
+    ) -> EAPResponse:
+        """Top events aren't implemented for this dataset, see run_top_events_timeseries_query"""
         raise NotImplementedError()

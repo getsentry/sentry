@@ -3,10 +3,15 @@ import pytest
 import responses
 
 from fixtures.gitlab import GitLabTestCase
+from sentry.integrations.gitlab.issues import ERR_HTML_RESPONSE, ERR_ISSUE_ID_FORMAT
 from sentry.integrations.models.external_issue import ExternalIssue
 from sentry.integrations.services.integration import integration_service
 from sentry.models.grouplink import GroupLink
-from sentry.shared_integrations.exceptions import IntegrationError, IntegrationFormError
+from sentry.shared_integrations.exceptions import (
+    IntegrationConfigurationError,
+    IntegrationError,
+    IntegrationFormError,
+)
 from sentry.testutils.factories import EventType
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.skips import requires_snuba
@@ -28,7 +33,13 @@ class GitlabIssuesTest(GitLabTestCase):
             project_id=self.project.id,
             default_event_type=EventType.DEFAULT,
         )
+        assert event.group is not None
         self.group = event.group
+
+    def latest_event_title(self) -> str:
+        event = self.group.get_latest_event()
+        assert event is not None
+        return event.title
 
     def test_make_external_key(self) -> None:
         project_name = "getsentry/sentry"
@@ -142,7 +153,7 @@ class GitlabIssuesTest(GitLabTestCase):
             {
                 "name": "title",
                 "label": "Title",
-                "default": self.group.get_latest_event().title,
+                "default": self.latest_event_title(),
                 "type": "string",
                 "required": True,
             },
@@ -281,6 +292,50 @@ class GitlabIssuesTest(GitLabTestCase):
             "metadata": {"display_name": key},
         }
 
+    def test_get_issue_without_separator(self) -> None:
+        with pytest.raises(IntegrationFormError) as exc_info:
+            self.installation.get_issue(issue_id="12", data={})
+        assert exc_info.value.field_errors == {"externalIssue": ERR_ISSUE_ID_FORMAT}
+
+    @responses.activate
+    def test_get_issue_project_not_found(self) -> None:
+        responses.add(
+            responses.GET,
+            "https://example.gitlab.com/api/v4/projects/12/issues/13",
+            json={"message": "404 Project Not Found"},
+            status=404,
+        )
+
+        with pytest.raises(IntegrationConfigurationError) as exc_info:
+            self.installation.get_issue(issue_id="12#13", data={})
+        assert "404 Project Not Found" in str(exc_info.value)
+
+    @responses.activate
+    def test_get_issue_html_response(self) -> None:
+        responses.add(
+            responses.GET,
+            "https://example.gitlab.com/api/v4/projects/12/issues/13",
+            body="<!DOCTYPE html><html><head><title>Sign in</title></head></html>",
+            content_type="text/html",
+        )
+
+        with pytest.raises(IntegrationConfigurationError) as exc_info:
+            self.installation.get_issue(issue_id="12#13", data={})
+        assert str(exc_info.value) == ERR_HTML_RESPONSE
+
+    @responses.activate
+    def test_get_issue_server_error_is_not_a_configuration_error(self) -> None:
+        responses.add(
+            responses.GET,
+            "https://example.gitlab.com/api/v4/projects/12/issues/13",
+            json={"message": "500 Internal Server Error"},
+            status=500,
+        )
+
+        with pytest.raises(IntegrationError) as exc_info:
+            self.installation.get_issue(issue_id="12#13", data={})
+        assert not isinstance(exc_info.value, IntegrationConfigurationError)
+
     @responses.activate
     def test_create_issue_default_project_in_group_api_call(self) -> None:
         group_description = (
@@ -351,7 +406,7 @@ class GitlabIssuesTest(GitLabTestCase):
             {
                 "name": "title",
                 "label": "Title",
-                "default": self.group.get_latest_event().title,
+                "default": self.latest_event_title(),
                 "type": "string",
                 "required": True,
             },
@@ -434,7 +489,7 @@ class GitlabIssuesTest(GitLabTestCase):
             {
                 "name": "title",
                 "label": "Title",
-                "default": self.group.get_latest_event().title,
+                "default": self.latest_event_title(),
                 "type": "string",
                 "required": True,
             },
@@ -479,7 +534,7 @@ class GitlabIssuesTest(GitLabTestCase):
             {
                 "name": "title",
                 "label": "Title",
-                "default": self.group.get_latest_event().title,
+                "default": self.latest_event_title(),
                 "type": "string",
                 "required": True,
             },
@@ -498,7 +553,7 @@ class GitlabIssuesTest(GitLabTestCase):
         responses.add(
             responses.POST,
             "https://example.gitlab.com/api/v4/projects/2/issues/321/notes",
-            json=[],
+            json={},
         )
         data = {"externalIssue": "2#321", "comment": "This is not good."}
         external_issue = ExternalIssue.objects.create(

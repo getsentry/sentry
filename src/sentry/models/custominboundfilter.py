@@ -6,6 +6,7 @@ from django.db import models
 
 from sentry.backup.scopes import RelocationScope
 from sentry.db.models import DefaultFieldsModel, FlexibleForeignKey, cell_silo_model, sane_repr
+from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 
 
 class ConditionType(StrEnum):
@@ -14,8 +15,61 @@ class ConditionType(StrEnum):
     LOG_MESSAGE = "log_message"
     METRIC_NAME = "metric_name"
     RELEASE = "release"
+    ENVIRONMENT = "environment"
     IP_ADDRESS = "ip_address"
     GEO_COUNTRY_CODE = "geo_country_code"
+    BROWSER_NAME = "browser_name"
+    BROWSER_VERSION = "browser_version"
+
+
+class ConditionOperator(StrEnum):
+    """
+    How a condition compares the field to its values. ``glob`` matches the field against
+    each value as a glob pattern. The other text operators read every character of a
+    value literally and match a field that equals, starts with, contains or ends with
+    any value, or one that does none of that, case-insensitively. ``cidr`` matches an IP
+    address against each value as an address or a CIDR range, and ``not_cidr`` matches
+    one that no value covers. The ordered operators compare one value as either a release or browser
+    version (depending on which one(s) were selected).
+
+    A stored condition without an operator holds raw values, as with ``glob`` or ``cidr``:
+    a row written before operators existed.
+    """
+
+    GLOB = "glob"
+    EQUALS = "equals"
+    STARTS_WITH = "starts_with"
+    CONTAINS = "contains"
+    ENDS_WITH = "ends_with"
+    DOES_NOT_START_WITH = "does_not_start_with"
+    DOES_NOT_CONTAIN = "does_not_contain"
+    DOES_NOT_END_WITH = "does_not_end_with"
+    CIDR = "cidr"
+    NOT_CIDR = "not_cidr"
+    GT = "gt"
+    GTE = "gte"
+    LT = "lt"
+    LTE = "lte"
+
+
+TEXT_OPERATORS = frozenset(
+    {
+        ConditionOperator.GLOB,
+        ConditionOperator.EQUALS,
+        ConditionOperator.STARTS_WITH,
+        ConditionOperator.CONTAINS,
+        ConditionOperator.ENDS_WITH,
+        ConditionOperator.DOES_NOT_START_WITH,
+        ConditionOperator.DOES_NOT_CONTAIN,
+        ConditionOperator.DOES_NOT_END_WITH,
+    }
+)
+
+IP_OPERATORS = frozenset({ConditionOperator.CIDR, ConditionOperator.NOT_CIDR})
+
+COMPARISON_OPERATORS = frozenset(
+    {ConditionOperator.GT, ConditionOperator.GTE, ConditionOperator.LT, ConditionOperator.LTE}
+)
 
 
 class DataType(StrEnum):
@@ -65,6 +119,9 @@ class CustomInboundFilter(DefaultFieldsModel):
         choices=[(legacy_filter, legacy_filter) for legacy_filter in LegacyFilter],
         null=True,
     )
+    # The user who last saved the filter. Null on rows not saved since this column was
+    # added, and once the editor's user is deleted.
+    updated_by_id = HybridCloudForeignKey("sentry.User", null=True, on_delete="SET_NULL")
 
     class Meta:
         app_label = "sentry"
@@ -73,7 +130,7 @@ class CustomInboundFilter(DefaultFieldsModel):
             models.UniqueConstraint(
                 fields=["project", "legacy_filter"],
                 name="sentry_custominboundfilter_legacy_filter_per_project",
-            )
+            ),
         ]
 
     __repr__ = sane_repr("project_id", "name")

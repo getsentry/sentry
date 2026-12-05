@@ -9,6 +9,7 @@ import {t, tct} from 'sentry/locale';
 import type {NewQuery, Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {EventView} from 'sentry/utils/discover/eventView';
+import {isReactNativePlatform} from 'sentry/utils/platform';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 
@@ -205,11 +206,10 @@ export function generateGenericPerformanceEventView(
     version: 2,
   };
 
-  const widths = Array.from<number | string>({length: savedQuery.fields.length}).fill(
-    COL_WIDTH_UNDEFINED
+  const widths = Array.from<string>({length: savedQuery.fields.length}).fill(
+    String(COL_WIDTH_UNDEFINED)
   );
   widths[savedQuery.fields.length - 1] = '110';
-  // @ts-expect-error -- TODO: resolve this types mismatch
   savedQuery.widths = widths;
 
   if (!query.statsPeriod && !hasStartAndEnd) {
@@ -258,12 +258,11 @@ export function generateBackendPerformanceEventView(
     version: 2,
   };
 
-  const widths = Array.from<number | string>({length: savedQuery.fields.length}).fill(
-    COL_WIDTH_UNDEFINED
+  const widths = Array.from<string>({length: savedQuery.fields.length}).fill(
+    String(COL_WIDTH_UNDEFINED)
   );
   widths[savedQuery.fields.length - 1] = '110';
 
-  // @ts-expect-error -- TODO: resolve this types mismatch
   savedQuery.widths = widths;
 
   if (!query.statsPeriod && !hasStartAndEnd) {
@@ -310,7 +309,7 @@ export function generateMobilePerformanceEventView(
     );
     if (
       selectedProjects.length > 0 &&
-      selectedProjects.every(project => project.platform === 'react-native')
+      selectedProjects.every(project => isReactNativePlatform(project.platform))
     ) {
       fields.push('p75(measurements.stall_percentage)');
     }
@@ -326,11 +325,10 @@ export function generateMobilePerformanceEventView(
     version: 2,
   };
 
-  const widths = Array.from<number | string>({length: savedQuery.fields.length}).fill(
-    COL_WIDTH_UNDEFINED
+  const widths = Array.from<string>({length: savedQuery.fields.length}).fill(
+    String(COL_WIDTH_UNDEFINED)
   );
   widths[savedQuery.fields.length - 1] = '110';
-  // @ts-expect-error -- TODO: resolve this types mismatch
   savedQuery.widths = widths;
 
   if (!query.statsPeriod && !hasStartAndEnd) {
@@ -382,11 +380,10 @@ export function generateFrontendOtherPerformanceEventView(
     version: 2,
   };
 
-  const widths = Array.from<number | string>({length: savedQuery.fields.length}).fill(
-    COL_WIDTH_UNDEFINED
+  const widths = Array.from<string>({length: savedQuery.fields.length}).fill(
+    String(COL_WIDTH_UNDEFINED)
   );
   widths[savedQuery.fields.length - 1] = '110';
-  // @ts-expect-error -- TODO: resolve this types mismatch
   savedQuery.widths = widths;
 
   if (!query.statsPeriod && !hasStartAndEnd) {

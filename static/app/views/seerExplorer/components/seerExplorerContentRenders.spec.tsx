@@ -4,10 +4,11 @@ import {act, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {PictureInPictureProvider} from '@sentry/scraps/pictureInPicture';
 
-import {SeerExplorerContent} from 'sentry/views/seerExplorer/components/seerExplorerContent';
 import * as useSeerExplorerModule from 'sentry/views/seerExplorer/hooks/useSeerExplorer';
 import {SeerExplorerSessionsProvider} from 'sentry/views/seerExplorer/seerExplorerSessionContext';
 import type {Block} from 'sentry/views/seerExplorer/types';
+
+import {SeerExplorerContent} from './seerExplorerContent';
 
 const mockMarkdownRender = jest.fn();
 
@@ -69,15 +70,14 @@ function makeTurn(turn: number): Block[] {
 
 const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer> = {
   sessionData: null,
+  featureId: null,
+  ownerOnly: true,
   isPolling: false,
   isError: false,
   hasSessionLoadError: false,
   errorStatusCode: undefined,
   isTimedOut: false,
   runId: 1,
-  overrideBashModeEnabled: false,
-  overrideCtxEngEnable: true,
-  overrideCodeModeEnable: 'off',
   hasSentInterrupt: false,
   sendMessage: jest.fn(),
   requestError: null,
@@ -85,15 +85,11 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   startNewSession: jest.fn(),
   interruptRun: jest.fn(),
   respondToUserInput: jest.fn(),
-  createPR: jest.fn(),
-  setOverrideBashModeEnabled: jest.fn(),
-  setOverrideCtxEngEnable: jest.fn(),
-  setOverrideCodeModeEnable: jest.fn(),
 };
 
 describe('SeerExplorerContent re-renders', () => {
   const organization = OrganizationFixture({
-    features: ['seer-explorer', 'seer-explorer-code-mode-tools'],
+    features: ['seer-explorer'],
     hideAiFeatures: false,
   });
   const getPageReferrer = () => '/issues/';
@@ -130,14 +126,16 @@ describe('SeerExplorerContent re-renders', () => {
   });
 
   it('does not re-render the transcript while typing', async () => {
-    jest.spyOn(useSeerExplorerModule, 'useSeerExplorer').mockReturnValue({
-      ...defaultHookReturn,
-      sessionData: {
-        blocks: completedBlocks,
-        status: 'completed',
-        updated_at: '2024-01-01T01:00:00Z',
-      },
-    });
+    jest
+      .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+      .mockReturnValue({
+        ...defaultHookReturn,
+        sessionData: {
+          blocks: completedBlocks,
+          status: 'completed',
+          updated_at: '2024-01-01T01:00:00Z',
+        },
+      });
 
     renderContent();
     const editor = await screen.findByRole('combobox');

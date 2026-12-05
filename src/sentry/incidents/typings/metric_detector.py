@@ -6,13 +6,8 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
-from sentry.incidents.models.alert_rule import (
-    AlertRule,
-    AlertRuleDetectionType,
-    AlertRuleThresholdType,
-    AlertRuleTriggerAction,
-)
-from sentry.incidents.models.incident import Incident, IncidentStatus
+from sentry.incidents.models.alert_rule import AlertRuleDetectionType, AlertRuleThresholdType
+from sentry.incidents.models.incident import IncidentStatus
 from sentry.models.group import Group, GroupStatus
 from sentry.models.groupopenperiod import get_latest_open_period
 from sentry.notifications.models.notificationaction import ActionTarget
@@ -48,8 +43,7 @@ def fetch_alert_threshold(condition: dict[str, Any], group_status: int) -> float
     comparison_value = condition["comparison"]
     if group_status == GroupStatus.RESOLVED or group_status == GroupStatus.IGNORED:
         return None
-    else:
-        return comparison_value
+    return comparison_value
 
 
 def fetch_resolve_threshold(condition: dict[str, Any], group_status: int) -> float | None:
@@ -63,13 +57,13 @@ def fetch_resolve_threshold(condition: dict[str, Any], group_status: int) -> flo
     comparison_value = condition["comparison"]
     if group_status == GroupStatus.RESOLVED or group_status == GroupStatus.IGNORED:
         return comparison_value
-    else:
-        return None
+    return None
 
 
 def fetch_sensitivity(condition: dict[str, Any]) -> str | None:
     if condition.get("type") == Condition.ANOMALY_DETECTION:
-        return condition.get("comparison", {}).get("sensitivity", None)
+        sensitivity = condition.get("comparison", {}).get("sensitivity", None)
+        return sensitivity
     return None
 
 
@@ -83,31 +77,6 @@ class AlertContext:
     sensitivity: str | None
     resolve_threshold: float | None
     alert_threshold: float | None
-
-    @classmethod
-    def from_alert_rule_incident(
-        cls, alert_rule: AlertRule, alert_rule_threshold: float | None = None
-    ) -> AlertContext:
-        resolve_threshold = (
-            alert_rule.resolve_threshold
-            if alert_rule.resolve_threshold is not None
-            else alert_rule_threshold
-        )
-
-        if alert_rule.detection_type == AlertRuleDetectionType.DYNAMIC:
-            alert_rule_threshold = 0
-            resolve_threshold = 0
-
-        return cls(
-            name=alert_rule.name,
-            action_identifier_id=alert_rule.id,
-            threshold_type=AlertRuleThresholdType(alert_rule.threshold_type),
-            detection_type=AlertRuleDetectionType(alert_rule.detection_type),
-            comparison_delta=alert_rule.comparison_delta,
-            sensitivity=alert_rule.sensitivity,
-            alert_threshold=alert_rule_threshold,
-            resolve_threshold=resolve_threshold,
-        )
 
     @classmethod
     def from_workflow_engine_models(
@@ -162,18 +131,6 @@ class NotificationContext:
     # sent through the workflow engine.
     workflow_id: int | None = None
     workflow_name: str | None = None
-
-    @classmethod
-    def from_alert_rule_trigger_action(cls, action: AlertRuleTriggerAction) -> NotificationContext:
-        return cls(
-            id=action.id,
-            integration_id=action.integration_id,
-            target_identifier=action.target_identifier,
-            target_display=action.target_display,
-            sentry_app_config=action.sentry_app_config,
-            sentry_app_id=str(action.sentry_app_id) if action.sentry_app_id else None,
-            target_type=ActionTarget(action.target_type),
-        )
 
     @classmethod
     def from_action_model(cls, action: Action) -> NotificationContext:
@@ -272,24 +229,6 @@ class MetricIssueContext:
             title=group.title,
         )
 
-    @classmethod
-    def from_legacy_models(
-        cls,
-        incident: Incident,
-        new_status: IncidentStatus,
-        metric_value: float | None = None,
-    ) -> MetricIssueContext:
-        return cls(
-            id=incident.id,
-            open_period_identifier=incident.identifier,
-            snuba_query=incident.alert_rule.snuba_query,
-            subscription=incident.subscription,
-            new_status=new_status,
-            metric_value=metric_value,
-            group=None,
-            title=incident.title,
-        )
-
 
 class OpenPeriodContext(BaseModel):
     """
@@ -303,12 +242,6 @@ class OpenPeriodContext(BaseModel):
     date_started: datetime
     date_closed: datetime | None = None
     id: int
-
-    @classmethod
-    def from_incident(cls, incident: Incident) -> OpenPeriodContext:
-        return cls(
-            date_started=incident.date_added, date_closed=incident.date_closed, id=incident.id
-        )
 
     @classmethod
     def from_group(cls, group: Group) -> OpenPeriodContext:

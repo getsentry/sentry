@@ -3,18 +3,20 @@ import {IconAdd} from '@sentry/icons/add';
 
 import {Button, type ButtonProps} from '@sentry/scraps/button';
 import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
+import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
-import type {Theme} from '@sentry/scraps/theme';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import type {
-  ExternalIssueAction,
-  ExternalIssueIntegration,
-} from 'sentry/components/group/externalIssuesList/hooks/types';
+import {
+  IssueSidebarButton,
+  IssueSidebarDropdownButton,
+} from 'sentry/components/group/issueSidebarButton';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
+
+import type {ExternalIssueAction, ExternalIssueIntegration} from './hooks/types';
 
 const ISSUE_TRACKER_MENU_MAX_HEIGHT = 300;
 
@@ -104,7 +106,17 @@ export function InlineIssueTrackerActions({
         const sharedButtonProps: ButtonProps = {
           size: 'zero',
           icon: integration.displayIcon ? (
-            <IssueTrackerIcon>{integration.displayIcon}</IssueTrackerIcon>
+            <Flex
+              as="span"
+              display="inline-flex"
+              justify="center"
+              align="center"
+              flexShrink={0}
+              width="14px"
+              height="14px"
+            >
+              {integration.displayIcon}
+            </Flex>
           ) : undefined,
           variant: 'transparent',
           children: <IssueActionName>{integration.displayName}</IssueActionName>,
@@ -139,7 +151,7 @@ export function InlineIssueTrackerActions({
         return (
           <ErrorBoundary key={integration.key} mini>
             <DropdownMenu
-              maxMenuHeight={ISSUE_TRACKER_MENU_MAX_HEIGHT}
+              maxHeight={ISSUE_TRACKER_MENU_MAX_HEIGHT}
               trigger={triggerProps => (
                 <IssueActionDropdownMenu
                   {...sharedButtonProps}
@@ -245,7 +257,7 @@ export function IssueTrackerActionDropdown({
   if (issueTrackerActions.length === 1) {
     const {isDisabled, onAction, tooltipTitle} = issueTrackerActions[0]!;
 
-    const ButtonComponent = fullWidth ? FullWidthButton : Button;
+    const ButtonComponent = fullWidth ? IssueSidebarButton : Button;
 
     return (
       <ButtonComponent
@@ -263,10 +275,10 @@ export function IssueTrackerActionDropdown({
 
   return (
     <DropdownMenu
-      maxMenuHeight={ISSUE_TRACKER_MENU_MAX_HEIGHT}
+      maxHeight={ISSUE_TRACKER_MENU_MAX_HEIGHT}
       trigger={(triggerProps, isOpen) => {
         const DropdownButtonComponent = fullWidth
-          ? FullWidthDropdownButton
+          ? IssueSidebarDropdownButton
           : OverlayTrigger.Button;
 
         return (
@@ -291,9 +303,18 @@ export function IssueTrackerActionDropdown({
             textValue,
             details: isDisabled ? tooltipTitle : details,
             leadingItems: (
-              <IssueTrackerIcon style={{transform: 'translateY(3px)'}}>
+              <Flex
+                as="span"
+                display="inline-flex"
+                justify="center"
+                align="center"
+                flexShrink={0}
+                width="14px"
+                height="14px"
+                style={{transform: 'translateY(3px)'}}
+              >
                 {integration.displayIcon}
-              </IssueTrackerIcon>
+              </Flex>
             ),
             disabled: isDisabled,
             onAction,
@@ -335,31 +356,6 @@ const IssueActionDropdownMenu = styled(OverlayTrigger.Button)`
 
 const HeaderIssueTrackerIcon = styled(IconAdd)`
   transform: translateY(0);
-`;
-
-const fullWidthButtonStyles = (p: {theme: Theme}) => `
-  width: 100%;
-  min-height: 34px;
-  border: 1px dashed ${p.theme.tokens.border.primary};
-  border-radius: ${p.theme.radius.md};
-  font-size: ${p.theme.font.size.md};
-`;
-
-const FullWidthButton = styled(Button)`
-  ${fullWidthButtonStyles}
-`;
-
-const FullWidthDropdownButton = styled(OverlayTrigger.Button)`
-  ${fullWidthButtonStyles}
-`;
-
-const IssueTrackerIcon = styled('span')`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 14px;
-  height: 14px;
 `;
 
 const IssueActionName = styled('div')`

@@ -32,6 +32,7 @@ from sentry.seer.autofix.pr_iteration.emit import (
 from sentry.seer.autofix.pr_iteration.logs import LogCtxIteration, PrIterationLogContext
 from sentry.seer.autofix.pr_iteration.pause import PauseReason
 from sentry.seer.autofix.steps import AutofixStep
+from sentry.seer.models.run import SeerRunPrIteration
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.analytics import assert_last_analytics_event
 from sentry.testutils.helpers.datetime import freeze_time
@@ -163,7 +164,7 @@ class PrIterationDetailsTest(TestCase):
             outcome=outcome,
         )
 
-    def _open_rows(self) -> list:
+    def _open_rows(self) -> list[SeerRunPrIteration]:
         return open_iterations(self.seer_run)
 
     def test_opening_stores_the_row_without_emitting(self) -> None:
@@ -263,6 +264,32 @@ class PrIterationDetailsTest(TestCase):
             )
 
         assert mock_record.call_args.args[0].head_shas == []
+
+    def test_completion_emits_the_push_error_code_and_trigger_exception_type(self) -> None:
+        self._open()
+        iteration_id = self._trigger()
+        assert iteration_id is not None
+        (row,) = self._open_rows()
+        update_iteration(row, push_trigger_exception_type="SeerApiError")
+        state = _run_state(blocks=[_iteration_block(iteration_id, repos=["owner/repo"])])
+        state.repo_pr_states["owner/repo"] = RepoPRState(
+            repo_name="owner/repo",
+            pr_creation_status="error",
+            pr_creation_error_code="branch_moved",
+        )
+
+        with patch("sentry.analytics.record") as mock_record:
+            complete_pr_iteration_details(
+                log_ctx=self.log_ctx,
+                run_state=state,
+                organization_id=self.organization.id,
+                outcome=PrIterationOutcome.PR_CREATION_ERRORED.value,
+            )
+
+        event = mock_record.call_args.args[0]
+        assert isinstance(event, AiAutofixPrIterationFeedbackBatchCompletedEvent)
+        assert event.push_error_codes == ["branch_moved"]
+        assert event.push_trigger_exception_type == "SeerApiError"
 
     @freeze_time("2024-01-01 00:00:00")
     def test_the_iteration_it_opened_is_emitted_when_it_completes(self) -> None:

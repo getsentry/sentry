@@ -3,13 +3,15 @@ import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconDelete} from '@sentry/icons/delete';
+import {useQuery} from '@tanstack/react-query';
+import {parseAsString, useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
+import {Confirm} from '@sentry/scraps/confirm';
 import {InfoTip} from '@sentry/scraps/info';
 import {Pagination} from '@sentry/scraps/pagination';
 import type {TableColumnConfig} from '@sentry/scraps/table';
 
-import {Confirm} from 'sentry/components/confirm';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SimpleTable} from 'sentry/components/tables/simpleTable';
@@ -21,11 +23,10 @@ import type {
   ExternalActorSuggestion,
   Integration,
 } from 'sentry/types/integrations';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {isExternalActorMapping} from 'sentry/utils/integrationUtil';
-import {useApiQuery} from 'sentry/utils/queryClient';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {capitalize} from 'sentry/utils/string/capitalize';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {IntegrationExternalMappingForm} from './integrationExternalMappingForm';
@@ -39,10 +40,7 @@ const MAPPING_COLUMNS: TableColumnConfig[] = [
 
 type CodeOwnersAssociationMappings = Record<
   string,
-  {
-    associations: Record<string, string>;
-    errors: Record<string, string>;
-  }
+  {associations: Record<string, string>; errors: Record<string, string>}
 >;
 
 type Props = Pick<
@@ -56,10 +54,6 @@ type Props = Pick<
   type: 'team' | 'user';
   onSubmitSuccess?: () => Promise<void>;
   pageLinks?: string;
-};
-
-type LocationQuery = {
-  cursor?: string;
 };
 
 function MappingName({
@@ -145,8 +139,7 @@ export function IntegrationExternalMappings(props: Props) {
   >([]);
 
   const organization = useOrganization();
-  const location = useLocation<LocationQuery>();
-  const {cursor} = location.query;
+  const [cursor] = useQueryState('cursor', parseAsString);
   const isFirstPage = cursor ? cursor.split(':')[1] === '0' : true;
 
   const {
@@ -154,14 +147,15 @@ export function IntegrationExternalMappings(props: Props) {
     isPending,
     isError,
     refetch,
-  } = useApiQuery<CodeOwnersAssociationMappings>(
-    [
-      getApiUrl('/organizations/$organizationIdOrSlug/codeowners-associations/', {
+  } = useQuery(
+    apiOptions.as<CodeOwnersAssociationMappings>()(
+      '/organizations/$organizationIdOrSlug/codeowners-associations/',
+      {
         path: {organizationIdOrSlug: organization.slug},
-      }),
-      {query: {provider: integration.provider.key}},
-    ],
-    {staleTime: 0}
+        query: {provider: integration.provider.key},
+        staleTime: 0,
+      }
+    )
   );
 
   if (isPending) {
@@ -276,7 +270,7 @@ export function IntegrationExternalMappings(props: Props) {
           </SimpleTable.Empty>
         )}
       </MappingTable>
-      <Pagination pageLinks={pageLinks} />
+      <Pagination {...getPaginationProps(pageLinks)} />
     </Fragment>
   );
 }

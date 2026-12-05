@@ -1,5 +1,6 @@
 import {useCallback, useMemo} from 'react';
 import styled from '@emotion/styled';
+import {parseAsString, useQueryState, useQueryStates} from 'nuqs';
 
 import {Grid} from '@sentry/scraps/layout';
 
@@ -10,8 +11,9 @@ import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
 import {useSpanSearchQueryBuilderProps} from 'sentry/components/performance/spanSearchQueryBuilder';
 import {DataCategory} from 'sentry/types/core';
 import {isAggregateField} from 'sentry/utils/discover/fields';
-import {decodeScalar} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
@@ -44,21 +46,18 @@ function EAPSearchBar({
   );
 }
 
+const searchParamsParsers = {cursor: parseAsString, query: parseAsString.withDefault('')};
+
 interface ProfilesProps {
   transaction: string;
 }
 
 function Profiles({transaction}: ProfilesProps) {
-  const navigate = useNavigate();
-  const location = useLocation();
   const {projects} = useProjects();
+  const [projectId] = useQueryState('project', parseAsSingleScalar);
+  const [{query: rawQuery}, setSearchParams] = useQueryStates(searchParamsParsers);
 
-  const project = projects.find(p => p.id === location.query.project);
-
-  const rawQuery = useMemo(
-    () => decodeScalar(location.query.query, ''),
-    [location.query.query]
-  );
+  const project = projects.find(p => p.id === projectId);
 
   const query = useMemo(() => {
     const conditions = new MutableSearch(rawQuery);
@@ -76,16 +75,9 @@ function Profiles({transaction}: ProfilesProps) {
 
   const handleSearch = useCallback(
     (searchQuery: string) => {
-      navigate({
-        ...location,
-        query: {
-          ...location.query,
-          cursor: undefined,
-          query: searchQuery || undefined,
-        },
-      });
+      setSearchParams({cursor: null, query: searchQuery || null}, {history: 'push'});
     },
-    [location, navigate]
+    [setSearchParams]
   );
 
   const projectIds = useMemo(
@@ -126,7 +118,7 @@ function ProfilesIndex() {
   const organization = useOrganization();
   const location = useLocation();
   const navigate = useNavigate();
-  const transaction = decodeScalar(location.query.transaction);
+  const [transaction] = useQueryState('transaction', parseAsScalar);
 
   if (!transaction) {
     redirectToPerformanceHomepage(organization, location, navigate);

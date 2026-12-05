@@ -7,6 +7,7 @@ import importlib
 import inspect
 import logging
 import pkgutil
+import time
 from abc import abstractmethod
 from collections.abc import (
     Callable,
@@ -20,7 +21,7 @@ from collections.abc import (
 from contextlib import contextmanager
 from dataclasses import dataclass
 from threading import local
-from typing import TYPE_CHECKING, Any, NoReturn, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, NoReturn, Self, TypeVar
 
 import django.urls
 import pydantic
@@ -32,6 +33,7 @@ from sentry_sdk import traces
 
 from sentry import options
 from sentry.hybridcloud.rpc import ArgumentDict, DelegatedBySiloMode, RpcModel
+from sentry.hybridcloud.rpc.circuit_breaker import RpcCircuitBreaker
 from sentry.hybridcloud.rpc.sig import SerializableFunctionSignature
 from sentry.silo.base import SiloMode, SingleProcessSiloModeState
 from sentry.types.cell import Cell, CellMappingNotFound
@@ -365,7 +367,7 @@ class RpcService(abc.ABC):
             for service_method in cls._get_abstract_rpc_methods()
         }
         remote_service_class = type(f"{cls.__name__}__RemoteDelegate", (cls,), overrides)
-        return cast(RpcService, remote_service_class())
+        return remote_service_class()
 
     @classmethod
     def create_delegation(cls, use_test_client: bool | None = None) -> Self:
@@ -402,6 +404,7 @@ def list_all_service_method_signatures() -> Iterable[RpcMethodSignature]:
         "sentry.projects.services",
         "sentry.relocation.services",
         "sentry.sentry_apps.services",
+        "sentry.service_accounts.services",
         "sentry.users.services",
     )
     for package_name in service_packages:
@@ -514,6 +517,12 @@ def _create_request_session(retry_count: int) -> requests.Session:
 _connections = local()
 
 
+@dataclass
+class _PooledSession:
+    session: requests.Session
+    last_used: float
+
+
 def _get_connection(retry_count: int) -> requests.Session:
     """
     Get a shared requests.Session.
@@ -524,11 +533,22 @@ def _get_connection(retry_count: int) -> requests.Session:
     if not hasattr(_connections, "lookup"):
         _connections.lookup = {}
 
-    if not _connections.lookup.get(retry_count, None):
-        http = _create_request_session(retry_count)
-        _connections.lookup[retry_count] = http
+    now = time.monotonic()
+    max_idle = options.get("hybridcloud.rpc.connection_max_idle_seconds")
+    pooled: _PooledSession | None = _connections.lookup.get(retry_count)
 
-    return _connections.lookup[retry_count]
+    # The cross-region path can drop idle connections silently; reusing one hangs.
+    if pooled is not None and max_idle and now - pooled.last_used > max_idle:
+        pooled.session.close()
+        pooled = None
+        metrics.incr("hybrid_cloud.dispatch_rpc.idle_session_reset")
+
+    if pooled is None:
+        pooled = _PooledSession(session=_create_request_session(retry_count), last_used=now)
+        _connections.lookup[retry_count] = pooled
+
+    pooled.last_used = now
+    return pooled.session
 
 
 @dataclass(frozen=True)
@@ -590,7 +610,8 @@ class _RemoteSiloCall:
             # value set for the override is invalid
             sentry_sdk.capture_exception()
 
-        return options.get("hybridcloud.rpc.retries")
+        retries = options.get("hybridcloud.rpc.retries")
+        return retries
 
     def get_method_timeout(self) -> float:
         timeout_key = f"{self.service_name}.{self.method_name}"
@@ -637,7 +658,21 @@ class _RemoteSiloCall:
             if use_test_client:
                 response = self._fire_test_request(headers, data)
             else:
-                response = self._fire_request(headers, data)
+                destination = self.cell.name if self.cell else "control"
+                breaker = RpcCircuitBreaker(destination, self._metrics_tags())
+                if breaker.should_reject():
+                    raise RpcCircuitBreakerOpenException(
+                        self.service_name,
+                        self.method_name,
+                        f"Circuit breaker open for {destination}",
+                    )
+                start = time.monotonic()
+                try:
+                    response = self._fire_request(headers, data)
+                except RpcRemoteException:
+                    breaker.record_failure()
+                    raise
+                breaker.record_response(response.status_code, time.monotonic() - start)
             tags = self._metrics_tags(status=response.status_code)
             metrics.incr(
                 "hybrid_cloud.dispatch_rpc.response_code",
@@ -778,6 +813,10 @@ class _RemoteSiloCall:
             service_method = f"{self.service_name}.{self.method_name}"
             if service_method in disabled_service_methods:
                 raise RpcDisabledException(f"RPC {service_method} disabled")
+
+
+class RpcCircuitBreakerOpenException(RpcRemoteException):
+    """Indicates that the destination's circuit breaker is open and a request has not been made."""
 
 
 class RpcDisabledException(Exception):

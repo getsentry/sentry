@@ -1,4 +1,4 @@
-import * as qs from 'query-string';
+import {NuqsAdapter} from 'nuqs/adapters/react-router/v8';
 import {GroupFixture} from 'sentry-fixture/group';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {TagsFixture} from 'sentry-fixture/tags';
@@ -12,11 +12,9 @@ import {
   waitFor,
   waitForElementToBeRemoved,
 } from 'sentry-test/reactTestingLibrary';
-import {getEmotionRules} from 'sentry-test/utils';
-
-import {Container} from '@sentry/scraps/layout';
 
 import type {TagValue, TagWithTopValues} from 'sentry/types/group';
+import * as qs from 'sentry/utils/url/qs';
 
 import {TagDetailsDrawerContent} from './tagDetailsDrawerContent';
 
@@ -28,14 +26,20 @@ const pageLinks =
 
 const makeInitialRouterConfig = (tagKey: string) => ({
   location: {
-    pathname: `/organizations/org-slug/issues/1/tags/${tagKey}/`,
-    query: {},
+    pathname: '/organizations/org-slug/issues/1/',
+    query: {drawer: 'distributions', tagKey},
   },
-  route: '/organizations/:orgId/issues/:groupId/tags/:tagKey/',
+  route: '/organizations/:orgId/issues/:groupId/',
 });
+
+// The testing adapter briefly re-reads the pre-write cursor and refetches both pages, so a late fetch can outlive the mocks.
+function ProductionNuqsAdapter({children}: {children?: React.ReactNode}) {
+  return <NuqsAdapter defaultOptions={{shallow: false}}>{children}</NuqsAdapter>;
+}
 
 describe('TagDetailsDrawerContent', () => {
   beforeEach(() => {
+    window.history.replaceState(null, '', '/');
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/issues/1/tags/user/',
       body: tags.find(({key}) => key === 'user'),
@@ -94,9 +98,23 @@ describe('TagDetailsDrawerContent', () => {
       body: TagValuesFixture(),
       headers: {Link: pageLinks},
     });
+    const nextPageRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/1/tags/user/values/',
+      body: TagValuesFixture(),
+      headers: {Link: pageLinks},
+      match: [MockApiClient.matchQuery({cursor: '0:100:0'})],
+    });
+    // The production adapter reads the query from the window location.
+    window.history.replaceState(
+      null,
+      '',
+      '/organizations/org-slug/issues/1/?drawer=distributions&tagKey=user'
+    );
     const {router} = render(<TagDetailsDrawerContent group={group} />, {
       initialRouterConfig: makeInitialRouterConfig('user'),
+      additionalWrapper: ProductionNuqsAdapter,
     });
+    const historyLength = window.history.length;
 
     await waitForElementToBeRemoved(() => screen.queryByTestId('loading-indicator'));
 
@@ -107,6 +125,8 @@ describe('TagDetailsDrawerContent', () => {
     await waitFor(() => {
       expect(router.location.query.tagDrawerCursor).toBe('0:100:0');
     });
+    expect(window.history).toHaveLength(historyLength + 1);
+    await waitFor(() => expect(nextPageRequest).toHaveBeenCalled());
   });
 
   it('sorts tag values by the clicked column header', async () => {
@@ -144,6 +164,36 @@ describe('TagDetailsDrawerContent', () => {
     expect(dateSortRequest).toHaveBeenCalled();
   });
 
+  it('drops the pagination params from the sort links', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/1/tags/user/values/',
+      body: TagValuesFixture(),
+    });
+    render(<TagDetailsDrawerContent group={group} />, {
+      initialRouterConfig: {
+        ...makeInitialRouterConfig('user'),
+        location: {
+          pathname: '/organizations/org-slug/issues/1/',
+          query: {
+            drawer: 'distributions',
+            tagKey: 'user',
+            cursor: '1:0:0',
+            page: '2',
+            tagDrawerCursor: '0:100:0',
+            statsPeriod: '7d',
+          },
+        },
+      },
+    });
+
+    await waitForElementToBeRemoved(() => screen.queryByTestId('loading-indicator'));
+
+    expect(screen.getByRole('link', {name: 'Last Seen'})).toHaveAttribute(
+      'href',
+      '/organizations/org-slug/issues/1/?drawer=distributions&statsPeriod=7d&tagDrawerSort=date&tagKey=user'
+    );
+  });
+
   it('renders an empty state when the tag has no values', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/issues/1/tags/user/values/',
@@ -170,19 +220,83 @@ describe('TagDetailsDrawerContent', () => {
       await screen.findByRole('button', {name: 'Tag Value Actions Menu'})
     );
     expect(
-      screen.getByRole('menuitemradio', {
-        name: 'View other events with this tag value',
-      })
+      screen.getByRole('menuitemradio', {name: 'View other events with this tag value'})
     ).toHaveAttribute(
       'href',
       '/organizations/org-slug/issues/1/events/?query=user.username%3Adavid'
     );
   });
 
-  it('navigates to explore with issue + tag query', async () => {
-    const discoverOrganization = OrganizationFixture({
-      features: ['discover-basic'],
+  it('escapes reserved tag names when clicking a tag value', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/1/tags/project_id/',
+      body: {...tags[0], key: 'project_id'},
     });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/1/tags/project_id/values/',
+      body: [
+        {
+          ...TagValuesFixture()[0],
+          key: 'project_id',
+          value: 'custom-project',
+          query: undefined,
+        },
+      ],
+    });
+    const {router} = render(<TagDetailsDrawerContent group={group} />, {
+      initialRouterConfig: makeInitialRouterConfig('project_id'),
+    });
+
+    await userEvent.click(await screen.findByRole('link', {name: 'custom-project'}));
+
+    expect(router.location.pathname).toBe(
+      '/organizations/org-slug/issues/1/events/recommended/'
+    );
+    expect(router.location.query.query).toBe('tags[project_id]:"custom-project"');
+    expect(router.location.query.drawer).toBeUndefined();
+    expect(router.location.query.tagKey).toBeUndefined();
+  });
+
+  it('escapes quotes in tag values when clicking a tag value', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/1/tags/user/values/',
+      body: [
+        {...TagValuesFixture()[0], name: 'say "hi"', value: 'say "hi"', query: undefined},
+      ],
+    });
+    const {router} = render(<TagDetailsDrawerContent group={group} />, {
+      initialRouterConfig: makeInitialRouterConfig('user'),
+    });
+
+    await userEvent.click(await screen.findByRole('link', {name: /say "hi"/}));
+
+    expect(router.location.query.query).toBe('user:"say \\"hi\\""');
+  });
+
+  it('renders null tag values as empty instead of crashing', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/1/tags/user/values/',
+      body: [
+        {
+          count: 5,
+          firstSeen: '2024-01-01T00:00:00Z',
+          lastSeen: '2024-01-01T00:00:00Z',
+          id: null,
+          value: null,
+        },
+      ],
+    });
+    const {router} = render(<TagDetailsDrawerContent group={group} />, {
+      initialRouterConfig: makeInitialRouterConfig('user'),
+    });
+
+    await userEvent.click(await screen.findByRole('link', {name: '(empty)'}));
+
+    expect(router.location.query.query).toBe('user:""');
+  });
+
+  it('navigates to explore with issue + tag query', async () => {
+    const discoverOrganization = OrganizationFixture({features: ['discover-basic']});
 
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/issues/1/tags/user/values/',
@@ -197,9 +311,7 @@ describe('TagDetailsDrawerContent', () => {
       await screen.findByRole('button', {name: 'Tag Value Actions Menu'})
     );
 
-    const discoverMenuItem = screen.getByRole('menuitemradio', {
-      name: 'Open in Explore',
-    });
+    const discoverMenuItem = screen.getByRole('menuitemradio', {name: 'Open in Explore'});
     expect(discoverMenuItem).toBeInTheDocument();
 
     const link = new URL(discoverMenuItem.getAttribute('href') ?? '', 'http://localhost');
@@ -209,10 +321,9 @@ describe('TagDetailsDrawerContent', () => {
     expect(discoverQueryParams).toEqual({
       dataset: 'errors',
       field: ['title', 'release', 'environment', 'user.display', 'timestamp'],
-      interval: '1m',
       name: 'RequestError: GET /issues/ 404',
       project: '2',
-      query: 'issue:JAVASCRIPT-6QS (user.username:david)',
+      query: 'issue.id:1 (user.username:david)',
       queryDataset: 'error-events',
       statsPeriod: '14d',
       yAxis: ['count()', 'count_unique(user)'],
@@ -281,28 +392,6 @@ describe('TagDetailsDrawerContent', () => {
 
     expect(nextButtonWhilePending).not.toBeInTheDocument();
     expect(await screen.findByRole('button', {name: 'Next'})).toBeInTheDocument();
-  });
-
-  it('hides the Last Seen and Share columns when the container is narrow', async () => {
-    jest.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/issues/1/tags/user/values/',
-      body: TagValuesFixture(),
-    });
-
-    render(
-      <Container containerType="inline-size">
-        <TagDetailsDrawerContent group={group} />
-      </Container>,
-      {initialRouterConfig: makeInitialRouterConfig('user')}
-    );
-
-    const table = await screen.findByRole('table', {name: 'Tag values'});
-    const rules = getEmotionRules(table).join('');
-
-    expect(rules).toContain("nth-child(2 of [role='cell'], [role='columnheader'])");
-    expect(rules).toContain("nth-child(4 of [role='cell'], [role='columnheader'])");
-    expect(rules).not.toContain("nth-child(3 of [role='cell'], [role='columnheader'])");
   });
 
   it('renders rounded percentages counts [996, 4], total 1000', async () => {

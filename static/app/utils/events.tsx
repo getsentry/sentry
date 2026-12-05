@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/react';
 import {SymbolicatorStatus} from 'sentry/components/events/interfaces/types';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {
+  EntryBreadcrumbs,
   EntryException,
   EntryRequest,
   EntryThreads,
@@ -19,16 +20,14 @@ import type {
   SimpleGroup,
 } from 'sentry/types/group';
 import {GroupActivityType, IssueCategory, IssueType} from 'sentry/types/group';
-import type {BaseEventAnalyticsParams} from 'sentry/utils/analytics/workflowAnalyticsEvents';
-import {uniq} from 'sentry/utils/array/uniq';
-import {defined} from 'sentry/utils/defined';
-import {
-  getExceptionGroupHeight,
-  getExceptionGroupWidth,
-} from 'sentry/utils/eventExceptionGroup';
-import {getDaysSinceDate, getDaysSinceDatePrecise} from 'sentry/utils/getDaysSinceDate';
-import {isMobilePlatform} from 'sentry/utils/platform';
-import {getReplayIdFromEvent} from 'sentry/utils/replays/getReplayIdFromEvent';
+
+import type {BaseEventAnalyticsParams} from './analytics/workflowAnalyticsEvents';
+import {uniq} from './array/uniq';
+import {getReplayIdFromEvent} from './replays/getReplayIdFromEvent';
+import {defined} from './defined';
+import {getExceptionGroupHeight, getExceptionGroupWidth} from './eventExceptionGroup';
+import {getDaysSinceDate, getDaysSinceDatePrecise} from './getDaysSinceDate';
+import {isMobilePlatform} from './platform';
 
 const EVENT_TYPES_WITH_LOG_LEVEL = new Set([
   EventOrGroupType.ERROR,
@@ -79,10 +78,7 @@ export function getTitle(event: Event | BaseGroup | GroupTombstoneHelper | Simpl
   switch (type) {
     case EventOrGroupType.ERROR: {
       if (customTitle && customTitle !== '<unlabeled event>') {
-        return {
-          title: customTitle,
-          subtitle: culprit,
-        };
+        return {title: customTitle, subtitle: culprit};
       }
 
       return {
@@ -101,23 +97,14 @@ export function getTitle(event: Event | BaseGroup | GroupTombstoneHelper | Simpl
         subtitle: metadata.uri ?? '',
       };
     case EventOrGroupType.DEFAULT:
-      return {
-        title: customTitle ?? title,
-        subtitle: '',
-      };
+      return {title: customTitle ?? title, subtitle: ''};
     case EventOrGroupType.TRANSACTION:
     case EventOrGroupType.GENERIC: {
       const isIssue = !isTombstone(event) && defined(event.issueCategory);
-      return {
-        title: customTitle ?? title,
-        subtitle: isIssue ? culprit : '',
-      };
+      return {title: customTitle ?? title, subtitle: isIssue ? culprit : ''};
     }
     default:
-      return {
-        title: customTitle ?? title,
-        subtitle: '',
-      };
+      return {title: customTitle ?? title, subtitle: ''};
   }
 }
 
@@ -259,13 +246,8 @@ function getExceptionEntries(event: Event) {
 function getAllFrames(event: Event, inAppOnly: boolean): Frame[] {
   const exceptions = getEntriesWithFrames(event);
   const frames = exceptions
-    // @ts-expect-error TS(2322): Type 'Thread[] | ExceptionValue[]' is not assignab... Remove this comment to see the full error message
-    .flatMap(withStacktrace => withStacktrace.data.values ?? [])
-    .flatMap(
-      // @ts-expect-error TS(2345): Argument of type '(withStacktrace: ExceptionValue ... Remove this comment to see the full error message
-      (withStacktrace: ExceptionValue | Thread) =>
-        withStacktrace?.stacktrace?.frames ?? []
-    );
+    .flatMap<ExceptionValue | Thread>(withStacktrace => withStacktrace.data.values ?? [])
+    .flatMap(withStacktrace => withStacktrace?.stacktrace?.frames ?? []);
   return inAppOnly ? frames.filter(frame => frame.inApp) : frames;
 }
 
@@ -275,7 +257,7 @@ function getAllFrames(event: Event, inAppOnly: boolean): Frame[] {
 function getEntriesWithFrames(event: Event) {
   return (event.entries?.filter(
     entry => entry.type === EntryType.EXCEPTION || entry.type === EntryType.THREADS
-  ) || []) as EntryException[] | EntryThreads[];
+  ) || []) as Array<EntryException | EntryThreads>;
 }
 
 function getNumberOfStackFrames(event: Event) {
@@ -360,6 +342,13 @@ function eventExceptionGroupWidth(event: Event) {
   }
 }
 
+function getNumberOfBreadcrumbs(event: Event): number {
+  const breadcrumbsEntry = event.entries?.find(
+    (entry): entry is EntryBreadcrumbs => entry.type === EntryType.BREADCRUMBS
+  );
+  return breadcrumbsEntry?.data?.values?.length ?? 0;
+}
+
 function eventHasGraphQlRequest(event: Event) {
   const requestEntry = event.entries?.find(entry => entry.type === EntryType.REQUEST) as
     | EntryRequest
@@ -393,6 +382,7 @@ export function getAnalyticsDataForEvent(event?: Event | null): BaseEventAnalyti
     event_id: event?.eventID || '-1',
     num_commits: event?.release?.commitCount || 0,
     num_event_tags: event?.tags?.length ?? 0,
+    num_breadcrumbs: event ? getNumberOfBreadcrumbs(event) : 0,
     num_stack_frames: event ? getNumberOfStackFrames(event) : 0,
     num_in_app_stack_frames: event ? getNumberOfInAppStackFrames(event) : 0,
     num_threads_with_names: event ? getNumberOfThreadsWithNames(event) : 0,

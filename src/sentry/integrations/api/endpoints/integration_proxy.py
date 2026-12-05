@@ -11,8 +11,6 @@ from django.conf import settings
 from django.http import HttpRequest, HttpResponseBadRequest, StreamingHttpResponse
 from requests import Request, Response
 from requests.exceptions import RequestException
-from rest_framework.negotiation import BaseContentNegotiation
-from rest_framework.renderers import JSONRenderer
 from rest_framework.request import Request as DRFRequest
 from rest_framework.response import Response as DRFResponse
 from sentry_sdk import Scope, traces
@@ -20,6 +18,7 @@ from sentry_sdk import Scope, traces
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, internal_control_silo_endpoint
+from sentry.api.negotiation import PassthroughContentNegotiation
 from sentry.auth.exceptions import IdentityNotValid
 from sentry.constants import ObjectStatus
 from sentry.integrations.base import IntegrationInstallation
@@ -39,11 +38,13 @@ from sentry.shared_integrations.exceptions import (
 from sentry.silo.base import SiloMode
 from sentry.silo.util import (
     PROXY_BASE_URL_HEADER,
+    PROXY_ERROR_HEADER,
     PROXY_KEYID_HEADER,
     PROXY_OI_HEADER,
     PROXY_PATH,
     PROXY_SIGNATURE_HEADER,
     PROXY_TIMEOUT_HEADER,
+    ProxyErrorType,
     clean_outbound_headers,
     decode_proxy_timeout,
     trim_leading_slashes,
@@ -83,24 +84,6 @@ class IntegrationProxyFailureMetricType(StrEnum):
     UNKNOWN_ERROR = "unknown_error"
 
 
-class _PassthroughContentNegotiation(BaseContentNegotiation):
-    """
-    DRF's initial() method calls perform_content_negotiation() before the handler runs. The default
-    negotiation class (DefaultContentNegotiation) tries to match the request's Accept header against
-    configured renderers. Sentry only configures JSONRenderer, so any request with Accept: text/html,
-    application/xml, etc. gets rejected with 406 Not Acceptable — even though this endpoint never
-    uses DRF's rendering at all (it returns a raw StreamingHttpResponse).
-
-    _PassthroughContentNegotiation bypasses that check by always returning a valid renderer,
-    regardless of what the client sent in Accept. The returned renderer is never actually used.
-    StreamingHttpResponse skips DRF's finalize_response rendering entirely — but DRF requires
-    select_renderer to succeed for the request to proceed past initial().
-    """
-
-    def select_renderer(self, request, renderers, format_suffix=None):
-        return (JSONRenderer(), JSONRenderer.media_type)
-
-
 class IntegrationProxyRequestValidationContext(TypedDict):
     integration_id: int | None
     organization_id: int | None
@@ -138,7 +121,7 @@ class IntegrationProxyRequestValidator:
     integration_installation: IntegrationInstallation
     client: IntegrationProxyClient
 
-    def __init__(self, request: HttpRequest):
+    def __init__(self, request: HttpRequest) -> None:
         self.request = request
         # Removes leading slashes as it can result in incorrect urls being generated
         self.proxy_path = trim_leading_slashes(request.headers.get(PROXY_PATH, ""))
@@ -155,7 +138,7 @@ class IntegrationProxyRequestValidator:
         )
         assert self.client is not None, "Expected validated request to have a client"
 
-    def _validate(self):
+    def _validate(self) -> None:
         """
         Validates various components of the request to ensure the sender is both
         trustworthy, and the request can be authenticated using the appropriate
@@ -170,7 +153,7 @@ class IntegrationProxyRequestValidator:
         self._validate_and_set_integration_installation()
         self._validate_and_set_client()
 
-    def _validate_silo_mode(self):
+    def _validate_silo_mode(self) -> None:
         is_correct_silo = SiloMode.get_current_mode() == SiloMode.CONTROL
         if not is_correct_silo:
             raise IntegrationProxyRequestValidationException(
@@ -193,7 +176,7 @@ class IntegrationProxyRequestValidator:
             "provider": integration.provider if integration else UNKNOWN_PROVIDER,
         }
 
-    def _validate_sender(self):
+    def _validate_sender(self) -> None:
         """
         Validates the sender of the request and raises an exception if the sender is not trustworthy.
         A sender is considered trustworthy if they:
@@ -229,7 +212,7 @@ class IntegrationProxyRequestValidator:
                 },
             )
 
-    def _validate_and_set_organization_integration(self):
+    def _validate_and_set_organization_integration(self) -> None:
         """
         Extracts the organization integration id from the request headers and resolves it to an
         active OrganizationIntegration, which is set on the validator.
@@ -251,7 +234,7 @@ class IntegrationProxyRequestValidator:
                 status=ObjectStatus.ACTIVE,
             )
             .select_related("integration")
-            .first()
+            .get_or_none()
         )
         if org_integration is None:
             raise IntegrationProxyRequestValidationException(
@@ -263,7 +246,7 @@ class IntegrationProxyRequestValidator:
 
         self.organization_integration = org_integration
 
-    def _validate_and_set_integration_installation(self):
+    def _validate_and_set_integration_installation(self) -> None:
         """
         Checks that the resolved organization integration points at an active integration, then
         instantiates that integration's installation. Both are set on the validator.
@@ -291,7 +274,7 @@ class IntegrationProxyRequestValidator:
             organization_id=org_integration.organization_id
         )
 
-    def _validate_and_set_client(self):
+    def _validate_and_set_client(self) -> None:
         """
         Acquires the API client from the installation and sets it on the validator.
         Raises an exception if the client is not valid.
@@ -320,10 +303,14 @@ class IntegrationProxyRequestValidator:
                 },
             )
 
+        # The cell that sent this request owns the retries. Retrying here too would multiply
+        # the calls to the provider and outlast the cell's timeout.
+        self.client.disable_proxy_retries = True
+
 
 @internal_control_silo_endpoint
 class InternalIntegrationProxyEndpoint(Endpoint):
-    content_negotiation_class = _PassthroughContentNegotiation
+    content_negotiation_class = PassthroughContentNegotiation
     publish_status = defaultdict(lambda: ApiPublishStatus.PRIVATE)
     owner = ApiOwner.HYBRID_CLOUD
     authentication_classes = ()
@@ -336,20 +323,22 @@ class InternalIntegrationProxyEndpoint(Endpoint):
     integration on behalf of credentials stored in the control silo.
     """
 
-    def __init__(self):
+    _client: IntegrationProxyClient
+
+    def __init__(self) -> None:
         super().__init__()
         self.log_extra = dict()
         self.provider = UNKNOWN_PROVIDER
 
     @property
-    def client(self):
+    def client(self) -> IntegrationProxyClient:
         """
         We need to use a property decorator and setter here to overwrite it for tests.
         """
         return self._client
 
     @client.setter
-    def client(self, client):
+    def client(self, client: IntegrationProxyClient) -> None:
         self._client = client
 
     def _add_metric(
@@ -390,7 +379,7 @@ class InternalIntegrationProxyEndpoint(Endpoint):
         # default timeout when the header is absent or unparseable.
         timeout = decode_proxy_timeout(request.headers.get(PROXY_TIMEOUT_HEADER))
 
-        resp: Response = self.client.request(
+        resp = self.client.request(
             request.method,
             self.proxy_path,
             allow_text=True,
@@ -427,7 +416,7 @@ class InternalIntegrationProxyEndpoint(Endpoint):
         )
 
     @traces.trace(attributes={"sentry.op": "integration_proxy.http_method_not_allowed"})
-    def http_method_not_allowed(self, request):
+    def http_method_not_allowed(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
         """
         Catch-all workaround instead of explicitly setting handlers for each method (GET, POST, etc.)
         """
@@ -457,6 +446,7 @@ class InternalIntegrationProxyEndpoint(Endpoint):
             )
 
             base_url = request.headers.get(PROXY_BASE_URL_HEADER)
+            assert base_url is not None
             base_url = base_url.rstrip("/")
 
             full_url = urljoin(f"{base_url}/", self.proxy_path)
@@ -512,17 +502,23 @@ class InternalIntegrationProxyEndpoint(Endpoint):
         if isinstance(exc, IdentityNotValid):
             logger.warning("hybrid_cloud.integration_proxy.invalid_identity", extra=self.log_extra)
             self._add_failure_metric(IntegrationProxyFailureMetricType.INVALID_IDENTITY)
-            return self.respond(status=400)
+            return self.respond(status=401)
         elif isinstance(exc, ApiHostError):
             logger.info(
                 "hybrid_cloud.integration_proxy.host_unreachable_error", extra=self.log_extra
             )
             self._add_failure_metric(IntegrationProxyFailureMetricType.HOST_UNREACHABLE_ERROR)
-            return self.respond(status=exc.code)
+            # 502 rather than the error's 503: the cell retries a 503, which would only make
+            # this proxy try the unreachable provider again.
+            return self.respond(
+                status=502, headers={PROXY_ERROR_HEADER: ProxyErrorType.HOST_UNREACHABLE}
+            )
         elif isinstance(exc, ApiTimeoutError):
             logger.info("hybrid_cloud.integration_proxy.host_timeout_error", extra=self.log_extra)
             self._add_failure_metric(IntegrationProxyFailureMetricType.HOST_TIMEOUT_ERROR)
-            return self.respond(status=exc.code)
+            return self.respond(
+                status=exc.code, headers={PROXY_ERROR_HEADER: ProxyErrorType.HOST_TIMEOUT}
+            )
         elif isinstance(exc, ApiInvalidRequestError):
             logger.info(
                 "hybrid_cloud.integration_proxy.api_invalid_request_error", extra=self.log_extra
