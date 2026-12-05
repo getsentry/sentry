@@ -10,7 +10,10 @@ from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.notebooks.models import NotebookWorkflowRun
-from sentry.seer.entrypoints.slack.investigation import announce_investigation
+from sentry.seer.entrypoints.slack.investigation import (
+    announce_investigation,
+    update_investigation_work_object,
+)
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 
@@ -75,6 +78,8 @@ def handle_workflow_run_events(run_id: int) -> None:
         run_id
     ):
         announce_workflow_report.delay(run_id)
+    else:
+        update_workflow_work_objects.delay(run_id)
 
 
 @instrumented_task(
@@ -117,3 +122,20 @@ def announce_workflow_report(run_id: int) -> None:
         integration_id=min(integration.id for integration in integrations),
         channel_id=channel_id,
     )
+
+
+@instrumented_task(
+    name="sentry.investigations.tasks.update_workflow_work_objects",
+    namespace=seer_tasks,
+)
+def update_workflow_work_objects(run_id: int) -> None:
+    """Refreshes the Work Object on each Slack announcement of the run's investigation."""
+    run = WorkflowRun.objects.get_or_none(id=run_id)
+    if run is None:
+        return
+    link = NotebookWorkflowRun.objects.select_related("notebook__organization").get_or_none(
+        organization_id=run.organization_id, run_id=run.uuid
+    )
+    if link is None:
+        return
+    update_investigation_work_object(investigation=link.notebook)

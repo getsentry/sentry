@@ -85,3 +85,21 @@ class HandleWorkflowRunEventsTest(TestCase):
         thread = NotificationThread.objects.get(object_id=investigation.id)
         assert thread.provider_data["announced_run_id"] == str(run.uuid)
         assert not run.events.filter(handled_at__isnull=True).exists()
+
+        WorkflowRunEvent.objects.create(
+            run=run,
+            version=2,
+            kind=WorkflowRunEvent.Kind.NODE_STATUS_CHANGED,
+            payload={"node_id": "judge", "status": "running"},
+        )
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_update", body={"ok": True}) as update,
+            self.tasks(),
+        ):
+            handle_workflow_run_events(run.id)
+
+        assert update.call_args.kwargs["channel"] == CHANNEL_ID
+        assert update.call_args.kwargs["ts"] == "1712345678.111111"
+        (entity,) = update.call_args.kwargs["metadata"]["entities"]
+        assert entity["external_ref"]["id"] == f"{self.organization.id}:{investigation.id}"
