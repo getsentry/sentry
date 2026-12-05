@@ -413,6 +413,16 @@ class OrganizationReleaseListTest(APITestCase, BaseMetricsTestCase):
             ],
         )
 
+    def test_latest_release_filter_no_releases(self) -> None:
+        self.login_as(user=self.user)
+
+        self.create_project(teams=[self.team], organization=self.organization)
+
+        response = self.get_success_response(
+            self.organization.slug, query=f"{RELEASE_ALIAS}:latest"
+        )
+        self.assert_expected_versions(response, [])
+
     def test_latest_release_filter_with_environment(self) -> None:
         self.login_as(user=self.user)
 
