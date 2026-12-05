@@ -42,29 +42,36 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
     operation = IssueUnmergeOperation.objects.get_or_none(id=operation_id, project_id=project_id)
     if operation is None:
         return
-    token = operation.claim(
-        status=OperationStatus.REFRESHING_SOURCE, lease_duration=timedelta(minutes=10)
-    )
-    if token is None:
-        return
-    owned = IssueUnmergeOperation.objects.filter(
-        id=operation_id,
-        project_id=project_id,
-        status=OperationStatus.REFRESHING_SOURCE,
-        worker_token=token,
-        lease_expires_at__gt=Now(),
-    )
+    owned = None
+    if operation.admitted:
+        # This move already released its slot. A failed summary refresh must not reopen it.
+        if operation.status != OperationStatus.COMPLETE:
+            return
+    else:
+        token = operation.claim(
+            status=OperationStatus.REFRESHING_SOURCE, lease_duration=timedelta(minutes=10)
+        )
+        if token is None:
+            return
+        owned = IssueUnmergeOperation.objects.filter(
+            id=operation_id,
+            project_id=project_id,
+            status=OperationStatus.REFRESHING_SOURCE,
+            worker_token=token,
+            lease_expires_at__gt=Now(),
+        )
     source_id = operation.source_group_id
     source_group = Group.objects.select_related("project").get_or_none(
         project_id=project_id, id=source_id
     )
     if source_group is None:
-        owned.update(
-            status=OperationStatus.NEEDS_ATTENTION,
-            worker_token=None,
-            lease_expires_at=None,
-            date_updated=Now(),
-        )
+        if owned is not None:
+            owned.update(
+                status=OperationStatus.NEEDS_ATTENTION,
+                worker_token=None,
+                lease_expires_at=None,
+                date_updated=Now(),
+            )
         return
     org_id = source_group.project.organization_id
 
@@ -139,7 +146,7 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
     with transaction.atomic(using=db):
         # This update locks the operation and commits with the source writes below. A worker
         # whose lease expired during the Snuba read must discard its results.
-        if not owned.update(
+        if owned is not None and not owned.update(
             status=OperationStatus.COMPLETE,
             retries_without_progress=0,
             worker_token=None,

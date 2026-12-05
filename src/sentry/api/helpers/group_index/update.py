@@ -4,6 +4,7 @@ import logging
 import re
 from collections import defaultdict
 from collections.abc import Mapping, MutableMapping, Sequence
+from contextlib import ExitStack
 from http import HTTPStatus
 from typing import Any, NotRequired, TypedDict
 from urllib.parse import urlparse
@@ -45,6 +46,7 @@ from sentry.issues.ignored import (
     prepare_ignored,
 )
 from sentry.issues.merge import handle_merge
+from sentry.issues.merge_admission import protect_destructive_action
 from sentry.issues.priority import update_priority
 from sentry.issues.status_change import handle_status_update, infer_substatus
 from sentry.models.activity import Activity, ActivityIntegration
@@ -116,25 +118,29 @@ def handle_discard(
     # grouped by project_id
     newly_discarded = defaultdict(list)
 
-    for group in group_list:
-        try:
-            with transaction.atomic(router.db_for_write(GroupTombstone)):
-                tombstone = GroupTombstone.objects.create(
-                    previous_group_id=group.id,
-                    actor_id=coerce_id_from(acting_user),
-                    **{name: getattr(group, name) for name in TOMBSTONE_FIELDS_FROM_GROUP},
-                )
-        except IntegrityError:
-            # An earlier request already discarded this group, and its task may have stopped
-            # before it finished. Run the task again; it continues where it left off.
+    with ExitStack() as locks:
+        for project in sorted(projects, key=lambda p: p.id):
+            ids = [g.id for g in group_list if g.project_id == project.id]
+            locks.enter_context(protect_destructive_action(project, ids))
+        for group in group_list:
             try:
-                tombstone = GroupTombstone.objects.get(previous_group_id=group.id)
-            except GroupTombstone.DoesNotExist:
-                # An undiscard removed that tombstone after the conflict, so leave the group be.
-                continue
-        else:
-            newly_discarded[group.project_id].append(group)
-        discards.append((group, tombstone))
+                with transaction.atomic(router.db_for_write(GroupTombstone)):
+                    tombstone = GroupTombstone.objects.create(
+                        previous_group_id=group.id,
+                        actor_id=coerce_id_from(acting_user),
+                        **{name: getattr(group, name) for name in TOMBSTONE_FIELDS_FROM_GROUP},
+                    )
+            except IntegrityError:
+                # An earlier request already discarded this group, and its task may have stopped
+                # before it finished. Run the task again; it continues where it left off.
+                try:
+                    tombstone = GroupTombstone.objects.get(previous_group_id=group.id)
+                except GroupTombstone.DoesNotExist:
+                    # An undiscard removed that tombstone after the conflict, so leave the group be.
+                    continue
+            else:
+                newly_discarded[group.project_id].append(group)
+            discards.append((group, tombstone))
 
     projects_by_id = {project.id: project for project in projects}
     for project_id, groups in newly_discarded.items():

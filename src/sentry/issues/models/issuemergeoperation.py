@@ -20,6 +20,8 @@ from sentry.models.grouphash import GroupHash
 
 
 class OperationStatus(models.TextChoices):
+    WAITING_FOR_SLOT = "waiting_for_slot"
+    UNABLE_TO_START = "unable_to_start"
     QUEUED = "queued"
     MOVING = "moving"
     WAITING_FOR_SNUBA = "waiting_for_snuba"
@@ -34,6 +36,7 @@ REFRESH_READY_TO_CLAIM = Q(status=OperationStatus.REFRESHING_SOURCE) & (
 
 
 UNFINISHED_STATUSES = (
+    OperationStatus.WAITING_FOR_SLOT,
     OperationStatus.QUEUED,
     OperationStatus.MOVING,
     OperationStatus.WAITING_FOR_SNUBA,
@@ -57,6 +60,8 @@ class BaseIssueOperation(DefaultFieldsModel):
     status = models.CharField(
         max_length=32, choices=OperationStatus, default=OperationStatus.QUEUED
     )
+    # Only requests checked at admission participate in conflicts and source capacity.
+    admitted = models.BooleanField(default=False, db_default=False)
     worker_token = models.UUIDField(null=True)
     lease_expires_at = models.DateTimeField(null=True, db_index=True)
     retries_without_progress = models.PositiveIntegerField(default=0)
@@ -224,7 +229,8 @@ class IssueUnmergeOperation(BaseIssueOperation):
 
     def on_snuba_completion(self) -> bool:
         return self.update_if_waiting_for_snuba(
-            status=OperationStatus.REFRESHING_SOURCE, batch_cursor={}
+            status=OperationStatus.COMPLETE if self.admitted else OperationStatus.REFRESHING_SOURCE,
+            batch_cursor={},
         )
 
 
