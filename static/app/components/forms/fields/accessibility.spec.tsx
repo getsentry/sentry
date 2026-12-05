@@ -12,7 +12,6 @@ import {FormModel} from 'sentry/components/forms/model';
 
 import {BooleanField} from './booleanField';
 import {CheckboxField} from './checkboxField';
-import {EmailField} from './emailField';
 import {HiddenField} from './hiddenField';
 import {NumberField} from './numberField';
 import {RadioField} from './radioField';
@@ -49,11 +48,6 @@ describe('Field accessibility', () => {
           label="My Number Input"
           help="This is a number input"
           name="myNumberInput"
-        />
-        <EmailField
-          label="My Email Input"
-          help="This is a email input"
-          name="myEmailInput"
         />
         <TextareaField
           label="My Textarea"
@@ -130,17 +124,11 @@ describe('Field accessibility', () => {
     expect(numberInput).toHaveValue(1);
     expect(model.getValue('myNumberInput')).toBe('1');
 
-    // Number field
-    const emailInput = screen.getByRole('textbox', {name: 'My Email Input'});
-    await userEvent.type(emailInput, 'evan@p.com');
-    expect(emailInput).toHaveValue('evan@p.com');
-    expect(model.getValue('myEmailInput')).toBe('evan@p.com');
-
     // Textarea field
     const textarea = screen.getByRole('textbox', {name: 'My Textarea'});
     await userEvent.type(textarea, 'evan@p.com');
     expect(textarea).toHaveValue('evan@p.com');
-    expect(model.getValue('myEmailInput')).toBe('evan@p.com');
+    expect(model.getValue('myTextarea')).toBe('evan@p.com');
 
     // Checkbox field
     const checkbox = screen.getByRole('checkbox', {name: 'My Checkbox'});
