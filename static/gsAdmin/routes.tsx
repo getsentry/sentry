@@ -14,6 +14,7 @@ import {DataRequests} from 'admin/views/dataRequests';
 import {DebuggingTools} from 'admin/views/debuggingTools';
 import {DocIntegrationDetails} from 'admin/views/docIntegrationDetails';
 import {DocIntegrations} from 'admin/views/docIntegrations';
+import {ExposedTokens} from 'admin/views/exposedTokens';
 import {GenerateSpikeProjectionsForBatch} from 'admin/views/generateSpikeProjectionsForBatch';
 import {GiftRecurringCredits} from 'admin/views/giftRecurringCredits';
 import {HomePage as Home} from 'admin/views/home';
@@ -147,6 +148,7 @@ function buildRoutes() {
       },
       {path: 'launchpad/', children: [{index: true, component: LaunchpadAdminPage}]},
       {path: 'seer/', children: [{index: true, component: SeerAdminPage}]},
+      {path: 'exposed-tokens/', children: [{index: true, component: ExposedTokens}]},
       {path: '*', component: NotFound},
     ],
   };

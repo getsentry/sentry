@@ -71,6 +71,8 @@ export type KnownSentryApiUrls =
   | '/internal/projectkey-cell-mappings/'
   | '/internal/rpc/$serviceName/$methodName/'
   | '/internal/scm-rpc/'
+  | '/internal/security/exposed-tokens/notices/'
+  | '/internal/security/exposed-tokens/revoke/'
   | '/internal/seer-rpc/$methodName/'
   | '/internal/seer/autofix/retry/'
   | '/internal/seer/autofix/single-run/'
