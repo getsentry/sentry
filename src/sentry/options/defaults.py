@@ -363,7 +363,7 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# Maximum background completion checks per operation table per tick. Zero pauses dispatch.
+# Maximum completion checks and outstanding source refreshes dispatched per operation table per tick.
 register(
     "issues.merge-completion.poll-batch-size",
     default=0,

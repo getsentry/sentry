@@ -1796,7 +1796,7 @@ class TestProcessInvestigationUpdates(TestCase):
         self._process({"slack": entrypoint_cls})
 
         entrypoint_cls.on_investigation_update.assert_called_once_with(
-            cache_payload=self.cache_payload, run=self.orchestration_run
+            cache_payload=self.cache_payload, investigation=self.investigation
         )
 
     def test_skips_on_cache_miss(self) -> None:
@@ -1818,7 +1818,7 @@ class TestProcessInvestigationUpdates(TestCase):
         self._process({"slack": entrypoint_cls})
 
         entrypoint_cls.on_investigation_update.assert_called_once_with(
-            cache_payload=None, run=self.orchestration_run
+            cache_payload=None, investigation=self.investigation
         )
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
@@ -1881,7 +1881,7 @@ class TestProcessInvestigationUpdates(TestCase):
 
         missing_cls.on_investigation_update.assert_not_called()
         cached_cls.on_investigation_update.assert_called_once_with(
-            cache_payload=self.cache_payload, run=self.orchestration_run
+            cache_payload=self.cache_payload, investigation=self.investigation
         )
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
@@ -1953,6 +1953,6 @@ class TestProcessInvestigationUpdates(TestCase):
         self._process({"failing": failing_cls, "other": other_cls})
 
         other_cls.on_investigation_update.assert_called_once_with(
-            cache_payload=self.cache_payload, run=self.orchestration_run
+            cache_payload=self.cache_payload, investigation=self.investigation
         )
         assert_failure_metric(mock_record, Exception("boom"))
