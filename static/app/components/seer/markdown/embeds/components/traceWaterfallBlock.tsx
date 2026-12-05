@@ -97,7 +97,6 @@ function TraceWaterfallEmbed({
   return (
     <TraceWaterfall
       disableUrlSync
-      hideIfNoData={false}
       meta={meta}
       organization={organization}
       replay={null}
