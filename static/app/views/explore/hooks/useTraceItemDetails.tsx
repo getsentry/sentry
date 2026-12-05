@@ -9,6 +9,8 @@ import type {RawCrumb} from 'sentry/types/breadcrumbs';
 import type {EventTransaction} from 'sentry/types/event';
 import type {Meta} from 'sentry/types/group';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import {normalizeTimestampToSeconds} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -225,6 +227,56 @@ export function traceItemDetailsApiOptions({
       },
       staleTime: Infinity,
     }
+  );
+}
+
+/**
+ * URL of the raw trace item details response, for links the browser opens directly.
+ * Returns undefined when the item can't be identified.
+ */
+export function getTraceItemDetailsJsonUrl({
+  organizationSlug,
+  projectSlug,
+  traceItemId,
+  traceItemType,
+  traceId,
+  timestamp,
+  routingHint,
+  debug,
+}: TraceItemDetailsUrlParams &
+  Pick<
+    TraceItemDetailsQueryParams,
+    'routingHint' | 'timestamp' | 'traceId' | 'traceItemType'
+  > & {
+    /** Adds debug info to the response. Only has an effect for superusers. */
+    debug?: boolean;
+  }): string | undefined {
+  if (!projectSlug || !traceItemId || !traceId) {
+    return undefined;
+  }
+
+  const query = new URLSearchParams({item_type: traceItemType, trace_id: traceId});
+  if (debug) {
+    query.set('debug', 'true');
+  }
+  if (defined(timestamp)) {
+    query.set('timestamp', String(normalizeTimestampToSeconds(timestamp)));
+  }
+  if (routingHint) {
+    query.set('routing_hint', routingHint);
+  }
+
+  return resolveHostname(
+    `/api/0${getApiUrl(
+      '/projects/$organizationIdOrSlug/$projectIdOrSlug/trace-items/$itemId/',
+      {
+        path: {
+          organizationIdOrSlug: organizationSlug,
+          projectIdOrSlug: projectSlug,
+          itemId: traceItemId,
+        },
+      }
+    )}?${query}`
   );
 }
 

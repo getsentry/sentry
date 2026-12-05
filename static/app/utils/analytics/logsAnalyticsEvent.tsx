@@ -80,6 +80,7 @@ export type LogsAnalyticsEventParameters = {
   'logs.table.pinned_row_scrolled_to': {log_id: string; organization: Organization};
   'logs.table.row_copied_as_json': {log_id: string; organization: Organization};
   'logs.table.row_expanded': {log_id: string; page_source: LogsAnalyticsPageSource};
+  'logs.table.row_json_viewed': {log_id: string; organization: Organization};
   'logs.table.row_link_copied': {log_id: string; organization: Organization};
   'logs.table.row_viewed_in_context': {
     context: 'trace' | 'time';
@@ -113,6 +114,7 @@ export const logsAnalyticsEventMap: Record<LogsAnalyticsEventKey, string | null>
   'logs.table.pinned_row_not_in_results': 'Logs Pinned Row Not in Results',
   'logs.table.pinned_row_scrolled_to': 'Logs Pinned Row Scrolled To',
   'logs.table.row_copied_as_json': 'Logs Row Copied as JSON',
+  'logs.table.row_json_viewed': 'Logs Row JSON Viewed',
   'logs.table.row_link_copied': 'Logs Row Link Copied',
   'logs.table.row_viewed_in_context': 'Logs Row Viewed in Context',
 };
