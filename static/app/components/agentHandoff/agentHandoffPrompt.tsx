@@ -42,7 +42,11 @@ export function AgentHandoffPrompt<Flow extends AgentHandoffFlow>({
         size="md"
       />
 
-      <HandoffPromptError error={handoff.error} />
+      <HandoffPromptError
+        error={handoff.error}
+        isRetrying={handoff.isPending}
+        onRetry={copyPrompt}
+      />
 
       <Button
         disabled={copyDisabled}

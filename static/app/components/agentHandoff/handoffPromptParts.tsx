@@ -15,8 +15,32 @@ import {getHandoffGuideUrl, getHandoffPrompt} from './handoffPrompt';
 import {AgentHandoffFlow, type AgentHandoffContext} from './types';
 import {useHandoffPromptInteractions} from './useHandoffPromptInteractions';
 
-export function HandoffPromptError({error}: {error: Error | null}) {
-  return error && <Alert variant="danger">{error.message}</Alert>;
+interface HandoffPromptErrorProps {
+  error: Error | null;
+  isRetrying: boolean;
+  onRetry: () => void;
+}
+
+export function HandoffPromptError({
+  error,
+  isRetrying,
+  onRetry,
+}: HandoffPromptErrorProps) {
+  if (!error) {
+    return null;
+  }
+  return (
+    <Alert
+      variant="danger"
+      trailingItems={
+        <Alert.Button busy={isRetrying} variant="secondary" onClick={onRetry}>
+          {t('Retry')}
+        </Alert.Button>
+      }
+    >
+      {error.message}
+    </Alert>
+  );
 }
 
 interface HandoffPromptBoxProps<Flow extends AgentHandoffFlow> {
