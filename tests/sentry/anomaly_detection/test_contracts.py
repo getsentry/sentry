@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -9,6 +9,14 @@ from sentry.anomaly_detection.contracts import (
     SeriesKey,
     SeriesSlice,
     Signal,
+    as_hour,
+    as_minute,
+    first_minute,
+    hour_of,
+    is_hour,
+    is_minute,
+    utc_hour,
+    utc_minute,
 )
 
 START = datetime(2024, 1, 8, 12, tzinfo=UTC)
@@ -43,3 +51,31 @@ def test_episode_compares_values_and_is_unhashable() -> None:
     assert episode.replace(confidence=0.5) != episode
     with pytest.raises(TypeError):
         hash(episode)
+
+
+def test_bucket_checks_require_utc_boundaries() -> None:
+    minute = datetime(2024, 1, 8, 12, 5, tzinfo=UTC)
+
+    assert is_minute(minute) and not is_hour(minute)
+    assert is_minute(START) and is_hour(START)
+    assert as_minute(minute) == minute
+    assert as_hour(START) == START
+    assert hour_of(as_minute(minute)) == START
+    assert first_minute(as_hour(START)) == START
+    for value in (
+        minute.replace(second=1),
+        minute.replace(microsecond=1),
+        minute.replace(tzinfo=None),
+        minute.astimezone(timezone(timedelta(hours=1))),
+    ):
+        assert not is_minute(value)
+        with pytest.raises(ValueError):
+            as_minute(value)
+    with pytest.raises(ValueError):
+        as_hour(minute)
+
+
+def test_bucket_constructors_build_utc_boundaries() -> None:
+    assert utc_minute(2024, 1, 8, 12, 5) == datetime(2024, 1, 8, 12, 5, tzinfo=UTC)
+    assert utc_hour(2024, 1, 8, 12) == START
+    assert is_minute(utc_minute(2024, 1, 8)) and is_hour(utc_hour(2024, 1, 8))

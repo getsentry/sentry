@@ -18,9 +18,65 @@ Terms:
 """
 
 import math
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Any, Literal, NamedTuple, NewType
+from typing import Any, Literal, NamedTuple, NewType, TypeGuard
+
+# The start of a one-minute bucket, UTC. Arithmetic keeps the type without checking
+# alignment, so add only whole minutes; check external values with `as_minute`.
+Minute = NewType("Minute", datetime)
+# The start of a one-hour bucket, UTC. Hours identify different data than minutes, so
+# the types don't mix: convert with `hour_of` and `first_minute`. Add only whole hours;
+# check external values with `as_hour`.
+Hour = NewType("Hour", datetime)
+
+
+def _is_utc(t: datetime) -> bool:
+    return t.utcoffset() == timedelta(0)
+
+
+def is_minute(t: datetime) -> TypeGuard[Minute]:
+    """Whether t is a UTC timestamp on a minute boundary."""
+    return _is_utc(t) and t.second == 0 and t.microsecond == 0
+
+
+def is_hour(t: datetime) -> TypeGuard[Hour]:
+    """Whether t is a UTC timestamp on an hour boundary."""
+    return is_minute(t) and t.minute == 0
+
+
+def as_minute(t: datetime) -> Minute:
+    """t as a Minute; raises ValueError unless it is a UTC minute boundary."""
+    if not is_minute(t):
+        raise ValueError(f"Expected a UTC minute boundary, got {t!r}")
+    return t
+
+
+def as_hour(t: datetime) -> Hour:
+    """t as an Hour; raises ValueError unless it is a UTC hour boundary."""
+    if not is_hour(t):
+        raise ValueError(f"Expected a UTC hour boundary, got {t!r}")
+    return t
+
+
+def utc_minute(year: int, month: int, day: int, hour: int = 0, minute: int = 0) -> Minute:
+    """The UTC minute starting at the given time; aligned by construction."""
+    return Minute(datetime(year, month, day, hour, minute, tzinfo=UTC))
+
+
+def utc_hour(year: int, month: int, day: int, hour: int = 0) -> Hour:
+    """The UTC hour starting at the given time; aligned by construction."""
+    return Hour(datetime(year, month, day, hour, tzinfo=UTC))
+
+
+def hour_of(t: Minute) -> Hour:
+    """The hour containing minute t."""
+    return Hour(t.replace(minute=0))
+
+
+def first_minute(t: Hour) -> Minute:
+    """The first minute of hour t."""
+    return Minute(t)
 
 
 class Signal(StrEnum):
@@ -96,15 +152,15 @@ class SeriesKey(NamedTuple):
         return f"{self.project_id}/{self.env} {self.signal}{dim} {self.metric}"
 
 
-class SeriesRow(NamedTuple):
-    """One collected bucket of a series.
+class SeriesRow[T: datetime = datetime](NamedTuple):
+    """One collected bucket of a series, keyed by its bucket start: `Minute` or `Hour`.
 
     A collected bucket covers every slice, so a slice with no traffic in it counts 0. Only a
     bucket that was never collected leaves a count absent (None, or no row), which keeps
     zero traffic distinct from no data. A percentile or share of no sampled spans is None.
     """
 
-    ts: datetime  # Bucket start (minute or hour), UTC.
+    ts: T
     key: SeriesKey
     value: float | None  # None is a known-missing measurement, not zero.
 
