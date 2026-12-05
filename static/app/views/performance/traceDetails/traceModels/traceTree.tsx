@@ -23,6 +23,7 @@ import {getTraceQueryParams} from 'sentry/views/performance/traceDetails/traceAp
 import type {WebVitalMetricRow} from 'sentry/views/performance/traceDetails/traceApi/useTraceWebVitalMetrics';
 import {isBrowserRequestNode} from 'sentry/views/performance/traceDetails/traceApi/utils';
 import {
+  isCollapsedNode,
   isEAPError,
   isEAPSpan,
   isEAPSpanNode,
@@ -839,6 +840,13 @@ export class TraceTree extends TraceTreeEventDispatcher {
         tail
       );
 
+      // An expanded group shows the chain and a collapsed one shows the tail's
+      // children, so a span collapsed before grouping would drop rows.
+      for (let chainNode = head; chainNode !== tail; chainNode = chainNode.children[0]!) {
+        chainNode.expanded = true;
+      }
+      tail.expanded = true;
+
       autogroupCount++;
       children[index] = autoGroupedNode;
 
@@ -1071,6 +1079,23 @@ export class TraceTree extends TraceTreeEventDispatcher {
     }
 
     return index;
+  }
+
+  /**
+   * Expands every node. Autogroups keep their state because grouping is
+   * controlled by its own preference. Returns whether any node changed.
+   */
+  static ExpandAll(tree: TraceTree): boolean {
+    return setAllExpanded(tree, true);
+  }
+
+  /**
+   * Collapses every node, including hidden ones, so only the trace roots stay
+   * visible and expanding a node later reveals a single level. Autogroups keep
+   * their state. Returns whether any node changed.
+   */
+  static CollapseAll(tree: TraceTree): boolean {
+    return setAllExpanded(tree, false);
   }
 
   static ExpandToEventID(
@@ -1453,4 +1478,59 @@ function isJavascriptSDKEvent(value: TraceTree.NodeValue): boolean {
 function isRootEvent(value: TraceTree.NodeValue): boolean {
   // Root events has no parent_span_id
   return !!value && 'parent_span_id' in value && value.parent_span_id === null;
+}
+
+// Sets the state of every node in one pass and rebuilds the list once.
+// Toggling nodes one by one splices the list for each node, which is quadratic
+// on large traces.
+function setAllExpanded(tree: TraceTree, expanding: boolean): boolean {
+  let changed = false;
+  const queue: BaseNode[] = [...tree.root.children];
+  const visited = new Set<BaseNode>([tree.root]);
+
+  while (queue.length > 0) {
+    const node = queue.pop()!;
+    if (visited.has(node)) {
+      continue;
+    }
+    visited.add(node);
+
+    if (isParentAutogroupedNode(node)) {
+      // The spans from head to tail must stay expanded either way: an expanded
+      // group shows the chain and a collapsed one shows the tail's children, so
+      // a collapsed span in the chain drops rows when the group is toggled.
+      let chainNode: BaseNode | undefined = node.head;
+      while (chainNode && !visited.has(chainNode)) {
+        visited.add(chainNode);
+        changed = chainNode.setExpanded(true) || changed;
+        if (chainNode === node.tail) {
+          break;
+        }
+        chainNode = chainNode.children[0];
+      }
+
+      for (const child of node.tail.children) {
+        queue.push(child);
+      }
+      continue;
+    }
+
+    if (
+      node.children.length > 0 &&
+      !isSiblingAutogroupedNode(node) &&
+      !isCollapsedNode(node)
+    ) {
+      changed = node.setExpanded(expanding) || changed;
+    }
+
+    // Read children after setExpanded, which can reparent them.
+    for (const child of node.children) {
+      queue.push(child);
+    }
+  }
+
+  if (changed) {
+    tree.rebuild();
+  }
+  return changed;
 }

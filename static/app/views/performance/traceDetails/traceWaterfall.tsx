@@ -59,6 +59,7 @@ import {
 } from './traceState/traceStateProvider';
 import {Trace} from './trace';
 import {traceAnalytics} from './traceAnalytics';
+import {TraceExpandCollapseAllButtons} from './traceExpandCollapseAllButtons';
 import {TraceOpenInExploreButton} from './traceOpenInExploreButton';
 import {
   TracePinnedAttributeContext,
@@ -770,6 +771,35 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     traceDispatch({type: 'set compressed timeline', payload: value});
   }, [traceDispatch, traceState.preferences.compressed_timeline, props.organization]);
 
+  const onExpandAll = useCallback(() => {
+    traceAnalytics.trackExpandCollapseAll(props.organization, 'expand');
+    if (!TraceTree.ExpandAll(props.tree)) {
+      return;
+    }
+    // Search results store list indices, which every expanded row shifts.
+    const {query, node} = traceStateRef.current.search;
+    if (query) {
+      onTraceSearch(query, node, 'persist');
+    }
+    rerender();
+  }, [props.tree, props.organization, onTraceSearch]);
+
+  const onCollapseAll = useCallback(() => {
+    traceAnalytics.trackExpandCollapseAll(props.organization, 'collapse');
+    if (!TraceTree.CollapseAll(props.tree)) {
+      return;
+    }
+    // Searching expands the rows of every match, which would undo the collapse,
+    // so clear the search instead of leaving results that point at hidden rows.
+    if (traceStateRef.current.search.query) {
+      traceDispatch({type: 'clear query'});
+    }
+    // Only the trace roots remain, so a deep scroll position would show no rows.
+    viewManager.scrollToRow(0, 'top');
+    viewManager.animateScrollColumnTo(0, 0);
+    rerender();
+  }, [props.tree, props.organization, traceDispatch, viewManager]);
+
   if (props.tree.type === 'empty' && props.hideIfNoData) {
     return null;
   }
@@ -807,6 +837,14 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
             viewManager={viewManager}
             organization={props.organization}
           />
+          {props.source === 'performance' &&
+            props.tree.type === 'trace' &&
+            onLoadScrollStatus === 'success' && (
+              <TraceExpandCollapseAllButtons
+                onExpandAll={onExpandAll}
+                onCollapseAll={onCollapseAll}
+              />
+            )}
           <TracePreferencesDropdown
             fallbackPlacements={
               props.source === 'seer_embed' ? SEER_EMBED_MENU_FALLBACKS : undefined
