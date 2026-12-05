@@ -1,8 +1,10 @@
+import type {RefObject} from 'react';
 import {useTheme} from '@emotion/react';
 import {useQueryState} from 'nuqs';
 
 import {getInterval} from 'sentry/components/charts/utils';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
+import type {ReactEchartsRef} from 'sentry/types/echarts';
 import {parseFunction} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {
@@ -33,7 +35,15 @@ import {EAPWidgetType} from './eapWidgetTypes';
 
 const REFERRER = 'transaction-summary-charts-widget';
 
-type Options = {query: string; selectedWidget: EAPWidgetType; transactionName: string};
+type Options = {
+  /**
+   * Attached to the time series charts, the duration percentiles chart doesn't use it
+   */
+  chartRef: RefObject<ReactEchartsRef | null>;
+  query: string;
+  selectedWidget: EAPWidgetType;
+  transactionName: string;
+};
 
 /**
  * Returns the representative visualization for the selected widget. Handles data fetching, error handling, and loading states.
@@ -42,12 +52,14 @@ type Options = {query: string; selectedWidget: EAPWidgetType; transactionName: s
  * @returns Visualization
  */
 export function useWidgetChartVisualization({
+  chartRef,
   selectedWidget,
   transactionName,
   query,
 }: Options): React.ReactNode {
   const durationBreakdownVisualization = useDurationBreakdownVisualization({
     enabled: selectedWidget === EAPWidgetType.DURATION_BREAKDOWN,
+    chartRef,
     transactionName,
     query,
   });
@@ -60,6 +72,7 @@ export function useWidgetChartVisualization({
 
   const webVitalsVisualization = useWebVitalsVisualization({
     enabled: selectedWidget === EAPWidgetType.WEB_VITALS,
+    chartRef,
     transactionName,
     query,
   });
@@ -97,12 +110,14 @@ function useUrlLegendSelection() {
 }
 
 type DurationBreakdownVisualizationOptions = {
+  chartRef: RefObject<ReactEchartsRef | null>;
   enabled: boolean;
   query: string;
   transactionName: string;
 };
 
 function useDurationBreakdownVisualization({
+  chartRef,
   enabled,
   transactionName,
   query,
@@ -162,6 +177,7 @@ function useDurationBreakdownVisualization({
 
   return (
     <TimeSeriesWidgetVisualization
+      ref={chartRef}
       plottables={plottables}
       releases={releases}
       showReleaseAs="bubble"
@@ -230,12 +246,14 @@ function useDurationPercentilesVisualization({
 }
 
 type WebVitalsVisualizationOptions = {
+  chartRef: RefObject<ReactEchartsRef | null>;
   enabled: boolean;
   query: string;
   transactionName: string;
 };
 
 function useWebVitalsVisualization({
+  chartRef,
   enabled,
   transactionName,
   query,
@@ -291,6 +309,7 @@ function useWebVitalsVisualization({
 
   return (
     <TimeSeriesWidgetVisualization
+      ref={chartRef}
       plottables={plottables}
       releases={releases}
       showReleaseAs="bubble"

@@ -757,6 +757,44 @@ describe('Dashboards > WidgetCard', () => {
     );
   });
 
+  it('renders the share menu for time series widgets', async () => {
+    renderWithProviders(
+      <WidgetCard
+        widget={multipleQueryWidget}
+        selection={selection}
+        onDelete={() => {}}
+        onEdit={() => {}}
+        onDuplicate={() => {}}
+        showContextMenu
+        widgetLimitReached={false}
+        widgetLegendState={widgetLegendState}
+      />
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Share chart'}));
+    expect(
+      screen.getByRole('menuitemradio', {name: 'Copy as image'})
+    ).toBeInTheDocument();
+  });
+
+  it('does not render the share menu for table widgets', async () => {
+    renderWithProviders(
+      <WidgetCard
+        widget={{...multipleQueryWidget, displayType: DisplayType.TABLE}}
+        selection={selection}
+        onDelete={() => {}}
+        onEdit={() => {}}
+        onDuplicate={() => {}}
+        showContextMenu
+        widgetLimitReached={false}
+        widgetLegendState={widgetLegendState}
+      />
+    );
+
+    await screen.findByLabelText('Widget actions');
+    expect(screen.queryByRole('button', {name: 'Share chart'})).not.toBeInTheDocument();
+  });
+
   it('does not render description for text display type widgets', async () => {
     renderWithProviders(
       <WidgetCard
