@@ -783,8 +783,22 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       ? FADED_LINE_SEGMENT_BY
       : undefined;
 
-  // Areas on the same Y axis stack, and their low confidence stripes need the
-  // top of the stack under them
+  // ECharts stacks areas on the same Y axis by data index, so every area there
+  // plots the same timestamps
+  const areaTimestamps = {left: new Set<number>(), right: new Set<number>()};
+  for (const plottable of plottables) {
+    if (plottable instanceof Area) {
+      for (const {timestamp} of plottable.timeSeries.values) {
+        areaTimestamps[getYAxisPosition(plottable)].add(timestamp);
+      }
+    }
+  }
+  const areaStackTimestamps = {
+    left: [...areaTimestamps.left].toSorted((a, b) => a - b),
+    right: [...areaTimestamps.right].toSorted((a, b) => a - b),
+  };
+
+  // The overlays that draw areas need the top of the stack under them
   const areaStacks: Record<'left' | 'right', AreaStack> = {
     left: new Map(),
     right: new Map(),
@@ -804,10 +818,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
     const yAxisPosition = getYAxisPosition(plottable);
     const unit = unitForType[plottable.dataType ?? FALLBACK_TYPE];
-    const stackedOn =
-      lowConfidenceStripes && plottable instanceof Area
-        ? areaStacks[yAxisPosition]
-        : undefined;
+    const isArea = plottable instanceof Area;
 
     // TODO: Type checking would be welcome here, but `plottingOptions` is unknown, since it depends on the implementation of the `Plottable` interface
     const seriesOfPlottable = plottable.toSeries({
@@ -818,13 +829,17 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       maxOffset: thresholdMaxOffset,
       bounds: dataBounds,
       lowConfidenceStripes,
-      stackedOn,
+      stackTimestamps: isArea ? areaStackTimestamps[yAxisPosition] : undefined,
+      stackedOn: isArea ? areaStacks[yAxisPosition] : undefined,
       segmentBy: plottable instanceof Line ? lineSegmentBy : undefined,
     });
 
     // ECharts leaves series hidden from the legend out of the stack
-    if (plottable instanceof Area && stackedOn && isShownInLegend(plottable)) {
-      areaStacks[yAxisPosition] = plottable.stackOn(stackedOn, unit ?? null);
+    if (plottable instanceof Area && isShownInLegend(plottable)) {
+      areaStacks[yAxisPosition] = plottable.stackOn(
+        areaStacks[yAxisPosition],
+        unit ?? null
+      );
     }
 
     seriesIndexToPlottableMapRanges.push({
