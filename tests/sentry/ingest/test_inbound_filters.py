@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from ipaddress import ip_address, ip_network
 from typing import Any
 from unittest.mock import patch
 
@@ -877,15 +878,25 @@ def release_version_rule_condition(comparator: str, release: str) -> dict[str, o
         pytest.param(
             "error",
             [{"type": "ip_address", "operator": "cidr", "value": ["10.0.0.0/8"]}],
-            {"op": "cidr", "name": "envelope.client_ip", "value": ["10.0.0.0/8"]},
+            {"op": "cidr", "name": "event.client_ip", "value": ["10.0.0.0/8"]},
             id="cidr_on_ip_address",
         ),
         pytest.param(
             "error",
             [{"type": "ip_address", "operator": "not_cidr", "value": ["10.0.0.0/8"]}],
             {
-                "op": "not",
-                "inner": {"op": "cidr", "name": "envelope.client_ip", "value": ["10.0.0.0/8"]},
+                "op": "and",
+                "inner": [
+                    {"op": "cidr", "name": "event.client_ip", "value": ["0.0.0.0/0", "::/0"]},
+                    {
+                        "op": "not",
+                        "inner": {
+                            "op": "cidr",
+                            "name": "event.client_ip",
+                            "value": ["10.0.0.0/8"],
+                        },
+                    },
+                ],
             },
             id="not_cidr_on_ip_address",
         ),
@@ -907,7 +918,7 @@ def release_version_rule_condition(comparator: str, release: str) -> dict[str, o
                 "inner": [
                     error_message_rule_condition(["*timeout*"]),
                     {"op": "release", "name": "event.release", "comparator": "gte", "value": "2.0"},
-                    {"op": "cidr", "name": "envelope.client_ip", "value": ["10.0.0.0/8"]},
+                    {"op": "cidr", "name": "event.client_ip", "value": ["10.0.0.0/8"]},
                 ],
             },
             id="operators_combine_with_and",
@@ -915,8 +926,8 @@ def release_version_rule_condition(comparator: str, release: str) -> dict[str, o
         pytest.param(
             "error",
             [{"type": "ip_address", "value": ["10.0.0.0/8", "203.0.113.7"]}],
-            {"op": "cidr", "name": "envelope.client_ip", "value": ["10.0.0.0/8", "203.0.113.7"]},
-            id="ip_address_reads_the_envelope_client_ip",
+            {"op": "cidr", "name": "event.client_ip", "value": ["10.0.0.0/8", "203.0.113.7"]},
+            id="ip_address_reads_the_client_ip_of_its_data_type",
         ),
         pytest.param(
             "error",
@@ -934,7 +945,7 @@ def release_version_rule_condition(comparator: str, release: str) -> dict[str, o
             "all",
             [{"type": "ip_address", "value": ["10.0.0.0/8"]}],
             {"op": "cidr", "name": "envelope.client_ip", "value": ["10.0.0.0/8"]},
-            id="catch_all_ip_address_needs_no_per_data_type_field",
+            id="catch_all_ip_address_reads_the_envelope_client_ip",
         ),
         pytest.param(
             "log",
@@ -946,7 +957,7 @@ def release_version_rule_condition(comparator: str, release: str) -> dict[str, o
                 "op": "and",
                 "inner": [
                     {"op": "glob", "name": "log.body", "value": ["*DEBUG*"]},
-                    {"op": "cidr", "name": "envelope.client_ip", "value": ["10.0.0.0/8"]},
+                    {"op": "cidr", "name": "log.client_ip", "value": ["10.0.0.0/8"]},
                 ],
             },
             id="ip_address_combines_with_item_conditions",
@@ -976,7 +987,7 @@ def test_custom_inbound_filter_condition_translation(
 def relay_matches(condition: Mapping[str, Any], item: Mapping[str, str]) -> bool:
     """
     How Relay evaluates a condition against an item. ``item`` maps each field path the
-    item carries to its value. A field the item does not carry matches no glob.
+    item carries to its value. A field the item does not carry matches nothing.
     """
     op = condition["op"]
     if op == "and":
@@ -985,9 +996,14 @@ def relay_matches(condition: Mapping[str, Any], item: Mapping[str, str]) -> bool
         return any(relay_matches(inner, item) for inner in condition["inner"])
     if op == "not":
         return not relay_matches(condition["inner"], item)
-    assert op == "glob"
     value = item.get(condition["name"])
-    return value is not None and any(
+    if value is None:
+        return False
+    if op == "cidr":
+        address = ip_address(value)
+        return any(address in ip_network(network) for network in condition["value"])
+    assert op == "glob"
+    return any(
         is_glob_match(value, pattern, case_insensitive=True) for pattern in condition["value"]
     )
 
@@ -1022,6 +1038,44 @@ def test_negated_condition_drops_only_items_of_its_data_type(
     kept_release = {RELEASE_FIELD_BY_DATA_TYPE[data_type]: "1.0.0"}
     assert not relay_matches(condition, kept_release)
     # An item without a release, of any type.
+    assert not relay_matches(condition, {})
+
+
+CLIENT_IP_FIELD_BY_DATA_TYPE = {
+    "error": "event.client_ip",
+    "log": "log.client_ip",
+    "metric": "trace_metric.client_ip",
+    "span": "span.client_ip",
+}
+
+
+@django_db_all
+@pytest.mark.parametrize("data_type", ["error", "log", "metric", "span"])
+@pytest.mark.parametrize("operator", ["cidr", "not_cidr"])
+def test_ip_address_condition_drops_only_items_of_its_data_type(
+    default_project: Project, factories: Factories, data_type: str, operator: str
+) -> None:
+    factories.create_project_custom_inbound_filter(
+        default_project,
+        data_type=data_type,
+        conditions=[{"type": "ip_address", "operator": operator, "value": ["10.0.0.0/8"]}],
+    )
+    [generic_filter] = get_custom_inbound_filter_generic_filters(default_project)
+    condition = generic_filter["condition"]
+    assert condition is not None
+
+    dropped_ip, kept_ip = (
+        ("10.1.2.3", "192.0.2.1") if operator == "cidr" else ("192.0.2.1", "10.1.2.3")
+    )
+    dropped = {
+        item_type
+        for item_type, client_ip_field in CLIENT_IP_FIELD_BY_DATA_TYPE.items()
+        if relay_matches(condition, {client_ip_field: dropped_ip})
+    }
+    assert dropped == {data_type}
+
+    assert not relay_matches(condition, {CLIENT_IP_FIELD_BY_DATA_TYPE[data_type]: kept_ip})
+    # An item whose client IP is unknown, of any type.
     assert not relay_matches(condition, {})
 
 
