@@ -2570,9 +2570,6 @@
   "views/settings/organizationTeams/teamMembers.tsx": {
     "@sentry/scraps/no-manual-table": {"count": 1}
   },
-  "views/settings/organizationTeams/teamNotifications.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 3}
-  },
   "views/settings/organizationTeams/teamsTableStyles.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
