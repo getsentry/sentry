@@ -488,6 +488,10 @@ function setUpMocks(
     match: [MockApiClient.matchQuery({tier: 'all'})],
   });
   MockApiClient.addMockResponse({
+    url: `/_admin/customers/${organization.slug}/stripe-environment/`,
+    body: {environment: 'live'},
+  });
+  MockApiClient.addMockResponse({
     url: `/customers/${organization.slug}/billing-config/?tier=am1`,
     body: BillingConfigFixture(PlanTier.AM1),
   });
@@ -1286,6 +1290,98 @@ describe('Customer Details', () => {
           })
         );
       });
+    });
+  });
+
+  describe('stripe environment', () => {
+    const testOrg = OrganizationFixture();
+    async function openActions() {
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${testOrg.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization: testOrg,
+      });
+      await screen.findByRole('heading', {name: 'Customers'});
+      await userEvent.click(
+        screen.getAllByRole('button', {name: 'Customers Actions'})[0]!
+      );
+    }
+
+    function mockEnvironment(environment: 'live' | 'test') {
+      MockApiClient.addMockResponse({
+        url: `/_admin/customers/${testOrg.slug}/stripe-environment/`,
+        body: {environment},
+      });
+    }
+
+    beforeEach(() => {
+      ConfigStore.set('user', UserFixture({permissions: new Set()}));
+    });
+
+    it('moves a billing platform organization to test Stripe', async () => {
+      setUpMocks(testOrg, {isTest: true, hasMigratedToBillingPlatform: true});
+      const update = MockApiClient.addMockResponse({
+        url: `/_admin/customers/${testOrg.slug}/stripe-environment/`,
+        method: 'PUT',
+        body: {environment: 'test'},
+      });
+      await openActions();
+      await userEvent.click(
+        await screen.findByRole('option', {name: 'Bill through test Stripe'})
+      );
+      renderGlobalModal();
+      await userEvent.type(screen.getByRole('textbox', {name: 'Notes'}), 'QA checkout');
+      mockEnvironment('test');
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Bill through test Stripe'})
+      );
+
+      await waitFor(() => {
+        expect(update).toHaveBeenCalledWith(
+          `/_admin/customers/${testOrg.slug}/stripe-environment/`,
+          expect.objectContaining({
+            method: 'PUT',
+            data: {environment: 'test', notes: 'QA checkout'},
+          })
+        );
+      });
+      expect(await screen.findByText('Test Stripe Billing')).toBeInTheDocument();
+    });
+
+    it('moves an organization back to live Stripe', async () => {
+      setUpMocks(testOrg, {isTest: true, hasMigratedToBillingPlatform: true});
+      mockEnvironment('test');
+      const update = MockApiClient.addMockResponse({
+        url: `/_admin/customers/${testOrg.slug}/stripe-environment/`,
+        method: 'PUT',
+        body: {environment: 'live'},
+      });
+      await openActions();
+      await userEvent.click(
+        await screen.findByRole('option', {name: 'Bill through live Stripe'})
+      );
+      renderGlobalModal();
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Bill through live Stripe'})
+      );
+
+      await waitFor(() => {
+        expect(update).toHaveBeenCalledWith(
+          `/_admin/customers/${testOrg.slug}/stripe-environment/`,
+          expect.objectContaining({data: {environment: 'live', notes: undefined}})
+        );
+      });
+    });
+
+    it('is hidden for organizations on legacy billing', async () => {
+      setUpMocks(testOrg, {isTest: true, hasMigratedToBillingPlatform: false});
+      await openActions();
+
+      expect(
+        screen.queryByRole('option', {name: 'Bill through test Stripe'})
+      ).not.toBeInTheDocument();
     });
   });
 
