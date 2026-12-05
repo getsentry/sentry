@@ -15,6 +15,7 @@ from rest_framework import status
 from rest_framework.request import Request
 from slack_sdk.errors import SlackApiError
 
+from sentry.hybridcloud.mailbox import MailboxName
 from sentry.hybridcloud.outbox.category import WebhookProviderIdentifier
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.integrations.messaging import commands
@@ -44,7 +45,11 @@ from sentry.integrations.slack.webhooks.base import SlackDMEndpoint
 from sentry.integrations.slack.webhooks.command import SlackCommandsEndpoint
 from sentry.integrations.slack.webhooks.event import SlackEventEndpoint
 from sentry.integrations.slack.webhooks.options_load import SlackOptionsLoadEndpoint
-from sentry.integrations.slack.work_objects.base import parse_external_ref, parse_work_object_url
+from sentry.integrations.slack.work_objects.base import (
+    WORK_OBJECTS_ONLY_HEADER,
+    parse_external_ref,
+    parse_work_object_url,
+)
 from sentry.integrations.types import EXTERNAL_PROVIDERS, ExternalProviders
 from sentry.middleware.integrations.tasks import (
     convert_to_async_slack_response,
@@ -333,26 +338,56 @@ class SlackRequestParser(BaseRequestParser):
         self, slack_request: SlackEventRequest, organizations: list[RpcOrganizationMapping]
     ) -> RpcOrganizationMapping | None:
         """
-        Work Objects are rendered by the cell holding their organization, which may not be the
-        first cell the integration is installed in.
+        A Work Object flexpane is filled by the cell holding its organization, which may not be
+        the first cell the integration is installed in.
         """
-        if slack_request.type == "entity_details_requested":
-            parsed_ref = parse_external_ref(slack_request.dm_data.get("external_ref"))
-            if parsed_ref is None:
-                return None
-            return next((org for org in organizations if org.id == parsed_ref[1]), None)
+        if slack_request.type != "entity_details_requested":
+            return None
+        parsed_ref = parse_external_ref(slack_request.dm_data.get("external_ref"))
+        if parsed_ref is None:
+            return None
+        return next((org for org in organizations if org.id == parsed_ref[1]), None)
 
-        if slack_request.type == "link_shared":
-            # shortcut: a message with Work Objects from orgs in different cells only unfurls the
-            # first org's, upgrade to fanning out per cell if that comes up.
-            slugs = [
-                parsed[1]
-                for url in slack_request.links
-                if (parsed := parse_work_object_url(url)) is not None
-            ]
-            return next((org for slug in slugs for org in organizations if org.slug == slug), None)
-
-        return None
+    def _queue_work_object_unfurls(
+        self, slack_request: SlackEventRequest, first_cell: Cell
+    ) -> None:
+        """
+        The first cell unfurls every link it can, as before. Work Object links for orgs in other
+        cells are unfurled by a copy of the event sent to those cells. Slack keeps the unfurls from
+        each `chat.unfurl` call, so the cells don't overwrite each other.
+        """
+        slugs = {
+            parsed[1]
+            for url in slack_request.links
+            if (parsed := parse_work_object_url(url)) is not None
+        }
+        if not slugs:
+            return
+        organizations = [
+            org for org in self.get_organizations_from_integration() if org.slug in slugs
+        ]
+        if not organizations:
+            return
+        other_cells = [
+            cell
+            for cell in self.get_cells_from_organizations(organizations)
+            if cell.name != first_cell.name
+        ]
+        if not other_cells:
+            return
+        logger.info(
+            "slack.control.work_object_unfurls_queued",
+            extra={
+                "integration_id": slack_request.integration.id,
+                "cells": [cell.name for cell in other_cells],
+            },
+        )
+        self.get_response_from_webhookpayload(
+            cells=other_cells,
+            mailbox=MailboxName(provider=self.provider, subject=str(slack_request.integration.id)),
+            integration_id=slack_request.integration.id,
+            header_overrides={WORK_OBJECTS_ONLY_HEADER: "1"},
+        )
 
     def _is_seer_agent_request(
         self, slack_request: SlackRequest | None
@@ -570,6 +605,13 @@ class SlackRequestParser(BaseRequestParser):
                     if self.response_url
                     else self.get_response_from_all_cells()
                 )
+
+        if (
+            self.view_class == SlackEventEndpoint
+            and isinstance(self.slack_request, SlackEventRequest)
+            and self.slack_request.type == "link_shared"
+        ):
+            self._queue_work_object_unfurls(self.slack_request, first_cell=cells[0])
 
         # Slack webhooks can only receive one synchronous call/response, as there are many
         # places where we post to slack on their webhook request. This would cause multiple
