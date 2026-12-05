@@ -1,5 +1,6 @@
 import {Fragment, useEffect} from 'react';
 import {useQuery} from '@tanstack/react-query';
+import moment from 'moment-timezone';
 import {parseAsBoolean, parseAsString, useQueryStates} from 'nuqs';
 
 import type {CursorHandler} from '@sentry/scraps/pagination';
@@ -17,6 +18,10 @@ import {OrganizationPermissionAlert} from 'sentry/views/settings/organization/or
 import {AuditLogList} from './auditLogList';
 
 type AuditLogResponse = {options: string[]; rows: AuditLog[]};
+
+function isValidDateString(value: string | null): value is string {
+  return !!value && moment.utc(value, moment.ISO_8601).isValid();
+}
 
 function OrganizationAuditLog() {
   const organization = useOrganization();
@@ -37,8 +42,12 @@ function OrganizationAuditLog() {
   );
   const cursor = queryParams.cursor ?? undefined;
   const eventType = queryParams.event ?? undefined;
-  const start = queryParams.start ?? undefined;
-  const end = queryParams.end ?? undefined;
+  // Ignore malformed absolute ranges from the URL (e.g. hand-edited links) so
+  // they don't produce Invalid Dates downstream.
+  const hasValidRange =
+    isValidDateString(queryParams.start) && isValidDateString(queryParams.end);
+  const start = hasValidRange ? (queryParams.start ?? undefined) : undefined;
+  const end = hasValidRange ? (queryParams.end ?? undefined) : undefined;
   const statsPeriod = queryParams.statsPeriod ?? undefined;
   const utc = queryParams.utc === true || getUserTimezone() === 'UTC';
 
