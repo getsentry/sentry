@@ -476,15 +476,16 @@ def validate_regex_pattern(key: str, pattern: str) -> None:
     # ClickHouse matches with RE2, which rejects syntax Python's `re` accepts (lookaround,
     # backreferences) and accepts syntax it rejects (`\pL`, `\z`), so only RE2 can vouch for a
     # pattern before it reaches ClickHouse
-    try:
-        re2.compile(pattern, _re2_options)
-    except re2.error as exc:
-        detail = exc.args[0].decode() if isinstance(exc.args[0], bytes) else str(exc.args[0])
-        if detail == RE2_PATTERN_TOO_LARGE:
-            raise InvalidSearchQuery(
-                f"{key}: Regex is too complex. Try fewer repetitions or narrower character classes."
-            )
-        raise InvalidSearchQuery(f"{key}: Invalid regex (RE2 syntax): {detail}")
+    for candidate in (pattern, f"(?i){pattern}"):
+        try:
+            re2.compile(candidate, _re2_options)
+        except re2.error as exc:
+            detail = exc.args[0].decode() if isinstance(exc.args[0], bytes) else str(exc.args[0])
+            if detail == RE2_PATTERN_TOO_LARGE:
+                raise InvalidSearchQuery(
+                    f"{key}: Regex is too complex. Try fewer repetitions or narrower character classes."
+                )
+            raise InvalidSearchQuery(f"{key}: Invalid regex (RE2 syntax): {detail}")
 
 
 def add_leading_wildcard(value: str) -> str:
