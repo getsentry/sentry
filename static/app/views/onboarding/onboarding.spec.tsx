@@ -26,6 +26,7 @@ import {
 import type {ScmMessagingSetup} from 'sentry/components/onboarding/scm/scmMessagingSetup';
 import * as useRecentCreatedProjectHook from 'sentry/components/onboarding/useRecentCreatedProject';
 import {OnboardingDrawerStore} from 'sentry/stores/onboardingDrawerStore';
+import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {Organization} from 'sentry/types/organization';
@@ -239,6 +240,7 @@ describe('Onboarding', () => {
     ];
 
     afterAll(() => {
+      OrganizationStore.reset();
       TeamStore.reset();
       TeamStore.loadInitialData([TeamFixture()], false);
     });
@@ -311,6 +313,38 @@ describe('Onboarding', () => {
       );
 
       expect(await screen.findByTestId('onboarding-welcome-start')).toBeInTheDocument();
+    });
+
+    it('waits for fetched teams before redirecting a Team Admin member', async () => {
+      // More than one page of org teams leaves the user's teams to a separate fetch.
+      TeamStore.reset();
+      TeamStore.loadInitialData([], true, null);
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/user-teams/',
+        body: [TeamFixture({teamRole: 'admin', access: ['team:read', 'team:admin']})],
+      });
+      const organization = OrganizationFixture({
+        access: memberAccess,
+        allowMemberProjectCreation: false,
+      });
+      // useUserTeams reads the org from the store, which the org route fills in the app.
+      OrganizationStore.onUpdate(organization, {replace: true});
+
+      const {router} = render(
+        <OnboardingContextProvider>
+          <OnboardingWithoutContext />
+        </OnboardingContextProvider>,
+        {
+          organization,
+          initialRouterConfig: {
+            location: {pathname: '/onboarding/org-slug/welcome/'},
+            route: '/onboarding/:orgId/:step/',
+          },
+        }
+      );
+
+      expect(await screen.findByTestId('onboarding-welcome-start')).toBeInTheDocument();
+      expect(router.location.pathname).toBe('/onboarding/org-slug/welcome/');
     });
   });
 
