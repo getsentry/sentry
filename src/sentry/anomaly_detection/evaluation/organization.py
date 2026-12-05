@@ -13,7 +13,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from math import isfinite
-from typing import NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from sentry.anomaly_detection.contracts import (
     AnomalyKey,
@@ -89,8 +89,9 @@ class RelatedChange(AnomalyEvidence):
 
     project_id: int
     environment: str  # Empty means no environment.
-    # Kept as supporting evidence only: on its own, novelty judged it routine.
-    routine: bool
+    # "routine" when the change happens regularly at this time, so it would not have opened an
+    # anomaly on its own; ADv2 attached it as supporting evidence.
+    novelty: Literal["unusual", "routine"]
 
 
 @dataclass(frozen=True)
@@ -732,7 +733,7 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
                 **_evidence(member.episode),
                 project_id=member.episode.key.project_id,
                 environment=member.episode.key.env,
-                routine=member.routine,
+                novelty="routine" if member.routine else "unusual",
             )
             for member in others[:MAX_RELATED_CHANGES]
         ],

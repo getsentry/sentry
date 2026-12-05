@@ -425,7 +425,7 @@ def test_first_decision_carries_the_largest_unusual_related_changes() -> None:
         "series": opened.related[0]["series"],
         "project_id": 93,
         "environment": "prod",
-        "routine": False,
+        "novelty": "unusual",
     }
 
 
