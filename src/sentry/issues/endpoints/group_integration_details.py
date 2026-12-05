@@ -34,7 +34,7 @@ from sentry.apidocs.response_types import (
     ValidationErrorResponse,
 )
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.auth.principal import acting_user_id
+from sentry.auth.principal import acting_user_id, has_user
 from sentry.constants import CELL_API_DEPRECATION_DATE
 from sentry.integrations.api.serializers.models.integration import (
     IntegrationSerializer,
@@ -343,7 +343,9 @@ class GroupIntegrationDetailsEndpoint(GroupEndpoint):
             )
 
             try:
-                data = installation.create_issue(request.data)
+                data = installation.create_issue(
+                    request.data, user=request.user if has_user(request.user) else None
+                )
             except IntegrationConfigurationError as exc:
                 lifecycle.record_halt(exc)
                 return Response({"non_field_errors": [str(exc)]}, status=400)
