@@ -90,6 +90,7 @@ from sentry.models.avatars.organization_avatar import OrganizationAvatar
 from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.organizationmember import OrganizationMember
+from sentry.models.team import Team, TeamStatus
 from sentry.organizations.services.organization import organization_service
 from sentry.organizations.services.organization.model import (
     RpcOrganization,
@@ -97,7 +98,7 @@ from sentry.organizations.services.organization.model import (
     RpcOrganizationDeleteState,
 )
 from sentry.relay.datascrubbing import validate_pii_config_update, validate_pii_selectors
-from sentry.replays.models import OrganizationMemberReplayAccess
+from sentry.replays.models import OrganizationMemberReplayAccess, TeamReplayAccess
 from sentry.seer.autofix.constants import AutofixAutomationTuningSettings
 from sentry.seer.autofix.utils import (
     AGENTIC_TRIAGE_COHORT_OPTION,
@@ -390,6 +391,12 @@ class OrganizationSerializer(BaseOrganizationSerializer):
         allow_null=True,
         help_text="List of user IDs that have access to replay data. Only modifiable by owners and managers.",
     )
+    replayAccessTeams = serializers.ListField(
+        child=serializers.IntegerField(),
+        required=False,
+        allow_null=True,
+        help_text="List of IdP-provisioned team IDs whose members have access to replay data. Only modifiable by owners and managers.",
+    )
 
     def _has_sso_enabled(self) -> bool:
         org = self.context["organization"]
@@ -545,6 +552,10 @@ class OrganizationSerializer(BaseOrganizationSerializer):
         return value
 
     def validate_replayAccessMembers(self, value: list[int] | None) -> list[int] | None:
+        self._validate_granular_replay_permissions()
+        return value
+
+    def validate_replayAccessTeams(self, value: list[int] | None) -> list[int] | None:
         self._validate_granular_replay_permissions()
         return value
 
@@ -727,6 +738,54 @@ class OrganizationSerializer(BaseOrganizationSerializer):
                     changes.append(f"removed {len(to_remove)} user(s)")
                 changed_data["replayAccessMembers"] = (
                     f"{' and '.join(changes)} (total: {len(new_user_ids)} user(s) with access)"
+                )
+
+        if "replayAccessTeams" in data:
+            team_ids = set(data["replayAccessTeams"] or [])
+
+            current_team_ids = set(
+                TeamReplayAccess.objects.filter(team__organization=org).values_list(
+                    "team_id", flat=True
+                )
+            )
+            teams_to_add = team_ids - current_team_ids
+            teams_to_remove = current_team_ids - team_ids
+
+            if teams_to_add:
+                valid_team_ids = set(
+                    Team.objects.filter(
+                        organization=org,
+                        id__in=teams_to_add,
+                        status=TeamStatus.ACTIVE,
+                        idp_provisioned=True,
+                    ).values_list("id", flat=True)
+                )
+                invalid_team_ids = teams_to_add - valid_team_ids
+                if invalid_team_ids:
+                    raise serializers.ValidationError(
+                        {
+                            "replayAccessTeams": f"Invalid team IDs (not teams of this organization provisioned by your identity provider): {sorted(invalid_team_ids)}"
+                        }
+                    )
+
+                TeamReplayAccess.objects.bulk_create(
+                    [TeamReplayAccess(team_id=team_id) for team_id in teams_to_add],
+                    ignore_conflicts=True,
+                )
+
+            if teams_to_remove:
+                TeamReplayAccess.objects.filter(
+                    team__organization=org, team_id__in=teams_to_remove
+                ).delete()
+
+            if teams_to_add or teams_to_remove:
+                changes = []
+                if teams_to_add:
+                    changes.append(f"added {len(teams_to_add)} team(s)")
+                if teams_to_remove:
+                    changes.append(f"removed {len(teams_to_remove)} team(s)")
+                changed_data["replayAccessTeams"] = (
+                    f"{' and '.join(changes)} (total: {len(team_ids)} team(s) with access)"
                 )
 
         if "openMembership" in data:
@@ -942,6 +1001,12 @@ class OrganizationDetailsPutSerializer(serializers.Serializer):
     replayAccessMembers = serializers.ListField(
         child=serializers.IntegerField(),
         help_text="A list of user IDs who have permission to access replay data. Requires the hasGranularReplayPermissions flag to be true to be enforced.",
+        required=False,
+        allow_null=True,
+    )
+    replayAccessTeams = serializers.ListField(
+        child=serializers.IntegerField(),
+        help_text="A list of team IDs whose members have permission to access replay data. Only teams provisioned by the organization's identity provider through SCIM are accepted, because members can't join them through open membership or team access requests. Membership is evaluated on each request. Requires the hasGranularReplayPermissions flag to be true to be enforced.",
         required=False,
         allow_null=True,
     )
