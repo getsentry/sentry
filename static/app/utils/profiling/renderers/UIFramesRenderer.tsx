@@ -11,8 +11,7 @@ import type {UIFrameNode, UIFrames} from 'sentry/utils/profiling/uiFrames';
 export type UIFramesRendererConstructor = new (
   canvas: HTMLCanvasElement,
   uiFrames: UIFrames,
-  theme: FlamegraphTheme,
-  options?: {draw_border: boolean}
+  theme: FlamegraphTheme
 ) => UIFramesRenderer;
 
 export abstract class UIFramesRenderer {
@@ -20,18 +19,11 @@ export abstract class UIFramesRenderer {
   canvas: HTMLCanvasElement | null;
   uiFrames: UIFrames;
   theme: FlamegraphTheme;
-  options: {draw_border: boolean};
 
-  constructor(
-    canvas: HTMLCanvasElement,
-    uiFrames: UIFrames,
-    theme: FlamegraphTheme,
-    options: {draw_border: boolean} = {draw_border: false}
-  ) {
+  constructor(canvas: HTMLCanvasElement, uiFrames: UIFrames, theme: FlamegraphTheme) {
     this.canvas = canvas;
     this.uiFrames = uiFrames;
     this.theme = theme;
-    this.options = options;
   }
 
   findHoveredNode(configSpaceCursor: vec2, configSpace: Rect): UIFrameNode[] | null {
