@@ -1,11 +1,9 @@
 import * as Sentry from '@sentry/react';
 import Cookies from 'js-cookie';
 
-import {redirectToProject} from './actionCreators/redirectToProject';
 import {openSudo} from './actionCreators/sudoModal';
 import {
   PRIMARY_EMAIL_VERIFICATION_REQUIRED,
-  PROJECT_MOVED,
   STAFF_REQUIRED,
   SUDO_REQUIRED,
   SUPERUSER_REQUIRED,
@@ -194,29 +192,6 @@ function buildRequestUrl(baseUrl: string, path: string, options: RequestOptions)
   return fullUrl;
 }
 
-/**
- * Check if the API response says project has been renamed.  If so, redirect
- * user to new project slug
- * @public used in __mocks__/api.tsx with jest.requireActual
- */
-// TODO(ts): refine this type later
-export function hasProjectBeenRenamed(response: ResponseMeta) {
-  const code = response?.responseJSON?.detail?.code;
-
-  // XXX(billy): This actually will never happen because we can't intercept the 302
-  // jQuery ajax will follow the redirect by default...
-  //
-  // TODO(epurkhiser): We use fetch now, is the above comment still true?
-  if (code !== PROJECT_MOVED) {
-    return false;
-  }
-
-  const slug = response?.responseJSON?.detail?.extra?.slug;
-
-  redirectToProject(slug);
-  return true;
-}
-
 type FunctionCallback<Args extends any[] = any[]> = (...args: Args) => void;
 
 type RequestCallbacks = {
@@ -337,14 +312,6 @@ export class Client {
         return;
       }
 
-      // Check if API response is a 302 -- means project slug was renamed and user
-      // needs to be redirected
-      // @ts-expect-error TS(2556): A spread argument must either have a tuple type or... Remove this comment to see the full error message
-      if (hasProjectBeenRenamed(...args)) {
-        return;
-      }
-
-      // Call success callback
       return func?.apply(req, args);
     };
   }
