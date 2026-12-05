@@ -33,12 +33,26 @@ interface GitHubIntegrationInstallation {
 //  - `select: selectJson` so consumers see the unwrapped JSON.
 const NO_PREFIX_API_CLIENT = new Client({baseUrl: ''});
 
+function isValidInstallationId(installationId: string) {
+  return /^\d+$/.test(installationId);
+}
+
+function isGitHubIntegrationInstallation(
+  data: unknown
+): data is GitHubIntegrationInstallation {
+  const installation = data as Partial<GitHubIntegrationInstallation> | null | undefined;
+  return (
+    typeof installation?.sender?.login === 'string' &&
+    typeof installation?.account?.login === 'string'
+  );
+}
+
 function gitHubInstallationOptions(installationId: string) {
   return queryOptions({
     queryKey: ['github-installation', installationId] as const,
     queryFn: async (): Promise<ApiResponse<GitHubIntegrationInstallation>> => {
       const [json, , response] = await NO_PREFIX_API_CLIENT.requestPromise(
-        `/extensions/github/installation/${installationId}/`,
+        `/extensions/github/installation/${encodeURIComponent(installationId)}/`,
         {includeAllArgs: true}
       );
       return {
@@ -49,6 +63,7 @@ function gitHubInstallationOptions(installationId: string) {
     },
     staleTime: Infinity,
     select: selectJson,
+    enabled: isValidInstallationId(installationId),
   });
 }
 
@@ -75,11 +90,13 @@ export function GitHubInstallationCallout({installationId}: Props) {
     }
   }, [error]);
 
-  if (isPending) {
+  const isValidId = isValidInstallationId(installationId);
+
+  if (isValidId && isPending) {
     return null;
   }
 
-  if (!data) {
+  if (!isValidId || !isGitHubIntegrationInstallation(data)) {
     return (
       <Alert.Container>
         <Alert variant="warning">
