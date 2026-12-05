@@ -12,7 +12,7 @@
 {% endblock %}
 
 {% block main %}
-    <img class="hero" src="{% absolute_asset_url 'sentry' 'images/email/crons/crons-hero.jpg' %}" />
+    <img class="hero" src="{% absolute_stable_image_url 'sentry' 'images/email/crons/crons-hero.jpg' %}" />
     <h3>Your Cron Monitors Have Been Muted</h3>
     <p>
       The Cron Monitors below have not processed a successful check-in for multiple weeks. We have automatically muted the failing environments for these monitors:

@@ -1,6 +1,6 @@
 {% extends "sentry/emails/base.html" %}
 {% load sentry_assets %}
-{% load i18n static %}
+{% load i18n %}
 
 
 {% block head %}
@@ -69,13 +69,13 @@
         <div class="user-container">
             <div class="user-row">
                 {% if provider == "Github" %}
-                <img src="{% static 'sentry/images/logos/logo-github.svg' %}" class="provider-logo" alt="{{ provider }}"/>
+                <img src="{% absolute_stable_image_url 'sentry' 'images/logos/logo-github.svg' %}" class="provider-logo" alt="{{ provider }}"/>
                 {% endif %}
 
                 <span><a href="{{ member.profile_link }}">{{ member.external_id }}</a></span>
             </div>
             <div class="subtitle user-row">
-                <img src="{% absolute_asset_url 'sentry' 'images/email/commit-icon.png' %}" alt="Commits" width="16px" height="16px"/>
+                <img src="{% absolute_stable_image_url 'sentry' 'images/email/commit-icon.png' %}" alt="Commits" width="16px" height="16px"/>
                 <span>{{ member.commit_count }} Recent Commits</span>
             </div>
             <div class="email">{{ member.email }}</div>

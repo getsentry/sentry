@@ -619,6 +619,10 @@ STATIC_URL = "/_static/{version}/"
 # webpack assets live at a different URL that is unversioned
 # as we configure webpack to include file content based hash in the filename
 STATIC_FRONTEND_APP_URL = "/_static/dist/"
+# Base URL for images that keep the same address across deploys. Sent emails
+# link to their images long after the STATIC_URL version they were rendered
+# with is gone. When unset, these images use STATIC_URL.
+STATIC_STABLE_IMAGES_URL: str | None = None
 
 # URL origin from where the static files are served.
 STATIC_ORIGIN: str | None = None
