@@ -182,7 +182,6 @@ def _process_batch(
     decode_time = 0.0
     spans = []
     counted: list[DependencyHealthSpanEvent] = []
-    decoder = _PROCESS_SPAN_DECODER if collect is None else DEPENDENCY_HEALTH_SPAN_DECODER
 
     for value in values.payload:
         assert isinstance(value, BrokerValue)
@@ -196,7 +195,7 @@ def _process_batch(
             # and types); malformed spans raise here and are dropped below. See also:
             # INC-1453, INC-1458.
             decode_start = time.monotonic()
-            span_event = decoder.decode(payload.value)
+            span_event = _decode(payload.value, collect is not None)
             decode_time += time.monotonic() - decode_start
 
             if killswitches.value_matches(
@@ -359,3 +358,13 @@ class DependencyHealthSpanEvent(ProcessSpanEvent, gc=False):
 
 
 DEPENDENCY_HEALTH_SPAN_DECODER = msgspec.json.Decoder(type=DependencyHealthSpanEvent)
+
+
+def _decode(buf: bytes, collect: bool) -> ProcessSpanEvent:
+    if collect:
+        try:
+            return DEPENDENCY_HEALTH_SPAN_DECODER.decode(buf)
+        except msgspec.ValidationError:
+            # A bad dependency-health attribute shouldn't cost us the span, just its count.
+            metrics.incr("dependency_health.collect.invalid_span")
+    return _PROCESS_SPAN_DECODER.decode(buf)
