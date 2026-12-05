@@ -702,12 +702,19 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
     title = _PUBLIC_TITLES.get(root.key.signal, "Unexpected change detected")
     if root.key.metric == Metric.FAILURE_RATE:
         title = "More requests failed"
-    # Aliases repeat another member's evidence.
+    # One member per alias class, since aliases are the same evidence, and none from the root's.
+    members = action.anomaly.members
+    root_key = episode_key(root)
+    root_class = (
+        Correlator.representative(action.anomaly, members[root_key])
+        if root_key in members
+        else root_key
+    )
     others = sorted(
         (
             member
-            for member in action.anomaly.members.values()
-            if member.episode is not root and member.alias_parent is None
+            for key, member in members.items()
+            if member.alias_parent is None and key != root_class
         ),
         key=lambda member: (member.routine, -size_of(member.ratio)),
     )

@@ -429,6 +429,37 @@ def test_first_decision_carries_the_largest_unusual_related_changes() -> None:
     }
 
 
+def test_related_changes_skip_the_root_alias_class_when_the_root_is_not_its_representative() -> (
+    None
+):
+    def endpoint(name: str) -> Episode:
+        return Episode(
+            SeriesKey(PROJECT, "prod", Signal.ENDPOINTS, Metric.FAILURE_RATE, name),
+            ChangeType.SPIKE,
+            T0,
+            actual=0.2,
+            expected=0.01,
+            confidence=0.9,
+        )
+
+    representative, root, other = endpoint("/a"), endpoint("/b"), endpoint("/c")
+    assert episode_key(representative) < episode_key(root)
+    anomaly = Anomaly(AnomalyKey("anomaly"), T0, root=root, last_activity=T0, localization="")
+    anomaly.members = {
+        episode_key(representative): MemberState(representative, 9.0),
+        episode_key(root): MemberState(root, 5.0, alias_parent=episode_key(representative)),
+        episode_key(other): MemberState(other, 2.0),
+    }
+    evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
+
+    (opened,) = evaluator.decision_log.record(
+        [AnomalyAction(T0, "open", anomaly, root=root, independent_count=2)]
+    )
+
+    assert [change["dimension_value"] for change in opened.related] == ["/c"]
+    assert opened.related_omitted == 0
+
+
 def _new_issue(
     lead: str, *, detected_at: datetime | None = None, project: int = PROJECT
 ) -> Episode:
