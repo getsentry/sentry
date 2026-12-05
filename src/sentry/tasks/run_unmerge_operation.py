@@ -8,7 +8,7 @@ from django.db.models import F
 from django.utils import timezone
 from taskbroker_client.state import current_task
 
-from sentry import eventstream
+from sentry import eventstream, options
 from sentry.issues.action_log import ActionSource, action_context_scope
 from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
@@ -219,7 +219,10 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
                     "event_id": events[0].event_id,
                 },
             )
-            release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
+            # No destination or locks exist yet. Let the lease expire so recovery
+            # can repeat the lookup within its normal retry budget.
+            if options.get("issues.merge-recovery.batch-size") <= 0:
+                release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
             return False
         fields = get_group_creation_attributes(caches, source, events)
         # The first batch will count this event after the destination commits.
