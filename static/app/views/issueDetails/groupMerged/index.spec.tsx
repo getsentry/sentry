@@ -2,7 +2,14 @@ import {DetailedEventsFixture} from 'sentry-fixture/events';
 import {GroupFixture} from 'sentry-fixture/group';
 import {ProjectFixture} from 'sentry-fixture/project';
 
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
 
 import {GroupMergedView} from 'sentry/views/issueDetails/groupMerged';
 
@@ -21,6 +28,84 @@ describe('GroupMergedView', () => {
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
+  });
+
+  it('shows pending fingerprints after a reload, including one without an event', async () => {
+    const pending = [
+      {...mergedFingerprints[0], pendingOperation: {kind: 'unmerge', id: '17'}},
+      {id: 'incoming', latestEvent: null, pendingOperation: {kind: 'merge', id: '18'}},
+      mergedFingerprints[1],
+      {id: 'other', latestEvent: events[0]},
+      {id: 'no-retained-event', latestEvent: null},
+    ];
+    MockApiClient.addMockResponse({url: hashesUrl, body: pending});
+    const view = () => render(<GroupMergedView project={project} groupId={group.id} />);
+    const first = view();
+    expect(await screen.findByText('Being unmerged')).toBeInTheDocument();
+    first.unmount();
+    const second = view();
+    expect(await screen.findByText('Being merged')).toBeInTheDocument();
+    expect(screen.getByText('Being unmerged')).toBeInTheDocument();
+    expect(
+      screen.getByRole('checkbox', {name: 'Select fingerprint incoming'})
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('checkbox', {
+        name: `Select fingerprint ${mergedFingerprints[0]!.id}`,
+      })
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole('checkbox', {name: 'Select fingerprint no-retained-event'})
+    ).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('checkbox', {name: 'Select fingerprint other'})
+    );
+    expect(screen.getByRole('button', {name: 'Unmerge (1)'})).toBeEnabled();
+    second.unmount();
+    MockApiClient.addMockResponse({url: hashesUrl, body: mergedFingerprints});
+    view();
+    expect(
+      await screen.findByRole('checkbox', {
+        name: `Select fingerprint ${mergedFingerprints[0]!.id}`,
+      })
+    ).toBeEnabled();
+    expect(screen.queryByText('Being unmerged')).not.toBeInTheDocument();
+    expect(screen.queryByText('Being merged')).not.toBeInTheDocument();
+  });
+
+  describe('while a move is in progress', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+    afterEach(async () => {
+      try {
+        cleanup();
+        await act(() => jest.runOnlyPendingTimersAsync());
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+    it('clears the pending label when a poll sees that the move has finished', async () => {
+      MockApiClient.addMockResponse({
+        url: hashesUrl,
+        body: [
+          {...mergedFingerprints[0], pendingOperation: {kind: 'merge', id: '9'}},
+          mergedFingerprints[1],
+        ],
+      });
+      render(<GroupMergedView project={project} groupId={group.id} />);
+      expect(await screen.findByText('Being merged')).toBeInTheDocument();
+      MockApiClient.addMockResponse({url: hashesUrl, body: mergedFingerprints});
+      await act(() => jest.advanceTimersByTimeAsync(30_000));
+      await waitFor(() =>
+        expect(screen.queryByText('Being merged')).not.toBeInTheDocument()
+      );
+      expect(
+        screen.getByRole('checkbox', {
+          name: `Select fingerprint ${mergedFingerprints[0]!.id}`,
+        })
+      ).toBeEnabled();
+    });
   });
 
   it('renders merged groups', async () => {

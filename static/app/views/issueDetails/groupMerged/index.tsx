@@ -39,9 +39,14 @@ export function GroupMergedView({project, groupId}: Props) {
   const {dataUpdatedAt, error, fingerprints, loading, pageLinks, refetch} =
     useGroupMergedHashes({groupId, organization});
 
+  // A poll that finds the same pending rows should preserve the user's selection.
+  const contentKey = fingerprints.some(row => row.pendingOperation)
+    ? fingerprints.map(row => `${row.id}:${row.pendingOperation?.id ?? ''}`).join(',')
+    : dataUpdatedAt;
+
   return (
     <GroupMergedContent
-      key={`${groupId}:${dataUpdatedAt}`}
+      key={`${groupId}:${contentKey}`}
       error={error}
       fingerprints={fingerprints}
       groupId={groupId}
@@ -66,7 +71,7 @@ function GroupMergedContent({
 }: GroupMergedContentProps) {
   const {
     enableFingerprintCompare,
-    fingerprintsWithLatestEvent,
+    visibleFingerprints,
     selectedEventIds,
     state,
     toggleAllCollapsed,
@@ -74,7 +79,7 @@ function GroupMergedContent({
     toggleSelected,
     unmerge,
     unmergeDisabled,
-  } = useGroupMergedState({fingerprints, groupId, organization});
+  } = useGroupMergedState({fingerprints, groupId, organization, refetch});
 
   const handleUnmerge = () => {
     unmerge({
@@ -122,7 +127,7 @@ function GroupMergedContent({
       {isLoadedSuccessfully && (
         <MergedList
           project={project}
-          fingerprints={fingerprintsWithLatestEvent}
+          fingerprints={visibleFingerprints}
           pageLinks={pageLinks}
           groupId={groupId}
           enableFingerprintCompare={enableFingerprintCompare}
