@@ -61,6 +61,11 @@ demomode_tasks = app.taskregistry.create_namespace(
     app_feature="shared",
 )
 
+dependency_health_tasks = app.taskregistry.create_namespace(
+    "dependency_health",
+    app_feature="shared",
+)
+
 ai_agent_monitoring_tasks = app.taskregistry.create_namespace(
     "ai_agent_monitoring",
     app_feature="ai_agent_monitoring",
