@@ -1,18 +1,79 @@
 from collections import defaultdict
 from collections.abc import Sequence
+from typing import cast
 
+import orjson
 from django.db import router, transaction
 from django.db.models import Q
 from django.db.models.functions import Coalesce
+from sentry_relay.exceptions import RelayError
+from sentry_relay.processing import compare_version as compare_version_relay
+from sentry_relay.processing import parse_release
 
 from sentry import features
 from sentry.models.activity import Activity
 from sentry.models.groupresolution import GroupResolution
-from sentry.models.release import Release, ReleaseStatus
+from sentry.models.project import Project
+from sentry.models.release import (
+    Release,
+    ReleaseStatus,
+    follows_semver_versioning_scheme,
+)
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import issues_tasks
 from sentry.types.activity import ActivityType
+
+
+def _version_raw(version: str) -> str:
+    return cast(str, parse_release(version, json_loads=orjson.loads).get("version_raw"))
+
+
+def _is_stale_successor(candidate: Release, anchor: Release, project: Project) -> bool:
+    """
+    Return True if `candidate` must not count as the release after `anchor`.
+
+    Releases created from ingested events/sessions for old client versions
+    arrive with a recent ``date_added`` but a version far below the versions
+    the project is actually shipping. Resolving "in next release" into such a
+    release (see getsentry/sentry#133357) marks the issue resolved in an old
+    release, so later events from newer releases never regress it.
+
+    Only applies to projects following semver; anything else (non-semver
+    versions, unparseable versions) keeps the existing date-based behavior.
+    """
+    if not follows_semver_versioning_scheme(
+        org_id=project.organization_id,
+        project_id=project.id,
+        release_version=candidate.version,
+    ):
+        return False
+    try:
+        return (
+            compare_version_relay(
+                _version_raw(candidate.version), _version_raw(anchor.version)
+            )
+            < 0
+        )
+    except RelayError:
+        return False
+
+
+def _get_next_release(project: Project, anchor: Release) -> Release | None:
+    """
+    First release after `anchor` in finalized order that is not a stale
+    backfill (see `_is_stale_successor`).
+    """
+    candidate = anchor
+    while True:
+        try:
+            candidate = Release.objects.get_next_release(
+                project, candidate, use_finalized_order=True
+            )
+        except Release.DoesNotExist:
+            return None
+        if not _is_stale_successor(candidate, anchor, project):
+            return candidate
 
 
 @instrumented_task(
@@ -49,19 +110,35 @@ def clear_expired_resolutions(release_id: int) -> None:
             release__projects__in=[p.id for p in release.projects.all()],
             release__date_added__lt=release.date_added,
             status=GroupResolution.Status.pending,
-        ).exclude(release=release)
+        )
+        .exclude(release=release)
+        .select_related("release", "group__project")
     )
 
     if not resolution_list:
         return
 
-    GroupResolution.objects.filter(id__in=[r.id for r in resolution_list]).update(
+    # A release created from ingested data for an old client version must not
+    # count as "the next release" (getsentry/sentry#133357). Its version can
+    # be far below the anchor's even though its date_added is recent.
+    eligible_resolutions = [
+        resolution
+        for resolution in resolution_list
+        if not _is_stale_successor(
+            release, resolution.release, resolution.group.project
+        )
+    ]
+
+    if not eligible_resolutions:
+        return
+
+    GroupResolution.objects.filter(id__in=[r.id for r in eligible_resolutions]).update(
         release=release,
         type=GroupResolution.Type.in_release,
         status=GroupResolution.Status.resolved,
     )
 
-    _update_resolution_activities(resolution_list, release)
+    _update_resolution_activities(eligible_resolutions, release)
 
 
 def _clear_finalized_resolutions(release: Release) -> None:
@@ -93,12 +170,7 @@ def _clear_finalized_resolutions(release: Release) -> None:
             project = resolution.group.project
             key = (project.id, resolution.release_id)
             if key not in next_releases:
-                try:
-                    next_releases[key] = Release.objects.get_next_release(
-                        project, resolution.release, use_finalized_order=True
-                    )
-                except Release.DoesNotExist:
-                    next_releases[key] = None
+                next_releases[key] = _get_next_release(project, resolution.release)
             next_release = next_releases[key]
             if next_release is not None:
                 resolutions_by_release[next_release].append(resolution)

@@ -342,3 +342,59 @@ class FinalizedResolutionTaskTest(TestCase):
         clear_expired_resolutions(next_release.id)
         self.resolution.refresh_from_db()
         assert self.resolution.release_id == next_release.id
+
+
+@django_db_all
+@pytest.mark.parametrize("finalized_order", [False, True], ids=["flag-off", "flag-on"])
+def test_stale_old_version_does_not_expire_resolution(
+    factories: Factories,
+    default_group: Group,
+    finalized_order: bool,
+) -> None:
+    """
+    A release created from ingested data for an outdated client (recent
+    date_added, but a version far below the anchor's) must not count as "the
+    next release" (getsentry/sentry#133357). The resolution stays pending
+    until a genuinely newer release arrives.
+    """
+    now = timezone.now()
+    project = default_group.project
+    anchor = factories.create_release(
+        project=project, version="2.0.0", date_added=now - timedelta(days=3)
+    )
+    resolution = factories.create_group_resolution(
+        group=default_group,
+        release=anchor,
+        current_release_version=anchor.version,
+        type=GroupResolution.Type.in_next_release,
+        status=GroupResolution.Status.pending,
+    )
+    with action_context_scope(source=ActionSource.SYSTEM, actor=SYSTEM_ACTOR):
+        Activity.objects.create_group_activity(
+            default_group,
+            ActivityType.SET_RESOLVED_IN_RELEASE,
+            ident=resolution.id,
+            data={"version": ""},
+        )
+    stale = factories.create_release(
+        project=project, version="1.0.0", date_added=now - timedelta(days=1)
+    )
+
+    with Feature({"organizations:release-resolution-finalized-order": finalized_order}):
+        clear_expired_resolutions(stale.id)
+
+    resolution.refresh_from_db()
+    assert resolution.release_id == anchor.id
+    assert resolution.type == GroupResolution.Type.in_next_release
+    assert resolution.status == GroupResolution.Status.pending
+
+    next_release = factories.create_release(
+        project=project, version="2.0.1", date_added=now
+    )
+    with Feature({"organizations:release-resolution-finalized-order": finalized_order}):
+        clear_expired_resolutions(next_release.id)
+
+    resolution.refresh_from_db()
+    assert resolution.release_id == next_release.id
+    assert resolution.type == GroupResolution.Type.in_release
+    assert resolution.status == GroupResolution.Status.resolved
