@@ -691,6 +691,26 @@ describe('SearchQueryBuilder', () => {
       expect(screen.queryByRole('row', {name: '('})).not.toBeInTheDocument();
     });
 
+    it('removes both parens when backspacing the closing paren after a filter', async () => {
+      const mockOnChange = jest.fn();
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          onChange={mockOnChange}
+          initialQuery="browser.name:firefox (custom_tag_name:123)"
+        />
+      );
+
+      await userEvent.click(getLastInput());
+      await userEvent.keyboard('{backspace}{backspace}');
+
+      expect(mockOnChange).toHaveBeenLastCalledWith(
+        'browser.name:firefox custom_tag_name:123',
+        expect.anything()
+      );
+      expect(getLastInput()).toHaveFocus();
+    });
+
     it('removes enclosing parens when the only selected filter inside them is deleted', async () => {
       const mockOnChange = jest.fn();
       render(
