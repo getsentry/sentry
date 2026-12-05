@@ -114,14 +114,6 @@ describe('GlobalDrawer', () => {
   });
 
   it('keeps focus in a modal opened from the drawer until the modal closes', async () => {
-    // jsdom has no layout. Give the modal's focus trap a visible rectangle for its controls.
-    const rect = new DOMRect(0, 0, 20, 20);
-    jest
-      .spyOn(HTMLElement.prototype, 'getClientRects')
-      .mockReturnValue(
-        Object.assign([rect], {item: (index: number) => [rect][index] ?? null})
-      );
-
     render(
       <Fragment>
         <GlobalDrawer>
