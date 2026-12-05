@@ -9,6 +9,8 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
+from sentry import analytics
+from sentry.analytics.events.oauth_consent import OAuthConsentEvent
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.authentication import SessionNoAuthTokenAuthentication
@@ -47,6 +49,10 @@ from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
 from sentry.utils.auth import AuthenticatedHttpRequest
+
+# Device approvals have no OAuth response_type. This value tells them apart from
+# authorization-code ("code") and implicit ("token") consent in oauth.consent events.
+DEVICE_CONSENT_RESPONSE_TYPE = "device_code"
 
 
 class OAuthDeviceConsentResponse(TypedDict):
@@ -162,6 +168,14 @@ class OAuthDeviceEndpoint(Endpoint):
             )
 
         prepare_device_consent(request.session, device, request.user.id)
+        analytics.record(
+            OAuthConsentEvent(
+                user_id=request.user.id,
+                application_id=device.application.id,
+                response_type=DEVICE_CONSENT_RESPONSE_TYPE,
+                outcome="viewed",
+            )
+        )
         return Response(
             serialize(
                 OAuthDeviceConsent(device.user_code, organizations),
@@ -190,6 +204,14 @@ class OAuthDeviceEndpoint(Endpoint):
         except InvalidOrganizationSelection as exc:
             raise ValidationError({"selectedOrganizationId": exc.public_message}) from exc
 
+        analytics.record(
+            OAuthConsentEvent(
+                user_id=request.user.id,
+                application_id=device.application.id,
+                response_type=DEVICE_CONSENT_RESPONSE_TYPE,
+                outcome=status,
+            )
+        )
         request.session.pop(f"oa2:{device.user_code}", None)
         return Response(
             serialize(OAuthDeviceComplete(status), serializer=OAuthDeviceCompleteSerializer())
