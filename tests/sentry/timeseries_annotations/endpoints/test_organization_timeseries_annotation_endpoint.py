@@ -1,8 +1,14 @@
 from datetime import timedelta
 from math import log1p
 
+import orjson
+from django.http import HttpResponse
+from django.test import override_settings
+from django.urls import reverse
 from django.utils import timezone
 
+from sentry.models.organization import Organization, OrganizationStatus
+from sentry.testutils.auth import generate_service_request_signature
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
@@ -312,6 +318,15 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         payload.update(kwargs)
         return payload
 
+    def test_user_cannot_create_outage(self) -> None:
+        # Only a signed Firetower request may create sentry_outage; a normal user is rejected.
+        self.get_error_response(
+            self.organization.slug,
+            **self._payload(annotationType="sentry_outage"),
+            status_code=400,
+        )
+        assert not TimeseriesAnnotation.objects.exists()
+
     def test_creates_point_annotation(self) -> None:
         response = self.get_success_response(
             self.organization.slug, **self._payload(title="Prod deploy"), status_code=201
@@ -351,7 +366,7 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         response = self.get_success_response(
             self.organization.slug,
             **self._payload(
-                annotationType="sentry_outage",
+                annotationType="infrastructure_change",
                 intervalType="range",
                 scope="spans",
                 severity="high",
@@ -372,7 +387,7 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         response = self.get_success_response(
             self.organization.slug,
             **self._payload(
-                annotationType="sentry_outage",
+                annotationType="infrastructure_change",
                 intervalType="range",
                 startTimestamp=before_now(days=1).isoformat(),
             ),
@@ -609,3 +624,152 @@ class UpdateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         self.get_error_response(
             self.organization.slug, filters={"id": annotation.id}, status_code=400
         )
+
+
+_FIRETOWER_SECRET = ["firetower-test-secret"]
+
+
+@override_settings(FIRETOWER_RPC_SHARED_SECRET=_FIRETOWER_SECRET)
+@with_feature(
+    [
+        "organizations:timeseries-annotations",
+        "organizations:timeseries-annotations-usecase-outage",
+    ]
+)
+class FiretowerOutageAnnotationEndpointTest(APITestCase):
+    endpoint = "sentry-api-0-organization-timeseries-annotations"
+
+    def setUp(self) -> None:
+        super().setUp()
+        # Touch self.organization (a lazy fixture) and add a second, so "fan out to the region"
+        # is observable across more than one org.
+        self.main_org = self.organization
+        self.other_org = self.create_organization()
+
+    def _url(self) -> str:
+        return reverse(self.endpoint, kwargs={"organization_id_or_slug": self.organization.slug})
+
+    def _post(self, body: dict[str, object], *, sign: bool = True) -> HttpResponse:
+        url = self._url()
+        json_data = orjson.dumps(body)
+        extra = {}
+        if sign:
+            signature = generate_service_request_signature(
+                url, json_data, _FIRETOWER_SECRET, "Firetower"
+            )
+            extra["HTTP_AUTHORIZATION"] = f"rpcsignature {signature}"
+        return self.client.post(url, data=json_data, content_type="application/json", **extra)
+
+    def _outage_body(self, **kwargs: object) -> dict[str, object]:
+        body: dict[str, object] = dict(
+            annotationType="sentry_outage",
+            intervalType="range",
+            scope="global",
+            severity="high",
+            title="Ingestion outage",
+            description="Elevated error rates across ingest",
+            startTimestamp=before_now(days=1).isoformat(),
+            tags={"incident_id": "abc123"},
+        )
+        body.update(kwargs)
+        return body
+
+    def test_signed_outage_fans_out_to_every_active_org(self) -> None:
+        active_org_count = Organization.objects.filter(status=OrganizationStatus.ACTIVE).count()
+        assert active_org_count >= 2
+
+        response = self._post(self._outage_body())
+        assert response.status_code == 201
+        assert orjson.loads(response.content)["created"] == active_org_count
+
+        rows = TimeseriesAnnotation.objects.filter(annotation_type=AnnotationType.SENTRY_OUTAGE)
+        assert rows.count() == active_org_count
+        assert set(rows.values_list("organization_id", flat=True)) == set(
+            Organization.objects.filter(status=OrganizationStatus.ACTIVE).values_list(
+                "id", flat=True
+            )
+        )
+        row = rows.get(organization_id=self.organization.id)
+        assert row.title == "Ingestion outage"
+        assert row.created_by_label == "firetower"
+        assert row.created_by_id is None
+        assert row.interval_type == IntervalType.RANGE
+        assert row.end_timestamp is None
+        assert row.tags == {"incident_id": "abc123"}
+
+    def test_signed_non_outage_type_is_400(self) -> None:
+        response = self._post(self._outage_body(annotationType="custom"))
+        assert response.status_code == 400
+        assert not TimeseriesAnnotation.objects.exists()
+
+    def test_unsigned_outage_is_rejected(self) -> None:
+        # No signature: the request falls through to the user path, which bans the outage type.
+        response = self._post(self._outage_body(), sign=False)
+        assert response.status_code in (400, 401)
+        assert not TimeseriesAnnotation.objects.exists()
+
+    def test_bad_signature_is_401(self) -> None:
+        url = self._url()
+        response = self.client.post(
+            url,
+            data=orjson.dumps(self._outage_body()),
+            content_type="application/json",
+            HTTP_AUTHORIZATION="rpcsignature rpc0:deadbeef",
+        )
+        assert response.status_code == 401
+        assert not TimeseriesAnnotation.objects.exists()
+
+    @with_feature({"organizations:timeseries-annotations-usecase-outage": False})
+    def test_outage_flag_off_is_404(self) -> None:
+        response = self._post(self._outage_body())
+        assert response.status_code == 404
+        assert not TimeseriesAnnotation.objects.exists()
+
+    def _put(self, body: dict[str, object], *, sign: bool = True) -> HttpResponse:
+        url = self._url()
+        json_data = orjson.dumps(body)
+        extra = {}
+        if sign:
+            signature = generate_service_request_signature(
+                url, json_data, _FIRETOWER_SECRET, "Firetower"
+            )
+            extra["HTTP_AUTHORIZATION"] = f"rpcsignature {signature}"
+        return self.client.put(url, data=json_data, content_type="application/json", **extra)
+
+    def _close_body(self, incident_id: str = "abc123") -> dict[str, object]:
+        return {
+            "filters": {"tags": {"incident_id": incident_id}},
+            "endTimestamp": before_now(hours=1).isoformat(),
+        }
+
+    def test_signed_close_sets_end_on_every_region_row(self) -> None:
+        self._post(self._outage_body())  # open an outage across the region
+        open_count = TimeseriesAnnotation.objects.filter(end_timestamp__isnull=True).count()
+        assert open_count >= 2
+
+        response = self._put(self._close_body())
+        assert response.status_code == 200
+        assert orjson.loads(response.content)["closed"] == open_count
+
+        rows = TimeseriesAnnotation.objects.filter(annotation_type=AnnotationType.SENTRY_OUTAGE)
+        assert all(r.end_timestamp is not None for r in rows)
+        assert all(r.updated_by_label == "firetower" for r in rows)
+
+    def test_signed_close_is_idempotent(self) -> None:
+        self._post(self._outage_body())
+        first = self._put(self._close_body())
+        assert orjson.loads(first.content)["closed"] >= 1
+        # Rows are already closed; a retry closes nothing.
+        second = self._put(self._close_body())
+        assert orjson.loads(second.content)["closed"] == 0
+
+    def test_bad_signature_close_is_401(self) -> None:
+        self._post(self._outage_body())
+        response = self.client.put(
+            self._url(),
+            data=orjson.dumps(self._close_body()),
+            content_type="application/json",
+            HTTP_AUTHORIZATION="rpcsignature rpc0:deadbeef",
+        )
+        assert response.status_code == 401
+        assert not TimeseriesAnnotation.objects.filter(end_timestamp__isnull=False).exists()

@@ -5,14 +5,18 @@ import pytest
 from django.db import IntegrityError
 from django.utils import timezone
 
+from sentry.models.organization import Organization, OrganizationStatus
 from sentry.testutils.cases import TestCase
 from sentry.timeseries_annotations.models import (
     AnnotationScope,
     AnnotationType,
     IntervalType,
+    TimeseriesAnnotation,
 )
 from sentry.timeseries_annotations.service import (
     TimeseriesAnnotationData,
+    bulk_close_region_outage_annotations,
+    bulk_create_region_outage_annotations,
     create_timeseries_annotation,
 )
 from sentry.viewer_context import ActorId, ActorType
@@ -93,3 +97,77 @@ class CreateTimeseriesAnnotationTest(TestCase):
         )
         assert annotation.interval_type == IntervalType.RANGE
         assert annotation.end_timestamp == end
+
+
+class BulkCreateRegionOutageTest(TestCase):
+    def _outage(self, **overrides: Any) -> TimeseriesAnnotationData:
+        base: dict[str, Any] = dict(
+            organization_id=self.organization.id,  # ignored by the fan-out
+            annotation_type=AnnotationType.SENTRY_OUTAGE,
+            description="Ingestion outage",
+            start_timestamp=timezone.now(),
+            interval_type=IntervalType.RANGE,
+            created_by_label="firetower",
+        )
+        base.update(overrides)
+        return TimeseriesAnnotationData(**base)
+
+    def _active_ids(self) -> set[int]:
+        # Touch self.organization so the lazy fixture org is counted alongside created ones.
+        assert self.organization.id
+        return set(
+            Organization.objects.filter(status=OrganizationStatus.ACTIVE).values_list(
+                "id", flat=True
+            )
+        )
+
+    def test_fans_out_to_every_active_org(self) -> None:
+        self.create_organization()
+        self.create_organization()
+        active_ids = self._active_ids()
+
+        created = bulk_create_region_outage_annotations(self._outage())
+        assert created == len(active_ids)
+
+        rows = TimeseriesAnnotation.objects.filter(annotation_type=AnnotationType.SENTRY_OUTAGE)
+        assert set(rows.values_list("organization_id", flat=True)) == active_ids
+        assert all(r.created_by_label == "firetower" for r in rows)
+
+    def test_close_sets_end_on_every_matching_open_row(self) -> None:
+        self.create_organization()
+        active_ids = self._active_ids()
+        bulk_create_region_outage_annotations(self._outage(tags={"incident_id": "abc"}))
+        # A different incident's open row must be left alone.
+        bulk_create_region_outage_annotations(self._outage(tags={"incident_id": "other"}))
+
+        end = timezone.now()
+        closed = bulk_close_region_outage_annotations(
+            incident_tags={"incident_id": "abc"},
+            end_timestamp=end,
+            updated_by_label="firetower",
+        )
+        assert closed == len(active_ids)
+
+        abc_rows = TimeseriesAnnotation.objects.filter(tags__contains={"incident_id": "abc"})
+        assert all(r.end_timestamp == end for r in abc_rows)
+        assert all(r.updated_by_label == "firetower" for r in abc_rows)
+        other_rows = TimeseriesAnnotation.objects.filter(tags__contains={"incident_id": "other"})
+        assert all(r.end_timestamp is None for r in other_rows)
+
+    def test_close_is_idempotent(self) -> None:
+        bulk_create_region_outage_annotations(self._outage(tags={"incident_id": "abc"}))
+        first = bulk_close_region_outage_annotations(
+            incident_tags={"incident_id": "abc"},
+            end_timestamp=timezone.now(),
+            updated_by_label="firetower",
+        )
+        assert first >= 1
+        # Rows are already closed, so a retried close matches nothing.
+        assert (
+            bulk_close_region_outage_annotations(
+                incident_tags={"incident_id": "abc"},
+                end_timestamp=timezone.now(),
+                updated_by_label="firetower",
+            )
+            == 0
+        )
