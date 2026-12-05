@@ -13,6 +13,7 @@ import type {Project} from 'sentry/types/project';
 import {defined} from 'sentry/utils/defined';
 
 import {getAccessibilityContextData} from './knownContext/accessibility';
+import {getAndroidNavigationContextData} from './knownContext/androidNavigation';
 import {getAppContextData} from './knownContext/app';
 import {getARTContextData} from './knownContext/art';
 import {getBrowserContextData} from './knownContext/browser';
@@ -241,6 +242,8 @@ export function getContextTitle({
       return t('Flutter');
     case 'dart_context':
       return t('Dart');
+    case 'android_navigation':
+      return t('Navigation');
     default:
       return contextType;
   }
@@ -383,6 +386,8 @@ export function getFormattedContextData({
       return getFlutterContextData({data: contextValue, meta});
     case 'dart_context':
       return getDartContextData({data: contextValue, meta});
+    case 'android_navigation':
+      return getAndroidNavigationContextData({data: contextValue, meta});
     default:
       return getContextKeys({data: contextValue}).map(ctxKey => ({
         key: ctxKey,
