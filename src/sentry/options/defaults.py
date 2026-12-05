@@ -848,6 +848,20 @@ register(
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Jira integrations that still have a Connect secret but take inbound issue changes from
+# Forge events instead of the Connect issue-updated webhook, which is ignored for them so
+# a change isn't applied twice while both feeds run. Forge-only integrations always do.
+# Only takes effect once an integration is keyed by its cloud ID, since Forge events can't
+# find it before then. List an integration before it's rekeyed: the Connect webhook keeps
+# applying until the rekey, then both feeds switch together. Rekeying first leaves the
+# site with no inbound sync until it's listed, unless Connect requests already find
+# rekeyed integrations through the clientKey lookup.
+register(
+    "jira.forge.issue-events-integration-ids",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
 
 # MsTeams Integration
 register(
