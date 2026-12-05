@@ -30,6 +30,8 @@ import {
   TraceMetricKnownFieldKey,
   type TraceMetricEventsResponseItem,
 } from 'sentry/views/explore/metrics/types';
+import {resolveStoredTraceMetric} from 'sentry/views/explore/metrics/utils';
+import {findVirtualTraceMetric} from 'sentry/views/explore/metrics/virtualMetrics';
 import {
   useQueryParamsSearch,
   useQueryParamsSortBys,
@@ -75,13 +77,15 @@ export function getMetricSamplesFields(fields: string[]): string[] {
  * filter identically to what the table shows.
  */
 export function useMetricSamplesQueryString(
-  traceMetric: TraceMetric | undefined,
+  selectedMetric: TraceMetric | undefined,
   requiredQuery?: string
 ) {
   const userSearch = useQueryParamsSearch();
   const frozenSearch = useMetricsFrozenSearch();
 
   return useMemo(() => {
+    // Samples of a virtual metric are the samples of its stored metric.
+    const traceMetric = selectedMetric && resolveStoredTraceMetric(selectedMetric);
     const userQuery = userSearch.formatString();
     const newSearch = requiredQuery
       ? new MutableSearch(
@@ -113,7 +117,7 @@ export function useMetricSamplesQueryString(
     }
 
     return newSearch.formatString();
-  }, [frozenSearch, requiredQuery, traceMetric, userSearch]);
+  }, [frozenSearch, requiredQuery, selectedMetric, userSearch]);
 }
 
 function useMetricsQueryOptions({
@@ -139,7 +143,17 @@ function useMetricsQueryOptions({
   const {selection, isReady: pageFiltersReady} = usePageFilters();
   const location = useLocation();
 
-  const fieldsToUse = useMemo(() => getMetricSamplesFields(fields), [fields]);
+  // A virtual metric's samples show and sort by the attribute it reads.
+  const attribute = traceMetric && findVirtualTraceMetric(traceMetric)?.attribute;
+  const fieldsToUse = useMemo(
+    () => getMetricSamplesFields(attribute ? [...fields, attribute] : fields),
+    [fields, attribute]
+  );
+  const sorts = sortBys.map(sort =>
+    attribute && sort.field === TraceMetricKnownFieldKey.METRIC_VALUE
+      ? {...sort, field: attribute}
+      : sort
+  );
   const queryString = useMetricSamplesQueryString(traceMetric, requiredQuery);
 
   const baseDatetime = useMemo(() => {
@@ -166,7 +180,7 @@ function useMetricsQueryOptions({
   const eventView = getEventView(
     queryString,
     fieldsToUse,
-    sortBys.slice(),
+    sorts,
     pageFilters,
     dataset,
     pageFilters.projects
@@ -178,7 +192,7 @@ function useMetricsQueryOptions({
 
   const eventViewPayload = eventView.getEventsAPIPayload(location);
 
-  const orderby = sortBys.map(formatSort);
+  const orderby = sorts.map(formatSort);
 
   const params = {
     query: {
