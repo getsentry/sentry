@@ -53,6 +53,7 @@ import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
+import {AwsConnectionSettings} from './awsConnectionSettings';
 import {GcpConnectionStatus} from './gcpConnectionStatus';
 import {GrafanaIntegrationForm} from './grafanaIntegrationForm';
 import {IntegrationAlertRules} from './integrationAlertRules';
@@ -331,7 +332,15 @@ function IntegrationMainTab({
               </Container>
             </Flex>
           )}
-          {provider.key === 'grafana' ? (
+          {provider.key === 'aws' ? (
+            <AwsConnectionSettings
+              key={integration.id}
+              integration={integration}
+              organizationSlug={organization.slug}
+              endpoint={integrationEndpoint}
+              onUpdated={() => queryClient.invalidateQueries(integrationQueryOptions)}
+            />
+          ) : provider.key === 'grafana' ? (
             <GrafanaIntegrationForm
               key={integration.id}
               initialUrl={
