@@ -6,7 +6,6 @@ from sentry import features
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.metrics import EventLifecycle
-from sentry.investigations.models import InvestigationOrchestrationRun
 from sentry.investigations.models.orchestration import InvestigationOrchestrationStatus
 from sentry.issues.action_log.types import ActionSource
 from sentry.locks import locks
@@ -46,8 +45,10 @@ from sentry.seer.entrypoints.metrics import (
     SlackEntrypointInteractionType,
 )
 from sentry.seer.entrypoints.slack.investigation_status import (
+    InvestigationStatus,
     build_investigation_conclusion,
     build_investigation_status,
+    load_investigation_status,
 )
 from sentry.seer.entrypoints.slack.messaging import (
     send_thread_update,
@@ -157,10 +158,9 @@ class SlackInvestigationEntrypoint(
         )
         try:
             with _get_investigation_lock(investigation.id).acquire():
-                run = InvestigationOrchestrationRun.objects.select_related("investigation").get(
-                    investigation_id=investigation.id,
-                    investigation__organization_id=self.organization.id,
-                )
+                run = load_investigation_status(investigation)
+                if run is None:
+                    return
                 self._send_investigation_started(
                     run=run,
                     install=self.install,
@@ -189,26 +189,34 @@ class SlackInvestigationEntrypoint(
 
     @staticmethod
     def on_investigation_update(
-        cache_payload: SlackInvestigationCachePayload | None, run: InvestigationOrchestrationRun
+        cache_payload: SlackInvestigationCachePayload | None, investigation: Notebook
     ) -> None:
-        investigation_id = run.investigation_id
+        investigation_id = investigation.id
         lock = _get_investigation_lock(investigation_id)
         with SlackEntrypointEventLifecycleMetric(
             interaction_type=SlackEntrypointInteractionType.UPDATE_INVESTIGATION_STATUS,
             integration_id=cache_payload["integration_id"] if cache_payload else None,
-            organization_id=run.investigation.organization_id,
+            organization_id=investigation.organization_id,
         ).capture() as lifecycle:
             lifecycle.add_extras({"investigation_id": investigation_id})
             try:
                 with lock.blocking_acquire(initial_delay=0.1, timeout=10):
+                    threads = _get_destination_threads(investigation)
+                    if not threads and cache_payload is None:
+                        return
+                    run = load_investigation_status(investigation)
+                    if run is None:
+                        return
                     SlackInvestigationEntrypoint._send_started_to_threads(
-                        cache_payload=cache_payload, run=run
+                        cache_payload=cache_payload, run=run, threads=threads
                     )
                     if cache_payload is not None:
                         SlackInvestigationEntrypoint._update_investigation_status(
-                            cache_payload=cache_payload, run_id=run.id, lifecycle=lifecycle
+                            cache_payload=cache_payload, run=run, lifecycle=lifecycle
                         )
-                    SlackInvestigationEntrypoint._send_conclusion_to_threads(run_id=run.id)
+                    SlackInvestigationEntrypoint._send_conclusion_to_threads(
+                        run=run, threads=threads
+                    )
             except UnableToAcquireLock as e:
                 lifecycle.record_halt(halt_reason=e)
                 # The holder may have read an older run, so retry once it lets go.
@@ -217,7 +225,7 @@ class SlackInvestigationEntrypoint(
     @staticmethod
     def _send_investigation_started(
         *,
-        run: InvestigationOrchestrationRun,
+        run: InvestigationStatus,
         install: SlackIntegration,
         thread: SlackThreadDetails,
         slack_user_id: str | None = None,
@@ -265,14 +273,11 @@ class SlackInvestigationEntrypoint(
 
     @staticmethod
     def _send_started_to_threads(
-        *, cache_payload: SlackInvestigationCachePayload | None, run: InvestigationOrchestrationRun
+        *,
+        cache_payload: SlackInvestigationCachePayload | None,
+        run: InvestigationStatus,
+        threads: list[NotificationThread],
     ) -> None:
-        try:
-            run = InvestigationOrchestrationRun.objects.select_related("investigation").get(
-                id=run.id, investigation__organization_id=run.investigation.organization_id
-            )
-        except InvestigationOrchestrationRun.DoesNotExist:
-            return
         if run.status not in ACTIVE_INVESTIGATION_STATUSES:
             return
 
@@ -285,7 +290,7 @@ class SlackInvestigationEntrypoint(
                     cache_payload["thread_ts"],
                 )
             ] = cache_payload["slack_user_id"]
-        for thread in _get_destination_threads(run.investigation):
+        for thread in threads:
             if thread.integration_id is not None:
                 destinations.setdefault(
                     (thread.integration_id, thread.target_id, thread.thread_identifier), None
@@ -316,15 +321,11 @@ class SlackInvestigationEntrypoint(
 
     @staticmethod
     def _update_investigation_status(
-        *, cache_payload: SlackInvestigationCachePayload, run_id: int, lifecycle: EventLifecycle
+        *,
+        cache_payload: SlackInvestigationCachePayload,
+        run: InvestigationStatus,
+        lifecycle: EventLifecycle,
     ) -> None:
-        try:
-            run = InvestigationOrchestrationRun.objects.select_related("investigation").get(
-                id=run_id
-            )
-        except InvestigationOrchestrationRun.DoesNotExist:
-            lifecycle.record_halt(halt_reason="run_not_found")
-            return
         thread = _get_investigation_thread(
             investigation_id=run.investigation_id,
             integration_id=cache_payload["integration_id"],
@@ -403,7 +404,7 @@ class SlackInvestigationEntrypoint(
     @staticmethod
     def _send_investigation_conclusion(
         *,
-        run: InvestigationOrchestrationRun,
+        run: InvestigationStatus,
         install: SlackIntegration,
         cache_payload: SlackInvestigationCachePayload,
     ) -> bool:
@@ -427,21 +428,16 @@ class SlackInvestigationEntrypoint(
             )
 
     @staticmethod
-    def _send_conclusion_to_threads(*, run_id: int) -> None:
+    def _send_conclusion_to_threads(
+        *, run: InvestigationStatus, threads: list[NotificationThread]
+    ) -> None:
         """
         Posts the conclusion of a completed investigation in each subscribed Slack thread
         that doesn't have it yet.
         """
-        try:
-            run = InvestigationOrchestrationRun.objects.select_related("investigation").get(
-                id=run_id
-            )
-        except InvestigationOrchestrationRun.DoesNotExist:
-            return
         if run.status != InvestigationOrchestrationStatus.COMPLETED:
             return
         organization_id = run.investigation.organization_id
-        threads = _get_destination_threads(run.investigation)
         if not threads:
             return
         data = build_investigation_conclusion(run)
