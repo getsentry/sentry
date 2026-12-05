@@ -11,6 +11,8 @@ import {t} from 'sentry/locale';
 import {useUserOptionsMutationOptions} from 'sentry/utils/useMutateUserOptions';
 import {useUser} from 'sentry/utils/useUser';
 
+import {DARK_VARIANTS} from './themeOptions';
+
 type ColorScheme = 'light' | 'dark';
 
 const DEFAULT_VARIANT = 'default';
@@ -19,8 +21,6 @@ const themeVariantSchema = z.object({
   themeVariantDark: z.enum([DEFAULT_VARIANT, 'ash', 'midnight']),
 });
 
-type ThemeVariants = z.infer<typeof themeVariantSchema>;
-
 type ThemeVariant<Value extends string> = {label: string; value: Value};
 
 // Light has only the default theme, so there is no user option to save yet.
@@ -28,14 +28,6 @@ type ThemeVariant<Value extends string> = {label: string; value: Value};
 // the way the dark section does.
 const LIGHT_VARIANTS: Array<ThemeVariant<typeof DEFAULT_VARIANT>> = [
   {value: DEFAULT_VARIANT, label: t('Default')},
-];
-
-// Adding a dark theme is a new entry here and in the schema.
-
-const DARK_VARIANTS: Array<ThemeVariant<ThemeVariants['themeVariantDark']>> = [
-  {value: DEFAULT_VARIANT, label: t('Default')},
-  {value: 'ash', label: t('Ash')},
-  {value: 'midnight', label: t('Midnight')},
 ];
 
 export function ThemeVariantPicker() {

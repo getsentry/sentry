@@ -97,6 +97,7 @@ import {
   toggleXRayMode,
   useXRayModeEnabled,
 } from 'sentry/views/seerExplorer/xray/xrayModeStore';
+import {DARK_VARIANTS, THEME_OPTIONS} from 'sentry/views/settings/account/themeOptions';
 import {
   getUserNavigationConfiguration,
   getUserOrgNavigationConfiguration,
@@ -386,6 +387,15 @@ export function GlobalCommandPaletteActions() {
   const {supportsNotifications, permission, askNotificationPermission} =
     useNotificationPermission();
   const xrayModeEnabled = useXRayModeEnabled();
+
+  const hasThemeVariants = organization.features.includes('theme-variants');
+  const hasSeerXray = organization.features.includes('seer-xray');
+  const colorSchemeLabel =
+    THEME_OPTIONS.find(option => option.value === user.options.theme)?.label ?? '';
+  const darkVariantLabel =
+    DARK_VARIANTS.find(
+      variant => variant.value === (user.options.themeVariantDark ?? 'default')
+    )?.label ?? '';
   return (
     <CommandPaletteSlot name="global">
       <CMDKAction display={{label: t('Go to...')}}>
@@ -1098,58 +1108,104 @@ export function GlobalCommandPaletteActions() {
         />
       </CMDKAction>
 
-      <CMDKAction display={{label: t('Interface')}}>
-        <CMDKAction display={{label: t('Change Color Theme'), icon: <IconSettings />}}>
-          <CMDKAction
-            display={{label: t('System')}}
-            keywords={['default theme', 'system theme']}
-            onAction={async () => {
-              toast.loading(t('Saving…'));
-              await mutateUserOptions({theme: 'system'});
-              toast.success(t('Theme preference saved: System'));
-            }}
-          />
-          <CMDKAction
-            display={{label: t('Light')}}
-            keywords={['light mode', 'light theme']}
-            onAction={async () => {
-              toast.loading(t('Saving…'));
-              await mutateUserOptions({theme: 'light'});
-              toast.success(t('Theme preference saved: Light'));
-            }}
-          />
-          <CMDKAction
-            display={{label: t('Dark')}}
-            keywords={['dark mode', 'dark theme']}
-            onAction={async () => {
-              toast.loading(t('Saving…'));
-              await mutateUserOptions({theme: 'dark'});
-              toast.success(t('Theme preference saved: Dark'));
-            }}
-          />
-        </CMDKAction>
-
-        {organization.features.includes('seer-xray') && (
+      {hasThemeVariants && (
+        <CMDKAction display={{label: t('Appearance')}}>
           <CMDKAction
             display={{
-              label: xrayModeEnabled
-                ? t('Disable Seer XRay Mode')
-                : t('Enable Seer XRay Mode'),
-              icon: <IconSeer />,
+              label: t('Change theme: %s / %s', colorSchemeLabel, darkVariantLabel),
+              icon: <IconSettings />,
             }}
-            keywords={[
-              'xray',
-              'x-ray',
-              'seer',
-              'llm context',
-              'debug',
-              'inspect',
-              'overlay',
-            ]}
-            onAction={() => toggleXRayMode()}
-          />
-        )}
-      </CMDKAction>
+            keywords={['theme', 'dark mode', 'light mode']}
+          >
+            <CMDKAction display={{label: t('Color scheme')}}>
+              {THEME_OPTIONS.map(option => (
+                <CMDKAction
+                  key={option.value}
+                  display={{label: option.label}}
+                  onAction={async () => {
+                    toast.loading(t('Saving…'));
+                    await mutateUserOptions({theme: option.value});
+                    toast.success(t('Color scheme saved: %s', option.label));
+                  }}
+                />
+              ))}
+            </CMDKAction>
+            <CMDKAction display={{label: t('Theme variant')}}>
+              {DARK_VARIANTS.map(variant => (
+                <CMDKAction
+                  key={variant.value}
+                  display={{label: variant.label}}
+                  keywords={['dark theme']}
+                  onAction={async () => {
+                    toast.loading(t('Saving…'));
+                    await mutateUserOptions({themeVariantDark: variant.value});
+                    toast.success(t('Theme variant saved: %s', variant.label));
+                  }}
+                />
+              ))}
+            </CMDKAction>
+          </CMDKAction>
+        </CMDKAction>
+      )}
+
+      {(!hasThemeVariants || hasSeerXray) && (
+        <CMDKAction display={{label: t('Interface')}}>
+          {!hasThemeVariants && (
+            <CMDKAction
+              display={{label: t('Change Color Theme'), icon: <IconSettings />}}
+            >
+              <CMDKAction
+                display={{label: t('System')}}
+                keywords={['default theme', 'system theme']}
+                onAction={async () => {
+                  toast.loading(t('Saving…'));
+                  await mutateUserOptions({theme: 'system'});
+                  toast.success(t('Theme preference saved: System'));
+                }}
+              />
+              <CMDKAction
+                display={{label: t('Light')}}
+                keywords={['light mode', 'light theme']}
+                onAction={async () => {
+                  toast.loading(t('Saving…'));
+                  await mutateUserOptions({theme: 'light'});
+                  toast.success(t('Theme preference saved: Light'));
+                }}
+              />
+              <CMDKAction
+                display={{label: t('Dark')}}
+                keywords={['dark mode', 'dark theme']}
+                onAction={async () => {
+                  toast.loading(t('Saving…'));
+                  await mutateUserOptions({theme: 'dark'});
+                  toast.success(t('Theme preference saved: Dark'));
+                }}
+              />
+            </CMDKAction>
+          )}
+
+          {hasSeerXray && (
+            <CMDKAction
+              display={{
+                label: xrayModeEnabled
+                  ? t('Disable Seer XRay Mode')
+                  : t('Enable Seer XRay Mode'),
+                icon: <IconSeer />,
+              }}
+              keywords={[
+                'xray',
+                'x-ray',
+                'seer',
+                'llm context',
+                'debug',
+                'inspect',
+                'overlay',
+              ]}
+              onAction={() => toggleXRayMode()}
+            />
+          )}
+        </CMDKAction>
+      )}
 
       {isSentryEmployee && (
         <CMDKAction

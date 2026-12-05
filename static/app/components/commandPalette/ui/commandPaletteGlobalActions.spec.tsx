@@ -661,6 +661,92 @@ describe('GlobalCommandPaletteActions - Seer XRay Mode gating', () => {
   });
 });
 
+describe('GlobalCommandPaletteActions - Appearance', () => {
+  function renderPalette(organization: ReturnType<typeof OrganizationFixture>) {
+    mockOrgApis(organization);
+    render(
+      <CommandPaletteProvider>
+        <GlobalCommandPaletteActions />
+        <SlotOutlets />
+        <CommandPalette {...makeRenderProps(jest.fn())} />
+      </CommandPaletteProvider>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/organizations/${organization.slug}/issues/`},
+        },
+      }
+    );
+  }
+
+  beforeEach(() => {
+    const user = UserFixture();
+    ConfigStore.set('user', {
+      ...user,
+      options: {...user.options, theme: 'dark', themeVariantDark: 'ash'},
+    });
+  });
+
+  it('shows the current color scheme and theme variant', async () => {
+    renderPalette(OrganizationFixture({features: ['theme-variants']}));
+
+    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
+    await userEvent.type(input, 'Change theme');
+
+    expect(
+      await screen.findByRole('option', {name: 'Change theme: Dark / Ash'})
+    ).toBeInTheDocument();
+  });
+
+  it('saves the picked color scheme', async () => {
+    const saveRequest = MockApiClient.addMockResponse({
+      url: '/users/me/',
+      method: 'PUT',
+      body: UserFixture(),
+      match: [MockApiClient.matchData({options: {theme: 'system'}})],
+    });
+    renderPalette(OrganizationFixture({features: ['theme-variants']}));
+
+    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
+    await userEvent.type(input, 'Default to system');
+    await userEvent.click(
+      await screen.findByRole('option', {name: /Color scheme.*Default to system/})
+    );
+
+    await waitFor(() => expect(saveRequest).toHaveBeenCalled());
+  });
+
+  it('saves the picked theme variant', async () => {
+    const saveRequest = MockApiClient.addMockResponse({
+      url: '/users/me/',
+      method: 'PUT',
+      body: UserFixture(),
+      match: [MockApiClient.matchData({options: {themeVariantDark: 'midnight'}})],
+    });
+    renderPalette(OrganizationFixture({features: ['theme-variants']}));
+
+    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
+    await userEvent.type(input, 'Midnight');
+    await userEvent.click(
+      await screen.findByRole('option', {name: /Theme variant.*Midnight/})
+    );
+
+    await waitFor(() => expect(saveRequest).toHaveBeenCalled());
+  });
+
+  it('keeps Change Color Theme without the theme-variants feature', async () => {
+    renderPalette(OrganizationFixture({features: []}));
+
+    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
+    await userEvent.type(input, 'theme');
+
+    expect(
+      await screen.findAllByRole('option', {name: /Change Color Theme/})
+    ).not.toHaveLength(0);
+    expect(screen.queryByRole('option', {name: /Change theme:/})).not.toBeInTheDocument();
+  });
+});
+
 describe('GlobalCommandPaletteActions - Open my current replay session', () => {
   const organization = OrganizationFixture();
 
