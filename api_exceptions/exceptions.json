@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "generated": "2026-12-03",
-  "commit": "1045079e7f8084f3e582f36158f92ca0fa82919d",
+  "generated": "2026-12-05",
+  "commit": "1546283d7bd84ece044a870c7dc9c220b684ae65",
   "entries": [
     {
       "rule": "S026",
@@ -1049,42 +1049,6 @@
     },
     {
       "rule": "S026",
-      "path": "src/sentry/api/endpoints/organization_events_facets.py",
-      "scope": "OrganizationEventsFacetsEndpoint.get",
-      "key": "query:dataset",
-      "count": 1,
-      "owner": "data-browsing",
-      "publish_status": "private",
-      "status": "debt-breaking",
-      "reason": "new since the baseline",
-      "first_seen": "2026-12-02"
-    },
-    {
-      "rule": "S026",
-      "path": "src/sentry/api/endpoints/organization_events_facets.py",
-      "scope": "OrganizationEventsFacetsEndpoint.get",
-      "key": "query:includeAll",
-      "count": 1,
-      "owner": "data-browsing",
-      "publish_status": "private",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-26"
-    },
-    {
-      "rule": "S026",
-      "path": "src/sentry/api/endpoints/organization_events_facets.py",
-      "scope": "OrganizationEventsFacetsEndpoint.get",
-      "key": "query:query",
-      "count": 1,
-      "owner": "data-browsing",
-      "publish_status": "private",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-26"
-    },
-    {
-      "rule": "S026",
       "path": "src/sentry/api/endpoints/organization_events_meta.py",
       "scope": "OrganizationEventsMetaEndpoint.get",
       "key": "query:query",
@@ -1285,18 +1249,6 @@
       "publish_status": "private",
       "status": "debt-breaking",
       "reason": "legacy: predates S025",
-      "first_seen": "2026-11-26"
-    },
-    {
-      "rule": "S026",
-      "path": "src/sentry/api/endpoints/organization_on_demand_metrics_estimation_stats.py",
-      "scope": "OrganizationOnDemandMetricsEstimationStatsEndpoint.get",
-      "key": "query:yAxis",
-      "count": 1,
-      "owner": "telemetry-experience",
-      "publish_status": "private",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
       "first_seen": "2026-11-26"
     },
     {
@@ -6787,6 +6739,18 @@
       "rule": "S026",
       "path": "src/sentry/seer/endpoints/organization_events_anomalies.py",
       "scope": "OrganizationEventsAnomaliesEndpoint.post",
+      "key": "body:include_bounds",
+      "count": 1,
+      "owner": "alerts-monitors",
+      "publish_status": "private",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-05"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/seer/endpoints/organization_events_anomalies.py",
+      "scope": "OrganizationEventsAnomaliesEndpoint.post",
       "key": "body:project_id",
       "count": 1,
       "owner": "alerts-monitors",
@@ -7586,6 +7550,30 @@
       "status": "debt-breaking",
       "reason": "legacy: predates S025",
       "first_seen": "2026-11-26"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/timeseries_annotations/endpoints/organization_timeseries_annotation_stats_endpoint.py",
+      "scope": "OrganizationTimeseriesAnnotationStatsEndpoint.get",
+      "key": "query:annotationType",
+      "count": 1,
+      "owner": "data-browsing",
+      "publish_status": "private",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-05"
+    },
+    {
+      "rule": "S028",
+      "path": "src/sentry/timeseries_annotations/endpoints/organization_timeseries_annotation_stats_endpoint.py",
+      "scope": "OrganizationTimeseriesAnnotationStatsEndpoint.get",
+      "key": "query:get_date_range_from_params",
+      "count": 1,
+      "owner": "data-browsing",
+      "publish_status": "private",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-05"
     },
     {
       "rule": "S026",
