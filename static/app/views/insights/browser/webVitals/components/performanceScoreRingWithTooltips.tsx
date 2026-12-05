@@ -9,109 +9,54 @@ import {Link} from '@sentry/scraps/link';
 import {t} from 'sentry/locale';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useMouseTracking} from 'sentry/utils/useMouseTracking';
-import {ORDER, WEB_VITAL_TO_FIELD} from 'sentry/views/insights/browser/webVitals/types';
+import {ORDER} from 'sentry/views/insights/browser/webVitals/types';
 import type {
   ProjectScore,
   WebVitals,
 } from 'sentry/views/insights/browser/webVitals/types';
 import {getWeights} from 'sentry/views/insights/browser/webVitals/utils/getWeights';
 import {useModuleURL} from 'sentry/views/insights/common/utils/useModuleURL';
-import {SpanFields} from 'sentry/views/insights/types';
 
 import {PerformanceScoreRing} from './performanceScoreRing';
-import {getFormattedDuration} from './webVitalMeters';
 
 type Coordinates = {x: number; y: number};
-
-type ProjectData = {
-  'p75(browser.web_vital.cls.value)': number;
-  'p75(browser.web_vital.fcp.value)': number;
-  'p75(browser.web_vital.inp.value)': number;
-  'p75(browser.web_vital.lcp.value)': number;
-  'p75(browser.web_vital.ttfb.value)': number;
-};
 
 type Props = {
   projectScore: ProjectScore;
   ringBackgroundColors: readonly string[];
   ringSegmentColors: readonly string[];
   text: React.ReactNode;
-  autoSize?: boolean;
-  height?: number;
-  inPerformanceWidget?: boolean;
-  labelHeightPadding?: number;
-  projectData?: ProjectData[];
-  radiusPadding?: number;
-  size?: number;
-  width?: number;
-  y?: number;
 };
 
 type WebVitalLabelProps = {
   coordinates: Coordinates;
-  inPerformanceWidget: boolean;
   location: Location;
-  onHover: (webVital: WebVitals) => void;
-  onUnHover: () => void;
   webVital: WebVitals;
-  projectData?: ProjectData[];
 };
 
-function WebVitalLabel({
-  location,
-  webVital,
-  coordinates,
-  onHover,
-  onUnHover,
-  inPerformanceWidget,
-  projectData,
-}: WebVitalLabelProps) {
+function WebVitalLabel({location, webVital, coordinates}: WebVitalLabelProps) {
   const moduleURL = useModuleURL('vital');
-  const webvitalInfo =
-    webVital === 'cls'
-      ? Math.round(
-          projectData?.[0]?.[`p75(${SpanFields.BROWSER_WEB_VITAL_CLS_VALUE})`]! * 100
-        ) / 100
-      : getFormattedDuration(
-          projectData?.[0]?.[`p75(${WEB_VITAL_TO_FIELD[webVital]})`]! / 1000
-        );
 
   return (
-    <Link
-      to={{pathname: moduleURL, query: {...location.query, webVital}}}
-      onMouseEnter={() => onHover(webVital)}
-      onMouseLeave={() => onUnHover()}
-      disabled={!inPerformanceWidget}
-    >
-      <ProgressRingText isLink={inPerformanceWidget} x={coordinates.x} y={coordinates.y}>
+    <Link to={{pathname: moduleURL, query: {...location.query, webVital}}} disabled>
+      <ProgressRingText x={coordinates.x} y={coordinates.y}>
         {webVital}
       </ProgressRingText>
-      {inPerformanceWidget && (
-        <ProgressRingSubText x={coordinates.x} y={coordinates.y + 15}>
-          {webvitalInfo}
-        </ProgressRingSubText>
-      )}
     </Link>
   );
 }
 
 export function PerformanceScoreRingWithTooltips({
   projectScore,
-  projectData,
   ringBackgroundColors,
   ringSegmentColors,
   text,
-  autoSize = false,
-  width = 220,
-  height = 200,
-  inPerformanceWidget = false,
-  size = 140,
-  y: yProp,
-  labelHeightPadding = 14,
-  radiusPadding = 4,
 }: Props) {
+  const width = 220;
+  const height = 200;
+  const size = 140;
   const x = 40;
-  const y = yProp ?? (autoSize ? (height - size) / 2 : 25);
+  const y = (height - size) / 2;
   const theme = useTheme();
   const location = useLocation();
   const [mousePosition, setMousePosition] = useState({x: 0, y: 0});
@@ -126,45 +71,18 @@ export function PerformanceScoreRingWithTooltips({
     },
   });
   const [webVitalTooltip, setWebVitalTooltip] = useState<WebVitals | null>(null);
-  const [labelHovered, setLabelHovered] = useState<WebVitals | null>(null);
 
   const ringSegmentOrder = ORDER;
 
-  if (labelHovered && inPerformanceWidget) {
-    const index = ringSegmentOrder.indexOf(labelHovered);
-    ringSegmentColors = ringSegmentColors.map((color, i) => {
-      return i === index ? color : theme.colors.gray200;
-    });
-    ringBackgroundColors = ringBackgroundColors.map((color, i) => {
-      return i === index ? color : `${theme.colors.gray200}33`;
-    });
-  }
-
   const weights = getWeights(ORDER.filter(webVital => projectScore[`${webVital}Score`]));
 
-  const commonWebVitalLabelProps = {
-    location,
-    inPerformanceWidget,
-    projectData,
-    onHover: (webVital: WebVitals) => setLabelHovered(webVital),
-    onUnHover: () => setLabelHovered(null),
-  };
-
-  const coordinates = calculateLabelCoordinates(
-    size,
-    x,
-    y,
-    16,
-    weights,
-    labelHeightPadding,
-    radiusPadding
-  );
+  const coordinates = calculateLabelCoordinates(size, x, y, 16, weights);
 
   return (
     <ProgressRingContainer
       ref={elem}
       {...mouseTrackingProps}
-      style={autoSize ? {width: '100%', height: '100%'} : undefined}
+      style={{width: '100%', height: '100%'}}
     >
       {webVitalTooltip && (
         <PerformanceScoreRingTooltip x={mousePosition.x} y={mousePosition.y}>
@@ -191,11 +109,7 @@ export function PerformanceScoreRingWithTooltips({
           <PerformanceScoreRingTooltipArrow />
         </PerformanceScoreRingTooltip>
       )}
-      <svg
-        height={autoSize ? '100%' : height}
-        width={autoSize ? '100%' : width}
-        viewBox={`0 0 ${width} ${height}`}
-      >
+      <svg height="100%" width="100%" viewBox={`0 0 ${width} ${height}`}>
         <Fragment>
           {Object.keys(weights).map((key, index) => {
             const webVital = key as WebVitals;
@@ -203,7 +117,7 @@ export function PerformanceScoreRingWithTooltips({
             if (weights[key] > 0 && coordinates[webVital] !== undefined) {
               return (
                 <WebVitalLabel
-                  {...commonWebVitalLabelProps}
+                  location={location}
                   key={`webVitalLabel-${key}-${index}`}
                   webVital={webVital}
                   coordinates={coordinates[webVital]}
@@ -270,12 +184,10 @@ function calculateLabelCoordinates(
   x: number,
   y: number,
   barWidth: number,
-  weights: Record<WebVitals, number>,
-  labelHeightPadding: number,
-  radiusPadding: number
+  weights: Record<WebVitals, number>
 ) {
-  const radius = size / 2 + barWidth + radiusPadding;
-  const center = {x: x + size / 2, y: y + size / 2 + labelHeightPadding / 2};
+  const radius = size / 2 + barWidth + 4;
+  const center = {x: x + size / 2, y: y + size / 2 + 7};
   const sumMaxValues = Object.values(weights).reduce((acc, val) => acc + val, 0);
   const BASE_ANGLE = -90;
   const weightToAngle = (weight: number) => (weight / sumMaxValues) * 360;
@@ -301,18 +213,11 @@ function calculateLabelCoordinates(
 
 const ProgressRingContainer = styled('div')``;
 
-const ProgressRingText = styled('text')<{isLink?: boolean}>`
+const ProgressRingText = styled('text')`
   font-size: ${p => p.theme.font.size.md};
-  fill: ${p =>
-    p.isLink ? p.theme.tokens.content.accent : p.theme.tokens.content.primary};
+  fill: ${p => p.theme.tokens.content.primary};
   font-weight: ${p => p.theme.font.weight.sans.medium};
   text-transform: uppercase;
-  text-anchor: middle;
-`;
-
-const ProgressRingSubText = styled('text')`
-  font-size: ${p => p.theme.font.size.sm};
-  fill: ${p => p.theme.tokens.content.secondary};
   text-anchor: middle;
 `;
 

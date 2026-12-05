@@ -389,7 +389,6 @@ function ReleaseOverview() {
             version={version}
             releaseBounds={releaseBounds}
             queryFilterDescription={t('In this release')}
-            withChart
           />
           <TransactionsList
             organization={organization}

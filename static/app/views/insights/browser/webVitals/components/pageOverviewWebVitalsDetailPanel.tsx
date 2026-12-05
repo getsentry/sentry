@@ -14,7 +14,6 @@ import {
   DataGrid,
   type GridColumnHeader,
   type GridColumnOrder,
-  type GridColumnSortBy,
 } from 'sentry/components/tables/dataGrid';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
@@ -37,7 +36,6 @@ import {useProjectWebVitalsScoresQuery} from 'sentry/views/insights/browser/webV
 import {useSpanSamplesCategorizedQuery} from 'sentry/views/insights/browser/webVitals/queries/useSpanSamplesCategorizedQuery';
 import type {
   SpanSampleRowWithScore,
-  TransactionSampleRowWithScore,
   WebVitals,
 } from 'sentry/views/insights/browser/webVitals/types';
 import {WEB_VITAL_TO_FIELD} from 'sentry/views/insights/browser/webVitals/types';
@@ -107,11 +105,6 @@ function getSpansSamplesColumnOrder(webVital: WebVitals | null): GridColumnOrder
 }
 
 const NO_VALUE = ' \u2014 ';
-
-const sort: GridColumnSortBy<keyof TransactionSampleRowWithScore> = {
-  key: 'totalScore',
-  order: 'desc',
-};
 
 export function PageOverviewWebVitalsDetailPanel({
   webVital,
@@ -211,7 +204,7 @@ export function PageOverviewWebVitalsDetailPanel({
     if (col.key === 'webVital') {
       return <ColumnLabel align="right" column={{name: `${webVital?.toUpperCase()}`}} />;
     }
-    if (col.key === 'score' || col.key === 'measurements.score.inp') {
+    if (col.key === 'score') {
       return (
         <ColumnLabel
           align="center"
@@ -398,13 +391,7 @@ export function PageOverviewWebVitalsDetailPanel({
               columnOrder={
                 isSpansWebVital ? spansSamplesColumnOrder : PAGELOADS_COLUMN_ORDER
               }
-              grid={{
-                getColumnSort: column => ({
-                  direction: column.key === sort.key ? sort.order : undefined,
-                }),
-                renderHeadCell,
-                renderBodyCell: renderSpansBodyCell,
-              }}
+              grid={{renderHeadCell, renderBodyCell: renderSpansBodyCell}}
             />
           </TableContainer>
           <PageAlert />
