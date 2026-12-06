@@ -66,6 +66,11 @@ describe('EmailAuth', () => {
     expect(usernameInput).toHaveAttribute('type', 'text');
     expect(usernameInput).toHaveAttribute('autocomplete', 'username');
 
+    await userEvent.click(screen.getByRole('button', {name: 'Forgot password?'}));
+    expect(usernameInput).toHaveAttribute('type', 'email');
+    await userEvent.click(screen.getByRole('button', {name: 'Back to Login'}));
+    expect(usernameInput).toHaveAttribute('type', 'text');
+
     await userEvent.type(usernameInput, 'local-user');
     await userEvent.type(screen.getByLabelText('Password'), 'secret');
     await userEvent.click(screen.getByRole('button', {name: 'Log in to Sentry'}));
@@ -78,12 +83,6 @@ describe('EmailAuth', () => {
           data: {username: 'local-user', password: 'secret', orgSlug: null},
         })
       )
-    );
-
-    await userEvent.click(screen.getByRole('button', {name: 'Forgot password?'}));
-    expect(screen.getByRole('textbox', {name: 'Email'})).toHaveAttribute(
-      'type',
-      'email'
     );
   });
 
