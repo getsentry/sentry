@@ -323,4 +323,57 @@ describe('FormattedQuery', () => {
 
     expect(screen.getByText(path)).toBeInTheDocument();
   });
+
+  it('shows an ellipsis instead of a blank value when even it does not fit', () => {
+    const clientWidthSpy = jest
+      .spyOn(Element.prototype, 'clientWidth', 'get')
+      .mockReturnValue(11);
+    const scrollWidthSpy = jest
+      .spyOn(Element.prototype, 'scrollWidth', 'get')
+      .mockImplementation(function (this: Element) {
+        // Approximate: treat each character as 10px wide, plus 2px end padding.
+        // At 11px even the bare ellipsis (12px) does not fit.
+        return (this.textContent?.length ?? 0) * 10 + 2;
+      });
+
+    try {
+      render(<FormattedQuery {...defaultProps} query="transaction:foo/bar" />);
+
+      const value = screen.getByText('\u2026');
+      expect(value).toHaveAttribute('data-overflowing', 'true');
+      expect(screen.queryByText('foo/bar')).not.toBeInTheDocument();
+    } finally {
+      clientWidthSpy.mockRestore();
+      scrollWidthSpy.mockRestore();
+    }
+  });
+
+  it('shows an ellipsis for every value in a multi-value filter when even it does not fit', () => {
+    const clientWidthSpy = jest
+      .spyOn(Element.prototype, 'clientWidth', 'get')
+      .mockReturnValue(11);
+    const scrollWidthSpy = jest
+      .spyOn(Element.prototype, 'scrollWidth', 'get')
+      .mockImplementation(function (this: Element) {
+        // Approximate: treat each character as 10px wide, plus 2px end padding.
+        // At 11px even the bare ellipsis (12px) does not fit.
+        return (this.textContent?.length ?? 0) * 10 + 2;
+      });
+
+    try {
+      render(
+        <FormattedQuery {...defaultProps} query="browser.name:[foo/bar,baz/qux]" />
+      );
+
+      const values = screen.getAllByText('\u2026');
+      expect(values).toHaveLength(2);
+      for (const value of values) {
+        expect(value).toHaveAttribute('data-overflowing', 'true');
+      }
+    } finally {
+      clientWidthSpy.mockRestore();
+      scrollWidthSpy.mockRestore();
+    }
+  });
 });
+
