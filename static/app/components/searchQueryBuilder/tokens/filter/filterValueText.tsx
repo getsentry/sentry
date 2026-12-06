@@ -93,7 +93,10 @@ function fitMiddleEllipsisToElement(
     let low = 1;
     let high = value.length;
     measureNode.data = ELLIPSIS;
-    let best = element.scrollWidth <= availableWidth ? ELLIPSIS : '';
+    // The ellipsis is the floor, not a candidate: at some zoom levels even
+    // the bare ellipsis measures wider than the available width, and an
+    // empty result rendered the filter value as blank (see #133008).
+    let best = ELLIPSIS;
 
     while (low <= high) {
       const mid = Math.floor((low + high) / 2);
