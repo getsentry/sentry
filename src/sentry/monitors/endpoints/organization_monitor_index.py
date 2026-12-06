@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import cast
-
 from django.db import router, transaction
 from django.db.models import (
     Case,
@@ -274,9 +272,9 @@ class OrganizationMonitorIndexEndpoint(OrganizationEndpoint):
                 elif key == "status":
                     try:
                         queryset = queryset.filter(
-                            monitorenvironment__status__in=map_value_to_constant(
-                                MonitorStatus, cast("str", value)
-                            )
+                            monitorenvironment__status__in=[
+                                map_value_to_constant(MonitorStatus, v) for v in value
+                            ]
                         )
                     except ValueError:
                         queryset = queryset.none()
