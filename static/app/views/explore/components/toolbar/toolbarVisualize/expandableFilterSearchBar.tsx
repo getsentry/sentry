@@ -20,6 +20,30 @@ const FIELD_SELECTOR =
 const MENU_OPEN = ':has(> [data-query-builder-menu] [data-overlay])';
 const PANEL_CHROME_SELECTOR = `[data-test-id="search-query-builder-panel"]${MENU_OPEN}::before, [data-test-id="arithmetic-builder-panel"]${MENU_OPEN}::before`;
 
+const EDITING_VALUE_SELECTOR = '[data-test-id="filter-value-editing"]';
+const CLIPPED_VALUE_SELECTOR = '[data-overflowing]';
+const VALUE_CHIP_LABEL_SELECTOR = '[data-value-chip-label]';
+const EXPANDED_VALUE_ATTRIBUTE = 'data-expanded-value';
+
+/**
+ * Marks a filter whose value is cut off at the column edge when that value is
+ * clicked, so it opens below its key in full while it is edited. A value that fits
+ * keeps editing in place, so nothing moves under the pointer.
+ */
+function markClippedValue(event: React.MouseEvent) {
+  if (!(event.target instanceof Element)) {
+    return;
+  }
+  const row = event.target.closest<HTMLElement>('[role="row"]');
+  if (!row || row.querySelector(EDITING_VALUE_SELECTOR)) {
+    return;
+  }
+  row.toggleAttribute(
+    EXPANDED_VALUE_ATTRIBUTE,
+    Boolean(event.target.closest('button')?.querySelector(CLIPPED_VALUE_SELECTOR))
+  );
+}
+
 /**
  * Counts the tokens that sit below the first line of the field. Empty rows are the
  * free text inputs between tokens and are not something the user added.
@@ -109,8 +133,10 @@ export function ExpandableFilterSearchBar({children}: {children: ReactNode}) {
     <Wrapper
       ref={ref}
       data-open={isOpen ? '' : undefined}
+      data-hidden-tokens={hiddenCount > 0 ? '' : undefined}
       onFocusCapture={open}
       onBlurCapture={closeAfterBlur}
+      onClickCapture={markClippedValue}
     >
       {children}
       {!isOpen && hiddenCount > 0 ? (
@@ -158,7 +184,12 @@ const Wrapper = styled('div')`
   &:not([data-open]) {
     ${FIELD_SELECTOR} {
       max-height: ${p => p.theme.form.md.minHeight};
+      /* Clip rather than hide, so the field is not a scroll container. Focusing a
+       * filter on a lower line (as the +N count does) would otherwise scroll the
+       * field, and the browser restores that offset each time it closes, leaving a
+       * later line in view and the filters above it out of the count. */
       overflow: hidden;
+      overflow: clip;
     }
 
     /* Rows stay the same width either way, so only the gap between lines changes. A
@@ -170,6 +201,55 @@ const Wrapper = styled('div')`
 
   &[data-open] {
     z-index: ${p => p.theme.zIndex.header};
+  }
+
+  /* Leaves the count its own room at the end of the first line, open or closed, so
+   * opening the field does not reflow it. */
+  &[data-hidden-tokens] ${FIELD_SELECTOR} {
+    padding-right: ${p => p.theme.space.lg};
+  }
+
+  /* A long key shares the room with its value, so in a narrow column both are cut
+   * to an ellipsis rather than the value disappearing. */
+  [role='gridcell']:has(> [data-filter-key]) {
+    min-width: 0;
+  }
+
+  [data-filter-key] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* A clipped value being edited takes its own line under the key and operator, and
+   * wraps there at the column width instead of shrinking beside the key. */
+  [role='row'][${EXPANDED_VALUE_ATTRIBUTE}]:has(${EDITING_VALUE_SELECTOR}) {
+    --search-token-height: auto;
+    --search-token-columns: auto auto minmax(0, 1fr) auto;
+    width: 100%;
+    height: auto;
+
+    [role='gridcell']:has(${EDITING_VALUE_SELECTOR}) {
+      grid-row: 2;
+      grid-column: 1 / -1;
+    }
+
+    [role='gridcell']:last-child {
+      grid-column: -2;
+    }
+
+    ${EDITING_VALUE_SELECTOR} {
+      flex-wrap: wrap;
+      height: auto;
+      overflow: visible;
+    }
+
+    ${VALUE_CHIP_LABEL_SELECTOR} {
+      max-width: none;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-align: start;
+    }
   }
 
   /* Suggestions float under the field at the filter key menu width, rather than

@@ -181,4 +181,38 @@ describe('ExpandableFilterSearchBar', () => {
       await screen.findByRole('combobox', {name: 'Edit filter value'})
     ).toHaveFocus();
   });
+
+  it('opens a clipped value below its key and edits a value that fits in place', async () => {
+    const shortFilter = 'span.op:db';
+    const longFilter = 'span.description:*api/0/organizations/sentry/issues/details*';
+    render(
+      <ExpandableFilterSearchBar>
+        <SearchQueryBuilder
+          initialQuery={`${shortFilter} ${longFilter}`}
+          menuPresentation="panel"
+          searchSource="explore-conditional-aggregate"
+          getTagValues={() => Promise.resolve([])}
+          filterKeys={{
+            'span.op': {key: 'span.op', name: 'span.op'},
+            'span.description': {key: 'span.description', name: 'span.description'},
+          }}
+        />
+      </ExpandableFilterSearchBar>
+    );
+
+    await userEvent.click(screen.getByLabelText('Edit value for filter: span.op'));
+    expect(screen.getByRole('row', {name: shortFilter})).not.toHaveAttribute(
+      'data-expanded-value'
+    );
+
+    await userEvent.click(
+      screen.getByLabelText('Edit value for filter: span.description')
+    );
+    expect(screen.getByRole('row', {name: longFilter})).toHaveAttribute(
+      'data-expanded-value'
+    );
+    expect(
+      await screen.findByRole('combobox', {name: 'Edit filter value'})
+    ).toHaveFocus();
+  });
 });

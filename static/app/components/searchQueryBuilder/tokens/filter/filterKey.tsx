@@ -73,6 +73,7 @@ export function FilterKey({item, state, token, onActiveChange}: FilterKeyProps) 
           onActiveChange(true);
         }}
         disabled={disabled}
+        data-filter-key
         {...filterButtonProps}
       >
         <InteractionStateLayer />

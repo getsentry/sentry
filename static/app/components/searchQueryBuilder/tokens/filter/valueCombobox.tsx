@@ -136,6 +136,19 @@ function insertMultiSelectValue(texts: string[], value: string, index?: number) 
   return next;
 }
 
+/**
+ * Lets a value that wraps break after path and namespace separators, such as the
+ * slashes in a URL, rather than in the middle of a word.
+ */
+function renderWithBreakOpportunities(value: string) {
+  return value.split(/(?<=[/.:_])/).map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ));
+}
+
 // Splits `text` on commas that aren't inside quotes (a comma inside `"a,b"` is
 // part of the value, not a delimiter). The final segment is whatever is still
 // being typed; earlier segments are completed values (possibly empty, e.g. from
@@ -1397,8 +1410,9 @@ export function SearchQueryBuilderValueCombobox({
           aria-label={t('Edit value: %s', value)}
           onClick={() => editValue(index)}
           wrapValues={showAllFilterValues}
+          data-value-chip-label
         >
-          {value}
+          {renderWithBreakOpportunities(value)}
         </ValueChipLabel>
       </Tooltip>
       <ValueChipRemove
