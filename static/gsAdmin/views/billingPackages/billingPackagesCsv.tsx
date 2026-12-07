@@ -38,75 +38,52 @@ type TierKind =
   | 'uncapped'
   | 'drawdown';
 
-interface Row {
-  interval: string;
-  kind: TierKind;
-  addedUnitPrice?: string | null;
-  item?: {name: string; uid: string; unit: string};
-  totalPrice?: number;
-  unitPrice?: string;
-  volume?: number;
-}
+/** Line item, Line item UID, Unit. */
+type ItemCells = [name: string, uid: string, unit: string];
 
-/** One row per interval the package sells. */
-function perInterval<T>(
-  prices: PerInterval<T>,
-  toRow: (price: T, interval: string) => Row
-): Row[] {
+/**
+ * The rows of one tier, one per interval the package sells, without the
+ * package's cells. Totals are integer cents and per-unit prices exact decimal
+ * strings, so the type of a price picks its column.
+ */
+function tierRows(
+  item: ItemCells,
+  kind: TierKind,
+  volume: number | undefined,
+  prices: PerInterval<number | string>,
+  addedUnitPrice: string | null = null
+): string[][] {
   return INTERVALS.flatMap(([key, interval]) => {
     const price = prices[key];
-    return price === undefined ? [] : [toRow(price, interval)];
+    if (price === undefined) {
+      return [];
+    }
+    return [
+      [
+        ...item,
+        kind,
+        interval,
+        volume === undefined ? '' : String(volume),
+        typeof price === 'number' ? String(price) : '',
+        // A per-month price: next to an annual total it would read as an annual rate.
+        interval === 'monthly' ? (addedUnitPrice ?? '') : '',
+        typeof price === 'string' ? price : '',
+      ],
+    ];
   });
 }
 
-function lineItemRows(lineItem: LineItem): Row[] {
-  const item = {name: lineItem.name, uid: lineItem.uid, unit: lineItem.unitName};
+function lineItemRows(lineItem: LineItem): string[][] {
+  const item: ItemCells = [lineItem.name, lineItem.uid, lineItem.unitName];
   const rates = (kind: TierKind, tiers: RateTier[]) =>
-    tiers.flatMap(tier =>
-      perInterval(tier.unitPriceCents, (unitPrice, interval) => ({
-        kind,
-        interval,
-        item,
-        volume: tier.start,
-        unitPrice,
-      }))
-    );
+    tiers.flatMap(tier => tierRows(item, kind, tier.start, tier.unitPriceCents));
   return [
     ...lineItem.reservedTiers.flatMap(tier =>
-      perInterval(tier.priceCents, (totalPrice, interval) => ({
-        kind: 'reserved',
-        interval,
-        item,
-        volume: tier.volume,
-        totalPrice,
-        // A per-month price: next to an annual total it would read as an annual rate.
-        addedUnitPrice: interval === 'monthly' ? tier.addedUnitPriceCents : undefined,
-      }))
+      tierRows(item, 'reserved', tier.volume, tier.priceCents, tier.addedUnitPriceCents)
     ),
     ...rates(lineItem.sharedPool ? 'payg_after_pool' : 'payg', lineItem.paygTiers),
     ...rates('uncapped', lineItem.uncappedTiers),
     ...rates('drawdown', lineItem.drawdownTiers),
-  ];
-}
-
-function packageRows(pkg: BillingPackage): Row[] {
-  return [
-    ...perInterval(pkg.basePriceCents, (totalPrice, interval) => ({
-      kind: 'base',
-      interval,
-      totalPrice,
-    })),
-    ...pkg.sharedPools.flatMap(pool =>
-      perInterval(pool.priceCents, (totalPrice, interval) => ({
-        kind: 'pool',
-        interval,
-        // The pool's volume is the budget it buys, in cents.
-        item: {name: pool.name, uid: '', unit: 'cents'},
-        volume: pool.budgetCents,
-        totalPrice,
-      }))
-    ),
-    ...pkg.lineItems.flatMap(lineItemRows),
   ];
 }
 
@@ -117,20 +94,14 @@ function packageRows(pkg: BillingPackage): Row[] {
  */
 export function billingPackagesCsv(packages: BillingPackage[]): string {
   const data = packages.flatMap(pkg =>
-    packageRows(pkg).map(row => [
-      pkg.uid,
-      pkg.adminTitle,
-      pkg.availability,
-      row.item?.name ?? '',
-      row.item?.uid ?? '',
-      row.item?.unit ?? '',
-      row.kind,
-      row.interval,
-      row.volume === undefined ? '' : String(row.volume),
-      row.totalPrice === undefined ? '' : String(row.totalPrice),
-      row.addedUnitPrice ?? '',
-      row.unitPrice ?? '',
-    ])
+    [
+      ...tierRows(['', '', ''], 'base', undefined, pkg.basePriceCents),
+      // The pool's volume is the budget it buys, in cents.
+      ...pkg.sharedPools.flatMap(pool =>
+        tierRows([pool.name, '', 'cents'], 'pool', pool.budgetCents, pool.priceCents)
+      ),
+      ...pkg.lineItems.flatMap(lineItemRows),
+    ].map(row => [pkg.uid, pkg.adminTitle, pkg.availability, ...row])
   );
   return unparseCsv({fields: FIELDS, data});
 }
