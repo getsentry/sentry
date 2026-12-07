@@ -55,7 +55,13 @@ export function ChatModelPicker({
           size="zero"
           aria-label={t('Model: %s, effort: %s', modelLabel, effortLabel)}
           tooltipProps={
-            readOnly ? {title: t('A chat keeps its model once it starts')} : undefined
+            readOnly
+              ? {
+                  title: t(
+                    'The model is only configurable at the beginning of a conversation'
+                  ),
+                }
+              : undefined
           }
         >
           <Flex as="span" gap="sm" align="center">

@@ -1,4 +1,10 @@
-import {skipToken, useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -36,16 +42,15 @@ export interface SeerModels {
   models: SeerModel[];
 }
 
+const SEER_MODELS_URL = '/organizations/$organizationIdOrSlug/seer/chat-models/';
+
 function seerModelsApiOptions(orgSlug: string | null) {
-  return apiOptions.as<SeerModels>()(
-    '/organizations/$organizationIdOrSlug/seer/chat-models/',
-    {
-      path: orgSlug ? {organizationIdOrSlug: orgSlug} : skipToken,
-      // The list changes only when the option does, and a pick of a model the list
-      // dropped fails with a message.
-      staleTime: 5 * 60_000,
-    }
-  );
+  return apiOptions.as<SeerModels>()(SEER_MODELS_URL, {
+    path: orgSlug ? {organizationIdOrSlug: orgSlug} : skipToken,
+    // The list changes only when the option does. A pick or a chat message on a model the
+    // list dropped fails, and a failed message refetches the list.
+    staleTime: 5 * 60_000,
+  });
 }
 
 /**
@@ -109,6 +114,18 @@ function chatModelPicksApiOptions(orgSlug: string | null) {
     // A pick updates this cache as we store it, so only a pick in another tab makes it stale.
     staleTime: 60_000,
   });
+}
+
+/**
+ * Refetches the models and the user's picks after the server rejected a model or effort we
+ * cached, so the next message starts on one chat still offers.
+ */
+export function invalidateSeerModelQueries(queryClient: QueryClient, orgSlug: string) {
+  const path = {organizationIdOrSlug: orgSlug};
+  void queryClient.invalidateQueries(apiOptions.queryFilter(SEER_MODELS_URL, {path}));
+  void queryClient.invalidateQueries(
+    apiOptions.queryFilter(CHAT_MODEL_SELECTION_URL, {path})
+  );
 }
 
 interface ChatModelSelectionState {

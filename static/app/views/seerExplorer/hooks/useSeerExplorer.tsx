@@ -17,6 +17,7 @@ import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
+  invalidateSeerModelQueries,
   useChatModelSelection,
   type SeerModelSelection,
 } from 'sentry/views/seerExplorer/chatModels';
@@ -328,6 +329,10 @@ export const useSeerExplorer = () => {
       // Keep the existing conversation: roll back the optimistic status and drop the
       // optimistic user/loading blocks. The UI surfaces the failure and restores the draft.
       restoreSessionData(params.orgSlug, params.runId, context);
+      // The model or effort we sent may have left seer.chat.models since we cached it.
+      if (error.status === 400 && error.responseJSON?.model_selection) {
+        invalidateSeerModelQueries(queryClient, params.orgSlug);
+      }
       if (error.status === 409) {
         queryClient.invalidateQueries({
           queryKey: makeSeerExplorerQueryKey(params.orgSlug, params.runId),
