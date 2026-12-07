@@ -2755,10 +2755,6 @@ describe('SeerExplorerContent', () => {
     it('sends a reply to an Autofix single run even when a new chat is unaffordable', async () => {
       jest.spyOn(useSeerExplorerModule, 'useSeerExplorer').mockRestore();
       mockCreditCheck(false);
-      MockApiClient.addMockResponse({
-        url: `/organizations/${creditsOrganization.slug}/seer/chat-model-selection/`,
-        body: {model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'}},
-      });
       const runId = 42;
       const url = `/organizations/${creditsOrganization.slug}/seer/explorer-chat/${runId}/`;
       MockApiClient.addMockResponse({

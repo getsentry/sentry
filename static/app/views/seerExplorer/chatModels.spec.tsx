@@ -17,7 +17,9 @@ const NEW_CHAT = {
 } as const;
 
 describe('useChatModelSelection', () => {
-  const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
+  const organization = OrganizationFixture({
+    features: ['token-billed-seer-enabled', 'seer-chat-model-selection'],
+  });
   const url = `/organizations/${organization.slug}/seer/chat-model-selection/`;
 
   beforeEach(() => {
@@ -255,9 +257,12 @@ describe('useChatModelSelection', () => {
     expect(result.current).toBeNull();
   });
 
-  it('is null without token-billed Seer', () => {
+  it.each([
+    ['without token billing', []],
+    ['with token billing but without the rollout flag', ['token-billed-seer-enabled']],
+  ])('is null %s', (_, features) => {
     const {result} = renderHookWithProviders(() => useChatModelSelection(NEW_CHAT), {
-      organization: OrganizationFixture(),
+      organization: OrganizationFixture({features}),
     });
 
     expect(result.current).toBeNull();
