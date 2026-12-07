@@ -12,7 +12,7 @@ from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectAttachmentPermission, ProjectEndpoint
+from sentry.api.bases.project import ProjectEndpoint, PublicProjectAttachmentPermission
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.eventattachment import EventAttachmentSerializerResponse
 from sentry.api.utils import to_valid_int_id
@@ -64,7 +64,7 @@ class EventAttachmentDetailsEndpoint(ProjectEndpoint):
         "DELETE": ApiPublishStatus.PRIVATE,
         "GET": ApiPublishStatus.PUBLIC,
     }
-    permission_classes = (ProjectAttachmentPermission,)
+    permission_classes = (PublicProjectAttachmentPermission,)
 
     def convert_args(
         self, request: Request, attachment_id: str, *args: Any, **kwargs: Any

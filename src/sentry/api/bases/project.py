@@ -10,7 +10,6 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from sentry import options
 from sentry.api.base import Endpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.helpers.environments import get_environments
@@ -72,11 +71,9 @@ class ProjectAttachmentPermission(ProjectPermission):
     Organization.get_scopes. Deleting them requires attachment:write.
     """
 
-    # project:read and project:admin stay for tokens that only hold them while the deprecated
-    # scope translation is off. Remove them together with auth.deprecated-scope-translation.enabled.
     scope_map = {
-        "GET": ["project:read", "attachment:read"],
-        "DELETE": ["project:admin", "attachment:write"],
+        "GET": ["attachment:read"],
+        "DELETE": ["attachment:write"],
     }
 
     def has_object_permission(self, request: Request, view: APIView, project: Project) -> bool:  # type: ignore[override]  # XXX: inheritance-for-convenience
@@ -92,19 +89,38 @@ class ProjectAttachmentPermission(ProjectPermission):
         if request.method not in SAFE_METHODS:
             return True
 
-        organization = project.organization
-        role = request.access.role
         if request.access.has_scope("attachment:read"):
             # A caller with no role, such as a service account, isn't filtered by
             # Organization.get_scopes, so it can read attachments only where any member can.
-            return role is not None or organization.can_role_read_attachments(None)
+            return (
+                request.access.role is not None
+                or project.organization.can_role_read_attachments(None)
+            )
 
-        # Without the translation, a token holding only project:read lacks attachment:read, so
-        # compare its role with the attachments role the way the endpoints did before the scope.
-        if options.get("auth.deprecated-scope-translation.enabled") or not request.access.has_scope(
-            "project:read"
-        ):
+        return self.can_read_with_deprecated_scopes(request, project)
+
+    def can_read_with_deprecated_scopes(self, request: Request, project: Project) -> bool:
+        return False
+
+
+class PublicProjectAttachmentPermission(ProjectAttachmentPermission):
+    """
+    For public attachment endpoints, which keep accepting the project scopes that read
+    attachments before attachment:read existed, until rejects_deprecated_scopes retires them.
+    """
+
+    scope_map = {
+        "GET": ["project:read", "project:write", "project:admin", "attachment:read"],
+        "DELETE": ["attachment:write"],
+    }
+    rejects_deprecated_scopes = True
+
+    def can_read_with_deprecated_scopes(self, request: Request, project: Project) -> bool:
+        organization = project.organization
+        if self._deprecated_scopes_retired(organization):
             return False
+        # The project scopes say nothing about the attachments role, so compare it directly.
+        role = request.access.role
         if role is None:
             return is_service_account_auth(request.auth) and organization.can_role_read_attachments(
                 None

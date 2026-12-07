@@ -332,12 +332,79 @@ class EventAttachmentDetailsPermissionTest(PermissionTestCase, CreateAttachmentM
 
     @with_feature("organizations:event-attachments")
     @override_options({"auth.deprecated-scope-translation.enabled": False})
-    def test_project_admin_token_can_delete_without_translation(self) -> None:
+    def test_project_admin_token_cannot_delete_without_translation(self) -> None:
+        # DELETE is private, so it only accepts attachment:write.
         user = self.create_user()
         self.create_member(user=user, organization=self.organization, role="manager")
         token = self.create_user_auth_token(user=user, scope_list=["project:admin"]).token
         response = self.client.delete(self.path, HTTP_AUTHORIZATION=f"Bearer {token}")
+        assert response.status_code == 403, response.content
+
+    @with_feature("organizations:event-attachments")
+    def test_project_write_token_can_access(self) -> None:
+        token = self.create_member_token(["project:write"])
+        response = self.client.get(self.path, HTTP_AUTHORIZATION=f"Bearer {token}")
+        assert response.status_code == 200, response.content
+        close_streaming_response(response)
+
+    @with_feature(["organizations:event-attachments", "organizations:granular-permission-scopes"])
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_project_write_token_can_access_once_deprecated_scopes_are_rejected(
+        self,
+    ) -> None:
+        token = self.create_member_token(["project:write"])
+        response = self.client.get(self.path, HTTP_AUTHORIZATION=f"Bearer {token}")
+        # project:write implies project:read, which translates to attachment:read.
+        assert response.status_code == 200, response.content
+        close_streaming_response(response)
+
+    @with_feature(["organizations:event-attachments", "organizations:granular-permission-scopes"])
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_project_read_token_can_access_once_deprecated_scopes_are_rejected(self) -> None:
+        token = self.create_member_token(["project:read"])
+        response = self.client.get(self.path, HTTP_AUTHORIZATION=f"Bearer {token}")
+        assert response.status_code == 200, response.content
+        close_streaming_response(response)
+
+    def create_internal_integration_auth(self, scopes: tuple[str, ...]) -> str:
+        app = self.create_internal_integration(
+            name="Attachments", organization=self.organization, scopes=scopes
+        )
+        token = self.create_internal_integration_token(user=self.user, internal_integration=app)
+        return f"Bearer {token.token}"
+
+    def assert_internal_integration_cannot_read_or_delete(self) -> None:
+        read_auth = self.create_internal_integration_auth(("project:read",))
+        response = self.client.get(self.path, HTTP_AUTHORIZATION=read_auth)
+        assert response.status_code == 403, response.content
+        admin_auth = self.create_internal_integration_auth(("project:admin",))
+        response = self.client.delete(self.path, HTTP_AUTHORIZATION=admin_auth)
+        assert response.status_code == 403, response.content
+
+    @with_feature(["organizations:event-attachments", "organizations:granular-permission-scopes"])
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_internal_integration_project_scopes_cannot_access_through_translation(
+        self,
+    ) -> None:
+        self.assert_internal_integration_cannot_read_or_delete()
+
+    @with_feature(["organizations:event-attachments", "organizations:granular-permission-scopes"])
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_internal_integration_with_attachment_scopes_can_access(self) -> None:
+        read_auth = self.create_internal_integration_auth(("project:read", "attachment:read"))
+        response = self.client.get(self.path, HTTP_AUTHORIZATION=read_auth)
+        assert response.status_code == 200, response.content
+        close_streaming_response(response)
+        write_auth = self.create_internal_integration_auth(("project:admin", "attachment:write"))
+        response = self.client.delete(self.path, HTTP_AUTHORIZATION=write_auth)
         assert response.status_code == 204, response.content
+
+    @with_feature("organizations:event-attachments")
+    @override_options({"auth.deprecated-scope-translation.enabled": False})
+    def test_internal_integration_project_scopes_cannot_access_without_translation(
+        self,
+    ) -> None:
+        self.assert_internal_integration_cannot_read_or_delete()
 
     @with_feature("organizations:event-attachments")
     def test_api_key_cannot_delete(self) -> None:
