@@ -688,16 +688,18 @@ def start_detector_investigation_workflow(
     viewer = resolve_investigation_service_account(
         organization=organization, account_id=service_account_id, project_ids=project_ids
     )
+    # Detectors hand over the UUID as hex; the run stores it hyphenated.
+    source_key = str(UUID(request_id))
     notebook, _ = get_or_create_source_notebook(
         organization=organization,
-        source_key=request_id,
+        source_key=source_key,
         create=lambda revision: create_notebook(
             organization=organization,
             created_by_id=None,
             created_by_service_account_id=service_account_id,
             title=anomaly_investigation_title(input),
             source_type=NotebookSourceType.DETECTOR,
-            source_key=request_id,
+            source_key=source_key,
             source=dict(input),
             source_revision=revision,
             project_ids=project_ids,
