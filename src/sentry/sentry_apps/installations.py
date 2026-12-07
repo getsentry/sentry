@@ -142,14 +142,18 @@ class SentryAppInstallationCreator:
     notify: bool = True
 
     def run(self, *, user: User | RpcUser, request: HttpRequest | None) -> SentryAppInstallation:
-        with SentryAppInteractionEvent(
+        interaction_event = SentryAppInteractionEvent(
             operation_type=SentryAppInteractionType.MANAGEMENT,
             event_type=SentryAppEventType.INSTALLATION_CREATE,
-        ).capture() as lifecycle:
+        )
+        with interaction_event.capture() as lifecycle:
             with transaction.atomic(router.db_for_write(ApiGrant)):
                 api_grant = self._create_api_grant()
                 install = self._create_install(api_grant=api_grant)
                 lifecycle.add_extra("installation_id", install.id)
+                # Set after the app lookup in `_create_install`, so a missing app still
+                # records a failure instead of raising before the lifecycle opens.
+                interaction_event.sentry_app = self.sentry_app
 
                 self.audit(request=request)
 

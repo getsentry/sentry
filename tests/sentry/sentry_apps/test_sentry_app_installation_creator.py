@@ -9,7 +9,9 @@ from sentry.constants import SentryAppInstallationStatus
 from sentry.integrations.types import EventLifecycleOutcome
 from sentry.models.apigrant import ApiGrant
 from sentry.models.auditlogentry import AuditLogEntry
+from sentry.sentry_apps.event_types import SentryAppEventType
 from sentry.sentry_apps.installations import SentryAppInstallationCreator
+from sentry.sentry_apps.metrics import SentryAppInteractionType
 from sentry.sentry_apps.models.sentry_app_installation import SentryAppInstallation
 from sentry.sentry_apps.models.servicehook import ServiceHook, ServiceHookProject
 from sentry.silo.base import SiloMode
@@ -63,6 +65,32 @@ class TestCreator(TestCase):
         assert_count_of_metric(
             mock_record=mock_record, outcome=EventLifecycleOutcome.SUCCESS, outcome_count=1
         )
+
+    @responses.activate
+    @patch("sentry.integrations.utils.metrics.metrics.incr")
+    def test_creates_installation__tags_published_app_slug(self, mock_incr: MagicMock) -> None:
+        responses.add(responses.POST, "https://example.com/webhook")
+        published_app = self.create_sentry_app(
+            name="Published App", organization_id=self.org.id, published=True
+        )
+
+        SentryAppInstallationCreator(organization_id=self.org.id, slug=published_app.slug).run(
+            user=self.user, request=None
+        )
+
+        install_success_tags = [
+            call.kwargs["tags"]
+            for call in mock_incr.call_args_list
+            if call.args[0] == "sentry_app.management.success"
+            and call.kwargs["tags"]["event_type"] == SentryAppEventType.INSTALLATION_CREATE
+        ]
+        assert install_success_tags == [
+            {
+                "operation_type": SentryAppInteractionType.MANAGEMENT,
+                "event_type": SentryAppEventType.INSTALLATION_CREATE,
+                "sentry_app_slug": published_app.slug,
+            }
+        ]
 
     @responses.activate
     def test_creates_installation__multiple_runs(self) -> None:
