@@ -18,6 +18,7 @@ import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {sampleDurationTimeSeries} from './fixtures/sampleDurationTimeSeries';
 import {sampleThroughputTimeSeries} from './fixtures/sampleThroughputTimeSeries';
 import {Area} from './plottables/area';
+import {Bars} from './plottables/bars';
 import {Line} from './plottables/line';
 import {
   LOW_CONFIDENCE_AREAS_NAME,
@@ -275,6 +276,58 @@ describe('TimeSeriesWidgetVisualization', () => {
 
       const stripes = plottedStripes() ?? [];
       expect(stripes.map(item => (item.data as unknown[]).length)).toEqual([1, 0]);
+    });
+
+    function denseBars(count: number, yAxis?: string) {
+      return new Bars(
+        TimeSeriesFixture({
+          ...(yAxis ? {yAxis} : {}),
+          values: Array.from({length: count}, (_, index) => ({
+            timestamp: 1729796400000 + index * 1_800_000,
+            value: 10,
+            confidence: 'low' as const,
+          })),
+        })
+      );
+    }
+
+    function stripedBars() {
+      const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+      return (series ?? [])
+        .filter(item => item.type === 'bar')
+        .map(
+          item =>
+            (item.data as Array<{itemStyle?: {decal?: unknown}}>).filter(datum =>
+              defined(datum?.itemStyle?.decal)
+            ).length
+        );
+    }
+
+    it('leaves a dense lone bar series unstriped', () => {
+      render(
+        <TimeSeriesWidgetVisualization plottables={[denseBars(201)]} showConfidence />
+      );
+
+      expect(stripedBars()).toEqual([0]);
+    });
+
+    it('stripes a lone bar series of 200 intervals', () => {
+      render(
+        <TimeSeriesWidgetVisualization plottables={[denseBars(200)]} showConfidence />
+      );
+
+      expect(stripedBars()).toEqual([200]);
+    });
+
+    it('stripes dense bars that share the chart', () => {
+      render(
+        <TimeSeriesWidgetVisualization
+          plottables={[denseBars(201), denseBars(201, 'p50(span.duration)')]}
+          showConfidence
+        />
+      );
+
+      expect(stripedBars()).toEqual([201, 201]);
     });
 
     it('keeps stacked areas stacked when their low-confidence buckets differ', () => {

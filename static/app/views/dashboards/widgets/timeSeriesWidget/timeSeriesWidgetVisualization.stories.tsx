@@ -987,7 +987,11 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
         <Heading as="h3" size="md">
           Dense bars, all low confidence
         </Heading>
-        <p>Bars too thin to show stripes stay unmarked over the hatch behind them.</p>
+        <p>
+          A chart with more than 200 intervals is dense. When a lone bar series is dense,
+          or bars are too thin to show stripes, they stay unmarked over the hatch behind
+          them.
+        </p>
         <LargeWidget>
           <TimeSeriesWidgetVisualization
             showConfidence

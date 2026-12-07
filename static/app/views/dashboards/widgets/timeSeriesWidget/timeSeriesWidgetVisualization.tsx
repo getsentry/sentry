@@ -806,6 +806,16 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       plottable => plottable instanceof Line && isShownInLegend(plottable)
     ).length > 1;
 
+  // A dense chart, one with more than 200 intervals, of a lone bar series
+  // leaves its bars unmarked over the hatch, which already says which stretches
+  // are low confidence
+  const shownPlottables = props.plottables.filter(isShownInLegend);
+  const [lonePlottable] = shownPlottables;
+  const denseLoneBars =
+    shownPlottables.length === 1 &&
+    lonePlottable instanceof Bars &&
+    lonePlottable.timeSeries.values.length > DENSE_INTERVAL_COUNT;
+
   // Areas on the same Y axis stack, and their low confidence stripes and
   // separators need the top of the stack under them
   const areaStacks: Record<'left' | 'right', AreaStack> = {
@@ -844,11 +854,12 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       maxOffset: thresholdMaxOffset,
       bounds: dataBounds,
       // Hairline bars are too thin to stripe, so they stay unmarked over the
-      // hatch under the data
+      // hatch under the data, as a dense chart's lone bar series does
       lowConfidenceStripes:
         plottable instanceof Line
           ? lineStripes
-          : lowConfidenceStripes && !(plottable instanceof Bars && hairlineBars),
+          : lowConfidenceStripes &&
+            !(plottable instanceof Bars && (hairlineBars || denseLoneBars)),
       backgroundColor: theme.tokens.background.primary,
       stackedOn,
     });
@@ -1119,6 +1130,11 @@ function getBandBuckets(plottables: Plottable[]): BandBucket[] {
 }
 
 export const LOW_CONFIDENCE_AREAS_NAME = '__low_confidence__';
+
+/**
+ * A chart with more intervals than this is dense
+ */
+const DENSE_INTERVAL_COUNT = 200;
 
 // Hide every part of the axis so ECharts will remove those elements and also
 const X_AXIS_SPLIT_NUMBER = 10;
