@@ -1,11 +1,11 @@
-import {SeerChatModelsFixture} from 'sentry-fixture/seerChatModels';
+import {SeerModelsFixture} from 'sentry-fixture/seerModels';
 
 import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
 import {ChatModelPicker} from './chatModelPicker';
 
 const SONNET_MEDIUM = {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const;
-const MODELS = SeerChatModelsFixture().models;
+const MODELS = SeerModelsFixture().models;
 
 describe('ChatModelPicker', () => {
   it('shows the model and effort in one button', () => {

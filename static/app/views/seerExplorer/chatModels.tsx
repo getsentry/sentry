@@ -16,12 +16,12 @@ import type {SeerExplorerRunId} from './types';
 export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 /** The model and reasoning effort a chat message runs on, as the chat endpoint takes it. */
-export interface ChatModelSelection {
+export interface SeerModelSelection {
   model: string;
   reasoning_effort: ReasoningEffort;
 }
 
-export interface ChatModel {
+export interface SeerModel {
   /** The alias Seer maps to a model. */
   alias: string;
   /** The effort a pick of this model starts on. */
@@ -31,14 +31,14 @@ export interface ChatModel {
 }
 
 /** The models Seer chat offers, from the seer.chat.models option. */
-export interface ChatModels {
+export interface SeerModels {
   /** The selection seer.chat.default-selection names. Null when chat offers no models. */
-  default_selection: ChatModelSelection | null;
-  models: ChatModel[];
+  default_selection: SeerModelSelection | null;
+  models: SeerModel[];
 }
 
-function chatModelsApiOptions(orgSlug: string | null) {
-  return apiOptions.as<ChatModels>()(
+function seerModelsApiOptions(orgSlug: string | null) {
+  return apiOptions.as<SeerModels>()(
     '/organizations/$organizationIdOrSlug/seer/chat-models/',
     {
       path: orgSlug ? {organizationIdOrSlug: orgSlug} : skipToken,
@@ -53,16 +53,16 @@ function chatModelsApiOptions(orgSlug: string | null) {
  * The models Seer chat offers, for organizations that pick the chat model. Undefined until
  * they load, and for other organizations.
  */
-export function useChatModels(organization: Organization | null): ChatModels | undefined {
+export function useSeerModels(organization: Organization | null): SeerModels | undefined {
   const canPickModel = !!organization && canPickSeerChatModel(organization);
-  const {data} = useQuery(chatModelsApiOptions(canPickModel ? organization.slug : null));
+  const {data} = useQuery(seerModelsApiOptions(canPickModel ? organization.slug : null));
   return data;
 }
 
-export function getChatModel(
-  models: readonly ChatModel[],
+export function getSeerModel(
+  models: readonly SeerModel[],
   alias: string
-): ChatModel | undefined {
+): SeerModel | undefined {
   return models.find(model => model.alias === alias);
 }
 
@@ -84,19 +84,19 @@ export function getReasoningEffortLabel(effort: ReasoningEffort): string {
 }
 
 /** A selection as its model's label and its effort, e.g. "Opus 5.5 · Medium". */
-export function getChatModelSelectionLabel(
-  models: readonly ChatModel[],
-  selection: ChatModelSelection
+export function getSeerModelSelectionLabel(
+  models: readonly SeerModel[],
+  selection: SeerModelSelection
 ): string {
-  const modelLabel = getChatModel(models, selection.model)?.label ?? selection.model;
+  const modelLabel = getSeerModel(models, selection.model)?.label ?? selection.model;
   return `${modelLabel} · ${getReasoningEffortLabel(selection.reasoning_effort)}`;
 }
 
 interface ChatModelPicks {
   /** What chats start on when the user has no last pick. Null when chat offers no models. */
-  default_model_selection: ChatModelSelection | null;
+  default_model_selection: SeerModelSelection | null;
   /** The model and effort the user last picked by hand, which their new chats start on. */
-  last_model_selection: ChatModelSelection | null;
+  last_model_selection: SeerModelSelection | null;
 }
 
 const PICK_MUTATION_KEY = ['seer-chat-model-pick'];
@@ -123,11 +123,11 @@ export function chatModelSelectionQueryFilter(orgSlug: string) {
 
 interface ChatModelSelectionState {
   /** The organization's default, which the picker offers as its own entry. Undefined until it loads. */
-  defaultSelection: ChatModelSelection | undefined;
+  defaultSelection: SeerModelSelection | undefined;
   /** Whether the picker shows its default entry as chosen. */
   followsDefault: boolean;
   /** The models the picker offers. Empty until they load. */
-  models: readonly ChatModel[];
+  models: readonly SeerModel[];
   /**
    * Whether the chat has started, which locks its model. Changing the model or effort
    * mid-chat would bill most of the cached conversation again.
@@ -137,17 +137,17 @@ interface ChatModelSelectionState {
    * What the picker shows. Undefined until the models load, and for a new chat until the
    * user's picks load.
    */
-  selection: ChatModelSelection | undefined;
+  selection: SeerModelSelection | undefined;
   /**
    * What the next message sends: a new chat's pick, or the model that replaced a started
    * chat's retired one. Seer runs the chat on its retired model until a message carries it.
    */
-  sentSelection: ChatModelSelection | undefined;
+  sentSelection: SeerModelSelection | undefined;
   /**
    * Stores a hand pick as the user's last pick, which new chats start on. Null picks the
    * default and clears the last pick.
    */
-  setSelection: (selection: ChatModelSelection | null) => void;
+  setSelection: (selection: SeerModelSelection | null) => void;
 }
 
 /**
@@ -173,13 +173,13 @@ export function useChatModelSelection({
   /** Whether the open run is a chat. Undefined until it loads. */
   runIsChat: boolean | undefined;
   /** The open chat's model and effort. Undefined until we know them. */
-  runSelection: ChatModelSelection | null | undefined;
+  runSelection: SeerModelSelection | null | undefined;
   /** Whether runSelection replaced the chat's retired model or effort. */
   runSelectionReplaced: boolean | undefined;
 }): ChatModelSelectionState | null {
   const organization = useOrganization({allowNull: true});
   const queryClient = useQueryClient();
-  const chatModels = useChatModels(organization);
+  const seerModels = useSeerModels(organization);
   const isTokenBilled = !!organization && isTokenBilledSeerEnabled(organization);
   const canPickModel = !!organization && canPickSeerChatModel(organization);
   const options = chatModelPicksApiOptions(canPickModel ? organization.slug : null);
@@ -192,7 +192,7 @@ export function useChatModelSelection({
     mutationKey: PICK_MUTATION_KEY,
     // One at a time, so the last pick is the one stored.
     scope: {id: 'seer-chat-model-pick'},
-    mutationFn: (params: {orgSlug: string; selection: ChatModelSelection | null}) =>
+    mutationFn: (params: {orgSlug: string; selection: SeerModelSelection | null}) =>
       fetchMutation<ChatModelPicks>({
         method: 'PUT',
         url: getApiUrl(CHAT_MODEL_SELECTION_URL, {
@@ -229,7 +229,7 @@ export function useChatModelSelection({
   if (
     !isTokenBilled ||
     (isNewChat && !canPickModel) ||
-    chatModels?.models.length === 0 ||
+    seerModels?.models.length === 0 ||
     (!isNewChat && (runIsChat !== true || runSelection === null))
   ) {
     return null;
@@ -239,9 +239,9 @@ export function useChatModelSelection({
     : (runSelection ?? undefined);
   return {
     // The picker needs the models' labels and efforts, which load only with the rollout flag.
-    selection: chatModels ? chatSelection : undefined,
+    selection: seerModels ? chatSelection : undefined,
     sentSelection: isNewChat || runSelectionReplaced ? chatSelection : undefined,
-    models: chatModels?.models ?? [],
+    models: seerModels?.models ?? [],
     defaultSelection: data?.default_model_selection ?? undefined,
     followsDefault: isNewChat && data?.last_model_selection === null,
     readOnly: !isNewChat || isSending,

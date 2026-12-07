@@ -1,5 +1,5 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
-import {SeerChatModelsFixture} from 'sentry-fixture/seerChatModels';
+import {SeerModelsFixture} from 'sentry-fixture/seerModels';
 
 import {
   render,
@@ -39,7 +39,7 @@ describe('DefaultChatModelField', () => {
     OrganizationsStore.load([organization]);
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/chat-models/`,
-      body: SeerChatModelsFixture(),
+      body: SeerModelsFixture(),
     });
   });
 
@@ -77,7 +77,7 @@ describe('DefaultChatModelField', () => {
   it('offers the models and efforts chat serves', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/chat-models/`,
-      body: SeerChatModelsFixture({
+      body: SeerModelsFixture({
         models: [
           {
             alias: 'opus-6',
@@ -196,7 +196,7 @@ describe('DefaultChatModelField', () => {
   });
 
   it('is hidden when chat offers no models', async () => {
-    const chatModels = MockApiClient.addMockResponse({
+    const seerModels = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/chat-models/`,
       body: {models: [], default_selection: null},
     });
@@ -208,7 +208,7 @@ describe('DefaultChatModelField', () => {
       {organization}
     );
 
-    await waitFor(() => expect(chatModels).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(seerModels).toHaveBeenCalledTimes(1));
     expect(
       screen.queryByRole('button', {name: /Default Chat Model/})
     ).not.toBeInTheDocument();
@@ -219,9 +219,9 @@ describe('DefaultChatModelField', () => {
     ['with token billing but without the rollout flag', ['token-billed-seer-enabled']],
   ])('is hidden %s', (_, features) => {
     const otherOrganization = OrganizationFixture({features, access: ['org:write']});
-    const chatModels = MockApiClient.addMockResponse({
+    const seerModels = MockApiClient.addMockResponse({
       url: `/organizations/${otherOrganization.slug}/seer/chat-models/`,
-      body: SeerChatModelsFixture(),
+      body: SeerModelsFixture(),
     });
 
     render(
@@ -232,6 +232,6 @@ describe('DefaultChatModelField', () => {
     );
 
     expect(screen.queryByText('Default Chat Model')).not.toBeInTheDocument();
-    expect(chatModels).not.toHaveBeenCalled();
+    expect(seerModels).not.toHaveBeenCalled();
   });
 });

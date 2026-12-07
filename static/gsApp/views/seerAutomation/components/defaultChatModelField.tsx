@@ -13,9 +13,9 @@ import {canPickSeerChatModel} from 'sentry/utils/seer/canPickSeerChatModel';
 import {useCanWriteSettings} from 'sentry/utils/seer/useCanWriteSettings';
 import {
   chatModelSelectionQueryFilter,
-  getChatModelSelectionLabel,
+  getSeerModelSelectionLabel,
   getReasoningEffortLabel,
-  useChatModels,
+  useSeerModels,
 } from 'sentry/views/seerExplorer/chatModels';
 
 const schema = z.object({defaultSeerChatModelSelection: z.string()});
@@ -36,14 +36,14 @@ interface Props {
 export function DefaultChatModelField({organization}: Props) {
   const canWrite = useCanWriteSettings();
   const queryClient = useQueryClient();
-  const chatModels = useChatModels(organization);
+  const seerModels = useSeerModels(organization);
 
   // Without models chat has no default either, so there is nothing to choose.
-  if (!canPickSeerChatModel(organization) || !chatModels?.default_selection) {
+  if (!canPickSeerChatModel(organization) || !seerModels?.default_selection) {
     return null;
   }
 
-  const {models} = chatModels;
+  const {models} = seerModels;
   const selectionByKey = new Map(
     models.flatMap(model =>
       model.efforts.map(effort => {
@@ -91,7 +91,7 @@ export function DefaultChatModelField({organization}: Props) {
   const initialKey =
     storedKey && selectionByKey.has(storedKey)
       ? storedKey
-      : toKey(chatModels.default_selection);
+      : toKey(seerModels.default_selection);
 
   return (
     <AutoSaveForm
@@ -117,7 +117,7 @@ export function DefaultChatModelField({organization}: Props) {
               trigger={triggerProps => (
                 <OverlayTrigger.Button {...triggerProps}>
                   {selection
-                    ? getChatModelSelectionLabel(models, selection)
+                    ? getSeerModelSelectionLabel(models, selection)
                     : field.state.value}
                 </OverlayTrigger.Button>
               )}

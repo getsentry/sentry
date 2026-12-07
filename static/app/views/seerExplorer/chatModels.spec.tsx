@@ -1,5 +1,5 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
-import {SeerChatModelsFixture} from 'sentry-fixture/seerChatModels';
+import {SeerModelsFixture} from 'sentry-fixture/seerModels';
 
 import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -28,7 +28,7 @@ describe('useChatModelSelection', () => {
     MockApiClient.clearMockResponses();
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/chat-models/`,
-      body: SeerChatModelsFixture(),
+      body: SeerModelsFixture(),
     });
   });
 
@@ -205,9 +205,9 @@ describe('useChatModelSelection', () => {
   });
 
   it('shows nothing until the models load', async () => {
-    const chatModels = MockApiClient.addMockResponse({
+    const seerModels = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/chat-models/`,
-      body: SeerChatModelsFixture({
+      body: SeerModelsFixture({
         models: [
           {alias: 'opus-6', label: 'Opus 6', efforts: ['high'], default_effort: 'high'},
         ],
@@ -225,12 +225,12 @@ describe('useChatModelSelection', () => {
     expect(result.current?.selection).toBeUndefined();
     expect(result.current?.models).toEqual([]);
     await waitFor(() => expect(result.current?.selection).toEqual(SONNET_MEDIUM));
-    expect(chatModels).toHaveBeenCalledTimes(1);
+    expect(seerModels).toHaveBeenCalledTimes(1);
     expect(result.current?.models.map(model => model.alias)).toEqual(['opus-6']);
   });
 
   it('is null when chat offers no models', async () => {
-    const chatModels = MockApiClient.addMockResponse({
+    const seerModels = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/chat-models/`,
       body: {models: [], default_selection: null},
     });
@@ -243,7 +243,7 @@ describe('useChatModelSelection', () => {
       organization,
     });
 
-    await waitFor(() => expect(chatModels).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(seerModels).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(result.current).toBeNull());
   });
 
@@ -271,9 +271,9 @@ describe('useChatModelSelection', () => {
   });
 
   it("sends the model that replaced an open chat's retired one without the rollout flag", () => {
-    const chatModels = MockApiClient.addMockResponse({
+    const seerModels = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/chat-models/`,
-      body: SeerChatModelsFixture(),
+      body: SeerModelsFixture(),
     });
 
     const {result} = renderHookWithProviders(
@@ -291,7 +291,7 @@ describe('useChatModelSelection', () => {
     expect(result.current?.sentSelection).toEqual(OPUS_HIGH);
     // The picker stays hidden.
     expect(result.current?.selection).toBeUndefined();
-    expect(chatModels).not.toHaveBeenCalled();
+    expect(seerModels).not.toHaveBeenCalled();
   });
 
   it('is null for a chat Seer stored no model for', () => {

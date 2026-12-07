@@ -4,7 +4,7 @@ import {isFilePatch, type FilePatch} from 'sentry/components/events/autofix/type
 import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
 
-import type {ChatModelSelection} from './chatModels';
+import type {SeerModelSelection} from './chatModels';
 
 /**
  * Where the Seer Explorer sidebar docks. `auto` picks right/bottom based on
@@ -313,7 +313,7 @@ export type SeerExplorerResponse = {
     failure_reason?: ExplorerFailureReason | null;
     input_revision?: number | null;
     /** The model and effort the chat runs on, set by the latest message that carried one. */
-    model_selection?: ChatModelSelection | null;
+    model_selection?: SeerModelSelection | null;
     owner_user_id?: number | null;
     pending_user_input?: PendingUserInput | null;
     repo_pr_states?: Record<string, RepoPRState>;

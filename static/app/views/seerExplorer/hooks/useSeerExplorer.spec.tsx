@@ -1,7 +1,7 @@
 import {useQueryClient, type QueryClient} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 import {OrganizationFixture} from 'sentry-fixture/organization';
-import {SeerChatModelsFixture} from 'sentry-fixture/seerChatModels';
+import {SeerModelsFixture} from 'sentry-fixture/seerModels';
 
 import {
   act,
@@ -2301,7 +2301,7 @@ describe('useSeerExplorer', () => {
     beforeEach(() => {
       MockApiClient.addMockResponse({
         url: `/organizations/${tokenBilledOrg.slug}/seer/chat-models/`,
-        body: SeerChatModelsFixture(),
+        body: SeerModelsFixture(),
       });
     });
 
