@@ -245,11 +245,9 @@ class SpanFlusher(ProcessingStrategy[FilteredPayload | int]):
                 now = system_now + current_drift.value
                 if first_iteration:
                     flushed_segments = SpanFlusher._first_flush_with_retry(buffer, now, shard_tag)
+                    logger.info("Flusher first flush_segments completed for shards %s", shard_tag)
                 else:
                     flushed_segments = buffer.flush_segments(now=now)
-
-                if first_iteration:
-                    logger.info("Flusher first flush_segments completed for shards %s", shard_tag)
 
                 # Check backpressure flag set by buffer
                 if buffer.any_shard_at_limit:
