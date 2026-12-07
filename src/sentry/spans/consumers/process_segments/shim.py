@@ -16,6 +16,7 @@ from sentry.spans.consumers.process_segments.types import (
     Attribute,
     CompatibleSpan,
     attribute_value,
+    get_attribute_from_span,
     get_span_op,
 )
 from sentry.utils import json, metrics
@@ -272,19 +273,21 @@ def _extract_attribute_values(
     values_by_field_name = {}
 
     for attribute_name, field_name in attribute_to_field_map.items():
-        value = attribute_value(segment_span, attribute_name)
-        if value or value in FALSY_ATTRIBUTE_VALUE_ALLOWLIST:
-            if attribute_name.startswith("sentry.event.serialized_"):
-                try:
-                    value = json.loads(value)
-                except Exception:
-                    logger.exception(
-                        f"Failed to parse serialized '{field_name}' attribute for shim transaction event",
-                        extra={"span_id": segment_span["span_id"]},
-                    )
-                    continue
+        value = _get_attribute_value_as_expected_type_if_possible(segment_span, attribute_name)
+        if value is None:
+            continue
 
-            values_by_field_name[field_name] = value
+        if attribute_name.startswith("sentry.event.serialized_"):
+            try:
+                value = json.loads(value)
+            except Exception:
+                logger.exception(
+                    f"Failed to parse serialized '{field_name}' attribute for shim transaction event",
+                    extra={"span_id": segment_span["span_id"]},
+                )
+                continue
+
+        values_by_field_name[field_name] = value
 
     return values_by_field_name
 
@@ -467,9 +470,9 @@ def _get_event_request(segment_span: CompatibleSpan) -> dict[str, Any]:
     # The `_extract_attribute_values` call above may have already set a `url` value, but a full URL
     # is better if we either have it or can reconstruct it. (This is handled outside of
     # `_extract_attribute_values` to allow for the reconstructed fallback.)
-    full_url = attribute_value(segment_span, ATTRIBUTE_NAMES.URL_FULL) or _reconstruct_url(
-        segment_span
-    )
+    full_url = _get_attribute_value_as_expected_type_if_possible(
+        segment_span, ATTRIBUTE_NAMES.URL_FULL
+    ) or _reconstruct_url(segment_span)
     if full_url:
         request_data["url"] = full_url
 
@@ -520,7 +523,11 @@ def _get_detector_compatible_spans(spans: list[CompatibleSpan]) -> list[Compatib
         # A shallow copy is sufficient here, since detectors don't mutate span data
         event_span: CompatibleSpan = {**span}
 
-        event_span["description"] = attribute_value(span, ATTRIBUTE_NAMES.SENTRY_DESCRIPTION)
+        description = _get_attribute_value_as_expected_type_if_possible(
+            span, ATTRIBUTE_NAMES.SENTRY_DESCRIPTION
+        )
+        if description:
+            event_span["description"] = description
         event_span["timestamp"] = span["end_timestamp"]
         event_span["data"] = {}
 
