@@ -297,6 +297,51 @@ describe('DetectorEdit', () => {
       expect(screen.queryByRole('separator')).not.toBeInTheDocument();
     });
 
+    it('reports unsaved connected alerts to Seer without saving', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/detectors/${mockDetector.id}/`,
+        body: mockDetector,
+      });
+
+      let getLLMContext: ReturnType<typeof useLLMContext>['getLLMContext'] | undefined;
+      function Component() {
+        ({getLLMContext} = useLLMContext());
+        return <DetectorEdit />;
+      }
+
+      render(<Component />, {organization, initialRouterConfig});
+      await screen.findAllByText(name);
+
+      const readNode = () =>
+        getLLMContext!().nodes.find(node => node.nodeType === 'monitor-builder');
+
+      await waitFor(() => {
+        expect(readNode()).toBeDefined();
+      });
+
+      expect(readNode()!.priority).toBe(1);
+      expect(readNode()!.data).toEqual(
+        expect.objectContaining({
+          mode: 'editing',
+          id: mockDetector.id,
+          type: 'error',
+          unsavedValues: {workflowIds: []},
+        })
+      );
+
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Connect Existing Alerts'})
+      );
+      const drawer = await screen.findByRole('complementary', {name: 'Connect Alerts'});
+      await userEvent.click(await within(drawer).findByRole('button', {name: 'Connect'}));
+
+      await waitFor(() => {
+        expect(readNode()!.data).toEqual(
+          expect.objectContaining({unsavedValues: {workflowIds: ['100']}})
+        );
+      });
+    });
+
     it('allows editing the detector name/environment and saving changes', async () => {
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/detectors/${mockDetector.id}/`,
