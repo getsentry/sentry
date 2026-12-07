@@ -27,7 +27,7 @@ function ChatModelSelectionReader() {
 
 describe('DefaultChatModelField', () => {
   const organization = OrganizationFixture({
-    features: ['token-billed-seer-enabled'],
+    features: ['token-billed-seer-enabled', 'seer-chat-model-selection'],
     access: ['org:write'],
     defaultSeerChatModelSelection: {model: 'opus-5.5', reasoning_effort: 'high'},
   });
@@ -148,8 +148,11 @@ describe('DefaultChatModelField', () => {
     expect(screen.getByRole('button', {name: /Default Chat Model/})).toBeDisabled();
   });
 
-  it('is hidden without token-billed Seer', () => {
-    const otherOrganization = OrganizationFixture({access: ['org:write']});
+  it.each([
+    ['without token billing', []],
+    ['with token billing but without the rollout flag', ['token-billed-seer-enabled']],
+  ])('is hidden %s', (_, features) => {
+    const otherOrganization = OrganizationFixture({features, access: ['org:write']});
 
     render(
       <FieldGroup>
