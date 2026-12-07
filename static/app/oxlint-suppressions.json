@@ -1818,8 +1818,7 @@
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "views/insights/pages/agents/onboarding.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 4},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
+    "@sentry/scraps/no-dom-coupling": {"count": 2}
   },
   "views/insights/pages/domainViewHeader.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
