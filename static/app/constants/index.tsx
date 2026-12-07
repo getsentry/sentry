@@ -146,7 +146,6 @@ export const USER_PREFERENCE_SENTRY_APP_PERMISSION: PermissionObj = {
   },
 };
 
-// Only offered on service accounts, which run Seer's investigations.
 export const SEER_SENTRY_APP_PERMISSION: PermissionObj = {
   resource: 'Seer',
   help: 'Seer-generated work, such as running Autofix analysis',
