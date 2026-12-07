@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
 
-from sentry.issues.issue_occurrence import IssueOccurrence
-from sentry.notebooks.models import NotebookSourceType
+from sentry.anomaly_detection.inputs.query import utc
 from sentry.workflow_engine.handlers.detector_outcome.base import DetectorOutcomeHandler
 from sentry.workflow_engine.handlers.detector_outcome.supported_outcomes import (
     DetectorOutcome,
@@ -16,30 +15,37 @@ from sentry.workflow_engine.tasks.seer_investigation import (
     create_detector_investigation,
     record_investigation_skipped,
 )
+from sentry.workflow_engine.types import DetectorInvestigation
+
+if TYPE_CHECKING:
+    from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
+    from sentry.investigations.services.orchestration import AnomalyInput
 
 # The detector config key naming the service account that creates investigations.
 SERVICE_ACCOUNT_CONFIG_KEY = "service_account_id"
+# The Seer workflow an anomaly starts.
+ANOMALY_INVESTIGATION_WORKFLOW = "anomaly_verification_then_full"
 
 
 @detector_outcome_registry.add(DetectorOutcome.SEER_INVESTIGATION)
 class SeerInvestigationOutcomeHandler(DetectorOutcomeHandler):
     """
-    Start a Seer investigation for each detector trigger instead of creating an issue.
+    Start a Seer investigation for each `DetectorInvestigation` result. No issue is created.
 
-    Each trigger is identified by its occurrence's UUID, so it gets its own investigation and
-    task retries for it reuse that one. Every occurrence counts as a trigger, priority changes
-    included. Status changes produce nothing, since investigations don't resolve.
+    Each result is one detector trigger, identified by its `id`, so it gets its own
+    investigation and task retries for it reuse that one. Other results produce nothing,
+    since investigations don't resolve.
 
     The detector commits its state before this runs, so the investigation is created by a
     retried task rather than inline: a failure here would otherwise be lost to dedupe.
     The task creates it as the existing service account in
     `detector.config["service_account_id"]`, which needs an investigation scope and access
-    to the detector's project; occurrences are skipped, with a metric, when it can't be used.
+    to the detector's project; investigations are skipped, with a metric, when it can't be used.
     """
 
     def handle(self, detector: Detector, evaluation: DetectorEvaluation) -> None:
-        occurrence = evaluation.result
-        if not isinstance(occurrence, IssueOccurrence):
+        investigation = evaluation.result
+        if not isinstance(investigation, DetectorInvestigation):
             return
 
         service_account_id = detector.config.get(SERVICE_ACCOUNT_CONFIG_KEY)
@@ -51,30 +57,20 @@ class SeerInvestigationOutcomeHandler(DetectorOutcomeHandler):
             detector_id=detector.id,
             detector_type=detector.type,
             service_account_id=service_account_id,
-            title=occurrence.issue_title,
-            source=_investigation_source(detector, evaluation, occurrence),
-            occurrence_id=occurrence.id,
+            investigation_workflow=ANOMALY_INVESTIGATION_WORKFLOW,
+            source=_investigation_source(detector.id, investigation.decision),
+            occurrence_id=investigation.id,
         )
 
 
-def _investigation_source(
-    detector: Detector, evaluation: DetectorEvaluation, occurrence: IssueOccurrence
-) -> dict[str, Any]:
-    event_data = evaluation.data.get("event_data") or {}
-    environment = event_data.get("environment")
-    detected = f"Detected at {occurrence.detection_time.isoformat()}"
-    if environment:
-        detected += f" in the {environment} environment"
-    lines = [occurrence.issue_title, occurrence.subtitle, f"{detected}."]
-    lines.extend(f"{evidence.name}: {evidence.value}" for evidence in occurrence.evidence_display)
-    lines.append("Decide whether this needs action and, if it does, find the cause.")
+def _investigation_source(detector_id: int, decision: AnomalyDecision) -> AnomalyInput:
     return {
-        "type": NotebookSourceType.MANUAL,
-        "prompt": "\n".join(line for line in lines if line),
-        "seed": {
-            "detectorId": detector.id,
-            "detectorType": detector.type,
-            "occurrenceId": occurrence.id,
-            "evidence": occurrence.evidence_data,
-        },
+        "type": "anomaly",
+        "detectorId": detector_id,
+        "projectIds": [decision.project_id],
+        "environment": decision.env,
+        "groupKey": decision.group_key,
+        "urgency": decision.urgency,
+        "detectedAt": utc(decision.timestamp).isoformat(),
+        "evidence": decision.evidence,
     }

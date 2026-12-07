@@ -15,7 +15,7 @@ import type {
   SnapshotTestMetadata,
 } from 'sentry-test/snapshots/snapshot-image-metadata';
 
-const PROJECT_ROOT = path.resolve(__dirname, '../../../..');
+const PROJECT_ROOT = path.resolve(import.meta.dirname, '../../../..');
 const FONT_CSS = ['static/packages/scraps/fonts.css', 'static/css/icon-font.css']
   .map(filename => {
     const stylesheet = path.join(PROJECT_ROOT, filename);

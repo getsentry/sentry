@@ -76,7 +76,7 @@ from sentry.seer.autofix.utils import (
     is_free_cohort_org,
     read_preference_from_sentry_db,
 )
-from sentry.seer.credits import SeerOperation
+from sentry.seer.credits import SeerOperation, billing_feature_label
 from sentry.seer.entrypoints.operator import (
     SeerActivityAttribution,
     SeerAutofixOperator,
@@ -905,12 +905,28 @@ def trigger_push_changes(
     else:
         _validate_run_belongs_to_group(state, group)
 
-    check_autofix_billing(
-        group.organization,
-        get_run_billing_feature(state),
-        SeerOperation.AUTOFIX_OPEN_PR,
-        is_new_run=False,
-    )
+    billing_feature = get_run_billing_feature(state)
+    try:
+        check_autofix_billing(
+            group.organization,
+            billing_feature,
+            SeerOperation.AUTOFIX_OPEN_PR,
+            is_new_run=False,
+        )
+    except SeerOutOfCreditsException as e:
+        logger.info(
+            "autofix.push_changes.out_of_credits",
+            extra={
+                "group_id": group.id,
+                "organization_id": group.organization.id,
+                "run_id": run_id,
+                "referrer": referrer.value,
+                "source": source,
+                "billing_feature": billing_feature_label(billing_feature),
+                "denial_reason": e.denial_reason,
+            },
+        )
+        raise
 
     record_autofix_event(
         AiAutofixPrCreatedStartedEvent(

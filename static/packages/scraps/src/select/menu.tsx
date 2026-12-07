@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import {useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {type CSSObject, useTheme} from '@emotion/react';
 import type {useListBox} from '@react-aria/listbox';
@@ -9,7 +10,11 @@ import type {Key} from '@react-types/shared';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
 import type {FormSize} from '@sentry/scraps/theme';
 import {useTranslation} from '@sentry/scraps/translation';
-import {type VirtualCollection, VirtualRows} from '@sentry/scraps/useVirtualCollection';
+import {
+  useVirtualMenuWidth,
+  type VirtualCollection,
+  VirtualRows,
+} from '@sentry/scraps/useVirtualCollection';
 
 import {SelectOption, SelectSection} from './option';
 import {CREATE_KEY} from './options';
@@ -27,11 +32,9 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   listBoxProps,
   listRef,
   loadingMessage,
-  lockedMenuWidth,
   maxMenuHeight,
   menuFooter,
   menuPortalTarget,
-  menuRef,
   menuStyle,
   minMenuHeight,
   multiple,
@@ -50,12 +53,12 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   styles,
   virtual,
   virtualized,
+  widestKey,
 }: {
   controlRef: React.RefObject<HTMLDivElement | null>;
   listBoxProps: ReturnType<typeof useListBox>['listBoxProps'];
   listRef: React.Ref<HTMLUListElement>;
   maxMenuHeight: number;
-  menuRef: React.RefObject<HTMLDivElement | null>;
   menuStyle: CSSObject;
   multiple: boolean;
   onBlurOutside: React.FocusEventHandler<HTMLDivElement>;
@@ -74,7 +77,6 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   isInsideModal?: boolean;
   isLoading?: boolean;
   loadingMessage?: () => React.ReactNode;
-  lockedMenuWidth?: number;
   menuFooter?: React.ReactNode;
   menuPortalTarget?: HTMLElement | null;
   minMenuHeight?: number;
@@ -83,11 +85,22 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   showCreateOptionIcon?: boolean;
   showDividers?: boolean;
   styles?: StylesConfig<TValue, TOption>;
+  widestKey?: Key;
 }) {
   const theme = useTheme();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [lockedMenuWidth, setLockedMenuWidth] = useState<number>();
+  const shouldLockMenuWidth = virtualized && menuStyle.width === 'max-content';
+  useVirtualMenuWidth({
+    enabled: shouldLockMenuWidth,
+    isWidthCandidateMounted: virtual.rows.some(row => row.node.key === widestKey),
+    isWidthLocked: lockedMenuWidth !== undefined,
+    menuRef,
+    onLockWidth: setLockedMenuWidth,
+  });
 
   const lockedMenuStyle =
-    lockedMenuWidth === undefined
+    !shouldLockMenuWidth || lockedMenuWidth === undefined
       ? undefined
       : {width: lockedMenuWidth, maxWidth: menuStyle.maxWidth ?? '100%'};
   const positionStyle: CSSObject = {

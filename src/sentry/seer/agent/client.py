@@ -393,6 +393,7 @@ class SeerAgentClient:
         record_in_history: bool = True,
         on_run_created: Callable[[SeerRun], None] | None = None,
         billing_feature: int | None = None,
+        enable_turn_queue: bool = False,
         model_selection: ModelSelection | None = None,
     ) -> SeerRun:
         """
@@ -448,6 +449,7 @@ class SeerAgentClient:
             intelligence_level=self.intelligence_level,
             is_interactive=self.is_interactive,
             agent_run_options=agent_run_options,
+            enable_turn_queue=enable_turn_queue,
         )
 
         if billing_feature is not None:
@@ -547,6 +549,7 @@ class SeerAgentClient:
         agent_run_options: AgentRunOptions | None = None,
         user_org_context: UserOrgContext | None = None,
         billing_feature: int | None = None,
+        enable_turn_queue: bool = False,
     ) -> SeerRun:
         """Dispatch a run to a registered Seer feature by feature_id via the
         SEER_RUN_CREATE outbox. The feature builds its own agent run from
@@ -591,6 +594,8 @@ class SeerAgentClient:
             agent_run_options=resolved_agent_run_options,
             referrer=referrer,
         )
+        if enable_turn_queue:
+            body["enable_turn_queue"] = True
         if billing_feature is not None:
             body["billing_feature"] = billing_feature
         if user_org_context is not None:
