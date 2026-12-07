@@ -1,4 +1,4 @@
-import {Fragment, useState} from 'react';
+import {Fragment} from 'react';
 import {IconSort} from '@sentry/icons/sort';
 import {useQueryStates} from 'nuqs';
 
@@ -7,14 +7,14 @@ import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
 import {Count} from 'sentry/components/count';
-import {t} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
 import {defined} from 'sentry/utils/defined';
@@ -22,7 +22,10 @@ import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {getAnnotationCategoryColors} from './annotationCategoryColors';
+import {
+  getAnnotationCategoryColors,
+  getAnnotationIconColors,
+} from './annotationCategoryColors';
 import {
   ANNOTATION_FOCUS_PARSERS,
   AnnotationsChart,
@@ -52,7 +55,6 @@ export function AnnotationsPanel({
   const organization = useOrganization();
   const {since, until} = usePageFilterDates();
   const timeRange = {start: since.getTime(), end: until.getTime()};
-  const [hoveredBucket, setHoveredBucket] = useState<number | null>(null);
   const bucketOf = (item: AnnotationItem) =>
     getAnnotationBucket(item.start, intervalToMilliseconds(interval), timeRange);
   const [{contextStart, contextEnd}] = useQueryStates(ANNOTATION_FOCUS_PARSERS);
@@ -64,7 +66,7 @@ export function AnnotationsPanel({
         }
       : undefined;
   const {
-    filteredItems,
+    chartItems,
     rows,
     page,
     pageCount,
@@ -83,6 +85,7 @@ export function AnnotationsPanel({
     : categories;
   const isEverythingSelected = selectedCategories.length === categories.length;
   const categoryColors = getAnnotationCategoryColors(theme);
+  const iconColors = getAnnotationIconColors(theme);
 
   const changeSort = (
     nextSort: AnnotationListSort,
@@ -113,15 +116,22 @@ export function AnnotationsPanel({
 
   return (
     <Fragment>
-      <Container background="primary" padding="xl 3xl lg">
+      <Stack background="primary" padding="xl 3xl lg" gap="md">
+        <Stack gap="sm">
+          <Heading as="h2" size="lg">
+            {tn('%s annotation', '%s annotations', chartItems.length)}
+          </Heading>
+          <Text size="sm">
+            {t('Your releases, flag changes, and filters are listed below.')}
+          </Text>
+        </Stack>
         <AnnotationsChart
-          items={filteredItems}
+          items={chartItems}
           colors={categoryColors}
           interval={interval}
           timeRange={timeRange}
-          hoveredBucket={hoveredBucket}
         />
-      </Container>
+      </Stack>
       <Stack flex="1" gap="xl" background="secondary" padding="2xl 3xl">
         <Flex align="center" justify="between" gap="md">
           <CompactSelect
@@ -134,7 +144,7 @@ export function AnnotationsPanel({
                 value: category,
                 label,
                 leadingItems: (
-                  <CategoryIcon size="xs" style={{color: categoryColors[category]}} />
+                  <CategoryIcon size="xs" style={{color: iconColors[category]}} />
                 ),
                 trailingItems: (
                   <Text variant="muted" size="sm">
@@ -186,12 +196,10 @@ export function AnnotationsPanel({
         {rows.length > 0 && (
           <AnnotationsList
             rows={rows}
-            colors={categoryColors}
+            colors={iconColors}
             page={page}
             pageCount={pageCount}
             onPageChange={setPage}
-            isRowSelected={isSelected}
-            onRowHover={item => setHoveredBucket(item ? bucketOf(item) : null)}
           />
         )}
       </Stack>

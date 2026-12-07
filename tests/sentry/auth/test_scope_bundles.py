@@ -17,18 +17,23 @@ from sentry.explore.endpoints.explore_saved_query_detail import ExploreSavedQuer
 from sentry.issues.endpoints.organization_group_search_view_visit import (
     GroupSearchViewVisitPermission,
 )
+from sentry.replays.endpoints.project_replay_viewed_by import ReplayViewedByPermission
+from sentry.seer.endpoints.issue_view_title_generate import IssueViewTitleGeneratePermission
 from sentry.testutils.pytest.fixtures import django_db_all
 
 READ_ONLY_BUNDLE = settings.SENTRY_SCOPE_BUNDLES["bundle:read_only"]
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
-# Non-read methods bundle:read_only may reach. Visits only update visit metadata, and generating
-# a dashboard starts a Seer run that returns a draft without saving any dashboard.
+# Non-read methods bundle:read_only may reach. Visits only update visit metadata, marking a replay
+# viewed only records the viewer, and generating a dashboard or an issue view title starts a Seer
+# run that returns a draft without saving anything.
 READ_ONLY_BUNDLE_WRITE_EXCEPTIONS = {
     OrganizationDashboardVisitPermission,
     DiscoverSavedQueryVisitPermission,
     ExploreSavedQueryVisitPermission,
     GroupSearchViewVisitPermission,
     OrganizationDashboardGeneratePermission,
+    IssueViewTitleGeneratePermission,
+    ReplayViewedByPermission,
 }
 
 
@@ -36,6 +41,7 @@ def test_read_only_bundle_scopes() -> None:
     assert READ_ONLY_BUNDLE == {
         "alerts:read",
         "dashboard:read",
+        "replay:read",
         "saved_query:read",
         "seer:read",
         "team:read",

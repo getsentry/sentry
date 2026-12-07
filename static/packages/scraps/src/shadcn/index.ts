@@ -171,6 +171,11 @@ const COMPONENTS = [
   ],
   ['Flex', 'flex', 'a flexbox layout with token-based gaps and responsive props'],
   ['Grid', 'grid', 'a CSS grid layout with token-based gaps and responsive props'],
+  [
+    'Heading',
+    'heading',
+    'a semantic h1 to h6 heading with a default size for each level',
+  ],
   ['Hotkey', 'hotkey', 'platform-aware keyboard shortcut labels'],
   ['Image', 'image', 'an img with aspect ratio, fit, and token-based radius'],
   [
@@ -187,6 +192,11 @@ const COMPONENTS = [
   ['Stack', 'stack', 'a vertical or horizontal stack with optional separators'],
   ['StatusIndicator', 'statusIndicator', 'a pulsing status dot'],
   ['Surface', 'surface', 'layered backgrounds and overlay elevation'],
+  [
+    'Text',
+    'text',
+    'body text with token-based sizes, color variants, and responsive typography props',
+  ],
 ] as const;
 
 function uiItem([component, file, summary]: (typeof COMPONENTS)[number]) {

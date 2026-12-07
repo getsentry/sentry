@@ -17,6 +17,7 @@ from slack_sdk.models.blocks import (
     PlainTextObject,
     SectionBlock,
 )
+from slack_sdk.models.metadata import EventAndEntityMetadata
 
 from sentry.notifications.platform.provider import (
     NotificationProvider,
@@ -76,6 +77,7 @@ class SlackRenderable(TypedDict):
     blocks: list[Block]
     attachments: NotRequired[list[dict[str, Any]]]
     text: str
+    metadata: NotRequired[EventAndEntityMetadata]
 
 
 class SlackRenderer(NotificationRenderer[SlackRenderable]):
