@@ -297,11 +297,7 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
 def _start_autofix_workflow(
     run: SeerWorkflowRunLifecycle, execution_id: int, request_id: UUID
 ) -> None:
-    """Ask Seer to start the workflow, failing the execution if the request is refused.
-
-    The run is already committed, so an unexpected failure is logged rather than raised. Its
-    execution stays running until `expire_running_executions` fails it.
-    """
+    """Ask Seer to start the workflow, failing the execution if the request is refused."""
     log_extra = {
         "organization_id": run.organization_id,
         "run_id": run.run_id,
@@ -316,7 +312,7 @@ def _start_autofix_workflow(
         else None
     )
     if service_account is None:
-        logger.warning("seer.workflow.autofix_no_service_account", extra=log_extra)
+        logger.warning("scheduled_automation.autofix.no_service_account", extra=log_extra)
         run.complete_execution(
             execution_id,
             error=WorkflowRunError(
@@ -325,6 +321,7 @@ def _start_autofix_workflow(
             ),
         )
         return
+
     principal, credential = service_account
     try:
         # TODO: Send the workflow's input.
@@ -334,8 +331,8 @@ def _start_autofix_workflow(
             user=principal,
             auth=credential,
         )
-    except client.ApiError:
-        logger.exception("seer.workflow.autofix_failed", extra=log_extra)
+    except Exception:
+        logger.exception("scheduled_automation.autofix.failed", extra=log_extra)
         run.complete_execution(
             execution_id,
             error=WorkflowRunError(
@@ -343,11 +340,8 @@ def _start_autofix_workflow(
             ),
         )
         return
-    except Exception:
-        logger.exception("seer.workflow.autofix_start_errored", extra=log_extra)
-        return
     logger.info(
-        "seer.workflow.autofix_started",
+        "scheduled_automation.autofix.started",
         extra={**log_extra, "workflow_run_id": response.data["id"]},
     )
 

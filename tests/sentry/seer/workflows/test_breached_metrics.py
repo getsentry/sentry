@@ -687,7 +687,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         run = SeerWorkflowRun.objects.get(workflow_config=self.config)
         assert run.status == SeerWorkflowRunStatus.COMPLETE
         execution = SeerWorkflowRunExecution.objects.get(run=run)
-        assert execution.extras == {"error": None}
+        assert execution.extras == {}
         assert SeerWorkflowOutputLink.objects.filter(
             execution=execution, notebook=notebook
         ).exists()

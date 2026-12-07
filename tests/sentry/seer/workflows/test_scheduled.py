@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, call, patch
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -43,6 +44,7 @@ from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
+from sentry.testutils.outbox import outbox_runner
 from sentry.workflow_engine.models import Workflow
 
 SCHEDULED_FOR = datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
@@ -137,16 +139,33 @@ class RecordScheduledAutomationRunTest(TestCase):
             target_ids=[config_id],
         )
 
-    def test_records_a_cron_run_that_completes(self) -> None:
-        self.run_task()
+    @with_feature("organizations:service-accounts")
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    def test_records_a_cron_run_that_starts_the_workflow(self, post: MagicMock) -> None:
+        with outbox_runner():
+            account = self.create_service_account(organization=self.organization)
+        self.config.update(service_account_id=account.id)
+        post.return_value.data = {"id": str(uuid4()), "notebook": True, "notebookId": None}
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.run_task()
 
         (run,) = self.runs()
         assert run.source == SeerWorkflowRunSource.CRON
         assert run.trigger_key == trigger_key_for(SCHEDULED_FOR)
-        assert run.status == SeerWorkflowRunStatus.COMPLETE
-        assert list(
-            SeerWorkflowRunExecution.objects.filter(run=run).values_list("status", flat=True)
-        ) == [SeerWorkflowExecutionStatus.COMPLETE]
+        # The run stays running until the workflow's terminal checkpoint completes it.
+        assert run.status == SeerWorkflowRunStatus.RUNNING
+        (execution,) = SeerWorkflowRunExecution.objects.filter(run=run)
+        assert execution.status == SeerWorkflowExecutionStatus.RUNNING
+        request_id = execution.extras["workflow_request_id"]
+        post.assert_called_once()
+        kwargs = post.call_args.kwargs
+        assert kwargs["path"] == (
+            f"/organizations/{self.organization.id}/investigation-workflows/runs/"
+        )
+        assert kwargs["data"] == {"workflow": "autofix", "requestId": request_id}
+        assert kwargs["user"].service_account_id == account.id
+        assert kwargs["auth"].entity_id == account.id
         assert self.is_scheduled()
 
     def configure_slack(self, integration_id: int) -> None:

@@ -1,3 +1,5 @@
+import logging
+from typing import Any
 from uuid import UUID
 
 from django.db import router, transaction
@@ -20,6 +22,8 @@ from sentry.investigations.services.workflow_runtime import public_snapshot, run
 from sentry.models.organization import Organization
 from sentry.notebooks.endpoints.base import OrganizationNotebooksBaseEndpoint, request_creator_actor
 from sentry.notebooks.models import NotebookSourceType, NotebookWorkflowRun
+
+logger = logging.getLogger(__name__)
 
 RUN_ID = OpenApiParameter(
     name="run_id",
@@ -82,19 +86,30 @@ class OrganizationWorkflowRunsEndpoint(WorkflowEndpoint):
             return Response({"detail": "Expected a workflow request object."}, status=400)
         response = forward_workflow_request("POST", "/runs", operation="runs", data=payload)
         if response.status_code == 200 and isinstance(response.data, dict):
-            response.data["notebookId"] = _notebook_id(organization, response.data.get("id"))
+            response.data = _with_notebook_id(organization, response.data)
         return response
 
 
-def _notebook_id(organization: Organization, run_id: object) -> str | None:
-    """The notebook Sentry opened for the run when Seer saved its first checkpoint, if any."""
+def _with_notebook_id(organization: Organization, response: dict[str, Any]) -> dict[str, Any]:
+    """Seer's start response with the notebook Sentry opened for the run when Seer saved its
+    first checkpoint, or None.
+    """
+    run_id = response.get("id")
+    log_extra = {"organization_id": organization.id, "workflow_run_id": repr(run_id)}
     try:
         run_uuid = UUID(str(run_id))
     except ValueError:
-        return None
+        logger.warning("invalid_run_id", extra=log_extra)
+        return {**response, "notebookId": None}
     run = WorkflowRun.objects.filter(organization=organization, uuid=run_uuid).get_or_none()
     notebook_id = run.checkpoint.get("notebook_id") if run is not None else None
-    return str(notebook_id) if notebook_id is not None else None
+    if not isinstance(notebook_id, int):
+        logger.warning(
+            "invalid_notebook_id",
+            extra={**log_extra, "notebook_id": repr(notebook_id)},
+        )
+        return {**response, "notebookId": None}
+    return {**response, "notebookId": str(notebook_id)}
 
 
 @cell_silo_endpoint

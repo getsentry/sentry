@@ -36,14 +36,6 @@ logger = logging.getLogger(__name__)
 TERMINAL_STATUSES = {"complete", "partial", "failed"}
 
 
-def _stored_execution_extras(extras: SeerWorkflowExecutionExtras) -> dict[str, Any]:
-    """The JSON saved on an execution. An unset workflow request ID is left out, so executions
-    that never start an investigation workflow keep the shape they had before the field.
-    """
-    exclude = {"workflow_request_id"} if extras.workflow_request_id is None else None
-    return json.loads(extras.json(exclude=exclude))
-
-
 class InvalidWorkflowTransition(ValueError):
     pass
 
@@ -132,7 +124,7 @@ class SeerWorkflowRunLifecycle:
                 SeerWorkflowRunExecution(
                     run=run,
                     status=SeerWorkflowExecutionStatus.QUEUED,
-                    extras=_stored_execution_extras(extras),
+                    extras=extras.dict(exclude_none=True),
                 )
                 for extras in plan
             ]
@@ -209,7 +201,7 @@ class SeerWorkflowRunLifecycle:
                 else SeerWorkflowExecutionStatus.COMPLETE
             )
             execution_extras.error = error
-            execution.extras = _stored_execution_extras(execution_extras)
+            execution.extras = execution_extras.dict(exclude_none=True)
             execution.date_completed = completed_at
             execution.save(update_fields=["status", "extras", "date_completed", "date_updated"])
 

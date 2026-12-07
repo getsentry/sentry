@@ -387,23 +387,18 @@ def _finish_automation_executions(run: WorkflowRun) -> None:
     """Once the run's terminal checkpoint commits, complete the automation executions that
     started it. A failure here is logged and leaves the checkpoint saved.
     """
-    finish = partial(
-        finish_executions_for_workflow_run,
-        organization_id=run.organization_id,
-        request_id=run.request_id,
-        started_at=run.date_added,
-        status=run.checkpoint["status"],
-        notebook_id=run.checkpoint.get("notebook_id"),
+
+    transaction.on_commit(
+        partial(
+            finish_executions_for_workflow_run,
+            organization_id=run.organization_id,
+            request_id=run.request_id,
+            started_at=run.date_added,
+            status=run.checkpoint["status"],
+            notebook_id=run.checkpoint.get("notebook_id"),
+        ),
+        using=router.db_for_write(WorkflowRun),
     )
-    log_extra = {"organization_id": run.organization_id, "workflow_run_id": str(run.uuid)}
-
-    def finish_and_log_failure() -> None:
-        try:
-            finish()
-        except Exception:
-            logger.exception("investigations.workflow.finish_executions_failed", extra=log_extra)
-
-    transaction.on_commit(finish_and_log_failure, using=router.db_for_write(WorkflowRun))
 
 
 def public_snapshot(run: WorkflowRun, *, activity: bool) -> dict[str, Any]:
