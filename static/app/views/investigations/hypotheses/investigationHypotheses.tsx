@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useState, type ReactNode} from 'react';
 import {uuid4} from '@sentry/core';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {useQuery} from '@tanstack/react-query';
@@ -130,6 +130,8 @@ type InvestigationHypothesesProps = {
    * `phase`: only until the projection arrives.
    */
   status?: InvestigationOrchestrationStatus;
+  /** Sits under the run's status, above the hypotheses. */
+  triggerChart?: ReactNode;
 };
 
 /**
@@ -153,6 +155,7 @@ export function InvestigationHypotheses({
   onAskSeerAboutHypotheses,
   phase: summaryPhase,
   status: summaryStatus,
+  triggerChart,
 }: InvestigationHypothesesProps) {
   const organization = useOrganization();
   // The question this viewer last supplied, kept per investigation because the
@@ -242,11 +245,14 @@ export function InvestigationHypotheses({
       summaryStatus !== 'awaiting_input' &&
       !SETTLED_PHASES.has(phase ?? '');
 
-    return worthHoldingSpaceFor ? (
+    return worthHoldingSpaceFor || triggerChart ? (
       <Stack gap="3xl">
-        <HypothesesPanel expanded={panelState.expanded} onExpandedChange={setExpanded}>
-          <HypothesisListPlaceholder />
-        </HypothesesPanel>
+        {triggerChart}
+        {worthHoldingSpaceFor ? (
+          <HypothesesPanel expanded={panelState.expanded} onExpandedChange={setExpanded}>
+            <HypothesisListPlaceholder />
+          </HypothesesPanel>
+        ) : null}
       </Stack>
     ) : null;
   }
@@ -312,6 +318,7 @@ export function InvestigationHypotheses({
           }
         />
       ) : null}
+      {triggerChart}
       {hasHypotheses || awaitingFirstHypothesis ? (
         <HypothesesPanel
           expanded={panelState.expanded}

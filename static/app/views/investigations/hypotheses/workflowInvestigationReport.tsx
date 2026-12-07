@@ -1,4 +1,4 @@
-import type {ComponentProps} from 'react';
+import type {ComponentProps, ReactNode} from 'react';
 
 import {Stack} from '@sentry/scraps/layout';
 
@@ -16,17 +16,21 @@ export function WorkflowInvestigationReport({
   statusBlock,
   getActions,
   onAskSeerAboutHypotheses,
+  triggerChart,
 }: {
   notebookId: string;
   report: WorkflowReport;
   statusBlock: ComponentProps<typeof SeerStatusBlock>;
   getActions?: ComponentProps<typeof HypothesisList>['getActions'];
   onAskSeerAboutHypotheses?: (hypotheses: WorkflowReport['hypotheses']) => void;
+  /** Sits under the run's status and controls, above the hypotheses. */
+  triggerChart?: ReactNode;
 }) {
   return (
     <Stack gap="3xl">
       {statusBlock.variant !== 'complete' && <SeerStatusBlock {...statusBlock} />}
       {report.canCommand && <WorkflowControls report={report} notebookId={notebookId} />}
+      {triggerChart}
       {(report.hypotheses.length > 0 || report.awaitingHypotheses) && (
         <section id={HYPOTHESES_ELEMENT_ID}>
           <HypothesesPanel

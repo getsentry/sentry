@@ -1,5 +1,7 @@
 import {useState, type ReactNode} from 'react';
 import {QueryClientProvider} from '@tanstack/react-query';
+import {MetricDetectorFixture} from 'sentry-fixture/detectors';
+import {EventsStatsFixture} from 'sentry-fixture/events';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {dragHandle} from 'sentry-test/dragMove';
@@ -464,6 +466,127 @@ describe('Investigation detail', () => {
     expect(
       await screen.findByRole('link', {name: 'Checkout error rate'})
     ).toHaveAttribute('href', '/organizations/org-slug/issues/123/');
+  });
+
+  describe('the chart of the breach that triggered it', () => {
+    function triggeredSource() {
+      const source = InvestigationMetricSourceFixture();
+      return {
+        ...source,
+        snapshot: {
+          ...source.snapshot,
+          analysisWindow: {
+            baselineStart: '2026-08-27T09:00:00+00:00',
+            breachStart: '2026-08-27T10:00:00+00:00',
+            end: '2026-08-27T11:00:00+00:00',
+          },
+        },
+      };
+    }
+
+    function isBefore(first: HTMLElement, second: HTMLElement) {
+      return Boolean(
+        first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING
+      );
+    }
+
+    let statsRequest: jest.Mock;
+
+    beforeEach(() => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/detectors/789/',
+        body: MetricDetectorFixture({id: '789'}),
+      });
+      statsRequest = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/events-stats/',
+        body: EventsStatsFixture(),
+      });
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/open-periods/',
+        body: [],
+      });
+    });
+
+    it('sits under the run status while Seer works', async () => {
+      MockApiClient.addMockResponse({
+        url: detailUrl,
+        body: InvestigationAgenticDetailFixture({
+          sourceType: 'metric_open_period',
+          source: triggeredSource(),
+        }),
+      });
+      MockApiClient.addMockResponse({
+        url: orchestrationUrl,
+        body: InvestigationOrchestrationFixture(),
+      });
+
+      renderView();
+
+      const chart = await screen.findByTestId('investigation-trigger-chart');
+      expect(await within(chart).findByTestId('area-chart')).toBeInTheDocument();
+      expect(isBefore(screen.getByTestId('seer-status-block'), chart)).toBe(true);
+      expect(isBefore(chart, screen.getByTestId('investigation-run-panel'))).toBe(true);
+      expect(statsRequest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.objectContaining({
+            start: '2026-08-27T09:00:00',
+            end: '2026-08-27T11:00:00',
+          }),
+        })
+      );
+    });
+
+    it('opens the report under the hypotheses once the run is done', async () => {
+      MockApiClient.addMockResponse({
+        url: detailUrl,
+        body: InvestigationAgenticDetailFixture({
+          sourceType: 'metric_open_period',
+          source: triggeredSource(),
+          orchestration: {
+            phase: 'completed',
+            status: 'completed',
+            heartbeatAt: '2026-08-27T11:06:30Z',
+            notebookRevision: 5,
+          },
+        }),
+      });
+      MockApiClient.addMockResponse({
+        url: orchestrationUrl,
+        body: InvestigationOrchestrationFixture({
+          status: 'completed',
+          phase: 'completed',
+        }),
+      });
+
+      renderView();
+
+      const chart = await screen.findByTestId('investigation-trigger-chart');
+      expect(await within(chart).findByTestId('area-chart')).toBeInTheDocument();
+      expect(isBefore(await screen.findByTestId('investigation-run-panel'), chart)).toBe(
+        true
+      );
+      expect(isBefore(chart, screen.getByTestId('investigation-block-block-1'))).toBe(
+        true
+      );
+    });
+
+    it('is left out without the window Seer looks at', async () => {
+      MockApiClient.addMockResponse({
+        url: detailUrl,
+        body: InvestigationDetailFixture({
+          sourceType: 'metric_open_period',
+          source: InvestigationMetricSourceFixture(),
+        }),
+      });
+
+      renderView();
+
+      expect(
+        await screen.findByTestId('investigation-block-block-1')
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId('investigation-trigger-chart')).not.toBeInTheDocument();
+    });
   });
 
   it('links the issue of a breached metric investigation without a snapshot', async () => {

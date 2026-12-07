@@ -50,6 +50,7 @@ import {
 import {InvestigationSummaryCard} from 'sentry/views/investigations/investigationSummaryCard';
 import {
   getInvestigationSource,
+  getTriggerChartSource,
   parseMetricOpenPeriodSource,
 } from 'sentry/views/investigations/source';
 import {
@@ -84,6 +85,7 @@ import {
   InvestigationRunTimer,
   WorkflowRunTimer,
 } from './runTimer';
+import {InvestigationTriggerChart} from './triggerChart';
 import type {InvestigationTitle} from './useInvestigationTitle';
 
 /**
@@ -340,14 +342,23 @@ export function InvestigationPageContent({
     },
     2
   );
+  const triggerChartSource = getTriggerChartSource(investigation.source);
+  const triggerChart = triggerChartSource ? (
+    // Keyed so it stays mounted when the run's status lands above it.
+    <InvestigationTriggerChart key="trigger-chart" trigger={triggerChartSource} />
+  ) : null;
+  const showActivity = isInvestigationRunDone(investigation);
+  // While Seer works, the chart sits under the run's status so the viewer has
+  // context before any findings land. Once the run is done, it opens the report.
+  const triggerChartInReport = showActivity ? triggerChart : null;
   const hasDetails =
     Boolean(investigation.orchestration || investigation.workflowReport) ||
     visibleBlocks.length > 0 ||
-    awaitingReportBlock;
+    awaitingReportBlock ||
+    Boolean(triggerChartInReport);
   const hasSummary = Boolean(investigation.summary && investigation.summaryDescription);
   // The "Investigation details" heading only appears below a summary.
   const showDetailsHeading = hasDetails && hasSummary;
-  const showActivity = isInvestigationRunDone(investigation);
   // Push the investigation into the LLM context tree for Seer Explorer. Its
   // hypotheses and blocks register their own nodes beneath it.
   useLLMContext(
@@ -571,6 +582,7 @@ export function InvestigationPageContent({
                         notebookId={investigation.id}
                         report={workflow}
                         statusBlock={workflowStatus}
+                        triggerChart={showActivity ? null : triggerChart}
                         onAskSeerAboutHypotheses={askSeerAboutHypotheses}
                         getActions={hypothesis => {
                           const block =
@@ -613,6 +625,7 @@ export function InvestigationPageContent({
                         investigationId={investigation.id}
                         phase={investigation.orchestration.phase}
                         status={investigation.orchestration.status}
+                        triggerChart={showActivity ? null : triggerChart}
                         onAskSeer={askSeerAboutHypothesis}
                         onAskSeerAboutHypotheses={askSeerAboutHypotheses}
                       />
@@ -631,12 +644,21 @@ export function InvestigationPageContent({
                           : null;
                       }}
                     />
-                    {visibleBlocks.length > 0 || awaitingReportBlock ? (
+                    {visibleBlocks.length > 0 ||
+                    awaitingReportBlock ||
+                    triggerChartInReport ? (
                       <Stack>
+                        {triggerChartInReport}
                         {visibleBlocks.map((block, index) => (
                           <Container
                             key={block.id}
-                            paddingTop={getBlockSpacing(block, index)}
+                            paddingTop={
+                              // The chart is a section of its own, not a query
+                              // card the first block belongs with.
+                              index === 0 && triggerChartInReport
+                                ? '3xl'
+                                : getBlockSpacing(block, index)
+                            }
                           >
                             <InvestigationNotebookBlock
                               block={block}
@@ -660,7 +682,13 @@ export function InvestigationPageContent({
                           </Container>
                         ))}
                         {awaitingReportBlock ? (
-                          <Container paddingTop={visibleBlocks.length > 0 ? '3xl' : '0'}>
+                          <Container
+                            paddingTop={
+                              visibleBlocks.length > 0 || triggerChartInReport
+                                ? '3xl'
+                                : '0'
+                            }
+                          >
                             <InvestigationBlockPlaceholder />
                           </Container>
                         ) : null}
