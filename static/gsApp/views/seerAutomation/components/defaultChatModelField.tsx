@@ -13,11 +13,9 @@ import {canPickSeerChatModel} from 'sentry/utils/seer/canPickSeerChatModel';
 import {useCanWriteSettings} from 'sentry/utils/seer/useCanWriteSettings';
 import {
   chatModelSelectionQueryFilter,
-  getChatModel,
+  getChatModelSelectionLabel,
   getReasoningEffortLabel,
   useChatModels,
-  type ChatModel,
-  type ChatModelSelection,
 } from 'sentry/views/seerExplorer/chatModels';
 
 const schema = z.object({defaultSeerChatModelSelection: z.string()});
@@ -25,14 +23,6 @@ const schema = z.object({defaultSeerChatModelSelection: z.string()});
 // The select takes one key per option, so each key stands for a model and an effort.
 function toKey(selection: {model: string; reasoning_effort: string}): string {
   return `${selection.model}:${selection.reasoning_effort}`;
-}
-
-function getSelectionLabel(
-  models: readonly ChatModel[],
-  selection: ChatModelSelection
-): string {
-  const modelLabel = getChatModel(models, selection.model)?.label ?? selection.model;
-  return `${modelLabel} · ${getReasoningEffortLabel(selection.reasoning_effort)}`;
 }
 
 interface Props {
@@ -126,7 +116,9 @@ export function DefaultChatModelField({organization}: Props) {
               disabled={!canWrite}
               trigger={triggerProps => (
                 <OverlayTrigger.Button {...triggerProps}>
-                  {selection ? getSelectionLabel(models, selection) : field.state.value}
+                  {selection
+                    ? getChatModelSelectionLabel(models, selection)
+                    : field.state.value}
                 </OverlayTrigger.Button>
               )}
             />
