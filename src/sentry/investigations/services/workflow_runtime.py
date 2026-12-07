@@ -19,7 +19,10 @@ from sentry.investigations.services.orchestration import (
     get_or_create_metric_workflow_notebook,
 )
 from sentry.investigations.services.orchestration_events import schedule_investigation_updates
-from sentry.investigations.tasks import enqueue_workflow_run_events
+from sentry.investigations.tasks import (
+    enqueue_workflow_run_events,
+    enqueue_workflow_run_finished,
+)
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services import NotebookSourceNotFound, NotebookValidationError
@@ -388,6 +391,10 @@ def cancel_notebook_workflows(notebook: Notebook) -> None:
                 clock["since"] = None
         run.checkpoint.update(status="cancelled", finished_at=now.isoformat(), next_check_at=None)
         run.update(checkpoint=run.checkpoint, version=run.version + 1)
+        # Cancelling records no node events, so the finished run's Slack alert is updated here.
+        transaction.on_commit(
+            partial(enqueue_workflow_run_finished, run.id), using=router.db_for_write(WorkflowRun)
+        )
 
     if (notebook.source_key or "").startswith("v2:metric_open_period:") and (
         runs or notebook.workflow_launch

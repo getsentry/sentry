@@ -19,3 +19,5 @@ class SlackScope(StrEnum):
     """Allows the bot to read mentions in app messages."""
     ASSISTANT_WRITE = "assistant:write"
     """Allows the bot to act as a Slack Agent."""
+    REACTIONS_WRITE = "reactions:write"
+    """Allows the bot to add and remove emoji reactions."""

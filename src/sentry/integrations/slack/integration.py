@@ -289,6 +289,37 @@ class SlackIntegration(
                 extra={"channel_id": channel_id, "thread_ts": thread_ts},
             )
 
+    def _can_react(self) -> bool:
+        # Staging app only.
+        return (
+            self.model.provider == IntegrationProviderSlug.SLACK_STAGING.value
+            and self.has_scope(SlackScope.REACTIONS_WRITE)
+        )
+
+    def add_reaction(self, *, channel_id: str, message_ts: str, name: str) -> None:
+        """Add a reaction to a message. Staging app only, and only with reactions:write."""
+        if not self._can_react():
+            return
+        try:
+            self.get_client().reactions_add(channel=channel_id, timestamp=message_ts, name=name)
+        except SlackApiError:
+            _logger.warning(
+                "slack.add_reaction.error",
+                extra={"channel_id": channel_id, "message_ts": message_ts, "reaction": name},
+            )
+
+    def remove_reaction(self, *, channel_id: str, message_ts: str, name: str) -> None:
+        """Remove the bot's reaction from a message. Staging app only, and only with reactions:write."""
+        if not self._can_react():
+            return
+        try:
+            self.get_client().reactions_remove(channel=channel_id, timestamp=message_ts, name=name)
+        except SlackApiError:
+            _logger.warning(
+                "slack.remove_reaction.error",
+                extra={"channel_id": channel_id, "message_ts": message_ts, "reaction": name},
+            )
+
     def set_suggested_prompts(
         self,
         *,
@@ -351,7 +382,7 @@ class SlackIntegrationProvider(IntegrationProvider):
     # Stage new scopes here to test them via SlackStagingIntegrationProvider
     # (which unions these into its install scopes) before promoting to
     # identity_oauth_scopes. Empty in steady state.
-    staging_oauth_scopes: frozenset[str] = frozenset()
+    staging_oauth_scopes: frozenset[str] = frozenset([SlackScope.REACTIONS_WRITE])
     user_scopes = frozenset(
         [
             "links:read",

@@ -1,6 +1,9 @@
 from django.urls import reverse
 
+from sentry.integrations.constants import SlackScope
 from sentry.integrations.pipeline import IntegrationPipeline
+from sentry.integrations.slack.integration import SlackIntegrationProvider
+from sentry.integrations.slack.staging.integration import SlackStagingIntegrationProvider
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.silo import control_silo_test
 
@@ -58,3 +61,8 @@ class SlackStagingSetupAccessTest(APITestCase):
         assert resp.status_code == 200
         assert resp.data["step"] == "oauth_login"
         assert "slack.com/oauth" in resp.data["data"]["oauthUrl"]
+
+
+def test_reactions_scope_is_staged_for_the_staging_app_only() -> None:
+    assert SlackScope.REACTIONS_WRITE in SlackStagingIntegrationProvider()._get_oauth_scopes()
+    assert SlackScope.REACTIONS_WRITE not in SlackIntegrationProvider()._get_oauth_scopes()

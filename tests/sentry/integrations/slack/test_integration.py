@@ -568,6 +568,84 @@ class SlackIntegrationNotificationPlatformTest(TestCase):
         )
         assert result == []
 
+    def _make_staging_with_reactions_scope(self) -> None:
+        self.integration.provider = "slack_staging"
+        self.integration.metadata["scopes"] = [SlackScope.REACTIONS_WRITE]
+
+    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.reactions_add")
+    def test_add_reaction(self, mock_reactions_add: MagicMock) -> None:
+        self._make_staging_with_reactions_scope()
+        self.installation.add_reaction(
+            channel_id=self.channel_id, message_ts=self.thread_ts, name="eyes"
+        )
+        mock_reactions_add.assert_called_once_with(
+            channel=self.channel_id, timestamp=self.thread_ts, name="eyes"
+        )
+
+    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.reactions_add")
+    def test_add_reaction_production_app_does_nothing(self, mock_reactions_add: MagicMock) -> None:
+        self.integration.metadata["scopes"] = [SlackScope.REACTIONS_WRITE]
+        self.installation.add_reaction(
+            channel_id=self.channel_id, message_ts=self.thread_ts, name="eyes"
+        )
+        mock_reactions_add.assert_not_called()
+
+    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.reactions_add")
+    def test_add_reaction_missing_scope_does_nothing(self, mock_reactions_add: MagicMock) -> None:
+        self.integration.provider = "slack_staging"
+        self.installation.add_reaction(
+            channel_id=self.channel_id, message_ts=self.thread_ts, name="eyes"
+        )
+        mock_reactions_add.assert_not_called()
+
+    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.reactions_add")
+    def test_add_reaction_error_is_swallowed(self, mock_reactions_add: MagicMock) -> None:
+        self._make_staging_with_reactions_scope()
+        mock_reactions_add.side_effect = TypedSlackApiError("already_reacted", MagicMock())
+        self.installation.add_reaction(
+            channel_id=self.channel_id, message_ts=self.thread_ts, name="eyes"
+        )
+        mock_reactions_add.assert_called_once()
+
+    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.reactions_remove")
+    def test_remove_reaction(self, mock_reactions_remove: MagicMock) -> None:
+        self._make_staging_with_reactions_scope()
+        self.installation.remove_reaction(
+            channel_id=self.channel_id, message_ts=self.thread_ts, name="eyes"
+        )
+        mock_reactions_remove.assert_called_once_with(
+            channel=self.channel_id, timestamp=self.thread_ts, name="eyes"
+        )
+
+    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.reactions_remove")
+    def test_remove_reaction_production_app_does_nothing(
+        self, mock_reactions_remove: MagicMock
+    ) -> None:
+        self.integration.metadata["scopes"] = [SlackScope.REACTIONS_WRITE]
+        self.installation.remove_reaction(
+            channel_id=self.channel_id, message_ts=self.thread_ts, name="eyes"
+        )
+        mock_reactions_remove.assert_not_called()
+
+    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.reactions_remove")
+    def test_remove_reaction_missing_scope_does_nothing(
+        self, mock_reactions_remove: MagicMock
+    ) -> None:
+        self.integration.provider = "slack_staging"
+        self.installation.remove_reaction(
+            channel_id=self.channel_id, message_ts=self.thread_ts, name="eyes"
+        )
+        mock_reactions_remove.assert_not_called()
+
+    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.reactions_remove")
+    def test_remove_reaction_error_is_swallowed(self, mock_reactions_remove: MagicMock) -> None:
+        self._make_staging_with_reactions_scope()
+        mock_reactions_remove.side_effect = TypedSlackApiError("no_reaction", MagicMock())
+        self.installation.remove_reaction(
+            channel_id=self.channel_id, message_ts=self.thread_ts, name="eyes"
+        )
+        mock_reactions_remove.assert_called_once()
+
 
 @control_silo_test
 class SlackApiPipelineTest(APITestCase):

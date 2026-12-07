@@ -3,6 +3,7 @@ from uuid import UUID
 
 from django.db import router, transaction
 from django.utils import timezone
+from taskbroker_client.retry import Retry
 
 from sentry import features
 from sentry.constants import ObjectStatus
@@ -10,9 +11,13 @@ from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.notebooks.models import NotebookWorkflowRun
-from sentry.seer.entrypoints.slack.investigation import announce_investigation
+from sentry.seer.entrypoints.slack.investigation import (
+    announce_investigation,
+    finish_investigation_announcement,
+)
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
+from sentry.utils.locking import UnableToAcquireLock
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +30,15 @@ def enqueue_workflow_run_events(run_id: int) -> None:
         handle_workflow_run_events.delay(run_id)
     except Exception:
         logger.exception("investigations.workflow_events.enqueue_failed", extra={"run_id": run_id})
+
+
+def enqueue_workflow_run_finished(run_id: int) -> None:
+    try:
+        finish_workflow_report.delay(run_id)
+    except Exception:
+        logger.exception(
+            "investigations.workflow_finished.enqueue_failed", extra={"run_id": run_id}
+        )
 
 
 def _is_report_ready(event: WorkflowRunEvent) -> bool:
@@ -75,6 +89,10 @@ def handle_workflow_run_events(run_id: int) -> None:
         run_id
     ):
         announce_workflow_report.delay(run_id)
+    if WorkflowRun.objects.filter(
+        id=run_id, checkpoint__status__in=WorkflowRun.FINISHED_STATUSES
+    ).exists():
+        finish_workflow_report.delay(run_id)
 
 
 @instrumented_task(
@@ -116,4 +134,25 @@ def announce_workflow_report(run_id: int) -> None:
         workflow_run_id=str(run.uuid),
         integration_id=min(integration.id for integration in integrations),
         channel_id=channel_id,
+    )
+
+
+@instrumented_task(
+    name="sentry.investigations.tasks.finish_workflow_report",
+    namespace=seer_tasks,
+    retry=Retry(on=(UnableToAcquireLock,), times=3, delay=5),
+)
+def finish_workflow_report(run_id: int) -> None:
+    try:
+        run = WorkflowRun.objects.get(id=run_id)
+    except WorkflowRun.DoesNotExist:
+        return
+    try:
+        link = NotebookWorkflowRun.objects.get(organization_id=run.organization_id, run_id=run.uuid)
+    except NotebookWorkflowRun.DoesNotExist:
+        return
+    finish_investigation_announcement(
+        investigation_id=link.notebook_id,
+        organization_id=run.organization_id,
+        workflow_run_id=str(run.uuid),
     )

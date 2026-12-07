@@ -21,6 +21,9 @@ class WorkflowRun(DefaultFieldsModel):
     definition = models.JSONField()
     checkpoint = models.JSONField()
 
+    # The checkpoint statuses of a run that will make no more progress.
+    FINISHED_STATUSES = ("succeeded", "failed", "cancelled")
+
     class Meta:
         app_label = "investigations"
         indexes = [models.Index(fields=("date_added", "id"), name="inv_workflow_retention")]
