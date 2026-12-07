@@ -5,9 +5,9 @@ from sentry.seer.agent.model_selection import (
     ModelSelectionSerializer,
     can_pick_chat_model,
     get_chat_model_selection,
-    get_seer_models,
     get_default_chat_model_selection,
     get_last_chat_model_selection,
+    get_seer_models,
     set_last_chat_model_selection,
 )
 from sentry.testutils.cases import TestCase
