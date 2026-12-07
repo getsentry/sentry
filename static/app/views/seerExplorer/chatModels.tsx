@@ -126,11 +126,12 @@ interface ChatModelSelectionState {
 }
 
 /**
- * The model and effort of the chat on screen, for organizations on token billing. A new
- * chat shows the user's last pick, else the organization's default, and takes a pick until
- * its first message goes out. A started chat shows its own model read-only. Null for other
- * organizations, which keep Seer's default model, for runs that aren't chats, which keep
- * their feature's model, for chats Seer stored no model for, and while the open run loads.
+ * The model and effort of the chat on screen, for organizations that pick the chat
+ * model. A new chat shows the user's last pick, else the organization's default, and takes
+ * a pick until its first message goes out. A started chat shows its own model read-only.
+ * Null for other organizations, which keep Seer's default model, for runs that aren't
+ * chats, which keep their feature's model, for chats Seer stored no model for, and while
+ * the open run loads.
  */
 export function useChatModelSelection({
   runId,
