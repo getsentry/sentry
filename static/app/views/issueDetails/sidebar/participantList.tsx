@@ -1,7 +1,6 @@
 import {useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useTheme} from '@emotion/react';
-import styled from '@emotion/styled';
 import {FocusScope} from '@react-aria/focus';
 
 import {AvatarList} from '@sentry/scraps/avatar';
@@ -68,7 +67,7 @@ export function ParticipantList({
 
   return (
     <Flex justify={align}>
-      <AvatarButton
+      <Button
         ref={triggerProps.ref}
         aria-expanded={isOpen}
         aria-controls={triggerProps['aria-controls']}
@@ -93,7 +92,7 @@ export function ParticipantList({
             maxVisibleAvatars={3}
           />
         </Container>
-      </AvatarButton>
+      </Button>
       {isOpen &&
         createPortal(
           <FocusScope
@@ -125,10 +124,3 @@ export function ParticipantList({
     </Flex>
   );
 }
-
-const AvatarButton = styled(Button)`
-  @media (pointer: coarse) {
-    min-height: 44px;
-    min-width: 44px;
-  }
-`;
