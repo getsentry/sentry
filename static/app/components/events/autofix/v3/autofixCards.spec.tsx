@@ -3369,13 +3369,58 @@ describe('out of credits', () => {
 
       await waitFor(() => expect(creditCheck).toHaveBeenCalled());
       await waitFor(() =>
-        expect(screen.getByRole('button', {name: 'Add context & retry'})).toHaveAttribute(
+        expect(screen.getByRole('button', {name: 'Continue'})).toHaveAttribute(
           'aria-disabled',
           ariaDisabled
         )
       );
     }
   );
+
+  it('continues a PR iteration that stopped for credits once the organization can afford it', async () => {
+    mockCreditCheck('autofix_pr_iteration', true);
+    const startStep = jest.fn();
+    render(
+      <CodeChangesCard
+        autofix={{
+          ...mockAutofix,
+          startStep,
+          runState: {...stoppedRunState, repo_pr_states: {'org/repo': makePR()}},
+        }}
+        groupId="1"
+        section={makeOutOfCreditsSection('code_changes', [
+          makePrIterationBlock(0, {text: 'Please add a test'}),
+          seerErrorBlock,
+        ])}
+      />,
+      {organization}
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', {name: 'Continue'})).toHaveAttribute(
+        'aria-disabled',
+        'false'
+      )
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+    expect(
+      screen.getByText(
+        'Seer can pick up where it stopped. Add anything else you want it to do.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveValue('Continue where you left off.');
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', {name: 'Submit'})).toBeEnabled()
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+
+    expect(startStep).toHaveBeenCalledWith('pr_iteration', {
+      runId: 123,
+      userContext: 'Continue where you left off.',
+    });
+  });
 
   it('shows only the stop line when a stopped PR iteration has queued feedback too', () => {
     mockCreditCheck('autofix_pr_iteration', false);

@@ -244,6 +244,7 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
       groupId={groupId}
       runId={getAutofixRunId(autofix.runState)}
       referrer="code_changes_card_reset"
+      resumesStoppedIteration={stoppedStep === 'pr_iteration'}
       onClose={() => setShouldShowReset(false)}
     />
   );
@@ -367,7 +368,7 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
               stoppedStep === 'pr_iteration' ? setShouldShowReset(true) : handleReset()
             }
           >
-            {stoppedStep === 'pr_iteration' ? t('Add context & retry') : t('Re-run')}
+            {stoppedStep === 'pr_iteration' ? t('Continue') : t('Re-run')}
           </Button>
         </Flex>
       );
