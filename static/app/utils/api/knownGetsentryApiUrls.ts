@@ -29,7 +29,6 @@ export type KnownGetsentryApiUrls =
   | '/beacons/$beaconId/checkins/'
   | '/beacons/$beaconId/related-beacons/'
   | '/billing-config/'
-  | '/billing-plans/'
   | '/billingadmins/'
   | '/broadcasts/'
   | '/broadcasts/$broadcastId/'
