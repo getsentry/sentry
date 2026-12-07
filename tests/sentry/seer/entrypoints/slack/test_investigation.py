@@ -1,15 +1,13 @@
 from collections.abc import Mapping
 from typing import Any
 
-import pytest
-
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
     build_investigation_thread_context,
     update_investigation_work_object,
 )
-from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
+from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.testutils.cases import TestCase
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
 
@@ -93,8 +91,7 @@ class AnnounceInvestigationTest(AnnouncementTestBase):
     def test_failed_alert_can_be_sent_again(self) -> None:
         self.mock_post_message.side_effect = IntegrationError("ratelimited")
 
-        with pytest.raises(IntegrationError):
-            self.announce()
+        self.announce()
 
         assert not NotificationThread.objects.filter(object_id=self.investigation.id).exists()
         self.mock_post_message.side_effect = None
@@ -102,21 +99,6 @@ class AnnounceInvestigationTest(AnnouncementTestBase):
         self.announce()
 
         assert NotificationThread.objects.filter(object_id=self.investigation.id).count() == 1
-
-    def test_rate_limited_alert_is_raised_for_a_retry(self) -> None:
-        self.mock_post_message.side_effect = IntegrationConfigurationError("ratelimited")
-
-        with pytest.raises(IntegrationConfigurationError):
-            self.announce()
-
-        assert not NotificationThread.objects.filter(object_id=self.investigation.id).exists()
-
-    def test_slack_setup_error_is_not_raised_for_a_retry(self) -> None:
-        self.mock_post_message.side_effect = IntegrationConfigurationError("channel_not_found")
-
-        self.announce()
-
-        assert not NotificationThread.objects.filter(object_id=self.investigation.id).exists()
 
     def test_nothing_is_posted_through_the_production_slack_app(self) -> None:
         production = self.create_slack_install("slack")

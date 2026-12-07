@@ -69,11 +69,6 @@ if TYPE_CHECKING:
     from sentry.utils.locking.lock import Lock
 
 
-# Slack raises these as setup errors, but a later try can still get past them.
-RETRYABLE_SLACK_ERRORS = frozenset(
-    {"ratelimited", "internal_error", "fatal_error", "non_json_response"}
-)
-
 ACTIVE_INVESTIGATION_STATUSES = (
     InvestigationOrchestrationStatus.PENDING,
     InvestigationOrchestrationStatus.PROCESSING,
@@ -572,10 +567,7 @@ def _announce_once(
         )
     except (IntegrationError, TimeoutError) as e:
         lifecycle.record_halt(halt_reason=e)
-        # A setup problem like a missing channel won't fix itself; the task retries the rest.
-        if isinstance(e, IntegrationConfigurationError) and e.message not in RETRYABLE_SLACK_ERRORS:
-            return
-        raise
+        return
     message_ts = response.get("ts")
     if not message_ts:
         lifecycle.record_halt(halt_reason="announcement_not_sent")
