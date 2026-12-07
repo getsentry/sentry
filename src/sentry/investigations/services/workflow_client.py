@@ -1,4 +1,5 @@
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, NotRequired, TypedDict
 
 import orjson
 from rest_framework.response import Response
@@ -45,7 +46,14 @@ def forward_workflow_request(
     return Response(body, status=upstream.status)
 
 
-def start_workflow_run(data: dict[str, Any]) -> Response:
+class WorkflowRunStart(TypedDict):
+    workflow: str
+    requestId: str
+    input: Mapping[str, object]
+    maxAttempts: NotRequired[int]
+
+
+def start_workflow_run(data: WorkflowRunStart) -> Response:
     """Start a workflow run with the viewer's monitoring connections."""
     viewer = get_viewer_context()
     if viewer is None or viewer.organization_id is None:
