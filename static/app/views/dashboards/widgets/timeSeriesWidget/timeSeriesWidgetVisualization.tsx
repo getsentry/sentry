@@ -759,7 +759,12 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         ),
         {
           name: LOW_CONFIDENCE_AREAS_NAME,
-          color: theme.tokens.graphics.neutral.muted,
+          // Muted graphics stand out over the dark theme's darker column, so
+          // the lines there take the shade just above the column instead
+          color:
+            theme.type === 'dark'
+              ? theme.tokens.background.primary
+              : theme.tokens.graphics.neutral.muted,
           fillColor: theme.tokens.background.tertiary,
           // The first plottable's type always gets the left axis
           dataType: props.plottables[0]?.dataType ?? FALLBACK_TYPE,
