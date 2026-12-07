@@ -1,11 +1,12 @@
+import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 
 export function UnhandledTag() {
   return (
-    <Text as="div" variant="danger" wrap="nowrap">
-      {t('Unhandled')}
-    </Text>
+    <Flex align="center" whiteSpace="nowrap">
+      <Text variant="danger">{t('Unhandled')}</Text>
+    </Flex>
   );
 }
