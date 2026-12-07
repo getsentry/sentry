@@ -495,42 +495,33 @@ export default Storybook.story('CodeChangesCard Feedback', story => {
     </Stack>
   ));
 
-  story('PR iteration stopped for credits', () => {
-    const user = useUser();
-    return (
-      <Fragment>
-        <Text size="sm" variant="muted">
-          The organization ran out of credits while Seer was working on feedback for an
-          open PR. The feedback item is marked failed (hover the red icon), the code
-          already pushed stays on screen, and a line says the PR update stopped. The
-          credit check for <code>autofix_pr_iteration</code> says the organization still
-          can't afford it, so “Add context & retry” and Re-run step are disabled.
-        </Text>
-        <SeerCreditCheckStub hasEnoughCredits={false}>
-          <CodeChangesCard
-            groupId="1"
-            autofix={makeAutofix([], {
-              status: 'error',
-              failure_reason: 'out_of_credits',
-              repo_pr_states: {'org/repo': PULL_REQUEST},
-            })}
-            section={{
-              ...makeSection('error', [
-                makeStepBlock('code_changes', 'Guarded the handler against a null user.'),
-                makeFeedbackBlock(0, userUiFeedback('Add a regression test', user)),
-                makeStepBlock(
-                  undefined,
-                  'Adding a test for an unauthenticated request in `test_handlers.py`.'
-                ),
-                SEER_OUT_OF_CREDITS_BLOCK,
-              ]),
-              failureReason: 'out_of_credits',
-            }}
-          />
-        </SeerCreditCheckStub>
-      </Fragment>
-    );
-  });
+  story('PR iteration stopped for credits', () => (
+    <Fragment>
+      <Text size="sm" variant="muted">
+        The organization ran out of credits while Seer was working on feedback for an open
+        PR. The feedback item is marked failed (hover the red icon), the code already
+        pushed stays on screen, and a line says the PR update stopped. The credit check
+        for <code>autofix_pr_iteration</code> says the organization still can't afford it,
+        so Continue and Re-run step are disabled.
+      </Text>
+      <SeerCreditCheckStub hasEnoughCredits={false}>
+        <PrIterationStoppedForCredits />
+      </SeerCreditCheckStub>
+    </Fragment>
+  ));
+
+  story('PR iteration stopped for credits, after a top-up', () => (
+    <Fragment>
+      <Text size="sm" variant="muted">
+        The same stopped iteration once the organization has added credits. Continue is
+        enabled. Click it: the form opens with “Continue where you left off.” already
+        filled in, so continuing takes one click.
+      </Text>
+      <SeerCreditCheckStub hasEnoughCredits>
+        <PrIterationStoppedForCredits />
+      </SeerCreditCheckStub>
+    </Fragment>
+  ));
 
   story('PR reviews', () => {
     return (
@@ -658,6 +649,36 @@ function CodeChangesStoppedForCredits() {
           makeStepBlock(
             'code_changes',
             'Passing an initial accumulator to `reduce` so an empty cart totals to zero. Next I was going to add a regression test in `cartService.test.ts`.'
+          ),
+          SEER_OUT_OF_CREDITS_BLOCK,
+        ]),
+        failureReason: 'out_of_credits',
+      }}
+    />
+  );
+}
+
+/**
+ * A PR iteration that stopped partway because the organization ran out of
+ * credits.
+ */
+function PrIterationStoppedForCredits() {
+  const user = useUser();
+  return (
+    <CodeChangesCard
+      groupId="1"
+      autofix={makeAutofix([], {
+        status: 'error',
+        failure_reason: 'out_of_credits',
+        repo_pr_states: {'org/repo': PULL_REQUEST},
+      })}
+      section={{
+        ...makeSection('error', [
+          makeStepBlock('code_changes', 'Guarded the handler against a null user.'),
+          makeFeedbackBlock(0, userUiFeedback('Add a regression test', user)),
+          makeStepBlock(
+            undefined,
+            'Adding a test for an unauthenticated request in `test_handlers.py`.'
           ),
           SEER_OUT_OF_CREDITS_BLOCK,
         ]),
