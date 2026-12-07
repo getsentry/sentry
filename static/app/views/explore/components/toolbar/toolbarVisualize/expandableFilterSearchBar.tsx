@@ -133,6 +133,7 @@ export function ExpandableFilterSearchBar({children}: {children: ReactNode}) {
     <Wrapper
       ref={ref}
       data-open={isOpen ? '' : undefined}
+      data-hidden-tokens={hiddenCount > 0 ? '' : undefined}
       onFocusCapture={open}
       onBlurCapture={closeAfterBlur}
       onClickCapture={markClippedValue}
@@ -200,6 +201,24 @@ const Wrapper = styled('div')`
 
   &[data-open] {
     z-index: ${p => p.theme.zIndex.header};
+  }
+
+  /* Leaves the count its own room at the end of the first line, open or closed, so
+   * opening the field does not reflow it. */
+  &[data-hidden-tokens] ${FIELD_SELECTOR} {
+    padding-right: ${p => p.theme.space.lg};
+  }
+
+  /* A long key shares the room with its value, so in a narrow column both are cut
+   * to an ellipsis rather than the value disappearing. */
+  [role='gridcell']:has(> [data-filter-key]) {
+    min-width: 0;
+  }
+
+  [data-filter-key] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* A clipped value being edited takes its own line under the key and operator, and
