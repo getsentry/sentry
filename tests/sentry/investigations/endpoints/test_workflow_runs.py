@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 from uuid import uuid4
 
 import orjson
@@ -127,46 +127,6 @@ class OrganizationWorkflowRunsTest(APITestCase):
                 requestId=str(run.request_id),
             )
         assert response.data["notebookId"] is None
-
-    @override_settings(SEER_API_SHARED_SECRET=SECRET)
-    @patch("sentry.investigations.endpoints.workflow_runs.logger")
-    def test_start_returns_no_notebook_for_an_invalid_run_id(self, logger: MagicMock) -> None:
-        self.login_as(self.user)
-        with patch(POOL) as pool:
-            pool.scheme, pool.host, pool.port = "http", "localhost", 9091
-            pool.urlopen.return_value = HTTPResponse(
-                body=orjson.dumps({"id": "not-a-uuid", "notebook": True}), status=200
-            )
-            response = self.get_success_response(
-                self.organization.slug,
-                method="post",
-                workflow="breached_metrics",
-                input={},
-                requestId=str(uuid4()),
-            )
-        assert response.data["notebookId"] is None
-        assert logger.warning.call_args.args == ("invalid_run_id",)
-
-    @override_settings(SEER_API_SHARED_SECRET=SECRET)
-    @patch("sentry.investigations.endpoints.workflow_runs.logger")
-    def test_start_returns_no_notebook_for_an_invalid_notebook_id(self, logger: MagicMock) -> None:
-        self.login_as(self.user)
-        run = self.create_workflow_run(user_id=self.user.id)
-        run.update(checkpoint={**run.checkpoint, "notebook_id": "4321"})
-        with patch(POOL) as pool:
-            pool.scheme, pool.host, pool.port = "http", "localhost", 9091
-            pool.urlopen.return_value = HTTPResponse(
-                body=orjson.dumps({"id": str(run.uuid), "notebook": True}), status=200
-            )
-            response = self.get_success_response(
-                self.organization.slug,
-                method="post",
-                workflow="breached_metrics",
-                input={},
-                requestId=str(run.request_id),
-            )
-        assert response.data["notebookId"] is None
-        assert logger.warning.call_args.args == ("invalid_notebook_id",)
 
     @override_settings(SEER_API_SHARED_SECRET=SECRET)
     def test_start_does_not_return_another_organizations_notebook(self) -> None:

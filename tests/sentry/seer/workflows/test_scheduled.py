@@ -148,7 +148,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @with_feature("organizations:service-accounts")
     @patch("sentry.seer.workflows.scheduled.client.post")
-    def test_records_a_cron_run_that_starts_the_workflow(self, post: MagicMock) -> None:
+    def test_cron_run_starts_autofix_workflow(self, post: MagicMock) -> None:
         with outbox_runner():
             account = self.create_service_account(organization=self.organization)
         self.config.update(service_account_id=account.id)
@@ -233,9 +233,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         return execution
 
     @patch("sentry.seer.workflows.scheduled.client.post")
-    def test_automation_without_a_service_account_does_not_start_the_workflow(
-        self, post: MagicMock
-    ) -> None:
+    def test_autofix_workflow_does_not_start_without_service_account(self, post: MagicMock) -> None:
         with self.captureOnCommitCallbacks(execute=True):
             self.run_task()
 
@@ -244,9 +242,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         post.assert_not_called()
 
     @patch("sentry.seer.workflows.scheduled.client.post")
-    def test_service_account_without_the_feature_does_not_start_the_workflow(
-        self, post: MagicMock
-    ) -> None:
+    def test_autofix_workflow_does_not_start_without_feature(self, post: MagicMock) -> None:
         with outbox_runner():
             account = self.create_service_account(organization=self.organization)
         self.config.update(service_account_id=account.id)
@@ -260,7 +256,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @with_feature("organizations:service-accounts")
     @patch("sentry.seer.workflows.scheduled.client.post")
-    def test_refused_start_request_fails_the_run(self, post: MagicMock) -> None:
+    def test_autofix_workflow_failed_start(self, post: MagicMock) -> None:
         with outbox_runner():
             account = self.create_service_account(organization=self.organization)
         self.config.update(service_account_id=account.id)
@@ -275,7 +271,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @with_feature("organizations:service-accounts")
     @patch("sentry.seer.workflows.scheduled.client.post")
-    def test_workflow_without_a_notebook_fails_the_run(self, post: MagicMock) -> None:
+    def test_autofix_workflow_fails_without_notebook_id(self, post: MagicMock) -> None:
         with outbox_runner():
             account = self.create_service_account(organization=self.organization)
         self.config.update(service_account_id=account.id)
