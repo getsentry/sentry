@@ -77,6 +77,22 @@ class HandleWorkflowRunEventsTest(TestCase):
             "notebook/metadata", output={"primaryHypothesisKey": f"hypothesis-{judgment.uuid}"}
         )
 
+    def judge(self, *verdicts: tuple[str, str, float]) -> None:
+        self.add_node(
+            "broad_scan",
+            output_schema="BroadScanArtifact",
+            output={"summary": "Checkout errors jumped after the 14:00 deploy."},
+        )
+        for statement, verdict, confidence in verdicts:
+            self.add_node(
+                f"n_{uuid4().hex}",
+                input={"hypothesis": {"statement": statement}},
+                output_schema="HypothesisJudgmentArtifact",
+                output={"verdict": verdict, "confidence": confidence, "rationale": "Because."},
+            )
+        self.add_succeeded_event("judge")
+        handle_workflow_run_events(self.workflow_run.id)
+
     def add_succeeded_event(self, node_id: str) -> None:
         WorkflowRunEvent.objects.create(
             run=self.workflow_run,
@@ -85,8 +101,14 @@ class HandleWorkflowRunEventsTest(TestCase):
             payload={"node_id": node_id, "status": "succeeded"},
         )
 
+    def write_metadata(self) -> None:
+        NotebookWorkflowRun.objects.filter(run_id=self.workflow_run.uuid).update(
+            delivered={"metadata": "revision"}
+        )
+
     def finish_report(self) -> None:
         self.add_supported_report()
+        self.write_metadata()
         self.add_succeeded_event("notebook/metadata")
         handle_workflow_run_events(self.workflow_run.id)
 
@@ -122,9 +144,9 @@ class HandleWorkflowRunEventsTest(TestCase):
 
         post.assert_called_once()
         assert post.call_args.kwargs["channel"] == CHANNEL_ID
-        assert post.call_args.kwargs["text"] == "Checkout is slow"
-        _headline, summary, _actions = post.call_args.kwargs["blocks"]
-        assert summary.text.text == "A slow query blocked checkout"
+        assert post.call_args.kwargs["text"] == "Seer looked into an alert"
+        (card,) = post.call_args.kwargs["metadata"].entities
+        assert card.to_dict()["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
         thread = NotificationThread.objects.get(object_id=self.investigation.id)
         assert thread.provider_data["announced_run_id"] == str(self.workflow_run.uuid)
         assert not self.workflow_run.events.filter(handled_at__isnull=True).exists()
@@ -166,8 +188,73 @@ class HandleWorkflowRunEventsTest(TestCase):
             "1712345999.222222",
         ]
         assert {call.kwargs["text"] for call in update.call_args_list} == {
-            "Checkout is slow because of a lock"
+            "Seer looked into an alert"
         }
+
+    def test_alert_is_posted_once_the_hypotheses_are_judged(self) -> None:
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(
+                ("A deploy broke checkout", "supported", 0.6),
+                ("A bad index slowed checkout", "supported", 0.9),
+                ("Traffic grew", "refuted", 0.95),
+            )
+            post.assert_called_once()
+            self.finish_report()
+
+        post.assert_called_once()
+        (card,) = post.call_args.kwargs["metadata"].entities
+        payload = card.to_dict()["entity_payload"]
+        assert payload["attributes"]["title"]["text"] == "A bad index slowed checkout"
+        assert payload["custom_fields"][0]["value"] == (
+            "Checkout errors jumped after the 14:00 deploy."
+        )
+        thread = NotificationThread.objects.get(object_id=self.investigation.id)
+        assert thread.provider_data["alert_headline"] == "A bad index slowed checkout"
+
+    def test_card_switches_to_the_notebook_once_it_is_written(self) -> None:
+        self.investigation.update(title="Untitled investigation", summary=None)
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}),
+            self.tasks(),
+        ):
+            self.judge(("A bad index slowed checkout", "supported", 0.9))
+            self.investigation.update(
+                title="Checkout is slow", summary="A slow query blocked checkout"
+            )
+            self.finish_report()
+
+        (entity,) = self.update.call_args.kwargs["metadata"]["entities"]
+        payload = entity["entity_payload"]
+        assert payload["attributes"]["title"]["text"] == "Checkout is slow"
+        assert payload["custom_fields"][0]["value"] == "A slow query blocked checkout"
+
+    def test_alert_uses_the_notebook_when_it_is_written_first(self) -> None:
+        self.add_supported_report()
+        self.write_metadata()
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("A bad index slowed checkout", "supported", 0.9))
+
+        (card,) = post.call_args.kwargs["metadata"].entities
+        assert card.to_dict()["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
+
+    def test_nothing_is_posted_when_judge_supports_nothing(self) -> None:
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("Traffic grew", "refuted", 0.95), ("A cache expired", "inconclusive", 0.4))
+
+        post.assert_not_called()
 
     def test_next_steps_finished_after_the_alert_are_posted_in_its_thread(self) -> None:
         with (
@@ -195,7 +282,7 @@ class HandleWorkflowRunEventsTest(TestCase):
             self.finish_report()
 
         assert post.call_count == 2
-        assert post.call_args_list[0].kwargs["text"] == "Checkout is slow"
+        assert post.call_args_list[0].kwargs["text"] == "Seer looked into an alert"
         self.assert_next_steps_reply(post.call_args_list[1])
 
     def test_next_steps_are_posted_once(self) -> None:
@@ -269,6 +356,8 @@ class WorkingReactionTest(TestCase):
         )
         announce_investigation(
             investigation=self.investigation,
+            headline=self.investigation.title,
+            summary=self.investigation.summary,
             workflow_run_id=str(self.workflow_run.uuid),
             integration_id=self.integration.id,
             channel_id=CHANNEL_ID,
