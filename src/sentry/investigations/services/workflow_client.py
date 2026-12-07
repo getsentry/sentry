@@ -47,7 +47,7 @@ def forward_workflow_request(
 def start_workflow_run(
     organization: Organization, *, actor: ActorId | None, data: dict[str, Any]
 ) -> Response:
-    """Start a run with the actor's monitoring connections, never ones the caller supplied."""
+    """Start a workflow run with the actor's monitoring connections."""
     try:
         providers = monitoring_providers(organization, actor=actor)
     except SeerApiError as error:
