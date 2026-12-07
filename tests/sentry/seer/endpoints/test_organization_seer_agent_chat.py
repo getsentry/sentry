@@ -311,6 +311,8 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 200
         return response.data
 
+    # Token billing alone: a chat on a retired model moves to its successor even without the
+    # rollout flag.
     @with_feature("organizations:token-billed-seer-enabled")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_get_shows_chat_on_retired_model_on_its_successor(

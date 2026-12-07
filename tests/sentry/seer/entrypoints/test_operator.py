@@ -1792,6 +1792,8 @@ class TestSeerAgentOperatorModelSelection(TestCase):
         # Without a retired model there's nothing to replace, so we don't read the thread.
         mock_client.get_run.assert_not_called()
 
+    # Token billing alone: a thread on a retired model moves to its successor even without the
+    # rollout flag.
     @with_feature("organizations:token-billed-seer-enabled")
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_continued_conversation_on_retired_model_moves_to_its_successor(
