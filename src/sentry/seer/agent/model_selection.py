@@ -5,6 +5,9 @@ from typing import Any, TypedDict
 
 from rest_framework import serializers
 
+from sentry import features
+from sentry.auth.principal import RequestPrincipal
+from sentry.models.organization import Organization
 from sentry.users.services.user_option import user_option_service
 
 
@@ -45,6 +48,17 @@ CHAT_RUN_SOURCES = frozenset({"", "slack_thread"})
 
 # A UserOption scoped to the organization, holding the user's last ModelSelection there.
 LAST_CHAT_MODEL_SELECTION_KEY = "seer_chat_model_selection"
+
+
+def can_pick_chat_model(organization: Organization, actor: RequestPrincipal | None) -> bool:
+    """Whether the organization's new chats start on a model it picks.
+
+    Token-billed organizations pay for the model, so only they pick it. The rollout flag lets us
+    turn picking off without touching token billing.
+    """
+    return features.has(
+        "organizations:token-billed-seer-enabled", organization, actor=actor
+    ) and features.has("organizations:seer-chat-model-selection", organization, actor=actor)
 
 
 class ModelSelectionSerializer(serializers.Serializer):
