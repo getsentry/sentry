@@ -12,7 +12,7 @@ interface TokenReference {
 }
 
 /** A CSS value written as text: a declaration in a styled template, or a string in object styles. */
-export interface StaticValue {
+interface StaticValue {
   node: ESTree.Node;
   /** Source offset of the first character of `value`. */
   start: number;
