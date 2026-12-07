@@ -56,9 +56,6 @@ class TimeseriesAnnotationPermission(OrganizationPermission):
 
 
 def _external_writes_enabled(request: Request, organization: Organization) -> bool:
-    # Customer POST and PUT only. Off unless organizations:timeseries-annotations-external-writes
-    # is on, so the list flag can ship without opening writes. Producers use the service, not
-    # this route. There is no DELETE handler.
     return features.has(
         "organizations:timeseries-annotations-external-writes",
         organization,
