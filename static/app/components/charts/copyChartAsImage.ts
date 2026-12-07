@@ -210,7 +210,8 @@ function drawLegend(
 ): number {
   context.font = legend.font;
 
-  const rows: PlacedLegendItem[][] = [[]];
+  let lastRow: PlacedLegendItem[] = [];
+  const rows = [lastRow];
   let x = 0;
   let placedCount = 0;
   for (const item of legend.items) {
@@ -223,18 +224,18 @@ function drawLegend(
       if (rows.length === LEGEND_MAX_ROWS) {
         break;
       }
-      rows.push([]);
+      lastRow = [];
+      rows.push(lastRow);
       x = 0;
     }
-    rows.at(-1)!.push({item, label, labelWidth, width, x});
+    lastRow.push({item, label, labelWidth, width, x});
     x += width + LEGEND_ITEM_GAP;
     placedCount++;
   }
 
-  const lastRow = rows.at(-1)!;
   const lastRowEnd = () => {
-    const last = lastRow.at(-1)!;
-    return last.x + last.width + LEGEND_ITEM_GAP;
+    const last = lastRow.at(-1);
+    return last ? last.x + last.width + LEGEND_ITEM_GAP : 0;
   };
   let hiddenCount = legend.items.length - placedCount;
   let moreText = '';
