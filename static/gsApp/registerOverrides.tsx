@@ -37,6 +37,7 @@ import {PrimaryNavSeerConfigReminder} from 'getsentry/components/primaryNavSeerC
 import {ProductSelectionAvailability} from 'getsentry/components/productSelectionAvailability';
 import {ProductUnavailableCTA} from 'getsentry/components/productUnavailableCTA';
 import {ReplayInit} from 'getsentry/components/replayInit';
+import {SignupForm} from 'getsentry/components/signupForm/signupForm';
 import {
   shouldExcludeOrg,
   SuperuserWarning,
@@ -247,6 +248,7 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
     <LazyLoad LazyComponent={PartnershipAgreement} {...p} />
   ),
   'component:dashboards-limit-provider': () => DashboardsLimitProvider,
+  'component:signup-form': () => SignupForm,
   'component:data-consent-banner': () => DataConsentBanner,
   'component:data-consent-priority-learn-more': () => DataConsentPriorityLearnMore,
   'component:organization-membership-settings': () => OrganizationMembershipSettingsForm,
