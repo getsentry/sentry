@@ -94,7 +94,9 @@ describe('BillingPackages', () => {
 
     // The groups after the first start screens below the scope control, so the
     // count is what shows near it that the scope changed.
-    expect(await screen.findByText('Showing 3 of 7 packages')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Showing 3 of 3 packages for sale now')
+    ).toBeInTheDocument();
     // One group, so no group links
     expect(
       screen.queryByRole('button', {name: 'For sale to new organizations (3)'})
@@ -142,6 +144,73 @@ describe('BillingPackages', () => {
     expect(screen.queryAllByRole('heading', {level: 3})).toHaveLength(0);
     expect(
       screen.getByText('No packages match “nothing like this”.')
+    ).toBeInTheDocument();
+  });
+
+  it('counts the packages of the scope, so a scope change shows with a search', async () => {
+    MockApiClient.addMockResponse({url: US_PACKAGES_URL, body: BillingPackagesFixture()});
+
+    render(<BillingPackages />, {initialRouterConfig});
+
+    // AM3 Developer is for sale, so it shows in both scopes.
+    await userEvent.type(
+      await screen.findByRole('textbox', {name: 'Search packages'}),
+      '0e0c2621'
+    );
+    expect(screen.getByText('Showing 1 of 3 packages for sale now')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('radio', {name: 'All packages'}));
+    expect(screen.getByText('Showing 1 of 7 packages')).toBeInTheDocument();
+  });
+
+  it('says when the packages a search matches are not for sale', async () => {
+    MockApiClient.addMockResponse({url: US_PACKAGES_URL, body: BillingPackagesFixture()});
+
+    render(<BillingPackages />, {initialRouterConfig});
+
+    // AM2 Team's uid: for sale only to existing AM2 customers.
+    await userEvent.type(
+      await screen.findByRole('textbox', {name: 'Search packages'}),
+      '0718dd82'
+    );
+    expect(
+      screen.getByText(
+        'No packages for sale now match “0718dd82”. 1 package matches in all packages.'
+      )
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Show all packages'}));
+    expect(packageHeadings()).toEqual(['AM2 Team']);
+  });
+
+  it('says why a linked package is hidden, and shows it on request', async () => {
+    MockApiClient.addMockResponse({url: US_PACKAGES_URL, body: BillingPackagesFixture()});
+
+    const {router} = render(<BillingPackages />, {initialRouterConfig});
+    // The scope the user chose wins over the link's.
+    router.navigate(
+      '/_admin/billing-plans/?scope=on_sale#b16b34b8-e5e6-4af5-8054-2b3c05944d9c'
+    );
+
+    expect(
+      await screen.findByText(
+        'The linked package AM3 Team, Legacy Seer is hidden by the scope or search.'
+      )
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Show it'}));
+    expect(
+      await screen.findByRole('region', {name: 'AM3 Team, Legacy Seer'})
+    ).toBeInTheDocument();
+  });
+
+  it('says so when no region is available', () => {
+    ConfigStore.set('cells', []);
+
+    render(<BillingPackages />, {initialRouterConfig});
+
+    expect(
+      screen.getByText('No region is available to load billing packages from.')
     ).toBeInTheDocument();
   });
 
@@ -327,7 +396,12 @@ describe('BillingPackages', () => {
     expect(
       rowTexts(within(sponsored).getByRole('table', {name: 'Errors reserved tiers'}))
     ).toEqual([
-      ['Reserved volume', 'Monthly', 'Annual (paid upfront)', 'Price per added unit'],
+      [
+        'Reserved volume',
+        'Monthly',
+        'Annual (paid upfront)',
+        'Price per added unit (per month)',
+      ],
       ['50,000', '–', '$0.00', '–'],
     ]);
   });
@@ -368,7 +442,12 @@ describe('BillingPackages', () => {
     expect(
       rowTexts(within(team).getByRole('table', {name: 'Errors reserved tiers'}))
     ).toEqual([
-      ['Reserved volume', 'Monthly', 'Annual (paid upfront)', 'Price per added unit'],
+      [
+        'Reserved volume',
+        'Monthly',
+        'Annual (paid upfront)',
+        'Price per added unit (per month)',
+      ],
       ['50,000', '$0.00', '$0.00', '–'],
       ['100,000', '$15.00', '$162.00', '$0.0003'],
       ['300,000', '$51.00', '$551.00', '$0.00018'],
