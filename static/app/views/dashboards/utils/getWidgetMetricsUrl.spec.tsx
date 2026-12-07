@@ -5,6 +5,7 @@ import type {PageFilters} from 'sentry/types/core';
 import * as qs from 'sentry/utils/url/qs';
 import type {DashboardFilters, Widget} from 'sentry/views/dashboards/types';
 import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
+import {SCORE_BREAKDOWN_WHEEL_TRACE_METRICS_WIDGET} from 'sentry/views/dashboards/widgetLibrary/webVitalsWidgets';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
 
 import {getWidgetMetricsUrl} from './getWidgetMetricsUrl';
@@ -154,6 +155,30 @@ describe('getWidgetMetricsUrl', () => {
         type: 'distribution',
         unit: 'ratio',
       });
+    });
+
+    it('opens the score metrics for the performance score wheel', () => {
+      const url = getWidgetMetricsUrl(
+        SCORE_BREAKDOWN_WHEEL_TRACE_METRICS_WIDGET,
+        undefined,
+        selection,
+        organization
+      );
+      const {params} = parseMetricsUrl(url);
+      const metrics = Array.isArray(params.metric) ? params.metric : [params.metric];
+      const rows = metrics.map(metric => JSON.parse(metric!));
+
+      // An average and a count row per vital
+      expect(rows).toHaveLength(10);
+      expect(new Set(rows.map(row => row.metric.name))).toEqual(
+        new Set([
+          'browser.web_vital.lcp.score',
+          'browser.web_vital.fcp.score',
+          'browser.web_vital.inp.score',
+          'browser.web_vital.cls.score',
+          'browser.web_vital.ttfb.score',
+        ])
+      );
     });
 
     it('generates URL with group by columns', () => {
