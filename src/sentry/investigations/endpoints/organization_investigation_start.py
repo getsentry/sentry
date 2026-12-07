@@ -133,7 +133,6 @@ class OrganizationInvestigationStartEndpoint(OrganizationNotebooksBaseEndpoint):
             else:
                 workflow_input = breached_metric_orchestration_source(investigation.source)
             accepted = start_workflow_run(
-                organization,
                 {
                     "workflow": "breached_metrics",
                     "requestId": attempt["requestId"],

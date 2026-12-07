@@ -8,6 +8,7 @@ from sentry.investigations.seer_client import monitoring_providers
 from sentry.models.organization import Organization
 from sentry.seer.models import SeerApiError
 from sentry.seer.signed_seer_api import (
+    MissingViewerContextError,
     make_signed_seer_api_request,
     seer_autofix_default_connection_pool,
 )
@@ -44,12 +45,15 @@ def forward_workflow_request(
     return Response(body, status=upstream.status)
 
 
-def start_workflow_run(organization: Organization, data: dict[str, Any]) -> Response:
+def start_workflow_run(data: dict[str, Any]) -> Response:
     """Start a workflow run with the viewer's monitoring connections."""
     viewer = get_viewer_context()
+    if viewer is None or viewer.organization_id is None:
+        raise MissingViewerContextError("Starting a workflow run requires an organization viewer")
+    organization = Organization.objects.get_from_cache(id=viewer.organization_id)
     actor = (
         ActorId(viewer.actor.type, viewer.actor.actor_id)
-        if viewer is not None and viewer.actor.actor_id is not None
+        if viewer.actor.actor_id is not None
         else None
     )
     try:

@@ -83,7 +83,7 @@ class OrganizationWorkflowRunsEndpoint(WorkflowEndpoint):
         payload: object = request.data
         if not isinstance(payload, dict):
             return Response({"detail": "Expected a workflow request object."}, status=400)
-        return start_workflow_run(organization, payload)
+        return start_workflow_run(payload)
 
 
 @cell_silo_endpoint
