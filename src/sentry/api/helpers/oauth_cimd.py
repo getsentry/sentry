@@ -1,5 +1,6 @@
 """Validation and retrieval of OAuth Client ID Metadata Documents."""
 
+import hashlib
 from dataclasses import dataclass
 from urllib.parse import unquote, urlsplit
 
@@ -8,10 +9,13 @@ from requests.exceptions import RequestException, Timeout
 from sentry.exceptions import RestrictedIPAddress
 from sentry.http import safe_urlopen
 from sentry.utils import json
+from sentry.utils.cache import cache
 
 MAX_CLIENT_ID_LENGTH = 2048
 MAX_DOCUMENT_SIZE = 64 * 1024
 FETCH_TIMEOUT = 5
+MIN_CACHE_TTL = 60
+MAX_CACHE_TTL = 60 * 60
 
 
 class CIMDError(Exception):
@@ -157,3 +161,33 @@ def fetch_metadata(client_id: str) -> CIMDMetadata:
         raise CIMDTransientError("Client document fetch failed") from exc
     except RestrictedIPAddress as exc:
         raise CIMDError("Client document points to a restricted address") from exc
+
+
+def metadata_cache_ttl(cache_control: str | None) -> int | None:
+    """Apply server cache directives within our freshness policy."""
+    if cache_control:
+        directives = [part.strip().lower() for part in cache_control.split(",")]
+        if "no-store" in directives or "no-cache" in directives:
+            return None
+        for directive in directives:
+            if directive.startswith("max-age="):
+                try:
+                    seconds = int(directive.removeprefix("max-age="))
+                except ValueError:
+                    break
+                return max(MIN_CACHE_TTL, min(seconds, MAX_CACHE_TTL))
+    return MIN_CACHE_TTL
+
+
+def get_metadata(client_id: str) -> CIMDMetadata:
+    """Return only previously validated metadata; never cache fetch failures."""
+    validate_client_id_url(client_id)
+    key = f"oauth:cimd:{hashlib.sha256(client_id.encode()).hexdigest()}"
+    cached = cache.get(key)
+    if isinstance(cached, CIMDMetadata) and cached.client_id == client_id:
+        return cached
+    metadata = fetch_metadata(client_id)
+    ttl = metadata_cache_ttl(metadata.cache_control)
+    if ttl is not None:
+        cache.set(key, metadata, timeout=ttl)
+    return metadata

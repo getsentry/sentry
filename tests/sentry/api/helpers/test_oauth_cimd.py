@@ -7,6 +7,8 @@ from sentry.api.helpers.oauth_cimd import (
     CIMDError,
     CIMDTransientError,
     fetch_metadata,
+    get_metadata,
+    metadata_cache_ttl,
     validate_client_id_url,
     validate_metadata,
 )
@@ -122,3 +124,42 @@ def test_classifies_timeout_as_transient() -> None:
     with patch("sentry.api.helpers.oauth_cimd.safe_urlopen", side_effect=Timeout):
         with pytest.raises(CIMDTransientError):
             fetch_metadata(CLIENT_ID)
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        (None, 60),
+        ("max-age=300", 300),
+        ("public, max-age=99999", 3600),
+        ("max-age=0", 60),
+        ("no-store, max-age=300", None),
+        ("no-cache", None),
+    ],
+)
+def test_metadata_cache_ttl(header: str | None, expected: int | None) -> None:
+    assert metadata_cache_ttl(header) == expected
+
+
+def test_metadata_cache_reuses_valid_entry() -> None:
+    metadata = validate_metadata(CLIENT_ID, DOCUMENT, "max-age=300")
+    with (
+        patch("sentry.api.helpers.oauth_cimd.cache") as cache,
+        patch("sentry.api.helpers.oauth_cimd.fetch_metadata", return_value=metadata) as fetch,
+    ):
+        cache.get.side_effect = [None, metadata]
+        assert get_metadata(CLIENT_ID) == metadata
+        assert get_metadata(CLIENT_ID) == metadata
+    fetch.assert_called_once_with(CLIENT_ID)
+    assert cache.set.call_args.kwargs["timeout"] == 300
+
+
+def test_metadata_cache_does_not_store_failure() -> None:
+    with (
+        patch("sentry.api.helpers.oauth_cimd.cache") as cache,
+        patch("sentry.api.helpers.oauth_cimd.fetch_metadata", side_effect=CIMDTransientError),
+    ):
+        cache.get.return_value = None
+        with pytest.raises(CIMDTransientError):
+            get_metadata(CLIENT_ID)
+    cache.set.assert_not_called()
