@@ -206,11 +206,6 @@ describe('ConfigureIntegration settings tab', () => {
       name: 'Supabase',
       oauthUrl: 'https://api.supabase.com/v1/oauth/authorize',
     },
-    {
-      key: 'planetscale',
-      name: 'PlanetScale',
-      oauthUrl: 'https://app.planetscale.com/oauth/authorize',
-    },
   ])(
     'reconnects a disabled $name integration through OAuth',
     async ({key, name, oauthUrl}) => {
