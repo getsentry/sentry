@@ -107,6 +107,7 @@ Use the right AGENTS.md for the area you're working in:
 - **Python typing** → [Python typing guidelines](docs/python-typing.md)
 - **Tests** (`tests/**/*.py`, `src/**/tests/**/*.py`) → `tests/AGENTS.md` (testing patterns)
 - **Frontend** (`static/**/*.{ts,tsx,js,jsx,css,scss}`) → `static/AGENTS.md` (frontend patterns)
+- **Seer connectors** (an integration that gives Seer access to another service) → `src/sentry/integrations/SEER_CONNECTORS.md`
 - **GitHub Actions** (`.github/workflows/**`) → `docs/github-actions.md` (where step logic goes, `actions/github-script`, tests, tokens)
 - **General** → This file (`AGENTS.md`) for Sentry overview and commands
 
