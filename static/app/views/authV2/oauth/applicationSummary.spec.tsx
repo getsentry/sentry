@@ -177,3 +177,26 @@ it('explains Sentry ownership when the badge receives keyboard focus', async () 
   expect(await screen.findByText('This app is built by Sentry.')).toBeInTheDocument();
   expect(badge).toHaveAccessibleDescription('This app is built by Sentry.');
 });
+
+it('shows the CIMD client ID domain alongside the client name', () => {
+  const context = OAuthContextFixture();
+  render(
+    <ApplicationSummary
+      context={{
+        ...context,
+        application: {
+          ...context.application,
+          clientId: 'https://client.example.com/oauth/client.json',
+          name: 'A client name',
+          homepageUrl: 'https://other.example.com',
+        },
+      }}
+    />
+  );
+
+  expect(screen.getByText('A client name')).toBeInTheDocument();
+  expect(screen.getByText('Client ID domain: client.example.com')).toBeInTheDocument();
+  expect(
+    screen.getByRole('link', {name: 'https://other.example.com'})
+  ).toBeInTheDocument();
+});

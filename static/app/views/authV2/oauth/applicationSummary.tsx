@@ -63,6 +63,10 @@ export function ApplicationSummary({
     application.homepageUrl && URL.canParse(application.homepageUrl)
       ? new URL(application.homepageUrl).origin
       : null;
+  const clientIdUrl = URL.canParse(application.clientId)
+    ? new URL(application.clientId)
+    : null;
+  const cimdHost = clientIdUrl?.protocol === 'https:' ? clientIdUrl.host : null;
 
   return (
     <Stack borderColor="secondary" radius="md" overflow="hidden">
@@ -104,6 +108,11 @@ export function ApplicationSummary({
               </Tooltip>
             )}
           </Flex>
+          {cimdHost && (
+            <Text size="sm" variant="muted">
+              {t('Client ID domain: %s', cimdHost)}
+            </Text>
+          )}
           {application.homepageUrl && homepageOrigin && (
             <Text size="xs" variant="muted">
               <ExternalLink href={application.homepageUrl}>{homepageOrigin}</ExternalLink>
