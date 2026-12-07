@@ -1,14 +1,12 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sentry.integrations.types import EventLifecycleOutcome
 from sentry.integrations.utils.metrics import EventLifecycleMetric
-
-if TYPE_CHECKING:
-    from sentry.sentry_apps.models.sentry_app import SentryApp
-    from sentry.sentry_apps.services.app.model import RpcSentryApp
+from sentry.sentry_apps.models.sentry_app import SentryApp
+from sentry.sentry_apps.services.app.model import RpcSentryApp
 
 
 class SentryAppInteractionType(StrEnum):
@@ -34,9 +32,7 @@ class SentryAppInteractionEvent(EventLifecycleMetric):
 
     operation_type: SentryAppInteractionType
     event_type: str
-    # Tags are read when the outcome is recorded, so call sites that load the app
-    # after opening the lifecycle can still set this.
-    sentry_app: "SentryApp | RpcSentryApp | None" = None
+    sentry_app: SentryApp | RpcSentryApp | None = None
 
     def get_metric_key(self, outcome: EventLifecycleOutcome) -> str:
         tokens = ("sentry_app", self.operation_type, str(outcome))
@@ -47,8 +43,6 @@ class SentryAppInteractionEvent(EventLifecycleMetric):
             "operation_type": self.operation_type,
             "event_type": self.event_type,
         }
-        # Only published apps are tagged: they're a small, public set, while
-        # unpublished and internal app slugs are unbounded and customer-identifying.
         if self.sentry_app is not None and self.sentry_app.is_published:
             tags["sentry_app_slug"] = self.sentry_app.slug
         return tags
