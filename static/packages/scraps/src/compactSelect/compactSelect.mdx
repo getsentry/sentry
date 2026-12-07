@@ -361,25 +361,42 @@ export function ClearableDemo() {
 
 ## Custom Trigger
 
-`<CompactSelect>` should always be triggered by an `<OverlayTrigger>`. By default, it will render an `<OverlayTrigger.Button>` for you. You can pass a custom trigger with the `trigger` prop.
+By default, `<CompactSelect>` renders an `<OverlayTrigger.Button>` for you. To replace it, pass a `trigger` function that returns `OverlayTrigger.Button` or `OverlayTrigger.IconButton` from `@sentry/scraps/overlayTrigger`, and spread the props it receives onto that component. The props carry the ref, ARIA attributes, and event handlers that open the menu.
 
-Note that `props` passed to the trigger need to be spread onto the underlying `<OverlayTrigger>`. Always use an `<OverlayTrigger>`, there will be type errors when you're trying to use other components.
-
-`<OverlayTrigger>` will inherit props like `size`, `isOpen` and `disabled` from the `<CompactSelect>`, so you don't need to pass them manually.
+`<OverlayTrigger>` inherits `size`, open state, and `disabled` from the `<CompactSelect>`, so you don't pass them yourself.
 
 ```jsx
+import {IconSiren} from '@sentry/icons/siren';
+
+import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+
 <CompactSelect
+  value={value}
+  onChange={option => setValue(option.value)}
   options={options}
-  trigger={props => (
-    <OverlayTrigger.Button {...props} prefix="Status Code" icon={<IconSiren />}>
+  trigger={triggerProps => (
+    <OverlayTrigger.Button {...triggerProps} prefix="Status Code" icon={<IconSiren />}>
       {value ? `Status: ${value}` : 'Choose status'}
     </OverlayTrigger.Button>
   )}
 />
+
+<CompactSelect
+  value={value}
+  onChange={option => setValue(option.value)}
+  options={options}
+  trigger={triggerProps => (
+    <OverlayTrigger.IconButton
+      {...triggerProps}
+      aria-label="Choose status"
+      icon={<IconSiren />}
+    />
+  )}
+/>
 ```
 
-> [!IMPORTANT]
-> Always spread the `props` onto the `<OverlayTrigger>` component. This ensures proper accessibility and behavior.
+> [!WARNING]
+> Don't spread the trigger props onto `Button` or another component. It fails type-checking with an error that ends in "only use `OverlayTrigger.Button` or `OverlayTrigger.IconButton` for the trigger prop!".
 
 ## Combined Features
 

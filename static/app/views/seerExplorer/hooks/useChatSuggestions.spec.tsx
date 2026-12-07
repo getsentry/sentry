@@ -1,4 +1,4 @@
-import {useEffect, useState, type ReactNode} from 'react';
+import {Suspense, use, useEffect, useState, type ReactNode} from 'react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ProjectFixture} from 'sentry-fixture/project';
@@ -12,6 +12,7 @@ import {
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {
   LLMContextProvider,
@@ -35,7 +36,10 @@ const ISSUE_FALLBACK_SUGGESTIONS = [
 
 const IssueDetailNode = registerLLMContext(
   'issue-detail',
-  ({children}: {children?: ReactNode}) => children
+  ({children}: {children?: ReactNode}) => {
+    useLLMContext({shortId: 'ISSUE'});
+    return children;
+  }
 );
 
 function IssueDetailPage({children}: {children?: ReactNode}) {
@@ -187,6 +191,67 @@ describe('useChatSuggestions', () => {
         isLoading: false,
         source: 'fallback',
         suggestions: DEFAULT_FALLBACK_SUGGESTIONS,
+      })
+    );
+  });
+
+  it('waits for the issue list context after the project selection changes', async () => {
+    const projectReady = Promise.withResolvers<void>();
+    const ProjectIssueList = registerLLMContext('issue-list', () => {
+      const {selection} = usePageFilters();
+      const projectId = selection.projects[0];
+      if (projectId === 2) {
+        use(projectReady.promise);
+      }
+      useLLMContext({shortId: `PROJECT-${projectId}`});
+      return null;
+    });
+    const request = MockApiClient.addMockResponse({
+      url,
+      method: 'POST',
+      body: {suggestions: [{text: 'Generated'}]},
+    });
+    const {result} = renderHookWithProviders(
+      () => useChatSuggestions({enabled: true, allowStructuredContext: true}),
+      {
+        organization,
+        initialRouterConfig: {
+          ...issuePageRouterConfig,
+          location: {pathname: `/organizations/${organization.slug}/issues/`},
+          children: [{path: 'issues/', element: null, handle: {path: '/issues/'}}],
+        },
+        additionalWrapper: ({children}) => (
+          <LLMContextProvider>
+            {children}
+            <Suspense fallback={null}>
+              <ProjectIssueList />
+            </Suspense>
+          </LLMContextProvider>
+        ),
+      }
+    );
+
+    await waitFor(() => expect(result.current).toMatchObject({source: 'generated'}));
+    expect(request).toHaveBeenCalledTimes(1);
+
+    await act(() => {
+      PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: [2]}));
+      return Promise.resolve();
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+
+    await act(() => {
+      projectReady.resolve();
+      return projectReady.promise;
+    });
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(request).toHaveBeenLastCalledWith(
+      url,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          project_ids: [2],
+          page_context: expect.stringContaining('PROJECT-2'),
+        }),
       })
     );
   });

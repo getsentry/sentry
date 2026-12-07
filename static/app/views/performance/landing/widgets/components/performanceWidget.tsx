@@ -41,6 +41,7 @@ export function GenericPerformanceWidget<T extends WidgetDataConstraint>(
       const _widgetData = widgetDataRef.current;
       const newWidgetData = {..._widgetData, [dataKey]: result};
       widgetDataRef.current = newWidgetData;
+      // oxlint-disable-next-line react/memo-dependencies
       setWidgetData({[props.chartSetting]: newWidgetData});
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -52,6 +53,7 @@ export function GenericPerformanceWidget<T extends WidgetDataConstraint>(
       const newWidgetData = {..._widgetData};
       delete newWidgetData[dataKey];
       widgetDataRef.current = newWidgetData;
+      // oxlint-disable-next-line react/memo-dependencies
       setWidgetData({[props.chartSetting]: newWidgetData});
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps

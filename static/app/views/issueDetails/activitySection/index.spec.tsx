@@ -1245,8 +1245,8 @@ describe('ActivitySection', () => {
       {
         initialRouterConfig: {
           location: {
-            pathname: `/organizations/org-slug/issues/${updatedActivityGroup.id}/activity/`,
-            query: {filter: 'comments'},
+            pathname: `/organizations/org-slug/issues/${updatedActivityGroup.id}/`,
+            query: {drawer: 'activity', filter: 'comments'},
           },
         },
       }
@@ -1325,8 +1325,8 @@ describe('ActivitySection', () => {
       {
         initialRouterConfig: {
           location: {
-            pathname: `/organizations/org-slug/issues/${updatedActivityGroup.id}/activity/`,
-            query: {filter: 'comments'},
+            pathname: `/organizations/org-slug/issues/${updatedActivityGroup.id}/`,
+            query: {drawer: 'activity', filter: 'comments'},
           },
         },
       }
@@ -2404,9 +2404,8 @@ describe('ActivitySection', () => {
       </GroupDataContextProvider>
     );
     expect(await screen.findByText('Seer stopped early')).toBeInTheDocument();
-    expect(
-      screen.getByText('The API key expired. Suggestion: Rotate the key.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('The API key expired.')).toBeInTheDocument();
+    expect(screen.queryByText(/Rotate the key/)).not.toBeInTheDocument();
   });
 
   it('collapses Seer activity pairs across other activity', async () => {

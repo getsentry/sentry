@@ -46,7 +46,7 @@ function RRWebReplayer({urls}: Props) {
     }
   };
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies, react/set-state-in-effect
   useEffect(() => void loadEvents(), [urls]);
 
   return <BaseRRWebReplayer events={events} />;

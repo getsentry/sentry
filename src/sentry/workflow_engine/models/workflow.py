@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
-from typing import Any, ClassVar, TypeAlias, TypedDict
+from typing import Any, ClassVar, TypedDict
 
 from django.conf import settings
 from django.db import models
@@ -54,16 +54,14 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
     Workflows are triggered by other systems. For example, alert workflows are triggered
     after detectors have been processed.
 
-    Not every workflow is user-facing. The `type` field says what the workflow is for, and the public
-    API only exposes workflows with a type in `VISIBLE_WORKFLOW_TYPES`
+    Not every workflow is user-facing. The `type` field says what the workflow is for, and
+    the `workflow_settings_registry` indicates the API availability for that type.
     """
 
     __relocation_scope__ = RelocationScope.Organization
 
     objects: ClassVar[WorkflowManager] = WorkflowManager()
     objects_for_deletion: ClassVar[BaseManager[Workflow]] = BaseManager()
-
-    Type: TypeAlias = WorkflowType
 
     name = models.CharField(max_length=256)
     organization = FlexibleForeignKey("sentry.Organization")
@@ -215,9 +213,6 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
             group, workflow_event_data, when_data_conditions
         )
         return group_evaluation, remaining_conditions
-
-
-VISIBLE_WORKFLOW_TYPES = frozenset({WorkflowType.ALERT})
 
 
 def get_slow_conditions(workflow: Workflow) -> list[DataCondition]:

@@ -7,6 +7,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
+permissions: {}
+
 jobs:
   enforce-license-compliance:
     permissions:
@@ -14,6 +16,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: 'Enforce License Compliance'
-        uses: getsentry/action-enforce-license-compliance@48236a773346cb6552a7bda1ee370d2797365d87 # main
+        uses: getsentry/action-enforce-license-compliance@67612a11ed3f7818ba2ca84440c42c7bdb623a69
         with:
           fossa_api_key: ${{ secrets.FOSSA_API_KEY }}

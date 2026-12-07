@@ -129,6 +129,12 @@ class OrganizationNotebookIndexTest(APITestCase):
             assert response.data["source"] == {"type": "Unknown source type."}
         assert not Notebook.objects.filter(title="With source").exists()
 
+    @staticmethod
+    def _started_count(metrics_count: mock.MagicMock) -> int:
+        # sentry_sdk.metrics.count is patched globally, so other emitters such as
+        # viewer_context also land on this mock.
+        return sum(1 for c in metrics_count.call_args_list if c.args[0] == "investigations.started")
+
     @mock.patch("sentry.notebooks.telemetry.sentry_sdk.metrics.count")
     def test_create_for_a_producer_source(self, metrics_count: mock.MagicMock) -> None:
         register_example_source_type(self)
@@ -150,13 +156,13 @@ class OrganizationNotebookIndexTest(APITestCase):
         assert notebook.source_type == "example_issue"
         assert notebook.source_key == "example_issue:7"
         assert notebook.created_by_id == self.user.id
-        assert metrics_count.call_count == 1
+        assert self._started_count(metrics_count) == 1
 
         again = self.client.post(self.collection_url, data=data, format="json")
 
         assert again.status_code == 200, again.data
         assert again.data["id"] == created.data["id"]
-        assert metrics_count.call_count == 1
+        assert self._started_count(metrics_count) == 1
 
         notebook.update(status=NotebookStatus.ARCHIVED)
         revised = self.client.post(self.collection_url, data=data, format="json")
@@ -638,11 +644,6 @@ class OrganizationNotebookIndexTest(APITestCase):
         )
         validate_response(
             self.client.put(detail_url + "presence/"), "put", detail_path + "presence/"
-        )
-        validate_response(
-            self.client.get(detail_url + "title-generation/"),
-            "get",
-            detail_path + "title-generation/",
         )
 
         agentic = self.client.post(

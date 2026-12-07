@@ -143,6 +143,7 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
         eventView.sorts = [{field: sortField, kind: 'desc'}];
 
         // Change data set to metrics
+        // oxlint-disable-next-line react/memo-dependencies
         eventView.dataset = dataset;
         extraQueryParams = {...extraQueryParams, ...queryParams};
 
@@ -215,6 +216,7 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
           return (
             <EventsRequest
               {...pick(provided, eventsRequestQueryProps)}
+              // oxlint-disable-next-line react/memo-dependencies
               api={api}
               yAxis={yAxis}
               includePrevious={includePreviousParam}
@@ -279,8 +281,6 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
             valueFormatter: value =>
               tooltipFormatterUsingAggregateOutputType(value, 'duration'),
           }}
-          // @ts-expect-error TS(2339): Property 'error' does not exist on type 'WidgetDat... Remove this comment to see the full error message
-          error={provided.widgetData.chart.error}
           disableXAxis
           showLegend={false}
         />

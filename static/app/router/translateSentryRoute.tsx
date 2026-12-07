@@ -1,11 +1,11 @@
 import {useEffect} from 'react';
-import {Navigate, type NavigateProps, type RouteObject} from 'react-router';
+import {Navigate, useMatches, type NavigateProps, type RouteObject} from 'react-router';
 import * as Sentry from '@sentry/react';
 
 import {USING_CUSTOMER_DOMAIN} from 'sentry/constants';
+import {getRoutePattern} from 'sentry/utils/getRouteStringFromRoutes';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
 import {useParams} from 'sentry/utils/useParams';
-import {useRoutes} from 'sentry/utils/useRoutes';
 import {withDomainRedirect} from 'sentry/utils/withDomainRedirect';
 import {withDomainRequired} from 'sentry/utils/withDomainRequired';
 
@@ -24,15 +24,10 @@ interface RedirectProps extends Omit<NavigateProps, 'to'> {
  */
 export function Redirect({to, ...rest}: RedirectProps) {
   const params = useParams();
-  const routes = useRoutes();
+  const matches = useMatches();
 
-  // Capture sentry span for this redirect. This will help us understand if we
-  // have redirects that are unused or used too much.
   useEffect(() => {
-    const routePath = routes
-      .map(route => route.path ?? '')
-      .filter(path => path !== '')
-      .join('/');
+    const routePath = matches.map(getRoutePattern).filter(Boolean).join('/');
 
     Sentry.startSpan(
       {name: 'Redirect route used', op: 'navigation.redirect', attributes: {routePath}},
@@ -40,7 +35,7 @@ export function Redirect({to, ...rest}: RedirectProps) {
         // End span automatically
       }
     );
-  }, [routes]);
+  }, [matches]);
 
   return <Navigate to={replaceRouterParams(to, params)} {...rest} />;
 }
@@ -63,17 +58,16 @@ export function translateSentryRoute(tree: SentryRouteObject): RouteObject {
   }
 
   if (redirectTo !== undefined) {
-    return {index: tree.index, path, element: <Redirect to={redirectTo} replace />};
+    return {
+      index: tree.index,
+      path,
+      element: <Redirect to={redirectTo} replace />,
+      handle: {...tree.handle, registeredPath: path},
+    };
   }
 
-  // XXX(epurkhiser)
-  //
-  // - Store the name prop that we use for breadcrumbs in the handle.
-  //
-  // - We also store the unresolved path in the handle, since we'll need that
-  //   to shim the `useRoutes` hook to act like it did n react-router 3,
-  //   where the path was not resolved (looks like /issues/:issueId). Once we
-  //   remove usages of useRoutes we can remove this value from the handle.
+  // Analytics, referrers, issue tabs, and redirect spans use the unresolved path
+  // from the match handle.
   const handle: Record<string, unknown> = {...tree.handle, name, path};
 
   if (component && PRELOAD_HANDLE in component) {
@@ -106,10 +100,12 @@ export function translateSentryRoute(tree: SentryRouteObject): RouteObject {
     });
   }
 
+  const orgPath = `/organizations/:orgId${path}`;
   dualRoutes.push({
-    path: `/organizations/:orgId${path}`,
+    path: orgPath,
     element: hasComponent ? getElement(withDomainRedirect(component)) : undefined,
-    handle,
+    // Both variants share handle.path for analytics. Redirects need the registered path.
+    handle: {...handle, registeredPath: orgPath},
     children,
   });
 

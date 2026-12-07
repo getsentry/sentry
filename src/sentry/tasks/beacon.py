@@ -111,6 +111,9 @@ def send_beacon() -> None:
 
     See the documentation for more details.
     """
+    if not settings.SENTRY_SELF_HOSTED:
+        return
+
     from sentry import options
     from sentry.models.broadcast import Broadcast
     from sentry.models.organization import Organization
@@ -210,6 +213,9 @@ def send_beacon() -> None:
     namespace=selfhosted_tasks,
 )
 def send_beacon_metric(metrics: list[dict[str, Any]], **kwargs: Any) -> None:
+    if not settings.SENTRY_SELF_HOSTED:
+        return
+
     install_id = get_install_id()
 
     if should_skip_beacon(install_id):
