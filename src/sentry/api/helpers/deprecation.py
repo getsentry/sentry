@@ -152,15 +152,15 @@ def add_deprecated_fields_header(
     response[DEPRECATED_FIELDS_HEADER] = ", ".join(entries)
 
 
-def _organization_of(endpoint_kwargs: Mapping[str, Any]) -> Organization | RpcOrganization | None:
+def _organization_of(request: Request) -> Organization | RpcOrganization | None:
     """The organization a request is for, from what convert_args resolved
-    `endpoint_kwargs` the endpoint method's keyword arguments
-    Returns the organization, or None for endpoints that don't resolve one, i.e team or user ones
+    `request` the request, which every endpoint base gives the organization in convert_args,
+    i.e organization, project, team, group and monitor ones
+    Returns the organization, or None for endpoints that don't resolve one, i.e user ones
     """
-    organization = endpoint_kwargs.get("organization")
-    if organization is None:
-        organization = getattr(endpoint_kwargs.get("project"), "organization", None)
-    # before convert_args runs, i.e on an invalid origin, the kwargs still hold the slug
+    # read off the request rather than the kwargs, since a group or team endpoint's kwargs only
+    # hold the group or team. it's unset before convert_args runs, i.e on an invalid origin
+    organization = getattr(request, "organization", None)
     if isinstance(organization, (Organization, RpcOrganization)):
         return organization
     return None
@@ -192,7 +192,7 @@ def brown_out_deprecated_fields(
     `view_cls` the endpoint class that handled the request
     `request` the request
     `response` the response, whose data is replaced with a copy without those fields
-    `endpoint_kwargs` the endpoint method's keyword arguments, for the organization
+    `endpoint_kwargs` the endpoint method's keyword arguments, for the caller attributes
     Applies to every caller, the Sentry UI included, in organizations with
     DEPRECATED_FIELDS_BROWNOUT_FEATURE. Only top-level fields are left out, of a dict body or of
     each dict in a list body
@@ -212,7 +212,7 @@ def brown_out_deprecated_fields(
     # the flag check only runs during a brownout window, which is a minute a day by default
     if not due:
         return
-    organization = _organization_of(endpoint_kwargs)
+    organization = _organization_of(request)
     if organization is None:
         return
     if not features.has(DEPRECATED_FIELDS_BROWNOUT_FEATURE, organization, actor=request.user):

@@ -615,11 +615,18 @@ brownout_start = next(CronSim("0 12 * * *", test_date))
 @no_silo_test
 @override_settings(SENTRY_SELF_HOSTED=False)
 class TestDeprecatedFieldsBrownout(APITestCase):
+    def _resolved_request(self, method: str) -> HttpRequest:
+        """A request convert_args has resolved self.organization for, as every endpoint base does
+        `method` the HTTP method
+        Returns the request
+        """
+        request = self.make_request(method=method)
+        request.organization = self.organization
+        return request
+
     def test_strips_a_dated_field_during_a_brownout(self) -> None:
         with self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE), freeze_time(brownout_start):
-            resp = brownout_endpoint(
-                self.make_request(method="GET"), organization=self.organization
-            )
+            resp = brownout_endpoint(self._resolved_request("GET"))
             resp.render()
 
         assert resp.status_code == HTTP_200_OK
@@ -631,9 +638,7 @@ class TestDeprecatedFieldsBrownout(APITestCase):
             self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE),
             freeze_time(test_date - timedelta(seconds=1)),
         ):
-            resp = brownout_endpoint(
-                self.make_request(method="GET"), organization=self.organization
-            )
+            resp = brownout_endpoint(self._resolved_request("GET"))
 
         assert resp.data == _MEMBER
 
@@ -642,23 +647,19 @@ class TestDeprecatedFieldsBrownout(APITestCase):
             self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE),
             freeze_time(brownout_start + timedelta(minutes=1)),
         ):
-            resp = brownout_endpoint(
-                self.make_request(method="GET"), organization=self.organization
-            )
+            resp = brownout_endpoint(self._resolved_request("GET"))
 
         assert resp.data == _MEMBER
 
     def test_keeps_the_field_without_the_flag(self) -> None:
         with freeze_time(brownout_start):
-            resp = brownout_endpoint(
-                self.make_request(method="GET"), organization=self.organization
-            )
+            resp = brownout_endpoint(self._resolved_request("GET"))
 
         assert resp.data == _MEMBER
 
-    def test_finds_the_organization_through_the_project(self) -> None:
+    def test_finds_the_organization_when_the_kwargs_only_hold_a_group(self) -> None:
         with self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE), freeze_time(brownout_start):
-            resp = brownout_endpoint(self.make_request(method="GET"), project=self.project)
+            resp = brownout_endpoint(self._resolved_request("GET"), group=self.group)
 
         assert resp.data == _MEMBER_WITHOUT_ROLE
 
@@ -670,17 +671,13 @@ class TestDeprecatedFieldsBrownout(APITestCase):
 
     def test_strips_each_item_of_a_list(self) -> None:
         with self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE), freeze_time(brownout_start):
-            resp = brownout_endpoint(
-                self.make_request(method="POST"), organization=self.organization
-            )
+            resp = brownout_endpoint(self._resolved_request("POST"))
 
         assert resp.data == [_MEMBER_WITHOUT_ROLE, _MEMBER_WITHOUT_ROLE]
 
     def test_leaves_a_shared_body_alone(self) -> None:
         with self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE), freeze_time(brownout_start):
-            resp = brownout_endpoint(
-                self.make_request(method="PUT"), organization=self.organization
-            )
+            resp = brownout_endpoint(self._resolved_request("PUT"))
 
         assert resp.data == _MEMBER_WITHOUT_ROLE
         assert _MEMBER["role"] == "member"
@@ -691,16 +688,14 @@ class TestDeprecatedFieldsBrownout(APITestCase):
             self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE),
             freeze_time(brownout_start),
         ):
-            resp = brownout_endpoint(
-                self.make_request(method="GET"), organization=self.organization
-            )
+            resp = brownout_endpoint(self._resolved_request("GET"))
 
         assert resp.data == _MEMBER
 
     @mock.patch("sentry.api.helpers.deprecation.sentry_sdk.metrics.count")
     def test_records_each_stripped_field(self, mock_count: mock.MagicMock) -> None:
         with self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE), freeze_time(brownout_start):
-            brownout_endpoint(self.make_request(method="GET"), organization=self.organization)
+            brownout_endpoint(self._resolved_request("GET"))
 
         mock_count.assert_called_once()
         attributes = mock_count.call_args.kwargs["attributes"]
@@ -715,9 +710,7 @@ class TestDeprecatedFieldsBrownout(APITestCase):
         self, mock_has: mock.MagicMock
     ) -> None:
         with freeze_time(brownout_start):
-            resp = brownout_endpoint(
-                self.make_request(method="GET"), organization=self.organization
-            )
+            resp = brownout_endpoint(self._resolved_request("GET"))
 
         assert resp.status_code == HTTP_200_OK
         assert resp.data == _MEMBER
