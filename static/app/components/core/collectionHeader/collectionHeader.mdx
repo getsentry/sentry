@@ -1,0 +1,95 @@
+---
+title: CollectionHeader
+description: A sticky band of navigation and controls for a collection page.
+category: layout
+source: '@sentry/scraps/collectionHeader'
+---
+
+import {CollectionHeader} from '@sentry/scraps/collectionHeader';
+
+import * as Storybook from 'sentry/stories';
+
+export const documentation =
+  import('!!type-loader!@sentry/scraps/collectionHeader/collectionHeader');
+
+Use `CollectionHeader` directly below `TopBar` on a page that lists or explores a collection. It sticks beneath the navigation header by default. Place it alongside the page content inside the scrolling container. Set `sticky={false}` when an outer container already provides sticky positioning.
+
+The header renders tabs first, then filters, search, sort, and list actions. It wraps controls in reading order as space narrows. The page supplies routes, values, and callbacks through typed descriptors.
+
+## Tabs and a primary action
+
+A collection can start with tabs and a create action. The primary action sits beside the tabs.
+
+<Storybook.Demo resizable direction="column" align="stretch">
+  <CollectionHeader
+    label="Automation controls"
+    tabs={{
+      type: 'links',
+      activeKey: 'automations',
+      items: [
+        {key: 'automations', label: 'Automations', to: '#automations'},
+        {key: 'runs', label: 'Runs', to: '#runs'},
+      ],
+    }}
+    primaryAction={{type: 'link', label: 'Create automation', to: '#create'}}
+  />
+</Storybook.Demo>
+
+```tsx
+<CollectionHeader
+  label="Automation controls"
+  tabs={{
+    type: 'links',
+    activeKey: 'automations',
+    items: [
+      {key: 'automations', label: 'Automations', to: '#automations'},
+      {key: 'runs', label: 'Runs', to: '#runs'},
+    ],
+  }}
+  primaryAction={{type: 'link', label: 'Create automation', to: '#create'}}
+/>
+```
+
+## Search and sort
+
+The search field takes the available space. Add project, environment, or date filters through `filters` when the page has a `PageFiltersContainer`.
+
+<Storybook.Demo resizable direction="column" align="stretch">
+  <CollectionHeader
+    label="Investigation controls"
+    search={{
+      type: 'text',
+      query: '',
+      placeholder: 'Search investigations',
+      onSearch: () => {},
+    }}
+    sort={{
+      label: 'Sort by',
+      value: 'recentActivity',
+      options: [{label: 'Recent activity', value: 'recentActivity'}],
+      onChange: () => {},
+    }}
+  />
+</Storybook.Demo>
+
+```tsx
+<CollectionHeader
+  label="Investigation controls"
+  search={{
+    type: 'text',
+    query: '',
+    placeholder: 'Search investigations',
+    onSearch: handleSearch,
+  }}
+  sort={{
+    label: 'Sort by',
+    value: 'recentActivity',
+    options: [{label: 'Recent activity', value: 'recentActivity'}],
+    onChange: handleSortChange,
+  }}
+/>
+```
+
+## Accessibility
+
+Use `label` to name the controls region. Give tabs and actions visible labels that describe their destinations or effects. The existing tab, search, select, and button components provide their keyboard interactions.
