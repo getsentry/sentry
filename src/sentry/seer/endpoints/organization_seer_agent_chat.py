@@ -39,6 +39,7 @@ from sentry.seer.agent.model_selection import (
     DEFAULT_CHAT_MODEL_SELECTION,
     ModelSelection,
     ModelSelectionSerializer,
+    can_pick_chat_model,
     get_chat_model_selection,
 )
 from sentry.seer.agent.scm_connect_analytics import (
@@ -235,7 +236,8 @@ class SeerAgentChatSerializer(serializers.Serializer):
         default=None,
         help_text=(
             "The model and reasoning effort for this message and the ones after it. Only "
-            "organizations with token-billed Seer can pick them."
+            "organizations with token-billed Seer can pick them, and a new chat takes one only "
+            "with the seer-chat-model-selection flag."
         ),
     )
 
@@ -466,7 +468,8 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         - retry_input_revision: Optional input_revision last seen. Not checked if omitted.
         - on_page_context: Optional context from the user's screen.
         - model_selection: Optional {model, reasoning_effort}, from this message on. Honored
-          only for token-billed organizations.
+          only for token-billed organizations, and on a new chat only with the
+          seer-chat-model-selection flag.
 
         Returns:
         - run_id: The numeric Seer run id.
@@ -478,7 +481,11 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         if not has_access and (run_id is None or not has_seer_access):
             raise PermissionDenied(error)
 
-        can_pick_model = _can_pick_model(request, organization)
+        # The rollout flag keeps new chats on Seer's default. A started chat still takes a pick,
+        # which moves a chat that runs on a picked model off a retired one.
+        can_pick_model = _can_pick_model(request, organization) and (
+            run_id is not None or can_pick_chat_model(organization, request.user)
+        )
         data = request.data
         if not can_pick_model and "model_selection" in data:
             # We ignore a pick from an organization that can't pick, so we don't check it against
