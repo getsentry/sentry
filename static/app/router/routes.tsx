@@ -1685,7 +1685,13 @@ function buildRoutes(): RouteObject[] {
     {index: true, component: make(() => import('sentry/views/projectsDashboard'))},
     {
       path: 'new/',
-      component: make(() => import('sentry/views/projectInstall/newProject')),
+      component: make(() => import('sentry/views/projectInstall/newProjectLayout')),
+      children: [
+        {
+          index: true,
+          component: make(() => import('sentry/views/projectInstall/newProject')),
+        },
+      ],
     },
     {path: ':projectId/', component: make(() => import('sentry/views/projectDetail'))},
     {path: ':projectId/events/:eventId/', component: errorHandler(ProjectEventRedirect)},
