@@ -734,18 +734,20 @@ def create_agentic_breached_metric_investigation(
     resolved_source: BreachedMetricSource,
     project_ids: list[int],
     filters: dict[str, Any],
-    use_workflow: bool = False,
+    workflow_launch: Literal["inline", "background"] | None = None,
 ) -> tuple[Notebook, bool]:
     """The active investigation for the metric open period, or a new one. The bool is True
     when it was created. A new one is recorded on the metric issue's action log, attributed
     by the caller's action_context_scope.
     """
     _validate_creation_actor(organization=organization, creator=creator, project_ids=project_ids)
-    org_wide_workflow = use_workflow and not project_ids
+    org_wide_workflow = workflow_launch is not None and not project_ids
     if not org_wide_workflow and resolved_source.project_id not in project_ids:
         raise NotebookValidationError({"projectIds": "The metric project must be selected."})
-    if use_workflow:
-        return get_or_create_metric_workflow_notebook(
+    if workflow_launch:
+        from sentry.investigations.services.workflow_runtime import claim_workflow_launch
+
+        notebook, created = get_or_create_metric_workflow_notebook(
             organization=organization,
             creator=creator,
             title=title,
@@ -753,6 +755,17 @@ def create_agentic_breached_metric_investigation(
             project_ids=project_ids,
             filters=filters,
         )
+        if created:
+            record_investigation_started(
+                investigation=notebook,
+                group_id=int(resolved_source.source["ref"]["groupId"]),
+                project_id=resolved_source.project_id,
+            )
+        if workflow_launch == "background":
+            with transaction.atomic(using=router.db_for_write(Notebook)):
+                notebook = Notebook.objects.select_for_update().get(pk=notebook.pk)
+                claim_workflow_launch(notebook, background=True)
+        return notebook, created
     normalized_source = resolved_source.source
     source_key = agentic_breached_metric_source_key(normalized_source)
 
@@ -825,7 +838,7 @@ def start_investigation(
             resolved_source=resolved_source,
             project_ids=requested_project_ids,
             filters=filters,
-            use_workflow=use_workflow,
+            workflow_launch="inline" if use_workflow else None,
         )
     _require_accessible_projects(project_ids, accessible_project_ids)
     actor = creator()
