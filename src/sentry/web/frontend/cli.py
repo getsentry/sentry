@@ -23,8 +23,8 @@ V4_ARCHS = {"x86_64": "x64", "amd64": "x64", "x64": "x64", "aarch64": "arm64", "
 
 UNSUPPORTED_PLATFORM_MESSAGE = """\
 error: Sentry CLI v4 has no build for this platform and architecture.
-To install the last sentry-cli v3 release instead, run:
-  curl -sL https://sentry.io/get-cli/ | SENTRY_CLI_VERSION=3.8.2 sh
+To install the newest sentry-cli v3 release instead, run:
+  curl -sL https://sentry.io/get-cli/ | SENTRY_CLI_VERSION=3 sh
 """
 
 # Served as a POSIX sh script, not a redirect to the v4 installer: people pipe it to

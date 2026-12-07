@@ -624,21 +624,6 @@ table {
   background-color: var(--legacy-table-bg);
   border-collapse: collapse;
   border-spacing: 0;
-
-  col[class*='col-'] {
-    position: static; /* Prevent border hiding in Firefox and IE9-11 (see https://github.com/twbs/bootstrap/issues/11623) */
-    display: table-column;
-    float: none;
-  }
-
-  td,
-  th {
-    &[class*='col-'] {
-      position: static; /* Prevent border hiding in Firefox and IE9-11 (see https://github.com/twbs/bootstrap/issues/11623) */
-      display: table-cell;
-      float: none;
-    }
-  }
 }
 
 td,
