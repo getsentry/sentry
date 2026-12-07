@@ -238,10 +238,12 @@ export function BillingPackages() {
       <PageHeader title="Billing Packages" />
       <Text as="p" variant="muted">
         The billing-platform packages and list prices that checkout sells in a region.
-        Totals are per month, or per year paid upfront. Per-unit prices are exact.
-        &ldquo;Price per added unit&rdquo; is what each step of reserved volume adds per
-        unit, as checkout shows it. &ldquo;PAYG from&rdquo; is the volume where a
-        pay-as-you-go rate starts.
+        Totals are per month, or per year paid upfront. Per-unit prices are exact, except
+        &ldquo;Price per added unit&rdquo;: what each step of reserved volume adds per
+        unit per month, rounded to five decimal places of a cent as checkout shows it.
+        &ldquo;PAYG from&rdquo; is the volume where a pay-as-you-go rate starts. For a
+        line item that draws on a shared pool, such as Seer&rsquo;s, it counts the units
+        used after the pool&rsquo;s budget is spent.
       </Text>
 
       <Flex gap="md" align="center" wrap="wrap">
@@ -483,10 +485,20 @@ function LineItemTiers({item}: {item: LineItem}) {
                 ))}
               </SimpleTable>
             )}
+            {item.sharedPool && item.paygTiers.length > 0 && (
+              <Text size="sm" variant="muted">
+                {`Counted from the first unit used after the ${item.sharedPool} pool's budget is spent, not from total usage.`}
+              </Text>
+            )}
             <RateTiersTable
               item={item}
               kind="PAYG"
-              startLabel="PAYG from"
+              // The pricer prices a pool member's PAYG from the first unit past the budget.
+              startLabel={
+                item.sharedPool
+                  ? `PAYG units after the ${item.sharedPool} budget, from`
+                  : 'PAYG from'
+              }
               tiers={item.paygTiers}
             />
             <RateTiersTable

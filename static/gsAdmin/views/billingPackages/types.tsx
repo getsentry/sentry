@@ -83,7 +83,10 @@ export interface LineItem {
 }
 
 interface ReservedTier {
-  /** (monthly total - previous monthly total) / (volume - previous volume), exact. */
+  /**
+   * (monthly total - previous monthly total) / (volume - previous volume), per month,
+   * rounded to five decimal places of a cent as checkout shows it.
+   */
   addedUnitPriceCents: string | null;
   /** Total for the term of each interval. */
   priceCents: PerInterval<number>;

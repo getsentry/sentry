@@ -19,7 +19,7 @@ const FIELDS = [
   'Interval',
   'Volume or start',
   'Total price (cents)',
-  'Price per added unit (cents)',
+  'Price per added unit per month (cents)',
   'Price per unit (cents)',
 ];
 
@@ -28,7 +28,15 @@ const INTERVALS: Array<[IntervalKey, string]> = [
   ['12', 'annual'],
 ];
 
-type TierKind = 'base' | 'pool' | 'reserved' | 'payg' | 'uncapped' | 'drawdown';
+type TierKind =
+  | 'base'
+  | 'pool'
+  | 'reserved'
+  | 'payg'
+  // A shared-pool member's PAYG: starts count the units used after the budget is spent.
+  | 'payg_after_pool'
+  | 'uncapped'
+  | 'drawdown';
 
 interface Row {
   interval: string;
@@ -71,10 +79,11 @@ function lineItemRows(lineItem: LineItem): Row[] {
         item,
         volume: tier.volume,
         totalPrice,
-        addedUnitPrice: tier.addedUnitPriceCents,
+        // A per-month price: next to an annual total it would read as an annual rate.
+        addedUnitPrice: interval === 'monthly' ? tier.addedUnitPriceCents : undefined,
       }))
     ),
-    ...rates('payg', lineItem.paygTiers),
+    ...rates(lineItem.sharedPool ? 'payg_after_pool' : 'payg', lineItem.paygTiers),
     ...rates('uncapped', lineItem.uncappedTiers),
     ...rates('drawdown', lineItem.drawdownTiers),
   ];
