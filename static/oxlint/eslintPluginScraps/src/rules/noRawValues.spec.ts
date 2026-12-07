@@ -177,6 +177,38 @@ const el = <div style={{color: '#000'}} css={{padding: '2px 4px'}} />;`,
       ],
     },
     {
+      name: 'values around a comment',
+      code: `${emotion}const C = styled.div\`
+  padding: 8px /* gap */ 4px;
+\`;`,
+      errors: [
+        {...error('8px', 'padding', 'theme.space'), line: 3, column: 11, endColumn: 14},
+        {...error('4px', 'padding', 'theme.space'), line: 3, column: 25, endColumn: 28},
+      ],
+    },
+    {
+      name: 'values after a function and a comma',
+      code: `${emotion}const C = styled.div\`
+  box-shadow: 0 1px rgba(0, 0, 0, 0.1), 0 2px #fff;
+\`;`,
+      errors: [
+        error('rgba(0, 0, 0, 0.1)', 'box-shadow', 'theme.tokens'),
+        error('#fff', 'box-shadow', 'theme.tokens'),
+      ],
+    },
+    {
+      name: 'line-height length',
+      code: `${emotion}const C = styled.div\`
+  line-height: 20px;
+\`;`,
+      errors: [error('20px', 'line-height', 'theme.font.lineHeight')],
+    },
+    {
+      name: 'object style template with an interpolation',
+      code: `${emotion}const C = styled.div({padding: \`8px \${gap}\`});`,
+      errors: [error('8px', 'padding', 'theme.space')],
+    },
+    {
       name: 'aliased styled import',
       code: `import emotionStyled from '@emotion/styled';
 const C = emotionStyled.div\`color: #333;\`;`,

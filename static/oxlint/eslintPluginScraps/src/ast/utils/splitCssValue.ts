@@ -9,6 +9,15 @@ export function splitCssValue(value: string): Array<{index: number; text: string
   let depth = 0;
   let start = -1;
   for (let index = 0; index <= value.length; index++) {
+    if (depth === 0 && value.startsWith('/*', index)) {
+      if (start !== -1) {
+        components.push({index: start, text: value.slice(start, index)});
+        start = -1;
+      }
+      const end = value.indexOf('*/', index + 2);
+      index = end === -1 ? value.length : end + 1;
+      continue;
+    }
     const char = value[index];
     if (char === undefined || (depth === 0 && /[\s,/]/.test(char))) {
       if (start !== -1) {
