@@ -8,6 +8,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {canPickSeerChatModel} from 'sentry/utils/seer/canPickSeerChatModel';
+import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import type {SeerExplorerRunId} from './types';
@@ -49,8 +50,8 @@ function chatModelsApiOptions(orgSlug: string | null) {
 }
 
 /**
- * The models Seer chat offers, for organizations on token billing. Undefined until they
- * load, and for other organizations.
+ * The models Seer chat offers, for organizations that pick the chat model. Undefined until
+ * they load, and for other organizations.
  */
 export function useChatModels(organization: Organization | null): ChatModels | undefined {
   const canPickModel = !!organization && canPickSeerChatModel(organization);
@@ -143,9 +144,11 @@ interface ChatModelSelectionState {
 /**
  * The model and effort of the chat on screen, for organizations on token billing. A new
  * chat shows the user's last pick, else the organization's default, and takes a pick until
- * its first message goes out. A started chat shows its own model read-only. Null for other
- * organizations, which keep Seer's default model, for runs that aren't chats, which keep
- * their feature's model, for chats Seer stored no model for, and while the open run loads.
+ * its first message goes out. A started chat shows its own model read-only. Without the
+ * rollout flag, the picker hides and new chats keep Seer's default, but a started chat
+ * still sends the model that replaced its retired one. Null for other organizations, which
+ * keep Seer's default model, for runs that aren't chats, which keep their feature's model,
+ * for chats Seer stored no model for, and while the open run loads.
  */
 export function useChatModelSelection({
   runId,
@@ -167,7 +170,8 @@ export function useChatModelSelection({
   const organization = useOrganization({allowNull: true});
   const queryClient = useQueryClient();
   const chatModels = useChatModels(organization);
-  const canPickModel = !!organization && canPickSeerChatModel(organization);
+  const isTokenBilled = !!organization && isTokenBilledSeerEnabled(organization);
+  const canPickModel = isTokenBilled && canPickSeerChatModel(organization);
   const options = chatModelPicksApiOptions(canPickModel ? organization.slug : null);
   const {data} = useQuery(options);
   // An earlier pick's response would overwrite a later pick, which a new chat's first
@@ -212,7 +216,8 @@ export function useChatModelSelection({
   });
 
   if (
-    !canPickModel ||
+    !isTokenBilled ||
+    (runId === null && !canPickModel) ||
     (runId !== null && (runIsChat !== true || runSelection === null))
   ) {
     return null;
@@ -222,7 +227,7 @@ export function useChatModelSelection({
       ? data && (data.last_model_selection ?? data.default_model_selection)
       : (runSelection ?? undefined);
   return {
-    // The picker needs the models' labels and efforts.
+    // The picker needs the models' labels and efforts, which load only with the rollout flag.
     selection: chatModels ? chatSelection : undefined,
     sentSelection: runId === null || runSelectionReplaced ? chatSelection : undefined,
     models: chatModels?.models ?? [],

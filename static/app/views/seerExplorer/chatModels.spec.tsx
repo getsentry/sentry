@@ -252,6 +252,24 @@ describe('useChatModelSelection', () => {
     expect(result.current?.readOnly).toBe(true);
   });
 
+  it("sends the model that replaced an open chat's retired one without the rollout flag", async () => {
+    const {result} = renderHookWithProviders(
+      () =>
+        useChatModelSelection({
+          runId: 'run-1',
+          runIsChat: true,
+          runSelection: OPUS_HIGH,
+          runSelectionReplaced: true,
+          isSending: false,
+        }),
+      {organization: OrganizationFixture({features: ['token-billed-seer-enabled']})}
+    );
+
+    await waitFor(() => expect(result.current?.sentSelection).toEqual(OPUS_HIGH));
+    // The picker stays hidden.
+    expect(result.current?.selection).toBeUndefined();
+  });
+
   it('is null for a chat Seer stored no model for', () => {
     MockApiClient.addMockResponse({
       url,
