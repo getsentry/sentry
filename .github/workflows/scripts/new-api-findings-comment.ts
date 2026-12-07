@@ -119,12 +119,33 @@ function readSignatures(body: string): Set<string> | null {
   }
   const from = start + SIGNATURES_MARKER_PREFIX.length;
   const end = body.indexOf(SIGNATURES_MARKER_SUFFIX, from);
+  // an unreadable marker is treated like a missing one, which records without pinging
+  let parsed: unknown;
   try {
-    return new Set(JSON.parse(body.slice(from, end)) as string[]);
+    parsed = JSON.parse(body.slice(from, end));
   } catch {
-    // an unreadable marker is treated like a missing one, which records without pinging
     return null;
   }
+  // a set built from a string would hold its characters
+  if (!Array.isArray(parsed) || !parsed.every(item => typeof item === 'string')) {
+    return null;
+  }
+  return new Set(parsed);
+}
+
+/**
+ * The listed findings grouped by rule, for the findings and ping comments
+ * `findings` the findings in the check's path then line order
+ * Returns {rule: findings} for the first MAX_LISTED, in that same order
+ */
+function groupByRule(findings: Finding[]): Map<string, Finding[]> {
+  const byRule = new Map<string, Finding[]>();
+  for (const finding of findings.slice(0, MAX_LISTED)) {
+    const grouped = byRule.get(finding.rule) ?? [];
+    grouped.push(finding);
+    byRule.set(finding.rule, grouped);
+  }
+  return byRule;
 }
 
 /**
@@ -150,31 +171,20 @@ function findingsBody(
   signatures: Set<string> | null
 ): string {
   const blobUrl = `https://github.com/${owner}/${repo}/blob/${sha}`;
-  // rule -> path -> line links, in the check's path then line order
-  const byRule = new Map<string, Map<string, string[]>>();
-  const ruleInfo = new Map<string, Pick<Finding, 'title' | 'fix' | 'docs_url'>>();
-  for (const finding of findings.slice(0, MAX_LISTED)) {
-    if (!byRule.has(finding.rule)) {
-      byRule.set(finding.rule, new Map());
-      ruleInfo.set(finding.rule, {
-        title: finding.title,
-        fix: finding.fix,
-        docs_url: finding.docs_url,
-      });
-    }
-    const byPath = byRule.get(finding.rule)!;
-    const links = byPath.get(finding.path) ?? [];
-    let link = `[L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})`;
-    if (finding.publish_status !== 'public') {
-      link += ` (${finding.publish_status.replaceAll('_', ' ')})`;
-    }
-    links.push(link);
-    byPath.set(finding.path, links);
-  }
-
   const sections: string[] = [];
-  for (const [rule, byPath] of byRule) {
-    const {title, fix, docs_url} = ruleInfo.get(rule)!;
+  for (const [rule, ruleFindings] of groupByRule(findings)) {
+    // path -> line links
+    const byPath = new Map<string, string[]>();
+    for (const finding of ruleFindings) {
+      const links = byPath.get(finding.path) ?? [];
+      let link = `[L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})`;
+      if (finding.publish_status !== 'public') {
+        link += ` (${finding.publish_status.replaceAll('_', ' ')})`;
+      }
+      links.push(link);
+      byPath.set(finding.path, links);
+    }
+    const {title, fix, docs_url} = ruleFindings[0]!;
     const files: string[] = [];
     let count = 0;
     for (const [path, links] of byPath) {
@@ -244,31 +254,24 @@ Was the earlier comment accurate (it's in the edit history)? React with 👍 or 
  * Returns the body, listing only those findings so Junior doesn't redo the old ones
  */
 function pingBody(findings: Finding[], blobUrl: string): string {
-  const byRule = new Map<string, string[]>();
-  const ruleLines = new Map<string, string>();
-  for (const finding of findings.slice(0, MAX_LISTED)) {
-    if (!byRule.has(finding.rule)) {
-      byRule.set(finding.rule, []);
-      ruleLines.set(
-        finding.rule,
-        `**${finding.title}** · \`${finding.rule}\`: ${finding.fix} See [the docs](${finding.docs_url}).`
-      );
-    }
-    byRule
-      .get(finding.rule)!
-      .push(
+  const sections: string[] = [];
+  for (const [rule, ruleFindings] of groupByRule(findings)) {
+    const {title, fix, docs_url} = ruleFindings[0]!;
+    sections.push(`**${title}** · \`${rule}\`: ${fix} See [the docs](${docs_url}).`, '');
+    for (const finding of ruleFindings) {
+      sections.push(
         `- [${finding.path}#L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})`
       );
-  }
-  const sections: string[] = [];
-  for (const [rule, links] of byRule) {
-    sections.push(ruleLines.get(rule)!, '', ...links, '');
+    }
+    sections.push('');
   }
   if (findings.length > MAX_LISTED) {
     sections.push(`And ${findings.length - MAX_LISTED} more.`, '');
   }
   return `${PING_MARKER}
 @sentry-junior please suggest fixes for these new API findings. Use \`suggestion\` blocks on lines in the diff, and a regular comment with a diff for anything outside it.
+
+If a finding looks like a false positive, don't suggest a fix for it. Reply with one line starting with "this may be a false positive:" and why, and still suggest fixes for the others. Don't react to any comment.
 
 ${sections.join('\n')}`;
 }
@@ -301,7 +304,7 @@ export async function syncNewApiFindingsComment({
   // (open on the day this shipped) is null, so its findings get recorded without a ping
   const previous = existing ? readSignatures(existing.body ?? '') : new Set<string>();
   const fresh: Finding[] = [];
-  const signatures = new Set(previous);
+  const signatures = new Set(previous ?? []);
   for (const finding of findings) {
     if (previous !== null && !previous.has(finding.signature)) {
       fresh.push(finding);
@@ -354,6 +357,7 @@ export async function syncNewApiFindingsComment({
       pings += 1;
     }
   }
+  // findings past the cap are still recorded, so they never ping later
   if (pings >= MAX_PINGS) {
     core.info(`#${pr.number} already has ${MAX_PINGS} Junior pings.`);
     return;

@@ -323,6 +323,17 @@ describe('syncNewApiFindingsComment', () => {
     assert.deepEqual(await pings([FINDING], [recorded]), []);
   });
 
+  it("treats a marker that isn't a list of signatures like a missing one", async () => {
+    const notAList = {
+      id: 99,
+      body: '<!-- NEW_API_FINDINGS -->\n<!-- NEW_API_FINDINGS_SIGNATURES: "abc" -->\nold',
+    };
+
+    const found = await pings([FINDING], [notAList]);
+
+    assert.deepEqual(found, []);
+  });
+
   it('records the findings without pinging while pings are off', async () => {
     const calls = await run(writeFindings([FINDING]));
     const sticky = {id: 99, body: calls.create[0]!.body!};
