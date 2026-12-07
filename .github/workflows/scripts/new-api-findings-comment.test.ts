@@ -12,18 +12,26 @@ interface CommentCall {
   issue_number?: number;
 }
 
-// the shape check_new writes, so a fixture matches a signature from python
-function signature(rule: string, path: string, scope: string, key: string | null) {
+interface SignatureParts {
+  rule: string;
+  path: string;
+  scope: string;
+  key: string | null;
+}
+
+// the shape check_new writes, so a fixture matches a signature from python. The array
+// keeps python's [rule, path, scope, key] order
+function signature({rule, path, scope, key}: SignatureParts) {
   return JSON.stringify([rule, path, scope, key]);
 }
 
 const FINDING = {
-  signature: signature(
-    'S026',
-    'src/sentry/api/endpoints/example.py',
-    'ExampleEndpoint.get',
-    'query:id'
-  ),
+  signature: signature({
+    rule: 'S026',
+    path: 'src/sentry/api/endpoints/example.py',
+    scope: 'ExampleEndpoint.get',
+    key: 'query:id',
+  }),
   path: 'src/sentry/api/endpoints/example.py',
   line: 12,
   rule: 'S026',
@@ -36,12 +44,12 @@ const FINDING = {
 // a different read in the same file, so a different signature
 const OTHER_FINDING = {
   ...FINDING,
-  signature: signature(
-    'S026',
-    'src/sentry/api/endpoints/example.py',
-    'ExampleEndpoint.get',
-    'query:cursor'
-  ),
+  signature: signature({
+    rule: 'S026',
+    path: 'src/sentry/api/endpoints/example.py',
+    scope: 'ExampleEndpoint.get',
+    key: 'query:cursor',
+  }),
   line: 20,
 };
 
