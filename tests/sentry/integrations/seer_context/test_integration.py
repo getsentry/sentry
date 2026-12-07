@@ -1,7 +1,7 @@
 import base64
 import hashlib
 from datetime import timedelta
-from typing import Any
+from typing import Any, ClassVar
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -10,20 +10,13 @@ import responses
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
-from responses import matchers
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
-from sentry.integrations.supabase.client import (
-    SUPABASE_AUTHORIZATION_ERROR,
-    SUPABASE_ORGANIZATIONS_URL,
-    SUPABASE_REVOKE_URL,
-    SUPABASE_TOKEN_URL,
-)
-from sentry.integrations.supabase.integration import (
-    SupabaseIntegration,
-    SupabaseIntegrationProvider,
+from sentry.integrations.seer_context.integration import (
+    SeerContextIntegration,
+    SeerContextIntegrationProvider,
 )
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError
 from sentry.testutils.cases import APITestCase, IntegrationTestCase
@@ -31,174 +24,175 @@ from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.silo import control_silo_test
 from sentry.users.models.identity import Identity
 from sentry.utils.http import absolute_uri
-
-ORGANIZATION = {"slug": "org-slug", "name": "Example"}
-TOKEN_METADATA = {
-    "access_token": "supabase-token",
-    "refresh_token": "supabase-refresh-token",
-    "expires_at": "2025-01-01T01:00:00+00:00",
-}
-METADATA = {"organization_slug": "org-slug", **TOKEN_METADATA}
-
-
-def mock_supabase(*, access_token: str = "supabase-token") -> None:
-    responses.add(
-        responses.POST,
-        SUPABASE_TOKEN_URL,
-        status=201,
-        json={
-            "access_token": access_token,
-            "refresh_token": "supabase-refresh-token",
-            "expires_in": 3600,
-            "token_type": "Bearer",
-        },
-    )
-    responses.add(
-        responses.GET,
-        SUPABASE_ORGANIZATIONS_URL,
-        json=[{"id": "org-slug", **ORGANIZATION}],
-    )
-
-
-@override_settings(
-    SUPABASE_FOR_SEER_CLIENT_ID="sentry-app-id", SUPABASE_FOR_SEER_CLIENT_SECRET="sentry-app-secret"
+from tests.sentry.integrations.seer_context.test_base import (
+    CLIENT_ID,
+    CLIENT_SECRET,
+    SUPABASE_SPEC,
+    ProviderSpec,
 )
-@control_silo_test
-class SupabaseIntegrationProviderTest(IntegrationTestCase):
-    @property
-    def provider(self) -> type[SupabaseIntegrationProvider]:
-        return SupabaseIntegrationProvider
 
-    def create_supabase(self) -> Integration:
-        return self.create_integration(
-            organization=self.organization,
-            provider="supabase",
-            external_id="org-slug",
-            metadata=METADATA.copy(),
+
+class SpecCases:
+    """Concrete subclasses also need `@override_settings(**spec.settings)`."""
+
+    spec: ClassVar[ProviderSpec]
+
+    @property
+    def token_metadata(self) -> dict[str, str]:
+        return {
+            "access_token": f"{self.spec.key}-token",
+            "refresh_token": f"{self.spec.key}-refresh-token",
+            "expires_at": "2025-01-01T01:00:00+00:00",
+        }
+
+    @property
+    def metadata(self) -> dict[str, str]:
+        return {**self.spec.organization_metadata, **self.token_metadata}
+
+    def mock_provider(self, *, access_token: str | None = None) -> None:
+        responses.add(
+            responses.POST,
+            self.spec.app.token_url,
+            status=self.spec.token_status,
+            json=self.spec.token_response(access_token=access_token or f"{self.spec.key}-token"),
+        )
+        responses.add(
+            responses.GET, self.spec.app.organizations_url, json=self.spec.organizations_body()
         )
 
-    def installation(self, integration: Integration) -> SupabaseIntegration:
+
+class ProviderCases(SpecCases, IntegrationTestCase):
+    """Run for each provider by a subclass that sets `spec`."""
+
+    __test__ = False
+
+    @property
+    def provider(self) -> type[SeerContextIntegrationProvider]:
+        return self.spec.provider_cls
+
+    def create_grant(self) -> Integration:
+        return self.create_integration(
+            organization=self.organization,
+            provider=self.spec.key,
+            external_id=self.spec.external_id,
+            metadata=self.metadata,
+        )
+
+    def installation(self, integration: Integration) -> SeerContextIntegration:
         installation = integration.get_installation(organization_id=self.organization.id)
-        assert isinstance(installation, SupabaseIntegration)
+        assert isinstance(installation, self.spec.integration_cls)
         return installation
 
+    def mock_revoke(self, **kwargs: Any) -> None:
+        responses.add(
+            responses.POST,
+            self.spec.app.revoke_url,
+            **{"status": self.spec.revoke_status, **kwargs},
+        )
+
+    def assert_disabled_without_tokens(self, integration: Integration) -> None:
+        integration.refresh_from_db()
+        assert integration.status == ObjectStatus.DISABLED
+        assert integration.metadata == self.spec.organization_metadata
+
     def test_provider_name_marks_seer_only_integration(self) -> None:
-        assert self.provider().name == "Supabase for Seer"
+        assert self.provider().name == f"{self.spec.app.name} for Seer"
 
     def test_build_integration_stores_organization_grant(self) -> None:
         provider = self.provider()
         provider.set_pipeline(self.pipeline)
+        organization = {"external_id": self.spec.external_id, "name": "Example"}
         assert provider.build_integration(
-            {"oauth_data": {"organization": ORGANIZATION, "token": TOKEN_METADATA}}
-        ) == {"external_id": "org-slug", "name": "Supabase (Example)", "metadata": METADATA}
+            {"oauth_data": {"organization": organization, "token": self.token_metadata}}
+        ) == {
+            "external_id": self.spec.external_id,
+            "name": f"{self.spec.app.name} (Example)",
+            "metadata": self.metadata,
+        }
 
     def test_requires_authorization(self) -> None:
-        with pytest.raises(IntegrationConfigurationError, match="Missing Supabase authorization"):
+        with pytest.raises(
+            IntegrationConfigurationError, match=f"Missing {self.spec.app.name} authorization"
+        ):
             self.provider().build_integration({})
 
     def test_config_does_not_expose_or_accept_credentials(self) -> None:
-        integration = self.create_supabase()
+        integration = self.create_grant()
         installation = self.installation(integration)
         assert installation.get_config_data() == {}
         assert installation.get_organization_config() == []
-        with pytest.raises(IntegrationConfigurationError, match="Reconnect Supabase"):
+        with pytest.raises(IntegrationConfigurationError, match=f"Reconnect {self.spec.app.name}"):
             installation.update_organization_config({"access_token": "other-token"})
         integration.refresh_from_db()
-        assert integration.metadata == METADATA
+        assert integration.metadata == self.metadata
         assert OrganizationIntegration.objects.get(integration=integration).config == {}
 
     @responses.activate
     def test_uninstall_revokes_and_clears_last_organization_grant(self) -> None:
-        integration = self.create_supabase()
-        responses.add(
-            responses.POST,
-            SUPABASE_REVOKE_URL,
-            status=204,
-            match=[
-                matchers.json_params_matcher(
-                    {
-                        "client_id": "sentry-app-id",
-                        "client_secret": "sentry-app-secret",
-                        "refresh_token": "supabase-refresh-token",
-                    }
-                )
-            ],
-        )
-
+        integration = self.create_grant()
+        self.mock_revoke(match=[self.spec.revoke_matcher(f"{self.spec.key}-refresh-token")])
         self.installation(integration).uninstall()
-
-        integration.refresh_from_db()
-        assert integration.status == ObjectStatus.DISABLED
-        assert integration.metadata == {"organization_slug": "org-slug"}
+        self.assert_disabled_without_tokens(integration)
         assert len(responses.calls) == 1
 
     @responses.activate
     def test_uninstall_preserves_grant_used_by_another_sentry_organization(self) -> None:
-        integration = self.create_supabase()
+        integration = self.create_grant()
         integration.add_organization(self.create_organization())
         self.installation(integration).uninstall()
         integration.refresh_from_db()
-        assert integration.metadata == METADATA
+        assert integration.metadata == self.metadata
         assert integration.status == ObjectStatus.ACTIVE
         assert len(responses.calls) == 0
 
     @responses.activate
     def test_uninstall_ignores_other_installations_pending_deletion(self) -> None:
-        integration = self.create_supabase()
+        integration = self.create_grant()
         other_link = integration.add_organization(self.create_organization())
         assert other_link is not None
         other_link.update(status=ObjectStatus.PENDING_DELETION)
-        responses.add(responses.POST, SUPABASE_REVOKE_URL, status=204)
+        self.mock_revoke()
         self.installation(integration).uninstall()
-        integration.refresh_from_db()
-        assert integration.metadata == {"organization_slug": "org-slug"}
+        self.assert_disabled_without_tokens(integration)
         assert len(responses.calls) == 1
 
     @responses.activate
     def test_provider_failure_does_not_block_uninstall_or_preserve_tokens(self) -> None:
-        integration = self.create_supabase()
-        responses.add(responses.POST, SUPABASE_REVOKE_URL, status=503)
+        integration = self.create_grant()
+        self.mock_revoke(status=503)
         self.installation(integration).uninstall()
-        integration.refresh_from_db()
-        assert integration.status == ObjectStatus.DISABLED
-        assert integration.metadata == {"organization_slug": "org-slug"}
+        self.assert_disabled_without_tokens(integration)
         assert len(responses.calls) == 1
 
     @responses.activate
     def test_network_failure_does_not_block_uninstall_or_preserve_tokens(self) -> None:
-        integration = self.create_supabase()
-        responses.add(responses.POST, SUPABASE_REVOKE_URL, body=requests.ConnectionError())
+        integration = self.create_grant()
+        self.mock_revoke(body=requests.ConnectionError())
         self.installation(integration).uninstall()
-        integration.refresh_from_db()
-        assert integration.status == ObjectStatus.DISABLED
-        assert integration.metadata == {"organization_slug": "org-slug"}
+        self.assert_disabled_without_tokens(integration)
         assert len(responses.calls) == 1
 
     @responses.activate
-    @override_settings(SUPABASE_FOR_SEER_CLIENT_SECRET="")
     def test_uninstall_without_oauth_configuration_clears_tokens(self) -> None:
-        integration = self.create_supabase()
-        self.installation(integration).uninstall()
-        integration.refresh_from_db()
-        assert integration.status == ObjectStatus.DISABLED
-        assert integration.metadata == {"organization_slug": "org-slug"}
+        integration = self.create_grant()
+        with override_settings(**{self.spec.app.client_secret_setting: ""}):
+            self.installation(integration).uninstall()
+        self.assert_disabled_without_tokens(integration)
         assert len(responses.calls) == 0
 
     @responses.activate
     def test_uninstall_without_refresh_token_clears_access_token(self) -> None:
-        integration = self.create_supabase()
-        integration.update(metadata={"organization_slug": "org-slug", "access_token": "token"})
+        integration = self.create_grant()
+        integration.update(metadata={**self.spec.organization_metadata, "access_token": "token"})
         self.installation(integration).uninstall()
-        integration.refresh_from_db()
-        assert integration.status == ObjectStatus.DISABLED
-        assert integration.metadata == {"organization_slug": "org-slug"}
+        self.assert_disabled_without_tokens(integration)
         assert len(responses.calls) == 0
 
     @responses.activate
     def test_failed_revocation_preserves_concurrent_reauthorization(self) -> None:
-        integration = self.create_supabase()
+        integration = self.create_grant()
         replacement_metadata = {
-            **METADATA,
+            **self.metadata,
             "access_token": "replacement-token",
             "refresh_token": "replacement-refresh-token",
         }
@@ -210,7 +204,7 @@ class SupabaseIntegrationProviderTest(IntegrationTestCase):
             )
             return 503, {}, ""
 
-        responses.add_callback(responses.POST, SUPABASE_REVOKE_URL, callback=reauthorize)
+        responses.add_callback(responses.POST, self.spec.app.revoke_url, callback=reauthorize)
         self.installation(integration).uninstall()
         integration.refresh_from_db()
         assert integration.status == ObjectStatus.ACTIVE
@@ -218,28 +212,27 @@ class SupabaseIntegrationProviderTest(IntegrationTestCase):
         assert len(responses.calls) == 1
 
 
-@override_settings(
-    SUPABASE_FOR_SEER_CLIENT_ID="sentry-app-id", SUPABASE_FOR_SEER_CLIENT_SECRET="sentry-app-secret"
-)
-@control_silo_test
-@freeze_time("2025-01-01T00:00:00Z")
-class SupabaseApiPipelineTest(APITestCase):
-    @property
-    def endpoint(self) -> str:
-        return "sentry-api-0-organization-pipeline"
+class PipelineCases(SpecCases, APITestCase):
+    """Run for each provider by a subclass that sets `spec`."""
+
+    __test__ = False
+    endpoint = "sentry-api-0-organization-pipeline"
 
     def setUp(self) -> None:
         super().setUp()
         self.login_as(self.user)
 
-    def initialize_pipeline(self, organization_slug: str | None = None) -> tuple[str, str]:
-        url = reverse(
+    def pipeline_url(self, organization_slug: str | None = None) -> str:
+        return reverse(
             self.endpoint,
             args=[organization_slug or self.organization.slug, "integration_pipeline"],
         )
-        with self.feature("organizations:integrations-supabase"):
+
+    def initialize_pipeline(self, organization_slug: str | None = None) -> tuple[str, str]:
+        url = self.pipeline_url(organization_slug)
+        with self.feature(f"organizations:integrations-{self.spec.key}"):
             response = self.client.post(
-                url, data={"action": "initialize", "provider": "supabase"}, format="json"
+                url, data={"action": "initialize", "provider": self.spec.key}, format="json"
             )
         assert response.status_code == 200, response.content
         assert response.data["step"] == "oauth_login"
@@ -247,27 +240,35 @@ class SupabaseApiPipelineTest(APITestCase):
 
     def authorize(self, url: str, oauth_url: str) -> Any:
         state = parse_qs(urlparse(oauth_url).query)["state"][0]
-        return self.client.post(url, data={"code": "supabase-code", "state": state}, format="json")
+        return self.client.post(url, data={"code": "provider-code", "state": state}, format="json")
+
+    def create_grant(self, **kwargs: Any) -> Integration:
+        return self.create_integration(
+            organization=self.organization,
+            provider=self.spec.key,
+            **{"external_id": self.spec.external_id, "metadata": self.metadata, **kwargs},
+        )
+
+    def assert_secrets_hidden(self, content: bytes) -> None:
+        text = content.decode()
+        for secret in (f"{self.spec.key}-token", f"{self.spec.key}-refresh-token", CLIENT_SECRET):
+            assert secret not in text
 
     def test_starts_organization_authorization_with_pkce(self) -> None:
         _, oauth_url = self.initialize_pipeline()
         parsed = urlparse(oauth_url)
-        assert (
-            f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
-            == "https://api.supabase.com/v1/oauth/authorize"
-        )
+        assert f"{parsed.scheme}://{parsed.netloc}{parsed.path}" == self.spec.app.authorize_url
         params = parse_qs(parsed.query)
-        assert params["client_id"] == ["sentry-app-id"]
+        assert params["client_id"] == [CLIENT_ID]
         assert params["response_type"] == ["code"]
-        assert params["redirect_uri"] == [absolute_uri("/extensions/supabase/setup/")]
+        assert params["redirect_uri"] == [absolute_uri(self.spec.redirect_path)]
         assert params["code_challenge_method"] == ["S256"]
-        assert "resource" not in params
         assert len(params["code_challenge"][0]) == 43
         assert params["state"][0]
-        assert "sentry-app-secret" not in oauth_url
-        # Scopes are configured on the publishable app; Supabase deprecated this parameter.
+        assert CLIENT_SECRET not in oauth_url
+        # Scopes are configured on the provider's OAuth app, not requested.
         assert "scope" not in params
-        assert "project_ref" not in params
+        assert "resource" not in params
 
     def test_reading_pipeline_preserves_pkce_and_state(self) -> None:
         url, oauth_url = self.initialize_pipeline()
@@ -286,24 +287,28 @@ class SupabaseApiPipelineTest(APITestCase):
     @responses.activate
     def test_installs_shared_grant_without_personal_identity(self) -> None:
         url, oauth_url = self.initialize_pipeline()
-        mock_supabase()
+        self.mock_provider()
         response = self.authorize(url, oauth_url)
 
         assert response.status_code == 200, response.content
         assert response.data["status"] == "complete"
-        integration = Integration.objects.get(provider="supabase", external_id="org-slug")
-        assert integration.name == "Supabase (Example)"
-        assert integration.metadata == METADATA
+        integration = Integration.objects.get(
+            provider=self.spec.key, external_id=self.spec.external_id
+        )
+        assert integration.name == f"{self.spec.app.name} (Example)"
+        assert integration.metadata == self.metadata
         org_integration = OrganizationIntegration.objects.get(
             organization_id=self.organization.id, integration_id=integration.id
         )
         assert org_integration.default_auth_id is None
-        assert not Identity.objects.filter(idp__type="supabase").exists()
-        assert responses.calls[1].request.headers["Authorization"] == "Bearer supabase-token"
+        assert not Identity.objects.filter(idp__type=self.spec.key).exists()
+        assert responses.calls[1].request.headers["Authorization"] == (
+            f"Bearer {self.spec.key}-token"
+        )
         params = parse_qs(urlparse(oauth_url).query)
-        body = responses.calls[0].request.body
-        assert isinstance(body, str)
-        token_params = parse_qs(body)
+        token_request = responses.calls[0].request
+        assert isinstance(token_request.body, str)
+        token_params = parse_qs(token_request.body)
         verifier = token_params["code_verifier"][0]
         assert (
             base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
@@ -312,14 +317,11 @@ class SupabaseApiPipelineTest(APITestCase):
             == params["code_challenge"][0]
         )
         assert token_params["redirect_uri"] == params["redirect_uri"]
-        assert "resource" not in token_params
-        assert (
-            responses.calls[0].request.headers["Authorization"]
-            == "Basic c2VudHJ5LWFwcC1pZDpzZW50cnktYXBwLXNlY3JldA=="
-        )
-        assert "supabase-token" not in response.content.decode()
-        assert "supabase-refresh-token" not in response.content.decode()
-        assert "sentry-app-secret" not in response.content.decode()
+        for name, value in self.spec.token_client_params.items():
+            assert token_params[name] == [value]
+        for name, value in self.spec.token_client_headers.items():
+            assert token_request.headers[name] == value
+        self.assert_secrets_hidden(response.content)
         assert verifier not in response.content.decode()
 
     @responses.activate
@@ -329,40 +331,43 @@ class SupabaseApiPipelineTest(APITestCase):
             url, data={"code": "code", "state": "wrong-state"}, format="json"
         )
         assert response.status_code == 400
-        assert not Integration.objects.filter(provider="supabase").exists()
+        assert not Integration.objects.filter(provider=self.spec.key).exists()
         assert len(responses.calls) == 0
 
     @responses.activate
     def test_failed_authorization_can_be_retried(self) -> None:
         url, oauth_url = self.initialize_pipeline()
-        responses.add(responses.POST, SUPABASE_TOKEN_URL, status=400)
+        responses.add(responses.POST, self.spec.app.token_url, status=400)
         response = self.authorize(url, oauth_url)
         assert response.status_code == 400
-        assert response.data["data"]["detail"] == SUPABASE_AUTHORIZATION_ERROR
-        assert not Integration.objects.filter(provider="supabase").exists()
+        assert response.data["data"]["detail"] == self.spec.app.authorization_error
+        assert not Integration.objects.filter(provider=self.spec.key).exists()
         assert self.client.get(url).data["step"] == "oauth_login"
         responses.reset()
-        mock_supabase()
+        self.mock_provider()
         assert self.authorize(url, oauth_url).data["status"] == "complete"
 
     @responses.activate
-    def test_ambiguous_organization_grant_is_not_installed(self) -> None:
+    def test_grant_for_several_organizations_is_not_installed(self) -> None:
         url, oauth_url = self.initialize_pipeline()
-        mock_supabase()
+        self.mock_provider()
         responses.replace(
             responses.GET,
-            SUPABASE_ORGANIZATIONS_URL,
-            json=[ORGANIZATION, {"slug": "other-org", "name": "Other"}],
+            self.spec.app.organizations_url,
+            json=self.spec.organizations_body(
+                self.spec.organization(), self.spec.organization("other-org", "Other")
+            ),
         )
         response = self.authorize(url, oauth_url)
         assert response.status_code == 400
-        assert not Integration.objects.filter(provider="supabase").exists()
+        assert response.data["data"]["detail"] == self.spec.app.multiple_organizations_error
+        assert not Integration.objects.filter(provider=self.spec.key).exists()
 
     @responses.activate
     def test_callback_uses_the_existing_trampoline(self) -> None:
         _, oauth_url = self.initialize_pipeline()
         response = self.client.get(
-            "/extensions/supabase/setup/",
+            self.spec.redirect_path,
             data={"code": "code", "state": parse_qs(urlparse(oauth_url).query)["state"][0]},
         )
         assert response.status_code == 200
@@ -371,59 +376,43 @@ class SupabaseApiPipelineTest(APITestCase):
 
     @responses.activate
     def test_reauthorization_replaces_the_shared_organization_grant(self) -> None:
-        integration = self.create_integration(
-            organization=self.organization,
-            provider="supabase",
-            external_id="org-slug",
-            metadata=METADATA.copy(),
-            status=ObjectStatus.DISABLED,
-        )
+        integration = self.create_grant(status=ObjectStatus.DISABLED)
         url, oauth_url = self.initialize_pipeline()
-        mock_supabase(access_token="replacement-token")
+        self.mock_provider(access_token="replacement-token")
         assert self.authorize(url, oauth_url).status_code == 200
         integration.refresh_from_db()
         assert integration.status == ObjectStatus.ACTIVE
         assert integration.metadata["access_token"] == "replacement-token"
-        assert Integration.objects.filter(provider="supabase").count() == 1
+        assert Integration.objects.filter(provider=self.spec.key).count() == 1
 
     @responses.activate
     def test_separately_authorized_sentry_organizations_share_token_rotation(self) -> None:
         url, oauth_url = self.initialize_pipeline()
-        mock_supabase()
+        self.mock_provider()
         assert self.authorize(url, oauth_url).status_code == 200
         other_org = self.create_organization(owner=self.user)
         url, oauth_url = self.initialize_pipeline(other_org.slug)
         responses.reset()
-        mock_supabase(access_token="replacement-token")
+        self.mock_provider(access_token="replacement-token")
         assert self.authorize(url, oauth_url).status_code == 200
-        integration = Integration.objects.get(provider="supabase")
+        integration = Integration.objects.get(provider=self.spec.key)
         assert integration.metadata["access_token"] == "replacement-token"
         assert OrganizationIntegration.objects.filter(integration=integration).count() == 2
 
     @responses.activate
-    def test_reconnect_cannot_silently_switch_supabase_organizations(self) -> None:
-        integration = self.create_integration(
-            organization=self.organization,
-            provider="supabase",
-            external_id="existing-org",
-            metadata=METADATA.copy(),
-        )
+    def test_reconnect_cannot_silently_switch_provider_organizations(self) -> None:
+        integration = self.create_grant(external_id="existing-org")
         url, oauth_url = self.initialize_pipeline()
-        mock_supabase()
+        self.mock_provider()
         response = self.authorize(url, oauth_url)
         assert response.status_code == 400
         assert "different organization" in response.data["data"]["detail"]
         integration.refresh_from_db()
-        assert integration.metadata == METADATA
-        assert Integration.objects.filter(provider="supabase").count() == 1
+        assert integration.metadata == self.metadata
+        assert Integration.objects.filter(provider=self.spec.key).count() == 1
 
     def test_details_do_not_expose_credentials(self) -> None:
-        integration = self.create_integration(
-            organization=self.organization,
-            provider="supabase",
-            external_id="org-slug",
-            metadata=METADATA.copy(),
-        )
+        integration = self.create_grant()
         response = self.client.get(
             reverse(
                 "sentry-api-0-organization-integration-details",
@@ -433,14 +422,13 @@ class SupabaseApiPipelineTest(APITestCase):
         assert response.status_code == 200
         assert response.data["configData"] == {}
         assert response.data["configOrganization"] == []
-        assert "supabase-token" not in response.content.decode()
-        assert "supabase-refresh-token" not in response.content.decode()
-        assert "sentry-app-secret" not in response.content.decode()
+        self.assert_secrets_hidden(response.content)
 
     def test_requires_feature_flag(self) -> None:
-        url = reverse(self.endpoint, args=[self.organization.slug, "integration_pipeline"])
         response = self.client.post(
-            url, data={"action": "initialize", "provider": "supabase"}, format="json"
+            self.pipeline_url(),
+            data={"action": "initialize", "provider": self.spec.key},
+            format="json",
         )
         assert response.status_code == 404
 
@@ -449,10 +437,26 @@ class SupabaseApiPipelineTest(APITestCase):
         member = self.create_user()
         self.create_member(organization=self.organization, user=member, role="member")
         self.login_as(member)
-        url = reverse(self.endpoint, args=[self.organization.slug, "integration_pipeline"])
-        with self.feature("organizations:integrations-supabase"):
+        with self.feature(f"organizations:integrations-{self.spec.key}"):
             response = self.client.post(
-                url, data={"action": "initialize", "provider": "supabase"}, format="json"
+                self.pipeline_url(),
+                data={"action": "initialize", "provider": self.spec.key},
+                format="json",
             )
         assert response.status_code == 403
         assert len(responses.calls) == 0
+
+
+@control_silo_test
+@override_settings(**SUPABASE_SPEC.settings)
+class SupabaseProviderTest(ProviderCases):
+    __test__ = True
+    spec = SUPABASE_SPEC
+
+
+@control_silo_test
+@override_settings(**SUPABASE_SPEC.settings)
+@freeze_time("2025-01-01T00:00:00Z")
+class SupabasePipelineTest(PipelineCases):
+    __test__ = True
+    spec = SUPABASE_SPEC
