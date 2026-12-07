@@ -95,10 +95,8 @@ export type CustomInboundFilterCondition = {
   operator?: ConditionOperator;
 };
 
-// Who last edited a custom inbound filter.
-export type CustomInboundFilterEditor =
-  | (AvatarUser & {type: 'user'})
-  | {id: string; isActive: boolean; name: string; type: 'service_account'};
+// The user who last edited a custom inbound filter.
+export type CustomInboundFilterEditor = AvatarUser & {type: 'user'};
 
 // Shape returned by the custom inbound filters API.
 export type CustomInboundFilter = {

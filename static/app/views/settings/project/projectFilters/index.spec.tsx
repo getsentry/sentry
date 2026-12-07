@@ -730,58 +730,6 @@ describe('ProjectFilters', () => {
       expect(await screen.findByText('Jane Doe (jane@example.com)')).toBeInTheDocument();
     });
 
-    it('shows a bot icon for a service account that last edited a filter', async () => {
-      renderInboundFilters(
-        [
-          CustomInboundFilterFixture({
-            name: 'Edited by automation',
-            updatedBy: {
-              type: 'service_account',
-              id: '56',
-              name: 'filter-bot',
-              isActive: true,
-            },
-          }),
-        ],
-        businessProject,
-        updatedByOrg
-      );
-      expect(await screen.findByText('Edited by automation')).toBeInTheDocument();
-
-      const edited = getCell('Edited by automation', 'Edited');
-      await userEvent.hover(
-        within(edited).getByRole('img', {name: 'Service account: filter-bot'})
-      );
-      expect(await screen.findByText('Service account: filter-bot')).toBeInTheDocument();
-    });
-
-    it('marks a deleted service account in its tooltip', async () => {
-      renderInboundFilters(
-        [
-          CustomInboundFilterFixture({
-            name: 'Edited by old automation',
-            updatedBy: {
-              type: 'service_account',
-              id: '56',
-              name: 'old-bot',
-              isActive: false,
-            },
-          }),
-        ],
-        businessProject,
-        updatedByOrg
-      );
-      expect(await screen.findByText('Edited by old automation')).toBeInTheDocument();
-
-      const edited = getCell('Edited by old automation', 'Edited');
-      await userEvent.hover(
-        within(edited).getByRole('img', {name: 'Service account: old-bot (deleted)'})
-      );
-      expect(
-        await screen.findByText('Service account: old-bot (deleted)')
-      ).toBeInTheDocument();
-    });
-
     it('shows only the time when no editor is recorded', async () => {
       renderInboundFilters(
         [CustomInboundFilterFixture({name: 'Edited by nobody known', updatedBy: null})],

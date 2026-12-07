@@ -1,7 +1,6 @@
 import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
-import {IconBot} from '@sentry/icons/bot';
 import {IconDelete} from '@sentry/icons/delete';
 import {IconEdit} from '@sentry/icons/edit';
 import {IconSearch} from '@sentry/icons/search';
@@ -21,7 +20,6 @@ import type {TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 import {toast} from '@sentry/scraps/toast';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {hasEveryAccess} from 'sentry/components/acl/access';
 import {Feature} from 'sentry/components/acl/feature';
@@ -416,17 +414,6 @@ const CUSTOM_INBOUND_FILTER_EDITOR_SIZE = 16;
 function EditorAvatar({editor}: {editor: CustomInboundFilterEditor | null}) {
   if (editor === null) {
     return <Container width={`${CUSTOM_INBOUND_FILTER_EDITOR_SIZE}px`} flexShrink={0} />;
-  }
-
-  if (editor.type === 'service_account') {
-    const label = editor.isActive
-      ? t('Service account: %s', editor.name)
-      : t('Service account: %s (deleted)', editor.name);
-    return (
-      <Tooltip title={label} skipWrapper>
-        <IconBot size="md" aria-label={label} />
-      </Tooltip>
-    );
   }
 
   return <UserAvatar user={editor} size={CUSTOM_INBOUND_FILTER_EDITOR_SIZE} hasTooltip />;
