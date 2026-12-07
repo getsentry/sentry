@@ -280,14 +280,62 @@ describe('NotificationSettingsByType', () => {
       ],
     });
 
-    expect(await screen.findByRole('checkbox', {name: 'Assignments'})).toBeChecked();
+    expect(
+      await screen.findByRole('checkbox', {name: 'Issue Assignments'})
+    ).toBeChecked();
+    expect(screen.getByRole('checkbox', {name: 'Investigations'})).toBeChecked();
     expect(screen.getByRole('checkbox', {name: 'Mentions'})).not.toBeChecked();
     expect(screen.getByRole('checkbox', {name: 'Pull Requests Ready'})).toBeChecked();
-    expect(screen.getByRole('checkbox', {name: 'Completion Status'})).toBeChecked();
     expect(screen.getByRole('button', {name: 'Send notifications to'})).toHaveTextContent(
       'Email'
     );
     expect(screen.queryByText('Value\u2026')).not.toBeInTheDocument();
+  });
+
+  it('shows the issue workflow setting for issue assignments until one is saved', async () => {
+    renderComponent({
+      notificationType: 'inbox',
+      notificationOptions: [
+        {
+          id: '1',
+          scopeIdentifier: '1',
+          scopeType: 'user',
+          type: 'workflow',
+          value: 'never',
+        },
+      ],
+    });
+
+    expect(
+      await screen.findByRole('checkbox', {name: 'Issue Assignments'})
+    ).not.toBeChecked();
+    expect(screen.getByRole('checkbox', {name: 'Investigations'})).toBeChecked();
+  });
+
+  it('prefers the saved issue assignments setting over issue workflow', async () => {
+    renderComponent({
+      notificationType: 'inbox',
+      notificationOptions: [
+        {
+          id: '1',
+          scopeIdentifier: '1',
+          scopeType: 'user',
+          type: 'workflow',
+          value: 'never',
+        },
+        {
+          id: '2',
+          scopeIdentifier: '1',
+          scopeType: 'user',
+          type: 'inboxAssignments',
+          value: 'always',
+        },
+      ],
+    });
+
+    expect(
+      await screen.findByRole('checkbox', {name: 'Issue Assignments'})
+    ).toBeChecked();
   });
 
   it('shows the issue workflow delivery method for inbox until one is saved', async () => {
@@ -393,7 +441,9 @@ describe('NotificationSettingsByType', () => {
       },
     });
 
-    await userEvent.click(await screen.findByRole('checkbox', {name: 'Assignments'}));
+    await userEvent.click(
+      await screen.findByRole('checkbox', {name: 'Issue Assignments'})
+    );
 
     await waitFor(() =>
       expect(saveSettingMock).toHaveBeenCalledWith(

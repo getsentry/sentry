@@ -356,9 +356,15 @@ export const QUOTA_FIELDS = [
 export const INBOX_FIELDS = [
   {
     name: 'inboxAssignments',
-    label: t('Assignments'),
+    label: t('Issue Assignments'),
+    help: t('You or one of your teams are assigned an issue.'),
+  },
+  {
+    // Keeps its original completion status key so saved settings still apply.
+    name: 'inboxCompletionStatus',
+    label: t('Investigations'),
     help: t(
-      'You or one of your teams are assigned an issue, or added to an investigation.'
+      'You are added to an investigation, or your investigation is completed, blocked or failed.'
     ),
   },
   {
@@ -370,12 +376,5 @@ export const INBOX_FIELDS = [
     name: 'inboxPullRequestsReady',
     label: t('Pull Requests Ready'),
     help: t('Seer opened a pull request and is awaiting your review.'),
-  },
-  {
-    name: 'inboxCompletionStatus',
-    label: t('Completion Status'),
-    help: t(
-      'Your investigation is completed, blocked or failed and is awaiting your review.'
-    ),
   },
 ];

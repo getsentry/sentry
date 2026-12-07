@@ -405,6 +405,22 @@ export function NotificationSettingsByType({notificationType}: Props) {
   }
 
   const initialTopOptionData = getInitialTopOptionData();
+
+  // Like the backend, issue assignments follow the issue workflow setting until the user
+  // turns them on or off.
+  const getInboxFieldValue = (fieldName: string): boolean => {
+    const workflowOption = notificationOptionData.find(
+      option => option.type === 'workflow' && option.scopeType === 'user'
+    );
+    const hasSavedOption = notificationOptionData.some(
+      option => option.type === fieldName && option.scopeType === 'user'
+    );
+    if (fieldName === 'inboxAssignments' && workflowOption && !hasSavedOption) {
+      return workflowOption.value !== 'never';
+    }
+    return initialTopOptionData[fieldName] !== 'never';
+  };
+
   const initialProviders = getProviders();
 
   const optionMutationOptions = (fieldName: string) =>
@@ -480,7 +496,7 @@ export function NotificationSettingsByType({notificationType}: Props) {
                 key={field.name}
                 name={field.name}
                 schema={schema}
-                initialValue={initialTopOptionData[field.name] !== 'never'}
+                initialValue={getInboxFieldValue(field.name)}
                 mutationOptions={optionMutationOptions(field.name)}
               >
                 {fieldApi => (
