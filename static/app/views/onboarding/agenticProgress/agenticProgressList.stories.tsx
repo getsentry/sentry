@@ -150,14 +150,22 @@ export default Storybook.story('Agentic Onboarding Progress', story => {
   story('Created projects', () => (
     <StoryFrame>
       <Storybook.SideBySide>
-        {[['react-frontend'], createdProjectSlugs].map(projectSlugs => (
-          <Container key={projectSlugs.join()} width="340px">
+        {(
+          [
+            {status: 'completed', projectSlugs: ['react-frontend']},
+            {status: 'completed', projectSlugs: createdProjectSlugs},
+            {status: 'active', projectSlugs: createdProjectSlugs},
+            {status: 'failed', projectSlugs: createdProjectSlugs},
+          ] as const
+        ).map(({status, projectSlugs}) => (
+          <Stack key={`${status}-${projectSlugs.join()}`} gap="md" width="340px">
+            <Storybook.JSXProperty name="status" value={status} />
             <AgenticProgress
               run={makeAgenticProgressRun({
                 sequence: 3,
                 stages: pendingStages.map(stage => {
                   if (stage.stage === 'create_project') {
-                    return {...stage, status: 'completed', extra: {projectSlugs}};
+                    return {...stage, status, extra: {projectSlugs: [...projectSlugs]}};
                   }
                   if (stage.stage === 'analyze_project') {
                     return {...stage, status: 'completed'};
@@ -166,7 +174,7 @@ export default Storybook.story('Agentic Onboarding Progress', story => {
                 }),
               })}
             />
-          </Container>
+          </Stack>
         ))}
       </Storybook.SideBySide>
     </StoryFrame>

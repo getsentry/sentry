@@ -94,9 +94,15 @@ const STATUS_LABEL_TENSES: Record<AgenticProgressStageStatus, keyof StageLabels>
 function getStageLabel(stage: AgenticProgressStageState) {
   const tense = stage.status ? STATUS_LABEL_TENSES[stage.status] : 'pending';
 
-  if (stage.stage === 'create_project' && tense === 'completed') {
+  // Count the projects so the label agrees with the badges under the row.
+  // A step that did not finish keeps the imperative label; its badges are the
+  // projects the agent made before it stopped, and they still exist.
+  if (stage.stage === 'create_project') {
     const projectCount = stage.extra?.projectSlugs.length ?? 0;
-    if (projectCount > 1) {
+    if (projectCount > 1 && tense === 'active') {
+      return tn('Creating %s project', 'Creating %s projects', projectCount);
+    }
+    if (projectCount > 1 && tense === 'completed') {
       return tn('Created %s project', 'Created %s projects', projectCount);
     }
   }

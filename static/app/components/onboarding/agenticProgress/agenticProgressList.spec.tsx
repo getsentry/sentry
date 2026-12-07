@@ -221,6 +221,80 @@ describe('AgenticProgressList', () => {
     await waitFor(() => expect(projectsRequest).toHaveBeenCalled());
   });
 
+  it.each([
+    {status: 'active', label: 'Creating 2 projects'},
+    {status: 'waiting', label: 'Creating 2 projects'},
+    {status: 'completed', label: 'Created 2 projects'},
+  ] as const)(
+    'counts the projects on a $status project step as "$label"',
+    async ({status, label}) => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/projects/',
+        body: [
+          ProjectFixture({slug: 'react-frontend'}),
+          ProjectFixture({slug: 'python-backend'}),
+        ],
+      });
+
+      render(
+        <AgenticProgress
+          run={AgenticProgressRunFixture({
+            stages: [
+              {
+                stage: 'create_project',
+                status,
+                eventNote: null,
+                extra: {projectSlugs: ['react-frontend', 'python-backend']},
+              },
+            ],
+          })}
+        />
+      );
+
+      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(await screen.findByText('react-frontend')).toBeInTheDocument();
+      expect(screen.getByText('python-backend')).toBeInTheDocument();
+    }
+  );
+
+  it.each([
+    {status: 'failed', tag: 'Failed'},
+    {status: 'skipped', tag: 'Skipped'},
+    {status: 'bypassed', tag: 'Bypassed'},
+  ] as const)(
+    'keeps the projects made before a $status project step stopped',
+    async ({status, tag}) => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/projects/',
+        body: [
+          ProjectFixture({slug: 'react-frontend'}),
+          ProjectFixture({slug: 'python-backend'}),
+        ],
+      });
+
+      render(
+        <AgenticProgress
+          run={AgenticProgressRunFixture({
+            stages: [
+              {
+                stage: 'create_project',
+                status,
+                eventNote: null,
+                extra: {projectSlugs: ['react-frontend', 'python-backend']},
+              },
+            ],
+          })}
+        />
+      );
+
+      expect(screen.getByText('Create project')).toBeInTheDocument();
+      expect(screen.getByText(tag)).toBeInTheDocument();
+      expect(await screen.findByText('react-frontend')).toBeInTheDocument();
+      expect(screen.getByText('python-backend')).toBeInTheDocument();
+      expect(screen.queryByText(/2 projects/)).not.toBeInTheDocument();
+    }
+  );
+
   it('collapses into a summary and hands back the first issue once complete', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/projects/',
