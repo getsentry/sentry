@@ -490,8 +490,9 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
             events or previous["status"] != run.checkpoint["status"]
         ):
             notebook_id = int(previous["notebook_id"])
-            # Only alert-started breached metric investigations have Slack threads to update.
             if (
+                # For now, only update Slack and other entrypoints for alert-started breached metric investigations.
+                # Matches Notebook query in process_investigation_updates
                 run.definition.get("name") == "breached_metrics"
                 and run.checkpoint.get("input", {}).get("type") != "manual"
             ):

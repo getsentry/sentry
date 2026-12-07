@@ -333,6 +333,7 @@ def _start_autofix_workflow(
     try:
         # TODO: Send the workflow's input.
         with viewer_context_scope(viewer_context):
+            # TODO: make this request in an outbox handler after notebook/output commit, using a util rather than api client
             response = client.post(
                 path=f"/organizations/{run.organization_id}/investigation-workflows/runs/",
                 data={"workflow": "autofix", "requestId": str(request_id)},
