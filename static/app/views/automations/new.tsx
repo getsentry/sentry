@@ -4,7 +4,7 @@ import * as Sentry from '@sentry/react';
 import {useQueryClient} from '@tanstack/react-query';
 import orderBy from 'lodash/orderBy';
 import {Observer} from 'mobx-react-lite';
-import {parseAsNativeArrayOf, parseAsString, useQueryState} from 'nuqs';
+import {parseAsBoolean, parseAsNativeArrayOf, parseAsString, useQueryState} from 'nuqs';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
@@ -26,6 +26,7 @@ import {useProjects} from 'sentry/utils/useProjects';
 
 import {
   AutomationBuilderContext,
+  feedbackAutomationBuilderState,
   useAutomationBuilderReducer,
 } from './components/automationBuilderContext';
 import {AutomationBuilderErrorContext} from './components/automationBuilderErrorContext';
@@ -41,7 +42,10 @@ import {getAutomationAnalyticsPayload} from './components/forms/common/getAutoma
 import {AutomationFormProvider} from './components/forms/context';
 import {useAutomationBuilderErrors} from './hooks/useAutomationBuilderErrors';
 import {mapAutomationFormErrors} from './utils/mapAutomationFormErrors';
-import {hasAutomationWriteAccess} from './utils/permissions';
+import {
+  hasAllProjectsAutomationWriteAccess,
+  hasAutomationWriteAccess,
+} from './utils/permissions';
 import {resolveDetectorIdsForProjects} from './utils/resolveDetectorIdsForProjects';
 import {useCreateAutomation} from './hooks';
 import {makeAutomationBasePathname, makeAutomationDetailsPathname} from './pathnames';
@@ -70,18 +74,31 @@ function useInitialFormData() {
     'connectedIds',
     parseAsNativeArrayOf(parseAsString)
   );
-  const [projectId] = useQueryState('project', parseAsString);
+  const [projectIds] = useQueryState('project', parseAsNativeArrayOf(parseAsString));
+  const [allProjects] = useQueryState('allProjects', parseAsBoolean);
   const {projects} = useProjects();
   const writableProjects = projects.filter(project =>
     hasAutomationWriteAccess({organization, project})
   );
 
+  const defaults = {
+    ...INITIAL_FORM_DATA_DEFAULTS,
+    // Only a single environment can be picked, so ignore multi-environment selections.
+    environment: selection.environments.length === 1 ? selection.environments[0]! : null,
+  };
+
   // If URL params are passed, use them
   if (connectedIds.length > 0) {
-    return {...INITIAL_FORM_DATA_DEFAULTS, detectorIds: connectedIds};
+    return {...defaults, detectorIds: connectedIds};
   }
-  if (projectId && writableProjects.some(project => project.id === projectId)) {
-    return {...INITIAL_FORM_DATA_DEFAULTS, projectIds: [projectId]};
+  if (allProjects && hasAllProjectsAutomationWriteAccess(organization)) {
+    return {...defaults, allProjects: true};
+  }
+  const writableUrlProjectIds = writableProjects
+    .filter(project => projectIds.includes(project.id))
+    .map(project => project.id);
+  if (writableUrlProjectIds.length > 0) {
+    return {...defaults, projectIds: writableUrlProjectIds};
   }
 
   // If any specific projects are selected, use the first one
@@ -89,7 +106,7 @@ function useInitialFormData() {
     selection.projects.includes(Number(project.id))
   );
   if (initialSelectedProject) {
-    return {...INITIAL_FORM_DATA_DEFAULTS, projectIds: [initialSelectedProject.id]};
+    return {...defaults, projectIds: [initialSelectedProject.id]};
   }
 
   // Otherwise use the first project where the user can create an alert.
@@ -99,10 +116,7 @@ function useInitialFormData() {
     ['desc', 'desc']
   );
   const firstUserProject = sortedUserProjects[0];
-  return {
-    ...INITIAL_FORM_DATA_DEFAULTS,
-    projectIds: firstUserProject ? [firstUserProject.id] : [],
-  };
+  return {...defaults, projectIds: firstUserProject ? [firstUserProject.id] : []};
 }
 
 export default function AutomationNewSettings() {
@@ -110,7 +124,10 @@ export default function AutomationNewSettings() {
   const queryClient = useQueryClient();
   const organization = useOrganization();
   const model = useMemo(() => new FormModel(), []);
-  const {state, actions} = useAutomationBuilderReducer();
+  const [template] = useQueryState('template', parseAsString);
+  const {state, actions} = useAutomationBuilderReducer(
+    template === 'feedback' ? feedbackAutomationBuilderState : undefined
+  );
   const theme = useTheme();
   const maxWidth = theme.breakpoints.lg;
   const initialData = useInitialFormData();

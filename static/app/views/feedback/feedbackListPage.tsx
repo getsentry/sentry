@@ -19,6 +19,7 @@ import {FeedbackApiOptions} from 'sentry/components/feedback/useFeedbackApiOptio
 import {useHaveSelectedProjectsSetupFeedback} from 'sentry/components/feedback/useFeedbackOnboarding';
 import {useFeedbackSlug} from 'sentry/components/feedback/useFeedbackSlug';
 import {useRedirectToFeedbackFromEvent} from 'sentry/components/feedback/useRedirectToFeedbackFromEvent';
+import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
@@ -27,12 +28,41 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {makeAutomationCreatePathname} from 'sentry/views/automations/pathnames';
+import {hasAllProjectsAutomationWriteAccess} from 'sentry/views/automations/utils/permissions';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 const userFeedbackFeedbackOptions = {
   messagePlaceholder: t('How can we improve the Feedback experience?'),
   tags: {'feedback.source': 'feedback-list'},
 };
+
+/**
+ * Projects a new feedback alert starts with, based on what the page is showing.
+ */
+function useFeedbackAlertSource(
+  feedbackProjectSlug: string
+): {allProjects: true} | {project: string[]} {
+  const organization = useOrganization();
+  const {projects} = useProjects();
+  const {selection} = usePageFilters();
+
+  const feedbackProject = projects.find(p => p.slug === feedbackProjectSlug);
+  if (feedbackProject) {
+    return {project: [feedbackProject.id]};
+  }
+
+  const isAllProjects = selection.projects.includes(ALL_ACCESS_PROJECTS);
+  if (isAllProjects && hasAllProjectsAutomationWriteAccess(organization)) {
+    return {allProjects: true};
+  }
+  if (!isAllProjects && selection.projects.length > 0) {
+    return {project: selection.projects.map(String)};
+  }
+
+  // All or My Projects is too many to list, so start with one that has feedback.
+  const project = projects.find(p => p.isMember && p.hasFeedbacks);
+  return {project: project ? [project.id] : []};
+}
 
 function PageContent({
   feedbackProjectSlug,
@@ -46,13 +76,18 @@ function PageContent({
   hideTop: boolean;
 }) {
   const organization = useOrganization();
-  const {projects} = useProjects();
-  const feedbackProjectId = projects.find(p => p.slug === feedbackProjectSlug)?.id;
+  const {selection} = usePageFilters();
+  const alertSource = useFeedbackAlertSource(feedbackProjectSlug);
   const createAlertAction = {
     icon: <IconSiren />,
     to: {
       pathname: makeAutomationCreatePathname(organization.slug),
-      query: {referrer: 'feedback-list-page', project: feedbackProjectId},
+      query: {
+        referrer: 'feedback-list-page',
+        template: 'feedback',
+        ...alertSource,
+        environment: selection.environments,
+      },
     },
   };
 

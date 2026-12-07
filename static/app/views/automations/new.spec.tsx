@@ -631,6 +631,94 @@ describe('AutomationNewSettings', () => {
     expect(screen.queryByText('filter-project')).not.toBeInTheDocument();
   });
 
+  it('pre-selects every project from repeated project query params', async () => {
+    const firstProject = ProjectFixture({id: '2', slug: 'first-project', isMember: true});
+    const secondProject = ProjectFixture({
+      id: '3',
+      slug: 'second-project',
+      isMember: true,
+    });
+    ProjectsStore.loadInitialData([firstProject, secondProject]);
+
+    render(<AutomationNewSettings />, {
+      organization,
+      initialRouterConfig: {
+        location: {pathname: '/', query: {project: [firstProject.id, secondProject.id]}},
+      },
+    });
+
+    expect(await screen.findByText('first-project')).toBeInTheDocument();
+    expect(screen.getByText('second-project')).toBeInTheDocument();
+  });
+
+  it('starts on all projects from the allProjects query param', async () => {
+    ProjectsStore.loadInitialData([
+      ProjectFixture({id: '2', slug: 'my-project', isMember: true}),
+    ]);
+
+    render(<AutomationNewSettings />, {
+      organization,
+      initialRouterConfig: {location: {pathname: '/', query: {allProjects: 'true'}}},
+    });
+
+    expect(
+      await screen.findByRole('radio', {name: 'Alert on all issues in all projects'})
+    ).toBeChecked();
+    expect(screen.queryByText('my-project')).not.toBeInTheDocument();
+  });
+
+  it('ignores the allProjects query param without org:write', async () => {
+    const project = ProjectFixture({
+      id: '2',
+      slug: 'my-project',
+      isMember: true,
+      access: ['project:read', 'alerts:write'],
+    });
+    ProjectsStore.loadInitialData([project]);
+
+    render(<AutomationNewSettings />, {
+      organization: OrganizationFixture({access: ['org:read', 'alerts:read']}),
+      initialRouterConfig: {
+        location: {pathname: '/', query: {allProjects: 'true', project: project.id}},
+      },
+    });
+
+    expect(
+      await screen.findByRole('radio', {name: 'Alert on all issues in selected projects'})
+    ).toBeChecked();
+    expect(screen.getByText('my-project')).toBeInTheDocument();
+  });
+
+  it('pre-selects the environment when one is selected in page filters', async () => {
+    const project = ProjectFixture({
+      id: '2',
+      slug: 'my-project',
+      isMember: true,
+      environments: ['production', 'staging'],
+    });
+    ProjectsStore.loadInitialData([project]);
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({projects: [Number(project.id)], environments: ['production']})
+    );
+
+    render(<AutomationNewSettings />, {organization});
+
+    expect(await screen.findByRole('button', {name: 'production'})).toBeInTheDocument();
+  });
+
+  it('starts from the feedback template', async () => {
+    render(<AutomationNewSettings />, {
+      organization,
+      initialRouterConfig: {
+        location: {pathname: '/', query: {connectedIds: '123', template: 'feedback'}},
+      },
+    });
+
+    expect(await screen.findByText('A new issue is created')).toBeInTheDocument();
+    expect(screen.queryByText('An issue is resolved')).not.toBeInTheDocument();
+    expect(screen.getByText('feedback')).toBeInTheDocument();
+  });
+
   it('pre-selects the first member project when "my projects" is selected', async () => {
     const memberProject = ProjectFixture({
       id: '3',

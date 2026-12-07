@@ -8,6 +8,7 @@ import {
 } from 'react';
 import {uuid4} from '@sentry/core';
 
+import {GroupCategory} from 'sentry/types/group';
 import type {
   Action,
   ActionConfig,
@@ -169,6 +170,31 @@ const initialAutomationBuilderState: AutomationBuilderState = {
   },
   actionFilters: [
     {id: '0', logicType: DataConditionGroupLogicType.ALL, conditions: [], actions: []},
+  ],
+};
+
+/**
+ * Starting point for alerts on new user feedback. Each feedback creates its own
+ * issue, so only alert when one is created.
+ */
+export const feedbackAutomationBuilderState: AutomationBuilderState = {
+  triggers: {
+    id: 'when',
+    logicType: DataConditionGroupLogicType.ANY_SHORT_CIRCUIT,
+    conditions: [createCondition(DataConditionType.FIRST_SEEN_EVENT)],
+  },
+  actionFilters: [
+    {
+      id: '0',
+      logicType: DataConditionGroupLogicType.ALL,
+      conditions: [
+        {
+          ...createCondition(DataConditionType.ISSUE_CATEGORY),
+          comparison: {value: GroupCategory.FEEDBACK, include: true},
+        },
+      ],
+      actions: [],
+    },
   ],
 };
 
