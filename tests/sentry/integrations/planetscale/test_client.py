@@ -51,15 +51,48 @@ def test_rejects_incorrect_scopes(scope: Any) -> None:
 
 
 @responses.activate
-def test_accepts_level_prefixed_scopes_and_observed_lifetime() -> None:
+@pytest.mark.parametrize(
+    "scope",
+    [
+        " ".join(PLANETSCALE.scopes),
+        "user:read_organizations organization:read_databases organization:read_branches "
+        "organization:read_insights",
+    ],
+    ids=["unprefixed", "level-prefixed"],
+)
+def test_accepts_exact_scopes(scope: str) -> None:
     responses.add(
-        responses.POST,
-        PLANETSCALE.token_url,
-        json=PLANETSCALE_SPEC.token_response(
-            expires_in=2629746,
-            scope=" ".join(f"organization:{scope}" for scope in PLANETSCALE.scopes),
-        ),
+        responses.POST, PLANETSCALE.token_url, json=PLANETSCALE_SPEC.token_response(scope=scope)
     )
     assert PLANETSCALE.refresh_access_token("refresh-token").access_token.get_secret_value() == (
         "planetscale-access-token"
     )
+
+
+@responses.activate
+@pytest.mark.parametrize(
+    "expires_in",
+    # 2629746 is the lifetime PlanetScale issues; 2678400 is 31 days.
+    [2629746, 2678400],
+)
+def test_accepts_token_lifetimes_up_to_31_days(expires_in: int) -> None:
+    responses.add(
+        responses.POST,
+        PLANETSCALE.token_url,
+        json=PLANETSCALE_SPEC.token_response(expires_in=expires_in),
+    )
+    assert PLANETSCALE.refresh_access_token("refresh-token").access_token.get_secret_value() == (
+        "planetscale-access-token"
+    )
+
+
+@responses.activate
+def test_rejects_token_lifetime_over_31_days() -> None:
+    responses.add(
+        responses.POST,
+        PLANETSCALE.token_url,
+        json=PLANETSCALE_SPEC.token_response(expires_in=2678401),
+    )
+    with pytest.raises(IntegrationConfigurationError) as excinfo:
+        PLANETSCALE.refresh_access_token("refresh-token")
+    assert str(excinfo.value) == PLANETSCALE.response_error
