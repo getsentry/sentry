@@ -7,6 +7,7 @@ from sentry.notifications.platform.tracking import NotificationLink
 from sentry.notifications.platform.types import NotificationSource
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
+    build_investigation_thread_context,
     update_investigation_work_object,
 )
 from sentry.shared_integrations.exceptions import IntegrationError
@@ -206,3 +207,35 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
             update_investigation_work_object(investigation=self.investigation)
 
         self.mock_update.assert_not_called()
+
+
+class BuildInvestigationThreadContextTest(AnnouncementTestBase):
+    def context(
+        self, *, organization_id: int | None = None, thread_ts: str = ANNOUNCEMENT_TS
+    ) -> str | None:
+        return build_investigation_thread_context(
+            organization_id=organization_id or self.organization.id,
+            integration_id=self.integration.id,
+            channel_id=CHANNEL_ID,
+            thread_ts=thread_ts,
+        )
+
+    def test_alert_thread_describes_its_investigation(self) -> None:
+        self.announce()
+
+        context = self.context()
+
+        assert context is not None
+        assert f'Seer investigation {self.investigation.id}, "Checkout is slow"' in context
+        assert self.investigation.get_absolute_url() in context
+        assert "Summary: A slow query blocked checkout" in context
+
+    def test_other_threads_have_no_context(self) -> None:
+        self.announce()
+
+        assert self.context(thread_ts="1712345678.999999") is None
+
+    def test_investigation_of_another_organization_is_not_described(self) -> None:
+        self.announce()
+
+        assert self.context(organization_id=self.create_organization().id) is None
