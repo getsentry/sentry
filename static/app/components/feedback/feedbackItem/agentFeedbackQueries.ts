@@ -1,9 +1,11 @@
 import {
   SEARCH_GEN_AI__TOOL__NAME,
+  SEARCH_MCP__METHOD__NAME,
   SEARCH_MCP__SESSION__ID,
   SEARCH_MCP__TOOL__NAME,
   SEARCH_USER__EMAIL,
   SEARCH_USER__ID,
+  SEARCH_USER__IP_ADDRESS,
   SEARCH_USER__USERNAME,
 } from '@sentry/conventions/attributes/search';
 import {skipToken} from '@tanstack/react-query';
@@ -19,6 +21,13 @@ export const TOOL_CALL_LOOKBACK_MINUTES = 10;
 export const TOOL_CALL_FIELDS = [
   SEARCH_GEN_AI__TOOL__NAME,
   SEARCH_MCP__TOOL__NAME,
+  'span.status',
+  'span.duration',
+  'timestamp',
+];
+/** Explore names the tool once, in the description, instead of in both name attributes. */
+export const TOOL_CALL_EXPLORE_FIELDS = [
+  'span.description',
   'span.status',
   'span.duration',
   'timestamp',
@@ -39,6 +48,8 @@ function getAgentActivityUser(event: Event) {
     [SEARCH_USER__ID, event.user?.id],
     [SEARCH_USER__EMAIL, event.user?.email],
     [SEARCH_USER__USERNAME, event.user?.username],
+    // Agents that never call `setUser()` are only known by their address.
+    [SEARCH_USER__IP_ADDRESS, event.user?.ip_address],
   ] as const;
   for (const [key, value] of userFields) {
     if (value?.trim()) {
@@ -64,20 +75,21 @@ function getAgentActivityScope(event: Event) {
 
 export function getAgentToolCallSearch(event: Event) {
   const scope = getAgentActivityScope(event);
-  const end = Date.parse(event.dateCreated ?? event.dateReceived);
-  if (!Number.isFinite(end)) {
+  const submittedAt = Date.parse(event.dateCreated ?? event.dateReceived);
+  if (!Number.isFinite(submittedAt)) {
     return;
   }
+  // The event time is cut to the second, which would drop the calls made in
+  // the second before the report.
+  const end = submittedAt + 1000;
 
   const search = new MutableSearch('span.op:mcp.server');
-  search.addOp('(');
-  search.addFilterValue('has', SEARCH_MCP__TOOL__NAME);
-  search.addOp('OR');
-  search.addFilterValue('has', SEARCH_GEN_AI__TOOL__NAME);
-  search.addOp(')');
+  search.addFilterValue(SEARCH_MCP__METHOD__NAME, 'tools/call');
   if (scope.value) {
     search.addFilterValue(scope.key, scope.value);
   }
+  // Explore keeps the submission, which marks where the report was sent.
+  const exploreQuery = search.formatString();
   const submissionSpanId = event.contexts.trace?.span_id;
   if (scope.trace && submissionSpanId && /^[a-f0-9]{16}$/i.test(submissionSpanId)) {
     search.addFilterValue('!span_id', submissionSpanId);
@@ -85,9 +97,11 @@ export function getAgentToolCallSearch(event: Event) {
 
   return {
     scope,
-    start: new Date(end - TOOL_CALL_LOOKBACK_MINUTES * 60_000).toISOString(),
+    start: new Date(submittedAt - TOOL_CALL_LOOKBACK_MINUTES * 60_000).toISOString(),
     end: new Date(end).toISOString(),
+    submittedAt: new Date(submittedAt).toISOString(),
     query: search.formatString(),
+    exploreQuery,
   };
 }
 

@@ -33,7 +33,7 @@ import {
   getCallToolName,
   getReportedTool,
   isFailedCall,
-  TOOL_CALL_FIELDS,
+  TOOL_CALL_EXPLORE_FIELDS,
   TOOL_CALL_LOOKBACK_MINUTES,
   type AgentToolCall,
   type AgentToolCallSearch,
@@ -89,9 +89,9 @@ function ExploreButton({
   const exploreUrl = getExploreUrl({
     organization,
     mode: Mode.SAMPLES,
-    query: search.query,
+    query: search.exploreQuery,
     sort: '-timestamp',
-    field: TOOL_CALL_FIELDS,
+    field: TOOL_CALL_EXPLORE_FIELDS,
     selection: {
       datetime: {start: search.start, end: search.end, period: null, utc: null},
       projects: [Number(project.id)],
@@ -135,9 +135,13 @@ function ToolCallTable({
     })
   );
   const calls = data?.data ?? [];
-  const reportedCallId = reportedTool
-    ? calls.find(call => getCallToolName(call) === reportedTool)?.id
-    : undefined;
+  const reportedCalls = reportedTool
+    ? calls.filter(call => getCallToolName(call) === reportedTool)
+    : [];
+  // Agents report the call that went wrong, not a later retry that worked.
+  const reportedCallId = (
+    reportedCalls.find(call => isFailedCall(call['span.status'])) ?? reportedCalls[0]
+  )?.id;
 
   // Without a scope the query never runs, so there is nothing to load.
   if (!search?.scope.value || (!isLoading && !isError && !calls.length)) {
@@ -183,7 +187,7 @@ function ToolCallTable({
         </Table.HeaderRow>
       }
     >
-      <FeedbackSubmissionRow date={search.end} />
+      <FeedbackSubmissionRow date={search.submittedAt} />
       {isLoading ? (
         <ToolCallSkeletonRows />
       ) : isError ? (
@@ -196,7 +200,7 @@ function ToolCallTable({
             project={project}
             reported={call.id === reportedCallId}
             routingHint={data?.meta?.routingHint}
-            submittedAt={search.end}
+            submittedAt={search.submittedAt}
           />
         ))
       )}
