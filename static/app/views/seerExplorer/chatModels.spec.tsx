@@ -1,4 +1,5 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {SeerChatModelsFixture} from 'sentry-fixture/seerChatModels';
 
 import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -24,6 +25,10 @@ describe('useChatModelSelection', () => {
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/chat-models/`,
+      body: SeerChatModelsFixture(),
+    });
   });
 
   it('starts a new chat on the default and follows it without a last pick', async () => {
@@ -195,6 +200,49 @@ describe('useChatModelSelection', () => {
 
     await waitFor(() => expect(result.current?.selection).toEqual(OPUS_HIGH));
     expect(result.current?.readOnly).toBe(true);
+  });
+
+  it('shows nothing until the models load', async () => {
+    const chatModels = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/chat-models/`,
+      body: SeerChatModelsFixture({
+        models: [
+          {alias: 'opus-6', label: 'Opus 6', efforts: ['high'], default_effort: 'high'},
+        ],
+      }),
+    });
+    MockApiClient.addMockResponse({
+      url,
+      body: {last_model_selection: null, default_model_selection: SONNET_MEDIUM},
+    });
+
+    const {result} = renderHookWithProviders(() => useChatModelSelection(NEW_CHAT), {
+      organization,
+    });
+
+    expect(result.current?.selection).toBeUndefined();
+    expect(result.current?.models).toEqual([]);
+    await waitFor(() => expect(result.current?.selection).toEqual(SONNET_MEDIUM));
+    expect(chatModels).toHaveBeenCalledTimes(1);
+    expect(result.current?.models.map(model => model.alias)).toEqual(['opus-6']);
+  });
+
+  it('is null when chat offers no models', async () => {
+    const chatModels = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/chat-models/`,
+      body: {models: [], default_selection: null},
+    });
+    MockApiClient.addMockResponse({
+      url,
+      body: {last_model_selection: null, default_model_selection: null},
+    });
+
+    const {result} = renderHookWithProviders(() => useChatModelSelection(NEW_CHAT), {
+      organization,
+    });
+
+    await waitFor(() => expect(chatModels).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current).toBeNull());
   });
 
   it('is null for a chat Seer stored no model for', () => {

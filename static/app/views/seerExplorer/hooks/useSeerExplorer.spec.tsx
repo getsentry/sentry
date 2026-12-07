@@ -1,6 +1,7 @@
 import {useQueryClient, type QueryClient} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {SeerChatModelsFixture} from 'sentry-fixture/seerChatModels';
 
 import {
   act,
@@ -2296,6 +2297,13 @@ describe('useSeerExplorer', () => {
     });
     const pickUrl = `/organizations/${tokenBilledOrg.slug}/seer/chat-model-selection/`;
     const chatUrl = `/organizations/${tokenBilledOrg.slug}/seer/explorer-chat/`;
+
+    beforeEach(() => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${tokenBilledOrg.slug}/seer/chat-models/`,
+        body: SeerChatModelsFixture(),
+      });
+    });
 
     it("sends the picked model with a new chat's first message", async () => {
       MockApiClient.addMockResponse({
