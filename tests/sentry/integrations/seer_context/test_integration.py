@@ -110,6 +110,16 @@ class ProviderCases(SpecCases, IntegrationTestCase):
             "metadata": self.metadata,
         }
 
+    def test_instructions_name_the_provider(self) -> None:
+        installation = self.installation(self.create_grant())
+        [instructions] = installation.get_dynamic_display_information()["configure_integration"][
+            "instructions"
+        ]
+        assert instructions == (
+            f"{installation.access_description} "
+            f"Reconnect {self.spec.app.name} to update its authorization."
+        )
+
     def test_requires_authorization(self) -> None:
         with pytest.raises(
             IntegrationConfigurationError, match=f"Missing {self.spec.app.name} authorization"

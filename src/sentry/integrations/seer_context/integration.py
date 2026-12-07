@@ -10,6 +10,8 @@ from urllib.parse import urlencode
 
 from django.http import HttpRequest
 from django.utils.crypto import constant_time_compare
+from django.utils.functional import Promise
+from django.utils.translation import gettext_lazy as _
 
 from sentry import features
 from sentry.constants import ObjectStatus
@@ -107,7 +109,7 @@ class SeerContextIntegration(IntegrationInstallation):
 
     app: ClassVar[SeerContextOAuthApp]
     # What Seer can read, shown on the integration's configuration page.
-    access_description: ClassVar[str]
+    access_description: ClassVar[str | Promise]
 
     def get_client(self) -> SeerContextClient:
         return SeerContextClient(self.app, self.model)
@@ -125,8 +127,9 @@ class SeerContextIntegration(IntegrationInstallation):
         return {
             "configure_integration": {
                 "instructions": [
-                    f"{self.access_description} "
-                    f"Reconnect {self.app.name} to update its authorization."
+                    _("{access_description} Reconnect {name} to update its authorization.").format(
+                        access_description=self.access_description, name=self.app.name
+                    )
                 ]
             }
         }
@@ -147,9 +150,15 @@ class SeerContextIntegration(IntegrationInstallation):
 
 
 class SeerContextIntegrationProvider(IntegrationProvider):
-    """Subclasses set `app`, `integration_cls`, `metadata`, and `key` equal to `app.key`."""
+    """Subclasses set `app`, `integration_cls` and `metadata`. `key` comes from `app`."""
 
     app: ClassVar[SeerContextOAuthApp]
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        # The redirect path, state keys and feature flag all derive from `app.key`.
+        cls.key = cls.app.key
+
     features = frozenset([IntegrationFeatures.SEER_CONTEXT])
     requires_feature_flag = True
     allow_multiple = False
@@ -188,11 +197,15 @@ class SeerContextIntegrationProvider(IntegrationProvider):
 class SeerContextOrgMonitoringProvider(OrgMonitoringProvider):
     """Gives Seer the grant's access token, gated on `organizations:integrations-<app.key>`.
 
-    Subclasses set `app` and `provider_key` equal to `app.key`, and register the class in
-    `org_monitoring_provider_registry`.
+    Subclasses set `app` and register the class in `org_monitoring_provider_registry` under
+    `app.key`. `provider_key` comes from `app`.
     """
 
     app: ClassVar[SeerContextOAuthApp]
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        cls.provider_key = cls.app.key
 
     def build_connection(self, organization: Organization) -> list[HeaderAuthConnectionData] | None:
         if not features.has(f"organizations:integrations-{self.app.key}", organization):

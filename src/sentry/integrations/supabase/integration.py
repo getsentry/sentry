@@ -34,13 +34,12 @@ metadata = IntegrationMetadata(
 
 class SupabaseIntegration(SeerContextIntegration):
     app = SUPABASE
-    access_description = (
+    access_description = _(
         "Seer can read logs and current metrics across this Supabase organization's projects."
     )
 
 
 class SupabaseIntegrationProvider(SeerContextIntegrationProvider):
-    key = IntegrationProviderSlug.SUPABASE.value
     app = SUPABASE
     metadata = metadata
     integration_cls = SupabaseIntegration
@@ -48,5 +47,4 @@ class SupabaseIntegrationProvider(SeerContextIntegrationProvider):
 
 @org_monitoring_provider_registry.register(IntegrationProviderSlug.SUPABASE.value)
 class SupabaseOrgMonitoringProvider(SeerContextOrgMonitoringProvider):
-    provider_key = IntegrationProviderSlug.SUPABASE.value
     app = SUPABASE

@@ -17,7 +17,8 @@ user, and Sentry organizations that authorize the same provider organization sha
    its abstract hooks. See `supabase/client.py`.
 2. Subclass `SeerContextIntegration`, `SeerContextIntegrationProvider` and
    `SeerContextOrgMonitoringProvider` in `<key>/integration.py`, and register the
-   monitoring provider. See `supabase/integration.py`.
+   monitoring provider. Each sets `app`; `key` and `provider_key` are taken from it. See
+   `supabase/integration.py`.
 3. Add the key to `IntegrationProviderSlug` in `sentry/integrations/types.py`.
 4. In `sentry/conf/server.py`, add `<KEY>_FOR_SEER_CLIENT_ID` and
    `<KEY>_FOR_SEER_CLIENT_SECRET`, and the provider to `SENTRY_DEFAULT_INTEGRATIONS`.

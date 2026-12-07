@@ -19,6 +19,7 @@ from sentry.locks import locks
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError
 from sentry.silo.base import control_silo_function
 from sentry.utils.locking import UnableToAcquireLock
+from sentry.utils.locking.lock import Lock
 
 if TYPE_CHECKING:
     from sentry.integrations.services.integration import RpcIntegration
@@ -267,7 +268,7 @@ class SeerContextClient:
         self.app = app
         self.integration = integration
 
-    def _lock(self) -> Any:
+    def _lock(self) -> Lock:
         return locks.get(
             f"{self.app.key}:access-token:{self.integration.id}",
             duration=30,
