@@ -161,6 +161,8 @@ class RecordScheduledAutomationRunTest(TestCase):
     @patch("sentry.seer.workflows.scheduled.client.post")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_cron_run_starts_autofix_workflow(self, top_issue: MagicMock, post: MagicMock) -> None:
+        Factories.create_seer_workflow_config_project(self.config, self.project)
+        self.create_project(organization=self.organization)  # Outside the automation's scope.
         with outbox_runner():
             account = self.create_service_account(organization=self.organization)
         self.config.update(service_account_id=account.id)
@@ -204,7 +206,8 @@ class RecordScheduledAutomationRunTest(TestCase):
         )
         assert kwargs["data"]["workflow"] == "autofix"
         assert kwargs["data"]["input"] == TOP_ISSUE
-        top_issue.assert_called_once_with(self.config)
+        # Only the automation's selected projects are searched.
+        top_issue.assert_called_once_with(self.organization.id, [self.project])
         assert kwargs["user"].service_account_id == account.id
         assert kwargs["auth"].entity_id == account.id
         assert self.is_scheduled()
@@ -587,10 +590,9 @@ class SyncScheduleTest(TestCase):
 class TopIssueByVolumeTest(TestCase, SnubaTestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.config = Factories.create_seer_workflow_config(
-            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
-        )
-        Factories.create_seer_workflow_config_project(self.config, self.project)
+
+    def top_issue(self) -> dict[str, Any] | None:
+        return top_issue_by_volume(self.organization.id, [self.project])
 
     def store_events(self, fingerprint: str, count: int, **kwargs: Any) -> Group:
         for _ in range(count):
@@ -610,7 +612,7 @@ class TopIssueByVolumeTest(TestCase, SnubaTestCase):
         self.store_events("quiet", 1)
         loud = self.store_events("loud", 3)
 
-        assert top_issue_by_volume(self.config) == {
+        assert self.top_issue() == {
             "group_id": loud.id,
             "short_id": loud.qualified_short_id,
             "title": loud.title,
@@ -622,27 +624,38 @@ class TopIssueByVolumeTest(TestCase, SnubaTestCase):
         recent = self.store_events("recent", 2)
         self.store_events("old", 5, timestamp=before_now(hours=7))
 
-        issue = top_issue_by_volume(self.config)
+        issue = self.top_issue()
 
         assert issue is not None and issue["group_id"] == recent.id
 
-    def test_ignores_projects_outside_the_config_scope(self) -> None:
+    def test_ignores_projects_outside_the_given_projects(self) -> None:
         in_scope = self.store_events("in-scope", 1)
         other = self.create_project(organization=self.organization)
         self.store_events("out-of-scope", 5, project_id=other.id)
 
-        issue = top_issue_by_volume(self.config)
+        issue = self.top_issue()
 
         assert issue is not None and issue["group_id"] == in_scope.id
+
+    def test_returns_none_when_the_only_issue_is_in_another_project(self) -> None:
+        other = self.create_project(organization=self.organization)
+        self.store_events("out-of-scope", 5, project_id=other.id)
+
+        assert self.top_issue() is None
+
+    def test_returns_none_without_projects(self) -> None:
+        self.store_events("unscoped", 1)
+
+        assert top_issue_by_volume(self.organization.id, []) is None
 
     def test_ignores_resolved_issues(self) -> None:
         unresolved = self.store_events("unresolved", 1)
         resolved = self.store_events("resolved", 5)
         resolved.update(status=GroupStatus.RESOLVED, substatus=None)
 
-        issue = top_issue_by_volume(self.config)
+        issue = self.top_issue()
 
         assert issue is not None and issue["group_id"] == unresolved.id
 
     def test_returns_none_without_recent_issues(self) -> None:
-        assert top_issue_by_volume(self.config) is None
+        assert self.top_issue() is None

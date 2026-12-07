@@ -333,7 +333,9 @@ def _start_autofix_workflow(
     assert config is not None  # A config is needed to resolve the service account.
     # TODO: The top issue by volume is a temporary input for the scheduled investigation proof of
     # concept. Future versions will delegate issue triage and discovery to Seer.
-    issue = top_issue_by_volume(config)
+    issue = top_issue_by_volume(
+        run.organization_id, list(ScheduleDefinition().projects(config).order_by("id"))
+    )
     if issue is None:
         logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)
         run.complete_execution(
@@ -387,12 +389,11 @@ def _start_autofix_workflow(
     )
 
 
-def top_issue_by_volume(config: SeerWorkflowConfig) -> dict[str, Any] | None:
-    """The unresolved issue with the most events in the last 6 hours in the config's projects."""
-    projects = list(ScheduleDefinition().projects(config))
+def top_issue_by_volume(organization_id: int, projects: list[Project]) -> dict[str, Any] | None:
+    """The unresolved issue with the most events in the last 6 hours in `projects`."""
     if not projects:
         return None
-    organization = Organization.objects.get_from_cache(id=config.organization_id)
+    organization = Organization.objects.get_from_cache(id=organization_id)
     search_filters = parse_and_convert_issue_search_query(
         "is:unresolved", organization, projects, [], AnonymousUser()
     )
