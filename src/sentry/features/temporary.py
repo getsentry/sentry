@@ -34,6 +34,8 @@ def register_temporary_features(manager: FeatureManager) -> None:
     manager.add("organizations:create", SystemFeature, FeatureHandlerStrategy.INTERNAL, default=True)
     # Controls whether or not the relocation endpoints can be used.
     manager.add("relocation:enabled", SystemFeature, FeatureHandlerStrategy.INTERNAL)
+    # CIMD is an authorization-server capability, so it cannot be scoped to an organization.
+    manager.add("authorization-cimd", SystemFeature, FeatureHandlerStrategy.INTERNAL)
 
     # Organization scoped features that are in development or in customer trials. #
     ###############################################################################
