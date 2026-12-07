@@ -930,6 +930,13 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         assert self.organization.get_option("sentry:store_crash_reports") is None
         assert b"storeCrashReports" in resp.content
 
+    def test_rejects_markup_in_organization_name(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug, name="<b>Example</b>", status_code=400
+        )
+
+        assert response.data["name"] == ["Organization name cannot contain a URL or HTML."]
+
     def test_update_name_with_mapping_and_slug_reservation(self) -> None:
         response = self.get_success_response(self.organization.slug, name="SaNtRy")
 

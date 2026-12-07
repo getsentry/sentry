@@ -926,10 +926,13 @@ class SeerSlackRendererInvestigationTest(TestCase):
         )
 
         assert renderable["text"] == "Investigating &lt;!channel&gt; p95"
-        headline, actions = renderable["blocks"]
+        headline, summary, actions = renderable["blocks"]
         assert isinstance(headline, SectionBlock)
         assert headline.text is not None
         assert headline.text.text == "Investigating &lt;!channel&gt; p95"
+        assert isinstance(summary, SectionBlock)
+        assert summary.text is not None
+        assert summary.text.text == "A render-blocking font slowed the login page"
         assert isinstance(actions, ActionsBlock)
         (button,) = actions.elements
         assert isinstance(button, ButtonElement)

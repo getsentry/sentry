@@ -23,10 +23,15 @@ from sentry.incidents.typings.metric_detector import (
 from sentry.integrations.slack.message_builder.routing import decode_action_id
 from sentry.integrations.slack.message_builder.types import SlackAction
 from sentry.integrations.types import IntegrationProviderSlug
-from sentry.investigations.models import InvestigationOrchestrationStatus
+from sentry.investigations.models import WorkflowRun
 from sentry.models.activity import Activity
 from sentry.models.groupopenperiod import GroupOpenPeriod
-from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookStatus
+from sentry.notebooks.models import (
+    Notebook,
+    NotebookSourceType,
+    NotebookStatus,
+    NotebookWorkflowRun,
+)
 from sentry.notifications.models.notificationaction import ActionTarget
 from sentry.notifications.notification_action.registry import metric_alert_handler_registry
 from sentry.notifications.notification_action.utils import (
@@ -111,7 +116,7 @@ class TestSlackMetricAlertHandlerSendAlert(MetricAlertHandlerBase):
             "created_by": self.user,
             "title": "Metric investigation",
             "source_type": NotebookSourceType.METRIC_OPEN_PERIOD,
-            "source_key": f"metric_open_period:{self.group.id}:{self.open_period.id}",
+            "source_key": f"v2:metric_open_period:{self.group.id}:{self.open_period.id}",
             "source_revision": 1,
         }
         kwargs.update(overrides)
@@ -194,10 +199,13 @@ class TestSlackMetricAlertHandlerSendAlert(MetricAlertHandlerBase):
     @with_feature(["organizations:investigations", "organizations:investigations-slack"])
     def test_unrelated_investigations_do_not_supply_link(self) -> None:
         self._create_investigation(
-            source_key=f"metric_open_period:{self.group.id + 1}:{self.open_period.id}"
+            source_key=f"v2:metric_open_period:{self.group.id + 1}:{self.open_period.id}"
         )
         self._create_investigation(
-            source_key=f"metric_open_period:{self.group.id}:{self.open_period.id + 1}"
+            source_key=f"v2:metric_open_period:{self.group.id}:{self.open_period.id + 1}"
+        )
+        self._create_investigation(
+            source_key=f"metric_open_period:{self.group.id}:{self.open_period.id}"
         )
         self._create_investigation(organization=self.create_organization())
 
@@ -205,8 +213,16 @@ class TestSlackMetricAlertHandlerSendAlert(MetricAlertHandlerBase):
 
     def test_completed_investigation_uses_one_data_query(self) -> None:
         notebook = self._create_investigation()
-        self.create_investigation_orchestration_run(
-            notebook, status=InvestigationOrchestrationStatus.COMPLETED
+        run = WorkflowRun.objects.create(
+            organization=self.organization,
+            uuid=uuid.uuid4(),
+            request_id=uuid.uuid4(),
+            user_id=self.user.id,
+            definition={"name": "breached_metrics"},
+            checkpoint={"status": "succeeded"},
+        )
+        NotebookWorkflowRun.objects.create(
+            organization=self.organization, notebook=notebook, run_id=run.uuid
         )
         expected_url = notebook.get_absolute_url()
         connection = connections[router.db_for_read(Notebook)]
