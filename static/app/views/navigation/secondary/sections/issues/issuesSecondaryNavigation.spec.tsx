@@ -85,11 +85,8 @@ describe('IssuesSecondaryNavigation', () => {
 
   it('renders the Autofix Overview link', async () => {
     mockInboxCount({});
-    const organizationWithOverview = OrganizationFixture({
-      features: ['issue-inbox', 'seat-based-seer-enabled'],
-    });
 
-    renderNavigation(organizationWithOverview);
+    renderNavigation();
 
     const overviewLink = await screen.findByRole('link', {name: /Overview/});
     expect(overviewLink).toHaveAttribute(
