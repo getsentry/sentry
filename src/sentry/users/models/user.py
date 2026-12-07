@@ -371,8 +371,7 @@ class User(Model, AbstractBaseUser):
         stored_flags = stored_row.first()
         if stored_flags is None:
             return False
-        is_staff, is_superuser = stored_flags
-        return is_staff or is_superuser
+        return any(stored_flags)
 
     def outboxes_for_update(
         self, is_user_delete: bool = False, staff_before_write: bool = False
