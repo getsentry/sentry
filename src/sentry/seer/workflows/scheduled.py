@@ -290,14 +290,17 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         transaction.on_commit(
             partial(_start_autofix_workflow, run, execution.id, request_id),
             using=router.db_for_write(SeerWorkflowRunExecution),
-            robust=True,
         )
 
 
 def _start_autofix_workflow(
     run: SeerWorkflowRunLifecycle, execution_id: int, request_id: UUID
 ) -> None:
-    """Ask Seer to start the workflow, failing the execution if the request is refused."""
+    """Ask Seer to start the workflow, failing the execution if the request is refused.
+
+    The run is already committed, so an unexpected failure is logged rather than raised. Its
+    execution stays running until `expire_running_executions` fails it.
+    """
     log_extra = {
         "organization_id": run.organization_id,
         "run_id": run.run_id,
@@ -318,6 +321,9 @@ def _start_autofix_workflow(
                 code="dispatch_failed", message="Could not start the investigation workflow."
             ),
         )
+        return
+    except Exception:
+        logger.exception("seer.workflow.autofix_start_errored", extra=log_extra)
         return
     logger.info(
         "seer.workflow.autofix_started",
