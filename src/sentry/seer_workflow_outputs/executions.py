@@ -1,20 +1,13 @@
 from __future__ import annotations
 
-import logging
-
 from django.db.models import OuterRef, Subquery
 from django.db.models.functions import Coalesce
 
 from sentry.investigations.models import InvestigationOrchestrationStatus, WorkflowRun
 from sentry.notebooks.models import NotebookWorkflowRun
-from sentry.seer.models.workflow import (
-    SeerWorkflowRunExecution,
-    WorkflowRunError,
-)
+from sentry.seer.models.workflow import SeerWorkflowRunExecution, WorkflowRunError
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
-
-logger = logging.getLogger(__name__)
 
 TERMINAL_INVESTIGATION_STATUSES = frozenset(
     {

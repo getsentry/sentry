@@ -19,12 +19,13 @@ from sentry.investigations.services.breached_metrics import resolve_investigatio
 from sentry.investigations.services.orchestration import (
     get_or_create_metric_workflow_notebook,
 )
-from sentry.investigations.services.orchestration_events import schedule_investigation_updates
 from sentry.investigations.tasks import enqueue_workflow_run_events
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services import NotebookSourceNotFound, NotebookValidationError
 from sentry.notebooks.services.workflow import open_workflow_notebook
+from sentry.seer.entrypoints.operator import process_investigation_updates
+from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
 from sentry.viewer_context import ActorId, ActorType
 
 logger = logging.getLogger(__name__)
@@ -393,10 +394,16 @@ def cancel_notebook_workflows(notebook: Notebook) -> None:
         run.update(checkpoint=run.checkpoint, version=run.version + 1)
 
     if runs or notebook.workflow_launch:
-        schedule_investigation_updates(
-            notebook.id,
-            router.db_for_write(WorkflowRun),
-            update_entrypoints=(notebook.source_key or "").startswith("v2:metric_open_period:"),
+        notebook_id = notebook.id
+        using = router.db_for_write(WorkflowRun)
+        if (notebook.source_key or "").startswith("v2:metric_open_period:"):
+            transaction.on_commit(
+                lambda: process_investigation_updates.delay(investigation_id=notebook_id),
+                using=using,
+            )
+        transaction.on_commit(
+            lambda: finish_investigation_executions.delay(investigation_id=notebook_id),
+            using=using,
         )
 
 
@@ -482,12 +489,19 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
         if previous.get("notebook_id") and (
             events or previous["status"] != run.checkpoint["status"]
         ):
+            notebook_id = int(previous["notebook_id"])
             # Only alert-started breached metric investigations have Slack threads to update.
-            schedule_investigation_updates(
-                int(previous["notebook_id"]),
-                using,
-                update_entrypoints=run.definition.get("name") == "breached_metrics"
-                and run.checkpoint.get("input", {}).get("type") != "manual",
+            if (
+                run.definition.get("name") == "breached_metrics"
+                and run.checkpoint.get("input", {}).get("type") != "manual"
+            ):
+                transaction.on_commit(
+                    lambda: process_investigation_updates.delay(investigation_id=notebook_id),
+                    using=using,
+                )
+            transaction.on_commit(
+                lambda: finish_investigation_executions.delay(investigation_id=notebook_id),
+                using=using,
             )
 
 
