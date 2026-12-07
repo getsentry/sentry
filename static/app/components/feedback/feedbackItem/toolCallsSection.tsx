@@ -4,6 +4,7 @@ import {IconChat} from '@sentry/icons/chat';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconCode} from '@sentry/icons/code';
 import {useQuery} from '@tanstack/react-query';
+import upperFirst from 'lodash/upperFirst';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -266,6 +267,8 @@ function AgentToolCallRow({
   const [expanded, setExpanded] = useState(false);
   const name = getCallToolName(call) ?? t('Unknown tool');
   const duration = call['span.duration'];
+  const status = call['span.status'];
+  const failed = isFailedCall(status);
 
   return (
     <Fragment>
@@ -278,7 +281,7 @@ function AgentToolCallRow({
               if (!expanded) {
                 trackAnalytics('feedback.tool-call-expanded', {
                   organization,
-                  failed: isFailedCall(call['span.status']),
+                  failed,
                   reported,
                 });
               }
@@ -292,11 +295,18 @@ function AgentToolCallRow({
             </Text>
           </ToolToggle>
           {reported && <Tag variant="info">{t('Reported')}</Tag>}
-          <CallStatus status={call['span.status']} />
+          {failed && status && (
+            <Tag variant="danger">{upperFirst(status.replaceAll('_', ' '))}</Tag>
+          )}
         </Table.RowCell>
         <Table.RowCell>
           <Text size="sm" monospace variant="muted">
-            {duration === null ? '—' : formatCallDuration(duration)}
+            {duration === null
+              ? '—'
+              : getDuration(duration / 1000, {
+                  style: 'short',
+                  precision: duration < 1000 ? 0 : 1,
+                })}
           </Text>
         </Table.RowCell>
         <Table.RowCell>
@@ -353,22 +363,6 @@ function TimeBeforeFeedback({date, submittedAt}: {date: string; submittedAt: str
       {`\u2212${offset}`}
     </InfoText>
   );
-}
-
-function formatCallDuration(milliseconds: number) {
-  return getDuration(milliseconds / 1000, {
-    style: 'short',
-    precision: milliseconds < 1000 ? 0 : 1,
-  });
-}
-
-function CallStatus({status}: {status: string | null}) {
-  if (!status || !isFailedCall(status)) {
-    return null;
-  }
-  // Span statuses are snake_case, such as `internal_error`.
-  const label = status.replaceAll('_', ' ');
-  return <Tag variant="danger">{label.charAt(0).toUpperCase() + label.slice(1)}</Tag>;
 }
 
 const ToolToggle = styled(Button)`
