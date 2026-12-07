@@ -233,4 +233,56 @@ describe('Dashboards > CreateDashboard', () => {
       })
     );
   });
+
+  it('opens a draft dashboard from the URL hash in create mode', async () => {
+    const widget = WidgetFixture({
+      id: '9',
+      title: 'Draft Widget',
+      displayType: DisplayType.TABLE,
+      queries: [
+        {
+          name: '',
+          conditions: 'event.type:error',
+          fields: ['title', 'count()'],
+          aggregates: ['count()'],
+          columns: ['title'],
+          orderby: '-count()',
+        },
+      ],
+    });
+    const payload = JSON.stringify({
+      id: '5',
+      title: 'Draft from link',
+      widgets: [widget],
+    });
+    const encoded = btoa(payload)
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+
+    render(<CreateDashboard />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/org-slug/dashboards/new/#dashboard=${encoded}`,
+        },
+      },
+    });
+
+    expect(await screen.findByText('Draft from link')).toBeInTheDocument();
+    expect(await screen.findByTestId('sortable-widget')).toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Save and Finish'}));
+    expect(mockPOST).toHaveBeenCalledWith(
+      '/organizations/org-slug/dashboards/',
+      expect.objectContaining({
+        data: expect.objectContaining({
+          title: 'Draft from link',
+          widgets: [
+            expect.objectContaining({title: 'Draft Widget', queries: widget.queries}),
+          ],
+        }),
+      })
+    );
+  });
 });
