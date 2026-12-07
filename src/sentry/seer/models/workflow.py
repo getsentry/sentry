@@ -237,8 +237,6 @@ class SeerWorkflowRunExtras(BaseModel):
 
 class SeerWorkflowExecutionExtras(BaseModel):
     error: WorkflowRunError | None = None
-    # The request ID of the investigation workflow run the execution started, if any.
-    workflow_request_id: str | None = None
 
     class Config:
         extra = "allow"

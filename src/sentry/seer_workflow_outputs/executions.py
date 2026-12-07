@@ -1,21 +1,21 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
-from uuid import UUID
+from functools import partial
+
+from django.db import router, transaction
 
 from sentry.investigations.models import (
     InvestigationOrchestrationRun,
     InvestigationOrchestrationStatus,
+    WorkflowRun,
 )
-from sentry.notebooks.models import Notebook
 from sentry.seer.models.workflow import (
     SeerWorkflowExecutionStatus,
     SeerWorkflowRunExecution,
     WorkflowRunError,
 )
 from sentry.seer.workflows.runs import InvalidWorkflowTransition, SeerWorkflowRunLifecycle
-from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 
 logger = logging.getLogger(__name__)
 
@@ -26,9 +26,6 @@ TERMINAL_INVESTIGATION_STATUSES = frozenset(
         InvestigationOrchestrationStatus.CANCELLED,
     }
 )
-
-# How long before its investigation workflow run an execution's run can have been created.
-WORKFLOW_START_WINDOW = timedelta(minutes=5)
 
 
 def finish_execution_if_outputs_done(
@@ -55,20 +52,26 @@ def finish_execution_if_outputs_done(
     ).complete_execution(execution.id, error=error)
 
 
-def finish_executions_for_workflow_run(
-    *,
-    organization_id: int,
-    request_id: UUID,
-    started_at: datetime,
-    status: str,
-    notebook_id: int | None,
-) -> None:
-    """Complete the executions related to an investigation workflow run, linking notebook
-    output.
-
-    `started_at` is when the workflow run was created. `status` is its terminal checkpoint
-    status: succeeded, failed or cancelled.
+def finish_executions_for_workflow_run(run: WorkflowRun) -> None:
+    """Once the investigation workflow run's terminal checkpoint commits, complete the
+    automation executions that output its notebook. A failure here is logged and leaves the
+    checkpoint saved.
     """
+    transaction.on_commit(
+        partial(_finish_executions, run), using=router.db_for_write(SeerWorkflowRunExecution)
+    )
+
+
+def _finish_executions(run: WorkflowRun) -> None:
+    status = run.checkpoint["status"]
+    notebook_id = run.checkpoint.get("notebook_id")
+    log_extra = {
+        "organization_id": run.organization_id,
+        "workflow_run_id": str(run.uuid),
+        "notebook_id": notebook_id,
+    }
+    if notebook_id is None:
+        return
     error = None
     if status == "failed":
         error = WorkflowRunError(
@@ -78,32 +81,21 @@ def finish_executions_for_workflow_run(
         error = WorkflowRunError(
             code="investigation_cancelled", message="The investigation was cancelled."
         )
-    notebook_exists = (
-        notebook_id is not None
-        and Notebook.objects.filter(id=notebook_id, organization_id=organization_id).exists()
-    )
-    if error is None and notebook_id is not None and not notebook_exists:
-        error = WorkflowRunError(
-            code="output_unavailable", message="Failed to link notebook output"
+    try:
+        executions = SeerWorkflowRunExecution.objects.filter(
+            run__organization_id=run.organization_id,
+            status=SeerWorkflowExecutionStatus.RUNNING,
+            output_links__notebook_id=notebook_id,
         )
-
-    executions = SeerWorkflowRunExecution.objects.filter(
-        run__organization_id=organization_id,
-        run__date_added__gte=started_at - WORKFLOW_START_WINDOW,
-        status=SeerWorkflowExecutionStatus.RUNNING,
-        extras__workflow_request_id=str(request_id),  # TODO: monitor performance
-    )
-    for execution in executions:
-        if notebook_id is not None and notebook_exists:
-            SeerWorkflowOutputLink.objects.get_or_create(
-                execution=execution, notebook_id=notebook_id
-            )
-        try:
-            SeerWorkflowRunLifecycle(
-                run_id=execution.run_id, organization_id=organization_id
-            ).complete_execution(execution.id, error=error)
-        except InvalidWorkflowTransition:
-            logger.info(
-                "seer.workflow.execution_completion_conflict",
-                extra={"execution_id": execution.id, "workflow_request_id": str(request_id)},
-            )
+        for execution in executions:
+            try:
+                SeerWorkflowRunLifecycle(
+                    run_id=execution.run_id, organization_id=run.organization_id
+                ).complete_execution(execution.id, error=error)
+            except InvalidWorkflowTransition:
+                logger.info(
+                    "seer.workflow.execution_completion_conflict",
+                    extra={**log_extra, "execution_id": execution.id},
+                )
+    except Exception:
+        logger.exception("seer.workflow.finish_executions_failed", extra=log_extra)

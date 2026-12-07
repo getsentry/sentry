@@ -1669,7 +1669,12 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         with outbox_runner():
             account = self.create_service_account(organization=self.organization)
         self.config.update(service_account_id=account.id)
-        post.return_value.data = {"id": str(uuid4()), "notebook": True, "notebookId": None}
+        notebook = self.create_notebook(organization=self.organization)
+        post.return_value.data = {
+            "id": str(uuid4()),
+            "notebook": True,
+            "notebookId": str(notebook.id),
+        }
 
         with self.captureOnCommitCallbacks(execute=True):
             response = self.get_success_response(

@@ -62,6 +62,7 @@ from sentry.seer.workflows.base import (
     validate_project_ids,
 )
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
+from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.service_accounts.auth import resolve_service_account
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
@@ -280,16 +281,12 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         The workflow run's terminal checkpoint completes the execution, and
         `expire_running_executions` fails it if that never arrives.
         """
-        # The finished workflow run finds its execution by this request ID.
-        request_id = uuid4()
-        (execution,) = run.create_executions(
-            [SeerWorkflowExecutionExtras(workflow_request_id=str(request_id))]
-        )
+        (execution,) = run.create_executions([SeerWorkflowExecutionExtras()])
         execution = run.start_execution(execution.id)
-        # The caller holds the config's lock in a transaction. Starting the workflow after it
-        # commits means the finished workflow run can always see its execution.
+        # The caller holds the config's lock in a transaction, so the workflow starts once the
+        # execution has committed.
         transaction.on_commit(
-            partial(_start_autofix_workflow, run, execution.id, request_id),
+            partial(_start_autofix_workflow, run, execution.id, uuid4()),
             using=router.db_for_write(SeerWorkflowRunExecution),
         )
 
@@ -297,7 +294,11 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
 def _start_autofix_workflow(
     run: SeerWorkflowRunLifecycle, execution_id: int, request_id: UUID
 ) -> None:
-    """Ask Seer to start the workflow, failing the execution if the request is refused."""
+    """Ask Seer to start the workflow and link its notebook as the execution's output.
+
+    The finished workflow run finds the execution through that link. The execution fails if
+    the request is refused or the run has no notebook.
+    """
     log_extra = {
         "organization_id": run.organization_id,
         "run_id": run.run_id,
@@ -340,9 +341,22 @@ def _start_autofix_workflow(
             ),
         )
         return
+    log_extra = {**log_extra, "workflow_run_id": response.data.get("id")}
+    notebook_id = response.data.get("notebookId")
+    if notebook_id is None:
+        logger.warning("scheduled_automation.autofix.no_notebook", extra=log_extra)
+        run.complete_execution(
+            execution_id,
+            error=WorkflowRunError(
+                code="output_unavailable", message="Failed to link notebook output"
+            ),
+        )
+        return
+    SeerWorkflowOutputLink.objects.get_or_create(
+        execution_id=execution_id, notebook_id=int(notebook_id)
+    )
     logger.info(
-        "scheduled_automation.autofix.started",
-        extra={**log_extra, "workflow_run_id": response.data["id"]},
+        "scheduled_automation.autofix.started", extra={**log_extra, "notebook_id": notebook_id}
     )
 
 

@@ -3,7 +3,6 @@
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from functools import partial
 from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -298,7 +297,7 @@ def cancel_notebook_workflows(notebook: Notebook) -> None:
                 clock["since"] = None
         run.checkpoint.update(status="cancelled", finished_at=now.isoformat(), next_check_at=None)
         run.update(checkpoint=run.checkpoint, version=run.version + 1)
-        _finish_automation_executions(run)
+        finish_executions_for_workflow_run(run)
 
 
 def worker_snapshot(run: WorkflowRun) -> dict[str, Any]:
@@ -380,25 +379,7 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
             previous["status"] not in TERMINAL_RUN_STATUSES
             and run.checkpoint["status"] in TERMINAL_RUN_STATUSES
         ):
-            _finish_automation_executions(run)
-
-
-def _finish_automation_executions(run: WorkflowRun) -> None:
-    """Once the run's terminal checkpoint commits, complete the automation executions that
-    started it. A failure here is logged and leaves the checkpoint saved.
-    """
-
-    transaction.on_commit(
-        partial(
-            finish_executions_for_workflow_run,
-            organization_id=run.organization_id,
-            request_id=run.request_id,
-            started_at=run.date_added,
-            status=run.checkpoint["status"],
-            notebook_id=run.checkpoint.get("notebook_id"),
-        ),
-        using=router.db_for_write(WorkflowRun),
-    )
+            finish_executions_for_workflow_run(run)
 
 
 def public_snapshot(run: WorkflowRun, *, activity: bool) -> dict[str, Any]:

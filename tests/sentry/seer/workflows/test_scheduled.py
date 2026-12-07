@@ -38,6 +38,7 @@ from sentry.seer.workflows.scheduled import (
 )
 from sentry.seer.workflows.slack import RetrySlackAnnouncement, announce_workflow_run
 from sentry.seer.workflows.workflow import SeerWorkflow
+from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
@@ -145,7 +146,12 @@ class RecordScheduledAutomationRunTest(TestCase):
         with outbox_runner():
             account = self.create_service_account(organization=self.organization)
         self.config.update(service_account_id=account.id)
-        post.return_value.data = {"id": str(uuid4()), "notebook": True, "notebookId": None}
+        notebook = self.create_notebook(organization=self.organization)
+        post.return_value.data = {
+            "id": str(uuid4()),
+            "notebook": True,
+            "notebookId": str(notebook.id),
+        }
 
         with self.captureOnCommitCallbacks(execute=True):
             self.run_task()
@@ -157,13 +163,16 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert run.status == SeerWorkflowRunStatus.RUNNING
         (execution,) = SeerWorkflowRunExecution.objects.filter(run=run)
         assert execution.status == SeerWorkflowExecutionStatus.RUNNING
-        request_id = execution.extras["workflow_request_id"]
+        # The finished workflow run finds the execution through its notebook.
+        assert SeerWorkflowOutputLink.objects.filter(
+            execution=execution, notebook=notebook
+        ).exists()
         post.assert_called_once()
         kwargs = post.call_args.kwargs
         assert kwargs["path"] == (
             f"/organizations/{self.organization.id}/investigation-workflows/runs/"
         )
-        assert kwargs["data"] == {"workflow": "autofix", "requestId": request_id}
+        assert kwargs["data"]["workflow"] == "autofix"
         assert kwargs["user"].service_account_id == account.id
         assert kwargs["auth"].entity_id == account.id
         assert self.is_scheduled()
