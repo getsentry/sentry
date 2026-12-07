@@ -67,8 +67,12 @@ export function SavedEntityTable({
   'data-test-id': dataTestId,
 }: SavedEntityTableProps) {
   return (
-    <SimpleTable className={className} columns={columns} data-test-id={dataTestId}>
-      {header}
+    <SimpleTable
+      className={className}
+      columns={columns}
+      data-test-id={dataTestId}
+      header={header}
+    >
       {isError && <SimpleTable.Error />}
       {isLoading && <LoadingSkeleton pageSize={pageSize} />}
       {!isError && !isLoading && isEmpty && (

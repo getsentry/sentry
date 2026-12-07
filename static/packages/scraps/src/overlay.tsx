@@ -7,6 +7,7 @@ import {motion, useIsPresent} from 'framer-motion';
 import type {OverlayArrowProps} from '@sentry/scraps/overlayArrow';
 import {OverlayArrow} from '@sentry/scraps/overlayArrow';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
+import {getOverlayShadow} from '@sentry/scraps/theme';
 
 type OriginPoint = Partial<{x: number; y: number}>;
 
@@ -116,7 +117,10 @@ const OverlayInner = styled(motion.div)<{placement?: OverlayProps['placement']}>
   border-radius: ${p => p.theme.radius.md};
   border: 1px solid ${p => p.theme.tokens.border.primary};
   /* oxlint-disable-next-line @sentry/scraps/use-semantic-token */
-  box-shadow: 0 2px 0 ${p => p.theme.tokens.border.primary};
+  box-shadow: ${p =>
+    p.theme.type === 'dark' && p.theme.themeDark === 'midnight'
+      ? getOverlayShadow(p.theme, 'medium')
+      : `0 2px 0 ${p.theme.tokens.border.primary}`};
   font-size: ${p => p.theme.font.size.md};
 
   /* Override z-index from useOverlayPosition */

@@ -289,6 +289,7 @@ function InboxIssueOverview({
         <Container
           as="aside"
           aria-label={t('Issue overview')}
+          background="primary"
           padding="lg xl"
           borderLeftColor={{zero: 'none', xl: 'primary'}}
           borderTopColor={{zero: 'primary', xl: 'none'}}

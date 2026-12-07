@@ -231,7 +231,7 @@ function SecondarySidebarWrapper(props: NavigationTourElementProps) {
 
   return (
     <Container
-      background="secondary"
+      background="primary"
       borderRightColor="primary"
       position="relative"
       height="100%"

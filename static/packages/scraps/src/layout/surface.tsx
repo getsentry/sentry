@@ -6,7 +6,7 @@ import {
   type ContainerElement,
   type ContainerProps,
 } from '@sentry/scraps/layout/container';
-import type {SurfaceVariant} from '@sentry/scraps/theme';
+import {getOverlayShadow, type SurfaceVariant} from '@sentry/scraps/theme';
 
 import {getBorderStyles, getRadius, rc} from './styles';
 
@@ -123,7 +123,7 @@ export const Surface = styled(
       'box-shadow',
       p.elevation ?? (p.variant === 'overlay' ? ('low' as const) : undefined),
       p.theme,
-      v => (v ? p.theme.shadow[v] : undefined)
+      v => (v ? getOverlayShadow(p.theme, v) : undefined)
     )};
 ` as unknown as <T extends ContainerElement = 'div'>(
   props:

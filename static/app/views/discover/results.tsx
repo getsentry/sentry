@@ -691,21 +691,29 @@ class ResultsContent extends Component<Props, State> {
 
               {!hasDatasetSelectorFeature && <SampleDataAlert query={query} />}
 
-              <DiscoverPageFilters
-                eventView={eventView}
-                organization={organization}
-                location={location}
-                savedQuery={savedQuery}
-                yAxis={yAxisArray}
-                isHomepage={isHomepage}
-                setSavedQuery={setSavedQuery}
-                errorCode={errorCode}
-              />
-              <SearchBar
-                organization={organization}
-                eventView={eventView}
-                handleSearch={this.handleSearch}
-              />
+              <Stack
+                background="primary"
+                padding="md"
+                radius="md"
+                gap="md"
+                marginBottom="xl"
+              >
+                <DiscoverPageFilters
+                  eventView={eventView}
+                  organization={organization}
+                  location={location}
+                  savedQuery={savedQuery}
+                  yAxis={yAxisArray}
+                  isHomepage={isHomepage}
+                  setSavedQuery={setSavedQuery}
+                  errorCode={errorCode}
+                />
+                <SearchBar
+                  organization={organization}
+                  eventView={eventView}
+                  handleSearch={this.handleSearch}
+                />
+              </Stack>
               {!transactionsUnsupported && (
                 <ResultsChartContainer
                   organization={organization}
@@ -984,12 +992,7 @@ function SearchBar({
   }
 
   return (
-    <Flex
-      direction={{zero: 'column', xl: 'row'}}
-      justify="between"
-      gap="md"
-      marginBottom="xl"
-    >
+    <Flex direction={{zero: 'column', xl: 'row'}} justify="between" gap="md">
       <ResultsSearchQueryBuilder
         projectIds={eventView.project}
         query={eventView.query}
@@ -1409,12 +1412,7 @@ function DiscoverPageFilters({
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
 
   return (
-    <Flex
-      direction={{zero: 'column', xl: 'row'}}
-      justify="between"
-      gap="md"
-      marginBottom="xl"
-    >
+    <Flex direction={{zero: 'column', xl: 'row'}} justify="between" gap="md">
       <PageFilterBar condensed>
         <ProjectPageFilter />
         <EnvironmentPageFilter />
