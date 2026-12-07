@@ -26,6 +26,7 @@ import {getGPUContextData} from './knownContext/gpu';
 import {getGPUCrashContextData} from './knownContext/gpuCrash';
 import {getMemoryInfoContext} from './knownContext/memoryInfo';
 import {getMissingInstrumentationContextData} from './knownContext/missingInstrumentation';
+import {getNonFatalAnrContextData} from './knownContext/nonFatalAnr';
 import {getOperatingSystemContextData} from './knownContext/os';
 import {getProfileContextData} from './knownContext/profile';
 import {getReactNativeContextData} from './knownContext/reactNativeContext';
@@ -244,6 +245,8 @@ export function getContextTitle({
       return t('Dart');
     case 'android_navigation':
       return t('Navigation');
+    case 'non_fatal_anr':
+      return t('Non-Fatal ANR');
     default:
       return contextType;
   }
@@ -388,6 +391,8 @@ export function getFormattedContextData({
       return getDartContextData({data: contextValue, meta});
     case 'android_navigation':
       return getAndroidNavigationContextData({data: contextValue, meta});
+    case 'non_fatal_anr':
+      return getNonFatalAnrContextData({data: contextValue, meta});
     default:
       return getContextKeys({data: contextValue}).map(ctxKey => ({
         key: ctxKey,
