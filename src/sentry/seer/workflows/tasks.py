@@ -26,12 +26,12 @@ EXPIRY_BATCH_SIZE = 1000
 
 
 @instrumented_task(
-    name="sentry.seer.workflows.tasks.expire_running_executions",
+    name="sentry.seer.workflows.tasks.expire_automation_executions",
     namespace=seer_tasks,
     processing_deadline_duration=60,
     silo_mode=SiloMode.CELL,
 )
-def expire_running_executions(**kwargs: Any) -> None:
+def expire_automation_executions(**kwargs: Any) -> None:
     """Fail the executions of any automation that are still running past the deadline.
 
     Whatever the execution started keeps running; its later completion is ignored.

@@ -1242,8 +1242,8 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "profiling:sentry.tasks.statistical_detectors.detect_function_change_points",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
     },
-    "seer-expire-running-executions": {
-        "task": "seer:sentry.seer.workflows.tasks.expire_running_executions",
+    "seer-expire-automation-executions": {
+        "task": "seer:sentry.seer.workflows.tasks.expire_automation_executions",
         "schedule": crontab("*/15", "*", "*", "*", "*"),
     },
     "seer-explorer-index": {
