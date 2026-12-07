@@ -4,8 +4,7 @@ from rest_framework.test import APIClient
 from sentry.seer import agent_token
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
-from sentry.testutils.helpers.features import with_feature
-from sentry.testutils.helpers.roles import granular_roles_granting
+from sentry.testutils.helpers.roles import roles_granting
 from sentry.testutils.silo import assume_test_silo_mode
 
 SECRET = "test-seer-api-shared-secret-thirty-two-bytes!"
@@ -84,8 +83,7 @@ class OrganizationUserDetailsMembershipScopeTest(APITestCase):
             token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
 
-    @with_feature("organizations:granular-permission-scopes")
-    @granular_roles_granting("membership:read")
+    @roles_granting("membership:read")
     def test_membership_read_can_get_user(self) -> None:
         self._use_token(["membership:read"])
         response = self.get_success_response(self.organization.slug, self.other_user.id)

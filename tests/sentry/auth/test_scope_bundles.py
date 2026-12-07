@@ -89,7 +89,7 @@ def test_bundles_are_scopes(bundle: str) -> None:
 
 
 def test_bundles_not_granted_by_roles() -> None:
-    for role in (*settings.SENTRY_ROLES, *settings.SENTRY_GRANULAR_ROLES):
+    for role in settings.SENTRY_ROLES:
         assert set(role["scopes"]).isdisjoint(settings.SENTRY_SCOPE_BUNDLES), role["id"]
 
 
