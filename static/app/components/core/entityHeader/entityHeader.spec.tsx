@@ -9,6 +9,7 @@ import {
   render,
   screen,
   userEvent,
+  waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
 
@@ -224,6 +225,105 @@ describe('EntityHeader', () => {
 
       expect(screen.getByText('Mobile')).toBeInTheDocument();
       expect(screen.queryByText('Live')).not.toBeInTheDocument();
+    });
+
+    describe('when the value is truncated', () => {
+      const longValue = 'a-very-long-replay-user@example.com';
+
+      // jsdom lays nothing out, so only the heading is made to overflow; a
+      // prototype-wide overflow would also truncate every other element.
+      function mockTitleOverflow(isOverflowing: boolean) {
+        jest.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(100);
+        jest.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (
+          this: Element
+        ) {
+          return this.tagName === 'H2' && isOverflowing ? 200 : 100;
+        });
+      }
+
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+
+      it('shows the full text title on hover and keyboard focus', async () => {
+        mockTitleOverflow(true);
+        render(
+          <EntityHeader title={{type: 'text', label: 'Replay user', value: longValue}} />
+        );
+
+        const heading = screen.getByRole('heading', {
+          level: 2,
+          name: `Replay user, ${longValue}`,
+        });
+        await userEvent.tab();
+        expect(heading).toHaveFocus();
+        // The tooltip repeats the value, so there is a second copy on screen.
+        await waitFor(() => expect(screen.getAllByText(longValue)).toHaveLength(2));
+
+        await userEvent.tab();
+        expect(document.body).toHaveFocus();
+        // Closed first, so the hover below has to open it again.
+        await waitFor(() => expect(screen.getAllByText(longValue)).toHaveLength(1));
+        await userEvent.hover(heading);
+        await waitFor(() => expect(screen.getAllByText(longValue)).toHaveLength(2));
+      });
+
+      it('shows the full link title on focus without a second tab stop', async () => {
+        mockTitleOverflow(true);
+        render(
+          <EntityHeader
+            title={{
+              type: 'link',
+              label: 'Replay user',
+              value: longValue,
+              to: '/replays/',
+            }}
+          />
+        );
+
+        const link = screen.getByRole('link', {name: `Replay user, ${longValue}`});
+        expect(within(link).getByRole('heading', {level: 2})).not.toHaveAttribute(
+          'tabindex'
+        );
+
+        await userEvent.tab();
+        expect(link).toHaveFocus();
+        await waitFor(() => expect(screen.getAllByText(longValue)).toHaveLength(2));
+
+        await userEvent.tab();
+        expect(document.body).toHaveFocus();
+      });
+
+      it('leaves a title that fits without a tooltip or a tab stop', async () => {
+        mockTitleOverflow(false);
+        render(
+          <EntityHeader title={{type: 'text', label: 'Replay user', value: longValue}} />
+        );
+
+        const heading = screen.getByRole('heading', {level: 2});
+        expect(heading).not.toHaveAttribute('tabindex');
+
+        await userEvent.hover(heading);
+        expect(screen.getAllByText(longValue)).toHaveLength(1);
+      });
+
+      it('leaves a link title that fits without a tooltip', async () => {
+        mockTitleOverflow(false);
+        render(
+          <EntityHeader
+            title={{
+              type: 'link',
+              label: 'Replay user',
+              value: longValue,
+              to: '/replays/',
+            }}
+          />
+        );
+
+        const link = screen.getByRole('link', {name: `Replay user, ${longValue}`});
+        await userEvent.hover(link);
+        expect(screen.getAllByText(longValue)).toHaveLength(1);
+      });
     });
   });
 
@@ -2175,7 +2275,7 @@ describe('EntityHeader', () => {
         />
       );
 
-      // Below `lg` the grid stacks title, then metadata, then stats. Source
+      // Below `xl` the grid stacks title, then metadata, then stats. Source
       // order has to agree, or a screen reader reads the numbers before the
       // facts above them, and Tab skips the middle row and comes back to it.
       const follows = (first: Element, second: Element) =>

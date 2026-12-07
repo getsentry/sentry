@@ -155,6 +155,12 @@
 /src/sentry/web/frontend/auth_provider_login.py          @getsentry/security @getsentry/foundations @getsentry/owners-auth
 /src/sentry/web/frontend/oauth_token.py                  @getsentry/security @getsentry/foundations @getsentry/owners-auth
 /src/sentry/web/frontend/openidtoken.py                  @getsentry/security
+/src/sentry/security/exposed_token*                      @getsentry/security
+/src/sentry/security/models/exposedtokenrevocation.py    @getsentry/security
+/src/sentry/management/commands/revoke_exposed_tokens.py @getsentry/security
+/src/sentry/templates/sentry/emails/exposed-tokens/      @getsentry/security
+/tests/sentry/security/test_exposed_token*               @getsentry/security
+/tests/sentry/management/commands/test_revoke_exposed_tokens.py @getsentry/security
 /.agents/skills/sentry-security/                         @getsentry/security
 
 ## Dev
@@ -665,6 +671,11 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/auth/deprecated_scope_translation.py            @getsentry/owners-api @getsentry/security @getsentry/foundations @getsentry/owners-auth
 /tests/sentry/auth/test_deprecated_scope_translation.py     @getsentry/owners-api @getsentry/security @getsentry/foundations @getsentry/owners-auth
 /static/app/views/settings/account/granularPermissionSelection.tsx  @getsentry/owners-api
+
+# Service accounts
+/src/sentry/service_accounts/                               @getsentry/owners-api
+/tests/sentry/service_accounts/                             @getsentry/owners-api
+/static/app/views/settings/organizationServiceAccounts/     @getsentry/owners-api
 ## End of APIs
 
 
@@ -701,14 +712,14 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /static/app/views/insights/pages/platform/                                       @getsentry/telemetry-experience
 /src/sentry/ingest/inbound_filters.py                                            @getsentry/ingest @getsentry/telemetry-experience
 /tests/sentry/ingest/test_inbound_filters.py                                     @getsentry/ingest @getsentry/telemetry-experience
-/src/sentry/api/endpoints/project_filters.py                                     @getsentry/ingest @getsentry/telemetry-experience
-/src/sentry/api/endpoints/project_filter_details.py                              @getsentry/ingest @getsentry/telemetry-experience
-/src/sentry/api/endpoints/project_custom_inbound_filters.py                      @getsentry/ingest @getsentry/telemetry-experience
-/src/sentry/api/helpers/default_inbound_filters.py                               @getsentry/ingest @getsentry/telemetry-experience
-/src/sentry/models/custominboundfilter.py                                        @getsentry/ingest @getsentry/telemetry-experience
-/tests/sentry/api/endpoints/test_project_filters.py                              @getsentry/ingest @getsentry/telemetry-experience
-/tests/sentry/api/endpoints/test_project_filter_details.py                       @getsentry/ingest @getsentry/telemetry-experience
-/tests/sentry/api/endpoints/test_project_custom_inbound_filters.py               @getsentry/ingest @getsentry/telemetry-experience
+/src/sentry/api/endpoints/project_filters.py                                     @getsentry/telemetry-experience
+/src/sentry/api/endpoints/project_filter_details.py                              @getsentry/telemetry-experience
+/src/sentry/api/endpoints/project_custom_inbound_filters.py                      @getsentry/telemetry-experience
+/src/sentry/api/helpers/default_inbound_filters.py                               @getsentry/telemetry-experience
+/src/sentry/models/custominboundfilter.py                                        @getsentry/telemetry-experience
+/tests/sentry/api/endpoints/test_project_filters.py                              @getsentry/telemetry-experience
+/tests/sentry/api/endpoints/test_project_filter_details.py                       @getsentry/telemetry-experience
+/tests/sentry/api/endpoints/test_project_custom_inbound_filters.py               @getsentry/telemetry-experience
 ## End of Telemetry Experience
 
 ## Agent Tracing
@@ -812,7 +823,6 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/eventstore/models.py                            @getsentry/issue-detection-backend
 /src/sentry/grouping/                                       @getsentry/issue-detection-backend
 /src/sentry/issues/auto_source_code_config/                 @getsentry/agent-interfaces-sentry-backend
-/src/sentry/issues/endpoints/related_issues.py              @getsentry/issue-detection-backend
 /src/sentry/issues/ingest.py                                @getsentry/issue-detection-backend
 /src/sentry/issues/issue_occurrence.py                      @getsentry/issue-detection-backend
 /src/sentry/issues/merge.py                                 @getsentry/issue-detection-backend
@@ -829,7 +839,6 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/seer/supergroups/                               @getsentry/supergroups @getsentry/issue-detection-backend
 /src/sentry/similarity/                                     @getsentry/issue-detection-backend
 /src/sentry/tasks/auto_ongoing_issues.py                    @getsentry/issue-detection-backend
-/src/sentry/tasks/auto_remove_inbox.py                      @getsentry/issues-feed @getsentry/issue-detection-backend
 /src/sentry/tasks/auto_resolve_issues.py                    @getsentry/issue-detection-backend
 /src/sentry/tasks/auto_source_code_config.py                @getsentry/agent-interfaces-sentry-backend
 /src/sentry/tasks/clear_expired_resolutions.py              @getsentry/issue-detection-backend
@@ -868,7 +877,6 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /tests/sentry/seer/supergroups/                             @getsentry/supergroups @getsentry/issue-detection-backend
 /tests/sentry/similarity/                                   @getsentry/issue-detection-backend
 /tests/sentry/tasks/test_auto_ongoing_issues.py             @getsentry/issue-detection-backend
-/tests/sentry/tasks/test_auto_remove_inbox.py               @getsentry/issues-feed @getsentry/issue-detection-backend
 /tests/sentry/tasks/test_auto_resolve_issues.py             @getsentry/issue-detection-backend
 /tests/sentry/tasks/seer/test_delete_seer_grouping_records.py @getsentry/issue-detection-backend
 /tests/sentry/tasks/test_console_platform_cleanup.py        @getsentry/gdx

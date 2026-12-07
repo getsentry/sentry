@@ -2,6 +2,7 @@ import {defineConfig, type OxlintConfig} from 'oxlint';
 
 import base, {
   CSS_TYPES_MESSAGE,
+  ariaDisabledAssertionRules,
   coreComponentRules,
   fakeTimerRules,
   restrictedConventionsImportPattern,
@@ -166,6 +167,7 @@ const config = defineConfig({
       {
         category: 'test',
         pattern: [
+          'scripts/testCi.test.ts',
           'static/**/*.spec.{js,jsx,ts,tsx}',
           'static/**/*.test.{js,jsx,ts,tsx}',
           'static/**/*.snapshots.{js,jsx,ts,tsx}',
@@ -177,6 +179,7 @@ const config = defineConfig({
         category: 'test-support',
         pattern: [
           'jest.config.mjs',
+          'scripts/jestLimits.js',
           'scripts/testCi.js',
           'static/{app,gsApp,gsAdmin}/jest.config.mjs',
           'static/oxlint/*/jest.config.mjs',
@@ -604,6 +607,7 @@ const config = defineConfig({
         'no-loss-of-precision': 'off',
         '@sentry/no-relative-api-url': 'off',
         '@sentry/prefer-react-component': 'off',
+        ...ariaDisabledAssertionRules,
         'no-restricted-imports': [
           'error',
           {

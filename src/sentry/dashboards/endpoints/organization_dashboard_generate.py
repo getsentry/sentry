@@ -12,7 +12,7 @@ from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billi
 
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import READ_ONLY_METHODS, cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
 from sentry.api.serializers.rest_framework import DashboardDetailsSerializer
 from sentry.dashboards.models.generate_dashboard_artifact import GeneratedDashboard
@@ -21,6 +21,7 @@ from sentry.models.dashboard import Dashboard
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.client import SeerAgentClient
+from sentry.seer.endpoints.utils import refuse_service_account_token
 from sentry.seer.models import SeerApiError, SeerPermissionError
 from sentry.seer.seer_setup import has_seer_access_with_detail
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
@@ -155,6 +156,11 @@ class OrganizationDashboardGeneratePermission(OrganizationPermission):
     # dashboard:read replaces org:read in orgs with granular scopes.
     rejects_deprecated_scopes = True
 
+    def has_permission(self, request: Request, view: Any) -> bool:
+        if request.method == "POST":
+            refuse_service_account_token(request)
+        return super().has_permission(request, view)
+
 
 @cell_silo_endpoint
 class OrganizationDashboardGenerateEndpoint(OrganizationEndpoint):
@@ -173,6 +179,7 @@ class OrganizationDashboardGenerateEndpoint(OrganizationEndpoint):
         }
     )
     permission_classes = (OrganizationDashboardGeneratePermission,)
+    read_only_methods = READ_ONLY_METHODS | {"POST"}
 
     def post(self, request: Request, organization: Organization) -> Response:
         has_access, error = has_seer_access_with_detail(organization)

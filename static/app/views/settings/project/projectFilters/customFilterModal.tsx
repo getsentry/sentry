@@ -41,12 +41,14 @@ import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project} from 'sentry/types/project';
+import type {AvatarUser} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {FieldKind, FieldValueType} from 'sentry/utils/fields';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {formatVersion} from 'sentry/utils/versions/formatVersion';
 
 // Condition types accepted by the custom inbound filters API. The values match
 // the `type` field on the backend serializer exactly. `CONDITIONS` below
@@ -93,6 +95,9 @@ export type CustomInboundFilterCondition = {
   operator?: ConditionOperator;
 };
 
+// The user who last edited a custom inbound filter.
+export type CustomInboundFilterEditor = AvatarUser & {type: 'user'};
+
 // Shape returned by the custom inbound filters API.
 export type CustomInboundFilter = {
   active: boolean;
@@ -101,6 +106,9 @@ export type CustomInboundFilter = {
   dateUpdated: string;
   id: string;
   name: string | null;
+  // Null when no editor is recorded: the filter was last saved before the API
+  // recorded editors, or its editor's user account was deleted.
+  updatedBy: CustomInboundFilterEditor | null;
   // Absent until the API stores the data type on the filter.
   dataType?: FilterDataType;
   // Set once a legacy newline list of the project settings moves into the table: the
@@ -134,6 +142,10 @@ type DataTypeOption = {label: string; value: FilterDataType};
 // The modal edits the conditions as one text. See `ConditionEditor` for how the
 // text translates.
 type FilterFormValues = {conditions: string; dataType: FilterDataType; name: string};
+
+// Where a draft passed to the modal comes from, which decides how the modal
+// introduces it.
+type InboundFilterDraftSource = 'event' | 'log' | 'release';
 
 type DataTypeSpec = {
   label: string;
@@ -828,7 +840,8 @@ function ObfuscatedErrorWarning({project}: {project: Project}) {
 function getModalDescription(
   legacyCondition: CustomInboundFilterCondition | undefined,
   isReadOnly: boolean,
-  isEventDraft: boolean
+  draftSource: InboundFilterDraftSource | undefined,
+  project: Project
 ): string {
   if (legacyCondition) {
     const {label} = getCondition(legacyCondition.type);
@@ -839,9 +852,21 @@ function getModalDescription(
           label
         );
   }
-  if (isEventDraft) {
+  if (draftSource === 'event') {
     return t(
       'The conditions below come from the event you were looking at. Remove the ones you do not want, and widen the rest with another operator or a * wildcard where one exact value is too narrow. Sentry drops data that meets every condition.'
+    );
+  }
+  if (draftSource === 'log') {
+    return t(
+      'The condition below matches the message of the log you were looking at, in %s. To also drop messages whose values change, widen it with another operator, like contains, or a * wildcard. Sentry drops logs that meet every condition.',
+      project.slug
+    );
+  }
+  if (draftSource === 'release') {
+    return t(
+      'The condition below matches the release you were looking at, in %s. To cover more releases, widen it with another operator, like greater than, or a * wildcard. Sentry drops data that meets every condition.',
+      project.slug
     );
   }
   return isReadOnly
@@ -920,6 +945,9 @@ function conditionFromLiterals(
   return {type, operator: 'equals', value: literals};
 }
 
+// The API rejects filter names longer than this.
+export const MAX_FILTER_NAME_LENGTH = 256;
+
 // A draft filter that matches the event: one condition per property the event
 // carries a value for, so the user removes what they do not want instead of
 // typing what they do. Exception types and messages come from the raw values
@@ -954,9 +982,32 @@ export function getFilterDraftFromEvent(event: Event): FilterFormValues {
   }
 
   return {
-    name: event.title.slice(0, 256),
+    name: event.title.slice(0, MAX_FILTER_NAME_LENGTH),
     dataType: 'error',
     conditions: conditionsToQuery(conditions),
+  };
+}
+
+// A draft filter that drops every data type from one release of the project. It
+// matches the raw version exactly, which is what Relay compares against, so the
+// user widens it in the modal if they want more releases.
+export function getFilterDraftFromRelease(version: string): FilterFormValues {
+  return {
+    name: t('Release %s', formatVersion(version)).slice(0, MAX_FILTER_NAME_LENGTH),
+    dataType: 'all',
+    conditions: conditionsToQuery([conditionFromLiterals('release', [version])]),
+  };
+}
+
+export function getFilterDraftFromLog(message: string): FilterFormValues {
+  return {
+    // The name is a single-line text field, so fold any line breaks.
+    name: message
+      .trim()
+      .replace(/\s*\n\s*/g, ' ')
+      .slice(0, MAX_FILTER_NAME_LENGTH),
+    dataType: 'log',
+    conditions: conditionsToQuery([conditionFromLiterals('log_message', [message])]),
   };
 }
 
@@ -969,8 +1020,11 @@ function CustomFilterModal({
   filter,
   initialValues,
   readOnlyReason,
+  draftSource,
 }: ModalRenderProps & {
   project: Project;
+  // Where `initialValues` come from. Ignored when `filter` is set.
+  draftSource?: InboundFilterDraftSource;
   // The filter to edit. Absent when the modal creates one.
   filter?: CustomInboundFilter;
   // Starting values of a new filter. Ignored when `filter` is set.
@@ -1106,7 +1160,8 @@ function CustomFilterModal({
             {getModalDescription(
               legacyCondition,
               isReadOnly,
-              initialValues !== undefined && !filter
+              filter ? undefined : draftSource,
+              project
             )}
           </Text>
         </Stack>
@@ -1267,6 +1322,7 @@ function CustomFilterModal({
 // change it.
 export function openCustomFilterModal(options: {
   project: Project;
+  draftSource?: InboundFilterDraftSource;
   filter?: CustomInboundFilter;
   initialValues?: FilterFormValues;
   readOnlyReason?: string;

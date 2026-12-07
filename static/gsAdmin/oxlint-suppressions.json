@@ -14,7 +14,6 @@
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/customers/customerOverview.tsx": {
-    "@sentry/scraps/no-manual-table": {"count": 6},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/customers/customerStats.tsx": {
@@ -23,14 +22,7 @@
   },
   "components/customers/customerStatsFilters.tsx": {"@sentry/prefer-nuqs": {"count": 2}},
   "components/customerStatus.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 2}},
-  "components/docIntegrationModal.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "components/dropdownActions.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "components/eventUsers.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
-  "components/migrateLegacySeerAction.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/pageHeader.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -50,21 +42,12 @@
   "components/selectableContainer.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/suspendAccountAction.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/toggleConsolePlatformsModal.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 3}
+    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/users/userEmailLog.tsx": {"@sentry/scraps/no-manual-table": {"count": 9}},
   "components/users/userEmails.tsx": {"@sentry/scraps/no-manual-table": {"count": 4}},
   "globalStyles.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 3}},
-  "views/billingPlans.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 3},
-    "@sentry/scraps/no-manual-table": {"count": 13},
-    "@sentry/scraps/prefer-primitives": {"count": 9}
-  },
   "views/customerDetails.tsx": {"@sentry/prefer-nuqs": {"count": 1}},
   "views/debuggingTools.tsx": {"@sentry/scraps/prefer-primitives": {"count": 3}},
   "views/dynamicSamplingPanel.tsx": {

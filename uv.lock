@@ -2,10 +2,10 @@ version = 1
 revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
-    "(python_full_version < '3.14' and sys_platform == 'darwin') or (python_full_version < '3.14' and sys_platform == 'linux')",
+    "python_full_version < '3.14' and (sys_platform == 'darwin' or sys_platform == 'linux')",
 ]
 supported-markers = [
-    "(python_full_version < '3.14' and sys_platform == 'darwin') or (python_full_version < '3.14' and sys_platform == 'linux')",
+    "python_full_version < '3.14' and (sys_platform == 'darwin' or sys_platform == 'linux')",
 ]
 
 [[package]]
@@ -828,18 +828,18 @@ grpc = [
 
 [[package]]
 name = "granian"
-version = "2.8.8"
+version = "2.8.10"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "click" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/granian-2.8.8-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:869687a1729416fd7a91ae04796e791fde890ceff598c5e08d7fb756faaf952b" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/granian-2.8.8-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:7d5590870615b88e4e7b824295a1974434892b8a1cd760ebc4b3372fbd3b0874" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/granian-2.8.8-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:f532f1a0699d171898ebe9b4896bfc7e240bf2bb41b51a2fc089dac944bc701d" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/granian-2.8.8-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:249f4de88ae3f6d23e481dc89fd95e99339240323ffef95c116a9218e923ae47" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/granian-2.8.8-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:f35d65aeb77678b95df5ba1be79f7e7cf127d1b929e9a3accefbca63a5ea5a9d" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/granian-2.8.8-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:ee9b1e164da2c90aaa2f1d14ab74c3eb46ecb68fabe731fc17e339cf57c1434f" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/granian-2.8.10-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:f51feca0c5d7954119022ae66ddac5ab91069d25100d56c60225355d2b2961a6" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/granian-2.8.10-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:b9580f6c423b96d96bfb7803fca2f4d0eb88fdaacbeb4404f1fe5987061138d5" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/granian-2.8.10-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:e8cb47337835f24240e73b079e7bcc231ea88ad4274e334d9903233b1072a4aa" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/granian-2.8.10-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:d5993b7b27b7e25f04033afc47fefc2a47abad5c70560601d09c1ef4cf8c464b" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/granian-2.8.10-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:45d7154bd3b38971c51f754840a2c4495e099e5d5906694368a446e618f07fba" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/granian-2.8.10-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:b36a9b49fc9d25af16d83c29c3f98880ea28eeae789d9809f78ddf8569498886" },
 ]
 
 [package.optional-dependencies]
@@ -998,15 +998,15 @@ http2 = [
 
 [[package]]
 name = "httpunk"
-version = "0.5.0"
+version = "0.6.0"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/httpunk-0.5.0-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:bed3ea4e5db1227957f62e5e05ed83e65c38e370d6842eea9b469d67f248d309" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/httpunk-0.5.0-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:e10f3d1c0082daa8994800e4e700fe8801ff435c8559396d8ac02a9672ca985a" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/httpunk-0.5.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:de4a19c08c222d359d8a9eae1e4982d3d59de80e735bf9f16b5fe8022fe4e45c" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/httpunk-0.5.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:6aa33bff14ac63eb3073b6efe51939c4f32d0ad4affee23bd4071bc458e7bf12" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/httpunk-0.5.0-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:772fda4b67ece2f746b29493f2b469b6d810207aeb953c81c3e4ca00905ab07a" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/httpunk-0.5.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:ffb2c212fbe59b74011bae3e01a856b524d80fc74da2a7d5e6db35b2156497b8" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/httpunk-0.6.0-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:6034077837af064fdc9e7190207c2539143675e625c0c048da3765bd164cf62d" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/httpunk-0.6.0-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:34f81a09115c344e0a9c8450a26b4922853f3d06100b94d6cb16aa9909d8e431" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/httpunk-0.6.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:28e02cce5676efcf9e6971d1a374c9059f87bf941cc6e3bf568d3fb2789a94b2" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/httpunk-0.6.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:26c09005765ae1e3bf42c8e21cc99581ee0c6966581467b08ccc36c2152ea782" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/httpunk-0.6.0-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:d2f809306d9f21a9fdf8b4ca1b7988bd6b59d908b7a0885e163bf73c02484d70" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/httpunk-0.6.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:e88165124854e51c1f0851512a4ed41cd78e6b0a04a51ad44e08b28537fda52f" },
 ]
 
 [[package]]
@@ -1446,13 +1446,13 @@ wheels = [
 
 [[package]]
 name = "openapi-pydantic"
-version = "0.4.0"
+version = "0.4.1"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/openapi_pydantic-0.4.0-py3-none-any.whl", hash = "sha256:8f782be72a4792bf6b5bbc4cf694fda2ca0719c0354ee6a062179982544fb5c0" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/openapi_pydantic-0.4.1-py3-none-any.whl", hash = "sha256:4038612afd80b846a5e30758565dceb6b98a6ba5b7e98241452b0a2bc29bd78a" },
 ]
 
 [[package]]
@@ -1671,13 +1671,13 @@ wheels = [
 
 [[package]]
 name = "punkreq"
-version = "0.3.0"
+version = "0.4.0"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "httpunk" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/punkreq-0.3.0-py3-none-any.whl", hash = "sha256:1ac4e774132aab367479be59d30210e67b05d62922528525125e1f5ca46995af" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/punkreq-0.4.0-py3-none-any.whl", hash = "sha256:fdb14e11da0e2a5d6924e717b55799942b5641d06b84699d949f625cf7d06e00" },
 ]
 
 [[package]]
@@ -2166,7 +2166,7 @@ wheels = [
 
 [[package]]
 name = "sentry"
-version = "0.0.0"
+version = "26.12.0.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "asyncpg" },
@@ -2271,7 +2271,6 @@ dependencies = [
     { name = "structlog" },
     { name = "symbolic" },
     { name = "taskbroker-client" },
-    { name = "tiktoken" },
     { name = "tldextract" },
     { name = "tokenizers" },
     { name = "toronado" },
@@ -2314,7 +2313,6 @@ dev = [
     { name = "responses" },
     { name = "ruff" },
     { name = "selenium" },
-    { name = "sentry-cli" },
     { name = "sentry-covdefaults-disable-branch-coverage" },
     { name = "sentry-devenv" },
     { name = "time-machine" },
@@ -2405,7 +2403,7 @@ requires-dist = [
     { name = "protobuf", specifier = ">=5.29.6" },
     { name = "psutil", specifier = ">=5.9.7" },
     { name = "psycopg2-binary", specifier = ">=2.9.10" },
-    { name = "punkreq", specifier = ">=0.2.3" },
+    { name = "punkreq", specifier = ">=0.4.0" },
     { name = "pycountry", specifier = ">=17.5.14" },
     { name = "pydantic", specifier = ">=1.10.26,<2" },
     { name = "pyjwt", specifier = ">=2.13.0" },
@@ -2422,17 +2420,17 @@ requires-dist = [
     { name = "requests-oauthlib", specifier = ">=1.2.0" },
     { name = "rfc3339-validator", specifier = ">=0.1.2" },
     { name = "rfc3986-validator", specifier = ">=0.1.1" },
-    { name = "sentry-arroyo", specifier = ">=2.47.0" },
-    { name = "sentry-conventions", specifier = ">=0.35.0" },
+    { name = "sentry-arroyo", specifier = ">=2.50.1" },
+    { name = "sentry-conventions", specifier = ">=0.37.0" },
     { name = "sentry-forked-email-reply-parser", specifier = ">=0.5.12.post1" },
     { name = "sentry-kafka-schemas", specifier = ">=3.0.2" },
     { name = "sentry-ophio", specifier = ">=1.3.1" },
     { name = "sentry-options", specifier = ">=1.2.15" },
-    { name = "sentry-protos", specifier = ">=0.129.0" },
+    { name = "sentry-protos", specifier = ">=0.135.0" },
     { name = "sentry-redis-tools", specifier = ">=0.5.0" },
     { name = "sentry-relay", specifier = ">=0.10.3" },
-    { name = "sentry-scm", specifier = ">=4.0.0" },
-    { name = "sentry-sdk", extras = ["http2"], specifier = ">=3.0.1b2" },
+    { name = "sentry-scm", specifier = ">=4.2.0" },
+    { name = "sentry-sdk", extras = ["http2"], specifier = ">=3.1.0b3" },
     { name = "sentry-usage-accountant", specifier = ">=0.0.10" },
     { name = "sentry-viewercontext", specifier = ">=0.2.0" },
     { name = "simplejson", specifier = ">=3.17.6" },
@@ -2444,7 +2442,6 @@ requires-dist = [
     { name = "structlog", specifier = ">=22.1.0" },
     { name = "symbolic", specifier = ">=14.0.0a4" },
     { name = "taskbroker-client", specifier = ">=0.20.38" },
-    { name = "tiktoken", specifier = ">=0.8.0" },
     { name = "tldextract", specifier = ">=5.1.2" },
     { name = "tokenizers", specifier = ">=0.22.0" },
     { name = "toronado", specifier = ">=0.1.0" },
@@ -2474,7 +2471,7 @@ dev = [
     { name = "mypy", specifier = ">=2.1.0" },
     { name = "mypy-extensions", specifier = ">=1.0.0" },
     { name = "openapi-core", specifier = ">=0.18.2" },
-    { name = "openapi-pydantic", specifier = ">=0.4.0" },
+    { name = "openapi-pydantic", specifier = ">=0.4.1" },
     { name = "prek", specifier = ">=0.3.6" },
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "pytest-cov", specifier = ">=4.0.0" },
@@ -2487,7 +2484,6 @@ dev = [
     { name = "responses", specifier = ">=0.23.1" },
     { name = "ruff", specifier = ">=0.14.0" },
     { name = "selenium", specifier = ">=4.16.0" },
-    { name = "sentry-cli", specifier = ">=3.3.0" },
     { name = "sentry-covdefaults-disable-branch-coverage", specifier = ">=1.0.2" },
     { name = "sentry-devenv", specifier = ">=1.40.0" },
     { name = "time-machine", specifier = ">=2.16.0" },
@@ -2513,31 +2509,21 @@ image-debug = [{ name = "memray", specifier = "==1.20.0" }]
 
 [[package]]
 name = "sentry-arroyo"
-version = "2.47.0"
+version = "2.50.1"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "confluent-kafka" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_arroyo-2.47.0-py3-none-any.whl", hash = "sha256:8839a5ab50898268757b985c4ec8f73896cfff3cf89aa5f46070185ec197b397" },
-]
-
-[[package]]
-name = "sentry-cli"
-version = "3.3.3"
-source = { registry = "https://pypi.devinfra.sentry.io/simple" }
-wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_cli-3.3.3-py3-none-macosx_11_0_arm64.whl", hash = "sha256:37d235bf0b2bb5ce2526928d6584441879aa0bcf023e0bc4f43a52c043e996d8" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_cli-3.3.3-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_2_aarch64.whl", hash = "sha256:9ba4b3199bcfefe40f9e9e7e6ee42f7ecd7b1702af743b2263a78fe8f363bbfd" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_cli-3.3.3-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_2_x86_64.whl", hash = "sha256:49f1d757778db87c40abb0d0b692938019c13a6d67e14976bd87b66f4ea9820b" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_arroyo-2.50.1-py3-none-any.whl", hash = "sha256:8c9d30e38aa0d9d9f1cf2b3f9d82b9680ec1557dc1069979014cd295491bfe90" },
 ]
 
 [[package]]
 name = "sentry-conventions"
-version = "0.35.0"
+version = "0.37.0"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_conventions-0.35.0-py3-none-any.whl", hash = "sha256:93c488fd97899c282ba653ad1208fe5b406aaea823f242f90513430fc0edb511" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_conventions-0.37.0-py3-none-any.whl", hash = "sha256:300318b05326d7a2f58650f164c4f50cdcd31c6eacc1c66cfe80abc68636eaf2" },
 ]
 
 [[package]]
@@ -2609,7 +2595,7 @@ wheels = [
 
 [[package]]
 name = "sentry-protos"
-version = "0.129.0"
+version = "0.135.0"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "grpc-stubs" },
@@ -2617,7 +2603,7 @@ dependencies = [
     { name = "protobuf" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_protos-0.129.0-py3-none-any.whl", hash = "sha256:e2346f3e98faf13c02a28429b900309354584de4087ff571a190532618bd2834" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_protos-0.135.0-py3-none-any.whl", hash = "sha256:93d580ceddcf49486f791db68d8fc2354bf559fa06427693cb82c84938f152ed" },
 ]
 
 [[package]]
@@ -2646,7 +2632,7 @@ wheels = [
 
 [[package]]
 name = "sentry-scm"
-version = "4.0.0"
+version = "4.2.0"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "cryptography" },
@@ -2656,19 +2642,19 @@ dependencies = [
     { name = "urllib3" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_scm-4.0.0-py3-none-any.whl", hash = "sha256:cbcec14eafefe296542df8277e73291ab55aa58ba3fc5146bfe510df353ebc6c" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_scm-4.2.0-py3-none-any.whl", hash = "sha256:3ef0eae3b4a569a1a47afd4bf77c59c5ad3ea5b5b4284bb1f84246ae38d26713" },
 ]
 
 [[package]]
 name = "sentry-sdk"
-version = "3.0.1b2"
+version = "3.1.0b3"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "certifi" },
     { name = "urllib3" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_sdk-3.0.1b2-py3-none-any.whl", hash = "sha256:1deb2e2ca609193db3bcebe7f9ecd3596097a0401d36a639ee499d08878dd2c2" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_sdk-3.1.0b3-py3-none-any.whl", hash = "sha256:6a79ca5d7c38b191391afa36741f39712f976b340146391ca29d682db9e03574" },
 ]
 
 [package.optional-dependencies]
@@ -2868,21 +2854,6 @@ dependencies = [
 ]
 wheels = [
     { url = "https://pypi.devinfra.sentry.io/wheels/textual-0.89.1-py3-none-any.whl", hash = "sha256:0a5d214df6e951b4a2c421e13d0b608482882471c1e34ea74a3631adede8054f" },
-]
-
-[[package]]
-name = "tiktoken"
-version = "0.8.0"
-source = { registry = "https://pypi.devinfra.sentry.io/simple" }
-dependencies = [
-    { name = "regex" },
-    { name = "requests" },
-]
-wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/tiktoken-0.8.0-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:02be1666096aff7da6cbd7cdaa8e7917bfed3467cd64b38b1f112e96d3b06a24" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/tiktoken-0.8.0-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:c94ff53c5c74b535b2cbf431d907fc13c678bbd009ee633a2aca269a04389f9a" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/tiktoken-0.8.0-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:6b231f5e8982c245ee3065cd84a4712d64692348bc609d84467c57b4b72dcbc5" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/tiktoken-0.8.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:4177faa809bd55f699e88c96d9bb4635d22e3f59d635ba6fd9ffedf7150b9953" },
 ]
 
 [[package]]

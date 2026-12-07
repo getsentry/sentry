@@ -330,19 +330,10 @@ describe('groupEventDetails', () => {
     MockApiClient.clearMockResponses();
   });
 
-  it.each([
-    {entryType: EntryType.EXCEPTION, enabled: true},
-    {entryType: EntryType.EXCEPTION, enabled: false},
-    {entryType: EntryType.STACKTRACE, enabled: true},
-    {entryType: EntryType.STACKTRACE, enabled: false},
-  ])(
-    'renders native $entryType with the new renderer only when enabled=$enabled',
-    async ({entryType, enabled}) => {
-      const props = makeDefaultMockData(
-        OrganizationFixture({
-          features: enabled ? ['issue-details-native-stack-trace'] : [],
-        })
-      );
+  it.each([EntryType.EXCEPTION, EntryType.STACKTRACE])(
+    'renders native %s frames',
+    async entryType => {
+      const props = makeDefaultMockData();
       const stacktrace = {
         frames: [
           FrameFixture({
@@ -405,9 +396,7 @@ describe('groupEventDetails', () => {
       });
 
       expect(await screen.findByText('causeCrash')).toBeInTheDocument();
-      expect(screen.queryAllByTestId('native-stack-trace-frame-title')).toHaveLength(
-        enabled ? 1 : 0
-      );
+      expect(screen.getByTestId('native-stack-trace-frame-title')).toBeInTheDocument();
       await waitFor(() => expect(stacktraceLinkMock).toHaveBeenCalled());
     }
   );
@@ -913,6 +902,35 @@ describe('groupEventDetails', () => {
       ).toBeInTheDocument();
       expect(
         screen.getByRole('button', {name: 'Collapse Suspect Root Cause Section'})
+      ).toBeInTheDocument();
+      expect(screen.getByText('File IO on Main Thread')).toBeInTheDocument();
+    });
+
+    it('shows anr root cause for non-fatal ANR events', async () => {
+      const props = makeDefaultMockData();
+      const event = {
+        ...props.event,
+        tags: [
+          {key: 'environment', value: 'dev'},
+          {key: 'mechanism', value: 'NonFatalANR'},
+        ],
+      };
+      mockGroupApis(
+        props.organization,
+        props.project,
+        props.group,
+        event,
+        undefined,
+        mockedTrace(props.project)
+      );
+
+      render(<GroupEventDetailsWithProvider groupId={props.group.id} />, {
+        organization: props.organization,
+        initialRouterConfig: props.initialRouterConfig,
+      });
+
+      expect(
+        await screen.findByRole('region', {name: 'Suspect Root Cause'})
       ).toBeInTheDocument();
       expect(screen.getByText('File IO on Main Thread')).toBeInTheDocument();
     });

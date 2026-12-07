@@ -335,6 +335,37 @@ class ProjectUpdateTestTokenAuthenticated(APITestCase):
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
     @with_feature("organizations:service-accounts")
+    def test_service_account_has_access_to_linked_project(self) -> None:
+        self.project.organization.flags.allow_joinleave = False
+        self.project.organization.save()
+        service_account = self.create_service_account(
+            organization=self.project.organization,
+            scope_list=["project:write"],
+            project_ids=[self.project.id],
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.project.organization.id,
+            ),
+            key="service-account-secret",
+        )
+
+        get_response = self.client.get(self.url, HTTP_X_VIEWER_CONTEXT=viewer_context)
+        put_response = self.client.put(
+            self.url,
+            format="json",
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+            data={"platform": "rust"},
+        )
+
+        assert get_response.status_code == 200, get_response.content
+        assert get_response.data["hasAccess"] is True
+        assert put_response.status_code == 200, put_response.content
+        assert put_response.data["hasAccess"] is True
+
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature("organizations:service-accounts")
     def test_service_account_update_skips_bookmark(self) -> None:
         service_account = self.create_service_account(
             organization=self.project.organization,
@@ -1221,6 +1252,88 @@ class ProjectUpdateTest(APITestCase):
         )
         assert "must be a list of strings" in resp.data["highlightContext"][0]
 
+    @with_feature("organizations:seer-impact-assessment")
+    def test_impact_assessment_project_context(self) -> None:
+        context = "Customers use this project to complete purchases."
+        project_edit = audit_log.get_event_id("PROJECT_EDIT")
+
+        with outbox_runner():
+            response = self.get_success_response(
+                self.org_slug,
+                self.proj_slug,
+                impactAssessmentProjectContext=context,
+            )
+
+        assert response.data["impactAssessmentProjectContext"] == context
+        assert self.project.get_option("sentry:impact_assessment_project_context") == context
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            audit_entry = AuditLogEntry.objects.get(
+                organization_id=self.organization.id, event=project_edit
+            )
+            assert audit_entry.data["old_impact_assessment_project_context"] is None
+            assert audit_entry.data["new_impact_assessment_project_context"] == context
+
+        with outbox_runner():
+            response = self.get_success_response(
+                self.org_slug,
+                self.proj_slug,
+                impactAssessmentProjectContext="",
+            )
+
+        assert response.data["impactAssessmentProjectContext"] is None
+        assert self.project.get_option("sentry:impact_assessment_project_context") is None
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            audit_entry = AuditLogEntry.objects.filter(
+                organization_id=self.organization.id, event=project_edit
+            ).latest("datetime")
+            assert audit_entry.data["old_impact_assessment_project_context"] == context
+            assert audit_entry.data["new_impact_assessment_project_context"] is None
+
+    @with_feature("organizations:seer-impact-assessment")
+    def test_impact_assessment_project_context_empty_when_unset_is_not_a_change(self) -> None:
+        with outbox_runner():
+            self.get_success_response(
+                self.org_slug,
+                self.proj_slug,
+                impactAssessmentProjectContext="",
+            )
+
+        assert self.project.get_option("sentry:impact_assessment_project_context") is None
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            audit_entry = AuditLogEntry.objects.get(
+                organization_id=self.organization.id,
+                event=audit_log.get_event_id("PROJECT_EDIT"),
+            )
+            assert "old_impact_assessment_project_context" not in audit_entry.data
+            assert "new_impact_assessment_project_context" not in audit_entry.data
+
+    @with_feature("organizations:seer-impact-assessment")
+    def test_impact_assessment_project_context_max_length(self) -> None:
+        response = self.get_error_response(
+            self.org_slug,
+            self.proj_slug,
+            impactAssessmentProjectContext="a" * 4_001,
+        )
+
+        assert (
+            "Ensure this field has no more than 4000 characters"
+            in response.data["impactAssessmentProjectContext"][0]
+        )
+
+    def test_impact_assessment_project_context_requires_feature(self) -> None:
+        response = self.get_error_response(
+            self.org_slug,
+            self.proj_slug,
+            impactAssessmentProjectContext="Customers use this project to complete purchases.",
+            status_code=400,
+        )
+
+        assert (
+            "Organization does not have the impact assessment feature enabled."
+            in response.data["impactAssessmentProjectContext"][0]
+        )
+        assert self.project.get_option("sentry:impact_assessment_project_context") is None
+
     def test_store_crash_reports(self) -> None:
         resp = self.get_success_response(self.org_slug, self.proj_slug, storeCrashReports=10)
         assert self.project.get_option("sentry:store_crash_reports") == 10
@@ -1824,6 +1937,128 @@ class CopyProjectSettingsTest(APITestCase):
         assert resp.data["detail"] == "Copy project settings failed."
         self.assert_settings_not_copied(project)
         self.assert_other_project_settings_not_changed()
+
+
+class FilterListUpdatedByTest(APITestCase):
+    """Saving a legacy filter list, or copying one from another project, records who did it
+    on the list's custom inbound filter row, as the custom inbound filters API returns it."""
+
+    endpoint = "sentry-api-0-project-details"
+    method = "put"
+    features = [
+        "organizations:inbound-filters-v2",
+        "projects:custom-inbound-filters",
+        "organizations:inbound-filters-updated-by",
+        "organizations:ourlogs-ingestion",
+        "organizations:tracemetrics-ingestion",
+    ]
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.login_as(user=self.user)
+
+    def save_options(self, project: Project, options: dict[str, str]) -> None:
+        with self.feature(self.features):
+            self.get_success_response(project.organization.slug, project.slug, options=options)
+
+    def editors_by_legacy_filter(self, project: Project) -> dict[str, Any]:
+        url = reverse(
+            "sentry-api-0-project-custom-inbound-filters",
+            args=[project.organization.slug, project.slug],
+        )
+        with self.feature(self.features):
+            response = self.client.get(url, format="json")
+        assert response.status_code == 200, response.content
+        return {f["legacyFilter"]: f["updatedBy"] for f in response.data if f["legacyFilter"]}
+
+    def assert_user_editor(self, updated_by: dict[str, Any] | None) -> None:
+        assert updated_by is not None
+        assert updated_by["type"] == "user"
+        assert updated_by["id"] == str(self.user.id)
+
+    def test_saving_each_filter_list_records_the_acting_user(self) -> None:
+        self.save_options(
+            self.project,
+            {
+                "filters:releases": "1.*",
+                "filters:error_messages": "TypeError*",
+                "filters:log_messages": "Updated*",
+                "filters:trace_metric_names": "counter.*",
+            },
+        )
+
+        editors = self.editors_by_legacy_filter(self.project)
+        assert set(editors) == {
+            "release-version",
+            "error-message",
+            "log-message",
+            "trace-metric-name",
+        }
+        for updated_by in editors.values():
+            self.assert_user_editor(updated_by)
+
+    def test_saving_a_filter_list_replaces_the_previous_editor(self) -> None:
+        other_user = self.create_user()
+        self.create_project_custom_inbound_filter(
+            project=self.project,
+            data_type="error",
+            conditions=[{"type": "error_message", "operator": "glob", "value": ["Old*"]}],
+            legacy_filter=LegacyFilter.ERROR_MESSAGE,
+            updated_by_id=other_user.id,
+        )
+        assert self.editors_by_legacy_filter(self.project)["error-message"]["id"] == str(
+            other_user.id
+        )
+
+        self.save_options(self.project, {"filters:error_messages": "TypeError*"})
+
+        self.assert_user_editor(self.editors_by_legacy_filter(self.project)["error-message"])
+
+    def test_saving_a_filter_list_without_the_updated_by_flag_records_the_acting_user(
+        self,
+    ) -> None:
+        # The flag only hides `updatedBy` in responses; the editor is recorded either way.
+        without_flag = [f for f in self.features if f != "organizations:inbound-filters-updated-by"]
+        with self.feature(without_flag):
+            self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                options={"filters:error_messages": "TypeError*"},
+            )
+
+        self.assert_user_editor(self.editors_by_legacy_filter(self.project)["error-message"])
+
+    def test_copying_from_a_project_records_the_requesting_user(self) -> None:
+        source = self.create_project(organization=self.organization)
+        other_user = self.create_user()
+        for project, lines in ((source, ["1.*"]), (self.project, ["0.*"])):
+            self.create_project_custom_inbound_filter(
+                project=project,
+                data_type="all",
+                conditions=[{"type": "release", "operator": "glob", "value": lines}],
+                legacy_filter=LegacyFilter.RELEASE_VERSION,
+                updated_by_id=other_user.id,
+            )
+        self.create_project_custom_inbound_filter(
+            project=source,
+            data_type="error",
+            conditions=[{"type": "error_message", "operator": "glob", "value": ["TypeError*"]}],
+            legacy_filter=LegacyFilter.ERROR_MESSAGE,
+            updated_by_id=other_user.id,
+        )
+
+        with self.feature(self.features):
+            self.get_success_response(
+                self.organization.slug, self.project.slug, copy_from_project=source.id
+            )
+
+        editors = self.editors_by_legacy_filter(self.project)
+        assert set(editors) == {"release-version", "error-message"}
+        for updated_by in editors.values():
+            self.assert_user_editor(updated_by)
+        # The source project keeps its own editor.
+        source_editors = self.editors_by_legacy_filter(source)
+        assert {e["id"] for e in source_editors.values()} == {str(other_user.id)}
 
 
 class ProjectDeleteTest(APITestCase):

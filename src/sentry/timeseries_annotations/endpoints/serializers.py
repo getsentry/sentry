@@ -14,6 +14,7 @@ from sentry.timeseries_annotations.models import (
     Severity,
     TimeseriesAnnotation,
 )
+from sentry.timeseries_annotations.rarity import rarity_score
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
 from sentry.viewer_context import ActorType
@@ -26,6 +27,7 @@ _SEVERITY_LABELS = dict(Severity.as_choices())
 _SCOPE_BY_LABEL = {label: value for value, label in AnnotationScope.as_choices()}
 _TYPE_BY_LABEL = {label: value for value, label in AnnotationType.as_choices()}
 _SEVERITY_BY_LABEL = {label: value for value, label in Severity.as_choices()}
+_INTERVAL_BY_LABEL = {label: value for value, label in IntervalType.as_choices()}
 
 
 @register(TimeseriesAnnotation)
@@ -47,7 +49,7 @@ class TimeseriesAnnotationSerializer(Serializer):
         else:
             created_by = None
 
-        return {
+        result: dict[str, Any] = {
             "id": str(obj.id),
             "organizationId": str(obj.organization_id),
             "projectId": str(obj.project_id) if obj.project_id is not None else None,
@@ -58,6 +60,8 @@ class TimeseriesAnnotationSerializer(Serializer):
             "annotationType": _TYPE_LABELS[obj.annotation_type],
             "scope": _SCOPE_LABELS[obj.scope],
             "severity": _SEVERITY_LABELS[obj.severity],
+            "pinned": obj.pinned,
+            "title": obj.title,
             "description": obj.description,
             "tags": obj.tags,
             "createdBy": created_by,
@@ -66,19 +70,33 @@ class TimeseriesAnnotationSerializer(Serializer):
             "dateUpdated": obj.date_updated,
         }
 
+        # Read-time rarity on GET list. Missing types score as count 0.
+        rarity_counts = kwargs.get("rarity_counts")
+        if rarity_counts is not None:
+            result["rarityScore"] = rarity_score(rarity_counts.get(obj.annotation_type, 0))
+            result["rarityWindowDays"] = kwargs["rarity_window_days"]
+
+        return result
+
 
 class TimeseriesAnnotationPostSerializer(serializers.Serializer):
     annotationType = serializers.ChoiceField(choices=sorted(_TYPE_BY_LABEL))
+    intervalType = serializers.ChoiceField(choices=sorted(_INTERVAL_BY_LABEL), default="point")
+    title = serializers.CharField(required=False, allow_blank=True, default="", max_length=200)
     description = serializers.CharField()
     startTimestamp = serializers.DateTimeField()
     endTimestamp = serializers.DateTimeField(required=False, allow_null=True)
     scope = serializers.ChoiceField(choices=sorted(_SCOPE_BY_LABEL), default="global")
     severity = serializers.ChoiceField(choices=sorted(_SEVERITY_BY_LABEL), default="low")
+    pinned = serializers.BooleanField(required=False, default=False)
     projectId = serializers.IntegerField(required=False, allow_null=True)
     tags = serializers.DictField(required=False, allow_null=True)
 
     def validate_annotationType(self, value: str) -> AnnotationType:
         return AnnotationType(_TYPE_BY_LABEL[value])
+
+    def validate_intervalType(self, value: str) -> IntervalType:
+        return IntervalType(_INTERVAL_BY_LABEL[value])
 
     def validate_scope(self, value: str) -> AnnotationScope:
         return AnnotationScope(_SCOPE_BY_LABEL[value])
@@ -87,9 +105,19 @@ class TimeseriesAnnotationPostSerializer(serializers.Serializer):
         return Severity(_SEVERITY_BY_LABEL[value])
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        start = attrs["startTimestamp"]
         end = attrs.get("endTimestamp")
-        if end is not None and end < attrs["startTimestamp"]:
+        interval = attrs["intervalType"]
+        if end is not None and end < start:
             raise serializers.ValidationError("endTimestamp must be at or after startTimestamp")
+        if end is not None and end == start:
+            if interval == IntervalType.RANGE:
+                raise serializers.ValidationError(
+                    "range annotation endTimestamp must be after startTimestamp"
+                )
+            attrs["endTimestamp"] = end = None
+        if interval == IntervalType.POINT and end is not None:
+            raise serializers.ValidationError("point annotation must not have an endTimestamp")
         return attrs
 
 
@@ -110,6 +138,7 @@ class TimeseriesAnnotationFilterSerializer(serializers.Serializer):
 
 class TimeseriesAnnotationPutSerializer(serializers.Serializer):
     filters = TimeseriesAnnotationFilterSerializer()
+    title = serializers.CharField(required=False, allow_blank=True, max_length=200)
     description = serializers.CharField(required=False)
     severity = serializers.ChoiceField(choices=sorted(_SEVERITY_BY_LABEL), required=False)
     endTimestamp = serializers.DateTimeField(required=False, allow_null=True)
@@ -118,6 +147,10 @@ class TimeseriesAnnotationPutSerializer(serializers.Serializer):
         return Severity(_SEVERITY_BY_LABEL[value])
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        if not any(field in attrs for field in ("description", "severity", "endTimestamp")):
-            raise serializers.ValidationError("must include description, severity, or endTimestamp")
+        if not any(
+            field in attrs for field in ("title", "description", "severity", "endTimestamp")
+        ):
+            raise serializers.ValidationError(
+                "must include title, description, severity, or endTimestamp"
+            )
         return attrs

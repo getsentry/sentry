@@ -7,7 +7,15 @@ import {getAggregateAlias} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 
-import {toAggregateFields, toMode, toPageFilters} from './queryEmbedParams';
+import {
+  findSortedField,
+  getQueryEmbedInterval,
+  hasQueryTransformations,
+  toAggregateFields,
+  toEventsApiSort,
+  toMode,
+  toPageFilters,
+} from './queryEmbedParams';
 
 export type SpansQueryData = EmbedOutput<'spansQuery'>;
 
@@ -41,40 +49,11 @@ function getSpansQueryFields(data: SpansQueryData): string[] {
   return Array.from(new Set([...(data.groupBy ?? []).filter(Boolean), ...yAxes]));
 }
 
-// Seer sends one `sort`, but its two consumers spell an aggregate
-// differently: the events API wants the alias `p95_span_duration`, while
-// Explore's `aggregateSort` param is validated by exact match against the
-// page's own y-axis and group-by values and so only accepts
-// `p95(span.duration)`. Neither side reports a mismatch, and neither tolerates
-// a sort that names no selected field — Explore silently drops one and falls
-// back to its default ordering, while the events API rejects the whole request
-// with "Cannot sort by a field that is not selected". So normalize at each
-// edge instead of trusting the spelling that arrived, and fall back to the
-// default ordering rather than forwarding a sort the fields don't name.
-
-/** Finds which of `fields` a sort names, in either spelling. */
-function findSortedField(sort: string, fields: string[]): string | undefined {
-  const field = sort.startsWith('-') ? sort.slice(1) : sort;
-  return fields.find(item => item === field || getAggregateAlias(item) === field);
-}
-
-/** Alias spelling, for the events API. Unrecognised sorts fall back. */
-function toEventsApiSort(
-  sort: string | undefined,
-  fields: string[],
-  fallback: string
-): string {
-  if (!sort) {
-    return fallback;
-  }
-
-  const field = findSortedField(sort, fields);
-  return field
-    ? `${sort.startsWith('-') ? '-' : ''}${getAggregateAlias(field)}`
-    : fallback;
-}
-
-/** Field spelling, for Explore's URL. Unrecognised sorts are dropped. */
+/**
+ * Field spelling, for Explore's URL. Unrecognised sorts are dropped. Explore
+ * validates `aggregateSort` by exact match against the page's own y-axis and
+ * group-by values, so it only accepts `p95(span.duration)`.
+ */
 function toExploreAggregateSort(
   sort: string | undefined,
   aggregateFields: string[]
@@ -110,14 +89,17 @@ export function getSpansQueryHref(
   data: SpansQueryData,
   organization: Organization
 ): string {
-  const {query, mode, sort, fields, groupBy, yAxes} = data;
+  const {query, mode, sort, fields, groupBy, yAxes, transformations, interval} = data;
   const aggregateYAxes =
-    mode === 'aggregate' && !yAxes?.length ? [DEFAULT_AGGREGATE] : yAxes;
+    !yAxes?.length && (mode === 'aggregate' || hasQueryTransformations(transformations))
+      ? [DEFAULT_AGGREGATE]
+      : yAxes;
 
   return getExploreUrl({
     organization,
     selection: toPageFilters(data),
     query,
+    interval,
     mode: toMode(mode),
     field: fields,
     sort: mode === 'samples' ? sort : undefined,
@@ -128,7 +110,7 @@ export function getSpansQueryHref(
             ...(aggregateYAxes ?? []),
           ])
         : undefined,
-    aggregateField: toAggregateFields({groupBy, yAxes: aggregateYAxes}),
+    aggregateField: toAggregateFields({groupBy, yAxes: aggregateYAxes, transformations}),
   });
 }
 
@@ -183,31 +165,42 @@ export function buildSpansChartQuery(
     ...rest
   } = eventView.generateQueryStringObject();
 
+  // Left to itself, the endpoint picks the interval from the range alone (15m
+  // for anything up to an hour) and rejects one longer than the range, so a
+  // short incident window would fail to chart.
+  const interval = getQueryEmbedInterval(data);
+
   const groupBy = getChartGroupBy(data);
   if (groupBy.length === 0) {
-    return {...rest, yAxis: yAxes};
+    return {...rest, yAxis: yAxes, interval};
   }
 
   // Grouping already spends a series per group, so the chart plots a single
   // aggregate rather than multiplying that out by every y-axis.
   const yAxis = yAxes[0] ?? DEFAULT_AGGREGATE;
-  const fields = [...groupBy, yAxis];
 
   // The endpoint ranks the top groups by `sort`, which has to name one of the
-  // fields it was given. A query sorted by a y-axis this chart left out does
-  // not, so fall back to ranking by the aggregate actually being plotted.
+  // fields it was given. The table's sort can name a y-axis this chart leaves
+  // out, so send that field too: it ranks the groups without becoming a series
+  // of its own, and the legend lists the same groups as the table's rows.
   //
   // Unlike the Explore link, the sort stays in its alias spelling here — the
   // events API is what Explore's own `formatSort` aliases for.
   const sorts = (Array.isArray(sort) ? sort : [sort]).filter(
     (item): item is string => typeof item === 'string' && item !== ''
   );
-  const chartSort =
-    sorts.find(item => findSortedField(item, fields)) ?? `-${getAggregateAlias(yAxis)}`;
+  const tableFields = eventView.getFields();
+  const tableSort = sorts.find(item => findSortedField(item, tableFields));
+  const sortedField = tableSort && findSortedField(tableSort, tableFields);
+  const fields = Array.from(
+    new Set([...groupBy, yAxis, ...(sortedField ? [sortedField] : [])])
+  );
+  const chartSort = tableSort ?? `-${getAggregateAlias(yAxis)}`;
 
   return {
     ...rest,
     yAxis: [yAxis],
+    interval,
     field: fields,
     sort: chartSort,
     topEvents: String(CHART_TOP_EVENTS),

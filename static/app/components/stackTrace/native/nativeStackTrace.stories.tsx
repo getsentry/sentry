@@ -5,6 +5,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {SymbolicatorStatus} from 'sentry/components/events/interfaces/types';
 import {StackTraceDisplayOptionsProvider} from 'sentry/components/stackTrace/displayOptionsContext';
+import {IssueThreadStackTrace} from 'sentry/components/stackTrace/issueThreadStackTrace';
 import * as Storybook from 'sentry/stories';
 import {ImageStatus} from 'sentry/types/debugImage';
 import {
@@ -16,7 +17,6 @@ import {
 } from 'sentry/types/event';
 import type {StacktraceType} from 'sentry/types/stacktrace';
 
-import {IssueThreadStackTrace} from './issueThreadStackTrace';
 import {NativeStackTraceFrames} from './nativeStackTraceFrames';
 import {NativeStackTraceProvider} from './nativeStackTraceProvider';
 
@@ -169,8 +169,6 @@ export default Storybook.story('Native StackTrace', story => {
       <IssueThreadStackTrace
         event={event}
         data={{values: threads}}
-        group={undefined}
-        groupingCurrentLevel={0}
         projectSlug="project-slug"
       />
     );
@@ -218,12 +216,10 @@ export default Storybook.story('Native StackTrace', story => {
         {[300, 480, 700].map(width => (
           <Stack key={width} gap="sm" width={`${width}px`} maxWidth="100%">
             <Text>{width}px container</Text>
-            <Container border="primary" radius="md" padding="md">
+            <Container borderColor="primary" radius="md" padding="md">
               <IssueThreadStackTrace
                 event={event}
                 data={{values: threads}}
-                group={undefined}
-                groupingCurrentLevel={0}
                 projectSlug="project-slug"
               />
             </Container>

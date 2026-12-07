@@ -36,22 +36,22 @@ body.theme-dark {
   /*
   // theme.tokens.background.primary
   */
-  background: #2f2937;
+  background: #2d2b30;
   /*
   // theme.tokens.content.primary
   */
-  color: #e9e5eb;
+  color: #e6e5e7;
 }
 body.theme-system {
   @media (prefers-color-scheme: dark) {
     /*
     // theme.tokens.background.primary
     */
-    background: #2f2937;
+    background: #2d2b30;
     /*
     // theme.content.primary
     */
-    color: #e9e5eb;
+    color: #e6e5e7;
   }
 }
 
@@ -624,21 +624,6 @@ table {
   background-color: var(--legacy-table-bg);
   border-collapse: collapse;
   border-spacing: 0;
-
-  col[class*='col-'] {
-    position: static; /* Prevent border hiding in Firefox and IE9-11 (see https://github.com/twbs/bootstrap/issues/11623) */
-    display: table-column;
-    float: none;
-  }
-
-  td,
-  th {
-    &[class*='col-'] {
-      position: static; /* Prevent border hiding in Firefox and IE9-11 (see https://github.com/twbs/bootstrap/issues/11623) */
-      display: table-cell;
-      float: none;
-    }
-  }
 }
 
 td,

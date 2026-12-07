@@ -1,14 +1,18 @@
 import type {ReactNode} from 'react';
+import {ProjectKeysFixture} from 'sentry-fixture/projectKeys';
 
 import {initializeOrg} from 'sentry-test/initializeOrg';
 import {act, render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {registerOverride} from 'sentry/overrideRegistry';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {Organization} from 'sentry/types/organization';
+import * as analytics from 'sentry/utils/analytics';
 import {FeatureFlagOverrides} from 'sentry/utils/featureFlagOverrides';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
+import type {MaxPickableDaysOptions} from 'sentry/utils/useMaxPickableDays';
 import {MAX_PERIOD_FOR_CROSS_EVENTS} from 'sentry/views/explore/constants';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
@@ -366,57 +370,134 @@ describe('ExploreContent', () => {
     });
   });
 
-  describe.each([
-    ['new', ['agent-handoff-empty-states-tracing']],
-    ['legacy', []],
-  ])('when the first transaction arrives in the %s empty state', (_name, features) => {
-    const emptyStateOrganization = {
-      ...organization,
-      features: [...organization.features, ...features],
+  it('waits for the final max pickable days before initializing shared date ranges', async () => {
+    act(() => ProjectsStore.loadInitialData([project]));
+    let maxPickableDays: MaxPickableDaysOptions = {
+      maxPickableDays: 30,
+      maxUpgradableDays: 90,
+      isLoading: true,
     };
+    registerOverride('react-hook:use-max-pickable-days', () => maxPickableDays);
+    const organizationRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/`,
+      body: organization,
+    });
 
-    function renderWithFirstTransaction(tracesBody: {data: Array<{trace: string}>}) {
-      act(() => ProjectsStore.loadInitialData([project]));
-      OrganizationStore.onUpdate(emptyStateOrganization, {replace: true});
-      MockApiClient.addMockResponse({
-        url: `/projects/${organization.slug}/${project.slug}/`,
-        body: {...project, firstTransactionEvent: true},
-      });
-      const tracesMock = MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/traces/`,
-        body: {...tracesBody, meta: {}},
-      });
-
-      render(<ExploreContent />, {
-        organization: emptyStateOrganization,
-        additionalWrapper: TopBarWrapper,
-        initialRouterConfig: {
-          location: {pathname: `/organizations/${organization.slug}/explore/traces/`},
+    const {rerender, unmount} = render(<ExploreContent />, {
+      organization,
+      additionalWrapper: TopBarWrapper,
+      initialRouterConfig: {
+        location: {
+          pathname: '/organizations/org-slug/explore/traces/',
+          query: {statsPeriod: '90d'},
         },
-      });
-      return tracesMock;
-    }
-
-    it('keeps the empty state until the first trace can be queried', async () => {
-      const tracesMock = renderWithFirstTransaction({data: []});
-
-      expect(
-        await screen.findByText(/We've received this project's first trace!/)
-      ).toBeInTheDocument();
-      await waitFor(() =>
-        expect(ProjectsStore.getById(project.id)?.firstTransactionEvent).toBe(true)
-      );
-      await waitFor(() => expect(tracesMock).toHaveBeenCalled());
-
-      expect(screen.getByText('Tracing in Sentry')).toBeInTheDocument();
-      expect(screen.queryByTestId('explore-span-toolbar')).not.toBeInTheDocument();
+      },
     });
 
-    it('shows the data page once the first trace can be queried', async () => {
-      renderWithFirstTransaction({data: [{trace: 'abc'}]});
+    // Let the bootstrap organization request settle so only the limits keep it loading.
+    await waitFor(() => expect(organizationRequest).toHaveBeenCalled());
+    await act(async () => {});
 
-      expect(await screen.findByTestId('explore-span-toolbar')).toBeInTheDocument();
-      expect(screen.queryByText('Tracing in Sentry')).not.toBeInTheDocument();
-    });
+    expect(screen.getByTestId('loading-indicator')).toBeInTheDocument();
+    expect(PageFiltersStore.getState().isReady).toBe(false);
+
+    maxPickableDays = {maxPickableDays: 90, maxUpgradableDays: 90};
+    rerender(<ExploreContent />);
+
+    await screen.findByText('Traces');
+
+    await waitFor(() =>
+      expect(PageFiltersStore.getState().selection.datetime).toEqual({
+        period: '90d',
+        start: null,
+        end: null,
+        utc: null,
+      })
+    );
+
+    // Unmount before dropping the override so cleanup renders with the same hooks.
+    unmount();
+    registerOverride('react-hook:use-max-pickable-days', undefined as never);
   });
+
+  describe.each([
+    ['new', ['agent-handoff-empty-states-tracing'], 'agent_handoff'],
+    ['legacy', [], 'legacy'],
+  ])(
+    'when the first transaction arrives in the %s empty state',
+    (_name, features, variant) => {
+      const emptyStateOrganization = {
+        ...organization,
+        features: [...organization.features, ...features],
+      };
+
+      // The view event waits for the platform and the DSN, so the project needs both.
+      const emptyStateProject = {...project, platform: 'javascript-react' as const};
+
+      function renderWithFirstTransaction(tracesBody: {data: Array<{trace: string}>}) {
+        act(() => ProjectsStore.loadInitialData([emptyStateProject]));
+        OrganizationStore.onUpdate(emptyStateOrganization, {replace: true});
+        MockApiClient.addMockResponse({
+          url: `/projects/${organization.slug}/${project.slug}/`,
+          body: {...emptyStateProject, firstTransactionEvent: true},
+        });
+        MockApiClient.addMockResponse({
+          url: `/projects/${organization.slug}/${project.slug}/keys/`,
+          body: [ProjectKeysFixture()[0]],
+        });
+        const tracesMock = MockApiClient.addMockResponse({
+          url: `/organizations/${organization.slug}/traces/`,
+          body: {...tracesBody, meta: {}},
+        });
+
+        render(<ExploreContent />, {
+          organization: emptyStateOrganization,
+          additionalWrapper: TopBarWrapper,
+          initialRouterConfig: {
+            location: {pathname: `/organizations/${organization.slug}/explore/traces/`},
+          },
+        });
+        return tracesMock;
+      }
+
+      it('keeps the empty state until the first trace can be queried', async () => {
+        const trackAnalytics = jest.spyOn(analytics, 'trackAnalytics');
+        const tracesMock = renderWithFirstTransaction({data: []});
+
+        expect(
+          await screen.findByText(/We've received this project's first trace!/)
+        ).toBeInTheDocument();
+        await waitFor(() =>
+          expect(ProjectsStore.getById(project.id)?.firstTransactionEvent).toBe(true)
+        );
+        await waitFor(() => expect(tracesMock).toHaveBeenCalled());
+
+        expect(screen.getByText('Tracing in Sentry')).toBeInTheDocument();
+        expect(screen.queryByTestId('explore-span-toolbar')).not.toBeInTheDocument();
+
+        // The project and the traces query both update while the empty state is
+        // showing. That must still count as one view.
+        const views = trackAnalytics.mock.calls.filter(
+          ([key]) => key === 'trace.tracing_onboarding'
+        );
+        expect(views).toHaveLength(1);
+        expect(views[0]![1]).toEqual(
+          expect.objectContaining({project_id: project.id, variant})
+        );
+        // Only the agent handoff empty state has the setup card and its view event.
+        expect(
+          trackAnalytics.mock.calls.filter(
+            ([key]) => key === 'product_empty_state.agent_setup_viewed'
+          )
+        ).toHaveLength(variant === 'agent_handoff' ? 1 : 0);
+      });
+
+      it('shows the data page once the first trace can be queried', async () => {
+        renderWithFirstTransaction({data: [{trace: 'abc'}]});
+
+        expect(await screen.findByTestId('explore-span-toolbar')).toBeInTheDocument();
+        expect(screen.queryByText('Tracing in Sentry')).not.toBeInTheDocument();
+      });
+    }
+  );
 });

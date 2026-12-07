@@ -8,11 +8,10 @@ import {Link} from '@sentry/scraps/link';
 import type {CursorHandler} from '@sentry/scraps/pagination';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Select} from '@sentry/scraps/select';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ActivityAvatar} from 'sentry/components/activity/item/avatar';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {
   TimeRangeSelector,
   TimeRangeSelectTrigger,
@@ -196,8 +195,10 @@ function AuditNote({
                 {entry.data.slug}
               </Link>
             ),
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-            biasLabel: retentionPrioritiesLabels[entry.data.name],
+            biasLabel:
+              retentionPrioritiesLabels[
+                entry.data.name as keyof typeof retentionPrioritiesLabels
+              ],
           }
         )}
       </Note>
@@ -215,8 +216,10 @@ function AuditNote({
                 {entry.data.slug}
               </Link>
             ),
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-            biasLabel: retentionPrioritiesLabels[entry.data.name],
+            biasLabel:
+              retentionPrioritiesLabels[
+                entry.data.name as keyof typeof retentionPrioritiesLabels
+              ],
           }
         )}
       </Note>
@@ -341,20 +344,20 @@ export function AuditLogList({
   return (
     <div>
       <SettingsPageHeader title={t('Audit Log')} action={headerActions} />
-      <SimpleTable
+      <Table
         columns={AUDIT_LOG_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Member')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Action')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('IP')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Time')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Member')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Action')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('IP')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Time')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
-        {isLoading && <SimpleTable.Loading />}
+        {isLoading && <Table.Loading />}
         {!isLoading && !hasEntries && entries?.length === 0 && (
-          <SimpleTable.Empty>{t('No audit entries available')}</SimpleTable.Empty>
+          <Table.Empty>{t('No audit entries available')}</Table.Empty>
         )}
         {!isLoading &&
           (entries ?? []).map(entry => {
@@ -362,7 +365,7 @@ export function AuditLogList({
               return null;
             }
             return (
-              <SimpleTable.Row key={entry.id}>
+              <Table.Row key={entry.id}>
                 <UserInfo>
                   <div>{getAvatarDisplay(entry.actor)}</div>
                   <Stack justify="center">
@@ -370,10 +373,10 @@ export function AuditLogList({
                     <AuditNote entry={entry} orgSlug={organization.slug} />
                   </Stack>
                 </UserInfo>
-                <SimpleTable.RowCell>
+                <Table.RowCell>
                   <MonoDetail>{getTypeDisplay(entry.event)}</MonoDetail>
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
+                </Table.RowCell>
+                <Table.RowCell>
                   {entry.ipAddress && (
                     <IpAddressOverflow>
                       <Tooltip
@@ -384,15 +387,15 @@ export function AuditLogList({
                       </Tooltip>
                     </IpAddressOverflow>
                   )}
-                </SimpleTable.RowCell>
+                </Table.RowCell>
                 <TimestampInfo>
                   <DateTime date={entry.dateCreated} mode="date" />
                   <DateTime showTimezone date={entry.dateCreated} mode="time" />
                 </TimestampInfo>
-              </SimpleTable.Row>
+              </Table.Row>
             );
           })}
-      </SimpleTable>
+      </Table>
       {pageLinks && <Pagination {...getPaginationProps(pageLinks)} onCursor={onCursor} />}
     </div>
   );
@@ -410,7 +413,7 @@ const EventSelector = styled(Select)`
   width: 250px;
 ` as typeof Select;
 
-const UserInfo = styled(SimpleTable.RowCell)`
+const UserInfo = styled(Table.RowCell)`
   display: flex;
   align-items: center;
   line-height: 1.2;
@@ -438,7 +441,7 @@ const MonoDetail = styled('code')`
   white-space: no-wrap;
 `;
 
-const TimestampInfo = styled(SimpleTable.RowCell)`
+const TimestampInfo = styled(Table.RowCell)`
   display: grid;
   grid-template-rows: auto auto;
   gap: ${p => p.theme.space.md};

@@ -33,6 +33,7 @@ import {
   STATUS_TEXT,
 } from 'sentry/views/insights/browser/webVitals/utils/scoreToStatus';
 
+import {CLOCK_DRIFT_ICON_GAP_PX} from './traceModels/clockDriftCorrection';
 import {TraceTree} from './traceModels/traceTree';
 import type {BaseNode} from './traceModels/traceTreeNode/baseNode';
 import type {TraceEvents, TraceScheduler} from './traceRenderers/traceScheduler';
@@ -157,12 +158,15 @@ export function Trace({
   const colorMode = useStore(ConfigStore, state => state.theme);
 
   const rerenderRef = useRef(rerender);
+  // oxlint-disable-next-line react/refs
   rerenderRef.current = rerender;
 
   const treeRef = useRef(trace);
+  // oxlint-disable-next-line react/refs
   treeRef.current = trace;
 
   const traceStateRef = useRef(traceState);
+  // oxlint-disable-next-line react/refs
   traceStateRef.current = traceState;
 
   const traceStart = trace.root.space[0];
@@ -191,9 +195,11 @@ export function Trace({
   ]);
 
   const timeCompressionOptionsRef = useRef(timeCompressionOptions);
+  // oxlint-disable-next-line react/refs
   timeCompressionOptionsRef.current = timeCompressionOptions;
 
   useLayoutEffect(() => {
+    // oxlint-disable-next-line react/immutability
     manager.timeCompressionOptions = timeCompressionOptions;
     manager.recomputeTimeCompression(timeCompressionOptions);
     manager.recomputeTimelineIntervals();
@@ -329,6 +335,7 @@ export function Trace({
           onExpand={onNodeExpand}
           onRowClick={onRowClick}
           onRowKeyDown={onRowKeyDown}
+          // oxlint-disable-next-line react/memo-dependencies
           tree={trace}
           trace_id={trace_id}
         />
@@ -596,7 +603,7 @@ function RenderTraceRow(props: {
   const onExpandProp = props.onExpand;
   const onExpand = useCallback(
     (e: React.MouseEvent) => {
-      onExpandProp(e, node, !node.canCollapse);
+      onExpandProp(e, node, !node.expanded);
     },
     [node, onExpandProp]
   );
@@ -1634,14 +1641,33 @@ const TraceStylingWrapper = styled('div')`
     }
   }
 
+  /* Centered on the middle of the row, like the span bar */
   .TraceBarDuration {
-    display: inline-block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: ${CLOCK_DRIFT_ICON_GAP_PX}px;
     transform-origin: left center;
     font-size: ${p => p.theme.font.size.xs};
+    line-height: 1;
     color: ${p => p.theme.tokens.content.secondary};
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-    position: absolute;
+  }
+
+  /*
+   * Trims the text's box to the height of its digits, so centering the box centers the digits.
+   * Without this, the box includes space for descenders that durations don't have, and the digits
+   * sit above the center.
+   */
+  .TraceBarDurationText {
+    text-box: trim-both cap alphabetic;
+  }
+
+  .TraceClockDriftIcon {
+    display: flex;
   }
 
   .TraceChildrenCount {
