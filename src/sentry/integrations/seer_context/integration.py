@@ -1,3 +1,27 @@
+"""Shared Sentry-side wiring for Seer Context integrations.
+
+A provider subclasses these classes and sets `app`, its `SeerContextOAuthApp` from
+`oauth.py`. That app describes the provider's OAuth endpoints and responses; this module
+has no provider-specific logic.
+
+- `SeerContextOAuthApiStep` is the only pipeline step. It sends the user to the provider
+  with PKCE, then exchanges the code and identifies the single authorized provider
+  organization in the same request, before any integration is created.
+- `SeerContextIntegrationProvider.build_integration` creates or reuses one integration per
+  provider organization. Sentry organizations that authorize the same provider
+  organization share the grant. Switching a Sentry organization to a different provider
+  organization requires removing the current connection first.
+- `SeerContextIntegration` has no user-editable config. When no other Sentry organization
+  still uses the grant, uninstall revokes it and clears the local tokens, even if
+  revocation fails.
+- `SeerContextOrgMonitoringProvider` gives Seer an encrypted bearer token for the
+  provider's API. It does this only while the integration is active and the
+  `organizations:integrations-<app.key>` flag is enabled.
+
+`key`, `provider_key`, the redirect path and the pipeline state keys all derive from
+`app.key`.
+"""
+
 from __future__ import annotations
 
 import base64
