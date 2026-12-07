@@ -1109,7 +1109,6 @@ class OrganizationSerializer(OrganizationSummarySerializer):
         "consoleSdkInviteQuota": "Internal console SDK invite quota.",
         "dashboardsAsyncQueueParallelLimit": "Internal query-queue tuning value.",
         "storedAgenticTriageCohort": "Internal Seer billing cohort as stored, set by staff.",
-        "defaultSeerChatModelSelection": "Seer chat setting behind a rollout flag, whose model aliases change.",
         "hasGranularReplayPermissions": "Internal replay permission flag surfaced only to the Sentry UI.",
         "replayAccessMembers": "Internal replay access list surfaced only to the Sentry UI.",
     }
