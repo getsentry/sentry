@@ -22,7 +22,12 @@ function ExampleInbox({
           showEmptyState={showEmptyState}
           inboxWidth={inboxWidth}
           assignmentTabs={
-            <SegmentedControl size="xs" value="me" onChange={() => {}}>
+            <SegmentedControl
+              aria-label="Issue assignment filter"
+              size="xs"
+              value="me"
+              onChange={() => {}}
+            >
               <SegmentedControl.Item key="me">Me</SegmentedControl.Item>
               <SegmentedControl.Item key="all">All</SegmentedControl.Item>
             </SegmentedControl>

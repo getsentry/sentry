@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 
 import sentry_sdk
-from django.utils import timezone
 
 from sentry.notebooks.models import Notebook, NotebookActionRequest, NotebookBlockExecution
 from sentry.utils import metrics
@@ -73,16 +72,6 @@ def record_execution_cancelled(execution: NotebookBlockExecution, *, reason: str
     )
 
 
-def record_notebook_completed(notebook: Notebook) -> None:
-    attributes = notebook_attributes(notebook)
-    record_count("investigations.completed", attributes)
-    record_duration(
-        "investigations.duration",
-        (timezone.now() - notebook.date_added).total_seconds(),
-        attributes,
-    )
-
-
 def record_notebook_failed(notebook: Notebook, *, reason: str) -> None:
     record_count(
         "investigations.failed",
@@ -126,29 +115,6 @@ def record_execution_failed(
             "investigation_id": execution.block.notebook_id,
             "block_id": execution.block_id,
             "execution_id": execution.id,
-            "seer_run_id": seer_run_id,
-            "reason": reason,
-        },
-    )
-
-
-def record_title_generation_completed(notebook: Notebook) -> None:
-    record_count("investigations.title_generation.completed", notebook_attributes(notebook))
-
-
-def record_title_generation_failed(
-    notebook: Notebook, *, reason: str, seer_run_id: int | None
-) -> None:
-    record_count(
-        "investigations.title_generation.failed",
-        {**notebook_attributes(notebook), "reason": reason},
-    )
-    record_notebook_failed(notebook, reason=reason)
-    logger.warning(
-        "investigations.title_generation.failed",
-        extra={
-            "organization_id": notebook.organization_id,
-            "investigation_id": notebook.id,
             "seer_run_id": seer_run_id,
             "reason": reason,
         },

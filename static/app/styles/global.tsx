@@ -1,7 +1,7 @@
 import type {Theme} from '@emotion/react';
 import {css, Global} from '@emotion/react';
 
-import {useInvertedTheme} from '@sentry/scraps/theme';
+import {resolveTheme, useInvertedTheme} from '@sentry/scraps/theme';
 
 const generateThemePrismVariables = (theme: Theme, blockBackground: string) => ({
   '--prism-base': theme.tokens.syntax.base,
@@ -200,8 +200,11 @@ const styles = (theme: Theme, darkTheme: Theme) => css`
   after React mounts, so fall back to the default theme until it arrives. */
   [data-color-scheme] body.theme-dark,
   [data-color-scheme] body.theme-system {
-    background: var(--scraps-background-primary, ${theme.tokens.background.primary});
-    color: var(--scraps-content-primary, ${theme.tokens.content.primary});
+    background: var(
+      --scraps-background-primary,
+      ${resolveTheme(theme).tokens.background.primary}
+    );
+    color: var(--scraps-content-primary, ${resolveTheme(theme).tokens.content.primary});
   }
   /* Override the dark background that shared-components.css sets */
   [data-color-scheme] .theme-dark .loading .loading-indicator {
@@ -352,25 +355,6 @@ const styles = (theme: Theme, darkTheme: Theme) => css`
             &.border-bottom {
               border-color: ${theme.tokens.border.primary};
             }
-          }
-
-          .exception {
-            border-color: ${theme.tokens.border.secondary};
-          }
-
-          .traceback {
-            border-color: ${theme.tokens.border.primary};
-
-            .frame {
-              border-top-color: ${theme.tokens.border.primary};
-
-              .context {
-                background: ${theme.tokens.background.primary};
-              }
-            }
-          }
-          .event-details-container {
-            background-color: ${theme.tokens.background.primary};
           }
 
           /* Global Selection header date picker */

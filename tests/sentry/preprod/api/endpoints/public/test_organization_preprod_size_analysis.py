@@ -10,6 +10,7 @@ from sentry.preprod.models import (
     PreprodArtifactSizeComparison,
     PreprodArtifactSizeMetrics,
 )
+from sentry.preprod.vcs.status_checks.size.rules import ENABLED_OPTION_KEY, RULES_OPTION_KEY
 from sentry.testutils.cases import APITestCase
 from sentry.utils import json
 
@@ -510,3 +511,39 @@ class ProjectPreprodPublicSizeAnalysisEndpointTest(APITestCase):
 
         assert response.status_code == 404
         assert "base preprod artifact does not exist" in response.json()["detail"]
+
+    def _fetch_completed_status(self) -> str | None:
+        analysis_file = self._create_analysis_file(self._make_analysis_data())
+        self.create_preprod_artifact_size_metrics(
+            self.preprod_artifact,
+            analysis_file_id=analysis_file.id,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED,
+            max_install_size=1024000,
+            max_download_size=512000,
+        )
+
+        response = self.client.get(self._get_url())
+
+        assert response.status_code == 200
+        return response.json()["status"]
+
+    def test_status_null_when_status_checks_off(self) -> None:
+        self.project.update_option(ENABLED_OPTION_KEY, False)
+
+        assert self._fetch_completed_status() is None
+
+    def test_status_success_when_under_limit(self) -> None:
+        self.project.update_option(
+            RULES_OPTION_KEY,
+            '[{"id": "r1", "metric": "install_size", "measurement": "absolute", "value": 100000000000}]',
+        )
+
+        assert self._fetch_completed_status() == "success"
+
+    def test_status_action_required_when_over_limit(self) -> None:
+        self.project.update_option(
+            RULES_OPTION_KEY,
+            '[{"id": "r1", "metric": "install_size", "measurement": "absolute", "value": 1}]',
+        )
+
+        assert self._fetch_completed_status() == "action_required"

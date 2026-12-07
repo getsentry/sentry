@@ -1,22 +1,10 @@
 from __future__ import annotations
 
-import logging
-
-from sentry.notebooks.agent import (
-    cancel_notebook_executions_after_failure,
-    start_execution_run,
-)
 from sentry.notebooks.models import NotebookBlockExecution
-from sentry.notebooks.services import (
-    mark_block_execution_dispatch_failed,
-    mark_block_execution_dispatch_started,
-)
+from sentry.notebooks.services import mark_block_execution_dispatch_failed
 from sentry.notebooks.telemetry import record_execution_failed
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
-from sentry.users.services.user.service import user_service
-
-logger = logging.getLogger(__name__)
 
 
 @instrumented_task(
@@ -29,26 +17,6 @@ def dispatch_notebook_execution(execution_id: int) -> None:
         .filter(id=execution_id)
         .get_or_none()
     )
-    if execution is None:
-        return
-    dispatch_claimed_at = mark_block_execution_dispatch_started(execution)
-    if dispatch_claimed_at is None:
-        return
-    user = (
-        user_service.get_user(user_id=execution.triggered_by_id)
-        if execution.triggered_by_id is not None
-        else None
-    )
-    try:
-        start_execution_run(
-            execution,
-            execution.block.notebook.organization,
-            user,
-            dispatch_claimed_at=dispatch_claimed_at,
-        )
-    except Exception:
-        logger.exception("investigations.execution.dispatch_failed")
-        if mark_block_execution_dispatch_failed(execution, dispatch_claimed_at=dispatch_claimed_at):
-            execution.refresh_from_db(fields=["completed_at"])
-            record_execution_failed(execution, reason="dispatch_failed", seer_run_id=None)
-            cancel_notebook_executions_after_failure(execution)
+    if execution is not None and mark_block_execution_dispatch_failed(execution):
+        execution.refresh_from_db(fields=["completed_at"])
+        record_execution_failed(execution, reason="dispatch_failed", seer_run_id=None)

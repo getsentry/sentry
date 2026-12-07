@@ -22,9 +22,12 @@ import {
 } from '@sentry/scraps/pictureInPicture';
 
 import * as pipelineModal from 'sentry/components/pipeline/modal';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import type {PendingUserInput} from 'sentry/views/seerExplorer/types';
 
 import {ConnectScmBlock} from './connectScmBlock';
+
+jest.mock('sentry/utils/analytics');
 
 const REPO_ACCESS_URL = '/organizations/org-slug/seer/repo-access/';
 const REPOS_LINK = '/settings/org-slug/repos/';
@@ -50,15 +53,33 @@ describe('ConnectScmBlock', () => {
     });
   }
 
+  /** Answers the check without a repo: whether source control is connected. */
+  function mockSourceControl(status: string) {
+    return MockApiClient.addMockResponse({
+      url: REPO_ACCESS_URL,
+      body: {status, connectedAccounts: []},
+      match: [
+        (_url: string, options: {query?: Record<string, unknown>}) =>
+          options.query?.repoName === undefined,
+      ],
+    });
+  }
+
   function renderBlock({
     failureReason = 'no_scm_integration',
     org = organization,
-  }: {failureReason?: string; org?: typeof organization} = {}) {
+    repoName = 'acme/app',
+  }: {
+    failureReason?: string;
+    org?: typeof organization;
+    /** Null for a list of repos that came back empty. */
+    repoName?: string | null;
+  } = {}) {
     const respondToUserInput = jest.fn();
     const pendingInput: PendingUserInput = {
       id: 'input-id',
       input_type: 'connect_scm',
-      data: {repo_name: 'acme/app', failure_reason: failureReason},
+      data: {repo_name: repoName, failure_reason: failureReason},
     };
     render(
       <ConnectScmBlock
@@ -78,7 +99,9 @@ describe('ConnectScmBlock', () => {
       screen.getByText('Checking whether Seer can access acme/app')
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', {name: 'Continue without code'})
+      screen.queryByText(
+        'Or tell Seer in the chat to use a different repo or to continue without code.'
+      )
     ).not.toBeInTheDocument();
 
     expect(await screen.findByText("Seer can't access acme/app")).toBeInTheDocument();
@@ -123,6 +146,10 @@ describe('ConnectScmBlock', () => {
       expect(
         screen.queryByRole('button', {name: 'Add Bitbucket'})
       ).not.toBeInTheDocument();
+      expect(trackAnalytics).toHaveBeenCalledWith(
+        'seer.explorer.connect_scm_modal.opened',
+        expect.objectContaining({source: 'chat', has_repo: true, input_id: 'input-id'})
+      );
     });
 
     it('lists the connected accounts when the repo is under another one', async () => {
@@ -272,37 +299,13 @@ describe('ConnectScmBlock', () => {
           message:
             "Seer can't access acme/app. This repo's account isn't connected to this organization. Connected: acme-labs.",
           repoName: 'acme/app',
+          seerInputId: 'input-id',
         },
       })
     );
     expect(
       await screen.findByRole('button', {name: 'Installation requested'})
     ).toBeDisabled();
-  });
-
-  it('stops offering to correct the repo name once a member has requested it', async () => {
-    mockRepoAccess('no_scm_integration');
-    MockApiClient.addMockResponse({
-      url: INTEGRATION_REQUEST_URL,
-      method: 'POST',
-      statusCode: 201,
-    });
-    renderBlock({org: memberOrganization});
-    expect(
-      await screen.findByRole('button', {name: 'Correct repo name'})
-    ).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('button', {name: 'Request installation'}));
-
-    expect(
-      await screen.findByRole('button', {name: 'Installation requested'})
-    ).toBeDisabled();
-    expect(
-      screen.queryByRole('button', {name: 'Correct repo name'})
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('button', {name: 'Continue without code'})
-    ).toBeInTheDocument();
   });
 
   it("keeps a member's request when the chat moves", async () => {
@@ -345,9 +348,6 @@ describe('ConnectScmBlock', () => {
     expect(
       await screen.findByRole('button', {name: 'Installation requested'})
     ).toBeDisabled();
-    expect(
-      screen.queryByRole('button', {name: 'Correct repo name'})
-    ).not.toBeInTheDocument();
     expect(request).toHaveBeenCalledTimes(1);
   });
 
@@ -418,10 +418,9 @@ describe('ConnectScmBlock', () => {
       await screen.findByText("Seer couldn't open this repository.")
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', {name: 'Correct repo name'})
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', {name: 'Continue without code'})
+      screen.queryByText(
+        'Or tell Seer in the chat to use a different repo or to continue without code.'
+      )
     ).not.toBeInTheDocument();
     expect(respondToUserInput).not.toHaveBeenCalled();
   });
@@ -562,7 +561,9 @@ describe('ConnectScmBlock', () => {
       expect(failed).toHaveBeenCalled();
       expect(screen.getByText("Seer can't access acme/app")).toBeInTheDocument();
       expect(
-        screen.getByRole('button', {name: 'Continue without code'})
+        screen.getByText(
+          'Or tell Seer in the chat to use a different repo or to continue without code.'
+        )
       ).toBeInTheDocument();
     });
 
@@ -578,6 +579,38 @@ describe('ConnectScmBlock', () => {
       expect(
         screen.getByText("Couldn't check whether Seer can access acme/app")
       ).toBeInTheDocument();
+    });
+
+    it('keeps checking while Sentry gets the repos, then resumes the run', async () => {
+      mockSourceControl('repos_syncing');
+      const respondToUserInput = renderBlock({repoName: null});
+
+      expect(
+        await screen.findByText(
+          "Source control is connected. Getting this organization's repos."
+        )
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Or tell Seer in the chat to continue without code.')
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Seer couldn't open this repo.")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {name: 'Go to integrations'})
+      ).not.toBeInTheDocument();
+
+      // The repos reach Sentry.
+      MockApiClient.clearMockResponses();
+      mockSourceControl('found');
+      await act(() => jest.advanceTimersByTimeAsync(5_000));
+
+      await waitFor(() =>
+        expect(respondToUserInput).toHaveBeenCalledWith(
+          'input-id',
+          {decision: 'retry'},
+          {onError: expect.any(Function)}
+        )
+      );
+      expect(screen.queryByText(/this organization's repos/)).not.toBeInTheDocument();
     });
 
     it("lets a member request again when what's wrong changes", async () => {
@@ -633,10 +666,9 @@ describe('ConnectScmBlock', () => {
         ).not.toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Continue'})).toBeInTheDocument();
         expect(
-          screen.getByRole('button', {name: 'Correct repo name'})
-        ).toBeInTheDocument();
-        expect(
-          screen.getByRole('button', {name: 'Continue without code'})
+          screen.getByText(
+            'Or tell Seer in the chat to use a different repo or to continue without code.'
+          )
         ).toBeInTheDocument();
       });
 
@@ -783,31 +815,75 @@ describe('ConnectScmBlock', () => {
     });
   });
 
-  it('answers when continuing without the code', async () => {
-    mockRepoAccess('no_scm_integration');
-    const respondToUserInput = renderBlock();
+  describe('after a list of repos came back empty', () => {
+    it('asks to connect source control, with no repo name to correct', async () => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/config/integrations/',
+        body: {providers: [GitHubIntegrationProviderFixture()]},
+      });
+      mockSourceControl('no_scm_integration');
+      renderBlock({repoName: null});
+      renderGlobalModal({organization});
 
-    await userEvent.click(
-      await screen.findByRole('button', {name: 'Continue without code'})
-    );
+      expect(
+        screen.getByText('Checking whether source control is connected')
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByText("Seer can't see this organization's repos")
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('No source control is connected to this organization.')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Or tell Seer in the chat to continue without code.')
+      ).toBeInTheDocument();
 
-    expect(respondToUserInput).toHaveBeenCalledWith('input-id', {decision: 'skip'});
-  });
+      await userEvent.click(screen.getByRole('button', {name: 'Connect source control'}));
 
-  it('sends the corrected name', async () => {
-    mockRepoAccess('repo_not_in_sentry');
-    const respondToUserInput = renderBlock({failureReason: 'repo_not_in_sentry'});
+      expect(await screen.findByRole('dialog')).toHaveTextContent(
+        "Seer can't see this organization's repos. Connect the source control account they're on."
+      );
+    });
 
-    await userEvent.click(await screen.findByRole('button', {name: 'Correct repo name'}));
-    const field = screen.getByRole('textbox', {name: 'Repository name'});
-    expect(field).toHaveValue('acme/app');
-    await userEvent.clear(field);
-    await userEvent.type(field, 'acme/real');
-    await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
+    it('resumes the run once source control is connected', async () => {
+      mockSourceControl('found');
+      const respondToUserInput = renderBlock({repoName: null});
 
-    expect(respondToUserInput).toHaveBeenCalledWith('input-id', {
-      decision: 'correct_repo',
-      repo_name: 'acme/real',
+      await waitFor(() =>
+        expect(respondToUserInput).toHaveBeenCalledWith(
+          'input-id',
+          {decision: 'retry'},
+          {onError: expect.any(Function)}
+        )
+      );
+      expect(screen.queryByText(/this organization's repos/)).not.toBeInTheDocument();
+    });
+
+    it('lets a member request source control', async () => {
+      mockSourceControl('no_scm_integration');
+      const request = MockApiClient.addMockResponse({
+        url: INTEGRATION_REQUEST_URL,
+        method: 'POST',
+        statusCode: 201,
+      });
+      renderBlock({repoName: null, org: memberOrganization});
+
+      await userEvent.click(
+        await screen.findByRole('button', {name: 'Request installation'})
+      );
+
+      expect(request).toHaveBeenCalledWith(
+        INTEGRATION_REQUEST_URL,
+        expect.objectContaining({
+          data: {
+            providerType: 'category',
+            providerSlug: 'source code management',
+            message:
+              "Seer can't see this organization's repos. No source control is connected to this organization.",
+            seerInputId: 'input-id',
+          },
+        })
+      );
     });
   });
 });
