@@ -258,8 +258,13 @@ function buildRoutes(): RouteObject[] {
       customerDomainOnlyRoute: true,
       children: [
         {
-          index: true,
-          component: make(() => import('sentry/views/onboarding/onboarding')),
+          component: make(() => import('sentry/views/onboarding/layout')),
+          children: [
+            {
+              index: true,
+              component: make(() => import('sentry/views/onboarding/onboarding')),
+            },
+          ],
         },
       ],
     },
@@ -269,8 +274,13 @@ function buildRoutes(): RouteObject[] {
       component: withDomainRedirect(errorHandler(OrganizationContainerRoute)),
       children: [
         {
-          index: true,
-          component: make(() => import('sentry/views/onboarding/onboarding')),
+          component: make(() => import('sentry/views/onboarding/layout')),
+          children: [
+            {
+              index: true,
+              component: make(() => import('sentry/views/onboarding/onboarding')),
+            },
+          ],
         },
       ],
     },
