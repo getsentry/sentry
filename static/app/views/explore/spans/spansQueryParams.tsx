@@ -4,6 +4,14 @@ import type {inferParserType} from 'nuqs';
 import {defined} from 'sentry/utils/defined';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
+import {
+  applyQueryParamsUpdates,
+  loadQueryParamsFromLocation,
+  type QueryParamsUpdates,
+} from 'sentry/utils/url/queryParamsFromLocation';
 import {DEFAULT_VISUALIZATION} from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
 import type {AggregateField} from 'sentry/views/explore/queryParams/aggregateField';
 import {getAggregateFields} from 'sentry/views/explore/queryParams/aggregateField';
@@ -14,16 +22,7 @@ import {getFields} from 'sentry/views/explore/queryParams/field';
 import type {GroupBy} from 'sentry/views/explore/queryParams/groupBy';
 import {getGroupBys, isGroupBy} from 'sentry/views/explore/queryParams/groupBy';
 import {defaultMode} from 'sentry/views/explore/queryParams/mode';
-import {
-  applyQueryParamsUpdates,
-  loadQueryParamsFromLocation,
-  parseAsFieldList,
-  parseAsMode,
-  parseAsRawList,
-  parseAsScalar,
-  parseAsSingleScalar,
-  type QueryParamsUpdates,
-} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsFieldList, parseAsMode} from 'sentry/views/explore/queryParams/parsers';
 import {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
 import {ID_KEY, TITLE_KEY} from 'sentry/views/explore/queryParams/savedQuery';
 import {getSortBys} from 'sentry/views/explore/queryParams/sortBy';

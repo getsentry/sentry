@@ -1,6 +1,11 @@
 from datetime import datetime
+from typing import Any
 from unittest.mock import patch
+from uuid import uuid4
 
+from django.db import connections, router
+from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from sentry import audit_log
@@ -8,11 +13,15 @@ from sentry.api.endpoints.project_custom_inbound_filters import (
     MAX_CONDITION_VALUE_CHARS_PER_FILTER,
     MAX_CONDITIONS_PER_FILTER,
 )
+from sentry.deletions.tasks.hybrid_cloud import schedule_hybrid_cloud_foreign_key_jobs
 from sentry.ingest.legacy_filter_lists import served_legacy_filters
 from sentry.models.auditlogentry import AuditLogEntry
 from sentry.models.custominboundfilter import CustomInboundFilter, LegacyFilter
+from sentry.seer import agent_token
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.task_runner import BurstTaskRunner
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.timeseries_annotations.models import (
@@ -20,6 +29,7 @@ from sentry.timeseries_annotations.models import (
     AnnotationType,
     TimeseriesAnnotation,
 )
+from sentry.users.models.user import User
 
 
 class CustomInboundFiltersTest(APITestCase):
@@ -1577,3 +1587,199 @@ class CustomInboundFilterAnnotationTest(APITestCase):
             self._post_a_filter()
 
         assert not TimeseriesAnnotation.objects.filter(project_id=self.project.id).exists()
+
+
+class CustomInboundFilterUpdatedByTest(APITestCase):
+    """Who last saved a filter, as the list, detail, create and update responses return it."""
+
+    features = [
+        "organizations:inbound-filters-v2",
+        "projects:custom-inbound-filters",
+        "organizations:inbound-filters-updated-by",
+    ]
+    conditions = [{"type": "release", "operator": "starts_with", "value": ["1."]}]
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.organization = self.create_organization(owner=self.user)
+        self.team = self.create_team(organization=self.organization)
+        self.project = self.create_project(organization=self.organization, teams=[self.team])
+
+    def test_updated_by_is_omitted_without_the_flag(self) -> None:
+        self.login_as(user=self.user)
+        created = self.create_filter()
+        without_flag = [f for f in self.features if f != "organizations:inbound-filters-updated-by"]
+
+        with self.feature(without_flag):
+            listed = self.client.get(self.list_url(), format="json")
+            detail = self.client.get(self.detail_url(created["id"]), format="json")
+            created_response = self.client.post(
+                self.list_url(),
+                data={"name": "Other", "dataType": "all", "conditions": self.conditions},
+                format="json",
+            )
+            updated = self.client.put(
+                self.detail_url(created["id"]), data={"name": "Renamed"}, format="json"
+            )
+
+        assert "updatedBy" in created
+        for response in (listed, detail, created_response, updated):
+            assert response.status_code in (200, 201), response.content
+        assert all("updatedBy" not in f for f in listed.data)
+        assert "updatedBy" not in detail.data
+        assert "updatedBy" not in created_response.data
+        assert "updatedBy" not in updated.data
+
+    def list_url(self) -> str:
+        return reverse(
+            "sentry-api-0-project-custom-inbound-filters",
+            args=[self.organization.slug, self.project.slug],
+        )
+
+    def detail_url(self, filter_id: str | int) -> str:
+        return reverse(
+            "sentry-api-0-project-custom-inbound-filter-details",
+            args=[self.organization.slug, self.project.slug, filter_id],
+        )
+
+    def create_filter(self, **headers: str) -> dict[str, Any]:
+        with self.feature(self.features), outbox_runner():
+            response = self.client.post(
+                self.list_url(),
+                data={"name": "Mine", "dataType": "all", "conditions": self.conditions},
+                format="json",
+                **headers,
+            )
+        assert response.status_code == 201, response.content
+        return response.data
+
+    def update_filter(self, filter_id: str | int, **headers: str) -> dict[str, Any]:
+        with self.feature(self.features), outbox_runner():
+            response = self.client.put(
+                self.detail_url(filter_id),
+                data={"name": f"Renamed {uuid4().hex}"},
+                format="json",
+                **headers,
+            )
+        assert response.status_code == 200, response.content
+        return response.data
+
+    def get_filter(self, filter_id: str | int) -> dict[str, Any]:
+        with self.feature(self.features):
+            response = self.client.get(self.detail_url(filter_id), format="json")
+        assert response.status_code == 200, response.content
+        return response.data
+
+    def assert_user_editor(self, updated_by: dict[str, Any] | None, user: User) -> None:
+        assert updated_by is not None
+        # Only what shows the editor, not the account details of the users API.
+        assert updated_by.keys() == {"type", "id", "name", "email"}
+        assert updated_by["type"] == "user"
+        assert updated_by["id"] == str(user.id)
+        assert updated_by["name"] == user.get_display_name()
+        assert updated_by["email"] == user.email
+
+    def test_create_as_session_user_records_the_user(self) -> None:
+        self.login_as(user=self.user)
+
+        created = self.create_filter()
+
+        self.assert_user_editor(created["updatedBy"], self.user)
+        self.assert_user_editor(self.get_filter(created["id"])["updatedBy"], self.user)
+
+    def test_update_with_personal_token_records_the_user(self) -> None:
+        custom_filter = self.create_project_custom_inbound_filter(project=self.project)
+        token = self.create_user_auth_token(self.user, scope_list=["project:write"])
+
+        updated = self.update_filter(custom_filter.id, HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+        self.assert_user_editor(updated["updatedBy"], self.user)
+        self.login_as(user=self.user)
+        self.assert_user_editor(self.get_filter(custom_filter.id)["updatedBy"], self.user)
+
+    def test_internal_integration_edit_is_attributed_to_its_user(self) -> None:
+        integration = self.create_internal_integration(
+            organization=self.organization, scopes=("project:write",)
+        )
+        token = self.create_internal_integration_token(
+            user=self.user, internal_integration=integration
+        )
+        authorization = f"Bearer {token.token}"
+
+        created = self.create_filter(HTTP_AUTHORIZATION=authorization)
+        updated = self.update_filter(created["id"], HTTP_AUTHORIZATION=authorization)
+
+        assert integration.proxy_user_id is not None
+        for updated_by in (created["updatedBy"], updated["updatedBy"]):
+            assert updated_by["type"] == "user"
+            assert updated_by["id"] == str(integration.proxy_user_id)
+
+    @override_settings(SEER_API_SHARED_SECRET="test-secret")
+    @with_feature(agent_token.FEATURE_FLAG)
+    def test_seer_agent_edit_is_attributed_to_the_delegating_user(self) -> None:
+        token, _ = agent_token.encode_agent_token(
+            user_id=self.user.id,
+            organization_id=self.organization.id,
+            scopes=["project:write"],
+            session_id="custom-inbound-filters",
+        )
+        authorization = f"Bearer {token}"
+
+        created = self.create_filter(HTTP_AUTHORIZATION=authorization)
+        updated = self.update_filter(created["id"], HTTP_AUTHORIZATION=authorization)
+
+        self.assert_user_editor(created["updatedBy"], self.user)
+        self.assert_user_editor(updated["updatedBy"], self.user)
+
+    def test_filter_without_an_editor_has_null_updated_by(self) -> None:
+        custom_filter = self.create_project_custom_inbound_filter(project=self.project)
+        self.login_as(user=self.user)
+
+        assert self.get_filter(custom_filter.id)["updatedBy"] is None
+
+    def test_deleted_user_is_removed_once_the_tombstone_jobs_run(self) -> None:
+        editor = self.create_user()
+        self.create_member(organization=self.organization, user=editor, role="owner")
+        self.login_as(user=editor)
+        created = self.create_filter()
+
+        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
+            editor.delete()
+        with BurstTaskRunner() as burst:
+            schedule_hybrid_cloud_foreign_key_jobs()
+            burst()
+
+        assert CustomInboundFilter.objects.get(id=created["id"]).updated_by_id is None
+        self.login_as(user=self.user)
+        assert self.get_filter(created["id"])["updatedBy"] is None
+
+    def list_query_count(self) -> tuple[int, int]:
+        """The queries of a list request, on the cell and on the control database."""
+        with (
+            self.feature(self.features),
+            CaptureQueriesContext(connections[router.db_for_read(CustomInboundFilter)]) as cell,
+            CaptureQueriesContext(connections[router.db_for_read(User)]) as control,
+        ):
+            response = self.client.get(self.list_url(), format="json")
+        assert response.status_code == 200, response.content
+        return len(cell), len(control)
+
+    def add_edited_filters(self, count: int) -> None:
+        """Filters edited by `count` different users."""
+        for _ in range(count):
+            self.create_project_custom_inbound_filter(
+                project=self.project, updated_by_id=self.create_user().id
+            )
+
+    def test_list_query_count_does_not_grow_with_the_filters(self) -> None:
+        self.login_as(user=self.user)
+        with outbox_runner():
+            self.add_edited_filters(1)
+        # The first request also fills caches, such as the organization's options.
+        self.list_query_count()
+        baseline = self.list_query_count()
+
+        with outbox_runner():
+            self.add_edited_filters(4)
+
+        assert self.list_query_count() == baseline

@@ -13,7 +13,6 @@ import {registerOverride} from 'sentry/overrideRegistry';
 import {NuqsAdapter} from 'sentry/router/nuqsAdapter';
 import type {Config} from 'sentry/types/system';
 import {DEFAULT_QUERY_CLIENT_CONFIG} from 'sentry/utils/queryClientConfig';
-import {createReactRouter3Navigate} from 'sentry/utils/useNavigate';
 
 import {routes} from 'admin/routes';
 import {SuperuserAccessCategory} from 'getsentry/overrides/superuserAccessCategory';
@@ -31,7 +30,7 @@ const queryClient = new QueryClient(DEFAULT_QUERY_CLIENT_CONFIG);
 const sentryCreateBrowserRouter = wrapCreateBrowserRouter(createBrowserRouter);
 const router = sentryCreateBrowserRouter(routes);
 
-setApiNavigate(createReactRouter3Navigate(router));
+setApiNavigate(router.navigate.bind(router));
 
 export function renderApp() {
   const rootEl = document.getElementById('blk_router')!;

@@ -56,6 +56,7 @@ import type {ActionItem, BadgeItem} from 'admin/components/detailsPage';
 import {DetailsPage} from 'admin/components/detailsPage';
 import {ForkCustomerAction} from 'admin/components/forkCustomer';
 import {triggerGrantLedgerCreditModal} from 'admin/components/grantLedgerCreditAction';
+import {ManualPausesTable} from 'admin/components/manualPausesTable';
 import {triggerEndPeriodEarlyModal} from 'admin/components/nextBillingPeriodAction';
 import {triggerProvisionSubscription} from 'admin/components/provisionSubscriptionAction';
 import {refundVercelRequest} from 'admin/components/refundVercelRequestModal';
@@ -1028,16 +1029,17 @@ export function CustomerDetails() {
               />
             ),
           },
+          {noPanel: true, content: <ManualPausesTable orgId={orgId} />},
           {noPanel: true, content: <CustomerMembers orgId={orgId} />},
           {noPanel: true, content: <CustomerProjects orgId={orgId} />},
           {noPanel: true, content: <CustomerIntegrationDebugDetails orgId={orgId} />},
-          {noPanel: true, content: billingDetails},
-          {noPanel: true, content: <CustomerPolicies orgId={orgId} />},
           {
             noPanel: true,
             visible: subscription.hasMigratedToBillingPlatform,
             content: <CustomerContracts key={contractsKey} orgId={orgId} />,
           },
+          {noPanel: true, content: billingDetails},
+          {noPanel: true, content: <CustomerPolicies orgId={orgId} />},
           {
             name: 'Admin Audit Log',
             content: <CustomerAuditLog targetId={organization.id} orgSlug={orgId} />,

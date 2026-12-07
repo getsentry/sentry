@@ -4,7 +4,6 @@
 
 /* Vendor components */
 @import url('./bootstrap/buttons.css');
-@import url('./bootstrap/dropdowns.css');
 @import url('./bootstrap/navs.css');
 @import url('./bootstrap/print.css');
 @import url('./bootstrap/scaffolding.css');
@@ -24,4 +23,3 @@
 
 /* Page specific */
 @import url('./auth.css');
-@import url('./group-detail.css');

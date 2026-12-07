@@ -1,10 +1,8 @@
 import type {Location} from 'history';
 
 import {DiscoverDatasets, SavedQueryDatasets} from 'sentry/utils/discover/types';
-import {
-  loadQueryParamsFromLocation,
-  parseAsScalar,
-} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 
 const datasetParsers = {dataset: parseAsScalar, queryDataset: parseAsScalar};
 

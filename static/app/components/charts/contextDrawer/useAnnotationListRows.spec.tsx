@@ -123,21 +123,18 @@ describe('useAnnotationListRows', () => {
     ]);
   });
 
-  it('starts on the page with the first selected annotation until a page is picked', () => {
+  it('pages within the selected annotations, starting on the first page', () => {
     const items = Array.from({length: 20}, (_, index) =>
       annotation(`annotation-${index}`, index)
     );
-    const isSelected = (item: AnnotationItem) => item.start <= 2;
+    const isSelected = (item: AnnotationItem) => item.start >= 4;
 
     const {result} = renderHookWithProviders(() =>
       useAnnotationListRows(items, isSelected)
     );
-    expect(result.current.page).toBe(1);
 
-    const {result: pickedResult} = renderHookWithProviders(
-      () => useAnnotationListRows(items, isSelected),
-      {initialRouterConfig: {location: {pathname: '/', query: {contextPage: '0'}}}}
-    );
-    expect(pickedResult.current.page).toBe(0);
+    expect(result.current.page).toBe(0);
+    expect(result.current.pageCount).toBe(2);
+    expect(result.current.rows[0]!.id).toBe('annotation-19');
   });
 });

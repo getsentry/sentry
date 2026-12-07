@@ -274,6 +274,19 @@ def test_service_account_actions_are_explicit(scopes: list[str], expected: list[
 @pytest.mark.parametrize(
     "scopes, expected",
     [
+        (["replay:read"], ["read"]),
+        (["replay:write"], ["write"]),
+        (["replay:read", "replay:write"], ["read", "write"]),
+    ],
+)
+def test_replay_write_does_not_imply_read(scopes: list[str], expected: list[str]) -> None:
+    (group,) = get_permission_groups(scopes)
+    assert group["actions"] == expected
+
+
+@pytest.mark.parametrize(
+    "scopes, expected",
+    [
         (["user_preference:read"], ["read"]),
         (["user_preference:write"], ["write"]),
         (["user_preference:read", "user_preference:write"], ["read", "write"]),

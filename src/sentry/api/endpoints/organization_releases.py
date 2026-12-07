@@ -164,11 +164,14 @@ def _filter_releases_by_query(
             elif search_filter.operator == "IN":
                 query_q = Q(version__in=value_o)
             elif value_o == "latest":
-                latest_releases = get_latest_release(
-                    projects=filter_params["project_id"],
-                    environments=filter_params.get("environment_objects"),
-                    organization_id=organization.id,
-                )
+                try:
+                    latest_releases = get_latest_release(
+                        projects=filter_params["project_id"],
+                        environments=filter_params.get("environment_objects"),
+                        organization_id=organization.id,
+                    )
+                except Release.DoesNotExist:
+                    latest_releases = []
                 query_q = Q(version__in=latest_releases)
             else:
                 query_q = Q(version=search_filter.value.value)
@@ -414,6 +417,8 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
             ReleaseParams.END,
             GlobalParams.STATS_PERIOD,
             ReleaseParams.QUERY,
+            ReleaseParams.LIST_SORT,
+            ReleaseParams.FLATTEN,
             VisibilityParams.PER_PAGE,
             CursorQueryParam,
         ],
@@ -432,7 +437,7 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
         self, request: Request, organization: Organization
     ) -> Response[list[ReleaseSerializerResponse]]:
         """
-        Return a list of releases for a given organization, sorted by most recent.
+        Return a list of releases for a given organization, most recently created first unless `sort` says otherwise.
 
         Use `start` and `end`, or `statsPeriod`, to only return releases created in that time window.
         """

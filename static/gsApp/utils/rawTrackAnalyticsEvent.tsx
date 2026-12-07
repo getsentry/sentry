@@ -9,8 +9,8 @@ import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
 import {uniqueId} from 'sentry/utils/guid';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import {readStorageValue} from 'sentry/utils/useSessionStorage';
-import {parseAsSingleScalar} from 'sentry/views/explore/queryParams/parsers';
 
 import type {Subscription} from 'getsentry/types';
 import {isTrial} from 'getsentry/utils/billing';
