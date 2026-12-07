@@ -39,6 +39,7 @@ from sentry.notifications.platform.templates.seer import (
     SeerInvestigationAnnouncement,
     SeerInvestigationConclusion,
     SeerInvestigationError,
+    SeerInvestigationNextSteps,
     SeerInvestigationStarted,
     SeerInvestigationStatus,
 )
@@ -122,6 +123,7 @@ AUTOFIX_CONFIG: dict[AutofixStoppingPoint, AutofixStageConfig] = {
         NotificationSource.SEER_INVESTIGATION_STATUS,
         NotificationSource.SEER_INVESTIGATION_CONCLUSION,
         NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT,
+        NotificationSource.SEER_INVESTIGATION_NEXT_STEPS,
     ],
 )
 class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
@@ -168,6 +170,8 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             return cls._render_investigation_conclusion(data, link_decorator)
         elif isinstance(data, SeerInvestigationAnnouncement):
             return cls._render_investigation_announcement(data, link_decorator)
+        elif isinstance(data, SeerInvestigationNextSteps):
+            return cls._render_investigation_next_steps(data)
         else:
             raise ValueError(f"SeerSlackRenderer does not support {data.__class__.__name__}")
 
@@ -494,6 +498,7 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         return SlackRenderable(
             blocks=[
                 cls._render_section(text),
+                cls._render_section(escape_slack_text(data.summary)),
                 ActionsBlock(
                     elements=[
                         ButtonElement(
@@ -506,6 +511,21 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             ],
             text=text,
         )
+
+    @classmethod
+    def _render_investigation_next_steps(cls, data: SeerInvestigationNextSteps) -> SlackRenderable:
+        from sentry.integrations.slack.utils.escape import escape_slack_text
+
+        text = "Here's what you should do next:"
+        blocks: list[Block] = [cls._render_section(text)]
+        for index, step in enumerate(data.next_steps, start=1):
+            blocks.append(
+                cls._render_section(
+                    f"*{index}. {escape_slack_text(step['title'])}*\n"
+                    f"{escape_slack_text(step['rationale'])}"
+                )
+            )
+        return SlackRenderable(blocks=blocks, text=text)
 
     @classmethod
     def _render_agent_response(

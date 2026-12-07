@@ -66,7 +66,10 @@ class SnapshotApproverResponseDict(TypedDict, total=False):
         ApiDescription("Username of the approver, or GitHub login for approvals from GitHub"),
     ]
     avatar_url: Annotated[
-        Url | None, ApiDescription("Avatar URL of the approver. Only set for approvals from GitHub")
+        Url | None,
+        ApiDescription(
+            "Avatar URL of the approver. Not set when the approver has no uploaded avatar or gravatar"
+        ),
     ]
     approved_at: Annotated[
         IsoDateTime | None, ApiDescription("When the approval was given (ISO 8601)")

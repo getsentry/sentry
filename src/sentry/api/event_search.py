@@ -252,7 +252,7 @@ end_value = ~r"[\t\n )]|$"
 """
 )
 
-MAX_REGEX_PATTERN_LENGTH = 64
+MAX_REGEX_PATTERN_LENGTH = 256
 
 # Each regex filter compiles on the web worker before any Snuba query runs, so we
 # bound how many (potentially expensive) filters can take parsing time per query

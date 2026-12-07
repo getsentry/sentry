@@ -24,13 +24,15 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
     def test_poll_skips_completion_timing_if_another_worker_completed_the_move(self) -> None:
         operation = self.create_merge_for_polling()
 
-        def complete_during_check(merge: IssueMergeOperation) -> OperationStatus:
+        def complete_during_check(merge: IssueMergeOperation) -> bool:
             merge.update(status=OperationStatus.COMPLETE)
-            return OperationStatus.COMPLETE
+            return True
 
         with (
-            patch(
-                "sentry.issues.merge_completion._merge_poll_status",
+            patch.object(
+                IssueMergeOperation,
+                "check_for_snuba_completion",
+                autospec=True,
                 side_effect=complete_during_check,
             ),
             patch(
@@ -82,10 +84,12 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
         self.create_merge_for_polling()
         self.create_issue_merge_operation([3], 4, status=OperationStatus.MOVING)
         self.create_issue_unmerge_operation(5, ["a" * 32], status=OperationStatus.NEEDS_ATTENTION)
+        self.create_issue_unmerge_operation(6, ["b" * 32], status=OperationStatus.REFRESHING_SOURCE)
         cell = get_local_cell().name
         with (
             self.options({"issues.merge-completion.poll-batch-size": 1}),
             patch.object(poll_issue_merge_operation, "delay"),
+            patch("sentry.tasks.refresh_unmerge_source.refresh_unmerge_source_group_records.delay"),
             patch(
                 "sentry.tasks.maintain_issue_merge_and_unmerge_operations.metrics.gauge"
             ) as gauge,
@@ -115,6 +119,12 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
                     "issue_merge.operations",
                     1,
                     tags={"kind": "unmerge", "cell": cell, "status": "needs_attention"},
+                    sample_rate=1.0,
+                ),
+                call(
+                    "issue_merge.operations",
+                    1,
+                    tags={"kind": "unmerge", "cell": cell, "status": "refreshing_source"},
                     sample_rate=1.0,
                 ),
                 call(

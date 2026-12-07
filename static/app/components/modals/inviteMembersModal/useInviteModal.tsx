@@ -203,13 +203,6 @@ export function useInviteModal({organization, initialData, source}: Props) {
     setState(prev => ({...prev, sendingInvites: false, complete: true}));
   }, [invites, sendInvite, removeSentInvites]);
 
-  const addInviteRow = useCallback(() => {
-    setState(prev => ({
-      ...prev,
-      pendingInvites: [...prev.pendingInvites, defaultInvite()],
-    }));
-  }, []);
-
   const setEmails = useCallback((emails: string[], index: number) => {
     setState(prev => {
       const pendingInvites = [...prev.pendingInvites];
@@ -243,19 +236,9 @@ export function useInviteModal({organization, initialData, source}: Props) {
     });
   }, []);
 
-  const removeInviteRow = useCallback((index: number) => {
-    setState(prev => {
-      const pendingInvites = [...prev.pendingInvites];
-      pendingInvites.splice(index, 1);
-      return {...prev, pendingInvites};
-    });
-  }, []);
-
   return {
-    addInviteRow,
     invites,
     memberResult,
-    removeInviteRow,
     reset,
     sendInvites,
     // oxlint-disable-next-line react/refs
