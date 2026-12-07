@@ -788,6 +788,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       maxOffset: thresholdMaxOffset,
       bounds: dataBounds,
       lowConfidenceStripes,
+      backgroundColor: theme.tokens.background.primary,
       stackedOn,
       segmentBy: plottable instanceof Line ? lineSegmentBy : undefined,
     });

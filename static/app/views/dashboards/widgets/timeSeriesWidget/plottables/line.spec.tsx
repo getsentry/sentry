@@ -52,6 +52,21 @@ describe('Line', () => {
     );
   });
 
+  it('blends low confidence stretches into the background', () => {
+    const series = new Line(timeSeries).toSeries({
+      ...plottingOptions,
+      backgroundColor: '#FFFFFF',
+      segmentBy: ['confidence'],
+    });
+
+    expect(series.map(s => s.lineStyle)).toEqual([
+      undefined,
+      {color: '#D6CBFF'},
+      undefined,
+    ]);
+    expect(series[1]?.emphasis?.lineStyle?.color).toBe('#D6CBFF');
+  });
+
   it.each([
     {segmentBy: [], flags: [{}, {confidence: 'low'}, {}]},
     {

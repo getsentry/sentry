@@ -1,3 +1,5 @@
+// eslint-disable-next-line no-restricted-imports
+import color from 'color';
 import type {LineSeriesOption} from 'echarts';
 
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
@@ -20,13 +22,19 @@ export class Line extends ContinuousTimeSeries implements Plottable {
     const {config = {}} = this;
     const segmentBy = plottingOptions.segmentBy ?? DEFAULT_SEGMENT_BY;
 
-    const color = plottingOptions.color ?? config.color ?? undefined;
+    const lineColor = plottingOptions.color ?? config.color ?? undefined;
 
     const commonOptions: LineSeriesOption = {
       name: this.name,
-      color,
+      color: lineColor,
       animation: false,
       yAxisIndex: plottingOptions.yAxisPosition === 'left' ? 0 : 1,
+    };
+
+    const styleOptions: Record<TimeSeriesDisplayStyle, Partial<LineSeriesOption>> = {
+      normal: {},
+      lowConfidence: lowConfidenceStyle(lineColor, plottingOptions.backgroundColor),
+      incomplete: {lineStyle: {type: 'dotted'}, silent: true},
     };
 
     const segments = segmentTimeSeriesByDisplayStyle(this.timeSeries, {segmentBy});
@@ -34,7 +42,7 @@ export class Line extends ContinuousTimeSeries implements Plottable {
     return segments.map(([timeSeries, style]) =>
       createLineSeries({
         ...commonOptions,
-        ...STYLE_OPTIONS[style],
+        ...styleOptions[style],
         data: scaleTimeSeriesData(timeSeries, plottingOptions.unit).values.map(item =>
           this.toDataPoint(item, segmentBy)
         ),
@@ -43,8 +51,24 @@ export class Line extends ContinuousTimeSeries implements Plottable {
   }
 }
 
-const STYLE_OPTIONS: Record<TimeSeriesDisplayStyle, Partial<LineSeriesOption>> = {
-  normal: {},
-  lowConfidence: {lineStyle: {opacity: LOW_CONFIDENCE_OPACITY}},
-  incomplete: {lineStyle: {type: 'dotted'}, silent: true},
-};
+// A translucent line lets the hatch under the data show through, so it reads
+// as a hatch drawn over the line. Blending into the background looks the same
+// over empty space, but keeps the line opaque
+function lowConfidenceStyle(
+  lineColor: string | undefined,
+  backgroundColor: string | undefined
+): Partial<LineSeriesOption> {
+  if (!lineColor || !backgroundColor) {
+    return {lineStyle: {opacity: LOW_CONFIDENCE_OPACITY}};
+  }
+
+  const fadedColor = color(backgroundColor)
+    .mix(color(lineColor), LOW_CONFIDENCE_OPACITY)
+    .hex();
+
+  return {
+    lineStyle: {color: fadedColor},
+    // Hover would otherwise redraw the stretch in the full line color
+    emphasis: {lineStyle: {color: fadedColor}},
+  };
+}
