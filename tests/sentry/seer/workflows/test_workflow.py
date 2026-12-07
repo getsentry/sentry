@@ -229,9 +229,17 @@ class SeerWorkflowCreateTest(TestCase):
             )
             assert workflow.action_settings == action_settings
 
+        for empty_settings in (None, {}):
+            workflow = SeerWorkflow.create(
+                organization_id=self.organization.id,
+                strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+                scope=AllProjects(),
+                action_settings=empty_settings,
+                service_account_grant=GRANT,
+            )
+            assert not workflow.action_settings
+
         invalid: tuple[tuple[dict[str, str] | None, str], ...] = (
-            (None, "Set a prompt or a skill"),
-            ({}, "Set a prompt or a skill"),
             ({"prompt": "Check checkout latency", "skill": "agentic_triage"}, "valid under each"),
             ({"skill": "unknown"}, "unknown"),
             ({"prompt": ""}, "too short"),
