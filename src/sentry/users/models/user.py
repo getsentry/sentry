@@ -62,6 +62,7 @@ STAFF_ACCESS_FIELDS = frozenset(("is_staff", "is_superuser"))
 
 
 def _writes_staff_access(written_fields: Iterable[str] | None) -> bool:
+    # None means a full save, which writes every field
     if written_fields is None:
         return True
     return not STAFF_ACCESS_FIELDS.isdisjoint(written_fields)
