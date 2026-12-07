@@ -34,7 +34,7 @@ def _model(alias: str, **overrides: object) -> dict[str, object]:
     }
 
 
-class ChatModelsTest(TestCase):
+class SeerModelsTest(TestCase):
     def test_offers_no_models_by_default(self) -> None:
         assert get_seer_models().models == ()
         assert get_default_chat_model_selection() is None
