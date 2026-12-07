@@ -250,6 +250,35 @@ class HandleWorkflowRunEventsTest(TestCase):
 
         post.assert_not_called()
 
+    def test_nothing_is_posted_when_anomaly_verification_calls_it_noise(self) -> None:
+        self.add_node(
+            "verdict_skeptic",
+            output={"verdict": "noise", "outcome": "upheld", "final_verdict": "noise"},
+        )
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("A load test drove the spike", "supported", 0.9))
+            self.finish_report()
+
+        post.assert_not_called()
+
+    def test_alert_is_posted_when_the_skeptic_breaks_a_noise_call(self) -> None:
+        self.add_node(
+            "verdict_skeptic",
+            output={"verdict": "noise", "outcome": "broken", "final_verdict": "unsure"},
+        )
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("A deploy broke checkout", "supported", 0.9))
+
+        post.assert_called_once()
+
     def test_next_steps_finished_after_the_alert_are_posted_in_its_thread(self) -> None:
         with (
             self.feature("organizations:investigations-first-class-slack"),
