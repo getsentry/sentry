@@ -1,5 +1,7 @@
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
+from sentry.api.helpers.oauth_cimd import validate_metadata
 from sentry.api.helpers.oauth_consent import persist_authorization
 from sentry.models.apiapplication import ApiApplicationStatus
 from sentry.models.apigrant import ApiGrant
@@ -87,6 +89,49 @@ class OAuthAuthorizeContextTest(APITestCase):
             **{**self.query, "client_id": "invalid"}, status_code=400
         )
         assert response.data == {"detail": "Missing or invalid client_id parameter."}
+
+    def test_cimd_client_requires_flag_and_pkce(self) -> None:
+        client_id = "https://client.example.com/oauth/client.json"
+        query = {
+            **self.query,
+            "client_id": client_id,
+            "redirect_uri": "https://client.example.com/callback",
+            "code_challenge": "a" * 43,
+            "code_challenge_method": "S256",
+        }
+        self.get_error_response(**query, status_code=400)
+        metadata = validate_metadata(
+            client_id,
+            {"client_id": client_id, "redirect_uris": [query["redirect_uri"]]},
+        )
+        with (
+            self.feature({"authorization-cimd": True}),
+            patch("sentry.api.helpers.oauth_cimd.get_metadata", return_value=metadata),
+        ):
+            response = self.get_success_response(**query)
+        assert response.data["application"]["clientId"] == client_id
+        assert response.data["application"]["name"] == "client.example.com"
+
+    def test_cimd_client_rejects_unregistered_callback(self) -> None:
+        client_id = "https://client.example.com/oauth/client.json"
+        metadata = validate_metadata(
+            client_id,
+            {"client_id": client_id, "redirect_uris": ["https://client.example.com/callback"]},
+        )
+        with (
+            self.feature({"authorization-cimd": True}),
+            patch("sentry.api.helpers.oauth_cimd.get_metadata", return_value=metadata),
+        ):
+            self.get_error_response(
+                **{
+                    **self.query,
+                    "client_id": client_id,
+                    "redirect_uri": "https://client.example.com/callback/other",
+                    "code_challenge": "a" * 43,
+                    "code_challenge_method": "S256",
+                },
+                status_code=400,
+            )
 
     def test_inactive_application(self) -> None:
         self.application.update(status=ApiApplicationStatus.inactive)

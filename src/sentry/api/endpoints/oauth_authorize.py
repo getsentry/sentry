@@ -196,7 +196,7 @@ class OAuthAuthorizeEndpoint(Endpoint):
                 redirect_uri=authorization.redirect_uri,
                 name="access_denied",
                 state=authorization.state,
-                client_id=authorization.application.client_id,
+                client_id=authorization.application.oauth_client_id,
             )
 
         return self.redirect_response(

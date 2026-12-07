@@ -2,15 +2,17 @@ import logging
 import re
 from dataclasses import dataclass
 from typing import Literal
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 from django.conf import settings
 from django.http import HttpResponseRedirect
 
+from sentry import features
 from sentry.api.helpers.oauth_authorize.response import (
     InvalidAuthorizationRequest,
     authorization_error,
 )
+from sentry.api.helpers.oauth_cimd import CIMDError, get_cimd_application
 from sentry.api.serializers.rest_framework.oauth_authorize import OAuthAuthorizeQuery
 from sentry.models.apiapplication import ApiApplication, ApiApplicationStatus
 
@@ -34,15 +36,54 @@ class AuthorizationRequest:
 def get_active_application(client_id: str | None) -> ApiApplication:
     if client_id:
         try:
-            return ApiApplication.objects.get(
+            application = ApiApplication.objects.get(
                 client_id=client_id, status=ApiApplicationStatus.active
             )
+            # A CIMD application's generated database ID is never a valid OAuth client ID.
+            if application.cimd_url is None:
+                return application
         except ApiApplication.DoesNotExist:
             pass
+        if client_id.startswith("https://") and features.has("authorization-cimd"):
+            try:
+                application = get_cimd_application(client_id)
+            except CIMDError as exc:
+                raise InvalidAuthorizationRequest(
+                    "Missing or invalid client_id parameter.", parameter="client_id"
+                ) from exc
+            if application.status == ApiApplicationStatus.active:
+                return application
 
     raise InvalidAuthorizationRequest(
         "Missing or invalid client_id parameter.", parameter="client_id"
     )
+
+
+def _cimd_redirect_allowed(application: ApiApplication, redirect_uri: str) -> bool:
+    try:
+        requested = urlsplit(redirect_uri)
+        requested.port
+    except ValueError:
+        return False
+    if redirect_uri in application.get_redirect_uris():
+        return True
+    if requested.scheme != "http" or requested.hostname not in ("localhost", "127.0.0.1", "::1"):
+        return False
+    for registered_uri in application.get_redirect_uris():
+        registered = urlsplit(registered_uri)
+        try:
+            registered.port
+        except ValueError:
+            continue
+        if (
+            registered.scheme == requested.scheme
+            and registered.hostname == requested.hostname
+            and registered.path == requested.path
+            and registered.query == requested.query
+            and registered.fragment == requested.fragment
+        ):
+            return True
+    return False
 
 
 def validate_redirect_uri(application: ApiApplication, redirect_uri: str | None) -> str:
@@ -54,13 +95,18 @@ def validate_redirect_uri(application: ApiApplication, redirect_uri: str | None)
             )
 
         redirect_uri = application.get_default_redirect_uri()
-    elif not application.is_valid_redirect_uri(redirect_uri):
+    elif not (
+        _cimd_redirect_allowed(application, redirect_uri)
+        if application.cimd_url
+        else application.is_valid_redirect_uri(redirect_uri)
+    ):
         raise InvalidAuthorizationRequest(
             "Missing or invalid redirect_uri parameter.", parameter="redirect_uri"
         )
 
     # Navigate to the same canonical URI that was checked against registration.
-    redirect_uri = application.normalize_url(redirect_uri)
+    if application.cimd_url is None:
+        redirect_uri = application.normalize_url(redirect_uri)
     if urlparse(redirect_uri).scheme not in (
         "",
         *HttpResponseRedirect.allowed_schemes,
@@ -84,6 +130,8 @@ def build_authorization_request(params: OAuthAuthorizeQuery) -> AuthorizationReq
         )
 
     assert response_type in ("code", "token")
+    if application.cimd_url and response_type != "code":
+        raise InvalidAuthorizationRequest("CIMD clients must use authorization code flow.")
     state = params.get("state")
     scope = params.get("scope")
     scopes = scope.split(" ") if scope else []
@@ -102,6 +150,14 @@ def build_authorization_request(params: OAuthAuthorizeQuery) -> AuthorizationReq
 
     code_challenge = params.get("code_challenge")
     code_challenge_method = params.get("code_challenge_method")
+    if application.cimd_url and code_challenge is None:
+        raise authorization_error(
+            response_type=response_type,
+            redirect_uri=redirect_uri,
+            name="invalid_request",
+            state=state,
+            client_id=application.oauth_client_id,
+        )
     if code_challenge is not None:
         if not CODE_CHALLENGE_REGEX.match(code_challenge):
             raise authorization_error(

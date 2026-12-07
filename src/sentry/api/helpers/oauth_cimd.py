@@ -91,9 +91,10 @@ def validate_metadata(
     redirects = document.get("redirect_uris")
     if not isinstance(redirects, list) or not redirects or len(redirects) > 20:
         raise CIMDError("Invalid redirect URIs")
+    # ApiGrant.redirect_uri is currently limited to 255 characters.
     if not all(
         isinstance(uri, str)
-        and 0 < len(uri) <= 2048
+        and 0 < len(uri) <= 255
         and not any(ord(character) <= 0x20 or character == "\\" for character in uri)
         for uri in redirects
     ):

@@ -60,7 +60,7 @@ def save_authorization_transaction(
     transaction_id = secrets.token_urlsafe(32)
     payload: AuthorizationSession = {
         "rt": authorization.response_type,
-        "cid": authorization.application.client_id,
+        "cid": authorization.application.oauth_client_id,
         "ru": authorization.redirect_uri,
         "sc": authorization.scopes,
         "st": authorization.state,

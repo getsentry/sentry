@@ -33,7 +33,7 @@ class OAuthApplicationSerializer(Serializer[OAuthApplicationResponse]):
         **kwargs: Any,
     ) -> OAuthApplicationResponse:
         return {
-            "clientId": obj.client_id,
+            "clientId": obj.oauth_client_id,
             "name": obj.name,
             "homepageUrl": obj.homepage_url,
             "privacyUrl": obj.privacy_url,

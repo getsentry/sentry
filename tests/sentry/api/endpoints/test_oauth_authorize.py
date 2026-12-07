@@ -9,6 +9,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from sentry.api.helpers.oauth_authorize.transactions import OAUTH_AUTHORIZE_SESSION_TTL
+from sentry.api.helpers.oauth_cimd import validate_metadata
 from sentry.api.helpers.oauth_consent import persist_authorization
 from sentry.auth.authenticators.totp import TotpInterface
 from sentry.hybridcloud.models import ApiTokenReplica
@@ -80,6 +81,52 @@ class OAuthAuthorizeGetTest(APITestCase):
     def test_invalid_client(self) -> None:
         self.login_as(self.user)
         self.get_error_response(**{**self.query, "client_id": "invalid"}, status_code=400)
+
+    def test_cimd_authorization_binds_url_client_id(self) -> None:
+        self.login_as(self.user)
+        client_id = "https://client.example.com/oauth/client.json"
+        redirect_uri = "https://client.example.com/callback"
+        metadata = validate_metadata(
+            client_id, {"client_id": client_id, "redirect_uris": [redirect_uri]}
+        )
+        query = {
+            **self.query,
+            "client_id": client_id,
+            "redirect_uri": redirect_uri,
+            "code_challenge": "a" * 43,
+            "code_challenge_method": "S256",
+        }
+        with (
+            self.feature({"authorization-cimd": True}),
+            patch("sentry.api.helpers.oauth_cimd.get_metadata", return_value=metadata),
+        ):
+            response = self.get_success_response(**query)
+            payload = self.client.session[f"oa2:{response.data['transactionId']}"]
+            assert payload["cid"] == client_id
+            approved = self.get_success_response(
+                method="post", transactionId=response.data["transactionId"], op="approve"
+            )
+        assert approved.data["stage"] == "redirect"
+        grant = ApiGrant.objects.get(application__cimd_url=client_id)
+        assert parse_qs(urlsplit(approved.data["redirectUrl"]).query)["code"] == [grant.code]
+
+    def test_cimd_authorization_requires_pkce(self) -> None:
+        self.login_as(self.user)
+        client_id = "https://client.example.com/oauth/client.json"
+        redirect_uri = "https://client.example.com/callback"
+        metadata = validate_metadata(
+            client_id, {"client_id": client_id, "redirect_uris": [redirect_uri]}
+        )
+        with (
+            self.feature({"authorization-cimd": True}),
+            patch("sentry.api.helpers.oauth_cimd.get_metadata", return_value=metadata),
+        ):
+            response = self.get_success_response(
+                **{**self.query, "client_id": client_id, "redirect_uri": redirect_uri}
+            )
+        assert parse_qs(urlsplit(response.data["redirectUrl"]).query)["error"] == [
+            "invalid_request"
+        ]
 
     def test_organization_choices(self) -> None:
         self.login_as(self.user)

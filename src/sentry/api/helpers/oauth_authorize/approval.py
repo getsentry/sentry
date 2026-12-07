@@ -40,7 +40,7 @@ def approve_authorization(
             redirect_uri=authorization.redirect_uri,
             name=ORGANIZATION_SELECTION_OAUTH_ERRORS[exc.reason],
             state=authorization.state,
-            client_id=authorization.application.client_id,
+            client_id=authorization.application.oauth_client_id,
         ) from exc
     persist_authorization(authorization.application, user_id, authorization.scopes, organization_id)
     metrics.incr(
