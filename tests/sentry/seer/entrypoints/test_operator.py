@@ -1642,6 +1642,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
 
         mock_client_cls.assert_called_once()
         assert mock_client_cls.call_args.kwargs["enable_code_mode_tools"] == "only"
+        assert mock_client_cls.call_args.kwargs["enable_investigation_tools"] is True
         mock_client.latest_run.assert_called_once_with(only_current_user=False)
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
@@ -1662,6 +1663,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
 
         mock_client_cls.assert_called_once()
         assert mock_client_cls.call_args.kwargs["enable_code_mode_tools"] == "off"
+        assert mock_client_cls.call_args.kwargs["enable_investigation_tools"] is False
         assert (
             mock_client.start_run.call_args.kwargs["billing_feature"]
             == SEER_BILLING_FEATURE_SEER_AGENT_SLACK

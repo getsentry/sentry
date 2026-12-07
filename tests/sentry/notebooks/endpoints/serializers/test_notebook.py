@@ -622,6 +622,9 @@ class NotebookActionRequestSerializationTest(TestCase):
             applied_details={"fields": ["highThreshold"]},
         )
         self.add_request("connect", action={"kind": "connect_telemetry", "provider": "datadog"})
+        # Warm per-organization caches, such as organization options, so both captures
+        # count only the queries that the serializer runs per request.
+        self.serialize_requests()
         with CaptureQueriesContext(connection) as one:
             self.serialize_requests()
 
