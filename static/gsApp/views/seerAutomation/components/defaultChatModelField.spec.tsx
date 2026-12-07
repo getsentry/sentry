@@ -200,6 +200,10 @@ describe('DefaultChatModelField', () => {
     ['with token billing but without the rollout flag', ['token-billed-seer-enabled']],
   ])('is hidden %s', (_, features) => {
     const otherOrganization = OrganizationFixture({features, access: ['org:write']});
+    const chatModels = MockApiClient.addMockResponse({
+      url: `/organizations/${otherOrganization.slug}/seer/chat-models/`,
+      body: SeerChatModelsFixture(),
+    });
 
     render(
       <FieldGroup>
@@ -209,5 +213,6 @@ describe('DefaultChatModelField', () => {
     );
 
     expect(screen.queryByText('Default Chat Model')).not.toBeInTheDocument();
+    expect(chatModels).not.toHaveBeenCalled();
   });
 });

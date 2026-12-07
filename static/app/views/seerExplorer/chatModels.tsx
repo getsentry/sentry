@@ -171,7 +171,7 @@ export function useChatModelSelection({
   const queryClient = useQueryClient();
   const chatModels = useChatModels(organization);
   const isTokenBilled = !!organization && isTokenBilledSeerEnabled(organization);
-  const canPickModel = isTokenBilled && canPickSeerChatModel(organization);
+  const canPickModel = !!organization && canPickSeerChatModel(organization);
   const options = chatModelPicksApiOptions(canPickModel ? organization.slug : null);
   const {data} = useQuery(options);
   // An earlier pick's response would overwrite a later pick, which a new chat's first

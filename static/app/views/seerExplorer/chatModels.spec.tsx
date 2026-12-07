@@ -252,7 +252,12 @@ describe('useChatModelSelection', () => {
     expect(result.current?.readOnly).toBe(true);
   });
 
-  it("sends the model that replaced an open chat's retired one without the rollout flag", async () => {
+  it("sends the model that replaced an open chat's retired one without the rollout flag", () => {
+    const chatModels = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/chat-models/`,
+      body: SeerChatModelsFixture(),
+    });
+
     const {result} = renderHookWithProviders(
       () =>
         useChatModelSelection({
@@ -265,9 +270,10 @@ describe('useChatModelSelection', () => {
       {organization: OrganizationFixture({features: ['token-billed-seer-enabled']})}
     );
 
-    await waitFor(() => expect(result.current?.sentSelection).toEqual(OPUS_HIGH));
+    expect(result.current?.sentSelection).toEqual(OPUS_HIGH);
     // The picker stays hidden.
     expect(result.current?.selection).toBeUndefined();
+    expect(chatModels).not.toHaveBeenCalled();
   });
 
   it('is null for a chat Seer stored no model for', () => {
