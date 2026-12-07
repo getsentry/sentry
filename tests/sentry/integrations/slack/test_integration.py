@@ -10,6 +10,7 @@ import responses
 from django.urls import reverse
 from responses.matchers import query_string_matcher
 from slack_sdk.errors import SlackApiError
+from slack_sdk.models.metadata import EventAndEntityMetadata
 from slack_sdk.web import SlackResponse
 
 from sentry.integrations.models.integration import Integration
@@ -20,7 +21,7 @@ from sentry.integrations.slack.utils.constants import SlackScope
 from sentry.integrations.slack.utils.errors import TypedSlackApiError
 from sentry.integrations.slack.utils.users import SLACK_GET_USERS_PAGE_SIZE
 from sentry.notifications.platform.service import NotificationService
-from sentry.notifications.platform.slack.provider import SlackNotificationProvider
+from sentry.notifications.platform.slack.provider import SlackNotificationProvider, SlackRenderable
 from sentry.notifications.platform.target import IntegrationNotificationTarget
 from sentry.notifications.platform.types import (
     NotificationProviderKey,
@@ -392,6 +393,34 @@ class SlackIntegrationNotificationPlatformTest(TestCase):
 
         with pytest.raises(IntegrationConfigurationError):
             self.installation.send_notification(target=self.target, payload=self.slack_renderable)
+
+    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.chat_update")
+    def test_update_message_to_only_its_work_object(self, mock_chat_update: MagicMock) -> None:
+        self.installation.update_message(
+            channel_id=self.channel_id,
+            message_ts=self.thread_ts,
+            renderable=SlackRenderable(
+                blocks=[], text="", metadata=EventAndEntityMetadata(entities=[])
+            ),
+        )
+
+        update = mock_chat_update.call_args.kwargs
+        assert update["text"] is None
+        assert update["blocks"] == []
+
+    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.chat_update")
+    def test_update_message_without_blocks_leaves_them_out(
+        self, mock_chat_update: MagicMock
+    ) -> None:
+        self.installation.update_message(
+            channel_id=self.channel_id,
+            message_ts=self.thread_ts,
+            renderable=SlackRenderable(blocks=[], text="Updated"),
+        )
+
+        update = mock_chat_update.call_args.kwargs
+        assert update["text"] == "Updated"
+        assert update["blocks"] is None
 
     @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.chat_postMessage")
     def test_send_threaded_message_success(self, mock_chat_post: MagicMock) -> None:

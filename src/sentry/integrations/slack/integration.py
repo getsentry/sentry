@@ -210,8 +210,9 @@ class SlackIntegration(
             client.chat_update(
                 channel=channel_id,
                 ts=message_ts,
-                text=renderable["text"],
-                blocks=renderable["blocks"] if len(renderable["blocks"]) > 0 else None,
+                text=renderable["text"] or None,
+                # Slack refuses an edit with no text and no blocks, unless blocks is an empty list.
+                blocks=renderable["blocks"] if renderable["blocks"] or metadata else None,
                 attachments=renderable.get("attachments"),
                 # slack_sdk serializes EventAndEntityMetadata itself, but chat_update's type hint
                 # omits it (unlike chat_postMessage's), so it's passed as a dict.
