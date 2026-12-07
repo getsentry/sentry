@@ -1,11 +1,9 @@
 from collections.abc import Mapping
 from typing import Any
-from unittest.mock import MagicMock, patch
 
 import pytest
 
 from sentry.notifications.models.notificationthread import NotificationThread
-from sentry.notifications.platform.types import NotificationSource
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
     build_investigation_thread_context,
@@ -13,7 +11,6 @@ from sentry.seer.entrypoints.slack.investigation import (
 )
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
 from sentry.testutils.cases import TestCase
-from sentry.testutils.helpers.options import override_options
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
 
 ANNOUNCEMENT_TS = "1712345678.111111"
@@ -21,9 +18,6 @@ CHANNEL_ID = "CXXXXXXXXX3"
 WORKFLOW_RUN_ID = "11111111-1111-4111-8111-111111111111"
 LATER_TS = "1712345999.222222"
 LATER_WORKFLOW_RUN_ID = "22222222-2222-4222-8222-222222222222"
-TRACKING_ENABLED = {
-    "notifications.tracking.sources": [NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT]
-}
 
 
 class AnnouncementTestBase(TestCase):
@@ -133,13 +127,6 @@ class AnnounceInvestigationTest(AnnouncementTestBase):
             "type": "investigation",
         }
         assert entity["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
-
-    @override_options(TRACKING_ENABLED)
-    @patch("sentry.seer.entrypoints.slack.investigation.record_sent")
-    def test_alert_with_a_work_object_records_no_links(self, mock_record_sent: MagicMock) -> None:
-        self.announce()
-
-        assert mock_record_sent.call_args.kwargs["links"] == set()
 
 
 class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):

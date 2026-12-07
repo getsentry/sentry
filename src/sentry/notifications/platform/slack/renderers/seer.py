@@ -36,7 +36,6 @@ from sentry.notifications.platform.templates.seer import (
     SeerAutofixStopped,
     SeerAutofixTrigger,
     SeerAutofixUpdate,
-    SeerInvestigationAnnouncement,
     SeerInvestigationConclusion,
     SeerInvestigationError,
     SeerInvestigationNextSteps,
@@ -122,7 +121,6 @@ AUTOFIX_CONFIG: dict[AutofixStoppingPoint, AutofixStageConfig] = {
         NotificationSource.SEER_INVESTIGATION_ERROR,
         NotificationSource.SEER_INVESTIGATION_STATUS,
         NotificationSource.SEER_INVESTIGATION_CONCLUSION,
-        NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT,
         NotificationSource.SEER_INVESTIGATION_NEXT_STEPS,
     ],
 )
@@ -168,9 +166,6 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             return cls._render_investigation_status(data, link_decorator)
         elif isinstance(data, SeerInvestigationConclusion):
             return cls._render_investigation_conclusion(data, link_decorator)
-        elif isinstance(data, SeerInvestigationAnnouncement):
-            # The message is only the investigation's Work Object, which the sender attaches.
-            return SlackRenderable(blocks=[], text="")
         elif isinstance(data, SeerInvestigationNextSteps):
             return cls._render_investigation_next_steps(data)
         else:

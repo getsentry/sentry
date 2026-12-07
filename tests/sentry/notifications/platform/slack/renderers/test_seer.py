@@ -44,7 +44,6 @@ from sentry.notifications.platform.templates.seer import (
     SeerAutofixOutOfCreditsTemplate,
     SeerAutofixPullRequest,
     SeerAutofixUpdate,
-    SeerInvestigationAnnouncementTemplate,
     SeerInvestigationConclusionTemplate,
     SeerInvestigationError,
     SeerInvestigationErrorTemplate,
@@ -916,13 +915,3 @@ class SeerSlackRendererInvestigationTest(TestCase):
         assert isinstance(section, SectionBlock)
         assert section.text is not None
         assert section.text.text == f"*{data.summary}*"
-
-    def test_render_investigation_announcement(self) -> None:
-        template = SeerInvestigationAnnouncementTemplate()
-
-        renderable, links = NotificationService.render_template(
-            data=template.example_data, template=template, provider=SlackNotificationProvider
-        )
-
-        assert renderable == {"blocks": [], "text": ""}
-        assert links == set()

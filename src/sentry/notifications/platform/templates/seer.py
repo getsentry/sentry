@@ -495,31 +495,6 @@ class SeerInvestigationStatusTemplate(NotificationTemplate[SeerInvestigationStat
         )
 
 
-class SeerInvestigationAnnouncement(NotificationData):
-    """The channel message telling people about an investigation that needs their attention."""
-
-    headline: str
-    summary: str
-    source: NotificationSource = NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT
-
-
-@template_registry.register(NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT)
-class SeerInvestigationAnnouncementTemplate(NotificationTemplate[SeerInvestigationAnnouncement]):
-    category = NotificationCategory.SEER
-    example_data = SeerInvestigationAnnouncement(
-        organization_id=1,
-        headline="Investigating Checkout p95 latency",
-        summary="A render-blocking font slowed the login page",
-    )
-    hide_from_debugger = True
-
-    def render(self, data: SeerInvestigationAnnouncement) -> NotificationRenderedTemplate:
-        return NotificationRenderedTemplate(
-            subject=data.headline,
-            body=[ParagraphSection(blocks=[PlainTextBlock(text=data.summary)])],
-        )
-
-
 class SeerInvestigationNextSteps(NotificationData):
     """The steps Seer suggests after an investigation, posted in its alert's Slack thread."""
 

@@ -23,8 +23,6 @@ from sentry.notifications.platform.registry import provider_registry, template_r
 from sentry.notifications.platform.service import NotificationService
 from sentry.notifications.platform.target import IntegrationNotificationTarget
 from sentry.notifications.platform.templates.seer import (
-    SeerInvestigationAnnouncement,
-    SeerInvestigationAnnouncementTemplate,
     SeerInvestigationError,
     SeerInvestigationNextStep,
     SeerInvestigationNextSteps,
@@ -553,7 +551,7 @@ def _announce_once(
         lifecycle.record_halt(halt_reason="not_staging_app")
         return
     provider_key = NotificationProviderKey(install.model.provider)
-    data, renderable, links = _render_announcement(
+    renderable = _render_announcement(
         investigation=investigation, install=install, headline=headline, summary=summary
     )
     try:
@@ -578,7 +576,6 @@ def _announce_once(
     if not message_ts:
         lifecycle.record_halt(halt_reason="announcement_not_sent")
         return
-    _record_sent(data=data, links=links, provider=provider_key)
     thread = _get_investigation_thread(
         investigation_id=investigation_id,
         integration_id=integration_id,
@@ -635,7 +632,7 @@ def update_investigation_work_object(*, investigation: Notebook) -> None:
             else:
                 headline = state.get("alert_headline") or investigation.title
                 summary = state.get("alert_summary") or investigation.summary or ""
-            _data, renderable, _links = _render_announcement(
+            renderable = _render_announcement(
                 investigation=investigation, install=install, headline=headline, summary=summary
             )
             try:
@@ -663,28 +660,22 @@ def has_written_metadata(*, investigation: Notebook, workflow_run_id: str) -> bo
 
 def _render_announcement(
     *, investigation: Notebook, install: SlackIntegration, headline: str, summary: str
-) -> tuple[SeerInvestigationAnnouncement, SlackRenderable, set[NotificationLink]]:
+) -> SlackRenderable:
     """
     The announcement message: the investigation's Work Object card alone, which shows the
     headline, summary, status, chart and a link to the investigation.
     """
     from sentry.integrations.slack.work_objects.investigations import build_investigation_entity
 
-    data = SeerInvestigationAnnouncement(
-        organization_id=investigation.organization_id,
-        headline=headline,
-        summary=summary,
-    )
-    renderable, links = NotificationService.render_template(
-        data=data,
-        template=SeerInvestigationAnnouncementTemplate(),
-        provider=provider_registry.get(NotificationProviderKey.SLACK),
-    )
     entity = build_investigation_entity(
         notebook=investigation, integration=install.model, title=headline, summary=summary
     )
-    renderable["metadata"] = EventAndEntityMetadata(entities=[entity])
-    return data, renderable, links
+    renderable: SlackRenderable = {
+        "blocks": [],
+        "text": "",
+        "metadata": EventAndEntityMetadata(entities=[entity]),
+    }
+    return renderable
 
 
 def reply_with_next_steps(
