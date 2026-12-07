@@ -88,6 +88,8 @@ function ExploreButton({
 
   const exploreUrl = getExploreUrl({
     organization,
+    // Explore writes the case setting into the URL when a link leaves it out.
+    caseInsensitive: false,
     mode: Mode.SAMPLES,
     query: search.exploreQuery,
     sort: '-timestamp',
