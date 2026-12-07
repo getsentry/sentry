@@ -13,11 +13,11 @@ import {InfoText} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {RelativeTime, RELATIVE_TIME_MAX_WIDTH} from '@sentry/scraps/relativeTime';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Project} from 'sentry/types/project';
@@ -170,24 +170,24 @@ function ToolCallTable({
   }
 
   return (
-    <SimpleTable
+    <Table
       aria-busy={isLoading || undefined}
       aria-label={t('Tool call timeline')}
       columns={COLUMNS}
       density="compressed"
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Tool')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Duration')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Time')}</SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Tool')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Duration')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Time')}</Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
       <FeedbackSubmissionRow date={search.end} />
       {isLoading ? (
         <ToolCallSkeletonRows />
       ) : isError ? (
-        <SimpleTable.Error message={t('Unable to load tool calls.')} onRetry={refetch} />
+        <Table.Error message={t('Unable to load tool calls.')} onRetry={refetch} />
       ) : (
         calls.map(call => (
           <AgentToolCallRow
@@ -200,34 +200,34 @@ function ToolCallTable({
           />
         ))
       )}
-    </SimpleTable>
+    </Table>
   );
 }
 
 function ToolCallSkeletonRows() {
   return ['160px', '112px', '136px'].map(width => (
-    <SimpleTable.Row key={width} aria-hidden>
-      <SimpleTable.RowCell>
+    <Table.Row key={width} aria-hidden>
+      <Table.RowCell>
         {/* Matches a collapsed tool call toggle, so loading doesn't shift the rows. */}
         <Flex align="center" gap="sm" minHeight="28px" paddingLeft="md">
           <IconChevron size="xs" direction="right" variant="muted" />
           <Placeholder width={width} height="12px" />
         </Flex>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Placeholder width="28px" height="12px" />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Placeholder width="28px" height="12px" />
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   ));
 }
 
 function FeedbackSubmissionRow({date}: {date: string}) {
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell column="1 / -2">
+    <Table.Row>
+      <Table.RowCell column="1 / -2">
         {/* Lines the icon up with the chevrons of the tool call toggles. */}
         <Flex align="center" gap="sm" minHeight="24px" paddingLeft="md">
           <IconChat aria-hidden size="xs" variant="accent" />
@@ -235,11 +235,11 @@ function FeedbackSubmissionRow({date}: {date: string}) {
             {t('Feedback submitted')}
           </Text>
         </Flex>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <SubmittedTime date={date} />
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 
@@ -263,8 +263,8 @@ function AgentToolCallRow({
 
   return (
     <Fragment>
-      <SimpleTable.Row>
-        <SimpleTable.RowCell gap="sm">
+      <Table.Row>
+        <Table.RowCell gap="sm">
           <ToolToggle
             aria-expanded={expanded}
             icon={<IconChevron size="xs" direction={expanded ? 'down' : 'right'} />}
@@ -287,24 +287,24 @@ function AgentToolCallRow({
           </ToolToggle>
           {reported && <Tag variant="info">{t('Reported')}</Tag>}
           <CallStatus status={call['span.status']} />
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell>
+        </Table.RowCell>
+        <Table.RowCell>
           <Text size="sm" monospace variant="muted">
             {duration === null ? '—' : formatCallDuration(duration)}
           </Text>
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell>
+        </Table.RowCell>
+        <Table.RowCell>
           <TimeBeforeFeedback date={call.timestamp} submittedAt={submittedAt} />
-        </SimpleTable.RowCell>
-      </SimpleTable.Row>
+        </Table.RowCell>
+      </Table.Row>
       {expanded && (
-        <SimpleTable.FullWidthRow>
+        <Table.FullWidthRow>
           <AgentFeedbackCallDetails
             call={call}
             project={project}
             routingHint={routingHint}
           />
-        </SimpleTable.FullWidthRow>
+        </Table.FullWidthRow>
       )}
     </Fragment>
   );
