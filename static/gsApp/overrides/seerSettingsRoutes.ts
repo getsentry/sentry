@@ -112,6 +112,7 @@ export const seerSettingsRoutes = (): SentryRouteObject => ({
             {
               path: 'advanced/',
               name: t('Advanced Settings'),
+              handle: {seerSection: 'advanced'},
               component: make(() => import('getsentry/views/seerAutomation/advanced')),
             },
           ],
