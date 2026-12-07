@@ -17,7 +17,9 @@ import type {PendingUserInput, Block} from 'sentry/views/seerExplorer/types';
 
 import {DashboardChatBlock} from './dashboardChatBlock';
 
-const MAX_CHAT_HISTORY_HEIGHT = 500;
+// Shrinks on short viewports so the panel's header, with its collapse toggle,
+// stays below the sticky dashboard controls instead of sliding under them.
+const CHAT_HISTORY_MAX_HEIGHT = 'clamp(120px, 100dvh - 450px, 500px)';
 
 export type WidgetError = {errorMessage: string; widgetTitle: string};
 
@@ -198,7 +200,7 @@ const ChatHistory = memo(function ChatHistoryInner({
   return (
     <Container
       ref={ref}
-      maxHeight={`${MAX_CHAT_HISTORY_HEIGHT}px`}
+      maxHeight={CHAT_HISTORY_MAX_HEIGHT}
       overflowY="auto"
       overflowX="hidden"
       borderTopColor="primary"
