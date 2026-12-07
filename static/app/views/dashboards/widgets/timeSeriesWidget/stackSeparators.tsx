@@ -139,6 +139,8 @@ export function barSeparatorsSeries(
       return {
         type: 'rect',
         silent: true,
+        // Over bars (1), even when hover lifts them (11)
+        z2: 100,
         shape: {x: left, y: floor - height, width, height},
         style: {fill: color},
       };
