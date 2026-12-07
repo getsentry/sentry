@@ -1320,6 +1320,7 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                     "sentry:blacklisted_ips",
                     clean_newline_inputs(options["filters:blacklisted_ips"]),
                 )
+            updated_by_id = acting_user_id(request.user)
             if f"filters:{FilterTypes.RELEASES}" in options:
                 if features.has("projects:custom-inbound-filters", project, actor=request.user):
                     set_list(
@@ -1329,6 +1330,7 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                             FilterTypes.RELEASES,
                             options[f"filters:{FilterTypes.RELEASES}"].split("\n"),
                         ),
+                        updated_by_id=updated_by_id,
                     )
                 else:
                     return Response({"detail": "You do not have that feature enabled"}, status=400)
@@ -1341,6 +1343,7 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                             FilterTypes.ERROR_MESSAGES,
                             options[f"filters:{FilterTypes.ERROR_MESSAGES}"].split("\n"),
                         ),
+                        updated_by_id=updated_by_id,
                     )
                 else:
                     return Response({"detail": "You do not have that feature enabled"}, status=400)
@@ -1357,6 +1360,7 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                             FilterTypes.LOG_MESSAGES,
                             options[f"filters:{FilterTypes.LOG_MESSAGES}"].split("\n"),
                         ),
+                        updated_by_id=updated_by_id,
                     )
                 else:
                     return Response({"detail": "You do not have that feature enabled"}, status=400)
@@ -1373,11 +1377,14 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                             FilterTypes.TRACE_METRIC_NAMES,
                             options[f"filters:{FilterTypes.TRACE_METRIC_NAMES}"].split("\n"),
                         ),
+                        updated_by_id=updated_by_id,
                     )
                 else:
                     return Response({"detail": "You do not have that feature enabled"}, status=400)
             if "copy_from_project" in result:
-                if not project.copy_settings_from(result["copy_from_project"]):
+                if not project.copy_settings_from(
+                    result["copy_from_project"], updated_by_id=updated_by_id
+                ):
                     return Response({"detail": "Copy project settings failed."}, status=409)
 
             if "sentry:dynamic_sampling_biases" in changed_proj_settings:
