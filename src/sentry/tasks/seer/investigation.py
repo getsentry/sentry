@@ -60,7 +60,7 @@ from sentry.investigations.services.orchestration_events import (
     schedule_investigation_updates,
     synchronize_orchestration_projection,
 )
-from sentry.investigations.services.workflow_client import forward_workflow_request
+from sentry.investigations.services.workflow_client import start_workflow_run
 from sentry.investigations.services.workflow_runtime import (
     claim_due_nodes,
     fail_metric_workflow_launch,
@@ -462,10 +462,9 @@ def dispatch_metric_workflow(notebook_id: int, attempt_id: str) -> None:
                 actor=Actor(type=actor.type, actor_id=actor.id),
             )
         ):
-            response = forward_workflow_request(
-                "POST",
-                "/runs",
-                operation="runs",
+            response = start_workflow_run(
+                notebook.organization,
+                actor=actor,
                 data={
                     "workflow": "breached_metrics",
                     "requestId": attempt["requestId"],

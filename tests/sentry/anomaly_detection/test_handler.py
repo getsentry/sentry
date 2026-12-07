@@ -12,6 +12,7 @@ from sentry.anomaly_detection.detector import (
     MinuteDecisions,
 )
 from sentry.anomaly_detection.evaluation.organization import AnomalyDecision, AnomalyEvidence
+from sentry.seer.sentry_data_models import GcpSaImpersonationConnectionData
 from sentry.testutils.cases import TestCase
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import cell_silo_test
@@ -65,7 +66,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         self.produce: MagicMock = self.enterContext(patch(PRODUCE))
         self.seer: MagicMock = self.enterContext(
             patch(
-                "sentry.investigations.services.orchestration.forward_workflow_request",
+                "sentry.investigations.services.workflow_client.forward_workflow_request",
                 return_value=Response(status=200),
             )
         )
@@ -138,8 +139,19 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             return Response(status=200)
 
         self.seer.side_effect = accept_run
-        investigation = self.open(self.decision(MINUTE))
+        gcp = GcpSaImpersonationConnectionData(
+            provider_key="gcp",
+            url="https://logging.googleapis.com/mcp",
+            sentry_sa_email="sentry@connector.iam.gserviceaccount.com",
+            customer_sa_email="reader@customer.iam.gserviceaccount.com",
+        )
+        with patch(
+            "sentry.investigations.seer_client.get_monitoring_provider_connections",
+            return_value=[gcp],
+        ) as connections:
+            investigation = self.open(self.decision(MINUTE))
 
+        connections.assert_called_once_with(self.organization, None, skip_rpc_errors=False)
         self.produce.assert_not_called()
         self.seer.assert_called_once_with(
             "POST",
@@ -158,6 +170,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                     "detectedAt": MINUTE.isoformat(),
                     "evidence": EVIDENCE,
                 },
+                "monitoringProviders": [gcp.dict()],
             },
         )
 

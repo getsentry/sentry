@@ -4,10 +4,14 @@ import orjson
 from rest_framework.response import Response
 from urllib3.exceptions import HTTPError
 
+from sentry.investigations.seer_client import monitoring_providers
+from sentry.models.organization import Organization
+from sentry.seer.models import SeerApiError
 from sentry.seer.signed_seer_api import (
     make_signed_seer_api_request,
     seer_autofix_default_connection_pool,
 )
+from sentry.viewer_context import ActorId
 
 
 def forward_workflow_request(
@@ -38,3 +42,16 @@ def forward_workflow_request(
         ]
         return Response({"detail": "\n".join(messages)}, status=422)
     return Response(body, status=upstream.status)
+
+
+def start_workflow_run(
+    organization: Organization, *, actor: ActorId | None, data: dict[str, Any]
+) -> Response:
+    """Start a run with the actor's monitoring connections, never ones the caller supplied."""
+    try:
+        providers = monitoring_providers(organization, actor=actor)
+    except SeerApiError as error:
+        return Response({"detail": error.message}, status=error.status)
+    return forward_workflow_request(
+        "POST", "/runs", operation="runs", data={**data, "monitoringProviders": providers}
+    )

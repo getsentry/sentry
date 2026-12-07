@@ -15,7 +15,10 @@ from sentry.apidocs.parameters import GlobalParams
 from sentry.investigations.models import WorkflowRun
 from sentry.investigations.services.actor_access import workflow_owner_has_project_access
 from sentry.investigations.services.orchestration import rebuild_orchestration_source
-from sentry.investigations.services.workflow_client import forward_workflow_request
+from sentry.investigations.services.workflow_client import (
+    forward_workflow_request,
+    start_workflow_run,
+)
 from sentry.investigations.services.workflow_runtime import public_snapshot, run_owner
 from sentry.models.organization import Organization
 from sentry.notebooks.endpoints.base import OrganizationNotebooksBaseEndpoint, request_creator_actor
@@ -76,11 +79,11 @@ class OrganizationWorkflowRunsEndpoint(WorkflowEndpoint):
     )
     def post(self, request: Request, organization: Organization) -> Response:
         """Start an investigation workflow and retrieve its run ID and notebook flag."""
-        request_creator_actor(request)
+        actor = request_creator_actor(request)
         payload: object = request.data
         if not isinstance(payload, dict):
             return Response({"detail": "Expected a workflow request object."}, status=400)
-        return forward_workflow_request("POST", "/runs", operation="runs", data=payload)
+        return start_workflow_run(organization, actor=actor, data=payload)
 
 
 @cell_silo_endpoint

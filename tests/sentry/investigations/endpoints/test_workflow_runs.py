@@ -61,7 +61,12 @@ class OrganizationWorkflowRunsTest(APITestCase):
         with patch(POOL) as pool:
             pool.scheme, pool.host, pool.port = "http", "localhost", 9091
             pool.urlopen.return_value = HTTPResponse(body=orjson.dumps(accepted), status=200)
-            response = self.get_success_response(self.organization.slug, method="post", **draft)
+            response = self.get_success_response(
+                self.organization.slug,
+                method="post",
+                **draft,
+                monitoringProviders=[{"type": "gcp_sa_impersonation", "provider_key": "gcp"}],
+            )
             assert response.data == accepted
             args, kwargs = pool.urlopen.call_args
             assert args == ("POST", "/v1/automation/investigation-workflows/runs")
@@ -71,7 +76,8 @@ class OrganizationWorkflowRunsTest(APITestCase):
             )
             assert viewer.organization_id == self.organization.id
             assert viewer.actor.actor_id == self.user.id
-            assert orjson.loads(kwargs["body"]) == draft
+            # Connections come from Sentry, never from the caller.
+            assert orjson.loads(kwargs["body"]) == {**draft, "monitoringProviders": []}
             url = reverse(
                 "sentry-api-0-organization-investigation-workflow-run",
                 args=[self.organization.slug, run_id],
