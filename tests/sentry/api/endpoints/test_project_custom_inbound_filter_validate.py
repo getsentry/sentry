@@ -109,6 +109,23 @@ class CustomInboundFilterValidateTest(APITestCase):
         mock_request.assert_not_called()
 
     @patch(SEER_PATH)
+    def test_reports_additional_notes_over_the_length_cap(self, mock_request: MagicMock) -> None:
+        with self.feature(self.features):
+            response = self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                dataType="error",
+                conditions=[{"type": "error_message", "operator": "contains", "value": ["Error"]}],
+                additionalNotes="a" * 1501,
+            )
+
+        assert response.data["suggestedName"] is None
+        assert str(response.data["errors"]["additionalNotes"][0]) == (
+            "Ensure this field has no more than 1500 characters."
+        )
+        mock_request.assert_not_called()
+
+    @patch(SEER_PATH)
     def test_condition_errors_keep_the_save_shape(self, mock_request: MagicMock) -> None:
         with self.feature(self.features):
             response = self.get_success_response(
