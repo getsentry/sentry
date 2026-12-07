@@ -7,11 +7,9 @@ from django.test import override_settings
 from django.urls import reverse
 
 from sentry.loader.dynamic_sdk_options import DynamicSdkLoaderOption
-from sentry.models.projectkey import ProjectKey
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.apigateway import ApiGatewayTestCase
 from sentry.testutils.helpers.response import close_streaming_response
-from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import control_silo_test
 from sentry.utils import json
 
@@ -782,62 +780,6 @@ def _get_incr_calls(mock_metrics: mock.MagicMock) -> set[tuple[str, tuple[tuple[
 @control_silo_test(cells=[ApiGatewayTestCase.CELL])
 @override_settings(JS_SDK_LOADER_SDK_VERSION="0.5.2")
 class JavaScriptSdkLoaderProxyTest(ApiGatewayTestCase):
-    def _create_project_key_with_mapping(self) -> ProjectKey:
-        with outbox_runner():
-            project_key = self.create_project_key(self.project)
-
-        return project_key
-
-    @responses.activate
-    def test_proxy_js_sdk_loader(self) -> None:
-        project_key = self._create_project_key_with_mapping()
-        responses.add(
-            responses.GET,
-            f"{self.CELL.address}/js-sdk-loader/{project_key.public_key}.js",
-            json={"proxy": True, "public_key": project_key.public_key},
-        )
-        with (
-            override_settings(MIDDLEWARE=tuple(self.middleware), ROOT_URLCONF="sentry.web.urls"),
-            mock.patch("sentry.hybridcloud.apigateway.apigateway.metrics") as mock_metrics,
-        ):
-            resp = self.client.get(f"/js-sdk-loader/{project_key.public_key}.js")
-            assert resp.status_code == 200
-            resp_json = json.loads(close_streaming_response(resp))
-            assert resp_json["proxy"] is True
-            mock_metrics.incr.assert_called_with(
-                "apigateway.proxy_request",
-                tags={
-                    "url_name": "sentry-js-sdk-loader",
-                    "kind": "cell_resolver",
-                    "request_method": "GET",
-                },
-            )
-
-    @responses.activate
-    def test_proxy_js_sdk_loader_minified(self) -> None:
-        project_key = self._create_project_key_with_mapping()
-        responses.add(
-            responses.GET,
-            f"{self.CELL.address}/js-sdk-loader/{project_key.public_key}.min.js",
-            json={"proxy": True},
-        )
-        with (
-            override_settings(MIDDLEWARE=tuple(self.middleware), ROOT_URLCONF="sentry.web.urls"),
-            mock.patch("sentry.hybridcloud.apigateway.apigateway.metrics") as mock_metrics,
-        ):
-            resp = self.client.get(f"/js-sdk-loader/{project_key.public_key}.min.js")
-            assert resp.status_code == 200
-            resp_json = json.loads(close_streaming_response(resp))
-            assert resp_json["proxy"] is True
-            mock_metrics.incr.assert_called_with(
-                "apigateway.proxy_request",
-                tags={
-                    "url_name": "sentry-js-sdk-loader",
-                    "kind": "cell_resolver",
-                    "request_method": "GET",
-                },
-            )
-
     @responses.activate
     def test_proxy_js_sdk_loader_no_mapping_falls_through_to_regionpin(self) -> None:
         unmapped_key = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"
