@@ -20,6 +20,7 @@ from sentry.cadence.api import (
 )
 from sentry.cadence.registry import trigger_type_registry
 from sentry.cadence.tasks import cadence_tick
+from sentry.models.group import Group, GroupStatus
 from sentry.notifications.models.notificationthread import (
     NotificationThread,
     NotificationThreadObjectType,
@@ -39,15 +40,16 @@ from sentry.seer.workflows.scheduled import (
     record_scheduled_automation_run,
     schedule_for,
     sync_schedule,
+    top_issue_by_volume,
     trigger_key_for,
 )
 from sentry.seer.workflows.slack import RetrySlackAnnouncement, announce_workflow_run
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError
-from sentry.testutils.cases import TestCase
+from sentry.testutils.cases import SnubaTestCase, TestCase
 from sentry.testutils.factories import Factories
-from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
@@ -119,6 +121,15 @@ class SeerWorkflowTriggerHandlerTest(TestCase):
         ]
 
 
+TOP_ISSUE = {
+    "group_id": 1,
+    "short_id": "PROJECT-1",
+    "title": "ZeroDivisionError: division by zero",
+    "culprit": "app.views.checkout",
+    "project_id": 2,
+}
+
+
 @with_feature(["organizations:seer-automations", SCHEDULED_EXECUTION_FEATURE])
 class RecordScheduledAutomationRunTest(TestCase):
     def setUp(self) -> None:
@@ -148,7 +159,8 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @with_feature("organizations:service-accounts")
     @patch("sentry.seer.workflows.scheduled.client.post")
-    def test_cron_run_starts_autofix_workflow(self, post: MagicMock) -> None:
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
+    def test_cron_run_starts_autofix_workflow(self, top_issue: MagicMock, post: MagicMock) -> None:
         with outbox_runner():
             account = self.create_service_account(organization=self.organization)
         self.config.update(service_account_id=account.id)
@@ -191,13 +203,16 @@ class RecordScheduledAutomationRunTest(TestCase):
             f"/organizations/{self.organization.id}/investigation-workflows/runs/"
         )
         assert kwargs["data"]["workflow"] == "autofix"
+        assert kwargs["data"]["input"] == TOP_ISSUE
+        top_issue.assert_called_once_with(self.config)
         assert kwargs["user"].service_account_id == account.id
         assert kwargs["auth"].entity_id == account.id
         assert self.is_scheduled()
 
     @with_feature(["organizations:service-accounts", "organizations:investigations"])
     @override_settings(SEER_API_SHARED_SECRET="scheduled-autofix-test-key")
-    def test_cron_run_sends_a_signed_start_request_to_seer(self) -> None:
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
+    def test_cron_run_sends_a_signed_start_request_to_seer(self, _: MagicMock) -> None:
         with outbox_runner():
             account = self.create_service_account(organization=self.organization)
         self.config.update(service_account_id=account.id)
@@ -217,6 +232,7 @@ class RecordScheduledAutomationRunTest(TestCase):
                 self.run_task()
 
         pool.urlopen.assert_called_once()
+        assert orjson.loads(pool.urlopen.call_args.kwargs["body"])["input"] == TOP_ISSUE
         (run,) = self.runs()
         assert run.status == SeerWorkflowRunStatus.RUNNING
         (execution,) = SeerWorkflowRunExecution.objects.filter(run=run)
@@ -256,7 +272,8 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @with_feature("organizations:service-accounts")
     @patch("sentry.seer.workflows.scheduled.client.post")
-    def test_autofix_workflow_failed_start(self, post: MagicMock) -> None:
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
+    def test_autofix_workflow_failed_start(self, _: MagicMock, post: MagicMock) -> None:
         with outbox_runner():
             account = self.create_service_account(organization=self.organization)
         self.config.update(service_account_id=account.id)
@@ -271,7 +288,10 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @with_feature("organizations:service-accounts")
     @patch("sentry.seer.workflows.scheduled.client.post")
-    def test_autofix_workflow_fails_without_notebook_id(self, post: MagicMock) -> None:
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
+    def test_autofix_workflow_fails_without_notebook_id(
+        self, _: MagicMock, post: MagicMock
+    ) -> None:
         with outbox_runner():
             account = self.create_service_account(organization=self.organization)
         self.config.update(service_account_id=account.id)
@@ -283,6 +303,23 @@ class RecordScheduledAutomationRunTest(TestCase):
         execution = self.failed_execution()
         assert execution.extras["error"]["code"] == "output_unavailable"
         assert not SeerWorkflowOutputLink.objects.filter(execution=execution).exists()
+
+    @with_feature("organizations:service-accounts")
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=None)
+    def test_autofix_workflow_does_not_start_without_an_issue(
+        self, _: MagicMock, post: MagicMock
+    ) -> None:
+        with outbox_runner():
+            account = self.create_service_account(organization=self.organization)
+        self.config.update(service_account_id=account.id)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.run_task()
+
+        execution = self.failed_execution()
+        assert execution.extras["error"]["code"] == "no_issue"
+        post.assert_not_called()
 
     def configure_slack(self, integration_id: int) -> None:
         destination = {
@@ -545,3 +582,67 @@ class SyncScheduleTest(TestCase):
         config.backing_workflow.enabled = False
         sync_schedule(config)
         assert self.next_run(config) is None
+
+
+class TopIssueByVolumeTest(TestCase, SnubaTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.config = Factories.create_seer_workflow_config(
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+        )
+        Factories.create_seer_workflow_config_project(self.config, self.project)
+
+    def store_events(self, fingerprint: str, count: int, **kwargs: Any) -> Group:
+        for _ in range(count):
+            event = self.store_event(
+                data={
+                    "fingerprint": [fingerprint],
+                    "timestamp": kwargs.get("timestamp", before_now(minutes=5)).isoformat(),
+                    "message": fingerprint,
+                    "culprit": "app.views.checkout",
+                },
+                project_id=kwargs.get("project_id", self.project.id),
+            )
+        assert event.group is not None
+        return event.group
+
+    def test_returns_the_issue_with_the_most_events(self) -> None:
+        self.store_events("quiet", 1)
+        loud = self.store_events("loud", 3)
+
+        assert top_issue_by_volume(self.config) == {
+            "group_id": loud.id,
+            "short_id": loud.qualified_short_id,
+            "title": loud.title,
+            "culprit": "app.views.checkout",
+            "project_id": self.project.id,
+        }
+
+    def test_counts_only_events_in_the_last_6_hours(self) -> None:
+        recent = self.store_events("recent", 2)
+        self.store_events("old", 5, timestamp=before_now(hours=7))
+
+        issue = top_issue_by_volume(self.config)
+
+        assert issue is not None and issue["group_id"] == recent.id
+
+    def test_ignores_projects_outside_the_config_scope(self) -> None:
+        in_scope = self.store_events("in-scope", 1)
+        other = self.create_project(organization=self.organization)
+        self.store_events("out-of-scope", 5, project_id=other.id)
+
+        issue = top_issue_by_volume(self.config)
+
+        assert issue is not None and issue["group_id"] == in_scope.id
+
+    def test_ignores_resolved_issues(self) -> None:
+        unresolved = self.store_events("unresolved", 1)
+        resolved = self.store_events("resolved", 5)
+        resolved.update(status=GroupStatus.RESOLVED, substatus=None)
+
+        issue = top_issue_by_volume(self.config)
+
+        assert issue is not None and issue["group_id"] == unresolved.id
+
+    def test_returns_none_without_recent_issues(self) -> None:
+        assert top_issue_by_volume(self.config) is None

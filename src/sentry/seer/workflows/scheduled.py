@@ -16,12 +16,16 @@ from functools import partial
 from typing import Any, ClassVar, Literal, assert_never
 from uuid import UUID, uuid4
 
+from django.contrib.auth.models import AnonymousUser
 from django.db import router, transaction
 from django.db.models import QuerySet
+from django.utils import timezone
 from pydantic import BaseModel, root_validator, validator
 
-from sentry import features
+from sentry import features, search
 from sentry.api.client import client
+from sentry.api.event_search import SearchFilter
+from sentry.api.helpers.group_index.index import parse_and_convert_issue_search_query
 from sentry.cadence.api import (
     Schedule,
     ScheduledTriggerType,
@@ -35,6 +39,7 @@ from sentry.cadence.api import (
     set_schedule,
 )
 from sentry.constants import ObjectStatus
+from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.seer.models.workflow import (
     SeerSkill,
@@ -65,6 +70,7 @@ from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.service_accounts.auth import resolve_service_account
 from sentry.silo.base import SiloMode
+from sentry.snuba.referrer import Referrer
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 from sentry.utils import metrics
@@ -324,6 +330,20 @@ def _start_autofix_workflow(
         )
         return
 
+    assert config is not None  # A config is needed to resolve the service account.
+    # TODO: The top issue by volume is a temporary input for the scheduled investigation proof of
+    # concept. Future versions will delegate issue triage and discovery to Seer.
+    issue = top_issue_by_volume(config)
+    if issue is None:
+        logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)
+        run.complete_execution(
+            execution_id,
+            error=WorkflowRunError(
+                code="no_issue", message="No unresolved issue had events in the last 6 hours."
+            ),
+        )
+        return
+
     principal, credential = service_account
     # A cron run has no viewer context, and the request to Seer needs one to be signed.
     viewer_context = ViewerContext(
@@ -331,12 +351,11 @@ def _start_autofix_workflow(
         actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=principal.service_account_id),
     )
     try:
-        # TODO: Send the workflow's input.
         with viewer_context_scope(viewer_context):
             # TODO: make this request in an outbox handler after notebook/output commit, using a util rather than api client
             response = client.post(
                 path=f"/organizations/{run.organization_id}/investigation-workflows/runs/",
-                data={"workflow": "autofix", "requestId": str(request_id)},
+                data={"workflow": "autofix", "requestId": str(request_id), "input": issue},
                 user=principal,
                 auth=credential,
             )
@@ -366,6 +385,39 @@ def _start_autofix_workflow(
     logger.info(
         "scheduled_automation.autofix.started", extra={**log_extra, "notebook_id": notebook_id}
     )
+
+
+def top_issue_by_volume(config: SeerWorkflowConfig) -> dict[str, Any] | None:
+    """The unresolved issue with the most events in the last 6 hours in the config's projects."""
+    projects = list(ScheduleDefinition().projects(config))
+    if not projects:
+        return None
+    organization = Organization.objects.get_from_cache(id=config.organization_id)
+    search_filters = parse_and_convert_issue_search_query(
+        "is:unresolved", organization, projects, [], AnonymousUser()
+    )
+    now = timezone.now()
+    groups = list(
+        search.backend.query(
+            projects=projects,
+            date_from=now - timedelta(hours=6),
+            date_to=now,
+            search_filters=[f for f in search_filters if isinstance(f, SearchFilter)],
+            sort_by="freq",
+            limit=1,
+            referrer=Referrer.SEER_SCHEDULED_AUTOMATION_TOP_ISSUE,
+        )
+    )
+    if not groups:
+        return None
+    (group,) = groups
+    return {
+        "group_id": group.id,
+        "short_id": group.qualified_short_id,
+        "title": group.title,
+        "culprit": group.culprit or None,
+        "project_id": group.project_id,
+    }
 
 
 def trigger_key_for(scheduled_for: datetime) -> str:
