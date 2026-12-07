@@ -6,8 +6,9 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import TypedDict
 
-from tools.api_guidelines.rules import BASELINED_RULES, RULES
+from tools.api_guidelines.rules import BASELINED_RULES, RULES, ApiRule
 from tools.api_guidelines.scan import collect_findings
 from tools.api_guidelines.signature import BaselineSignature
 from tools.flake8_plugin import INPUT_CHECKED_STATUSES, ApiInputViolation, PublishStatus
@@ -17,6 +18,28 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 FINDINGS_PATH = Path(".artifacts/new-api-findings.json")
 
 Finding = tuple[str, ApiInputViolation]
+
+
+class FindingRow(TypedDict):
+    """A row the comment step reads. Same shape for every tool, keep in sync with Finding in
+    new-api-findings-comment.ts
+    """
+
+    # the comment step compares these as opaque strings, so it never rebuilds one
+    signature: str
+    # the spec file for a tool without source lines
+    path: str
+    # None when the tool has no source line, i.e the schema diff
+    line: int | None
+    scope: str
+    key: str | None
+    rule: ApiRule
+    title: str
+    fix: str
+    docs_url: str
+    publish_status: PublishStatus
+
+
 # a signature plus its endpoint's publish status, so find_new can tell which way a status flipped
 Key = tuple[BaselineSignature, PublishStatus]
 
@@ -216,7 +239,7 @@ def write_findings(file: Path, new: list[Finding]) -> None:
     `file` where to write them
     `new` the new findings
     """
-    rows: list[dict[str, object]] = []
+    rows: list[FindingRow] = []
     for path, violation in new:
         rule = RULES[violation.rule]
         signature = BaselineSignature(
@@ -224,7 +247,6 @@ def write_findings(file: Path, new: list[Finding]) -> None:
         )
         rows.append(
             {
-                # the comment step compares these as opaque strings, so it never rebuilds one.
                 # compact and unescaped, to match JSON.stringify in case a TS test builds one
                 "signature": json.dumps(
                     [signature.rule, signature.path, signature.scope, signature.key],
@@ -233,6 +255,9 @@ def write_findings(file: Path, new: list[Finding]) -> None:
                 ),
                 "path": path,
                 "line": violation.line,
+                # from the signature, so the text the comment shows matches what it compares
+                "scope": signature.scope,
+                "key": signature.key,
                 "rule": violation.rule,
                 "title": rule.title,
                 "fix": rule.fix,

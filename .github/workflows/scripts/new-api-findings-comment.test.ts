@@ -34,6 +34,8 @@ const FINDING = {
   }),
   path: 'src/sentry/api/endpoints/example.py',
   line: 12,
+  scope: 'ExampleEndpoint.get',
+  key: 'query:id',
   rule: 'S026',
   title: 'Params read straight off the request',
   fix: 'Read them through a serializer.',
@@ -51,6 +53,24 @@ const OTHER_FINDING = {
     key: 'query:cursor',
   }),
   line: 20,
+  key: 'query:cursor',
+};
+
+// a finding from a tool without source lines, i.e a field the schema diff saw removed
+const SPEC_FINDING = {
+  ...FINDING,
+  signature: signature({
+    rule: 'S039',
+    path: 'tests/apidocs/openapi-derefed.json',
+    scope: 'GET /organizations/{organization_id_or_slug}/',
+    key: '200:role',
+  }),
+  path: 'tests/apidocs/openapi-derefed.json',
+  line: null,
+  scope: 'GET /organizations/{organization_id_or_slug}/',
+  key: '200:role',
+  rule: 'S039',
+  title: 'Response field removed without a deprecation',
 };
 
 const marked = {id: 99, body: '<!-- NEW_API_FINDINGS -->\nold'};
@@ -195,6 +215,51 @@ describe('syncNewApiFindingsComment', () => {
     assert.ok(body.includes('(https://develop.sentry.dev/backend/api/public/)'));
   });
 
+  it('lists a finding without a line as plain text', async () => {
+    const calls = await run(writeFindings([SPEC_FINDING]));
+
+    const body = calls.create[0]!.body!;
+    assert.ok(
+      body.includes('- `GET /organizations/{organization_id_or_slug}/` · `200:role`')
+    );
+    assert.equal(
+      body.includes('/blob/deadbeef/tests/apidocs/openapi-derefed.json'),
+      false
+    );
+  });
+
+  it('lists only the scope of a finding without a line or key', async () => {
+    const noKey = {
+      ...SPEC_FINDING,
+      signature: signature({
+        rule: 'S039',
+        path: 'tests/apidocs/openapi-derefed.json',
+        scope: 'GET /organizations/{organization_id_or_slug}/',
+        key: null,
+      }),
+      key: null,
+    };
+
+    const calls = await run(writeFindings([noKey]));
+
+    assert.ok(
+      calls.create[0]!.body!.includes(
+        '- `GET /organizations/{organization_id_or_slug}/`\n'
+      )
+    );
+  });
+
+  it('keeps linking the findings of a rule that also has one without a line', async () => {
+    const calls = await run(writeFindings([FINDING, {...SPEC_FINDING, rule: 'S026'}]));
+
+    const body = calls.create[0]!.body!;
+    assert.ok(body.includes('**Params read straight off the request** · `S026` · 2'));
+    assert.ok(body.includes('example.py#L12)'));
+    assert.ok(
+      body.includes('- `GET /organizations/{organization_id_or_slug}/` · `200:role`')
+    );
+  });
+
   it('updates the existing comment', async () => {
     const calls = await run(writeFindings([FINDING]), [marked]);
 
@@ -271,6 +336,19 @@ describe('syncNewApiFindingsComment', () => {
       calls.create[1]!.body!.includes(
         '- [src/sentry/api/endpoints/example.py#L12](https://github.com/getsentry/sentry/blob/deadbeef/src/sentry/api/endpoints/example.py#L12)'
       )
+    );
+  });
+
+  it('pings a finding without a line as plain text', async () => {
+    const calls = await run(writeFindings([SPEC_FINDING]), [], false, true);
+
+    const ping = calls.create[1]!.body!;
+    assert.ok(
+      ping.includes('- `GET /organizations/{organization_id_or_slug}/` · `200:role`')
+    );
+    assert.equal(
+      ping.includes('/blob/deadbeef/tests/apidocs/openapi-derefed.json'),
+      false
     );
   });
 

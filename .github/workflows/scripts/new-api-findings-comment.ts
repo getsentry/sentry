@@ -13,11 +13,16 @@ import {readFileSync} from 'node:fs';
 // tools/flake8_plugin.py, a literal union since node only runs erasable TS
 type PublishStatus = 'public' | 'public_experimental' | 'private';
 
+// the row check_new writes. Keep in sync with FindingRow in tools/api_guidelines/check_new.py
 interface Finding {
   // (rule, path, scope, key) as one JSON string, the same on every push since it has no line
   signature: string;
   path: string;
-  line: number;
+  // null when the tool has no source line, i.e the schema diff
+  line: number | null;
+  scope: string;
+  key: string | null;
+  // an ApiRule code, a string rather than a union so a new rule doesn't need a TS change
   rule: string;
   title: string;
   fix: string;
@@ -162,6 +167,19 @@ function header(signatures: Set<string> | null): string {
 ${SIGNATURES_MARKER_PREFIX}${JSON.stringify(sorted)}${SIGNATURES_MARKER_SUFFIX}`;
 }
 
+/**
+ * Where a finding without a source line is, as plain text
+ * `finding` the finding
+ * Returns its scope and key, i.e `GET /organizations/{xyz}/` · `200:role`, or only the scope
+ * when it has no key
+ */
+function plainLocation(finding: Finding): string {
+  if (finding.key === null) {
+    return `\`${finding.scope}\``;
+  }
+  return `\`${finding.scope}\` · \`${finding.key}\``;
+}
+
 function findingsBody(
   findings: Finding[],
   owner: string,
@@ -173,24 +191,32 @@ function findingsBody(
   const blobUrl = `https://github.com/${owner}/${repo}/blob/${sha}`;
   const sections: string[] = [];
   for (const [rule, ruleFindings] of groupByRule(findings)) {
-    // path -> line links
+    // path -> line links, and the findings without a line to link to
     const byPath = new Map<string, string[]>();
+    const unlinked: string[] = [];
     for (const finding of ruleFindings) {
-      const links = byPath.get(finding.path) ?? [];
-      let link = `[L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})`;
-      if (finding.publish_status !== 'public') {
-        link += ` (${finding.publish_status.replaceAll('_', ' ')})`;
+      const status =
+        finding.publish_status === 'public'
+          ? ''
+          : ` (${finding.publish_status.replaceAll('_', ' ')})`;
+      if (finding.line === null) {
+        unlinked.push(`- ${plainLocation(finding)}${status}`);
+        continue;
       }
-      links.push(link);
+      const links = byPath.get(finding.path) ?? [];
+      links.push(
+        `[L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})${status}`
+      );
       byPath.set(finding.path, links);
     }
     const {title, fix, docs_url} = ruleFindings[0]!;
     const files: string[] = [];
-    let count = 0;
+    let count = unlinked.length;
     for (const [path, links] of byPath) {
       count += links.length;
       files.push(`- [${path.split('/').pop()}](${blobUrl}/${path}) ${links.join(', ')}`);
     }
+    files.push(...unlinked);
     sections.push(
       `**${title}** · \`${rule}\` · ${count}`,
       '',
@@ -259,6 +285,10 @@ function pingBody(findings: Finding[], blobUrl: string): string {
     const {title, fix, docs_url} = ruleFindings[0]!;
     sections.push(`**${title}** · \`${rule}\`: ${fix} See [the docs](${docs_url}).`, '');
     for (const finding of ruleFindings) {
+      if (finding.line === null) {
+        sections.push(`- ${plainLocation(finding)}`);
+        continue;
+      }
       sections.push(
         `- [${finding.path}#L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})`
       );
