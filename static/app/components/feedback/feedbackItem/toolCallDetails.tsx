@@ -32,6 +32,7 @@ import {
 } from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 import {AIContentRenderer} from 'sentry/views/performance/traceDetails/traceDrawer/details/span/eapSections/aiContentRenderer';
+import {tryParseJsonRecursive} from 'sentry/views/performance/traceDetails/traceDrawer/details/utils';
 import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
 import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
 
@@ -214,7 +215,7 @@ function getToolInput(attributes: TraceItemResponseAttribute[]) {
       const name = attribute.rawName ?? attribute.name;
       const key = /^tags\[(.+),(?:number|boolean)\]$/.exec(name)?.[1] ?? name;
       return key.startsWith(prefix)
-        ? [[key.slice(prefix.length), parseJsonOrText(attribute.value)] as const]
+        ? [[key.slice(prefix.length), tryParseJsonRecursive(attribute.value)] as const]
         : [];
     });
     if (args.length) {
@@ -229,15 +230,4 @@ function getToolOutput(attributes: TraceItemResponseAttribute[]) {
     getAttribute(attributes, SEARCH_GEN_AI__TOOL__CALL__RESULT) ??
     getAttribute(attributes, SEARCH_MCP__TOOL__RESULT__CONTENT)
   );
-}
-
-function parseJsonOrText(value: unknown): unknown {
-  if (typeof value === 'string') {
-    try {
-      return JSON.parse(value);
-    } catch {
-      // Instrumentation can record a value as plain text.
-    }
-  }
-  return value;
 }
