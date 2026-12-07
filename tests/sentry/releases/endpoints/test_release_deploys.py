@@ -241,6 +241,26 @@ class ReleaseDeploysCreateTest(APITestCase):
         )
         assert rpe.last_deploy_id == deploy.id
 
+    def test_stores_user_agent(self) -> None:
+        release = Release.objects.create(organization_id=self.org.id, version="1", total_deploys=0)
+        release.add_project(self.project)
+
+        url = reverse(
+            "sentry-api-0-organization-release-deploys",
+            kwargs={
+                "organization_id_or_slug": self.org.slug,
+                "version": release.version,
+            },
+        )
+
+        response = self.client.post(
+            url, data={"environment": "production"}, HTTP_USER_AGENT="sentry-cli/2.0.0"
+        )
+        assert response.status_code == 201, response.content
+
+        deploy = Deploy.objects.get(id=response.data["id"])
+        assert deploy.user_agent == "sentry-cli/2.0.0"
+
     def test_null_date_finished_defaults_to_now(self) -> None:
         release = self.create_release(project=self.project, version="1")
 
