@@ -9,6 +9,7 @@ import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {resolveStoredTraceMetric} from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
 import {formatSort} from 'sentry/views/explore/contexts/pageParamsContext/sortBys';
 import {useExploreQuerySpeed} from 'sentry/views/explore/hooks/useExploreQuerySpeed';
 import type {RPCQueryExtras} from 'sentry/views/explore/hooks/useProgressiveQuery';
@@ -30,7 +31,6 @@ import {
   TraceMetricKnownFieldKey,
   type TraceMetricEventsResponseItem,
 } from 'sentry/views/explore/metrics/types';
-import {resolveStoredTraceMetric} from 'sentry/views/explore/metrics/utils';
 import {findVirtualTraceMetric} from 'sentry/views/explore/metrics/virtualMetrics';
 import {
   useQueryParamsSearch,

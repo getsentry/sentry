@@ -19,6 +19,7 @@ import {
 import {decodeSorts} from 'sentry/utils/queryString';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
+import {resolveStoredTraceMetric} from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
 import type {SavedQuery} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {isGroupBy, type GroupBy} from 'sentry/views/explore/queryParams/groupBy';
 import {
@@ -41,17 +42,6 @@ import {
   type SampleTableColumnKey,
 } from './types';
 import {findVirtualTraceMetric} from './virtualMetrics';
-
-/**
- * The stored metric a selected metric reads: a virtual metric's source, or the
- * metric itself.
- */
-export function resolveStoredTraceMetric(metric: TraceMetric): TraceMetric {
-  const source = findVirtualTraceMetric(metric)?.source;
-  return source
-    ? {name: source.name, type: source.type, unit: source.unit ?? NONE_UNIT}
-    : metric;
-}
 
 export function makeMetricsPathname({
   organizationSlug,

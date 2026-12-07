@@ -21,6 +21,7 @@ import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/con
 import {
   extractTraceMetricFromColumn,
   getTraceMetricDisplayFields,
+  resolveStoredTraceMetric,
 } from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
 import {hasMultipleMetricsSelected} from 'sentry/views/dashboards/widgetBuilder/utils/hasMultipleMetricsSelected';
 import {
@@ -37,10 +38,7 @@ import {
 import {useTraceMetricItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
 import {HiddenTraceMetricSearchFields} from 'sentry/views/explore/metrics/constants';
 import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
-import {
-  createTraceMetricFilter,
-  resolveStoredTraceMetric,
-} from 'sentry/views/explore/metrics/utils';
+import {createTraceMetricFilter} from 'sentry/views/explore/metrics/utils';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {combineBaseFieldsWithTags} from './utils/combineBaseFieldsWithEapTags';
