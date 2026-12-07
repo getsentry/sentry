@@ -512,6 +512,11 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
       viewManager.scrollToRow(index, 'center');
       viewManager.row_measurer.on('row measure end', onTargetRowMeasure);
       previouslyScrolledToNodeRef.current = node;
+      if (props.source === 'seer_embed') {
+        // An embed shares the page with other content, so loading it must not take keyboard
+        // focus from whatever had it. Marking the row as already focused skips the focus call.
+        previouslyFocusedNodeRef.current = node;
+      }
 
       traceDispatch({type: 'minimize drawer', payload: false});
       setRowAsFocused(node, null, traceStateRef.current.search.resultsLookup, index);
@@ -526,6 +531,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     traceScheduler,
     scrollQueueRef,
     props.tree,
+    props.source,
   ]);
 
   // Setup the middleware for the trace reducer
