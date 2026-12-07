@@ -1,17 +1,155 @@
+from unittest.mock import MagicMock, patch
+
 from sentry.seer.agent.model_selection import (
-    DEFAULT_CHAT_MODEL_SELECTION,
     LAST_CHAT_MODEL_SELECTION_KEY,
+    ModelSelectionSerializer,
+    can_pick_chat_model,
     get_chat_model_selection,
+    get_chat_models,
+    get_default_chat_model_selection,
     get_last_chat_model_selection,
     set_last_chat_model_selection,
 )
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.options import override_options
+from sentry.testutils.helpers.seer_chat_models import (
+    CHAT_MODEL_OPTIONS,
+    DEFAULT_CHAT_MODEL_SELECTION,
+)
 from sentry.testutils.silo import cell_silo_test
 from sentry.users.services.user_option import user_option_service
 
 
+def _model(alias: str, **overrides: object) -> dict[str, object]:
+    return {
+        "alias": alias,
+        "label": alias.title(),
+        "efforts": ["low", "medium"],
+        "default_effort": "medium",
+        **overrides,
+    }
+
+
+class ChatModelsTest(TestCase):
+    def test_offers_no_models_by_default(self) -> None:
+        assert get_chat_models().models == ()
+        assert get_default_chat_model_selection() is None
+
+    @override_options(CHAT_MODEL_OPTIONS)
+    def test_reads_models_from_option(self) -> None:
+        chat_models = get_chat_models()
+
+        assert [(model.alias, model.label) for model in chat_models.models] == [
+            ("opus-5.5", "Opus 5.5"),
+            ("sonnet-5.5", "Sonnet 5.5"),
+            ("haiku-5.5", "Haiku 5.5"),
+        ]
+        assert {model.efforts for model in chat_models.models} == {
+            ("low", "medium", "high", "xhigh", "max")
+        }
+        assert {model.default_effort for model in chat_models.models} == {"medium"}
+        assert get_default_chat_model_selection() == DEFAULT_CHAT_MODEL_SELECTION
+
+    @patch("sentry.seer.agent.model_selection.logger")
+    def test_drops_and_logs_invalid_entries(self, mock_logger: MagicMock) -> None:
+        entries = [
+            _model("good-1"),
+            _model("effort-chat-lacks", efforts=["low", "turbo"]),
+            _model("default-effort-not-offered", default_effort="high"),
+            _model("good-1", label="Duplicate"),
+            _model("efforts-as-text", efforts="low", default_effort="low"),
+            _model("no-efforts", efforts=[]),
+            {"alias": "no-label", "efforts": ["low"], "default_effort": "low"},
+            "not-an-entry",
+        ]
+
+        with override_options({"seer.chat.models": entries}):
+            chat_models = get_chat_models()
+
+        assert [model.alias for model in chat_models.models] == ["good-1"]
+        assert chat_models.models[0].label == "Good-1"
+        assert mock_logger.error.call_count == len(entries) - 1
+        assert {call.args[0] for call in mock_logger.error.call_args_list} == {
+            "seer.chat_models.invalid_entry"
+        }
+
+    def test_default_selection_comes_from_its_option(self) -> None:
+        with override_options(
+            {
+                **CHAT_MODEL_OPTIONS,
+                "seer.chat.default-selection": {"model": "opus-5.5", "reasoning_effort": "high"},
+            }
+        ):
+            assert get_default_chat_model_selection() == {
+                "model": "opus-5.5",
+                "reasoning_effort": "high",
+            }
+
+    @patch("sentry.seer.agent.model_selection.logger")
+    def test_default_selection_chat_does_not_offer_uses_first_model(
+        self, mock_logger: MagicMock
+    ) -> None:
+        with override_options(
+            {
+                "seer.chat.models": [_model("first-1", default_effort="low"), _model("second-1")],
+                "seer.chat.default-selection": {"model": "gone-1", "reasoning_effort": "medium"},
+            }
+        ):
+            assert get_default_chat_model_selection() == {
+                "model": "first-1",
+                "reasoning_effort": "low",
+            }
+        mock_logger.error.assert_called_once_with(
+            "seer.chat_models.default_not_offered",
+            extra={"option": "seer.chat.default-selection"},
+        )
+
+    @override_options({"seer.chat.models": [_model("first-1", default_effort="low")]})
+    def test_unset_default_selection_uses_first_model(self) -> None:
+        assert get_default_chat_model_selection() == {
+            "model": "first-1",
+            "reasoning_effort": "low",
+        }
+
+    def test_resolve(self) -> None:
+        with override_options({"seer.chat.models": [_model("haiku-5.5", default_effort="low")]}):
+            chat_models = get_chat_models()
+
+        assert chat_models.resolve({"model": "haiku-5.5", "reasoning_effort": "medium"}) == {
+            "model": "haiku-5.5",
+            "reasoning_effort": "medium",
+        }
+        # A stored effort the model dropped runs on the model's default effort.
+        assert chat_models.resolve({"model": "haiku-5.5", "reasoning_effort": "max"}) == {
+            "model": "haiku-5.5",
+            "reasoning_effort": "low",
+        }
+        assert chat_models.resolve({"model": "sonnet-5.5", "reasoning_effort": "low"}) is None
+        assert chat_models.resolve(None) is None
+
+    def test_serializer_rejects_models_chat_does_not_offer(self) -> None:
+        selection = {"model": "sonnet-5.5", "reasoning_effort": "medium"}
+
+        assert not ModelSelectionSerializer(data=selection).is_valid()
+        with override_options(CHAT_MODEL_OPTIONS):
+            assert ModelSelectionSerializer(data=selection).is_valid()
+
+    @with_feature(
+        ["organizations:token-billed-seer-enabled", "organizations:seer-chat-model-selection"]
+    )
+    def test_picking_needs_models(self) -> None:
+        assert not can_pick_chat_model(self.organization, self.user)
+        with override_options(CHAT_MODEL_OPTIONS):
+            assert can_pick_chat_model(self.organization, self.user)
+
+
 @cell_silo_test
 class ChatModelSelectionTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(override_options(CHAT_MODEL_OPTIONS))
+
     def test_new_user_starts_on_default(self) -> None:
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
         assert (
@@ -81,3 +219,12 @@ class ChatModelSelectionTest(TestCase):
             get_chat_model_selection(self.organization.id, self.user.id)
             == DEFAULT_CHAT_MODEL_SELECTION
         )
+
+    def test_no_selection_without_models(self) -> None:
+        set_last_chat_model_selection(
+            self.organization.id, self.user.id, {"model": "opus-5.5", "reasoning_effort": "max"}
+        )
+
+        with override_options({"seer.chat.models": [], "seer.chat.default-selection": {}}):
+            assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
+            assert get_chat_model_selection(self.organization.id, self.user.id) is None

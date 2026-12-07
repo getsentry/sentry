@@ -749,6 +749,22 @@ register(
     default=15,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
+# The models Seer chat offers, as {alias, label, efforts, default_effort}. A model goes here
+# only after Seer accepts its alias. sentry-options-automator sets the list, and without one
+# nobody picks the chat model. src/sentry/seer/agent/model_selection.py reads and checks it.
+register(
+    "seer.chat.models",
+    type=Sequence,
+    default=[],
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# The {model, reasoning_effort} that Seer chats start on until the user picks one.
+register(
+    "seer.chat.default-selection",
+    type=Dict,
+    default={},
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 
 # Coding Workflows
 register(
