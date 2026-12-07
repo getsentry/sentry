@@ -203,6 +203,8 @@ describe('metrics query embed', () => {
             dataset: 'tracemetrics',
             yAxis: [QUALIFIED_P95],
             groupBy: ['service.name'],
+            // Explore's Metrics chart starts on 5m buckets for a day.
+            interval: '5m',
             // The identity lives in the y-axis, so the search stays the
             // user's own predicate.
             query: 'release:1.0',
