@@ -31,7 +31,6 @@ import {
   type QueryValue,
 } from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
@@ -41,12 +40,8 @@ import {
   getDatasetFromLocationOrSavedQueryDataset,
   getSavedQueryDatasetFromLocationOrDataset,
 } from 'sentry/views/discover/savedQuery/datasets';
-import type {TableColumn, TableColumnSort} from 'sentry/views/discover/table/types';
+import type {TableColumn} from 'sentry/views/discover/table/types';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
-import type {DomainView} from 'sentry/views/insights/pages/useFilters';
-import type {SpanOperationBreakdownFilter} from 'sentry/views/performance/transactionSummary/filter';
-import {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/pathnames';
-import type {EventsDisplayFilterName} from 'sentry/views/performance/transactionSummary/transactionEvents/utils';
 
 import {decodeColumnOrder} from './decodeColumnOrder';
 import type {Column, ColumnType, Field, Sort} from './fields';
@@ -761,10 +756,6 @@ export class EventView {
     return this.fields.some(field => field.field === 'id');
   }
 
-  numOfColumns(): number {
-    return this.fields.length;
-  }
-
   getColumns(meta?: MetaType): Array<TableColumn<string>> {
     return decodeColumnOrder(this.fields, meta);
   }
@@ -869,23 +860,6 @@ export class EventView {
     const newField: Field = {field: fieldAsString, width: COL_WIDTH_UNDEFINED};
     const newEventView = this.clone();
     newEventView.fields = [...newEventView.fields, newField];
-
-    return newEventView;
-  }
-
-  withResizedColumn(columnIndex: number, newWidth: number) {
-    const field = this.fields[columnIndex];
-    const newEventView = this.clone();
-    if (!field) {
-      return newEventView;
-    }
-
-    const updateWidth = field.width !== newWidth;
-    if (updateWidth) {
-      const fields = [...newEventView.fields];
-      fields[columnIndex] = {...field, width: newWidth};
-      newEventView.fields = fields;
-    }
 
     return newEventView;
   }
@@ -1048,16 +1022,6 @@ export class EventView {
     return newEventView;
   }
 
-  withTeams(teams: Array<'myteams' | number>): EventView {
-    const newEventView = this.clone();
-    newEventView.team = teams;
-    return newEventView;
-  }
-
-  getSorts(): Array<TableColumnSort<string | number>> {
-    return this.sorts.map(sort => ({key: sort.field, order: sort.kind}));
-  }
-
   normalizeDateSelection(location: Location) {
     const {period, utc} = loadQueryParamsFromLocation(
       dateSelectionQueryParsers,
@@ -1173,42 +1137,6 @@ export class EventView {
     return {
       pathname: makeDiscoverPathname({path: '/results/', organization}),
       query: structuredClone(output),
-    };
-  }
-
-  getPerformanceTransactionEventsViewUrlTarget(
-    organization: Organization,
-    options: {
-      breakdown?: SpanOperationBreakdownFilter;
-      showTransactions?: EventsDisplayFilterName;
-      view?: DomainView;
-    }
-  ): {pathname: string; query: Query} {
-    const {showTransactions, breakdown} = options;
-    const output: QueryStringParams = {
-      sort: encodeSorts(this.sorts),
-      project: [...this.project],
-      query: this.query,
-      transaction: this.name,
-      showTransactions,
-      breakdown,
-    };
-
-    for (const field of DATETIME_QUERY_STRING_KEYS) {
-      const value = this[field];
-      if (typeof value !== 'boolean' && value?.length) {
-        output[field] = value;
-      }
-    }
-
-    stringifyQueryParams(output);
-
-    const query = structuredClone(output as any);
-    return {
-      pathname: normalizeUrl(
-        `${getTransactionSummaryBaseUrl(organization, options.view)}/events/`
-      ),
-      query,
     };
   }
 
