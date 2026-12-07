@@ -770,6 +770,13 @@ class OauthAuthorizationServerTest(TestCase):
         assert "urn:ietf:params:oauth:grant-type:device_code" in data["grant_types_supported"]
         assert isinstance(data["scopes_supported"], list)
         assert "org:read" in data["scopes_supported"]
+        assert "client_id_metadata_document_supported" not in data
+
+    def test_advertises_cimd_only_when_enabled(self) -> None:
+        with override_settings(SENTRY_MODE="saas"), self.feature({"authorization-cimd": True}):
+            response = self.client.get("/.well-known/oauth-authorization-server")
+        assert response.status_code == 200
+        assert json.loads(response.content)["client_id_metadata_document_supported"] is True
 
     def test_non_saas_mode_returns_404(self) -> None:
         with override_settings(SENTRY_MODE="self_hosted"):

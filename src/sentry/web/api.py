@@ -5,6 +5,7 @@ from django.views.decorators.cache import cache_control
 from django.views.generic.base import View as BaseView
 from rest_framework.request import Request
 
+from sentry import features
 from sentry.conf.types.sentry_config import SentryMode
 from sentry.utils import json
 from sentry.web.client_config import get_client_config
@@ -179,6 +180,8 @@ def oauth_authorization_server(request: HttpRequest) -> HttpResponse:
         **OAUTH_AUTHORIZATION_SERVER,
         "scopes_supported": sorted(settings.SENTRY_SCOPES),
     }
+    if features.has("authorization-cimd"):
+        payload["client_id_metadata_document_supported"] = True
     return _saas_only_json_response(request, payload)
 
 
