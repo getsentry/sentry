@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import styled from '@emotion/styled';
+import {mergeRefs} from '@react-aria/utils';
 import {IconClose} from '@sentry/icons/close';
 import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query';
 
@@ -18,13 +19,13 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {usePictureInPicture} from '@sentry/scraps/pictureInPicture';
 import {toast} from '@sentry/scraps/toast';
 
+import {useAutofixCreditCheck} from 'sentry/components/events/autofix/autofixCredits';
 import {SINGLE_RUN_FEATURE_ID} from 'sentry/components/events/autofix/useExplorerAutofix';
 import {
   AutofixChatProvider,
   useAutofixOutOfCreditsEmbeds,
   type SendMessageOptions,
 } from 'sentry/components/seer/autofixChatContext';
-import {SeerCreditUsageMeter} from 'sentry/components/seer/outOfCredits/seerCreditUsageMeter';
 import {SEER_AGENTS_PROJECT_ID} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
@@ -221,6 +222,7 @@ export function SeerExplorerContent({
     runId,
     sessionData,
     featureId,
+    ownerOnly,
     isPolling,
     isError,
     hasSessionLoadError,
@@ -280,10 +282,11 @@ export function SeerExplorerContent({
     }
   }, [requestError, chatDispatch]);
 
-  const readOnly =
+  const ownedByOther =
     sessionData?.owner_user_id !== undefined &&
     sessionData.owner_user_id !== null &&
     sessionData.owner_user_id.toString() !== user.id;
+  const readOnly = ownedByOther && ownerOnly;
 
   const blocks = useMemo(() => sessionData?.blocks || [], [sessionData?.blocks]);
   const canRetry =
@@ -359,10 +362,15 @@ export function SeerExplorerContent({
   // Chat state does not expose attribution. The send endpoint checks replies
   // against the single run's saved feature.
   const isSingleRunReply = featureId === SINGLE_RUN_FEATURE_ID && !pendingRestart;
-  const {hasEnoughCredits, denialReason, hasCheckedSinceMount} = useSeerCreditCheck(
-    'agent_chat_message',
-    {enabled: isComposerShown && !isSingleRunReply}
-  );
+  const chatCreditCheck = useSeerCreditCheck('agent_chat_message', {
+    enabled: isComposerShown && !isSingleRunReply && !pendingRestart,
+  });
+  const restartCreditCheck = useAutofixCreditCheck('root_cause', {
+    enabled: isComposerShown && !!pendingRestart,
+  });
+  const {hasEnoughCredits, denialReason, hasCheckedSinceMount} = pendingRestart
+    ? restartCreditCheck
+    : chatCreditCheck;
   const isOutOfCredits = !hasEnoughCredits;
   // Each forward remounts the panel, so an answer cached by an earlier panel can
   // be out of date: a billing member may have topped up since. Only this
@@ -430,11 +438,11 @@ export function SeerExplorerContent({
   // A question can't be answered in a run that won't take a reply (someone else's, or one
   // that failed to load), so it moves to a new chat instead of being lost.
   useEffect(() => {
-    if (chatPrompt && (readOnly || showLoadError)) {
+    if (chatPrompt && (ownedByOther || showLoadError)) {
       chatDispatch({type: 'set run id', payload: null});
       chatDispatch({type: 'set chat prompt', payload: chatPrompt});
     }
-  }, [chatPrompt, readOnly, showLoadError, chatDispatch]);
+  }, [chatPrompt, ownedByOther, showLoadError, chatDispatch]);
 
   // Whether the org has an active Slack integration installed. Slack is an
   // org-level integration, so this reflects the organization, not the user.
@@ -788,7 +796,11 @@ export function SeerExplorerContent({
   }, [chatPrompt, pendingRestart, revealChatPrompt]);
 
   // Auto-scroll to bottom when blocks are added or the transcript resizes, unless scrolled up
-  const {height: transcriptHeight} = useDimensions({elementRef: scrollContainerRef});
+  const {ref: measureScrollContainerRef, height: transcriptHeight} = useDimensions();
+  const mergedScrollContainerRef = useMemo(
+    () => mergeRefs<HTMLDivElement>(scrollContainerRef, measureScrollContainerRef),
+    [scrollContainerRef, measureScrollContainerRef]
+  );
   useEffect(() => {
     if (!userScrolledUpRef.current && scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
@@ -831,7 +843,7 @@ export function SeerExplorerContent({
   // Resume the run after we return from an OAuth reconnect.
   useSeerExplorerResumeDeepLink({
     onResume: handleReauthComplete,
-    ready: !readOnly && isReauthPending && !!reauthData,
+    ready: !ownedByOther && isReauthPending && !!reauthData,
   });
 
   // Track when a session times out
@@ -861,6 +873,7 @@ export function SeerExplorerContent({
       : getPendingUserInputPrompt({
           canReauth: isReauthEnabled(organization),
           isAwaitingUserInput,
+          ownedByOther,
           pendingInput,
           pendingUserInputState,
           readOnly,
@@ -918,7 +931,7 @@ export function SeerExplorerContent({
           <SidebarHeaderShell onClose={handleClose}>{headerContent}</SidebarHeaderShell>
         )}
         {menu}
-        <BlocksContainer ref={scrollContainerRef} onClick={handleBlocksClick}>
+        <BlocksContainer ref={mergedScrollContainerRef} onClick={handleBlocksClick}>
           {showEmptyState ? (
             <EmptyState
               composerRef={composerRef}
@@ -963,7 +976,12 @@ export function SeerExplorerContent({
           onCancelRestart={() =>
             chatDispatch({type: 'set pending restart', payload: null})
           }
-          pendingUserInput={{pendingUserInputState, readOnly, respondToUserInput, runId}}
+          pendingUserInput={{
+            ownedByOther,
+            pendingUserInputState,
+            respondToUserInput,
+            runId,
+          }}
           retry={
             retryTarget && !readOnly
               ? {disabled: isSendBlocked, onRetry: handleRetry}
@@ -979,11 +997,6 @@ export function SeerExplorerContent({
           }
           inputValue={inputValue}
           canSendMessage={canSendMessage}
-          toolbarItems={
-            <SeerCreditUsageMeter
-              hasEnoughCredits={hasEnoughCredits && !showSingleRunCreditError}
-            />
-          }
           leadingToolbarItems={
             <Flex align="center">
               {toolbarMenu}

@@ -10,6 +10,7 @@ import type {
 import sum from 'lodash/sum';
 import unescape from 'lodash/unescape';
 
+import type {CSS} from '@sentry/scraps/cssTypes';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useRenderToString} from '@sentry/scraps/renderToString';
 import {Text} from '@sentry/scraps/text';
@@ -116,6 +117,12 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   chartXRangeSelection?: Partial<ChartXRangeSelectionProps>;
 
   /**
+   * Cursor over the whole chart, in place of the pointer ECharts shows over
+   * hoverable elements.
+   */
+  cursor?: CSS['cursor'];
+
+  /**
    * Disables drag-to-zoom, so zooming never updates the URL or page filters.
    */
   disableZoom?: boolean;
@@ -164,6 +171,8 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    */
   renderTooltipSeriesDetails?: (seriesNames: string[], timestamp: number) => string;
 
+  showAnnotationBand?: boolean;
+
   /**
    * Marks low-confidence buckets on the plot and in the tooltip.
    *
@@ -180,6 +189,12 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * Default: `auto`
    */
   showLegend?: 'auto' | 'never' | 'always';
+
+  /**
+   * Hides the tooltip. The axis pointer still follows the cursor and
+   * highlights the hovered values.
+   */
+  showTooltip?: boolean;
 
   /**
    * Defines the X axis visibility. Note that hiding the X axis also hides release bubbles.
@@ -219,6 +234,12 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * room and should keep the untruncated names, which is the default.
    */
   truncateLegendMenuLabels?: boolean;
+
+  /**
+   * Smallest gap between Y axis ticks. Set it to 1 for counts, so ticks are
+   * never fractional.
+   */
+  yAxisMinInterval?: number;
 }
 
 export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizationProps) {
@@ -299,6 +320,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
           formatYAxisValue(value, leftYAxisType, unitForType[leftYAxisType] ?? undefined),
       },
       position: 'left',
+      minInterval: props.yAxisMinInterval,
     },
     leftYAxisType,
     axisRangeProp
@@ -317,6 +339,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
               ),
           },
           position: 'right',
+          minInterval: props.yAxisMinInterval,
         },
         rightYAxisType,
         axisRangeProp
@@ -553,7 +576,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const annotationBand = useAnnotationBand({
     buckets: bandBuckets,
     barsPerBucket: barsPerAnnotationBucket,
-    items: props.annotations,
+    items: (props.showAnnotationBand ?? true) ? props.annotations : undefined,
     onClick: props.onAnnotationClick,
   });
   const annotationMarkers = useAnnotationMarkers({
@@ -622,13 +645,18 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     [handleLegendSelectionChange]
   );
 
+  const {cursor} = props;
   const handleChartReady = useCallback(
     (instance: ECharts) => {
       onChartReadyZoom(instance);
       unregisterRef.current?.();
       unregisterRef.current = registerWithWidgetSyncContext(instance);
+      if (cursor) {
+        const zr = instance.getZr();
+        zr.on('mousemove', () => zr.setCursorStyle(cursor));
+      }
     },
-    [onChartReadyZoom, registerWithWidgetSyncContext]
+    [onChartReadyZoom, registerWithWidgetSyncContext, cursor]
   );
 
   const showXAxisProp = props.showXAxis ?? 'auto';
@@ -928,6 +956,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
             appendToBody: true,
             trigger: 'axis',
             axisPointer: {type: 'cross'},
+            showContent: props.showTooltip ?? true,
             formatter: formatTooltip,
           }}
           xAxis={band.xAxis}
