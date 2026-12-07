@@ -36,10 +36,10 @@ export function FeedbackItemLoader({onBackToList}: Props) {
   const trackLoadStatus = useEffectEvent((id: string, status: 'loaded' | 'error') => {
     if (status === 'error') {
       trackAnalytics('feedback.feedback-item-not-found', {organization, feedbackId: id});
-    } else if (issueData) {
+    } else {
       trackAnalytics('feedback.feedback-item-rendered', {
         organization,
-        is_agent: isAgentFeedback(issueData, eventData),
+        is_agent: isAgentFeedback(eventData),
       });
     }
   });

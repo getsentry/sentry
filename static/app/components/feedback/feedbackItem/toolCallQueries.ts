@@ -25,7 +25,10 @@ const TOOL_CALL_FIELDS = [
   'span.duration',
   'timestamp',
 ];
-/** Explore names the tool once, in the description, instead of in both name attributes. */
+/**
+ * Explore shows `span.description`, which already names the tool, instead of
+ * the two tool name attributes the table reads.
+ */
 export const TOOL_CALL_EXPLORE_FIELDS = [
   'span.description',
   'span.status',
@@ -52,7 +55,7 @@ function getToolCallUser(event: Event) {
     [SEARCH_USER__IP_ADDRESS, event.user?.ip_address],
   ] as const;
   for (const [key, value] of userFields) {
-    if (value?.trim()) {
+    if (value) {
       return {key, value};
     }
   }
@@ -76,9 +79,6 @@ function getToolCallScope(event: Event) {
 export function getToolCallSearch(event: Event) {
   const scope = getToolCallScope(event);
   const submittedAt = Date.parse(event.dateCreated ?? event.dateReceived);
-  if (!Number.isFinite(submittedAt)) {
-    return;
-  }
   // The event time is cut to the second, which would drop the calls made in
   // the second before the report.
   const end = submittedAt + 1000;
@@ -91,7 +91,7 @@ export function getToolCallSearch(event: Event) {
   // Explore keeps the submission, which marks where the report was sent.
   const exploreQuery = search.formatString();
   const submissionSpanId = event.contexts.trace?.span_id;
-  if (scope.trace && submissionSpanId && /^[a-f0-9]{16}$/i.test(submissionSpanId)) {
+  if (scope.trace && submissionSpanId) {
     search.addFilterValue('!span_id', submissionSpanId);
   }
 
@@ -105,13 +105,16 @@ export function getToolCallSearch(event: Event) {
   };
 }
 
-export type ToolCallSearch = NonNullable<ReturnType<typeof getToolCallSearch>>;
+export type ToolCallSearch = ReturnType<typeof getToolCallSearch>;
 
 export function getCallToolName(call: ToolCall) {
   return call[SEARCH_GEN_AI__TOOL__NAME] || call[SEARCH_MCP__TOOL__NAME];
 }
 
-/** Span statuses other than `ok` that mark a call as failed. */
+/**
+ * `unknown` isn't a failure because the traces table hides it too. `unset` is
+ * what OpenTelemetry reports when a span ends without a status.
+ */
 export function isFailedCall(status: string | null) {
   return !!status && status !== 'ok' && status !== 'unknown' && status !== 'unset';
 }
@@ -123,20 +126,20 @@ export function getToolCallsOptions({
 }: {
   organizationSlug: string;
   projectId: string;
-  search: ToolCallSearch | undefined;
+  search: ToolCallSearch;
 }) {
   return apiOptions.as<{data: ToolCall[]; meta?: EventsMetaType}>()(
     '/organizations/$organizationIdOrSlug/events/',
     {
-      path: search?.scope.value ? {organizationIdOrSlug: organizationSlug} : skipToken,
+      path: search.scope.value ? {organizationIdOrSlug: organizationSlug} : skipToken,
       query: {
         dataset: TraceItemDataset.SPANS,
         project: projectId,
-        end: search?.end,
-        start: search?.start,
+        end: search.end,
+        start: search.start,
         field: ['id', 'trace', ...TOOL_CALL_FIELDS],
         per_page: 25,
-        query: search?.query,
+        query: search.query,
         referrer: 'api.explore.spans-samples-table',
         sort: '-timestamp',
       },
@@ -145,11 +148,6 @@ export function getToolCallsOptions({
   );
 }
 
-/**
- * The tool an agent reported on, from the `feedback.tool` tag or the `Tool:`
- * header the SDK writes above the report.
- */
-export function getReportedTool(event: Event, message: string) {
-  const tag = event.tags.find(({key}) => key === 'feedback.tool')?.value.trim();
-  return tag || /^Task: .+\r?\nTool: (.+)\r?\n/.exec(message)?.[1]?.trim() || undefined;
+export function getReportedTool(event: Event | undefined) {
+  return event?.tags.find(({key}) => key === 'feedback.tool')?.value;
 }

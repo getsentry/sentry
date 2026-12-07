@@ -36,6 +36,7 @@ import {FeedbackReplay} from './feedbackReplay';
 import {FeedbackUrl} from './feedbackUrl';
 import {MessageSection} from './messageSection';
 import {MessageTitle} from './messageTitle';
+import {getReportedTool} from './toolCallQueries';
 import {ToolCallsSection} from './toolCallsSection';
 
 interface Props {
@@ -47,10 +48,12 @@ interface Props {
 export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
   const organization = useOrganization();
   const crashReportId = eventData?.contexts?.feedback?.associated_event_id;
-  const isAgent = !!eventData && isAgentFeedback(feedbackItem, eventData);
+  const reportedTool = isAgentFeedback(eventData)
+    ? getReportedTool(eventData)
+    : undefined;
   // Tool Calls covers the trace, which only holds the feedback submission.
   const hasTracePreview =
-    !isAgent &&
+    !reportedTool &&
     !!eventData?.contexts.trace?.trace_id &&
     !eventHasSyntheticTrace(eventData);
 
@@ -83,12 +86,12 @@ export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
 
           <FeedbackUrl eventData={eventData} feedbackItem={feedbackItem} />
 
-          {eventData && feedbackItem.project && isAgent ? (
+          {eventData && feedbackItem.project && reportedTool ? (
             <ToolCallsSection
               key={feedbackItem.id}
               event={eventData}
-              message={feedbackItem.metadata.message}
               project={feedbackItem.project}
+              reportedTool={reportedTool}
             />
           ) : null}
 

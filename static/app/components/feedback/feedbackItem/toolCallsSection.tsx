@@ -32,7 +32,6 @@ import {
   getToolCallSearch,
   getToolCallsOptions,
   getCallToolName,
-  getReportedTool,
   isFailedCall,
   TOOL_CALL_EXPLORE_FIELDS,
   TOOL_CALL_LOOKBACK_MINUTES,
@@ -48,18 +47,18 @@ const COLUMNS = [
 
 interface Props {
   event: Event;
-  message: string;
   project: Project;
+  reportedTool: string;
 }
 
-export function ToolCallsSection({event, message, project}: Props) {
+export function ToolCallsSection({event, project, reportedTool}: Props) {
   const search = getToolCallSearch(event);
 
   return (
     <FeedbackItemSection
       actions={
         // Without a scope the link would search every tool call in the project.
-        search?.scope.value && <ExploreButton project={project} search={search} />
+        search.scope.value && <ExploreButton project={project} search={search} />
       }
       collapsible
       icon={<IconCode size="xs" />}
@@ -67,11 +66,7 @@ export function ToolCallsSection({event, message, project}: Props) {
       title={t('Tool Calls')}
     >
       <ErrorBoundary mini>
-        <ToolCallTable
-          project={project}
-          reportedTool={getReportedTool(event, message)}
-          search={search}
-        />
+        <ToolCallTable project={project} reportedTool={reportedTool} search={search} />
       </ErrorBoundary>
     </FeedbackItemSection>
   );
@@ -122,8 +117,8 @@ function ToolCallTable({
   search,
 }: {
   project: Project;
-  search: ToolCallSearch | undefined;
-  reportedTool?: string;
+  reportedTool: string;
+  search: ToolCallSearch;
 }) {
   const organization = useOrganization();
   const {data, isLoading, isError, refetch} = useQuery(
@@ -134,17 +129,13 @@ function ToolCallTable({
     })
   );
   const calls = data?.data ?? [];
-  const reportedCalls = reportedTool
-    ? calls.filter(call => getCallToolName(call) === reportedTool)
-    : [];
-  // Agents report the call that went wrong, not a later retry that worked.
+  const reportedCalls = calls.filter(call => getCallToolName(call) === reportedTool);
   const reportedCallId = (
     reportedCalls.find(call => isFailedCall(call['span.status'])) ?? reportedCalls[0]
   )?.id;
 
-  // Without a scope the query never runs, so there is nothing to load.
-  if (!search?.scope.value || (!isLoading && !isError && !calls.length)) {
-    const linkedByTrace = !search?.scope.value || search.scope.key === 'trace';
+  if (!search.scope.value || (!isLoading && !isError && !calls.length)) {
+    const linkedByTrace = !search.scope.value || search.scope.key === 'trace';
     return (
       <Stack gap="xs">
         <Text size="sm" variant="muted">
