@@ -2,10 +2,11 @@ import {useCallback, useLayoutEffect, useState} from 'react';
 import {useResizeObserver} from '@react-aria/utils';
 
 /**
- * The narrowest space per bar, in pixels, that still fits a bar wide enough to
- * show its low confidence stripes. Narrower bars draw them as scattered dots
+ * The narrowest space per bar, in pixels, that still fits a bar about 2px wide,
+ * enough to show its low confidence stripes. Narrower bars draw them as
+ * scattered dots
  */
-const MIN_STRIPED_BAR_SPACING = 6;
+const MIN_STRIPED_BAR_SPACING = 4;
 
 /**
  * Whether `barCount` bars are packed so tightly across the element holding the
