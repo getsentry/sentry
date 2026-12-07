@@ -88,7 +88,7 @@ class CustomInboundFilterResponse(TypedDict):
     dateCreated: str
     dateUpdated: str
     legacyFilter: str | None
-    additionalNotes: str | None
+    notes: str | None
 
 
 def _condition_value_chars(conditions: list[CustomInboundFilterCondition]) -> int:
@@ -153,7 +153,7 @@ _OPERATOR_HELP_TEXT = (
     "`browser_version`."
 )
 _NAME_HELP_TEXT = "A human-readable label for the filter."
-_ADDITIONAL_NOTES_HELP_TEXT = (
+_NOTES_HELP_TEXT = (
     "Free-form notes about the filter, such as why it exists. At most 1500 characters."
 )
 _ACTIVE_HELP_TEXT = (
@@ -309,11 +309,10 @@ class CustomInboundFilterSerializer(serializers.ModelSerializer[CustomInboundFil
             "can change, and deleting it empties the list."
         ),
     )
-    additionalNotes = serializers.CharField(
-        source="additional_notes",
+    notes = serializers.CharField(
         max_length=1500,
         allow_null=True,
-        help_text=_ADDITIONAL_NOTES_HELP_TEXT,
+        help_text=_NOTES_HELP_TEXT,
     )
 
     class Meta:
@@ -327,7 +326,7 @@ class CustomInboundFilterSerializer(serializers.ModelSerializer[CustomInboundFil
             "dateCreated",
             "dateUpdated",
             "legacyFilter",
-            "additionalNotes",
+            "notes",
         ]
 
     def create(self, validated_data: dict[str, Any]) -> CustomInboundFilter:
@@ -408,18 +407,17 @@ class CustomInboundFilterRequestSerializer(CustomInboundFilterSerializer):
         max_length=MAX_CONDITIONS_PER_FILTER,  # type: ignore[call-arg]  # many=True -> ListSerializer
         help_text=_CONDITIONS_HELP_TEXT,
     )
-    additionalNotes = serializers.CharField(
-        source="additional_notes",
+    notes = serializers.CharField(
         max_length=1500,
         allow_blank=True,
         allow_null=True,
         required=False,
         trim_whitespace=True,
-        help_text=_ADDITIONAL_NOTES_HELP_TEXT,
+        help_text=_NOTES_HELP_TEXT,
     )
 
     class Meta(CustomInboundFilterSerializer.Meta):
-        fields = ["name", "active", "dataType", "conditions", "additionalNotes"]
+        fields = ["name", "active", "dataType", "conditions", "notes"]
 
 
 class CustomInboundFilterUpdateRequestSerializer(CustomInboundFilterRequestSerializer):
@@ -496,7 +494,7 @@ def serialize_custom_inbound_filter(
         "dateCreated": data["dateCreated"],
         "dateUpdated": data["dateUpdated"],
         "legacyFilter": data["legacyFilter"],
-        "additionalNotes": data["additionalNotes"],
+        "notes": data["notes"],
     }
 
 
@@ -740,7 +738,7 @@ class CustomInboundFilterDetailsEndpoint(ProjectCustomInboundFilterEndpoint):
         | Response[ValidationErrorResponse]
     ):
         """
-        Update a custom inbound filter's name, active state, conditions, or additional notes.
+        Update a custom inbound filter's name, active state, conditions, or notes.
         """
         if not self.has_feature(request, project):
             return Response({"detail": "You do not have that feature enabled"}, status=400)
@@ -762,7 +760,7 @@ class CustomInboundFilterDetailsEndpoint(ProjectCustomInboundFilterEndpoint):
         )
 
         changes: dict[str, Any] = {}
-        for field in ("name", "active", "data_type", "conditions", "additional_notes"):
+        for field in ("name", "active", "data_type", "conditions", "notes"):
             if field not in serializer.validated_data:
                 continue
 

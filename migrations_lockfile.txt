@@ -41,7 +41,7 @@ seer: 0053_drop_seer_workflow_trigger_binding
 
 seer_workflow_outputs: 0001_initial
 
-sentry: 1279_custominboundfilter_additional_notes
+sentry: 1279_custominboundfilter_notes
 
 service_accounts: 0008_add_owner_kind
 
