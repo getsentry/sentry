@@ -17,6 +17,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
 import {DefaultChatModelField} from 'getsentry/views/seerAutomation/components/defaultChatModelField';
+import {InvestigationSlackChannelField} from 'getsentry/views/seerAutomation/components/investigationSlackChannelField';
 import {SeerSettingsPageBanners} from 'getsentry/views/seerAutomation/components/seerSettingsPageBanners';
 
 const schema = z.object({enableSeerCoding: z.boolean()});
@@ -81,6 +82,9 @@ export default function SeerAutomationAdvancedSettings() {
             )}
           </AutoSaveForm>
           <DefaultChatModelField organization={organization} />
+          {organization.features.includes('investigations-first-class-slack') ? (
+            <InvestigationSlackChannelField />
+          ) : null}
         </FieldGroup>
       </Stack>
     </AnalyticsArea>

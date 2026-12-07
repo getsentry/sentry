@@ -321,6 +321,7 @@ export type SeerExplorerResponse = {
   feature_id?: string | null;
   /** Whether the run is a chat, the only kind of run the user picks the model for. */
   is_chat?: boolean;
+  owner_only?: boolean;
   sentry_run_id?: string | null;
 };
 
