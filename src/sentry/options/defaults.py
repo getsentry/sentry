@@ -2874,6 +2874,14 @@ register(
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Outbox contexts opened at this depth or deeper are counted, tagged with their depth and
+# the calling endpoint or task. The outermost context is depth 1; 0 reports nothing.
+register(
+    "hybridcloud.outbox.context_depth_metric.min_depth",
+    type=Int,
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Replicate Organization writes to control asynchronously, except where control needs
 # the change right away.
 register(

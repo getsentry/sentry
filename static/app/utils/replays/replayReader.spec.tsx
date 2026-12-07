@@ -886,6 +886,25 @@ describe('ReplayReader', () => {
       expect(replay?.getStartTimestampMs()).toBe(widgetOpenedAt.getTime() - 20_001);
     });
 
+    it('ends the clip before the feedback open breadcrumb', () => {
+      const replay = readerFor([
+        fullSnapshot(replayStartedAt, ''),
+        ReplayBreadcrumbFrameEventFixture({
+          timestamp: widgetOpenedAt,
+          data: {
+            payload: {
+              category: 'sentry.feedback.open',
+              timestamp: widgetOpenedAt.getTime() / 1000,
+              type: BreadcrumbType.DEFAULT,
+            },
+          },
+        }),
+      ]);
+
+      expect(replay?.getDurationMs()).toBe(20_000);
+      expect(replay?.getStartTimestampMs()).toBe(widgetOpenedAt.getTime() - 20_001);
+    });
+
     it('keeps the clip when scrolling was never locked', () => {
       const replay = readerFor([fullSnapshot(replayStartedAt, '')]);
 

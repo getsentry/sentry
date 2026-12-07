@@ -21,7 +21,11 @@ import {
   useQueryEmbedEventsTable,
 } from './queryEmbed/queryEmbedQueries';
 import {eventColumns, eventRowKey, QueryEmbedTable} from './queryEmbed/queryEmbedTable';
-import {hasQueryTransformations, toPageFilters} from './queryEmbedParams';
+import {
+  getQueryEmbedInterval,
+  hasQueryTransformations,
+  toPageFilters,
+} from './queryEmbedParams';
 import {getSpansQueryTitle} from './spansQueryLink';
 import {
   buildSpansChartQuery,
@@ -57,7 +61,7 @@ function SpansQueryChart({
       enabled: hasTransformations && !unsupportedTransformations,
       yAxis: yAxisFields,
       transformations: data.transformations,
-      interval: data.interval,
+      interval: getQueryEmbedInterval(data),
       query: data.query,
       pageFilters: toPageFilters(data),
       groupBy: groupBy?.length ? groupBy : undefined,

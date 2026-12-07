@@ -423,14 +423,18 @@ export class ReplayReader {
       return clipWindow;
     }
 
-    const openedAtMs = getFeedbackWidgetOpenedAtMs({
-      rrwebFrames: this._sortedRRWebEvents,
-      submittedAtMs,
-    });
+    const openedAtMs =
+      this._sortedBreadcrumbFrames.findLast(
+        frame =>
+          frame.category === 'sentry.feedback.open' && frame.timestampMs <= submittedAtMs
+      )?.timestampMs ??
+      // For SDKs older than getsentry/sentry-javascript#27185 (Dec 2026), which
+      // don't send the breadcrumb. Consider removing around Dec 2027.
+      getFeedbackWidgetOpenedAtMs({rrwebFrames: this._sortedRRWebEvents, submittedAtMs});
     if (openedAtMs === undefined) {
       return clipWindow;
     }
-    // The widget's dialog renders in the same rrweb event that marks it open.
+    // The dialog renders at the same moment the widget opens.
     const endTimestampMs = openedAtMs - 1;
     // Keep the clip when nothing was recorded before the widget opened.
     if (endTimestampMs <= this._replayRecord.started_at.getTime()) {
