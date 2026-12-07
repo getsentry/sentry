@@ -94,9 +94,6 @@ export const DEFAULT_SERVICE_ACCOUNT_SCOPES = [
   'team:read',
 ];
 
-/**
- * An automation's account runs Seer, so it also starts with the scope for that
- */
 export const DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES = [
   ...DEFAULT_SERVICE_ACCOUNT_SCOPES,
   'seer:read',
