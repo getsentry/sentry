@@ -43,14 +43,20 @@ describe('issue embed', () => {
   it('copies as markdown labelled with the short id', () => {
     expect(
       renderEmbedMarkdown(Issue, 'issue', {id: '7716642857', shortId: 'JAVASCRIPT-22SP'})
-    ).toBe(`[JAVASCRIPT-22SP](${window.location.origin}/issues/7716642857/)`);
+    ).toBe(`[JAVASCRIPT-22SP](${window.location.origin}/issues/JAVASCRIPT-22SP/)`);
   });
 
-  it('labels the link with the short id and points it at the group id', () => {
+  it('labels the link with the short id and points it at the short id', () => {
     const href = getEmbedLinkHref('issue', 'JAVASCRIPT-22SP', {
       id: '7716642857',
       shortId: 'JAVASCRIPT-22SP',
     });
+
+    expect(href).toBe('/issues/JAVASCRIPT-22SP/');
+  });
+
+  it('links a bare group id to the group id', () => {
+    const href = getEmbedLinkHref('issue', '7716642857', {id: '7716642857'});
 
     expect(href).toBe('/issues/7716642857/');
   });
@@ -113,17 +119,17 @@ describe('issue embed', () => {
       await expectQuery({id: '7716642857', shortId: '7716642857'}, 'issue.id:7716642857');
     });
 
-    it('heads the card with the short id and links it to the group id', () => {
+    it('links the card header by the short id the row is looked up by', () => {
       mockIssuesRequest();
 
-      renderEmbed({name: 'issue', data: {id: '7716642857', shortId: 'JAVASCRIPT-22SP'}});
+      // A group id that does not match the short id must not send the header
+      // link somewhere other than the issue the row shows.
+      renderEmbed({name: 'issue', data: {id: '1111111111', shortId: 'JAVASCRIPT-22SP'}});
 
-      // The heading names the issue the way the inline link does, while the
-      // link out uses the group id the way the inline link's href does.
       expect(screen.getByRole('button', {name: 'JAVASCRIPT-22SP'})).toBeInTheDocument();
       expect(screen.getByRole('link', {name: 'View Issue'})).toHaveAttribute(
         'href',
-        '/issues/7716642857/'
+        '/issues/JAVASCRIPT-22SP/'
       );
     });
   });

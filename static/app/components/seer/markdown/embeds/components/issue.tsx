@@ -35,9 +35,14 @@ function normalizeIds({id, shortId}: {id: string | number; shortId?: string}) {
   return {id: String(id), shortId: shortId && !isGroupId(shortId) ? shortId : undefined};
 }
 
-/** Shared by the inline link and the block's header link, so the two cannot drift. */
-function getIssueHref(id: string): string {
-  return `/issues/${id}/`;
+/**
+ * Shared by the inline link and the block's header link, so the two cannot drift.
+ * Prefers the short ID because the block's row is looked up by it. Linking by the
+ * same ID keeps the header link and the row on the same issue when Seer emits a
+ * wrong group ID, instead of a 404 above a row that resolves.
+ */
+function getIssueHref({id, shortId}: IssueEmbedProps): string {
+  return `/issues/${shortId ?? id}/`;
 }
 
 /**
@@ -54,7 +59,7 @@ function IssueLink({format, id, shortId}: IssueEmbedProps & ResourceLinkFormatPr
     <ResourceLink
       format={format}
       icon={SEER_EMBED_ICONS.issue}
-      href={getIssueHref(id)}
+      href={getIssueHref({id, shortId})}
       title={getIssueTitle({id, shortId})}
     />
   );
@@ -84,7 +89,7 @@ function SingleIssueBlock({id, shortId}: IssueEmbedProps) {
     // Left expanded, the card's default: one row, with nothing worth hiding
     // behind a closed panel.
     <SeerEmbedBlock
-      href={getIssueHref(id)}
+      href={getIssueHref({id, shortId})}
       icon={SEER_EMBED_ICONS.issue}
       linkLabel={t('View Issue')}
       padding="0"
