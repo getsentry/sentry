@@ -867,7 +867,7 @@ class Project(Model):
     def get_lock_key(self) -> str:
         return f"project_token:{self.id}"
 
-    def copy_settings_from(self, project_id: int) -> bool:
+    def copy_settings_from(self, project_id: int, *, updated_by_id: int | None) -> bool:
         """
         Copies project level settings of the inputted project
         - General Settings
@@ -875,7 +875,7 @@ class Project(Model):
         - Alerts Settings and Rules
         - EnvironmentProjects
         - ProjectOwnership Rules and settings
-        - Project Inbound Data Filters
+        - Project Inbound Data Filters, with the user ``updated_by_id`` as the editor of the copied filters
 
         Returns True if the settings have successfully been copied over
         Returns False otherwise
@@ -912,7 +912,7 @@ class Project(Model):
                 for key, value in options.items():
                     if key not in legacy_filter_lists.OPTION_KEYS:
                         self.update_option(key, value)
-                legacy_filter_lists.copy_lists(project, self)
+                legacy_filter_lists.copy_lists(project, self, updated_by_id=updated_by_id)
 
         except IntegrityError as e:
             logging.exception(
