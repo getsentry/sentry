@@ -39,6 +39,11 @@ HOST = "127.0.0.1"
 PORT = 8000
 BASE_URL = f"http://dev.getsentry.net:{PORT}"
 SENTRY_BIN = REPO / ".venv" / "bin" / "sentry"
+# Clipboard writes need a secure context. Production is HTTPS; the devserver is plain HTTP.
+# agent-browser relaunches a session's browser, on about:blank and signed out, whenever a
+# command's launch args differ from the running browser's. Every command must carry these.
+BROWSER_ARGS = f"--unsafely-treat-insecure-origin-as-secure={BASE_URL}"
+BROWSER_ENV = {**os.environ, "AGENT_BROWSER_ARGS": BROWSER_ARGS}
 
 # A fixed client id lets the settings overlay name the handoff application before it exists.
 HANDOFF_CLIENT_ID = "verify-sentry-agent-cli"
@@ -415,6 +420,7 @@ def browser(session: str, *command: str, check: bool = True) -> str:
             text=True,
             check=False,
             timeout=90,
+            env=BROWSER_ENV,
         )
     except subprocess.TimeoutExpired:
         fail(f"agent-browser {' '.join(command)} timed out")
@@ -435,15 +441,9 @@ def login(args: argparse.Namespace) -> None:
         capture_output=True,
         check=False,
         timeout=60,
+        env=BROWSER_ENV,
     )
-    # Clipboard writes need a secure context. Production is HTTPS; the devserver is plain HTTP.
-    browser(
-        session,
-        "--args",
-        f"--unsafely-treat-insecure-origin-as-secure={BASE_URL}",
-        "open",
-        f"{BASE_URL}/auth/login/",
-    )
+    browser(session, "open", f"{BASE_URL}/auth/login/")
     browser(session, "wait", 'input[name="email"]')
     browser(session, "find", "label", "Email", "fill", email)
     # Not through browser(): its error message would echo the password.
@@ -463,6 +463,7 @@ def login(args: argparse.Namespace) -> None:
                 capture_output=True,
                 check=False,
                 timeout=90,
+                env=BROWSER_ENV,
             ).returncode
             == 0
         )
@@ -477,6 +478,7 @@ def login(args: argparse.Namespace) -> None:
     if "/auth/login/" in url:
         fail(f"login as {args.role} did not leave the login page ({url})")
     emit(f"session {session} signed in as {email} at {url}")
+    emit(f"drive it with AGENT_BROWSER_ARGS={BROWSER_ARGS} set, or the sign-in is lost")
 
 
 def stop(args: argparse.Namespace) -> None:

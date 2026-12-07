@@ -11,7 +11,7 @@ This directory is the maintained source for verifying the Sentry web app. Each f
 
 ## Driving conventions
 
-- `A="agent-browser --session verify-sentry-owner"` and `M="agent-browser --session verify-sentry-member"`. `ST=".venv/bin/python .agents/skills/verify-sentry/scripts/sentry_dev.py state"`. `EV` is the absolute evidence dir for the feature.
+- `export AGENT_BROWSER_ARGS="--unsafely-treat-insecure-origin-as-secure=http://dev.getsentry.net:8000"` (without it, the next command relaunches the browser signed out), `A="agent-browser --session verify-sentry-owner"`, and `M="agent-browser --session verify-sentry-member"`. `ST=".venv/bin/python .agents/skills/verify-sentry/scripts/sentry_dev.py state"`. `EV` is the absolute evidence dir for the feature.
 - Wait for the agent prompt to be ready before copying it. The button renders disabled until the onboarding run exists: `$A wait --fn "(b => b && !b.disabled)(document.querySelector('button[aria-label=\"Copy agent prompt\"]'))"`.
 - Start HAR capture before the first `Copy agent prompt` click after a page load: `$A network har start`, click, `sleep 2`, `$A network har stop $EV/copy.har`. The page caches the minted handoff code for 5 minutes, so a second click sends no request and the HAR has no code.
 - The platform picker is a combobox: `$A fill 'input[aria-autocomplete="list"]' "React"`, then `$A click 'xpath=//p[@data-test-id="menu-list-item-label"][text()="React"]'`.

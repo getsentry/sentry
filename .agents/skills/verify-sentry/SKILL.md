@@ -41,7 +41,11 @@ The overlay always turns on `organizations:session-replay`, `organizations:ourlo
 
 It writes `/tmp/verify-sentry/seed.json`. A second `seed` makes a new batch with new users, so run `login` again after it.
 
-`login <role>` signs an agent-browser session named `verify-sentry-<role>` in as that user. Pass `--session <name>` for a second, independent browser (a fresh tab with no `sessionStorage`). Sessions launch Chromium with `--unsafely-treat-insecure-origin-as-secure=http://dev.getsentry.net:8000`, so clipboard writes work over plain HTTP.
+`login <role>` signs an agent-browser session named `verify-sentry-<role>` in as that user. Pass `--session <name>` for a second, independent browser (a fresh tab with no `sessionStorage`). Sessions launch Chromium with `--unsafely-treat-insecure-origin-as-secure=http://dev.getsentry.net:8000`, so clipboard writes work over plain HTTP. agent-browser relaunches a session's browser whenever a command's launch args differ from the running browser's, and the relaunched browser is on `about:blank` and signed out. So every shell that drives these sessions must export the same args first:
+
+```bash
+export AGENT_BROWSER_ARGS="--unsafely-treat-insecure-origin-as-secure=http://dev.getsentry.net:8000"
+```
 
 ## Doctor
 
@@ -55,7 +59,7 @@ Read-only. Every line must say `ok`: the devserver process from `run.json` is al
 
 Use the recipes in [features/README.md](features/README.md) and the feature files. Conventions:
 
-- Address the browser as `agent-browser --session verify-sentry-owner …` or `--session verify-sentry-member …`.
+- Address the browser as `agent-browser --session verify-sentry-owner …` or `--session verify-sentry-member …`, with `AGENT_BROWSER_ARGS` exported as in [Launch](#launch). Do not pass `--args` on the command line.
 - Prefer accessible names and data attributes: `find role button click --name "…"`, `[data-test-id="onboarding-step-<id>"]`, `button[aria-label="Copy agent prompt"]`.
 - Wait on text or URL (`wait --text "…"`, `wait --url "…"`) or on a JS condition (`wait --fn "…"`). Do not use `wait --load networkidle`: the setup page polls forever and never goes idle.
 - Inspect stored state after every step that might create or delete a project: `sentry_dev.py state <org> --out <evidence>/<step>.json`.
