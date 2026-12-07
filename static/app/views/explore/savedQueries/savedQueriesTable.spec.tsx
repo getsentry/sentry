@@ -238,7 +238,7 @@ describe('SavedQueriesTable', () => {
     render(<SavedQueriesTable mode="owned" title="title" />);
     expect(await screen.findByRole('link', {name: 'Replays Query Name'})).toHaveAttribute(
       'href',
-      '/organizations/org-slug/explore/replays/?end=2024-01-02T00%3A00%3A00&environment=production&environment=staging&id=1&project=1&project=2&query=user.email%3A%2A%40example.com&start=2024-01-01T00%3A00%3A00&title=Replays%20Query%20Name'
+      '/organizations/org-slug/explore/replays/?end=2024-01-02T00%3A00%3A00.000&environment=production&environment=staging&id=1&project=1&project=2&query=user.email%3A%2A%40example.com&start=2024-01-01T00%3A00%3A00.000&title=Replays%20Query%20Name'
     );
   });
 

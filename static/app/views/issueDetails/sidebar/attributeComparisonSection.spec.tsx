@@ -95,8 +95,8 @@ describe('AttributeComparisonSection', () => {
     expect(parsedUrl.searchParams.get('mode')).toBe('samples');
     expect(parsedUrl.searchParams.get('project')).toBe('1');
     expect(parsedUrl.searchParams.get('query')).toBe(defaultProps.snubaQuery.query);
-    expect(parsedUrl.searchParams.get('start')).toBe('2023-12-25T00:00:00');
-    expect(parsedUrl.searchParams.get('end')).toBe('2024-01-01T00:10:00');
+    expect(parsedUrl.searchParams.get('start')).toBe('2023-12-25T00:00:00.000');
+    expect(parsedUrl.searchParams.get('end')).toBe('2024-01-01T00:10:00.000');
 
     const chartSelection = JSON.parse(parsedUrl.searchParams.get('chartSelection')!);
     expect(chartSelection).toEqual({

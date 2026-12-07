@@ -96,15 +96,6 @@ export interface GetExploreUrlArgs {
   visualize?: BaseVisualize[];
 }
 
-/**
- * Page filters write absolute dates back to the URL in whole seconds, so
- * leaving off zero milliseconds keeps them from rewriting a link once it opens.
- */
-function formatUrlDateTime(input: Parameters<typeof normalizeDateTimeString>[0]) {
-  const dateTime = normalizeDateTimeString(input);
-  return dateTime?.endsWith('.000') ? dateTime.slice(0, -4) : dateTime;
-}
-
 function encodeCaseInsensitive(caseInsensitive: CaseInsensitive | undefined) {
   if (!defined(caseInsensitive)) {
     return null;
@@ -140,8 +131,8 @@ export function getExploreUrl({
     project: projects?.length === 0 ? '' : projects,
     environment: environments,
     statsPeriod,
-    start: formatUrlDateTime(start),
-    end: formatUrlDateTime(end),
+    start: normalizeDateTimeString(start),
+    end: normalizeDateTimeString(end),
     interval,
     mode,
     query,
@@ -279,8 +270,8 @@ export function getExploreMultiQueryUrl({
     project: projects.length === 0 ? '' : projects,
     environment: environments,
     statsPeriod,
-    start: formatUrlDateTime(start),
-    end: formatUrlDateTime(end),
+    start: normalizeDateTimeString(start),
+    end: normalizeDateTimeString(end),
     interval,
     queries: queries.map(
       ({chartType, fields, groupBys, query, sortBys, yAxes, caseInsensitive}) =>
@@ -660,8 +651,8 @@ function getConversationsUrlFromSavedQueryUrl({
     query: firstQuery?.query,
     project: savedQuery.projects,
     environment: savedQuery.environment,
-    start: formatUrlDateTime(savedQuery.start),
-    end: formatUrlDateTime(savedQuery.end),
+    start: normalizeDateTimeString(savedQuery.start),
+    end: normalizeDateTimeString(savedQuery.end),
     statsPeriod: savedQuery.statsPeriod,
     errorsOnly: savedQuery.errorsOnly ? true : undefined,
     id: savedQuery.id,
@@ -690,8 +681,8 @@ function getReplayUrlFromSavedQueryUrl({
     query: firstQuery?.query,
     project: savedQuery.projects,
     environment: savedQuery.environment,
-    start: formatUrlDateTime(savedQuery.start),
-    end: formatUrlDateTime(savedQuery.end),
+    start: normalizeDateTimeString(savedQuery.start),
+    end: normalizeDateTimeString(savedQuery.end),
     statsPeriod: savedQuery.statsPeriod,
     id: savedQuery.id,
     title: savedQuery.name,
