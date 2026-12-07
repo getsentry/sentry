@@ -26,6 +26,7 @@ type ApiNavigate = (to: string, options: {replace: boolean}) => void;
 
 let apiNavigate: ApiNavigate | null = null;
 
+/** App bootstrap provides navigation for API auth redirects that run outside React. */
 export function setApiNavigate(navigate: ApiNavigate) {
   apiNavigate = navigate;
 }

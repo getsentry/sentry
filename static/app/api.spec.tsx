@@ -1,6 +1,7 @@
 import {createMemoryRouter} from 'react-router';
 import * as Sentry from '@sentry/react';
 import fetchMock from 'jest-fetch-mock';
+import Cookies from 'js-cookie';
 
 import {waitFor} from 'sentry-test/reactTestingLibrary';
 import {setWindowLocation} from 'sentry-test/utils';
@@ -18,11 +19,6 @@ import {
 } from './api';
 
 jest.unmock('sentry/api');
-
-jest.mock('./constants', () => ({
-  ...jest.requireActual('./constants'),
-  EXPERIMENTAL_SPA: true,
-}));
 
 describe('api', () => {
   let api: Client;
@@ -247,31 +243,40 @@ describe('api', () => {
   ])(
     'replaces the current page when redirecting to $destination',
     async ({detail, destination}) => {
-      await jest.isolateModulesAsync(async () => {
-        const spaApi = jest.requireActual<typeof import('./api')>('./api');
-        const {ConfigStore} =
-          jest.requireActual<typeof import('./stores/configStore')>(
-            './stores/configStore'
-          );
-        ConfigStore.set('features', new Set());
-        const router = createMemoryRouter([{path: '*'}], {
-          initialEntries: ['/previous/', '/current/'],
+      try {
+        await jest.isolateModulesAsync(async () => {
+          jest.doMock('./constants', () => ({
+            ...jest.requireActual('./constants'),
+            EXPERIMENTAL_SPA: true,
+          }));
+          const spaApi = jest.requireActual<typeof import('./api')>('./api');
+          const {ConfigStore} =
+            jest.requireActual<typeof import('./stores/configStore')>(
+              './stores/configStore'
+            );
+          ConfigStore.set('features', new Set());
+          const router = createMemoryRouter([{path: '*'}], {
+            initialEntries: ['/previous/', '/current/'],
+          });
+          spaApi.setApiNavigate(router.navigate.bind(router));
+          const unregister = spaApi.initApiClientErrorHandling();
+
+          try {
+            fetchMock.mockResponseOnce(JSON.stringify({detail}), {status: 401});
+            new spaApi.Client().request('/test/');
+
+            await waitFor(() => expect(router.state.location.pathname).toBe(destination));
+            await router.navigate(-1);
+            expect(router.state.location.pathname).toBe('/previous/');
+          } finally {
+            unregister();
+            router.dispose();
+          }
         });
-        spaApi.setApiNavigate(router.navigate.bind(router));
-        const unregister = spaApi.initApiClientErrorHandling();
-
-        try {
-          fetchMock.mockResponseOnce(JSON.stringify({detail}), {status: 401});
-          new spaApi.Client().request('/test/');
-
-          await waitFor(() => expect(router.state.location.pathname).toBe(destination));
-          await router.navigate(-1);
-          expect(router.state.location.pathname).toBe('/previous/');
-        } finally {
-          unregister();
-          router.dispose();
-        }
-      });
+      } finally {
+        jest.dontMock('./constants');
+        Cookies.remove('session_expired');
+      }
     }
   );
 

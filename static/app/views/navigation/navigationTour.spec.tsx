@@ -19,6 +19,10 @@ import {
 import {PrimaryNavigationContextProvider} from './primaryNavigationContext';
 
 describe('NavigationTourProvider', () => {
+  afterEach(() => {
+    ConfigStore.set('customerDomain', null);
+  });
+
   it('opens tour destinations with their search params on a customer domain', async () => {
     MockApiClient.addMockResponse({url: '/assistant/', body: []});
     MockApiClient.addMockResponse({url: '/assistant/', method: 'PUT'});
