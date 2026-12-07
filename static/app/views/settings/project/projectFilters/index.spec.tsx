@@ -85,9 +85,9 @@ describe('ProjectFilters', () => {
     dateUpdated: string;
     id: string;
     name: string | null;
-    additionalNotes?: string | null;
     dataType?: string;
     legacyFilter?: string;
+    notes?: string | null;
   };
 
   function CustomInboundFilterFixture(
@@ -744,7 +744,7 @@ describe('ProjectFilters', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Add Filter'}));
     const dialog = await screen.findByRole('dialog');
     expect(
-      within(dialog).queryByRole('textbox', {name: 'Additional Notes'})
+      within(dialog).queryByRole('textbox', {name: 'Notes'})
     ).not.toBeInTheDocument();
 
     await userEvent.click(within(dialog).getByRole('textbox', {name: 'Name'}));
@@ -752,7 +752,7 @@ describe('ProjectFilters', () => {
     await enterConditions('error_message:*health*');
 
     await userEvent.click(within(dialog).getByRole('button', {name: 'Add Note'}));
-    const notes = within(dialog).getByRole('textbox', {name: 'Additional Notes'});
+    const notes = within(dialog).getByRole('textbox', {name: 'Notes'});
     await userEvent.click(notes);
     await userEvent.paste('  See TICKET-1  ');
 
@@ -763,7 +763,7 @@ describe('ProjectFilters', () => {
         CUSTOM_INBOUND_FILTERS_URL,
         expect.objectContaining({
           method: 'POST',
-          data: expect.objectContaining({additionalNotes: 'See TICKET-1'}),
+          data: expect.objectContaining({notes: 'See TICKET-1'}),
         })
       )
     );
@@ -771,7 +771,7 @@ describe('ProjectFilters', () => {
 
   it('shows the notes of a filter and clears them when emptied', async () => {
     renderInboundFilters([
-      CustomInboundFilterFixture({id: '1', additionalNotes: 'Why this exists'}),
+      CustomInboundFilterFixture({id: '1', notes: 'Why this exists'}),
     ]);
 
     const editMock = MockApiClient.addMockResponse({
@@ -785,7 +785,7 @@ describe('ProjectFilters', () => {
     expect(
       within(dialog).queryByRole('button', {name: 'Add Note'})
     ).not.toBeInTheDocument();
-    const notes = within(dialog).getByRole('textbox', {name: 'Additional Notes'});
+    const notes = within(dialog).getByRole('textbox', {name: 'Notes'});
     expect(notes).toHaveValue('Why this exists');
 
     await userEvent.clear(notes);
@@ -796,7 +796,7 @@ describe('ProjectFilters', () => {
         `${CUSTOM_INBOUND_FILTERS_URL}1/`,
         expect.objectContaining({
           method: 'PUT',
-          data: expect.objectContaining({additionalNotes: null}),
+          data: expect.objectContaining({notes: null}),
         })
       )
     );
@@ -807,7 +807,7 @@ describe('ProjectFilters', () => {
       CustomInboundFilterFixture({
         id: '1',
         name: 'Ignore health checks',
-        additionalNotes: 'Load balancer probes',
+        notes: 'Load balancer probes',
       }),
       CustomInboundFilterFixture({id: '2', name: 'No notes'}),
     ]);
@@ -822,7 +822,7 @@ describe('ProjectFilters', () => {
       CustomInboundFilterFixture({
         id: '1',
         name: 'Ignore health checks',
-        additionalNotes: lines.join('\n'),
+        notes: lines.join('\n'),
       }),
     ]);
 

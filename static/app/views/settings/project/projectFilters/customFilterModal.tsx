@@ -103,14 +103,14 @@ export type CustomInboundFilter = {
   dateUpdated: string;
   id: string;
   name: string | null;
-  // Free-form context about why the filter exists. Absent on an API that predates it.
-  additionalNotes?: string | null;
   // Absent until the API stores the data type on the filter.
   dataType?: FilterDataType;
   // Set once a legacy newline list of the project settings moves into the table: the
   // id Relay reports the outcomes of that list under. The row keeps one condition
   // whose values are the lines of the list. Absent on a filter made here.
   legacyFilter?: string;
+  // Free-form context about why the filter exists. Absent on an API that predates it.
+  notes?: string | null;
 };
 
 // The body of the validate endpoint: a filter without its name, which is what the
@@ -139,7 +139,7 @@ type DataTypeOption = {label: string; value: FilterDataType};
 // text translates.
 type FilterDraftValues = {conditions: string; dataType: FilterDataType; name: string};
 
-type FilterFormValues = FilterDraftValues & {additionalNotes: string};
+type FilterFormValues = FilterDraftValues & {notes: string};
 
 // The API rejects notes longer than this.
 const MAX_FILTER_NOTES_LENGTH = 1500;
@@ -690,7 +690,7 @@ function getFilterSchema(editor: ConditionEditor) {
       name: z.string().trim().min(1, t('Give the filter a name')),
       dataType: z.enum(FILTER_DATA_TYPES),
       conditions: z.string(),
-      additionalNotes: z
+      notes: z
         .string()
         .trim()
         .max(
@@ -732,7 +732,7 @@ function filterToFormValues(
     name: filter.name ?? '',
     dataType: getFilterDataType(filter),
     conditions: editor.format(filter.conditions),
-    additionalNotes: filter.additionalNotes ?? '',
+    notes: filter.notes ?? '',
   };
 }
 
@@ -1054,13 +1054,10 @@ function CustomFilterModal({
   const filterSchema = useMemo(() => getFilterSchema(editor), [editor]);
   const defaultValues: FilterFormValues = filter
     ? filterToFormValues(filter, editor)
-    : {
-        additionalNotes: '',
-        ...(initialValues ?? {name: '', dataType: 'error', conditions: ''}),
-      };
+    : {notes: '', ...(initialValues ?? {name: '', dataType: 'error', conditions: ''})};
   // Notes stay behind a button until the user asks for them, unless the filter
   // already has some.
-  const [showNotes, setShowNotes] = useState(defaultValues.additionalNotes !== '');
+  const [showNotes, setShowNotes] = useState(defaultValues.notes !== '');
   const modalDataTypeOptions = getModalDataTypeOptions(
     getAvailableDataTypeOptions(organization),
     filter ? defaultValues.dataType : undefined
@@ -1069,16 +1066,14 @@ function CustomFilterModal({
   const {queryKey} = customFiltersQueryOptions(organization, project);
   const saveMutation = useMutation({
     mutationFn: (values: FilterFormValues) => {
-      const additionalNotes = values.additionalNotes.trim() || null;
+      const notes = values.notes.trim() || null;
       const data = {
         name: values.name.trim(),
         dataType: values.dataType,
         // The schema already refused a text that does not translate.
         conditions: editor.parse(values.conditions, values.dataType).conditions ?? [],
         // Sent only when it changes, so clearing the notes of a filter removes them.
-        ...(additionalNotes === (filter?.additionalNotes ?? null)
-          ? {}
-          : {additionalNotes}),
+        ...(notes === (filter?.notes ?? null) ? {} : {notes}),
       };
       return filter
         ? fetchMutation<CustomInboundFilter>({
@@ -1315,12 +1310,12 @@ function CustomFilterModal({
           )}
 
           {showNotes ? (
-            <form.AppField name="additionalNotes">
+            <form.AppField name="notes">
               {notesField => (
-                <notesField.Layout.Stack label={t('Additional Notes')}>
+                <notesField.Layout.Stack label={t('Notes')}>
                   <notesField.TextArea
                     readOnly={isReadOnly}
-                    autoFocus={defaultValues.additionalNotes === ''}
+                    autoFocus={defaultValues.notes === ''}
                     placeholder={t(
                       'e.g. Why this filter exists, or a link to the ticket'
                     )}

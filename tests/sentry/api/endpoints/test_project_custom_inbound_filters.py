@@ -101,7 +101,7 @@ class CustomInboundFiltersTest(APITestCase):
             name="Release filter",
             data_type="all",
             conditions=[{"type": "release", "value": ["1.*"]}],
-            additional_notes="Drops noise from the 1.x releases.",
+            notes="Drops noise from the 1.x releases.",
         )
         second_filter = self.create_project_custom_inbound_filter(
             project=self.project,
@@ -128,7 +128,7 @@ class CustomInboundFiltersTest(APITestCase):
             "dataType": "all",
             "conditions": [{"type": "release", "value": ["1.*"]}],
             "legacyFilter": None,
-            "additionalNotes": "Drops noise from the 1.x releases.",
+            "notes": "Drops noise from the 1.x releases.",
         }
         assert second_data == {
             "id": str(second_filter.id),
@@ -137,7 +137,7 @@ class CustomInboundFiltersTest(APITestCase):
             "dataType": "error",
             "conditions": [{"type": "error_message", "value": ["TypeError*"]}],
             "legacyFilter": None,
-            "additionalNotes": None,
+            "notes": None,
         }
 
     def test_post(self) -> None:
@@ -155,7 +155,7 @@ class CustomInboundFiltersTest(APITestCase):
                 active=False,
                 dataType="error",
                 conditions=conditions,
-                additionalNotes="Raised by the legacy 1.x client.",
+                notes="Raised by the legacy 1.x client.",
                 status_code=201,
             )
 
@@ -165,8 +165,8 @@ class CustomInboundFiltersTest(APITestCase):
         assert custom_filter.active is False
         assert custom_filter.data_type == "error"
         assert custom_filter.conditions == conditions
-        assert custom_filter.additional_notes == "Raised by the legacy 1.x client."
-        assert response.data["additionalNotes"] == "Raised by the legacy 1.x client."
+        assert custom_filter.notes == "Raised by the legacy 1.x client."
+        assert response.data["notes"] == "Raised by the legacy 1.x client."
 
         with assume_test_silo_mode(SiloMode.CONTROL):
             audit_entry = AuditLogEntry.objects.get(
@@ -196,7 +196,7 @@ class CustomInboundFiltersTest(APITestCase):
         assert response.data["name"] is None
         assert custom_filter.name is None
 
-    def test_post_without_additional_notes(self) -> None:
+    def test_post_without_notes(self) -> None:
         with self.feature(self.features), outbox_runner():
             response = self.get_success_response(
                 self.organization.slug,
@@ -208,10 +208,10 @@ class CustomInboundFiltersTest(APITestCase):
             )
 
         custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
-        assert response.data["additionalNotes"] is None
-        assert custom_filter.additional_notes is None
+        assert response.data["notes"] is None
+        assert custom_filter.notes is None
 
-    def test_post_trims_additional_notes(self) -> None:
+    def test_post_trims_notes(self) -> None:
         with self.feature(self.features), outbox_runner():
             response = self.get_success_response(
                 self.organization.slug,
@@ -219,14 +219,14 @@ class CustomInboundFiltersTest(APITestCase):
                 method="post",
                 dataType="error",
                 conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
-                additionalNotes="  Raised by the legacy 1.x client.\n",
+                notes="  Raised by the legacy 1.x client.\n",
                 status_code=201,
             )
 
         custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
-        assert custom_filter.additional_notes == "Raised by the legacy 1.x client."
+        assert custom_filter.notes == "Raised by the legacy 1.x client."
 
-    def test_post_allows_additional_notes_at_the_length_cap(self) -> None:
+    def test_post_allows_notes_at_the_length_cap(self) -> None:
         notes = "a" * 1500
 
         with self.feature(self.features), outbox_runner():
@@ -236,14 +236,14 @@ class CustomInboundFiltersTest(APITestCase):
                 method="post",
                 dataType="error",
                 conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
-                additionalNotes=notes,
+                notes=notes,
                 status_code=201,
             )
 
         custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
-        assert custom_filter.additional_notes == notes
+        assert custom_filter.notes == notes
 
-    def test_rejects_additional_notes_over_the_length_cap(self) -> None:
+    def test_rejects_notes_over_the_length_cap(self) -> None:
         with self.feature(self.features):
             response = self.get_error_response(
                 self.organization.slug,
@@ -251,10 +251,10 @@ class CustomInboundFiltersTest(APITestCase):
                 method="post",
                 dataType="error",
                 conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
-                additionalNotes="a" * 1501,
+                notes="a" * 1501,
             )
 
-        assert str(response.data["additionalNotes"][0]) == (
+        assert str(response.data["notes"][0]) == (
             "Ensure this field has no more than 1500 characters."
         )
         assert not CustomInboundFilter.objects.filter(project_id=self.project.id).exists()
@@ -951,7 +951,7 @@ class CustomInboundFilterDetailsTest(APITestCase):
             name="Original filter",
             data_type="error",
             conditions=[{"type": "release", "operator": "starts_with", "value": ["1."]}],
-            additional_notes="Original notes",
+            notes="Original notes",
         )
         self.login_as(user=self.user)
 
@@ -1111,7 +1111,7 @@ class CustomInboundFilterDetailsTest(APITestCase):
         assert response.data["conditions"] == [
             {"type": "release", "operator": "starts_with", "value": ["1."]}
         ]
-        assert response.data["additionalNotes"] == "Original notes"
+        assert response.data["notes"] == "Original notes"
 
     def test_put(self) -> None:
         new_conditions = [
@@ -1169,7 +1169,7 @@ class CustomInboundFilterDetailsTest(APITestCase):
         assert self.custom_filter.conditions == [
             {"type": "release", "operator": "starts_with", "value": ["1."]}
         ]
-        assert self.custom_filter.additional_notes == "Original notes"
+        assert self.custom_filter.notes == "Original notes"
 
         with assume_test_silo_mode(SiloMode.CONTROL):
             audit_entry = AuditLogEntry.objects.get(
@@ -1179,18 +1179,18 @@ class CustomInboundFilterDetailsTest(APITestCase):
         assert audit_entry.data["operation"] == "edit"
         assert audit_entry.data["changes"] == {"active": {"old": True, "new": False}}
 
-    def test_put_additional_notes(self) -> None:
+    def test_put_notes(self) -> None:
         with self.feature(self.features), outbox_runner():
             response = self.get_success_response(
                 self.organization.slug,
                 self.project.slug,
                 self.custom_filter.id,
-                additionalNotes="Updated notes",
+                notes="Updated notes",
             )
 
         self.custom_filter.refresh_from_db()
-        assert response.data["additionalNotes"] == "Updated notes"
-        assert self.custom_filter.additional_notes == "Updated notes"
+        assert response.data["notes"] == "Updated notes"
+        assert self.custom_filter.notes == "Updated notes"
 
         with assume_test_silo_mode(SiloMode.CONTROL):
             audit_entry = AuditLogEntry.objects.get(
@@ -1199,38 +1199,38 @@ class CustomInboundFilterDetailsTest(APITestCase):
             )
         assert audit_entry.data["operation"] == "edit"
         assert audit_entry.data["changes"] == {
-            "additional_notes": {"old": "Original notes", "new": "Updated notes"}
+            "notes": {"old": "Original notes", "new": "Updated notes"}
         }
 
-    def test_put_clears_additional_notes(self) -> None:
+    def test_put_clears_notes(self) -> None:
         with self.feature(self.features), outbox_runner():
             response = self.get_success_response(
                 self.organization.slug,
                 self.project.slug,
                 self.custom_filter.id,
-                additionalNotes=None,
+                notes=None,
             )
 
         self.custom_filter.refresh_from_db()
-        assert response.data["additionalNotes"] is None
-        assert self.custom_filter.additional_notes is None
+        assert response.data["notes"] is None
+        assert self.custom_filter.notes is None
 
-    def test_put_rejects_additional_notes_over_the_length_cap(self) -> None:
+    def test_put_rejects_notes_over_the_length_cap(self) -> None:
         with self.feature(self.features):
             response = self.get_error_response(
                 self.organization.slug,
                 self.project.slug,
                 self.custom_filter.id,
-                additionalNotes="a" * 1501,
+                notes="a" * 1501,
             )
 
-        assert str(response.data["additionalNotes"][0]) == (
+        assert str(response.data["notes"][0]) == (
             "Ensure this field has no more than 1500 characters."
         )
         self.custom_filter.refresh_from_db()
-        assert self.custom_filter.additional_notes == "Original notes"
+        assert self.custom_filter.notes == "Original notes"
 
-    def test_put_additional_notes_only_change_skips_project_config_invalidation(self) -> None:
+    def test_put_notes_only_change_skips_project_config_invalidation(self) -> None:
         with (
             self.feature(self.features),
             outbox_runner(),
@@ -1242,7 +1242,7 @@ class CustomInboundFilterDetailsTest(APITestCase):
                 self.organization.slug,
                 self.project.slug,
                 self.custom_filter.id,
-                additionalNotes="Updated notes",
+                notes="Updated notes",
             )
 
         mock_invalidate.assert_not_called()
@@ -1683,7 +1683,7 @@ class CustomInboundFilterAnnotationTest(APITestCase):
 
         assert not TimeseriesAnnotation.objects.filter(project_id=self.project.id).exists()
 
-    def test_additional_notes_only_update_records_no_annotation(self) -> None:
+    def test_notes_only_update_records_no_annotation(self) -> None:
         custom_filter = self.create_project_custom_inbound_filter(
             project=self.project,
             data_type="error",
@@ -1692,7 +1692,7 @@ class CustomInboundFilterAnnotationTest(APITestCase):
         with self.feature(self.features), outbox_runner():
             response = self.client.put(
                 self._details_url(custom_filter.id),
-                {"additionalNotes": "Updated notes"},
+                {"notes": "Updated notes"},
                 format="json",
             )
         assert response.status_code == 200, response.data

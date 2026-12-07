@@ -447,7 +447,7 @@ function matchesQuery(filter: CustomInboundFilter, query: string) {
   }
   const haystack = [
     filter.name ?? '',
-    filter.additionalNotes ?? '',
+    filter.notes ?? '',
     getDataTypeLabel(filter),
     ...filter.conditions.flatMap(condition => [
       getCondition(condition.type).label,
@@ -673,16 +673,11 @@ export function CustomFilters({project}: {project: Project}) {
                     />
                   </SimpleTable.RowCell>
                   <SimpleTable.RowCell>
-                    {filter.additionalNotes ? (
+                    {filter.notes ? (
                       <InfoText
                         ellipsis
                         maxWidth={VALUE_TOOLTIP_WIDTH}
-                        title={
-                          <NoteTooltip
-                            note={filter.additionalNotes}
-                            canWrite={canWrite}
-                          />
-                        }
+                        title={<NoteTooltip note={filter.notes} canWrite={canWrite} />}
                       >
                         {filter.name}
                       </InfoText>
