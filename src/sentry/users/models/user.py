@@ -219,9 +219,9 @@ class User(Model, AbstractBaseUser):
             transaction.atomic(using=router.db_for_write(User)),
             flush=False,
         ):
-            staff_before_write = User.read_staff_access(self.pk, written_fields=kwds.keys())
+            was_staff = User.read_staff_access(self.pk, written_fields=kwds.keys())
             result = super().update(*args, **kwds)
-            for outbox in self.outboxes_for_update(staff_before_write=staff_before_write):
+            for outbox in self.outboxes_for_update(was_staff=was_staff):
                 outbox.save()
             return result
 
@@ -250,9 +250,9 @@ class User(Model, AbstractBaseUser):
                             else None
                         )
                 written_fields = kwargs.get("update_fields")
-                staff_before_write = User.read_staff_access(self.pk, written_fields=written_fields)
+                was_staff = User.read_staff_access(self.pk, written_fields=written_fields)
                 result = super().save(*args, **kwargs)
-                for outbox in self.outboxes_for_update(staff_before_write=staff_before_write):
+                for outbox in self.outboxes_for_update(was_staff=was_staff):
                     outbox.save()
                 return result
         except IntegrityError:
@@ -374,10 +374,10 @@ class User(Model, AbstractBaseUser):
         return any(stored_flags)
 
     def outboxes_for_update(
-        self, is_user_delete: bool = False, staff_before_write: bool = False
+        self, is_user_delete: bool = False, was_staff: bool = False
     ) -> list[ControlOutboxBase]:
-        staff_after_write = self.is_staff or self.is_superuser
-        involves_staff = staff_before_write or staff_after_write
+        is_staff_now = self.is_staff or self.is_superuser
+        involves_staff = was_staff or is_staff_now
         return User.outboxes_for_user_update(
             self.id, is_user_delete=is_user_delete, involves_staff=involves_staff
         )
