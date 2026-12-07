@@ -1,13 +1,14 @@
-import {Container, Grid} from '@sentry/scraps/layout';
+import {Container} from '@sentry/scraps/layout';
 
 import * as Layout from 'sentry/components/layouts/thirds';
 import {DatePageFilter} from 'sentry/components/pageFilters/date/datePageFilter';
 import {EnvironmentPageFilter} from 'sentry/components/pageFilters/environment/environmentPageFilter';
+import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
 import {ProjectPageFilter} from 'sentry/components/pageFilters/project/projectPageFilter';
 import {SearchQueryBuilderProvider} from 'sentry/components/searchQueryBuilder/context';
 import {t} from 'sentry/locale';
+import {ExploreFilterSection} from 'sentry/views/explore/components/styles';
 import {TraceItemSearchQueryBuilder} from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
-import {StyledPageFilterBar} from 'sentry/views/explore/spans/spansTabSearchSection';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 
 export function ErrorsFilterSection() {
@@ -20,27 +21,16 @@ export function ErrorsFilterSection() {
         searchSource="errors-filter"
         placeholder={t('Search for errors, users, tags, and more')}
       >
-        <Grid
-          areas={{
-            zero: `
-              "filters"
-              "search"
-            `,
-            '3xl': '"filters search"',
-          }}
-          columns={{zero: '100%', '3xl': 'minmax(300px, auto) 1fr'}}
-          gap="md"
-          width="100%"
-        >
-          <Container area="filters" justifySelf={{zero: 'stretch', sm: 'start'}}>
-            <StyledPageFilterBar condensed>
+        <ExploreFilterSection>
+          <Container minWidth={0} justifySelf={{zero: 'stretch', sm: 'start'}}>
+            <PageFilterBar>
               <ProjectPageFilter />
               <EnvironmentPageFilter />
               <DatePageFilter />
-            </StyledPageFilterBar>
+            </PageFilterBar>
           </Container>
 
-          <Container area="search">
+          <Container minWidth={0}>
             <TraceItemSearchQueryBuilder
               initialQuery=""
               searchSource="errors-filter"
@@ -53,7 +43,7 @@ export function ErrorsFilterSection() {
               stringSecondaryAliases={{}}
             />
           </Container>
-        </Grid>
+        </ExploreFilterSection>
       </SearchQueryBuilderProvider>
     </Layout.Main>
   );
