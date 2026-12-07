@@ -5,8 +5,8 @@ import {noRedundantDefaultArgument} from './noRedundantDefaultArgument';
 const ruleTester = new RuleTester({languageOptions: {parserOptions: {lang: 'tsx'}}});
 
 it('refreshes cached imported defaults after the source file changes', () => {
-  const consumer = `${__dirname}/fixtures/consumer.ts`;
-  const dependency = `${__dirname}/fixtures/mutableImportedDefault.ts`;
+  const consumer = `${import.meta.dirname}/fixtures/consumer.ts`;
+  const dependency = `${import.meta.dirname}/fixtures/mutableImportedDefault.ts`;
   const originalDependency = 'export function mutableDefault(value = 1) {}';
   const call = (value: number) =>
     `import {mutableDefault} from './mutableImportedDefault'; mutableDefault(${value});`;
@@ -731,7 +731,7 @@ ruleTester.run('no-redundant-default-argument with imports', noRedundantDefaultA
 import {a} from './importedDefault';
 a(1);
 `,
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
     },
     {
       name: 'imported component prop differs from default',
@@ -739,77 +739,77 @@ a(1);
 import {Component} from './importedDefault';
 <Component value={6} />;
 `,
-      filename: `${__dirname}/fixtures/componentConsumer.tsx`,
+      filename: `${import.meta.dirname}/fixtures/componentConsumer.tsx`,
     },
     {
       name: 'imported bitwise not default',
       code: "import {bitwiseNot} from './importedDefaultKinds'; bitwiseNot(1);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
     },
     {
       name: 'imported bitwise not bigint default',
       code: "import {bitwiseNotBig} from './importedDefaultKinds'; bitwiseNotBig(-1n);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
     },
     {
       name: 'imported local const that is shadowed by a renamed export',
       code: "import {shadowedConst} from './importedDefaultKinds'; shadowedConst(14);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
     },
     {
       name: 'default exported class',
       code: "import DefaultClass from './defaultClass'; DefaultClass(16);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
     },
     {
       name: 'imported default is not hardcoded',
       code: "import {notHardcoded} from './importedDefaultKinds'; notHardcoded(5);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
     },
     {
       name: 'imported this parameter does not shift positional arguments',
       code: "import {withThis} from './importedDefaultKinds'; withThis(5, 0);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
     },
     {
       name: 'imported non-function constant',
       code: "import {notFunction} from './importedDefaultKinds'; notFunction(7);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
     },
     {
       name: 'imported declaration without an initializer',
       code: "import {declared} from './importedDefaultKinds'; declared(0);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
     },
     {
       name: 'imported local that is shadowed by a renamed export',
       code: "import {shadowed} from './importedDefaultKinds'; shadowed(9);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
     },
     {
       name: 'export star as namespace does not re-export members',
       code: "import {a} from './importedDefaultKinds'; a(0);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
     },
     {
       name: 'export star does not re-export the default',
       code: "import defaultFunction from './defaultBarrel'; defaultFunction(1);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
     },
     {
       name: 'unresolved module',
       code: "import {a} from './doesNotExist'; a(0);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
     },
     {
       name: 'circular export star',
       code: "import {missing} from './cycleA'; missing(0);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
     },
     {
       name: 'namespace import',
       code: "import * as namespace from './importedDefault'; namespace.a(0);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
     },
   ],
   invalid: [
@@ -819,7 +819,7 @@ import {Component} from './importedDefault';
 import {a} from './importedDefault';
 a(0);
 `,
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: `
 import {a} from './importedDefault';
 a();
@@ -837,7 +837,7 @@ a();
 import {withOptions} from './importedDefault';
 withOptions({value: 5});
 `,
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: `
 import {withOptions} from './importedDefault';
 withOptions({});
@@ -855,7 +855,7 @@ withOptions({});
 import {Component} from './importedDefault';
 <Component value={5} />;
 `,
-      filename: `${__dirname}/fixtures/componentConsumer.tsx`,
+      filename: `${import.meta.dirname}/fixtures/componentConsumer.tsx`,
       output: `
 import {Component} from './importedDefault';
 <Component />;
@@ -870,28 +870,28 @@ import {Component} from './importedDefault';
     {
       name: 'aliased barrel export',
       code: "import {aliasedA} from './reexportedDefault'; aliasedA(0);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {aliasedA} from './reexportedDefault'; aliasedA();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'export star',
       code: "import {a} from './reexportedDefault'; a(0);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {a} from './reexportedDefault'; a();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'default import',
       code: "import defaulted from './importedDefault'; defaulted(10);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import defaulted from './importedDefault'; defaulted();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'imported destructured parameter with its own default',
       code: "import {withDefaultedOptions} from './importedDefaultKinds'; withDefaultedOptions({value: 5});",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output:
         "import {withDefaultedOptions} from './importedDefaultKinds'; withDefaultedOptions({});",
       errors: [{messageId: 'redundantDefaultValue'}],
@@ -899,21 +899,21 @@ import {Component} from './importedDefault';
     {
       name: 'imported function merged with a type',
       code: "import {MergedName} from './importedDefaultKinds'; MergedName(11);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {MergedName} from './importedDefaultKinds'; MergedName();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'imported local function merged with a type',
       code: "import {localMerged} from './importedDefaultKinds'; localMerged(12);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {localMerged} from './importedDefaultKinds'; localMerged();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'imported local overloaded function',
       code: "import {localOverloaded} from './importedDefaultKinds'; localOverloaded(10);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output:
         "import {localOverloaded} from './importedDefaultKinds'; localOverloaded();",
       errors: [{messageId: 'redundantDefaultValue'}],
@@ -921,14 +921,14 @@ import {Component} from './importedDefault';
     {
       name: 'default exported overloaded function',
       code: "import defaultOverloaded from './defaultOverloaded'; defaultOverloaded(15);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import defaultOverloaded from './defaultOverloaded'; defaultOverloaded();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'imported string default',
       code: "import {text} from './importedDefaultKinds'; text('all');",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {text} from './importedDefaultKinds'; text();",
       errors: [
         {
@@ -940,7 +940,7 @@ import {Component} from './importedDefault';
     {
       name: 'imported template literal default',
       code: "import {template} from './importedDefaultKinds'; template('all');",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {template} from './importedDefaultKinds'; template();",
       errors: [
         {
@@ -952,7 +952,7 @@ import {Component} from './importedDefault';
     {
       name: 'imported negative numeric default',
       code: "import {negative} from './importedDefaultKinds'; negative(-1);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {negative} from './importedDefaultKinds'; negative();",
       errors: [
         {
@@ -964,7 +964,7 @@ import {Component} from './importedDefault';
     {
       name: 'imported unary plus numeric default',
       code: "import {positive} from './importedDefaultKinds'; positive(1);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {positive} from './importedDefaultKinds'; positive();",
       errors: [
         {
@@ -976,7 +976,7 @@ import {Component} from './importedDefault';
     {
       name: 'imported bigint default',
       code: "import {big} from './importedDefaultKinds'; big(10n);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {big} from './importedDefaultKinds'; big();",
       errors: [
         {
@@ -988,7 +988,7 @@ import {Component} from './importedDefault';
     {
       name: 'imported negative bigint default',
       code: "import {negativeBig} from './importedDefaultKinds'; negativeBig(-10n);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {negativeBig} from './importedDefaultKinds'; negativeBig();",
       errors: [
         {
@@ -1000,7 +1000,7 @@ import {Component} from './importedDefault';
     {
       name: 'imported true default',
       code: "import {enabled} from './importedDefaultKinds'; enabled(true);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {enabled} from './importedDefaultKinds'; enabled();",
       errors: [
         {
@@ -1012,7 +1012,7 @@ import {Component} from './importedDefault';
     {
       name: 'imported false default',
       code: "import {disabled} from './importedDefaultKinds'; disabled(false);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {disabled} from './importedDefaultKinds'; disabled();",
       errors: [
         {
@@ -1024,7 +1024,7 @@ import {Component} from './importedDefault';
     {
       name: 'imported null default',
       code: "import {empty} from './importedDefaultKinds'; empty(null);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {empty} from './importedDefaultKinds'; empty();",
       errors: [
         {
@@ -1036,28 +1036,28 @@ import {Component} from './importedDefault';
     {
       name: 'imported default with satisfies and as',
       code: "import {wrapped} from './importedDefaultKinds'; wrapped(5);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {wrapped} from './importedDefaultKinds'; wrapped();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'imported default with an angle bracket assertion',
       code: "import {angleAsserted} from './importedDefaultKinds'; angleAsserted(5);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {angleAsserted} from './importedDefaultKinds'; angleAsserted();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'imported default with a non-null assertion',
       code: "import {nonNull} from './importedDefaultKinds'; nonNull(5);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {nonNull} from './importedDefaultKinds'; nonNull();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'imported this parameter is not a positional argument',
       code: "import {withThis} from './importedDefaultKinds'; withThis(1, 1);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {withThis} from './importedDefaultKinds'; withThis(1);",
       errors: [
         {
@@ -1069,7 +1069,7 @@ import {Component} from './importedDefault';
     {
       name: 'imported quoted destructured key',
       code: "import {withKeys} from './importedDefaultKinds'; withKeys({'quoted-key': 1});",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {withKeys} from './importedDefaultKinds'; withKeys({});",
       errors: [
         {
@@ -1081,7 +1081,7 @@ import {Component} from './importedDefault';
     {
       name: 'imported numeric destructured key',
       code: "import {withKeys} from './importedDefaultKinds'; withKeys({2: 2});",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {withKeys} from './importedDefaultKinds'; withKeys({});",
       errors: [
         {
@@ -1093,91 +1093,91 @@ import {Component} from './importedDefault';
     {
       name: 'imported overloaded function',
       code: "import {overloaded} from './importedDefaultKinds'; overloaded(3);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {overloaded} from './importedDefaultKinds'; overloaded();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'imported arrow function',
       code: "import {arrow} from './importedDefaultKinds'; arrow(4);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {arrow} from './importedDefaultKinds'; arrow();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'imported function expression in a declaration list',
       code: "import {expression} from './importedDefaultKinds'; expression(5);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {expression} from './importedDefaultKinds'; expression();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'imported arrow function with a type assertion',
       code: "import {asserted} from './importedDefaultKinds'; asserted(6);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {asserted} from './importedDefaultKinds'; asserted();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'imported renamed local export',
       code: "import {renamedLocal} from './importedDefaultKinds'; renamedLocal(8);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {renamedLocal} from './importedDefaultKinds'; renamedLocal();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'imported renamed export shadowing a local',
       code: "import {shadowed} from './importedDefaultKinds'; shadowed(8);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {shadowed} from './importedDefaultKinds'; shadowed();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'default exported function declaration',
       code: "import defaultFunction from './defaultFunction'; defaultFunction(1);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import defaultFunction from './defaultFunction'; defaultFunction();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'default exported arrow function',
       code: "import defaultArrow from './defaultArrow'; defaultArrow(2);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import defaultArrow from './defaultArrow'; defaultArrow();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'default exported identifier',
       code: "import identity from './defaultIdentifier'; identity(3);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import identity from './defaultIdentifier'; identity();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 're-exported default as a named export',
       code: "import {renamedDefault} from './defaultBarrel'; renamedDefault(2);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {renamedDefault} from './defaultBarrel'; renamedDefault();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 're-exported default import',
       code: "import {importedDefault} from './defaultBarrel'; importedDefault(3);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {importedDefault} from './defaultBarrel'; importedDefault();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 're-exported renamed named import',
       code: "import {importedText} from './defaultBarrel'; importedText('all');",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {importedText} from './defaultBarrel'; importedText();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },
     {
       name: 'string import name',
       code: "import {'a' as renamed} from './importedDefault'; renamed(0);",
-      filename: `${__dirname}/fixtures/consumer.ts`,
+      filename: `${import.meta.dirname}/fixtures/consumer.ts`,
       output: "import {'a' as renamed} from './importedDefault'; renamed();",
       errors: [{messageId: 'redundantDefaultValue'}],
     },

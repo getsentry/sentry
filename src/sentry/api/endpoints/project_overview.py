@@ -54,5 +54,5 @@ class ProjectOverviewEndpoint(ProjectEndpoint):
         """
         Return details on an individual project.
         """
-        data = serialize(project, request.user, ProjectSerializer())
+        data = serialize(project, request.user, ProjectSerializer(), access=request.access)
         return Response(data)

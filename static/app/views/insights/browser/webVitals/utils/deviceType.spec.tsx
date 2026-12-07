@@ -2,7 +2,7 @@ import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 
 import {BrowserType} from './queryParameterDecoders/browserType';
 import {
-  addBrowserFilter,
+  getBrowserFilter,
   getSharedDeviceType,
   MOBILE_BROWSER_TYPES,
   type DeviceType,
@@ -14,7 +14,10 @@ const MOBILE_FILTER = new MutableSearch('')
 
 function formatBrowserFilter(browserTypes: BrowserType[], deviceType?: DeviceType) {
   const search = new MutableSearch('');
-  addBrowserFilter(search, browserTypes, deviceType);
+  const browserFilter = getBrowserFilter(browserTypes, deviceType);
+  if (browserFilter) {
+    search.addFilterValueList(browserFilter.key, browserFilter.values);
+  }
   return search.formatString();
 }
 
@@ -35,12 +38,13 @@ describe('getSharedDeviceType', () => {
   });
 });
 
-describe('addBrowserFilter', () => {
+describe('getBrowserFilter', () => {
   it('filters to the selected browsers without a device type', () => {
     expect(formatBrowserFilter([BrowserType.CHROME, BrowserType.CHROME_MOBILE])).toBe(
       'browser.name:[Chrome,"Chrome Mobile"]'
     );
-    expect(formatBrowserFilter([])).toBe('');
+    expect(getBrowserFilter([])).toBeUndefined();
+    expect(getBrowserFilter([BrowserType.ALL])).toBeUndefined();
   });
 
   it('narrows the selected browsers to the device type', () => {

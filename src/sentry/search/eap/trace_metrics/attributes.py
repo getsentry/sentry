@@ -42,12 +42,6 @@ TRACE_METRICS_ATTRIBUTE_DEFINITIONS = {
             internal_name="sentry.timestamp_precise",
             search_type="number",
         ),
-        ResolvedAttribute(
-            public_alias="observed_timestamp",
-            internal_name="sentry.observed_timestamp_nanos",
-            internal_type=constants.STRING,  # Stored as string, but we want to search as a number.
-            search_type="number",
-        ),
         simple_sentry_field("browser.name"),
         simple_sentry_field("browser.version"),
         simple_sentry_field("environment"),
@@ -61,6 +55,11 @@ TRACE_METRICS_ATTRIBUTE_DEFINITIONS = {
         ResolvedAttribute(
             public_alias="replay.id",
             internal_name="sentry.replay_id",
+            search_type="string",
+        ),
+        ResolvedAttribute(
+            public_alias="profile.id",
+            internal_name="sentry.profile_id",
             search_type="string",
         ),
         simple_sentry_field("trace.parent_span_id"),

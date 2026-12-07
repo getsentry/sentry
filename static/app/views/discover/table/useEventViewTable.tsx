@@ -27,7 +27,10 @@ import type {TableColumn} from './types';
 
 type EventViewTableColumn = TableColumn<keyof TableDataRow>;
 
-type CellActionHandler = (action: Actions, value: string | number) => void;
+type CellActionHandler = (
+  action: Actions,
+  value: TableDataRow[string] | undefined
+) => void;
 
 type Navigate = ReturnType<typeof useNavigate>;
 

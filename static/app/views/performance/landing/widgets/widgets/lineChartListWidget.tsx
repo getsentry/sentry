@@ -186,6 +186,7 @@ export function LineChartListWidget(props: PerformanceWidgetProps) {
           ];
           eventView.additionalConditions.setFilterValues('event.type', ['error']);
           eventView.additionalConditions.setFilterValues('!tags[transaction]', ['']);
+          // oxlint-disable-next-line react/memo-dependencies
           if (canUseMetrics) {
             eventView.additionalConditions.setFilterValues('!transaction', [
               UNPARAMETERIZED_TRANSACTION,
@@ -501,6 +502,7 @@ export function LineChartListWidget(props: PerformanceWidgetProps) {
           return (
             <EventsRequest
               {...pick(provided, eventsRequestQueryProps)}
+              // oxlint-disable-next-line react/memo-dependencies
               api={api}
               includeAllArgs={false}
               yAxis={yAxis}

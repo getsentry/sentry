@@ -14,6 +14,7 @@ FEATURE_ID = "autofix"
 # In-flight runs started before the rename still deliver and persist this id.
 LEGACY_FEATURE_ID = "autofix_rca"
 SINGLE_RUN_FEATURE_ID = "autofix_single_run"
+AUTOFIX_FEATURE_IDS = frozenset({FEATURE_ID, LEGACY_FEATURE_ID, SINGLE_RUN_FEATURE_ID})
 
 
 class RepoPin(BaseModel):
@@ -119,5 +120,7 @@ class AutofixSingleRunFeaturePayload(BaseModel):
     coding_agent_handoff: bool = False
     existing_run_id: int | None = None
     reply: str | None = None
+    retry_block_id: str | None = None
+    retry_input_revision: int | None = None
     # Marks the reply as a PR feedback turn, so Sentry can close out the iteration when it ends.
     pr_feedback: PrIterationStepArgs | None = None

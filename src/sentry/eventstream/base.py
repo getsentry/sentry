@@ -141,16 +141,35 @@ class EventStream(Service):
     ) -> dict[str, Any]:
         raise NotImplementedError
 
-    def end_merge(self, state: Mapping[str, Any]) -> None:
-        pass
+    def end_merge(self, state: Mapping[str, Any]) -> datetime | None:
+        """Ask Snuba to move historical events from the source issues to the destination.
+
+        Return the cutoff used in the command. The move covers events received at or
+        before that time. Ingestion uses the updated group hashes for new events.
+        Merge tracking saves this time when it starts waiting for the sampled events
+        to appear in the destination.
+
+        The base implementation does nothing and returns None.
+        """
+        return None
 
     def start_unmerge(
         self, project_id: int, hashes: Collection[str], previous_group_id: int, new_group_id: int
     ) -> Mapping[str, Any] | None:
         pass
 
-    def end_unmerge(self, state: Mapping[str, Any]) -> None:
-        pass
+    def end_unmerge(
+        self, state: Mapping[str, Any], *, cutoff: datetime | None = None
+    ) -> datetime | None:
+        """Ask Snuba to move historical events with the selected hashes to the destination.
+
+        Use the supplied cutoff or the current time, and return the cutoff sent.
+        To check completion, look for matching events still on the source that were
+        received at or before that time.
+
+        The base implementation does nothing and returns None.
+        """
+        return None
 
     def start_delete_tag(self, project_id: int, tag: str) -> Mapping[str, Any]:
         raise NotImplementedError

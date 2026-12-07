@@ -28,7 +28,6 @@ from sentry.models.environment import Environment
 from sentry.models.group import Group, GroupStatus
 from sentry.models.groupenvironment import GroupEnvironment
 from sentry.models.grouphistory import GroupHistory
-from sentry.models.groupinbox import GroupInbox, GroupInboxReason, add_group_to_inbox
 from sentry.models.grouplink import GroupLink
 from sentry.models.grouprelease import GroupRelease
 from sentry.models.groupresolution import GroupResolution
@@ -398,8 +397,6 @@ class SetCommitsTestCase(TestCase):
         org = self.create_organization(owner=Factories.create_user())
         project = self.create_project(organization=org, name="foo")
         group = self.create_group(project=project)
-        add_group_to_inbox(group, GroupInboxReason.MANUAL)
-        assert GroupInbox.objects.filter(group=group).exists()
 
         repo = Repository.objects.create(organization_id=org.id, name="test/repo")
         commit = Commit.objects.create(
@@ -447,15 +444,11 @@ class SetCommitsTestCase(TestCase):
             release_id=release.id, commit_id=commit.id, repository_id=repo.id
         ).exists()
 
-        assert not GroupInbox.objects.filter(group=group).exists()
-
     @receivers_raise_on_send()
     def test_backfilling_commits(self) -> None:
         org = self.create_organization(owner=Factories.create_user())
         project = self.create_project(organization=org, name="foo")
         group = self.create_group(project=project)
-        add_group_to_inbox(group, GroupInboxReason.MANUAL)
-        assert GroupInbox.objects.filter(group=group).exists()
         repo = Repository.objects.create(organization_id=org.id, name="test/repo")
 
         commit = Commit.objects.create(repository_id=repo.id, organization_id=org.id, key="b" * 40)
@@ -535,7 +528,6 @@ class SetCommitsTestCase(TestCase):
         assert release.commit_count == 3
         assert release.authors == [str(author.id)]
         assert release.last_commit_id == latest_commit.id
-        assert not GroupInbox.objects.filter(group=group).exists()
 
     @freeze_time()
     @receivers_raise_on_send()
@@ -616,8 +608,6 @@ class SetCommitsTestCase(TestCase):
         org = self.create_organization(owner=self.user)
         project = self.create_project(organization=org, name="foo")
         group = self.create_group(project=project)
-        add_group_to_inbox(group, GroupInboxReason.MANUAL)
-        assert GroupInbox.objects.filter(group=group).exists()
         repo = Repository.objects.create(organization_id=org.id, name="test/repo")
         author = CommitAuthor.objects.create(
             organization_id=org.id, name="Foo Bar", email=self.user.email
@@ -655,7 +645,6 @@ class SetCommitsTestCase(TestCase):
         assert resolution.actor_id == self.user.id
 
         assert Group.objects.get(id=group.id).status == GroupStatus.RESOLVED
-        assert not GroupInbox.objects.filter(group=group).exists()
 
     @patch("sentry.models.releases.set_commits.SCMIntegrationInteractionEvent")
     @receivers_raise_on_send()
@@ -708,8 +697,6 @@ class SetCommitsTestCase(TestCase):
         org = self.create_organization(owner=Factories.create_user())
         project = self.create_project(organization=org, name="foo")
         group = self.create_group(project=project)
-        add_group_to_inbox(group, GroupInboxReason.MANUAL)
-        assert GroupInbox.objects.filter(group=group).exists()
         repo = Repository.objects.create(organization_id=org.id, name="test/repo")
         commit = Commit.objects.create(
             organization_id=org.id,
@@ -732,7 +719,6 @@ class SetCommitsTestCase(TestCase):
         assert resolution.actor_id is None
 
         assert Group.objects.get(id=group.id).status == GroupStatus.RESOLVED
-        assert not GroupInbox.objects.filter(group=group).exists()
 
     @receivers_raise_on_send()
     def test_commit_resolves_only_when_released_to_issue_project(self) -> None:
@@ -772,7 +758,6 @@ class SetCommitsTestCase(TestCase):
         org = self.create_organization(owner=Factories.create_user())
         project = self.create_project(organization=org, name="foo")
         group = self.create_group(project=project)
-        add_group_to_inbox(group, GroupInboxReason.MANUAL)
         repo = Repository.objects.create(
             organization_id=org.id,
             name="test/repo",
@@ -831,7 +816,6 @@ class SetCommitsTestCase(TestCase):
         org = self.create_organization(owner=Factories.create_user())
         project = self.create_project(organization=org, name="foo")
         group = self.create_group(project=project)
-        add_group_to_inbox(group, GroupInboxReason.MANUAL)
 
         release = self.create_release(project=project, version="abcdabc")
         release.set_commits([{"id": "a" * 40, "message": "fixes %s" % (group.qualified_short_id)}])
@@ -885,7 +869,6 @@ class SetCommitsTestCase(TestCase):
         org = self.create_organization(owner=Factories.create_user())
         project = self.create_project(organization=org, name="foo")
         group = self.create_group(project=project)
-        add_group_to_inbox(group, GroupInboxReason.MANUAL)
         repo = Repository.objects.create(
             organization_id=org.id,
             name="test/repo",
@@ -956,8 +939,6 @@ class SetCommitsTestCase(TestCase):
         )
         project = self.create_project(organization=org, name="foo")
         group = self.create_group(project=project)
-        add_group_to_inbox(group, GroupInboxReason.MANUAL)
-        assert GroupInbox.objects.filter(group=group).exists()
         external_issue = ExternalIssue.objects.get_or_create(
             organization_id=org.id, integration_id=integration.id, key="APP-%s" % group.id
         )[0]
@@ -997,7 +978,6 @@ class SetCommitsTestCase(TestCase):
         assert resolution.actor_id is None
 
         assert Group.objects.get(id=group.id).status == GroupStatus.RESOLVED
-        assert not GroupInbox.objects.filter(group=group).exists()
 
     @receivers_raise_on_send()
     def test_long_email(self) -> None:

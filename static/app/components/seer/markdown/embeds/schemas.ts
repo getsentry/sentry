@@ -8,10 +8,31 @@ const isoTimestampSchema = z.iso.datetime({offset: true});
 // and every consumer reads them as UTC, so the agent copies that form back.
 const pageFilterTimestampSchema = z.iso.datetime({offset: true, local: true});
 
-const chartSeriesDataSchema = z
-  .array(z.object({x: z.union([z.string(), z.number()]), y: z.number()}))
-  .min(1)
-  .max(200);
+const chartPointSchema = z.object({
+  x: z.union([z.string(), z.number()]),
+  y: z
+    .number()
+    .nullable()
+    .describe('Value at x, or null when there is no data. Never use 0 for missing data.'),
+  filled: z
+    .boolean()
+    .optional()
+    .describe('Whether a fill transformation produced this value'),
+  smoothed: z
+    .boolean()
+    .optional()
+    .describe('Whether a smoothing transformation produced this value'),
+});
+
+// The point Seer is told to produce. Readers accept `chartPointSchema`, which
+// is wider, so every deployed frontend reads nulls and transformation flags
+// before the agent contract lets Seer send them.
+const chartGenerationPointSchema = z.object({
+  x: z.union([z.string(), z.number()]),
+  y: z.number(),
+});
+
+const chartSeriesDataSchema = z.array(chartPointSchema).min(1).max(200);
 
 const chartSeriesSchema = z.union([
   z.object({
@@ -50,11 +71,6 @@ const pageFilterFields = {
   end: pageFilterTimestampSchema.optional(),
 };
 
-/**
- * Explore surfaces (spans, logs, metrics) share a samples/aggregate mode. In
- * aggregate mode `groupBy` and `yAxes` drive the chart and table; in samples
- * mode they are ignored in favour of `fields`.
- */
 const exploreQueryFields = {
   ...pageFilterFields,
   query: z.string().default(''),
@@ -64,10 +80,30 @@ const exploreQueryFields = {
     .array(z.string())
     .optional()
     .describe('Aggregate functions to chart, e.g. "count()" or "p95(span.duration)".'),
+  transformations: z
+    .array(z.array(z.string().min(1)))
+    .optional()
+    .describe(
+      'Ordered transformations indexed by yAxes, including duplicate axes. Use [] for a raw axis. ' +
+        'Steps use events-timeseries syntax, e.g. [[], ["fill(locf)", "smooth(sma,3)"]]. ' +
+        'With no yAxes, transformations apply to the default aggregate.'
+    ),
+  interval: z
+    .string()
+    .regex(/^[1-9]\d*[smhdw]$/)
+    .optional()
+    .describe('Bucket interval shared by all axes, e.g. "5m" or "1h".'),
   sort: z.string().optional(),
   fields: z.array(z.string()).optional(),
   title: z.string().min(1).optional(),
 };
+
+const exploreQuerySchema = z
+  .object(exploreQueryFields)
+  .refine(data => (data.transformations?.length ?? 0) <= (data.yAxes?.length || 1), {
+    path: ['transformations'],
+    message: 'Each transformation array must correspond to a y-axis.',
+  });
 
 type SeerEmbedLevel = 'inline' | 'block';
 
@@ -859,7 +895,7 @@ export const SEER_EMBED_SCHEMAS = {
       'The block already lists those rows and charts them, so do NOT repeat ' +
       'them as a markdown table or restate their values as text.',
     level: ['inline', 'block'],
-    schema: z.object(exploreQueryFields),
+    schema: exploreQuerySchema,
     examples: [
       {
         label: 'Slow HTTP spans',
@@ -911,7 +947,7 @@ export const SEER_EMBED_SCHEMAS = {
       'The block already lists those rows and charts them, so do NOT repeat ' +
       'them as a markdown table or restate their values as text.',
     level: ['inline', 'block'],
-    schema: z.object(exploreQueryFields),
+    schema: exploreQuerySchema,
     examples: [
       {
         label: 'Error logs',
@@ -1030,8 +1066,7 @@ export const SEER_EMBED_SCHEMAS = {
       'The block already lists those rows and charts them, so do NOT repeat ' +
       'them as a markdown table or restate their values as text.',
     level: ['inline', 'block'],
-    schema: z.object({
-      ...exploreQueryFields,
+    schema: exploreQuerySchema.safeExtend({
       name: z.string().min(1),
       type: z.string().min(1),
       unit: z.string().min(1).nullish(),
@@ -1115,7 +1150,23 @@ export function seerEmbedsToJsonSchemas(): Array<{
 }> {
   return Object.entries(SEER_EMBED_SCHEMAS).map(([name, entry]) => {
     const def: SeerEmbedSchema = entry;
-    const body = z.toJSONSchema(def.schema, {io: 'input'});
+    const body = z.toJSONSchema(def.schema, {
+      io: 'input',
+      override: ({zodSchema, jsonSchema}) => {
+        if (zodSchema !== chartPointSchema) {
+          return;
+        }
+        // The override edits this node in place; its parent already holds it.
+        for (const key of Object.keys(jsonSchema)) {
+          delete jsonSchema[key];
+        }
+        const {$schema: _, ...generationPoint} = z.toJSONSchema(
+          chartGenerationPointSchema,
+          {io: 'input'}
+        );
+        Object.assign(jsonSchema, generationPoint);
+      },
+    });
     if (name === 'chart') {
       // superRefine is not exported. Apply its rules to new generation without
       // changing the reader used by historical conversations.
