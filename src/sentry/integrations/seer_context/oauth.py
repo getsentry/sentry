@@ -1,3 +1,9 @@
+"""OAuth for Seer Context integrations.
+
+`SeerContextOAuthApp` makes the HTTP calls to a provider and checks its responses.
+`SeerContextClient` stores, rotates and revokes the tokens kept in integration metadata.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -264,6 +270,21 @@ def _stored_token(
 
 
 class SeerContextClient:
+    """Rotates and revokes the tokens of one integration's grant.
+
+    Several requests can use one grant at once, so:
+
+    - Refresh runs under a lock per integration. If the lock times out, a token that is
+      still valid is reused; otherwise the error is raised.
+    - A forced refresh reuses a token replaced within `FORCED_REFRESH_REUSE_WINDOW`, so
+      concurrent rejections trigger only one refresh.
+    - Writes apply only if `date_updated` is unchanged, so a refresh still in flight never
+      overwrites a reauthorization.
+    - `invalid_grant` disables the integration only if the stored refresh token is still
+      the one that was rejected.
+    - Revocation happens only when the last Sentry organization using the grant uninstalls.
+    """
+
     def __init__(self, app: SeerContextOAuthApp, integration: Integration | RpcIntegration) -> None:
         self.app = app
         self.integration = integration
