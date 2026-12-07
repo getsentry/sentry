@@ -2814,7 +2814,7 @@ describe('ArtifactCard', () => {
 
 describe('out of credits', () => {
   const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
-  const retryTooltip = 'Your organization does not have enough Seer credits for this.';
+  const retryTooltip = 'Your organization does not have enough Seer credit for this.';
 
   function mockCreditCheck(operation: string, hasEnoughCredits: boolean) {
     return MockApiClient.addMockResponse({
@@ -2906,7 +2906,7 @@ describe('out of credits', () => {
     expect(screen.getByText('The cache key omits the org slug.')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Seer stopped before finishing the root cause because your organization does not have enough credits.'
+        'Seer stopped before finishing the root cause because your organization does not have enough credit.'
       )
     ).toBeInTheDocument();
     expect(screen.queryByText(/This one is on us/)).not.toBeInTheDocument();
@@ -3158,7 +3158,7 @@ describe('out of credits', () => {
     expect(screen.getByText('Seed the reduction with zero.')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Seer stopped before finishing the plan because your organization does not have enough credits.'
+        'Seer stopped before finishing the plan because your organization does not have enough credit.'
       )
     ).toBeInTheDocument();
 
@@ -3180,7 +3180,7 @@ describe('out of credits', () => {
     expect(screen.getByTestId('file-diff-viewer')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Seer stopped before finishing the code changes because your organization does not have enough credits.'
+        'Seer stopped before finishing the code changes because your organization does not have enough credit.'
       )
     ).toBeInTheDocument();
     expect(
@@ -3281,7 +3281,7 @@ describe('out of credits', () => {
         'RootCauseCard',
         RootCauseCard,
         makeOutOfCreditsSection('root_cause', blocks),
-        'Seer stopped before finishing the root cause because your organization does not have enough credits.',
+        'Seer stopped before finishing the root cause because your organization does not have enough credit.',
       ],
       [
         'CodeChangesCard',
@@ -3289,7 +3289,7 @@ describe('out of credits', () => {
         makeOutOfCreditsSection('code_changes', blocks, [
           [makePatch('org/repo', 'src/cart.py')],
         ]),
-        'Seer stopped before finishing the code changes because your organization does not have enough credits.',
+        'Seer stopped before finishing the code changes because your organization does not have enough credit.',
       ],
     ])(
       '%s offers no Re-run, since the chat resends the reply',
@@ -3361,7 +3361,7 @@ describe('out of credits', () => {
 
       expect(
         screen.getByText(
-          'Seer stopped before updating the pull request because your organization does not have enough credits.'
+          'Seer stopped before updating the pull request because your organization does not have enough credit.'
         )
       ).toBeInTheDocument();
       // Only the iteration that stopped is replayed, not the original step.
@@ -3404,7 +3404,7 @@ describe('out of credits', () => {
 
     expect(
       screen.getByText(
-        'Seer stopped before updating the pull request because your organization does not have enough credits.'
+        'Seer stopped before updating the pull request because your organization does not have enough credit.'
       )
     ).toBeInTheDocument();
     expect(screen.queryByText(/Seer couldn't start on/)).not.toBeInTheDocument();
@@ -3413,7 +3413,7 @@ describe('out of credits', () => {
   it.each([
     [
       null,
-      "Seer couldn't start on 2 feedback items because your organization does not have enough credits. Seer continues the next time it iterates on the pull request.",
+      "Seer couldn't start on 2 feedback items because your organization does not have enough credit. Seer continues the next time it iterates on the pull request.",
     ],
     [
       'daily_cap_exceeded' as const,
@@ -3583,7 +3583,7 @@ describe('out of credits', () => {
       ],
       [
         null,
-        "Seer couldn't finish 2 pull requests because your organization does not have enough credits.",
+        "Seer couldn't finish 2 pull requests because your organization does not have enough credit.",
       ],
     ])('says why 2 PRs failed when one was denied for %s', (denialReason, message) => {
       mockCreditCheck('autofix_open_pr', true);
@@ -3646,7 +3646,7 @@ describe('out of credits', () => {
 
       expect(
         screen.getByText(
-          "Seer couldn't open a pull request in org/api because your organization does not have enough credits."
+          "Seer couldn't open a pull request in org/api because your organization does not have enough credit."
         )
       ).toBeInTheDocument();
 

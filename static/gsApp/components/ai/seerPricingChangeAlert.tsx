@@ -51,7 +51,7 @@ export function SeerPricingChangeAlert() {
   return (
     <SeerAnnouncementAlert>
       {t(
-        'How we charge for Seer is changing. Seer usage will consume Seer credits starting December 8th, 2026.'
+        'How we charge for Seer is changing. Seer usage will consume Seer credit starting December 8th, 2026.'
       )}
     </SeerAnnouncementAlert>
   );
@@ -61,7 +61,7 @@ export function SeerCodeReviewDeprecationAlert() {
   return (
     <SeerAnnouncementAlert>
       {t(
-        'Code Review is being deprecated and how we charge for Seer is changing. Starting December 8th, 2026, Seer usage will consume Seer credits.'
+        'Code Review is being deprecated and how we charge for Seer is changing. Starting December 8th, 2026, Seer usage will consume Seer credit.'
       )}
     </SeerAnnouncementAlert>
   );
