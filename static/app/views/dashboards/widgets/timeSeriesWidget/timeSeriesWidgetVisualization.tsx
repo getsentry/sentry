@@ -759,13 +759,16 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         ),
         {
           name: LOW_CONFIDENCE_AREAS_NAME,
-          // Muted graphics stand out over the dark theme's darker column, so
-          // the lines there take the shade just above the column instead
+          // Muted graphics stand out over the dark theme's column, so the
+          // column there sits a step lighter and the lines a step above it
           color:
             theme.type === 'dark'
               ? theme.tokens.background.primary
               : theme.tokens.graphics.neutral.muted,
-          fillColor: theme.tokens.background.tertiary,
+          fillColor:
+            theme.type === 'dark'
+              ? theme.tokens.background.secondary
+              : theme.tokens.background.tertiary,
           // The first plottable's type always gets the left axis
           dataType: props.plottables[0]?.dataType ?? FALLBACK_TYPE,
         }
