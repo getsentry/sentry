@@ -36,7 +36,7 @@ DEFAULT_CHAT_MODEL_SELECTION_OPTION = "seer.chat.default-selection"
 
 
 @dataclass(frozen=True)
-class ChatModel:
+class SeerModel:
     alias: str
     label: str
     efforts: tuple[str, ...]
@@ -46,13 +46,13 @@ class ChatModel:
 
 
 @dataclass(frozen=True)
-class ChatModels:
+class SeerModels:
     """The models Seer chat offers, from the seer.chat.models option."""
 
-    models: tuple[ChatModel, ...]
-    successors: Mapping[str, ChatModel]
+    models: tuple[SeerModel, ...]
+    successors: Mapping[str, SeerModel]
 
-    def get(self, alias: object) -> ChatModel | None:
+    def get(self, alias: object) -> SeerModel | None:
         return next((model for model in self.models if model.alias == alias), None)
 
     def resolve(self, selection: object) -> ModelSelection | None:
@@ -83,7 +83,7 @@ class ChatModels:
         return current if current != selection else None
 
 
-def _parse_chat_model(entry: object) -> ChatModel | None:
+def _parse_seer_model(entry: object) -> SeerModel | None:
     if not isinstance(entry, Mapping):
         return None
     alias = entry.get("alias")
@@ -106,7 +106,7 @@ def _parse_chat_model(entry: object) -> ChatModel | None:
         or not all(isinstance(retired, str) for retired in replaces)
     ):
         return None
-    return ChatModel(
+    return SeerModel(
         alias=alias,
         label=label,
         efforts=tuple(efforts),
@@ -115,10 +115,10 @@ def _parse_chat_model(entry: object) -> ChatModel | None:
     )
 
 
-def _parse_chat_models(entries: object) -> ChatModels:
-    models: dict[str, ChatModel] = {}
+def _parse_seer_models(entries: object) -> SeerModels:
+    models: dict[str, SeerModel] = {}
     for entry in entries if isinstance(entries, Sequence) else ():
-        model = _parse_chat_model(entry)
+        model = _parse_seer_model(entry)
         if model is None or model.alias in models:
             # Chat keeps offering the valid models, so one bad entry doesn't take it down. We
             # parse on every read, so an error here would report each request.
@@ -128,7 +128,7 @@ def _parse_chat_models(entries: object) -> ChatModels:
             )
             continue
         models[model.alias] = model
-    successors: dict[str, ChatModel] = {}
+    successors: dict[str, SeerModel] = {}
     for model in models.values():
         for retired in model.replaces:
             # An offered model stays itself, so nothing replaces it.
@@ -141,29 +141,29 @@ def _parse_chat_models(entries: object) -> ChatModels:
                 )
                 continue
             successors[retired] = model
-    return ChatModels(models=tuple(models.values()), successors=successors)
+    return SeerModels(models=tuple(models.values()), successors=successors)
 
 
-def get_chat_models() -> ChatModels:
+def get_seer_models() -> SeerModels:
     """The models Seer chat offers. Seer rejects aliases it doesn't know, so the option lists a
     model only after Seer accepts it. Without any, nobody picks the chat model."""
-    return _parse_chat_models(options.get(CHAT_MODELS_OPTION))
+    return _parse_seer_models(options.get(CHAT_MODELS_OPTION))
 
 
 def get_default_chat_model_selection(
-    chat_models: ChatModels | None = None,
+    seer_models: SeerModels | None = None,
 ) -> ModelSelection | None:
     """What chats and Slack conversations run on until the organization sets its own default.
 
     The first offered model at its default effort when the option is unset or names a model
     chat neither offers nor replaced, and None when chat offers no models.
     """
-    if chat_models is None:
-        chat_models = get_chat_models()
-    if not chat_models.models:
+    if seer_models is None:
+        seer_models = get_seer_models()
+    if not seer_models.models:
         return None
     stored = options.get(DEFAULT_CHAT_MODEL_SELECTION_OPTION)
-    selection = chat_models.resolve(stored)
+    selection = seer_models.resolve(stored)
     if selection is not None:
         return selection
     if stored:
@@ -171,7 +171,7 @@ def get_default_chat_model_selection(
             "seer.chat_models.default_not_offered",
             extra={"option": DEFAULT_CHAT_MODEL_SELECTION_OPTION},
         )
-    first = chat_models.models[0]
+    first = seer_models.models[0]
     return {"model": first.alias, "reasoning_effort": first.default_effort}
 
 
@@ -196,7 +196,7 @@ def offers_chat_models(organization: Organization, actor: RequestPrincipal | Non
     """
     return features.has(
         "organizations:token-billed-seer-enabled", organization, actor=actor
-    ) and bool(get_chat_models().models)
+    ) and bool(get_seer_models().models)
 
 
 def can_pick_chat_model(organization: Organization, actor: RequestPrincipal | None) -> bool:
@@ -223,10 +223,10 @@ class ModelSelectionSerializer(serializers.Serializer):
             raise serializers.ValidationError(missing)
         model = attrs["model"]
         effort = attrs["reasoning_effort"]
-        chat_model = get_chat_models().get(model)
-        if chat_model is None:
+        seer_model = get_seer_models().get(model)
+        if seer_model is None:
             raise serializers.ValidationError({"model": f"Seer chat doesn't offer '{model}'."})
-        if effort not in chat_model.efforts:
+        if effort not in seer_model.efforts:
             raise serializers.ValidationError(
                 {"reasoning_effort": f"'{model}' doesn't support {effort} effort."}
             )
@@ -239,9 +239,9 @@ def get_org_default_chat_model_selection(organization: Organization) -> ModelSel
     The default from get_default_chat_model_selection when the organization hasn't set one, or
     when chat neither offers nor replaced its model. None when chat offers no models.
     """
-    chat_models = get_chat_models()
+    seer_models = get_seer_models()
     stored = organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION)
-    return chat_models.resolve(stored) or get_default_chat_model_selection(chat_models)
+    return seer_models.resolve(stored) or get_default_chat_model_selection(seer_models)
 
 
 def _get_stored_last_picks(organization_id: int, user_id: int) -> list[RpcUserOption]:
@@ -263,7 +263,7 @@ def get_last_chat_model_selection(organization_id: int, user_id: int) -> ModelSe
     stored = _get_stored_last_picks(organization_id, user_id)
     if not stored:
         return None
-    return get_chat_models().resolve(stored[0].value)
+    return get_seer_models().resolve(stored[0].value)
 
 
 def set_last_chat_model_selection(

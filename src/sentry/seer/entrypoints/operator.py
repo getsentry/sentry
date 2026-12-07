@@ -35,7 +35,7 @@ from sentry.seer.agent.model_selection import (
     CHAT_RUN_SOURCES,
     ModelSelection,
     can_pick_chat_model,
-    get_chat_models,
+    get_seer_models,
     get_org_default_chat_model_selection,
 )
 from sentry.seer.agent.on_completion_hook import AgentOnCompletionHook
@@ -126,8 +126,8 @@ logger = logging.getLogger(__name__)
 
 def _get_replaced_thread_model(client: SeerAgentClient, run_id: int) -> ModelSelection | None:
     """The model and effort that replaced the conversation's retired model, else None."""
-    chat_models = get_chat_models()
-    if not chat_models.successors:
+    seer_models = get_seer_models()
+    if not seer_models.successors:
         # We read the run from Seer only while some model was retired, to spare every reply that
         # request. A thread on an effort its model dropped keeps that effort until then.
         return None
@@ -140,7 +140,7 @@ def _get_replaced_thread_model(client: SeerAgentClient, run_id: int) -> ModelSel
             extra={"organization_id": client.organization.id, "run_id": run_id},
         )
         return None
-    return chat_models.replacement(stored.dict() if stored is not None else None)
+    return seer_models.replacement(stored.dict() if stored is not None else None)
 
 
 # The cache here will not stop entrypoints from triggering autofixupdates, it only affects the

@@ -40,7 +40,7 @@ from sentry.seer.agent.model_selection import (
     ModelSelectionSerializer,
     can_pick_chat_model,
     get_chat_model_selection,
-    get_chat_models,
+    get_seer_models,
     get_org_default_chat_model_selection,
     offers_chat_models,
 )
@@ -308,7 +308,7 @@ def _with_current_chat_model(session: SeerRunState) -> tuple[SeerRunState, bool]
     replaced the stored ones because chat retired its model or effort."""
     if session.model_selection is None:
         return session, False
-    current = get_chat_models().replacement(session.model_selection.dict())
+    current = get_seer_models().replacement(session.model_selection.dict())
     if current is None:
         return session, False
     return session.copy(update={"model_selection": RunModelSelection(**current)}), True

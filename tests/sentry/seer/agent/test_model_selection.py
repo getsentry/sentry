@@ -6,7 +6,7 @@ from sentry.seer.agent.model_selection import (
     ModelSelectionSerializer,
     can_pick_chat_model,
     get_chat_model_selection,
-    get_chat_models,
+    get_seer_models,
     get_default_chat_model_selection,
     get_last_chat_model_selection,
     get_org_default_chat_model_selection,
@@ -36,22 +36,22 @@ def _model(alias: str, **overrides: object) -> dict[str, object]:
 
 class ChatModelsTest(TestCase):
     def test_offers_no_models_by_default(self) -> None:
-        assert get_chat_models().models == ()
+        assert get_seer_models().models == ()
         assert get_default_chat_model_selection() is None
 
     @override_options(CHAT_MODEL_OPTIONS)
     def test_reads_models_from_option(self) -> None:
-        chat_models = get_chat_models()
+        seer_models = get_seer_models()
 
-        assert [(model.alias, model.label) for model in chat_models.models] == [
+        assert [(model.alias, model.label) for model in seer_models.models] == [
             ("opus-5.5", "Opus 5.5"),
             ("sonnet-5.5", "Sonnet 5.5"),
             ("haiku-5.5", "Haiku 5.5"),
         ]
-        assert {model.efforts for model in chat_models.models} == {
+        assert {model.efforts for model in seer_models.models} == {
             ("low", "medium", "high", "xhigh", "max")
         }
-        assert {model.default_effort for model in chat_models.models} == {"medium"}
+        assert {model.default_effort for model in seer_models.models} == {"medium"}
         assert get_default_chat_model_selection() == DEFAULT_CHAT_MODEL_SELECTION
 
     @patch("sentry.seer.agent.model_selection.logger")
@@ -69,10 +69,10 @@ class ChatModelsTest(TestCase):
         ]
 
         with override_options({"seer.chat.models": entries}):
-            chat_models = get_chat_models()
+            seer_models = get_seer_models()
 
-        assert [model.alias for model in chat_models.models] == ["good-1"]
-        assert chat_models.models[0].label == "Good-1"
+        assert [model.alias for model in seer_models.models] == ["good-1"]
+        assert seer_models.models[0].label == "Good-1"
         assert mock_logger.warning.call_count == len(entries) - 1
         assert {call.args[0] for call in mock_logger.warning.call_args_list} == {
             "seer.chat_models.invalid_entry"
@@ -82,10 +82,10 @@ class ChatModelsTest(TestCase):
         with override_options(
             {"seer.chat.models": [_model("good-1"), _model("good-2", replaces=None)]}
         ):
-            chat_models = get_chat_models()
+            seer_models = get_seer_models()
 
-        assert [model.replaces for model in chat_models.models] == [(), ()]
-        assert chat_models.successors == {}
+        assert [model.replaces for model in seer_models.models] == [(), ()]
+        assert seer_models.successors == {}
 
     @patch("sentry.seer.agent.model_selection.logger")
     def test_first_model_to_replace_an_alias_takes_it_over(self, mock_logger: MagicMock) -> None:
@@ -97,9 +97,9 @@ class ChatModelsTest(TestCase):
                 ]
             }
         ):
-            chat_models = get_chat_models()
+            seer_models = get_seer_models()
 
-        assert chat_models.resolve({"model": "old-1", "reasoning_effort": "low"}) == {
+        assert seer_models.resolve({"model": "old-1", "reasoning_effort": "low"}) == {
             "model": "new-1",
             "reasoning_effort": "low",
         }
@@ -162,57 +162,57 @@ class ChatModelsTest(TestCase):
 
     def test_resolve(self) -> None:
         with override_options({"seer.chat.models": [_model("haiku-5.5", default_effort="low")]}):
-            chat_models = get_chat_models()
+            seer_models = get_seer_models()
 
-        assert chat_models.resolve({"model": "haiku-5.5", "reasoning_effort": "medium"}) == {
+        assert seer_models.resolve({"model": "haiku-5.5", "reasoning_effort": "medium"}) == {
             "model": "haiku-5.5",
             "reasoning_effort": "medium",
         }
         # A stored effort the model dropped runs on the model's default effort.
-        assert chat_models.resolve({"model": "haiku-5.5", "reasoning_effort": "max"}) == {
+        assert seer_models.resolve({"model": "haiku-5.5", "reasoning_effort": "max"}) == {
             "model": "haiku-5.5",
             "reasoning_effort": "low",
         }
-        assert chat_models.resolve({"model": "sonnet-5.5", "reasoning_effort": "low"}) is None
-        assert chat_models.resolve(None) is None
+        assert seer_models.resolve({"model": "sonnet-5.5", "reasoning_effort": "low"}) is None
+        assert seer_models.resolve(None) is None
 
     def test_resolve_moves_retired_model_to_successor(self) -> None:
         with override_options(OPUS_6_REPLACES_OPUS_5_5):
-            chat_models = get_chat_models()
+            seer_models = get_seer_models()
 
         # The successor keeps an effort it accepts, else runs on its default effort.
-        assert chat_models.resolve({"model": "opus-5.5", "reasoning_effort": "medium"}) == {
+        assert seer_models.resolve({"model": "opus-5.5", "reasoning_effort": "medium"}) == {
             "model": "opus-6",
             "reasoning_effort": "medium",
         }
-        assert chat_models.resolve({"model": "opus-5.5", "reasoning_effort": "max"}) == {
+        assert seer_models.resolve({"model": "opus-5.5", "reasoning_effort": "max"}) == {
             "model": "opus-6",
             "reasoning_effort": "high",
         }
 
     def test_replacement(self) -> None:
         with override_options(OPUS_6_REPLACES_OPUS_5_5):
-            chat_models = get_chat_models()
+            seer_models = get_seer_models()
 
-        assert chat_models.replacement({"model": "opus-5.5", "reasoning_effort": "max"}) == {
+        assert seer_models.replacement({"model": "opus-5.5", "reasoning_effort": "max"}) == {
             "model": "opus-6",
             "reasoning_effort": "high",
         }
-        assert chat_models.replacement({"model": "haiku-5.5", "reasoning_effort": "max"}) == {
+        assert seer_models.replacement({"model": "haiku-5.5", "reasoning_effort": "max"}) == {
             "model": "haiku-5.5",
             "reasoning_effort": "low",
         }
-        assert chat_models.replacement({"model": "haiku-5.5", "reasoning_effort": "low"}) is None
-        assert chat_models.replacement({"model": "gone-1", "reasoning_effort": "low"}) is None
-        assert chat_models.replacement(None) is None
+        assert seer_models.replacement({"model": "haiku-5.5", "reasoning_effort": "low"}) is None
+        assert seer_models.replacement({"model": "gone-1", "reasoning_effort": "low"}) is None
+        assert seer_models.replacement(None) is None
 
     def test_offered_model_is_not_replaced(self) -> None:
         with override_options(
             {"seer.chat.models": [_model("new-1", replaces=["old-1"]), _model("old-1")]}
         ):
-            chat_models = get_chat_models()
+            seer_models = get_seer_models()
 
-        assert chat_models.resolve({"model": "old-1", "reasoning_effort": "low"}) == {
+        assert seer_models.resolve({"model": "old-1", "reasoning_effort": "low"}) == {
             "model": "old-1",
             "reasoning_effort": "low",
         }
