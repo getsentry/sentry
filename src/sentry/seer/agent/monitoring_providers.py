@@ -17,7 +17,7 @@ from sentry.identity.oauth2 import OAuth2Provider
 from sentry.identity.services.identity import identity_service
 from sentry.identity.services.identity.model import IdentityFilterArgs
 from sentry.integrations.services.integration import integration_service
-from sentry.integrations.types import MONITORING_PROVIDERS, IntegrationProviderSlug
+from sentry.integrations.types import MONITORING_PROVIDERS, REFRESHABLE_ORG_MONITORING_PROVIDERS
 from sentry.models.organization import Organization
 from sentry.seer.sentry_data_models import (
     HeaderAuthConnectionData,
@@ -199,11 +199,7 @@ def refresh_monitoring_provider_integration_token(
     integrations = integration_service.get_integrations(
         integration_ids=[integration_id],
         organization_id=organization_id,
-        providers=[
-            IntegrationProviderSlug.LINEAR.value,
-            IntegrationProviderSlug.SUPABASE.value,
-            IntegrationProviderSlug.PLANETSCALE.value,
-        ],
+        providers=sorted(REFRESHABLE_ORG_MONITORING_PROVIDERS),
         status=ObjectStatus.ACTIVE,
         org_integration_status=ObjectStatus.ACTIVE,
     )
