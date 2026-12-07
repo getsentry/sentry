@@ -133,6 +133,8 @@ def _process_segment(
     ):
         return []
 
+    _signal_project_has_spans(project, unprocessed_spans)
+
     # Always attempt title generation, even when enrichment is skipped below.
     try:
         spawn_conversation_title_generation(unprocessed_spans, project)
@@ -728,16 +730,6 @@ def _record_signals(
         environment=attribute_value(segment_span, ATTRIBUTE_NAMES.SENTRY_ENVIRONMENT),
     )
 
-    # signal expects an event like object with a datetime attribute
-    event_like = types.SimpleNamespace(datetime=to_datetime(segment_span["end_timestamp"]))
-
-    set_project_flag_and_signal(
-        project,
-        "has_transactions",
-        first_transaction_received,
-        event=event_like,
-    )
-
     for module in insights_modules(
         [
             FilterSpan.from_span_attributes(
@@ -752,6 +744,18 @@ def _record_signals(
             first_insight_span_received,
             module=module,
         )
+
+
+def _signal_project_has_spans(project: Project, spans: Sequence[SpanEvent]) -> None:
+    # signal expects an event like object with a datetime attribute
+    event_like = types.SimpleNamespace(datetime=to_datetime(spans[0]["end_timestamp"]))
+
+    set_project_flag_and_signal(
+        project,
+        "has_transactions",
+        first_transaction_received,
+        event=event_like,
+    )
 
 
 @metrics.wraps("spans.consumers.process_segments.record_outcomes")
