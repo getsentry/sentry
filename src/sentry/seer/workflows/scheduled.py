@@ -68,6 +68,7 @@ from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 from sentry.utils import metrics
+from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 from sentry.workflow_engine.models import (
     Action,
     DataConditionGroup,
@@ -324,14 +325,20 @@ def _start_autofix_workflow(
         return
 
     principal, credential = service_account
+    # A cron run has no viewer context, and the request to Seer needs one to be signed.
+    viewer_context = ViewerContext(
+        organization_id=run.organization_id,
+        actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=principal.service_account_id),
+    )
     try:
         # TODO: Send the workflow's input.
-        response = client.post(
-            path=f"/organizations/{run.organization_id}/investigation-workflows/runs/",
-            data={"workflow": "autofix", "requestId": str(request_id)},
-            user=principal,
-            auth=credential,
-        )
+        with viewer_context_scope(viewer_context):
+            response = client.post(
+                path=f"/organizations/{run.organization_id}/investigation-workflows/runs/",
+                data={"workflow": "autofix", "requestId": str(request_id)},
+                user=principal,
+                auth=credential,
+            )
     except Exception:
         logger.exception("scheduled_automation.autofix.failed", extra=log_extra)
         run.complete_execution(

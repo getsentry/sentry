@@ -1,12 +1,16 @@
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from unittest.mock import MagicMock, call, patch
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+import orjson
 import pytest
 from django.db import router, transaction
+from django.test import override_settings
+from urllib3.response import HTTPResponse
 
-from sentry.api import client
+from sentry.api.client import client
 from sentry.cadence.api import (
     ScheduledTriggerType,
     TriggerFiring,
@@ -47,6 +51,7 @@ from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
+from sentry.viewer_context import Actor, ActorType, ViewerContext, get_viewer_context
 from sentry.workflow_engine.models import Workflow
 
 SCHEDULED_FOR = datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
@@ -148,15 +153,27 @@ class RecordScheduledAutomationRunTest(TestCase):
             account = self.create_service_account(organization=self.organization)
         self.config.update(service_account_id=account.id)
         notebook = self.create_notebook(organization=self.organization)
-        post.return_value.data = {
-            "id": str(uuid4()),
-            "notebook": True,
-            "notebookId": str(notebook.id),
-        }
+        viewer_contexts: list[ViewerContext | None] = []
+
+        def start(**kwargs: Any) -> MagicMock:
+            # Seer requests are signed with the viewer context, which a cron run lacks.
+            viewer_contexts.append(get_viewer_context())
+            response = MagicMock()
+            response.data = {"id": str(uuid4()), "notebook": True, "notebookId": str(notebook.id)}
+            return response
+
+        post.side_effect = start
+        assert get_viewer_context() is None
 
         with self.captureOnCommitCallbacks(execute=True):
             self.run_task()
 
+        assert viewer_contexts == [
+            ViewerContext(
+                organization_id=self.organization.id,
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=account.id),
+            )
+        ]
         (run,) = self.runs()
         assert run.source == SeerWorkflowRunSource.CRON
         assert run.trigger_key == trigger_key_for(SCHEDULED_FOR)
@@ -177,6 +194,36 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert kwargs["user"].service_account_id == account.id
         assert kwargs["auth"].entity_id == account.id
         assert self.is_scheduled()
+
+    @with_feature(["organizations:service-accounts", "organizations:investigations"])
+    @override_settings(SEER_API_SHARED_SECRET="scheduled-autofix-test-key")
+    def test_cron_run_sends_a_signed_start_request_to_seer(self) -> None:
+        with outbox_runner():
+            account = self.create_service_account(organization=self.organization)
+        self.config.update(service_account_id=account.id)
+        notebook = self.create_notebook(organization=self.organization)
+        # The run Seer's storage request would have created, with the notebook it opened.
+        workflow_run = Factories.create_workflow_run(self.organization, self.user)
+        workflow_run.update(checkpoint={**workflow_run.checkpoint, "notebook_id": notebook.id})
+
+        with patch(
+            "sentry.investigations.services.workflow_client.seer_autofix_default_connection_pool"
+        ) as pool:
+            pool.scheme, pool.host, pool.port = "http", "localhost", 9091
+            pool.urlopen.return_value = HTTPResponse(
+                body=orjson.dumps({"id": str(workflow_run.uuid), "notebook": True}), status=200
+            )
+            with self.captureOnCommitCallbacks(execute=True):
+                self.run_task()
+
+        pool.urlopen.assert_called_once()
+        (run,) = self.runs()
+        assert run.status == SeerWorkflowRunStatus.RUNNING
+        (execution,) = SeerWorkflowRunExecution.objects.filter(run=run)
+        assert execution.status == SeerWorkflowExecutionStatus.RUNNING
+        assert SeerWorkflowOutputLink.objects.filter(
+            execution=execution, notebook=notebook
+        ).exists()
 
     def failed_execution(self) -> SeerWorkflowRunExecution:
         (run,) = self.runs()
