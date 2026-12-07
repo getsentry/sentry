@@ -45,6 +45,7 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.examples.organization_examples import OrganizationExamples
 from sentry.apidocs.parameters import GlobalParams, OrganizationParams
 from sentry.apidocs.response_types import ValidationErrorResponse, as_validation_errors
+from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id, require_user
 from sentry.auth.services.auth import auth_service
 from sentry.auth.staff import is_active_staff
@@ -1131,7 +1132,13 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
         parameters=[GlobalParams.ORG_ID_OR_SLUG, OrganizationParams.DETAILED],
         request=None,
         responses={
-            200: org_serializers.OrganizationSummarySerializer,
+            # what get() returns depends on the caller's scope and ?detailed=
+            200: inline_sentry_response_serializer(
+                "OrganizationSummary",
+                OrganizationWithProjectsAndTeamsSerializerResponse
+                | OrganizationSerializerResponse
+                | OrganizationSummarySerializerResponse,
+            ),
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
@@ -1140,11 +1147,11 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
     )
     def get(
         self, request: Request, organization: Organization
-    ) -> (
-        Response[OrganizationSummarySerializerResponse]
-        | Response[OrganizationSerializerResponse]
-        | Response[OrganizationWithProjectsAndTeamsSerializerResponse]
-    ):
+    ) -> Response[
+        OrganizationWithProjectsAndTeamsSerializerResponse
+        | OrganizationSerializerResponse
+        | OrganizationSummarySerializerResponse
+    ]:
         """
         Return details on an individual organization, including various details
         such as membership access and teams.

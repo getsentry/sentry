@@ -97,6 +97,7 @@ class SeerAgentChatStateResponse(BaseModel):
     # Whether the run is a chat, the only kind of run a user picks the model for.
     is_chat: bool
     feature_id: str | None = None
+    billing_feature: int | None = None
     # Whether session.model_selection shows the model that took over the chat's retired one.
     # Seer runs the chat on the retired model until a message carries the new selection.
     model_selection_replaced: bool = False
@@ -468,6 +469,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 owner_only=resolved.owner_only,
                 is_chat=is_chat,
                 feature_id=SINGLE_RUN_FEATURE_ID if is_single_run(state) else None,
+                billing_feature=state.billing_feature,
                 model_selection_replaced=model_selection_replaced,
             )
             return Response(response.dict(exclude=None if can_pick_model else _MODEL_PICK_FIELDS))

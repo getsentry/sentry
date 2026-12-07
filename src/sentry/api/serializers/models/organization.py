@@ -639,6 +639,16 @@ class OnboardingTasksSerializer(Serializer[OnboardingTasksSerializerResponse]):
         }
 
 
+# omitted here, where the fields are defined, so every subclass and union branch leaves them out
+@sentry_schema_serializer(
+    omit_from_public_schema={
+        "ingestThroughTrustedRelaysOnly": "Internal relay ingestion setting.",
+        "enabledConsolePlatforms": "Internal console-platform allowlist.",
+        "consoleSdkInviteQuota": "Internal console SDK invite quota.",
+        "dashboardsAsyncQueueParallelLimit": "Internal query-queue tuning value.",
+        "storedAgenticTriageCohort": "Internal Seer billing cohort as stored, set by staff.",
+    }
+)
 class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerResponse, total=False):
     # TODO: replace with enum/literal
     role: Annotated[str, ApiDescription("Deprecated, use orgRole")]
@@ -665,6 +675,11 @@ class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerRespo
 @sentry_schema_serializer(
     omit_from_public_schema={
         "availableRoles": "Deprecated, superseded by orgRoleList.",
+        "genAIConsent": "Internal consent flag surfaced only to the Sentry UI.",
+        "rollbackEnabled": "Internal feature toggle surfaced only to the Sentry UI.",
+        "streamlineOnly": "Internal UI preference flag.",
+        "hasGranularReplayPermissions": "Internal replay permission flag surfaced only to the Sentry UI.",
+        "replayAccessMembers": "Internal replay access list surfaced only to the Sentry UI.",
     }
 )
 class OrganizationSerializerResponse(_OrganizationSerializerResponseOptional):
@@ -1098,21 +1113,6 @@ class OrganizationSerializer(OrganizationSummarySerializer):
         return context
 
 
-@sentry_schema_serializer(
-    omit_from_public_schema={
-        "availableRoles": "Deprecated, superseded by orgRoleList.",
-        "genAIConsent": "Internal consent flag surfaced only to the Sentry UI.",
-        "rollbackEnabled": "Internal feature toggle surfaced only to the Sentry UI.",
-        "streamlineOnly": "Internal UI preference flag.",
-        "ingestThroughTrustedRelaysOnly": "Internal relay ingestion setting.",
-        "enabledConsolePlatforms": "Internal console-platform allowlist.",
-        "consoleSdkInviteQuota": "Internal console SDK invite quota.",
-        "dashboardsAsyncQueueParallelLimit": "Internal query-queue tuning value.",
-        "storedAgenticTriageCohort": "Internal Seer billing cohort as stored, set by staff.",
-        "hasGranularReplayPermissions": "Internal replay permission flag surfaced only to the Sentry UI.",
-        "replayAccessMembers": "Internal replay access list surfaced only to the Sentry UI.",
-    }
-)
 class OrganizationWithProjectsAndTeamsSerializerResponse(OrganizationSerializerResponse):
     teams: Annotated[
         list[TeamSerializerResponse], ApiDescription("Active teams of the organization")
