@@ -46,6 +46,7 @@ def forward_workflow_request(
     return Response(body, status=upstream.status)
 
 
+# TODO: Share one definition with the endpoint's StartWorkflowRequest serializer.
 class WorkflowRunStart(TypedDict):
     workflow: str
     requestId: str
