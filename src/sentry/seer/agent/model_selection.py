@@ -134,7 +134,7 @@ def _parse_seer_models(entries: object) -> SeerModels:
             if retired in models:
                 continue
             if retired in successors:
-                logger.warning(
+                logger.error(
                     "seer.chat_models.duplicate_successor",
                     extra={"alias": retired, "option": CHAT_MODELS_OPTION},
                 )

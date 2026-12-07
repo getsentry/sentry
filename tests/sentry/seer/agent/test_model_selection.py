@@ -103,7 +103,7 @@ class SeerModelsTest(TestCase):
             "model": "new-1",
             "reasoning_effort": "low",
         }
-        mock_logger.warning.assert_called_once_with(
+        mock_logger.error.assert_called_once_with(
             "seer.chat_models.duplicate_successor",
             extra={"alias": "old-1", "option": "seer.chat.models"},
         )
