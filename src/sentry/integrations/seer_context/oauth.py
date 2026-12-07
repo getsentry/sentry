@@ -283,6 +283,8 @@ class SeerContextClient:
     - `invalid_grant` disables the integration only if the stored refresh token is still
       the one that was rejected.
     - Revocation happens only when the last Sentry organization using the grant uninstalls.
+      If a refresh holds the lock then, the local credentials are still discarded but the
+      grant is left unrevoked at the provider.
     """
 
     def __init__(self, app: SeerContextOAuthApp, integration: Integration | RpcIntegration) -> None:
@@ -349,20 +351,30 @@ class SeerContextClient:
                 return None
             return token
 
+    def _unshared_integration(self, organization_id: int) -> Integration | None:
+        """The integration, unless another Sentry org still uses its grant."""
+        if (
+            OrganizationIntegration.objects.filter(integration_id=self.integration.id)
+            .exclude(organization_id=organization_id)
+            .exclude(status__in=[ObjectStatus.PENDING_DELETION, ObjectStatus.DELETION_IN_PROGRESS])
+            .exists()
+        ):
+            return None
+        return Integration.objects.get_or_none(id=self.integration.id)
+
     @control_silo_function
     def revoke_access(self, organization_id: int) -> None:
-        with self._lock().blocking_acquire(initial_delay=0.1, timeout=5):
-            # One provider grant can be shared by separately authorized Sentry orgs.
-            if (
-                OrganizationIntegration.objects.filter(integration_id=self.integration.id)
-                .exclude(organization_id=organization_id)
-                .exclude(
-                    status__in=[ObjectStatus.PENDING_DELETION, ObjectStatus.DELETION_IN_PROGRESS]
-                )
-                .exists()
-            ):
-                return
-            integration = Integration.objects.get_or_none(id=self.integration.id)
+        try:
+            acquired = self._lock().blocking_acquire(initial_delay=0.1, timeout=5)
+        except UnableToAcquireLock:
+            # A token refresh holds the lock. Uninstall is not retried, so discard the local
+            # credentials anyway and leave the grant unrevoked at the provider.
+            integration = self._unshared_integration(organization_id)
+            if integration is not None:
+                _discard_credentials(integration)
+            raise
+        with acquired:
+            integration = self._unshared_integration(organization_id)
             if integration is None:
                 return
             try:
@@ -381,16 +393,19 @@ class SeerContextClient:
                     if response.status_code not in self.app.revoke_success_statuses:
                         raise IntegrationConfigurationError(self.app.response_error)
             finally:
-                # Uninstall does not retry failed revocation. Always discard local credentials,
-                # but preserve a grant replaced by concurrent reauthorization.
-                Integration.objects.filter(
-                    id=integration.id, date_updated=integration.date_updated
-                ).update(
-                    metadata={
-                        key: value
-                        for key, value in integration.metadata.items()
-                        if key not in TOKEN_METADATA_KEYS
-                    },
-                    status=ObjectStatus.DISABLED,
-                    date_updated=timezone.now(),
-                )
+                # Uninstall does not retry failed revocation.
+                _discard_credentials(integration)
+
+
+def _discard_credentials(integration: Integration) -> None:
+    # The date_updated match preserves a grant replaced by concurrent reauthorization, and
+    # bumping it makes a refresh still in flight fail to store new tokens.
+    Integration.objects.filter(id=integration.id, date_updated=integration.date_updated).update(
+        metadata={
+            key: value
+            for key, value in integration.metadata.items()
+            if key not in TOKEN_METADATA_KEYS
+        },
+        status=ObjectStatus.DISABLED,
+        date_updated=timezone.now(),
+    )

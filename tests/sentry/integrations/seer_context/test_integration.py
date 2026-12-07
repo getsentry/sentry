@@ -2,6 +2,7 @@ import base64
 import hashlib
 from datetime import timedelta
 from typing import Any, ClassVar
+from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -24,6 +25,7 @@ from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.silo import control_silo_test
 from sentry.users.models.identity import Identity
 from sentry.utils.http import absolute_uri
+from sentry.utils.locking import UnableToAcquireLock
 from tests.sentry.integrations.seer_context.test_base import (
     CLIENT_ID,
     CLIENT_SECRET,
@@ -196,6 +198,27 @@ class ProviderCases(SpecCases, IntegrationTestCase):
         integration.update(metadata={**self.spec.organization_metadata, "access_token": "token"})
         self.installation(integration).uninstall()
         self.assert_disabled_without_tokens(integration)
+        assert len(responses.calls) == 0
+
+    @responses.activate
+    @patch("sentry.utils.locking.lock.Lock.blocking_acquire", side_effect=UnableToAcquireLock)
+    def test_lock_timeout_still_clears_tokens(self, mock_acquire: MagicMock) -> None:
+        integration = self.create_grant()
+        self.installation(integration).uninstall()
+        self.assert_disabled_without_tokens(integration)
+        assert len(responses.calls) == 0
+
+    @responses.activate
+    @patch("sentry.utils.locking.lock.Lock.blocking_acquire", side_effect=UnableToAcquireLock)
+    def test_lock_timeout_preserves_grant_used_by_another_sentry_organization(
+        self, mock_acquire: MagicMock
+    ) -> None:
+        integration = self.create_grant()
+        integration.add_organization(self.create_organization())
+        self.installation(integration).uninstall()
+        integration.refresh_from_db()
+        assert integration.status == ObjectStatus.ACTIVE
+        assert integration.metadata == self.metadata
         assert len(responses.calls) == 0
 
     @responses.activate

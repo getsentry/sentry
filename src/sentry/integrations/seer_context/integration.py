@@ -12,8 +12,9 @@ has no provider-specific logic.
   organization share the grant. Switching a Sentry organization to a different provider
   organization requires removing the current connection first.
 - `SeerContextIntegration` has no user-editable config. When no other Sentry organization
-  still uses the grant, uninstall revokes it and clears the local tokens, even if
-  revocation fails.
+  still uses the grant, uninstall clears the local tokens and revokes the grant at the
+  provider. It clears the tokens even when revocation fails or a token refresh holds the
+  lock, in which case the provider isn't called.
 - `SeerContextOrgMonitoringProvider` gives Seer an encrypted bearer token for the
   provider's API. It does this only while the integration is active and the
   `organizations:integrations-<app.key>` flag is enabled.
