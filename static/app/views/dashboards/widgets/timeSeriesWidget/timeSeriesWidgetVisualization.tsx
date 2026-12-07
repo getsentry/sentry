@@ -84,6 +84,12 @@ import {createReleaseSeriesOptions} from './createReleaseSeriesOptions';
 import {createTimeSeriesWidgetYAxisOptions} from './createTimeSeriesWidgetYAxisOptions';
 import {generateTimezoneAlignedTicks} from './generateTimezoneAlignedTicks';
 import {FALLBACK_TYPE} from './settings';
+import {
+  areaSeparatorsSeries,
+  barSeparatorsSeries,
+  type AreaLayer,
+  type BarStack,
+} from './stackSeparators';
 import {useHairlineBars} from './useHairlineBars';
 
 const {warn} = Sentry.logger;
@@ -782,12 +788,18 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
   const lowConfidenceStripes = props.showConfidence;
 
-  // Areas on the same Y axis stack, and their low confidence stripes need the
-  // top of the stack under them
+  // Areas on the same Y axis stack, and their low confidence stripes and
+  // separators need the top of the stack under them
   const areaStacks: Record<'left' | 'right', AreaStack> = {
     left: new Map(),
     right: new Map(),
   };
+  const areaLayers: Record<'left' | 'right', AreaLayer[]> = {left: [], right: []};
+
+  // Bars with the same stack name stack, and the rest each take a column of
+  // their own beside them, in the order ECharts lays them out
+  const barStacks = new Map<string, BarStack>();
+  let barsHaveFixedWidth = false;
 
   // Keep track of what color in the chosen palette we're assigning
   let seriesColorIndex = 0;
@@ -803,10 +815,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
     const yAxisPosition = getYAxisPosition(plottable);
     const unit = unitForType[plottable.dataType ?? FALLBACK_TYPE];
-    const stackedOn =
-      lowConfidenceStripes && plottable instanceof Area
-        ? areaStacks[yAxisPosition]
-        : undefined;
+    const stackedOn = plottable instanceof Area ? areaStacks[yAxisPosition] : undefined;
 
     // TODO: Type checking would be welcome here, but `plottingOptions` is unknown, since it depends on the implementation of the `Plottable` interface
     const seriesOfPlottable = plottable.toSeries({
@@ -826,7 +835,22 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
     // ECharts leaves series hidden from the legend out of the stack
     if (plottable instanceof Area && stackedOn && isShownInLegend(plottable)) {
+      areaLayers[yAxisPosition].push({
+        floor: stackedOn,
+        values: plottable.scaleToUnit(unit ?? null).values,
+      });
       areaStacks[yAxisPosition] = plottable.stackOn(stackedOn, unit ?? null);
+    }
+
+    if (plottable instanceof Bars && isShownInLegend(plottable)) {
+      const stackName = plottable.config?.stack ?? plottable.name;
+      const stack = barStacks.get(stackName) ?? {
+        layers: [],
+        yAxisIndex: yAxisPosition === 'left' ? 0 : 1,
+      };
+      stack.layers.push(plottable.scaleToUnit(unit ?? null).values);
+      barStacks.set(stackName, stack);
+      barsHaveFixedWidth ||= defined(plottable.config?.barWidth);
     }
 
     seriesIndexToPlottableMapRanges.push({
@@ -841,6 +865,19 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
   const seriesIndexToPlottableRangeMap = new RangeMap<Plottable>(
     seriesIndexToPlottableMapRanges
+  );
+
+  // A line of the background between stacked values, so neighbors never stand
+  // apart by their colors alone. Bars with a fixed width are laid out
+  // differently, so they're left as they are
+  const separatorColor = theme.tokens.background.primary;
+  const barSeparators = barsHaveFixedWidth
+    ? []
+    : barSeparatorsSeries([...barStacks.values()], separatorColor);
+  seriesFromPlottables.push(
+    ...barSeparators,
+    ...areaSeparatorsSeries(areaLayers.left, areaStacks.left, 0, separatorColor),
+    ...areaSeparatorsSeries(areaLayers.right, areaStacks.right, 1, separatorColor)
   );
 
   // Build legend items by extracting colors from the generated ECharts
