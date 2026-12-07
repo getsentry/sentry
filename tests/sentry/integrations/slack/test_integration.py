@@ -405,7 +405,7 @@ class SlackIntegrationNotificationPlatformTest(TestCase):
         )
 
         update = mock_chat_update.call_args.kwargs
-        assert update["text"] is None
+        assert update["text"] == ""
         assert update["blocks"] == []
 
     @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.chat_update")

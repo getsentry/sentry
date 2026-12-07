@@ -210,7 +210,7 @@ class SlackIntegration(
             client.chat_update(
                 channel=channel_id,
                 ts=message_ts,
-                text=renderable["text"] or None,
+                text=renderable["text"],
                 # Slack refuses an edit with no text and no blocks, unless blocks is an empty list.
                 blocks=renderable["blocks"] if renderable["blocks"] or metadata else None,
                 attachments=renderable.get("attachments"),
