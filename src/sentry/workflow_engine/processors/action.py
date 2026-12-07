@@ -334,12 +334,11 @@ def _get_eligible_action_workflows(
     group = event_data.group
     for action_id, action_type, status, workflow_id, config in associations:
         # Inactive actions count towards frequency and history, but may have retired handler types.
-        if action_id not in supported_by_action_id:
-            supported_by_action_id[action_id] = (
-                status != ObjectStatus.ACTIVE or _action_supports_event(action_type, event_data)
-            )
-        if not supported_by_action_id[action_id]:
-            continue
+        if status == ObjectStatus.ACTIVE:
+            if action_id not in supported_by_action_id:
+                supported_by_action_id[action_id] = _action_supports_event(action_type, event_data)
+            if not supported_by_action_id[action_id]:
+                continue
         frequency = config.get("frequency") or 0
         if group is None or frequency == 0:
             eligible_actions[action_id].add(workflow_id)
