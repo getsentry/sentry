@@ -1,4 +1,4 @@
-import {Fragment, memo, useCallback, useEffect, useMemo, useState} from 'react';
+import {Fragment, memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {truncate} from '@sentry/core';
@@ -368,16 +368,30 @@ function DataWidgetViewerModal(props: Props) {
   });
   const tableSearch = tableSearchQuery[WidgetViewerQueryField.TABLE_SEARCH];
 
+  const writtenTableSearchRef = useRef(tableSearch);
+  const [tableSearchBarKey, setTableSearchBarKey] = useState(0);
   const onTableSearchChange = useDebouncedCallback(
-    (value: string) =>
+    (value: string) => {
+      const search = value.trim();
+      writtenTableSearchRef.current = search;
       void setTableSearchQuery({
-        [WidgetViewerQueryField.TABLE_SEARCH]: value.trim() || null,
+        [WidgetViewerQueryField.TABLE_SEARCH]: search || null,
         // The matching rows start on a new first page
         [WidgetViewerQueryField.PAGE]: null,
         [WidgetViewerQueryField.CURSOR]: null,
-      }),
+      });
+    },
     {wait: DEFAULT_DEBOUNCE_DURATION}
   );
+  // The search bar is uncontrolled so a debounced URL write can't overwrite
+  // newer keystrokes. Remount it when the URL changes on its own, such as on
+  // browser back, so the input shows the search that filters the table.
+  useEffect(() => {
+    if (tableSearch !== writtenTableSearchRef.current) {
+      writtenTableSearchRef.current = tableSearch;
+      setTableSearchBarKey(key => key + 1);
+    }
+  }, [tableSearch]);
 
   // Get table column widths from location
   const widths = decodeList(location.query[WidgetViewerQueryField.WIDTH]);
@@ -787,6 +801,7 @@ function DataWidgetViewerModal(props: Props) {
       {shouldRenderTable && tableSearchColumns.length > 0 && (
         <Container marginBottom="md">
           <SearchBar
+            key={tableSearchBarKey}
             defaultQuery={tableSearch}
             onChange={onTableSearchChange}
             placeholder={t('Search %s', tableSearchColumns.join(', '))}

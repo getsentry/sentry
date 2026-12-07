@@ -1377,6 +1377,31 @@ describe('Modals -> DataWidgetViewerModal', () => {
         );
       });
 
+      it('clears the search input when the url search goes away', async () => {
+        MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/events/',
+          body: {data: [], meta: {fields: {}}},
+        });
+        const {router} = await renderModal({
+          initialData: {
+            ...initialData,
+            initialRouterConfig: {
+              location: {pathname: '/mock-pathname/', query: {tableSearch: 'acme'}},
+            },
+          },
+          widget: searchWidget,
+        });
+        expect(await screen.findByRole('textbox', {name: 'Search table'})).toHaveValue(
+          'acme'
+        );
+
+        act(() => router.navigate('/mock-pathname/'));
+
+        await waitFor(() =>
+          expect(screen.getByRole('textbox', {name: 'Search table'})).toHaveValue('')
+        );
+      });
+
       it('does not render a search for widgets without a group by', async () => {
         await renderModal({
           initialData,
