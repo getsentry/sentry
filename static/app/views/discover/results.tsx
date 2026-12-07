@@ -172,10 +172,8 @@ type State = {
   showTags: boolean;
   tips: string[];
   totalValues: null | number;
-  homepageQuery?: SavedQuery;
   savedQuery?: SavedQuery;
   savedQueryDataset?: SavedQueryDatasets;
-  showForcedDatasetAlert?: boolean;
   showQueryIncompatibleWithDataset?: boolean;
   showUnparameterizedBanner?: boolean;
   splitDecision?: SavedQueryDatasets;
@@ -233,14 +231,12 @@ class ResultsContent extends Component<Props, State> {
       undefined
     ),
     error: '',
-    homepageQuery: undefined,
     errorCode: 200,
     totalValues: null,
     showTags: readShowTagsState(),
     needConfirmation: false,
     confirmedQuery: false,
     tips: [],
-    showForcedDatasetAlert: true,
     showQueryIncompatibleWithDataset: false,
   };
 

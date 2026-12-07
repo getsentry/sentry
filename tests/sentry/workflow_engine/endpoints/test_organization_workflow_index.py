@@ -45,6 +45,7 @@ from tests.sentry.workflow_engine.endpoints.test_helpers import (
     GET_AND_PUT_ONLY_AVAILABILITY,
     assert_querysets_unchanged,
     override_workflow_api_availability,
+    override_workflow_creation_limit,
 )
 from tests.sentry.workflow_engine.test_base import (
     BaseWorkflowTest,
@@ -1042,6 +1043,19 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
             )
 
         assert response.data == {"type": ["Invalid workflow type: alert"]}
+
+    def test_create_over_creation_limit_returns_400(self) -> None:
+        self.create_workflow(organization_id=self.organization.id)
+
+        with (
+            override_workflow_creation_limit(WorkflowType.ALERT, 1),
+            assert_querysets_unchanged(workflows=Workflow.objects.all()),
+        ):
+            response = self.get_error_response(
+                self.organization.slug, raw_data=self.valid_workflow, status_code=400
+            )
+
+        assert response.data == ["You may not exceed 1 alert workflows per organization."]
 
     def test_create_workflow__rejects_action_filter_in_triggers(self) -> None:
         self.valid_workflow["triggers"] = {

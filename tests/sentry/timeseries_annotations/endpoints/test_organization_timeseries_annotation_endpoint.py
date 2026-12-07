@@ -506,7 +506,12 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         )
 
 
-@with_feature("organizations:timeseries-annotations")
+@with_feature(
+    [
+        "organizations:timeseries-annotations",
+        "organizations:timeseries-annotations-external-writes",
+    ]
+)
 class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
     endpoint = "sentry-api-0-organization-timeseries-annotations"
     method = "post"
@@ -664,7 +669,12 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         )
 
 
-@with_feature("organizations:timeseries-annotations")
+@with_feature(
+    [
+        "organizations:timeseries-annotations",
+        "organizations:timeseries-annotations-external-writes",
+    ]
+)
 class UpdateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
     endpoint = "sentry-api-0-organization-timeseries-annotations"
     method = "put"
