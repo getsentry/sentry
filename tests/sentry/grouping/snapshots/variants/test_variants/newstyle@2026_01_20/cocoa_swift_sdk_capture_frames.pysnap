@@ -1,0 +1,95 @@
+---
+source: tests/sentry/grouping/test_variants.py::test_variants
+---
+app:
+  hash: "37f5a0a4f2b7f0fd8279bd4c137183bd"
+  contributing component: threads
+  hint: None
+  root_component:
+    app*
+      threads*
+        stacktrace*
+          frame (marked out of app by the client)
+            function*
+              "start"
+          frame* (marked in-app by the client)
+            function*
+              "main"
+          frame (marked out of app by the client)
+            function*
+              "UIApplicationMain"
+          frame (marked out of app by the client)
+            function*
+              "-[UIApplication sendAction:to:from:forEvent:]"
+          frame* (marked in-app by the client)
+            function*
+              "ListAppViewController.highCPULoad"
+          frame* (marked in-app by the client)
+            function*
+              "MyApp.reportInfo"
+          frame* (marked in-app by the client)
+            function*
+              "SentrySDK.capture"
+          frame* (marked in-app by the client)
+            function*
+              "closure in SentrySDK.capture"
+          frame (marked out of app by built-in stacktrace rule (family:native function:?[[]Sentry* -app))
+            function*
+              "-[SentryHub captureMessage:withScope:]"
+          frame (marked out of app by built-in stacktrace rule (family:native function:?[[]Sentry* -app))
+            function*
+              "-[SentryClient captureMessage:withScope:]"
+          frame* (marked in-app by the client)
+            function*
+              "SentryDefaultThreadInspector.getCurrentThreads"
+--------------------------------------------------------------------------
+default:
+  hash: null
+  contributing component: null
+  hint: ignored because app/system threads take precedence
+  root_component:
+    default (ignored because app/system threads take precedence)
+      message (ignored because app/system threads take precedence)
+        "Something happened"
+--------------------------------------------------------------------------
+system:
+  hash: "cb6b869a5c6a08353e480ccae62e2643"
+  contributing component: threads
+  hint: None
+  root_component:
+    system*
+      threads*
+        stacktrace*
+          frame*
+            function*
+              "start"
+          frame*
+            function*
+              "main"
+          frame*
+            function*
+              "UIApplicationMain"
+          frame (ignored by built-in stacktrace rule (category:internals -group))
+            function*
+              "-[UIApplication sendAction:to:from:forEvent:]"
+          frame*
+            function*
+              "ListAppViewController.highCPULoad"
+          frame*
+            function*
+              "MyApp.reportInfo"
+          frame*
+            function*
+              "SentrySDK.capture"
+          frame*
+            function*
+              "closure in SentrySDK.capture"
+          frame (ignored by built-in stacktrace rule (family:native function:?[[]Sentry* -group))
+            function*
+              "-[SentryHub captureMessage:withScope:]"
+          frame (ignored by built-in stacktrace rule (family:native function:?[[]Sentry* -group))
+            function*
+              "-[SentryClient captureMessage:withScope:]"
+          frame*
+            function*
+              "SentryDefaultThreadInspector.getCurrentThreads"

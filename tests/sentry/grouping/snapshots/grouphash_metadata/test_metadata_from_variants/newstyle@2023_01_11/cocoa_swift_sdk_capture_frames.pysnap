@@ -1,0 +1,81 @@
+---
+source: tests/sentry/grouping/test_grouphash_metadata.py::test_metadata_from_variants
+---
+hash_basis: stacktrace
+hashing_metadata: {
+  "num_stacktraces": 1,
+  "stacktrace_location": "thread",
+  "stacktrace_type": "in_app"
+}
+---
+metrics with tags: {
+  "grouping.grouphashmetadata.event_hash_basis": {
+    "hash_basis": "stacktrace",
+    "is_hybrid_fingerprint": "False"
+  },
+  "grouping.grouphashmetadata.event_hashing_metadata.stacktrace": {
+    "chained_exception": "False",
+    "stacktrace_location": "thread",
+    "stacktrace_type": "in_app"
+  }
+}
+---
+contributing variants:
+  app*
+    hash: "37f5a0a4f2b7f0fd8279bd4c137183bd"
+    contributing component: threads
+    hint: None
+    root_component:
+      app*
+        threads*
+          stacktrace*
+            frame* (marked in-app by the client)
+              function*
+                "main"
+            frame* (marked in-app by the client)
+              function*
+                "ListAppViewController.highCPULoad"
+            frame* (marked in-app by the client)
+              function*
+                "MyApp.reportInfo"
+            frame* (marked in-app by the client)
+              function*
+                "SentrySDK.capture"
+            frame* (marked in-app by the client)
+              function*
+                "closure in SentrySDK.capture"
+            frame* (marked in-app by the client)
+              function*
+                "SentryDefaultThreadInspector.getCurrentThreads"
+  system*
+    hash: "cb6b869a5c6a08353e480ccae62e2643"
+    contributing component: threads
+    hint: None
+    root_component:
+      system*
+        threads*
+          stacktrace*
+            frame*
+              function*
+                "start"
+            frame*
+              function*
+                "main"
+            frame*
+              function*
+                "UIApplicationMain"
+            frame*
+              function*
+                "ListAppViewController.highCPULoad"
+            frame*
+              function*
+                "MyApp.reportInfo"
+            frame*
+              function*
+                "SentrySDK.capture"
+            frame*
+              function*
+                "closure in SentrySDK.capture"
+            frame*
+              function*
+                "SentryDefaultThreadInspector.getCurrentThreads"

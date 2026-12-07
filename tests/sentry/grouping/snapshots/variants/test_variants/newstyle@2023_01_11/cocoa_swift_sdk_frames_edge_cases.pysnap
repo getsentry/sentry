@@ -1,0 +1,82 @@
+---
+source: tests/sentry/grouping/test_variants.py::test_variants
+---
+app:
+  hash: "c8f7daf77d920a788979b78230dc8ce9"
+  contributing component: exception
+  hint: None
+  root_component:
+    app*
+      exception*
+        stacktrace*
+          frame (marked out of app by the client)
+            function*
+              "start"
+          frame* (marked in-app by the client)
+            function*
+              "main"
+          frame* (marked in-app by the client)
+            function*
+              "MyApp.SentrySDKHelper.capture"
+          frame* (marked in-app by the client)
+            function*
+              "SentryDefaultThreadInspector.getCurrentThreads"
+          frame* (marked in-app by the client)
+            function*
+              "CustomerSentrySDK.capture"
+          frame* (marked in-app by the client)
+            function*
+              "SentrySDK.capture"
+          frame* (marked in-app by the client)
+            function*
+              "SentrySDKSetup.configure"
+          frame* (marked in-app by the client)
+            function*
+              "SentryDefaultThreadInspector.getThreadName"
+          frame* (marked in-app by the client)
+            function*
+              "SentryDefaultThreadInspector.getCurrentThreads"
+        type*
+          "SIGABRT"
+        value (ignored because stacktrace takes precedence)
+          "Abort"
+--------------------------------------------------------------------------
+system:
+  hash: "02225f0393430c996ad4fb4bb39d8bcf"
+  contributing component: exception
+  hint: None
+  root_component:
+    system*
+      exception*
+        stacktrace*
+          frame*
+            function*
+              "start"
+          frame*
+            function*
+              "main"
+          frame*
+            function*
+              "MyApp.SentrySDKHelper.capture"
+          frame*
+            function*
+              "SentryDefaultThreadInspector.getCurrentThreads"
+          frame*
+            function*
+              "CustomerSentrySDK.capture"
+          frame*
+            function*
+              "SentrySDK.capture"
+          frame*
+            function*
+              "SentrySDKSetup.configure"
+          frame*
+            function*
+              "SentryDefaultThreadInspector.getThreadName"
+          frame*
+            function*
+              "SentryDefaultThreadInspector.getCurrentThreads"
+        type*
+          "SIGABRT"
+        value (ignored because stacktrace takes precedence)
+          "Abort"
