@@ -9,7 +9,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.models.organization import Organization
-from sentry.seer.agent.model_selection import get_seer_models, get_default_chat_model_selection
+from sentry.seer.agent.model_selection import get_default_chat_model_selection, get_seer_models
 from sentry.seer.endpoints.organization_seer_chat_model_selection import (
     CANT_PICK_MODEL_DETAIL,
 )
