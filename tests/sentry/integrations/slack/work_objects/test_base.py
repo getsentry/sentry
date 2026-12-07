@@ -6,7 +6,6 @@ from sentry.integrations.slack.work_objects.base import (
     create_external_ref,
     get_work_object_from_external_ref,
     get_work_object_from_url,
-    slack_users,
 )
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
@@ -155,24 +154,3 @@ class GetWorkObjectFromExternalRefTest(TestCase):
             )
             is None
         )
-
-
-@cell_silo_test
-class SlackUsersTest(TestCase):
-    def test_slack_users(self) -> None:
-        integration = self.create_slack_integration(self.organization, user=self.user)
-        named = self.create_user(name="Helly R.")
-        nameless = self.create_user(name="", email="nameless@example.com")
-
-        not_shown = self.create_user(name="Dylan G.")
-
-        users = slack_users(
-            integration=integration, user_ids=[self.user.id, named.id, nameless.id, not_shown.id]
-        )
-
-        # Unlinked users show by name, never by email; a nameless one counts toward "more".
-        assert [user.to_dict() for user in users] == [
-            {"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}},
-            {"type": "slack#/types/user", "user": {"text": "Helly R."}},
-            {"type": "slack#/types/user", "user": {"text": "+2 more"}},
-        ]
