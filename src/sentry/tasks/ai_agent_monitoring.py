@@ -46,13 +46,10 @@ def _add_glob_model_names(models_dict: dict[ModelId, AIModelMetadata]) -> None:
 
     for model_id in model_ids:
         normalized_model_id = normalize_model_id(model_id)
-        for alias in (normalized_model_id, dashed_model_name(normalized_model_id)):
-            if alias != model_id and alias not in models_dict:
-                models_dict[alias] = models_dict[model_id]
-
-            prefix_glob_name = prefix_glob_model_name(alias)
-            if prefix_glob_name not in models_dict:
-                models_dict[prefix_glob_name] = models_dict[alias]
+        models_dict.setdefault(normalized_model_id, models_dict[model_id])
+        for name in (normalized_model_id, dashed_model_name(normalized_model_id)):
+            models_dict.setdefault(name, models_dict[normalized_model_id])
+            models_dict.setdefault(prefix_glob_model_name(name), models_dict[name])
 
 
 @instrumented_task(

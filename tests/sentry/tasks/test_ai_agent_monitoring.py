@@ -661,6 +661,8 @@ class FetchAIModelMetadataTest(TestCase):
         self._mock_openrouter_api_response(
             {
                 "data": [
+                    # A dated snapshot listed before its model, at another price.
+                    {"id": "anthropic/claude-opus-4.5-20251101", "pricing": {"prompt": "0.000009"}},
                     {"id": "anthropic/claude-opus-4.5", "pricing": {"prompt": "0.000005"}},
                     {"id": "z-ai/glm-4.7", "pricing": {"prompt": "0.000001"}},
                 ]
