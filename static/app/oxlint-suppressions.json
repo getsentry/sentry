@@ -363,9 +363,6 @@
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "components/infiniteTable/infiniteTable.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/lastCommit.tsx": {"@sentry/scraps/prefer-primitives": {"count": 2}},
   "components/lazyLoad.spec.tsx": {"@sentry/require-fake-timer-cleanup": {"count": 1}},
   "components/list/utils.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 2}},

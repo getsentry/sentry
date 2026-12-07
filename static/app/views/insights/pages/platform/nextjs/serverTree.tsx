@@ -12,13 +12,12 @@ import {useQuery} from '@tanstack/react-query';
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {Hovercard} from 'sentry/components/hovercard';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {t} from 'sentry/locale';
 import type {EventsStats} from 'sentry/types/organization';
@@ -194,29 +193,29 @@ export function BaseServerTree({query}: {query?: string}) {
 
   return (
     <FlushTable columns={COLUMNS} customSections scrollable>
-      <SimpleTable.Head sticky>
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Path')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell align="right">{t('Error Rate')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell align="right">{t('Avg')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell align="right">{t('P95')}</SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
-      </SimpleTable.Head>
-      <SimpleTable.Body>
+      <Table.Head sticky>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Path')}</Table.HeaderCell>
+          <Table.HeaderCell align="right">{t('Error Rate')}</Table.HeaderCell>
+          <Table.HeaderCell align="right">{t('Avg')}</Table.HeaderCell>
+          <Table.HeaderCell align="right">{t('P95')}</Table.HeaderCell>
+        </Table.HeaderRow>
+      </Table.Head>
+      <Table.Body>
         {treeRequest.isLoading ? (
-          <SimpleTable.Loading />
+          <Table.Loading />
         ) : hasData ? (
           tree.children
             .toSorted(sortTreeChildren)
             .map((item, index) => <TreeNodeRenderer key={index} item={item} />)
         ) : (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <EmptyMessage size="lg" icon={<IconSearch />}>
               {t('No results found')}
             </EmptyMessage>
-          </SimpleTable.Empty>
+          </Table.Empty>
         )}
-      </SimpleTable.Body>
+      </Table.Body>
     </FlushTable>
   );
 }
@@ -257,26 +256,26 @@ function TreeNodeRenderer({
   if (item.type === 'component') {
     return (
       <TreeRow>
-        <SimpleTable.RowCell>
+        <Table.RowCell>
           <Flex align="center" gap="xs" minWidth={0} style={{paddingLeft: indent * 18}}>
             <IconCode variant="muted" size="xs" />
             <TextOverflow>
               {exploreLink ? <Link to={exploreLink}>{item.name}</Link> : item.name}
             </TextOverflow>
           </Flex>
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell justify="end">
+        </Table.RowCell>
+        <Table.RowCell justify="end">
           <ErrorRateCell errorRate={item['failure_rate()']} total={item['count()']} />
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell justify="end">
+        </Table.RowCell>
+        <Table.RowCell justify="end">
           <DurationCell milliseconds={item['avg(span.duration)']} />
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell justify="end">
+        </Table.RowCell>
+        <Table.RowCell justify="end">
           <DurationCell
             milliseconds={item['p95(span.duration)']}
             thresholds={getP95Threshold(item['avg(span.duration)'])}
           />
-        </SimpleTable.RowCell>
+        </Table.RowCell>
       </TreeRow>
     );
   }
@@ -284,7 +283,7 @@ function TreeNodeRenderer({
   return (
     <Fragment>
       <TreeRow>
-        <SimpleTable.RowCell>
+        <Table.RowCell>
           <Flex align="center" gap="xs" minWidth={0} style={{paddingLeft: indent * 18}}>
             <Button
               size="zero"
@@ -345,10 +344,10 @@ function TreeNodeRenderer({
               )}
             </ClassNames>
           </Flex>
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell />
-        <SimpleTable.RowCell />
-        <SimpleTable.RowCell />
+        </Table.RowCell>
+        <Table.RowCell />
+        <Table.RowCell />
+        <Table.RowCell />
       </TreeRow>
       {!isCollapsed &&
         'children' in item &&
@@ -366,7 +365,7 @@ function TreeNodeRenderer({
   );
 }
 
-const FlushTable = styled(SimpleTable)`
+const FlushTable = styled(Table)`
   border-width: 1px 0 0;
   border-radius: 0;
   margin-top: ${p => p.theme.space.lg};
@@ -376,7 +375,7 @@ const FlushTable = styled(SimpleTable)`
   }
 `;
 
-const TreeRow = styled(SimpleTable.Row)`
+const TreeRow = styled(Table.Row)`
   [role='cell'] {
     min-height: 28px;
     padding-block: ${p => p.theme.space.xs};
