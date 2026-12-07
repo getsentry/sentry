@@ -146,6 +146,11 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         notebook = Notebook.objects.get(organization=self.organization)
         assert notebook.source_type == NotebookSourceType.DETECTOR
         assert notebook.source_key == str(UUID(investigation.id))
+        assert notebook.source["type"] == "detector"
+        assert notebook.source["ref"] == {
+            "detectorId": self.detector.id,
+            "occurrenceId": notebook.source_key,
+        }
         assert notebook.created_by_service_account_id == self.service_account_id
         assert notebook.title == "Investigating errors spike: 200 vs 10 (production)"
         assert list(notebook.projects.all()) == [self.project]

@@ -700,7 +700,13 @@ def start_detector_investigation_workflow(
             title=anomaly_investigation_title(input),
             source_type=NotebookSourceType.DETECTOR,
             source_key=source_key,
-            source=dict(input),
+            # Same shape as other source-backed notebooks: what it is about, and the
+            # anomaly as Sentry saw it when the investigation started.
+            source={
+                "type": NotebookSourceType.DETECTOR,
+                "ref": {"detectorId": input["detectorId"], "occurrenceId": source_key},
+                "snapshot": dict(input),
+            },
             source_revision=revision,
             project_ids=project_ids,
             filters={},
