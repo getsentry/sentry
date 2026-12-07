@@ -6,35 +6,9 @@ from django.test import override_settings
 from sentry.api.base import Endpoint
 from sentry.auth.scope_bundles import expand_scope_bundles
 from sentry.auth.services.auth.model import AuthenticatedToken
-from sentry.dashboards.endpoints.organization_dashboard_details import (
-    OrganizationDashboardVisitPermission,
-)
-from sentry.dashboards.endpoints.organization_dashboard_generate import (
-    OrganizationDashboardGeneratePermission,
-)
-from sentry.discover.endpoints.discover_saved_query_detail import DiscoverSavedQueryVisitPermission
-from sentry.explore.endpoints.explore_saved_query_detail import ExploreSavedQueryVisitPermission
-from sentry.issues.endpoints.organization_group_search_view_visit import (
-    GroupSearchViewVisitPermission,
-)
-from sentry.replays.endpoints.project_replay_viewed_by import ReplayViewedByPermission
-from sentry.seer.endpoints.issue_view_title_generate import IssueViewTitleGeneratePermission
 from sentry.testutils.pytest.fixtures import django_db_all
 
 READ_ONLY_BUNDLE = settings.SENTRY_SCOPE_BUNDLES["bundle:read_only"]
-READ_METHODS = {"GET", "HEAD", "OPTIONS"}
-# Non-read methods bundle:read_only may reach. Visits only update visit metadata, marking a replay
-# viewed only records the viewer, and generating a dashboard or an issue view title starts a Seer
-# run that returns a draft without saving anything.
-READ_ONLY_BUNDLE_WRITE_EXCEPTIONS = {
-    OrganizationDashboardVisitPermission,
-    DiscoverSavedQueryVisitPermission,
-    ExploreSavedQueryVisitPermission,
-    GroupSearchViewVisitPermission,
-    OrganizationDashboardGeneratePermission,
-    IssueViewTitleGeneratePermission,
-    ReplayViewedByPermission,
-}
 
 
 def test_read_only_bundle_scopes() -> None:
@@ -102,15 +76,13 @@ def test_read_only_bundle_reaches_no_writes() -> None:
         if not (view_class and issubclass(view_class, Endpoint)):
             continue
         for permission_class in view_class.permission_classes:
-            if permission_class in READ_ONLY_BUNDLE_WRITE_EXCEPTIONS:
-                continue
             scope_map = getattr(permission_class, "scope_map", None)
             if not isinstance(scope_map, dict):
                 continue
             writes.update(
-                (permission_class.__qualname__, method, scope)
+                (view_class.__qualname__, method, scope)
                 for method, scopes in scope_map.items()
-                if method not in READ_METHODS
+                if method not in view_class.read_only_methods
                 for scope in READ_ONLY_BUNDLE & set(scopes)
             )
     assert writes == set()

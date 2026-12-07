@@ -20,17 +20,14 @@ import {RequestError} from './utils/requestError/requestError';
 import {sanitizePath} from './utils/requestError/sanitizePath';
 import {testableWindowLocation} from './utils/testableWindowLocation';
 import * as qs from './utils/url/qs';
-import type {ReactRouter3Navigate} from './utils/useNavigate';
 import {EXPERIMENTAL_SPA} from './constants';
 
-/**
- * `api.tsx` is consumed outside React, so it can't use the `useNavigate` hook.
- * The app's bootstrap calls `setApiNavigate` once to install a navigate
- * function the auth-error handler can use.
- */
-let apiNavigate: ReactRouter3Navigate | null = null;
+type ApiNavigate = (to: string, options: {replace: boolean}) => void;
 
-export function setApiNavigate(navigate: ReactRouter3Navigate) {
+let apiNavigate: ApiNavigate | null = null;
+
+/** App bootstrap provides navigation for API auth redirects that run outside React. */
+export function setApiNavigate(navigate: ApiNavigate) {
   apiNavigate = navigate;
 }
 

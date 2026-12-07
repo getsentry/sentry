@@ -65,9 +65,6 @@
     "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
   "components/charts/errorPanel.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
-  "components/charts/groupStatusChart.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/charts/styles.tsx": {"@sentry/scraps/prefer-primitives": {"count": 4}},
   "components/clippedBox.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
@@ -132,17 +129,11 @@
   "components/events/breadcrumbs/breadcrumbsDataSection.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/events/breadcrumbs/breadcrumbsDrawer.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/events/breadcrumbs/breadcrumbsTimeline.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/events/breadcrumbs/utils.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/events/eventAttachments.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/events/eventMessage.tsx": {
@@ -334,9 +325,6 @@
   },
   "components/group/inboxBadges/timesTag.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "components/group/inboxBadges/unhandledTag.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/group/seenInfo.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 3},
@@ -748,9 +736,6 @@
   "components/searchQueryBuilder/tokens/filter/aggregateKey.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
-  "components/searchQueryBuilder/tokens/filter/functionDescription.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/searchQueryBuilder/tokens/filter/specificDatePicker.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
@@ -769,9 +754,6 @@
   "components/searchQueryBuilder/tokens/filterKeyListBox/index.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 3}
-  },
-  "components/searchQueryBuilder/tokens/filterKeyListBox/utils.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/searchQueryBuilder/tokens/freeText.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2}
@@ -828,7 +810,6 @@
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/slider/index.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "components/splitDiff.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "components/stackTrace/exceptionGroup.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -891,9 +872,6 @@
   },
   "components/tables/keyValueTable/keyValueTableDataRow.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/tables/simpleTable/index.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 6}
   },
   "components/teamSelector.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
   "components/timeline/index.stories.tsx": {
@@ -1208,9 +1186,6 @@
   },
   "views/dashboards/widgets/bigNumberWidget/differenceToPreviousPeriodValue.tsx": {
     "@sentry/scraps/prefer-container-responsive-props": {"count": 2}
-  },
-  "views/dashboards/widgets/common/widgetLoadingPanel.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/dashboards/widgets/detailsWidget/detailsWidgetVisualization.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
@@ -1744,9 +1719,6 @@
     "@sentry/scraps/no-dom-coupling": {"count": 4},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "views/insights/pages/domainViewHeader.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "views/insights/pages/mcp/onboarding.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 5},
     "@sentry/scraps/prefer-primitives": {"count": 2}
@@ -2068,9 +2040,6 @@
     "@sentry/scraps/no-dom-coupling": {"count": 3},
     "@sentry/scraps/prefer-primitives": {"count": 4}
   },
-  "views/performance/traceDetails/traceDrawer/details/transaction/sections/breadCrumbs.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "views/performance/traceDetails/traceDrawer/tabs/traceAiSpans.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
@@ -2258,9 +2227,6 @@
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "views/routeError.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
-  "views/seerExplorer/components/askUserQuestionBlock.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "views/seerExplorer/components/chat/responseGroup.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
