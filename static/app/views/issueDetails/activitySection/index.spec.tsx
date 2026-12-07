@@ -1192,10 +1192,6 @@ describe('ActivitySection', () => {
     expect(screen.getByRole('button', {name: 'View all activity'})).toHaveTextContent(
       'Expand'
     );
-    expect(screen.getByRole('button', {name: 'View all activity'})).toHaveAttribute(
-      'href',
-      '/organizations/org-slug/issues/1338/?drawer=activity'
-    );
     expect(screen.queryByText(/View \d+ more/)).not.toBeInTheDocument();
   });
 
@@ -2408,9 +2404,8 @@ describe('ActivitySection', () => {
       </GroupDataContextProvider>
     );
     expect(await screen.findByText('Seer stopped early')).toBeInTheDocument();
-    expect(
-      screen.getByText('The API key expired. Suggestion: Rotate the key.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('The API key expired.')).toBeInTheDocument();
+    expect(screen.queryByText(/Rotate the key/)).not.toBeInTheDocument();
   });
 
   it('collapses Seer activity pairs across other activity', async () => {

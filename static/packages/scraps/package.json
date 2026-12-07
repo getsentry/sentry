@@ -77,6 +77,10 @@
       "types": "./dist/backdrop/index.d.ts",
       "import": "./dist/backdrop/index.js"
     },
+    "./bottomSheet": {
+      "types": "./dist/bottomSheet/index.d.ts",
+      "import": "./dist/bottomSheet/index.js"
+    },
     "./emptyState": {
       "types": "./dist/emptyState/index.d.ts",
       "import": "./dist/emptyState/index.js"
@@ -423,6 +427,7 @@
     "zustand": "5.0.16"
   },
   "devDependencies": {
+    "@emotion/react": "^11.14.0",
     "@jest/environment": "30.5.1",
     "@jest/environment-jsdom-abstract": "30.5.1",
     "@rsbuild/plugin-react": "2.1.1",
@@ -455,5 +460,19 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "zod": "^4.6.7"
+  },
+  "peerDependenciesMeta": {
+    "@emotion/react": {
+      "optional": true
+    },
+    "@tanstack/react-form": {
+      "optional": true
+    },
+    "@tanstack/react-query": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
   }
 }

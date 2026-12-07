@@ -49,7 +49,6 @@ export type InvestigationListItem = {
   title: string;
   version: number;
   orchestration?: InvestigationOrchestrationSummary | null;
-  titleGeneration?: {status: 'pending' | 'running' | 'completed' | 'failed' | null};
   trigger?: InvestigationTrigger | null;
   workflowStatus?: WorkflowReport['status'];
 };
@@ -215,11 +214,6 @@ export type InvestigationDetail = InvestigationListItem & {
   workflowReport?: WorkflowReport;
 };
 
-export type InvestigationTitleGeneration = {
-  preview: string | null;
-  status: 'pending' | 'running' | 'completed' | 'failed' | null;
-};
-
 export type MetricOpenPeriodInvestigationSource = {
   ref: {groupId: string; openPeriodId: string};
   type: 'metric_open_period';
@@ -316,7 +310,7 @@ export type InvestigationUpdateDetectorAction = {
 
 export type InvestigationConnectTelemetryAction = {
   kind: 'connect_telemetry';
-  provider: 'datadog' | 'gcp';
+  provider: 'datadog' | 'gcp' | 'grafana';
 };
 
 export type InvestigationAction =

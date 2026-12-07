@@ -953,6 +953,13 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         assert self.organization.get_option("sentry:store_crash_reports") is None
         assert b"storeCrashReports" in resp.content
 
+    def test_rejects_markup_in_organization_name(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug, name="<b>Example</b>", status_code=400
+        )
+
+        assert response.data["name"] == ["Organization name cannot contain a URL or HTML."]
+
     def test_update_name_with_mapping_and_slug_reservation(self) -> None:
         response = self.get_success_response(self.organization.slug, name="SaNtRy")
 
@@ -1513,6 +1520,35 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
             self.organization.get_option("sentry:seer_default_coding_agent_integration_id") is None
         )
         assert response.data["defaultCodingAgentIntegrationId"] is None
+
+    @with_feature("organizations:investigations-first-class-slack")
+    def test_seer_investigation_slack_channel_id_can_be_set_and_cleared(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug, seerInvestigationSlackChannelId="C123"
+        )
+
+        assert response.data["seerInvestigationSlackChannelId"] == "C123"
+        assert self.organization.get_option("sentry:first_class_slack_seer_channel") == "C123"
+
+        response = self.get_success_response(
+            self.organization.slug, seerInvestigationSlackChannelId=None
+        )
+
+        assert response.data["seerInvestigationSlackChannelId"] is None
+
+    def test_seer_investigation_slack_channel_id_needs_the_feature_but_can_always_be_cleared(
+        self,
+    ) -> None:
+        self.organization.update_option("sentry:first_class_slack_seer_channel", "C123")
+
+        self.get_error_response(
+            self.organization.slug, status_code=400, seerInvestigationSlackChannelId="C456"
+        )
+        response = self.get_success_response(
+            self.organization.slug, seerInvestigationSlackChannelId=None
+        )
+
+        assert response.data["seerInvestigationSlackChannelId"] is None
 
     def test_granular_replay_permissions_flag_set(self) -> None:
         with assume_test_silo_mode_of(AuditLogEntry):
