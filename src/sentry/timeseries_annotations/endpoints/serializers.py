@@ -61,6 +61,7 @@ class TimeseriesAnnotationSerializer(Serializer):
             "scope": _SCOPE_LABELS[obj.scope],
             "severity": _SEVERITY_LABELS[obj.severity],
             "pinned": obj.pinned,
+            "title": obj.title,
             "description": obj.description,
             "tags": obj.tags,
             "createdBy": created_by,
@@ -81,6 +82,7 @@ class TimeseriesAnnotationSerializer(Serializer):
 class TimeseriesAnnotationPostSerializer(serializers.Serializer):
     annotationType = serializers.ChoiceField(choices=sorted(_TYPE_BY_LABEL))
     intervalType = serializers.ChoiceField(choices=sorted(_INTERVAL_BY_LABEL), default="point")
+    title = serializers.CharField(required=False, allow_blank=True, default="", max_length=200)
     description = serializers.CharField()
     startTimestamp = serializers.DateTimeField()
     endTimestamp = serializers.DateTimeField(required=False, allow_null=True)
@@ -136,6 +138,7 @@ class TimeseriesAnnotationFilterSerializer(serializers.Serializer):
 
 class TimeseriesAnnotationPutSerializer(serializers.Serializer):
     filters = TimeseriesAnnotationFilterSerializer()
+    title = serializers.CharField(required=False, allow_blank=True, max_length=200)
     description = serializers.CharField(required=False)
     severity = serializers.ChoiceField(choices=sorted(_SEVERITY_BY_LABEL), required=False)
     endTimestamp = serializers.DateTimeField(required=False, allow_null=True)
@@ -144,6 +147,10 @@ class TimeseriesAnnotationPutSerializer(serializers.Serializer):
         return Severity(_SEVERITY_BY_LABEL[value])
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        if not any(field in attrs for field in ("description", "severity", "endTimestamp")):
-            raise serializers.ValidationError("must include description, severity, or endTimestamp")
+        if not any(
+            field in attrs for field in ("title", "description", "severity", "endTimestamp")
+        ):
+            raise serializers.ValidationError(
+                "must include title, description, severity, or endTimestamp"
+            )
         return attrs

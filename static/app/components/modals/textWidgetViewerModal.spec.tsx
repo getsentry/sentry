@@ -1,5 +1,3 @@
-import type {Location} from 'history';
-import {DashboardFixture} from 'sentry-fixture/dashboard';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {UserFixture} from 'sentry-fixture/user';
 import {WidgetFixture} from 'sentry-fixture/widget';
@@ -13,7 +11,6 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {DisplayType} from 'sentry/views/dashboards/types';
 import type {DashboardPermissions, Widget} from 'sentry/views/dashboards/types';
-import {WidgetLegendSelectionState} from 'sentry/views/dashboards/widgetLegendSelectionState';
 
 import TextWidgetViewerModal from './textWidgetViewerModal';
 
@@ -46,22 +43,6 @@ function renderModal({
   routerQuery?: Record<string, string>;
   widget?: Widget;
 } = {}) {
-  const widgetLegendLocation = {
-    pathname: '/mock-pathname/',
-    query: routerQuery,
-    hash: '',
-    search: '',
-    state: undefined,
-    key: 'initial',
-  } as Location;
-
-  const widgetLegendState = new WidgetLegendSelectionState({
-    location: widgetLegendLocation,
-    dashboard: DashboardFixture([widget], {id: 'new', title: 'Dashboard'}),
-    organization,
-    navigate: jest.fn(),
-  });
-
   return render(
     <TextWidgetViewerModal
       Header={stubEl}
@@ -71,7 +52,6 @@ function renderModal({
       closeModal={closeModal}
       organization={organization}
       widget={widget}
-      widgetLegendState={widgetLegendState}
       onEdit={onEdit}
       dashboardPermissions={dashboardPermissions}
       dashboardCreator={dashboardCreator}

@@ -1,0 +1,30 @@
+{% load sentry_helpers %}{% security_contact as security_email %}{% autoescape off %}{% with count=tokens|length %}{% if organization_name %}Sentry revoked {{ count|pluralize:"an auth token,auth tokens" }} for your organization {{ organization_name }}{% else %}Sentry revoked {{ count|pluralize:"a personal auth token,personal auth tokens" }} on your account{% endif %} because {{ count|pluralize:"it was,they were" }} publicly exposed. {{ count|pluralize:"It no longer works,They no longer work" }}, so anything still using {{ count|pluralize:"it,them" }}, such as a CI pipeline, fails until you replace {{ count|pluralize:"it,them" }}.
+
+Revoked {{ count|pluralize:"token,tokens" }}{% if count > 1 %} ({{ count }}){% endif %}:
+{% for token in tokens %}
+- {{ token.type }}{% if token.name %} "{{ token.name }}"{% endif %}{% if token.last_characters %}, ending in {{ token.last_characters }}{% endif %}
+{% if token.created_at %}  Created:   {{ token.created_at|date:"M j, Y" }}{% if token.created_by %} by {{ token.created_by }}{% endif %}
+{% endif %}{% if token.last_used_at %}  Last used: {{ token.last_used_at|date:"M j, Y, H:i e" }}{% if token.last_used_project %} (project {{ token.last_used_project }}){% endif %}
+{% endif %}{% if token.scopes %}  Scopes:    {{ token.scopes }}
+{% endif %}  Revoked:   {{ token.revoked_at|date:"M j, Y, H:i e" }}
+  SHA-256:   {{ token.sha256 }}
+{% endfor %}
+What to do next:
+
+1. Check for unauthorized use. Revoking a token stops further use, but it doesn't tell us whether anyone used it before then. {% if audit_log_url %}Look for activity you don't recognize in your organization's audit log (Settings > Audit Log):
+   {{ audit_log_url }}{% else %}Look for activity you don't recognize in the organizations you belong to, or ask an owner to check the audit log.{% endif %}
+
+2. Remove the exposed {{ count|pluralize:"token,tokens" }} from wherever {{ count|pluralize:"it was,they were" }} published, such as a repository and its history, or build logs. Check whether other secrets stored in the same place were exposed too.
+
+3. If something still needs a token, create a replacement with only the scopes it needs, store it as a secret, and update the job or integration that used the old one.{% if organization_name %} If you aren't sure where a token was used, ask its creator.{% endif %}
+{% for link in manage_links %}   Settings > {{ link.label }}: {{ link.url }}
+{% endfor %}
+To check whether a token you still have stored is one of these, compare its SHA-256 hash with the ones above.
+{% if security_email %}
+Questions? Contact {{ security_email }}. Never include a token in your message.
+{% endif %}
+Read more about Sentry auth tokens:
+https://docs.sentry.io/account/auth-tokens/
+
+You're receiving this because {% if organization_name %}you're an owner of the {{ organization_name }} organization on Sentry{% else %}{{ count|pluralize:"this token belongs,these tokens belong" }} to your Sentry account{% endif %}.
+{% endwith %}{% endautoescape %}

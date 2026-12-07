@@ -12,10 +12,12 @@ from sentry.integrations.github.status_check import GitHubCheckStatus
 from sentry.integrations.source_code_management.status_check import StatusCheckStatus
 from sentry.models.commitcomparison import CommitComparison
 from sentry.models.project import Project
+from sentry.preprod.approvals import approval_matches, snapshot_approval_result
 from sentry.preprod.models import (
     PreprodArtifact,
     PreprodComparisonApproval,
 )
+from sentry.preprod.size_analysis.webhooks import send_status_changed_webhook
 from sentry.preprod.snapshots.constants import MISSING_BASE_GRACE_PERIOD_SECONDS
 from sentry.preprod.snapshots.models import PreprodSnapshotComparison, PreprodSnapshotMetrics
 from sentry.preprod.snapshots.utils import (
@@ -98,7 +100,7 @@ def evaluate_snapshot_status(
     metrics_ids = [m.id for m in snapshot_metrics_map.values()]
     comparisons_qs = PreprodSnapshotComparison.objects.filter(
         head_snapshot_metrics_id__in=metrics_ids,
-    )
+    ).order_by("id")
     comparisons_map: dict[int, PreprodSnapshotComparison] = {
         c.head_snapshot_metrics_id: c for c in comparisons_qs
     }
@@ -110,7 +112,10 @@ def evaluate_snapshot_status(
         approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
     )
     for approval in approval_qs:
-        approvals_map[approval.preprod_artifact_id] = approval
+        metrics = snapshot_metrics_map.get(approval.preprod_artifact_id)
+        comparison = comparisons_map.get(metrics.id) if metrics else None
+        if approval_matches(approval, snapshot_approval_result(comparison)):
+            approvals_map[approval.preprod_artifact_id] = approval
 
     base_artifact_map = PreprodArtifact.get_base_artifacts_for_commit(
         artifacts, require_snapshot_metrics=True
@@ -294,6 +299,16 @@ def create_preprod_snapshot_status_check_task(
                         approval_status=PreprodComparisonApproval.ApprovalStatus.NEEDS_APPROVAL,
                     )
 
+    if evaluation.missing_base == MissingBaseState.WAITING:
+        update_preprod_snapshot_vcs(
+            preprod_artifact_id=preprod_artifact_id,
+            caller="missing_base_timeout",
+            is_timeout_check=True,
+            countdown=MISSING_BASE_GRACE_PERIOD_SECONDS,
+        )
+
+    send_status_changed_webhook(preprod_artifact, feature_type="snapshots")
+
     client, repository = get_status_check_client(preprod_artifact.project, commit_comparison)
     if not client or not repository:
         return
@@ -314,7 +329,6 @@ def create_preprod_snapshot_status_check_task(
         return
 
     approve_action_identifier: str | None = None
-    waiting_for_base = False
 
     if not has_base_artifacts:
         if evaluation.missing_base == MissingBaseState.FIRST_UPLOAD:
@@ -339,7 +353,6 @@ def create_preprod_snapshot_status_check_task(
                     )
                 )
             elif evaluation.missing_base == MissingBaseState.WAITING:
-                waiting_for_base = True
                 title, subtitle, summary = format_waiting_for_base_snapshot_status_check_messages(
                     all_artifacts,
                     snapshot_metrics_map,
@@ -418,14 +431,6 @@ def create_preprod_snapshot_status_check_task(
         target_url=target_url,
         approve_action_identifier=approve_action_identifier,
     )
-
-    if waiting_for_base:
-        update_preprod_snapshot_vcs(
-            preprod_artifact_id=preprod_artifact_id,
-            caller="missing_base_timeout",
-            is_timeout_check=True,
-            countdown=MISSING_BASE_GRACE_PERIOD_SECONDS,
-        )
 
 
 def _compute_snapshot_status(

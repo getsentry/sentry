@@ -44,6 +44,7 @@ from sentry.api.helpers.ingestion_delay import (
 )
 from sentry.api.helpers.timeseries_cache import (
     DASHBOARD_TIMESERIES_REFERRER_PREFIX,
+    TimeseriesCache,
     add_cache_time_filter,
     is_dashboard_chart_referrer,
     read_timeseries_cache,
@@ -65,6 +66,7 @@ from sentry.ingestion_delay.status import IngestionDelayStatus
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.search.eap.preprod_size.config import PreprodSizeSearchResolverConfig
+from sentry.search.eap.resolver import SearchResolver
 from sentry.search.eap.trace_metrics.config import (
     TraceMetricsSearchResolverConfig,
     get_trace_metric_from_request,
@@ -76,9 +78,6 @@ from sentry.snuba import (
     discover,
     errors,
     functions,
-    metrics_enhanced_performance,
-    metrics_performance,
-    spans_metrics,
     transactions,
 )
 from sentry.snuba.enrichment_attributes_rpc import EnrichmentAttributes
@@ -101,9 +100,6 @@ TOP_EVENTS_DATASETS = {
     discover,
     EnrichmentAttributes,
     functions,
-    metrics_performance,
-    metrics_enhanced_performance,
-    spans_metrics,
     Spans,
     OurLogs,
     PreprodSize,
@@ -322,14 +318,8 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 if dataset not in TOP_EVENTS_DATASETS:
                     raise ParseError(detail=f"{dataset} doesn't support topEvents yet")
 
-            metrics_enhanced = dataset in {
-                metrics_performance,
-                metrics_enhanced_performance,
-            }
             use_rpc = dataset in RPC_DATASETS
 
-            sentry_sdk.set_tag("performance.metrics_enhanced", metrics_enhanced)
-            sentry_sdk.set_attribute("performance.metrics_enhanced", metrics_enhanced)
             try:
                 snuba_params = self.get_snuba_params(
                     request,
@@ -478,6 +468,159 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 saved_formulas=saved_formulas if dataset in [Spans, OurLogs] else None,
             )
 
+    def get_top_events_series(
+        self,
+        *,
+        request: Request,
+        organization: Organization,
+        top_events: int,
+        dataset: Any,
+        query_columns: list[str],
+        query: str,
+        snuba_params: SnubaParams,
+        rollup: int,
+        additional_queries: AdditionalQueries,
+        rpc_config: SearchResolverConfig | None,
+        transformations: Mapping[int, Sequence[Transformation]] | None,
+        wait_for_ingestion_delay: Callable[[], IngestionDelayStatus | None] | None,
+        referrer: str,
+        query_source: QuerySource,
+        include_other: bool,
+        loaded_cache: TimeseriesCache,
+    ) -> SnubaTSResult | dict[str, SnubaTSResult]:
+        raw_groupby = self.get_field_list(organization, request, param_name="groupBy")
+        raw_orderby = self.get_orderby(request)
+        groupby_equations = self.get_equation_list(organization, request, param_name="groupBy")
+        if len(raw_groupby) == 0:
+            raise ParseError("groupBy is a required parameter when doing topEvents")
+        if "timestamp" in raw_groupby:
+            raise ParseError("Cannot group by timestamp")
+        if raw_orderby:
+            if "timestamp" in [col.strip("-") for col in raw_orderby]:
+                raise ParseError("Cannot order by timestamp")
+        if rpc_config is not None:
+            top_events_data = dataset.run_top_events_table_query(
+                params=snuba_params,
+                query_string=query,
+                y_axes=query_columns,
+                raw_groupby=raw_groupby,
+                orderby=raw_orderby,
+                limit=top_events,
+                referrer=referrer,
+                config=rpc_config,
+                sampling_mode=snuba_params.sampling_mode,
+                equations=groupby_equations,
+                additional_queries=additional_queries,
+            )
+            series_caches, filter_start = read_top_events_cache(
+                loaded_cache,
+                top_events_data,
+                raw_groupby,
+                include_other,
+                snuba_params,
+                rollup,
+            )
+            timeseries_query = query
+            if filter_start is not None:
+                timeseries_query = add_cache_time_filter(query, filter_start)
+            top_events_result = dataset.run_top_events_timeseries_query(
+                params=snuba_params,
+                query_string=query,
+                y_axes=query_columns,
+                raw_groupby=raw_groupby,
+                orderby=raw_orderby,
+                limit=top_events,
+                include_other=include_other,
+                referrer=referrer,
+                config=rpc_config,
+                sampling_mode=snuba_params.sampling_mode,
+                equations=groupby_equations,
+                additional_queries=additional_queries,
+                transformations=transformations,
+                top_events=top_events_data,
+                timeseries_query_string=timeseries_query,
+            )
+            top_events_result = update_top_events_result_with_cache(
+                series_caches, top_events_result, snuba_params, query_columns, rpc_config
+            )
+            store_complete_through(series_caches.values(), wait_for_ingestion_delay)
+            return top_events_result
+        else:
+            return dataset.top_events_timeseries(
+                timeseries_columns=query_columns,
+                selected_columns=raw_groupby,
+                equations=self.get_equation_list(organization, request),
+                user_query=query,
+                snuba_params=snuba_params,
+                orderby=raw_orderby,
+                rollup=rollup,
+                limit=top_events,
+                organization=organization,
+                referrer=referrer + ".find-topn",
+                allow_empty=False,
+                zerofill_results=True,
+                include_other=include_other,
+                query_source=query_source,
+                transform_alias_to_input_format=True,
+                fallback_to_transactions=True,
+            )
+
+    def get_single_series(
+        self,
+        *,
+        dataset: Any,
+        query_columns: list[str],
+        query: str,
+        snuba_params: SnubaParams,
+        rollup: int,
+        comparison_delta: timedelta | None,
+        additional_queries: AdditionalQueries,
+        rpc_config: SearchResolverConfig | None,
+        transformations: Mapping[int, Sequence[Transformation]] | None,
+        wait_for_ingestion_delay: Callable[[], IngestionDelayStatus | None] | None,
+        referrer: str,
+        query_source: QuerySource,
+        allow_metric_aggregates: bool,
+        dataset_label: str,
+        loaded_cache: TimeseriesCache,
+        search_resolver: SearchResolver | None,
+    ) -> SnubaTSResult:
+        if rpc_config is not None:
+            timeseries_query = query
+            if loaded_cache.candidate and loaded_cache.filter_start is not None:
+                timeseries_query = add_cache_time_filter(query, loaded_cache.filter_start)
+            result = dataset.run_timeseries_query(
+                params=snuba_params,
+                query_string=timeseries_query,
+                y_axes=query_columns,
+                referrer=referrer,
+                config=rpc_config,
+                sampling_mode=snuba_params.sampling_mode,
+                comparison_delta=comparison_delta,
+                additional_queries=additional_queries,
+                transformations=transformations,
+                search_resolver=search_resolver,
+            )
+            update_result_with_cache(loaded_cache, result, snuba_params)
+            store_complete_through([loaded_cache], wait_for_ingestion_delay)
+            record_dashboard_timeseries_result_size(referrer, dataset_label, result)
+            return result
+        else:
+            return dataset.timeseries_query(
+                selected_columns=query_columns,
+                query=query,
+                snuba_params=snuba_params,
+                rollup=rollup,
+                referrer=referrer,
+                zerofill_results=True,
+                comparison_delta=comparison_delta,
+                allow_metric_aggregates=allow_metric_aggregates,
+                has_metrics=True,
+                query_source=query_source,
+                fallback_to_transactions=True,
+                transform_alias_to_input_format=True,
+            )
+
     def get_event_stats(
         self,
         request: Request,
@@ -516,7 +659,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         # request. Logging allowlisted (unblocked) orgs too lets us see who
         # still relies on these datasets before shrinking the allowlist.
         is_external_api_request = request.auth and referrer == Referrer.API_AUTH_TOKEN_EVENTS
-        is_legacy_dataset = dataset in {transactions, discover, metrics_enhanced_performance}
+        is_legacy_dataset = dataset in {transactions, discover}
         is_blocked = features.has(
             "organizations:events-endpoint-transactions-discover-blocked",
             organization,
@@ -534,15 +677,20 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     "endpoint_name": "organization-events-timeseries",
                 },
             )
-        incremental_loading = not transformations and features.has(
+        if transformations:
+            cache_disabled_reason: str | None = "transformations"
+        elif not features.has(
             "organizations:explore-incremental-timeseries",
             organization,
             actor=request.user,
-        )
-        # skipCache only applies while incremental caching is enabled.
-        skip_cache = incremental_loading and request.GET.get("skipCache") == "1"
+        ):
+            cache_disabled_reason = "flag_off"
+        elif request.GET.get("skipCache") == "1":
+            cache_disabled_reason = "skip_cache"
+        else:
+            cache_disabled_reason = None
         loaded_cache = read_timeseries_cache(
-            enabled=incremental_loading and not skip_cache,
+            disabled_reason=cache_disabled_reason,
             request=request,
             dataset=dataset,
             rollup=rollup,
@@ -567,120 +715,50 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 sampling_mode=snuba_params.sampling_mode,
                 additional_queries=additional_queries,
             )
-            loaded_cache.candidate = loaded_cache.candidate and not externally_scoped
+            if externally_scoped:
+                loaded_cache.candidate = False
+                # read_timeseries_cache already recorded a hit or miss for the shared cache.
+                sentry_sdk.set_attribute("query.cache.hit", "false")
+                sentry_sdk.set_attribute("query.cache.invalid_reason", "externally_scoped")
+                sentry_sdk.set_attribute("query.cache.truncated", "None")
 
         if top_events > 0:
-            raw_groupby = self.get_field_list(organization, request, param_name="groupBy")
-            raw_orderby = self.get_orderby(request)
-            groupby_equations = self.get_equation_list(organization, request, param_name="groupBy")
-            if len(raw_groupby) == 0:
-                raise ParseError("groupBy is a required parameter when doing topEvents")
-            if "timestamp" in raw_groupby:
-                raise ParseError("Cannot group by timestamp")
-            if raw_orderby:
-                if "timestamp" in [col.strip("-") for col in raw_orderby]:
-                    raise ParseError("Cannot order by timestamp")
-            if rpc_config is not None:
-                top_events_data = dataset.run_top_events_table_query(
-                    params=snuba_params,
-                    query_string=query,
-                    y_axes=query_columns,
-                    raw_groupby=raw_groupby,
-                    orderby=raw_orderby,
-                    limit=top_events,
-                    referrer=referrer,
-                    config=rpc_config,
-                    sampling_mode=snuba_params.sampling_mode,
-                    equations=groupby_equations,
-                    additional_queries=additional_queries,
-                )
-                series_caches, filter_start = read_top_events_cache(
-                    loaded_cache,
-                    top_events_data,
-                    raw_groupby,
-                    include_other,
-                    snuba_params,
-                    rollup,
-                )
-                timeseries_query = query
-                if filter_start is not None:
-                    timeseries_query = add_cache_time_filter(query, filter_start)
-                top_events_result = dataset.run_top_events_timeseries_query(
-                    params=snuba_params,
-                    query_string=query,
-                    y_axes=query_columns,
-                    raw_groupby=raw_groupby,
-                    orderby=raw_orderby,
-                    limit=top_events,
-                    include_other=include_other,
-                    referrer=referrer,
-                    config=rpc_config,
-                    sampling_mode=snuba_params.sampling_mode,
-                    equations=groupby_equations,
-                    additional_queries=additional_queries,
-                    transformations=transformations,
-                    top_events=top_events_data,
-                    timeseries_query_string=timeseries_query,
-                )
-                top_events_result = update_top_events_result_with_cache(
-                    series_caches, top_events_result, snuba_params, query_columns, rpc_config
-                )
-                store_complete_through(series_caches.values(), wait_for_ingestion_delay)
-                return top_events_result
-            else:
-                return dataset.top_events_timeseries(
-                    timeseries_columns=query_columns,
-                    selected_columns=raw_groupby,
-                    equations=self.get_equation_list(organization, request),
-                    user_query=query,
-                    snuba_params=snuba_params,
-                    orderby=raw_orderby,
-                    rollup=rollup,
-                    limit=top_events,
-                    organization=organization,
-                    referrer=referrer + ".find-topn",
-                    allow_empty=False,
-                    zerofill_results=True,
-                    include_other=include_other,
-                    query_source=query_source,
-                    transform_alias_to_input_format=True,
-                    fallback_to_transactions=True,
-                )
-
-        if rpc_config is not None:
-            timeseries_query = query
-            if loaded_cache.candidate and loaded_cache.filter_start is not None:
-                timeseries_query = add_cache_time_filter(query, loaded_cache.filter_start)
-            result = dataset.run_timeseries_query(
-                params=snuba_params,
-                query_string=timeseries_query,
-                y_axes=query_columns,
-                referrer=referrer,
-                config=rpc_config,
-                sampling_mode=snuba_params.sampling_mode,
-                comparison_delta=comparison_delta,
-                additional_queries=additional_queries,
-                transformations=transformations,
-                search_resolver=search_resolver,
-            )
-            update_result_with_cache(loaded_cache, result, snuba_params)
-            store_complete_through([loaded_cache], wait_for_ingestion_delay)
-            record_dashboard_timeseries_result_size(referrer, dataset_label, result)
-            return result
-        else:
-            return dataset.timeseries_query(
-                selected_columns=query_columns,
+            return self.get_top_events_series(
+                request=request,
+                organization=organization,
+                top_events=top_events,
+                dataset=dataset,
+                query_columns=query_columns,
                 query=query,
                 snuba_params=snuba_params,
                 rollup=rollup,
+                additional_queries=additional_queries,
+                rpc_config=rpc_config,
+                transformations=transformations,
+                wait_for_ingestion_delay=wait_for_ingestion_delay,
                 referrer=referrer,
-                zerofill_results=True,
-                comparison_delta=comparison_delta,
-                allow_metric_aggregates=allow_metric_aggregates,
-                has_metrics=True,
                 query_source=query_source,
-                fallback_to_transactions=True,
-                transform_alias_to_input_format=True,
+                include_other=include_other,
+                loaded_cache=loaded_cache,
+            )
+        else:
+            return self.get_single_series(
+                dataset=dataset,
+                query_columns=query_columns,
+                query=query,
+                snuba_params=snuba_params,
+                rollup=rollup,
+                comparison_delta=comparison_delta,
+                additional_queries=additional_queries,
+                rpc_config=rpc_config,
+                transformations=transformations,
+                wait_for_ingestion_delay=wait_for_ingestion_delay,
+                referrer=referrer,
+                query_source=query_source,
+                allow_metric_aggregates=allow_metric_aggregates,
+                dataset_label=dataset_label,
+                loaded_cache=loaded_cache,
+                search_resolver=search_resolver,
             )
 
     def serialize_stats_data(

@@ -18,6 +18,8 @@ from sentry.models.authidentity import AuthIdentity
 from sentry.models.authprovider import AuthProvider
 from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.organizationmember import INVITE_DAYS_VALID, InviteStatus, OrganizationMember
+from sentry.replays.models import OrganizationMemberReplayAccess
+from sentry.replays.permissions import REPLAY_SCOPES
 from sentry.silo.base import SiloMode
 from sentry.silo.safety import unguarded_write
 from sentry.testutils.cases import TestCase
@@ -446,6 +448,42 @@ class OrganizationMemberTest(TestCase, HybridCloudTestMixin):
         assert "dashboard:read" in scopes
         assert "alerts:write" not in scopes
 
+    def test_replay_scopes_without_granular_replay_permissions(self) -> None:
+        member = self.create_member(
+            organization=self.organization, role="admin", email="test@example.com"
+        )
+
+        assert REPLAY_SCOPES <= member.get_scopes()
+
+    def test_replay_scopes_with_granular_replay_permissions_and_empty_allowlist(self) -> None:
+        self.organization.update_option("sentry:granular-replay-permissions", True)
+        for role in ("member", "admin", "manager", "owner"):
+            member = self.create_member(
+                organization=self.organization, role=role, email=f"{role}@example.com"
+            )
+
+            scopes = member.get_scopes()
+            assert "replay:read" not in scopes
+            assert "replay:write" not in scopes
+            assert "event:read" in scopes
+
+    def test_replay_scopes_with_granular_replay_permissions_and_allowlist(self) -> None:
+        self.organization.update_option("sentry:granular-replay-permissions", True)
+        allowed = self.create_member(
+            organization=self.organization, role="admin", email="allowed@example.com"
+        )
+        denied = self.create_member(
+            organization=self.organization, role="admin", email="denied@example.com"
+        )
+        OrganizationMemberReplayAccess.objects.create(organizationmember=allowed)
+
+        assert REPLAY_SCOPES <= allowed.get_scopes()
+        assert not REPLAY_SCOPES & denied.get_scopes()
+
+        self.organization.update_option("sentry:granular-replay-permissions", False)
+
+        assert REPLAY_SCOPES <= denied.get_scopes()
+
     def test_get_contactable_members_for_org(self) -> None:
         organization = self.create_organization()
         user1 = self.create_user()
@@ -564,6 +602,18 @@ class OrganizationMemberTest(TestCase, HybridCloudTestMixin):
         )
         with unguarded_write(using=router.db_for_write(OrganizationMember)):
             member.update(role="manager")
+        assert member.get_allowed_org_roles_to_invite() == [
+            roles.get("member"),
+            roles.get("admin"),
+            roles.get("manager"),
+        ]
+
+    def test_get_allowed_org_roles_to_invite_without_replay_access(self) -> None:
+        self.organization.update_option("sentry:granular-replay-permissions", True)
+        member = self.create_member(
+            user=self.create_user(), organization=self.organization, role="manager"
+        )
+
         assert member.get_allowed_org_roles_to_invite() == [
             roles.get("member"),
             roles.get("admin"),

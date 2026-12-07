@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {useDebouncedValue} from '@tanstack/react-pacer';
@@ -9,7 +9,7 @@ import {Button} from '@sentry/scraps/button';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {TableCore, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {
@@ -75,8 +75,7 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
   const api = useApi();
   const queryClient = useQueryClient();
 
-  const elementRef = useRef<HTMLTableCellElement>(null);
-  const {width: containerWidth} = useDimensions({elementRef});
+  const {ref: elementRef, width: containerWidth} = useDimensions();
   const [timelineWidth] = useDebouncedValue(containerWidth, {wait: 500});
 
   // Use the nextCheckIn timestamp from the earliest scheduled environment as a
@@ -275,7 +274,7 @@ const TimelineHeaderRow = styled(SimpleTable.HeaderRow)`
   position: static;
 `;
 
-const TimelineHeaderCell = styled(Table.HeadCell)`
+const TimelineHeaderCell = styled(TableCore.HeadCell)`
   position: static;
   flex-direction: column;
   font-weight: ${p => p.theme.font.weight.sans.regular};

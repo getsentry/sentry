@@ -1,6 +1,6 @@
 import styled from '@emotion/styled';
 
-import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {TableCore, type TableColumnConfig} from '@sentry/scraps/table';
 
 interface Row {
   browser: string;
@@ -22,29 +22,29 @@ const data: Row[] = [
 export function OverviewDemo() {
   return (
     <StyledTable columns={columns}>
-      <Table.Head>
-        <Table.Row>
+      <TableCore.Head>
+        <TableCore.Row>
           {columns.map((column, index) => (
-            <Table.HeadCell columnIndex={index} key={column.key}>
+            <TableCore.HeadCell columnIndex={index} key={column.key}>
               {column.key}
-            </Table.HeadCell>
+            </TableCore.HeadCell>
           ))}
-        </Table.Row>
-      </Table.Head>
-      <Table.Body>
+        </TableCore.Row>
+      </TableCore.Head>
+      <TableCore.Body>
         {data.map(row => (
-          <Table.Row divider key={row.transaction}>
+          <TableCore.Row divider key={row.transaction}>
             {columns.map(column => (
-              <Table.Cell key={column.key}>{row[column.key]}</Table.Cell>
+              <TableCore.Cell key={column.key}>{row[column.key]}</TableCore.Cell>
             ))}
-          </Table.Row>
+          </TableCore.Row>
         ))}
-      </Table.Body>
+      </TableCore.Body>
     </StyledTable>
   );
 }
 
-const StyledTable = styled(Table)`
+const StyledTable = styled(TableCore)`
   border: 1px solid ${p => p.theme.tokens.border.primary};
   border-radius: ${p => p.theme.radius.md};
 

@@ -15,7 +15,6 @@ import {RouteConfigProvider} from './router/routeConfigContext';
 import {routes} from './router/routes';
 import {ServiceWorkerProvider} from './serviceWorker/client/serviceWorkerContext';
 import {useColorscheme} from './utils/useColorscheme';
-import {createReactRouter3Navigate} from './utils/useNavigate';
 import {setApiNavigate} from './api';
 import {AppQueryClientProvider} from './appQueryClient';
 import {USE_TANSTACK_DEVTOOL} from './constants';
@@ -34,7 +33,7 @@ const SentryTanStackDevtools =
 function buildRouter() {
   const sentryCreateBrowserRouter = wrapCreateBrowserRouter(createBrowserRouter);
   const router = sentryCreateBrowserRouter(routes());
-  setApiNavigate(createReactRouter3Navigate(router));
+  setApiNavigate(router.navigate.bind(router));
 
   return router;
 }

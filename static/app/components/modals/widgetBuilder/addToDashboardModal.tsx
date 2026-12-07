@@ -61,7 +61,6 @@ import {
 } from 'sentry/views/dashboards/widgetBuilder/utils';
 import {convertWidgetToQueryParams} from 'sentry/views/dashboards/widgetBuilder/utils/convertWidgetToBuilderStateParams';
 import WidgetCard from 'sentry/views/dashboards/widgetCard';
-import {WidgetLegendNameEncoderDecoder} from 'sentry/views/dashboards/widgetLegendNameEncoderDecoder';
 import {WidgetLegendSelectionState} from 'sentry/views/dashboards/widgetLegendSelectionState';
 import {getDefaultWidgets} from 'sentry/views/dashboards/widgetLibrary/data';
 import type {TabularColumn} from 'sentry/views/dashboards/widgets/common/types';
@@ -406,11 +405,6 @@ function AddToDashboardModal({
     dashboard: selectedDashboard,
   });
 
-  const unselectedReleasesForCharts = {
-    [WidgetLegendNameEncoderDecoder.encodeSeriesNameForLegend('Releases', widget.id)]:
-      false,
-  };
-
   // Used to refresh sort in table widgets
   const getUpdatedWidgetQueries = () => {
     if (orderBy && widget.queries[0]?.orderby) {
@@ -488,14 +482,8 @@ function AddToDashboardModal({
                 tableWidths,
                 queries: getUpdatedWidgetQueries(),
               }}
-              shouldResize
               widgetLegendState={widgetLegendState}
               onLegendSelectChanged={() => {}}
-              legendOptions={
-                widgetLegendState.widgetRequiresLegendUnselection(widget)
-                  ? {selected: unselectedReleasesForCharts}
-                  : undefined
-              }
               disableFullscreen
               onWidgetTableResizeColumn={handleWidgetTableColumnResize}
               onWidgetTableSort={handleWidgetTableSort}

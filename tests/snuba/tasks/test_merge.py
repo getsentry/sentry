@@ -3,7 +3,6 @@ from sentry.issues.merge import handle_merge
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     OperationStatus,
-    OperationStep,
 )
 from sentry.models.grouphash import GroupHash
 from sentry.testutils.cases import SnubaTestCase, TestCase
@@ -58,7 +57,7 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
         assert operation.service_account_id is None
         assert set(operation.source_group_ids) == {source.id for source in sources}
         assert set(operation.source_hashes_at_acceptance) == hashes
-        assert operation.batch_cursor == {"completed_source_id": operation.source_group_ids[-1]}
+        assert operation.batch_cursor == {}
         assert operation.sample_event_ids_by_source == {
             str(first.group_id): {
                 "event_id": first.event_id,
@@ -70,6 +69,5 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
             },
             str(empty.id): None,
         }
-        assert operation.status == OperationStatus.RUNNING
-        assert operation.step == OperationStep.WAIT_FOR_SNUBA
+        assert operation.status == OperationStatus.WAITING_FOR_SNUBA
         assert operation.historical_cutoff is not None
