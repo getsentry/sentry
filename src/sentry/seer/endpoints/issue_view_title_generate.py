@@ -22,8 +22,11 @@ class IssueViewTitleGenerateSerializer(serializers.Serializer):
 
 
 class IssueViewTitleGeneratePermission(OrganizationPermission):
+    # Suggests a name for a new issue view. It saves nothing, so POST takes the read
+    # scope. Only the UI calls this private endpoint, so it accepts only saved_query;
+    # tokens holding org:read still get in through deprecated scope translation.
     scope_map = {
-        "POST": ["org:read"],
+        "POST": ["saved_query:read"],
     }
 
 
