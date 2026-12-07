@@ -1,5 +1,6 @@
-import isPlainObject from 'lodash/isPlainObject';
 import omit from 'lodash/omit';
+import {parseAsJson} from 'nuqs';
+import {z} from 'zod';
 
 import {EMPTY_DASHBOARD} from './data';
 import {assignDefaultLayout, assignTempId, getInitialColumnDepths} from './layoutUtils';
@@ -9,6 +10,12 @@ import {cloneDashboard} from './utils';
 // The URL fragment is never sent to the server, so the payload stays out of
 // request logs.
 const DRAFT_DASHBOARD_HASH_PARAM = 'dashboard';
+
+// Only the shape the create flow relies on is checked. Saving runs the full
+// dashboard serializer on the server.
+const parseAsDraftDashboard = parseAsJson(
+  z.looseObject({widgets: z.array(z.looseObject({}))})
+);
 
 /**
  * Reads a draft dashboard from a `#dashboard=<base64url JSON>` URL fragment.
@@ -23,20 +30,21 @@ export function getDraftDashboardFromHash(hash: string): DashboardDetails | null
     return null;
   }
 
-  let data: unknown;
+  let json: string;
   try {
-    data = JSON.parse(decodeBase64Url(encoded));
+    json = decodeBase64Url(encoded);
   } catch {
     return null;
   }
 
-  if (!isPlainObject(data) || !Array.isArray((data as DashboardDetails).widgets)) {
+  const data = parseAsDraftDashboard.parse(json);
+  if (!data) {
     return null;
   }
 
   // Drop the fields that tie the payload to a saved dashboard, so saving
   // creates a new one.
-  const dashboard = omit(data as DashboardDetails, [
+  const dashboard = omit(data as unknown as DashboardDetails, [
     'id',
     'dateCreated',
     'createdBy',
