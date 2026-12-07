@@ -5,6 +5,7 @@ import type {PageFilters} from 'sentry/types/core';
 import * as qs from 'sentry/utils/url/qs';
 import type {DashboardFilters, Widget} from 'sentry/views/dashboards/types';
 import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
+import {SCORE_BREAKDOWN_WHEEL_TRACE_METRICS_WIDGET} from 'sentry/views/dashboards/widgetLibrary/webVitalsWidgets';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
 
 import {getWidgetMetricsUrl} from './getWidgetMetricsUrl';
@@ -154,6 +155,28 @@ describe('getWidgetMetricsUrl', () => {
         type: 'distribution',
         unit: 'ratio',
       });
+    });
+
+    it('opens the five score metrics for the performance score wheel', () => {
+      const url = getWidgetMetricsUrl(
+        SCORE_BREAKDOWN_WHEEL_TRACE_METRICS_WIDGET,
+        undefined,
+        selection,
+        organization
+      );
+      const {params} = parseMetricsUrl(url);
+      const metrics = Array.isArray(params.metric) ? params.metric : [params.metric];
+
+      expect(metrics.map(metric => JSON.parse(metric!).metric.name)).toEqual([
+        'browser.web_vital.lcp.score',
+        'browser.web_vital.fcp.score',
+        'browser.web_vital.inp.score',
+        'browser.web_vital.cls.score',
+        'browser.web_vital.ttfb.score',
+      ]);
+      expect(JSON.parse(metrics[0]!).aggregateFields).toEqual([
+        expect.objectContaining({yAxes: [expect.stringMatching(/^avg\(/)]}),
+      ]);
     });
 
     it('generates URL with group by columns', () => {

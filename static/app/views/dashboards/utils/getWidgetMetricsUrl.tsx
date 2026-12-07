@@ -29,7 +29,10 @@ import {
 } from 'sentry/views/explore/queryParams/visualize';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
 
-import {isWebVitalScoreFormula} from './webVitalTraceMetricFields';
+import {
+  isWebVitalScoreFormula,
+  WEB_VITAL_SCORE_FIELDS,
+} from './webVitalTraceMetricFields';
 
 /**
  * Converts a TRACEMETRICS dashboard widget to a metrics page URL
@@ -41,6 +44,18 @@ export function getWidgetMetricsUrl(
   organization: Organization,
   queryPriority?: DashboardQueryPriority
 ): string {
+  if (widget.displayType === DisplayType.WHEEL) {
+    // The score wheel keeps its fields in `columns`. Explore opens its five scores.
+    widget = {
+      ...widget,
+      queries: widget.queries.map(query => ({
+        ...query,
+        aggregates: WEB_VITAL_SCORE_FIELDS,
+        columns: [],
+      })),
+    };
+  }
+
   if (!widget.queries[0]?.aggregates) {
     // If we can't extract a valid trace metric, return a basic metrics URL
     return queryPriority
