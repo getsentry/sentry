@@ -748,6 +748,92 @@ class NotificationControllerTest(TestCase):
             }
         }
 
+    def test_get_participants_inbox_assignments_falls_back_to_workflow_never(self) -> None:
+        new_user = self.create_user()
+        add_notification_setting_option(
+            scope_type=NotificationScopeEnum.USER,
+            scope_identifier=new_user.id,
+            type=NotificationSettingEnum.WORKFLOW,
+            value=NotificationSettingsOptionEnum.NEVER,
+            user_id=new_user.id,
+        )
+        controller = NotificationController(
+            recipients=[new_user], type=NotificationSettingEnum.INBOX_ASSIGNMENTS
+        )
+
+        assert controller.get_participants() == {}
+
+    def test_get_participants_inbox_assignments_falls_back_to_workflow_subscribe_only(
+        self,
+    ) -> None:
+        new_user = self.create_user()
+        add_notification_setting_option(
+            scope_type=NotificationScopeEnum.USER,
+            scope_identifier=new_user.id,
+            type=NotificationSettingEnum.WORKFLOW,
+            value=NotificationSettingsOptionEnum.SUBSCRIBE_ONLY,
+            user_id=new_user.id,
+        )
+        controller = NotificationController(
+            recipients=[new_user], type=NotificationSettingEnum.INBOX_ASSIGNMENTS
+        )
+
+        assert controller.get_participants() == {
+            Actor.from_object(new_user): {
+                ExternalProviders.EMAIL: NotificationSettingsOptionEnum.ALWAYS,
+                ExternalProviders.SLACK: NotificationSettingsOptionEnum.ALWAYS,
+            }
+        }
+
+    def test_get_participants_inbox_assignments_overrides_workflow(self) -> None:
+        new_user = self.create_user()
+        add_notification_setting_option(
+            scope_type=NotificationScopeEnum.USER,
+            scope_identifier=new_user.id,
+            type=NotificationSettingEnum.WORKFLOW,
+            value=NotificationSettingsOptionEnum.NEVER,
+            user_id=new_user.id,
+        )
+        add_notification_setting_option(
+            scope_type=NotificationScopeEnum.USER,
+            scope_identifier=new_user.id,
+            type=NotificationSettingEnum.INBOX_ASSIGNMENTS,
+            value=NotificationSettingsOptionEnum.ALWAYS,
+            user_id=new_user.id,
+        )
+        controller = NotificationController(
+            recipients=[new_user], type=NotificationSettingEnum.INBOX_ASSIGNMENTS
+        )
+
+        assert controller.get_participants() == {
+            Actor.from_object(new_user): {
+                ExternalProviders.EMAIL: NotificationSettingsOptionEnum.ALWAYS,
+                ExternalProviders.SLACK: NotificationSettingsOptionEnum.ALWAYS,
+            }
+        }
+
+    def test_get_participants_inbox_assignments_ignores_workflow_overrides(self) -> None:
+        new_user = self.create_user()
+        add_notification_setting_option(
+            scope_type=NotificationScopeEnum.ORGANIZATION,
+            scope_identifier=self.organization.id,
+            type=NotificationSettingEnum.WORKFLOW,
+            value=NotificationSettingsOptionEnum.NEVER,
+            user_id=new_user.id,
+        )
+        controller = NotificationController(
+            recipients=[new_user],
+            organization_id=self.organization.id,
+            type=NotificationSettingEnum.INBOX_ASSIGNMENTS,
+        )
+
+        assert controller.get_participants() == {
+            Actor.from_object(new_user): {
+                ExternalProviders.EMAIL: NotificationSettingsOptionEnum.ALWAYS,
+                ExternalProviders.SLACK: NotificationSettingsOptionEnum.ALWAYS,
+            }
+        }
+
     def test_get_notification_value_for_recipient_and_type(self) -> None:
         add_notification_setting_option(
             scope_type=NotificationScopeEnum.USER,

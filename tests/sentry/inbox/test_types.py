@@ -268,7 +268,7 @@ def test_registered_event_notification_settings() -> None:
         "notebook.completed": NotificationSettingEnum.INBOX_COMPLETION_STATUS,
         "notebook.user_mentioned": NotificationSettingEnum.INBOX_MENTIONS,
         "notebook.team_mentioned": NotificationSettingEnum.INBOX_MENTIONS,
-        "notebook.participant_added": NotificationSettingEnum.INBOX_ASSIGNMENTS,
+        "notebook.participant_added": NotificationSettingEnum.INBOX_COMPLETION_STATUS,
     }
 
 

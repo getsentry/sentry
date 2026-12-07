@@ -88,6 +88,7 @@ class NotificationController:
     _setting_options: Iterable[NotificationSettingOption] = []
     _setting_providers: Iterable[NotificationSettingProvider] = []
     _inbox_fallback_providers: Iterable[NotificationSettingProvider] = []
+    _inbox_assignments_fallback_options: Iterable[NotificationSettingOption] = []
 
     def __init__(
         self,
@@ -117,6 +118,14 @@ class NotificationController:
                 self._inbox_fallback_providers = list(
                     NotificationSettingProvider.objects.filter(
                         query & provider_filter,
+                        type=NotificationSettingEnum.WORKFLOW.value,
+                        scope_type=NotificationScopeEnum.USER.value,
+                    )
+                )
+            if self.type in (None, NotificationSettingEnum.INBOX_ASSIGNMENTS):
+                self._inbox_assignments_fallback_options = list(
+                    NotificationSettingOption.objects.filter(
+                        query,
                         type=NotificationSettingEnum.WORKFLOW.value,
                         scope_type=NotificationScopeEnum.USER.value,
                     )
@@ -244,6 +253,19 @@ class NotificationController:
             )  # Use lambda to return the default enum value
         )
 
+        # Issue assignments can be noisy (for example, automatic assignment through code owners),
+        # so until a user turns Inbox assignment notifications on or off, they follow the user's
+        # issue workflow choice.
+        inbox_assignments_fallback_by_user: dict[int, NotificationSettingsOptionEnum] = {
+            setting.user_id: (
+                NotificationSettingsOptionEnum.NEVER
+                if setting.value == NotificationSettingsOptionEnum.NEVER.value
+                else NotificationSettingsOptionEnum.ALWAYS
+            )
+            for setting in self._inbox_assignments_fallback_options
+            if setting.user_id is not None
+        }
+
         for recipient in self.recipients:
             # get the settings for this user/team
             filter_kwargs = kwargs.copy()
@@ -268,6 +290,15 @@ class NotificationController:
                 # sort the settings by scope type, with the most specific scope last so we override with the most specific value
                 most_specific_recipient_options[NotificationSettingEnum(setting.type)] = (
                     NotificationSettingsOptionEnum(setting.value)
+                )
+
+            if (
+                recipient_is_user(recipient)
+                and NotificationSettingEnum.INBOX_ASSIGNMENTS not in most_specific_recipient_options
+                and recipient.id in inbox_assignments_fallback_by_user
+            ):
+                most_specific_recipient_options[NotificationSettingEnum.INBOX_ASSIGNMENTS] = (
+                    inbox_assignments_fallback_by_user[recipient.id]
                 )
 
             # if we have no settings for this user/team, use the defaults
