@@ -20,7 +20,11 @@ import {SetupIntroduction} from './components/setupIntroduction';
 import type {StepProps} from './types';
 import {useLeaveOnboarding} from './useLeaveOnboarding';
 
-export function SetupDocs({recentCreatedProject: project, genBackButton}: StepProps) {
+export function SetupDocs({
+  recentCreatedProject: project,
+  isRecentCreatedProjectUnavailable,
+  genBackButton,
+}: StepProps) {
   const organization = useOrganization();
   const leaveOnboarding = useLeaveOnboarding();
   const {setSelectedFeatures} = useOnboardingContext();
@@ -68,6 +72,7 @@ export function SetupDocs({recentCreatedProject: project, genBackButton}: StepPr
       <FirstEventFooter
         project={project}
         organization={organization}
+        isProjectUnavailable={isRecentCreatedProjectUnavailable}
         leading={genBackButton?.()}
         onClickSetupLater={() => {
           trackAnalytics('onboarding.scm_setup_platform_later_clicked', {

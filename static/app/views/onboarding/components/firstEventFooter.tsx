@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconCheckmark} from '@sentry/icons/checkmark';
+import {IconWarning} from '@sentry/icons/warning';
 import {useQuery} from '@tanstack/react-query';
 import type {Variants} from 'framer-motion';
 import {motion} from 'framer-motion';
@@ -62,10 +63,17 @@ function getTroubleshootingTip(platform: Project['platform']) {
       );
 }
 
+type FirstEventStatus = 'waiting' | 'received' | 'unavailable';
+
 interface FirstEventFooterProps {
   onClickSetupLater: () => void;
   organization: Organization;
   project: Project;
+  /**
+   * Sentry stopped checking the project for its first event because it could
+   * not load it, for example because it was deleted.
+   */
+  isProjectUnavailable?: boolean;
   leading?: React.ReactNode;
 }
 
@@ -73,10 +81,16 @@ export function FirstEventFooter({
   organization,
   project,
   onClickSetupLater,
+  isProjectUnavailable,
   leading,
 }: FirstEventFooterProps) {
   const {discardOnboardingSession} = useOnboardingContext();
-  const showTroubleshootingHint = useShowTroubleshootingHint(!project.firstEvent);
+  const status: FirstEventStatus = project.firstEvent
+    ? 'received'
+    : isProjectUnavailable
+      ? 'unavailable'
+      : 'waiting';
+  const showTroubleshootingHint = useShowTroubleshootingHint(status === 'waiting');
   const {data: issues} = useQuery({
     ...apiOptions.as<Group[]>()(
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/issues/',
@@ -104,27 +118,34 @@ export function FirstEventFooter({
             exit="exit"
             {...ONBOARDING_STAGGER}
           >
-            {project.firstEvent ? (
+            {status === 'received' ? (
               <IconCheckmark variant="success" />
+            ) : status === 'unavailable' ? (
+              <IconWarning variant="warning" />
             ) : (
               <WaitingIndicator variants={indicatorAnimation} />
             )}
-            <AnimatedText
-              errorReceived={!!project.firstEvent}
-              variants={indicatorAnimation}
-            >
-              {project.firstEvent
+            <AnimatedText status={status} variants={indicatorAnimation}>
+              {status === 'received'
                 ? t('Error Received')
-                : showTroubleshootingHint
-                  ? t('Still waiting for error')
-                  : t('Waiting for error')}
+                : status === 'unavailable'
+                  ? t("Can't check for errors")
+                  : showTroubleshootingHint
+                    ? t('Still waiting for error')
+                    : t('Waiting for error')}
             </AnimatedText>
-            {showTroubleshootingHint ? (
+            {status === 'unavailable' || showTroubleshootingHint ? (
               <Container as="span" display="inline-flex" marginLeft="sm">
                 <InfoTip
                   size="sm"
                   variant="muted"
-                  title={getTroubleshootingTip(project.platform)}
+                  title={
+                    status === 'unavailable'
+                      ? t(
+                          "Sentry can't load this project. It may have been deleted, or you may no longer have access to it. Reload the page to try again."
+                        )
+                      : getTroubleshootingTip(project.platform)
+                  }
                 />
               </Container>
             ) : null}
@@ -141,8 +162,12 @@ export function FirstEventFooter({
             </Button>
           </Container>
         )}
-        {/* if hasn't sent first event, allow creation of sample error */}
-        {project.firstEvent ? (
+        {status === 'unavailable' ? (
+          // A sample error needs the project too, so offer a fresh load instead.
+          <Button variant="primary" onClick={() => window.location.reload()}>
+            {t('Reload')}
+          </Button>
+        ) : project.firstEvent ? (
           <PeekingBug>
             <LinkButton
               onClick={event => {
@@ -188,13 +213,17 @@ function OnboardingButtonBar(props: GridProps) {
   return <Grid flow="column" align="center" gap="xl" justifySelf="end" {...props} />;
 }
 
-const AnimatedText = styled(motion.div, {
-  shouldForwardProp: prop => prop !== 'errorReceived',
-})<{errorReceived: boolean}>`
+const AnimatedText = styled(motion.div, {shouldForwardProp: prop => prop !== 'status'})<{
+  status: FirstEventStatus;
+}>`
   margin-left: ${p => p.theme.space.md};
   font-size: ${p => p.theme.font.size.md};
   color: ${p =>
-    p.errorReceived ? p.theme.tokens.content.success : p.theme.colors.pink500};
+    p.status === 'received'
+      ? p.theme.tokens.content.success
+      : p.status === 'unavailable'
+        ? p.theme.tokens.content.warning
+        : p.theme.colors.pink500};
 `;
 
 const indicatorAnimation: Variants = ONBOARDING_ENTER.variants;
