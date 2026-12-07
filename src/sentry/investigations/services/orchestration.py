@@ -601,9 +601,7 @@ def start_detector_investigation_workflow(
     )
     with viewer_context_scope(viewer):
         response = start_workflow_run(
-            organization,
-            actor=ActorId(ActorType.SERVICE_ACCOUNT, service_account_id),
-            data={"workflow": workflow, "requestId": request_id, "input": input},
+            organization, {"workflow": workflow, "requestId": request_id, "input": input}
         )
     if response.status_code >= 500 or response.status_code in (408, 429):
         raise RuntimeError(f"Seer returned {response.status_code}")

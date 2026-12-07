@@ -11,7 +11,7 @@ from sentry.seer.signed_seer_api import (
     make_signed_seer_api_request,
     seer_autofix_default_connection_pool,
 )
-from sentry.viewer_context import ActorId
+from sentry.viewer_context import ActorId, get_viewer_context
 
 
 def forward_workflow_request(
@@ -44,10 +44,14 @@ def forward_workflow_request(
     return Response(body, status=upstream.status)
 
 
-def start_workflow_run(
-    organization: Organization, *, actor: ActorId | None, data: dict[str, Any]
-) -> Response:
-    """Start a workflow run with the actor's monitoring connections."""
+def start_workflow_run(organization: Organization, data: dict[str, Any]) -> Response:
+    """Start a workflow run with the viewer's monitoring connections."""
+    viewer = get_viewer_context()
+    actor = (
+        ActorId(viewer.actor.type, viewer.actor.actor_id)
+        if viewer is not None and viewer.actor.actor_id is not None
+        else None
+    )
     try:
         providers = monitoring_providers(organization, actor=actor)
     except SeerApiError as error:

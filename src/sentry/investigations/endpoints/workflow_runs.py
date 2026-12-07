@@ -79,11 +79,11 @@ class OrganizationWorkflowRunsEndpoint(WorkflowEndpoint):
     )
     def post(self, request: Request, organization: Organization) -> Response:
         """Start an investigation workflow and retrieve its run ID and notebook flag."""
-        actor = request_creator_actor(request)
+        request_creator_actor(request)
         payload: object = request.data
         if not isinstance(payload, dict):
             return Response({"detail": "Expected a workflow request object."}, status=400)
-        return start_workflow_run(organization, actor=actor, data=payload)
+        return start_workflow_run(organization, payload)
 
 
 @cell_silo_endpoint

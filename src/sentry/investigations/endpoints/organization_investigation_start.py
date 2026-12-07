@@ -134,8 +134,7 @@ class OrganizationInvestigationStartEndpoint(OrganizationNotebooksBaseEndpoint):
                 workflow_input = breached_metric_orchestration_source(investigation.source)
             accepted = start_workflow_run(
                 organization,
-                actor=investigation.creator_actor,
-                data={
+                {
                     "workflow": "breached_metrics",
                     "requestId": attempt["requestId"],
                     "input": {**workflow_input, "notebookId": str(investigation.id)},

@@ -464,8 +464,7 @@ def dispatch_metric_workflow(notebook_id: int, attempt_id: str) -> None:
         ):
             response = start_workflow_run(
                 notebook.organization,
-                actor=actor,
-                data={
+                {
                     "workflow": "breached_metrics",
                     "requestId": attempt["requestId"],
                     "input": {
