@@ -26,7 +26,8 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 
-import {AgentFeedbackCallDetails} from './agentFeedbackCallDetails';
+import {FeedbackItemSection} from './feedbackItemSection';
+import {ToolCallDetails} from './toolCallDetails';
 import {
   getAgentToolCallSearch,
   getAgentToolCallsOptions,
@@ -37,8 +38,7 @@ import {
   TOOL_CALL_LOOKBACK_MINUTES,
   type AgentToolCall,
   type AgentToolCallSearch,
-} from './agentFeedbackQueries';
-import {FeedbackItemSection} from './feedbackItemSection';
+} from './toolCallQueries';
 
 const COLUMNS = [
   {key: 'tool', width: 'minmax(140px, 1fr)'},
@@ -52,7 +52,7 @@ interface Props {
   project: Project;
 }
 
-export function AgentFeedbackToolCalls({event, message, project}: Props) {
+export function ToolCallsSection({event, message, project}: Props) {
   const search = getAgentToolCallSearch(event);
 
   return (
@@ -305,11 +305,7 @@ function AgentToolCallRow({
       </Table.Row>
       {expanded && (
         <Table.FullWidthRow>
-          <AgentFeedbackCallDetails
-            call={call}
-            project={project}
-            routingHint={routingHint}
-          />
+          <ToolCallDetails call={call} project={project} routingHint={routingHint} />
         </Table.FullWidthRow>
       )}
     </Fragment>

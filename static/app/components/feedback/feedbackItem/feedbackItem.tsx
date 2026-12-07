@@ -28,7 +28,6 @@ import type {FeedbackIssue} from 'sentry/utils/feedback/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {GroupIdProvider} from 'sentry/views/issueDetails/groupIdContext';
 
-import {AgentFeedbackToolCalls} from './agentFeedbackToolCalls';
 import {CrashReportSection} from './crashReportSection';
 import {FeedbackActivitySection} from './feedbackActivitySection';
 import {FeedbackItemHeader} from './feedbackItemHeader';
@@ -37,6 +36,7 @@ import {FeedbackReplay} from './feedbackReplay';
 import {FeedbackUrl} from './feedbackUrl';
 import {MessageSection} from './messageSection';
 import {MessageTitle} from './messageTitle';
+import {ToolCallsSection} from './toolCallsSection';
 
 interface Props {
   eventData: Event | undefined;
@@ -84,7 +84,7 @@ export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
           <FeedbackUrl eventData={eventData} feedbackItem={feedbackItem} />
 
           {eventData && feedbackItem.project && isAgent ? (
-            <AgentFeedbackToolCalls
+            <ToolCallsSection
               key={feedbackItem.id}
               event={eventData}
               message={feedbackItem.metadata.message}

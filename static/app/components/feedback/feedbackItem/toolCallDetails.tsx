@@ -35,14 +35,14 @@ import {AIContentRenderer} from 'sentry/views/performance/traceDetails/traceDraw
 import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
 import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
 
-import type {AgentToolCall} from './agentFeedbackQueries';
+import type {AgentToolCall} from './toolCallQueries';
 
 const ARGUMENT_PREFIXES = [
   `${SEARCH_GEN_AI__TOOL__CALL__ARGUMENTS}.`,
   'mcp.request.argument.',
 ];
 
-export function AgentFeedbackCallDetails({
+export function ToolCallDetails({
   call,
   project,
   routingHint,

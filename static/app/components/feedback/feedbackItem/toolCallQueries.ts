@@ -43,7 +43,7 @@ export type AgentToolCall = {
   [SEARCH_MCP__TOOL__NAME]: string | null;
 };
 
-function getAgentActivityUser(event: Event) {
+function getToolCallUser(event: Event) {
   const userFields = [
     [SEARCH_USER__ID, event.user?.id],
     [SEARCH_USER__EMAIL, event.user?.email],
@@ -59,7 +59,7 @@ function getAgentActivityUser(event: Event) {
   return;
 }
 
-function getAgentActivityScope(event: Event) {
+function getToolCallScope(event: Event) {
   const traceContext = event.contexts.trace;
   const trace = eventHasSyntheticTrace(event) ? undefined : traceContext?.trace_id;
   const session: unknown =
@@ -69,12 +69,12 @@ function getAgentActivityScope(event: Event) {
     return {key: SEARCH_MCP__SESSION__ID, value: session, trace} as const;
   }
 
-  const user = getAgentActivityUser(event);
+  const user = getToolCallUser(event);
   return user ? {...user, trace} : ({key: 'trace', value: trace, trace} as const);
 }
 
 export function getAgentToolCallSearch(event: Event) {
-  const scope = getAgentActivityScope(event);
+  const scope = getToolCallScope(event);
   const submittedAt = Date.parse(event.dateCreated ?? event.dateReceived);
   if (!Number.isFinite(submittedAt)) {
     return;
