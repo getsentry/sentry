@@ -43,7 +43,7 @@ class ApiInviteHelperTest(TestCase):
         helper = ApiInviteHelper.from_session(self.request, logger=logger)
 
         assert helper is None
-        logger.exception.assert_called_once_with("Invalid pending invite cookie")
+        logger.warning.assert_called_once_with("Invalid pending invite cookie")
 
     def test_from_session_with_rotated_token(self) -> None:
         self.request.session = SessionBase()
