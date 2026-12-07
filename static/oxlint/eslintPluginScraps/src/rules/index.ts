@@ -3,6 +3,7 @@ import {noDomCoupling} from './noDomCoupling.ts';
 import {noDoubleDollarInterpolation} from './noDoubleDollarInterpolation.ts';
 import {noLegacyColors} from './noLegacyColors.ts';
 import {noManualTable} from './noManualTable.ts';
+import {noRawValues} from './noRawValues.ts';
 import {noRestrictedModuleMocks} from './noRestrictedModuleMocks.ts';
 import {noTokenImport} from './noTokenImport.ts';
 import {preferContainerResponsiveProps} from './preferContainerResponsiveProps.ts';
@@ -21,6 +22,7 @@ export const rules = {
   'no-double-dollar-interpolation': noDoubleDollarInterpolation,
   'no-legacy-colors': noLegacyColors,
   'no-manual-table': noManualTable,
+  'no-raw-values': noRawValues,
   'no-restricted-module-mocks': noRestrictedModuleMocks,
   'no-token-import': noTokenImport,
   'prefer-container-responsive-props': preferContainerResponsiveProps,

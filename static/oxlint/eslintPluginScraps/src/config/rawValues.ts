@@ -73,9 +73,6 @@ const SCALES = new Map<string, RawValueScale>(
   )
 );
 
-/** Every token scale, once each. */
-export const RAW_VALUE_SCALES = new Set(SCALES.values());
-
 /** The token scale for a normalized CSS property, if the theme has one. */
 export function getRawValueScale(property: string): RawValueScale | undefined {
   return SCALES.get(property);

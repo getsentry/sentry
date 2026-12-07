@@ -50,7 +50,7 @@ Type-only imports and mixed named imports keep working because only the path str
 
 ## Token Validation
 
-`createStyleVisitors` calls back with each CSS property and the theme token used in its value. Its `staticValue` check also sees values written as text, which `preferTokens` uses to find values that match a theme token. Usage in [styled-css-guide.md](styled-css-guide.md); per-category data belongs in `config/` (see "Config-Driven Rules" in [schema-patterns.md](schema-patterns.md)).
+`createStyleVisitors` calls back with each CSS property and the theme token used in its value. Its `staticValue` check also sees values written as text, which `noRawValues` uses to find hardcoded values. Usage in [styled-css-guide.md](styled-css-guide.md); per-category data belongs in `config/` (see "Config-Driven Rules" in [schema-patterns.md](schema-patterns.md)).
 
 ## JSX Structural
 

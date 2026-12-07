@@ -12,9 +12,7 @@ interface TokenReference {
 }
 
 /** A CSS value written as text: a declaration in a styled template, or a string in object styles. */
-interface StaticValue {
-  /** Where the value is written: a styled or `css` template, or object styles. */
-  kind: NonNullable<StyledCallInfo>['kind'] | 'object';
+export interface StaticValue {
   node: ESTree.Node;
   /** Source offset of the first character of `value`. */
   start: number;
@@ -145,10 +143,9 @@ export function createStyleVisitors(
       if (
         checkStatic &&
         ((value.type === 'Literal' && typeof value.value === 'string') ||
-          value.type === 'TemplateLiteral')
+          (value.type === 'TemplateLiteral' && value.expressions.length === 0))
       ) {
         checkStatic(propertyName, {
-          kind: 'object',
           node: value,
           start: value.range[0] + 1,
           value: context.sourceCode.getText(value).slice(1, -1),
@@ -163,8 +160,8 @@ export function createStyleVisitors(
       if (!styled) {
         return;
       }
-      const declarations =
-        parseCssTemplate(node.quasi, context.sourceCode.getText(node.quasi)) ?? [];
+      const source = context.sourceCode.getText(node.quasi);
+      const declarations = parseCssTemplate(node.quasi, source) ?? [];
       for (const declaration of declarations) {
         if (isDisabledByCssDirective(declaration, context.id)) {
           continue;
@@ -172,13 +169,16 @@ export function createStyleVisitors(
         for (const {expression} of declaration.interpolations) {
           checkValue(declaration.name, expression);
         }
-        if (checkStatic && declaration.written) {
-          checkStatic(declaration.name, {
-            kind: styled.kind,
-            node: node.quasi,
-            start: node.quasi.range[0] + declaration.written.start,
-            value: declaration.written.text,
-          });
+        if (checkStatic && declaration.sourceRange) {
+          const colon = source.indexOf(':', declaration.sourceRange[0]);
+          const offset = source.indexOf(declaration.value, colon + 1);
+          if (colon !== -1 && offset !== -1) {
+            checkStatic(declaration.name, {
+              node: node.quasi,
+              start: node.quasi.range[0] + offset,
+              value: declaration.value,
+            });
+          }
         }
       }
     },
