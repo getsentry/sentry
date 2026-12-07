@@ -29,7 +29,7 @@ nodestore: 0001_squashed_0002_nodestore_no_dictfield
 
 notebooks: 0008_notebook_workflow_launch
 
-notifications: 0019_require_inbox_event_idempotency_key
+notifications: 0020_backfill_inbox_delivery_methods
 
 preprod: 0032_add_artifact_date_expires_index
 
