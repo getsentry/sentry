@@ -338,6 +338,47 @@ describe('ConnectScmBlock', () => {
     );
   });
 
+  it('shows that it is checking until it knows where Manage repositories goes', async () => {
+    mockRepoAccess('repo_not_in_sentry');
+    const integrationsResponse = Promise.withResolvers<void>();
+    const integrations = MockApiClient.addMockResponse({
+      url: INTEGRATIONS_URL,
+      body: [
+        GitHubIntegrationFixture({
+          domainName: 'github.com/acme',
+          externalId: '123',
+          accountType: 'Organization',
+        }),
+      ],
+      asyncDelay: integrationsResponse.promise,
+    });
+    renderBlock({failureReason: 'repo_not_in_sentry'});
+
+    // The access check has answered, and the integrations haven't.
+    await waitFor(() => expect(integrations).toHaveBeenCalled());
+    expect(
+      screen.getByText('Checking whether Seer can access acme/app')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: 'Go to repositories'})
+    ).not.toBeInTheDocument();
+
+    integrationsResponse.resolve();
+    expect(
+      await screen.findByRole('button', {name: 'Manage repositories'})
+    ).toBeInTheDocument();
+  });
+
+  it('links to repositories when it cannot look up the integrations', async () => {
+    mockRepoAccess('repo_not_in_sentry');
+    MockApiClient.addMockResponse({url: INTEGRATIONS_URL, statusCode: 500, body: {}});
+    renderBlock({failureReason: 'repo_not_in_sentry'});
+
+    expect(
+      await screen.findByRole('button', {name: 'Go to repositories'})
+    ).toHaveAttribute('href', REPOS_LINK);
+  });
+
   it('lets a member request source control instead of connecting it', async () => {
     mockRepoAccess('scm_account_not_connected', ['acme-labs']);
     const request = MockApiClient.addMockResponse({

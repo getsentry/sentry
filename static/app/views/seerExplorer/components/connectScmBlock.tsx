@@ -296,6 +296,7 @@ function getPrompt({
   repoName,
   orgSlug,
   manageReposUrl,
+  findingManageReposUrl,
   canInstall,
   requestedMessages,
   onConnect,
@@ -305,6 +306,11 @@ function getPrompt({
   /** Whether the user can install integrations, which members can't. */
   canInstall: boolean;
   checkFailed: boolean;
+  /**
+   * Whether it's still looking up where Manage repositories goes. Until it knows, it can't tell
+   * whether to offer Manage repositories or Go to repositories.
+   */
+  findingManageReposUrl: boolean;
   manageReposUrl: string | undefined;
   onConnect: () => void;
   onContinue: () => void;
@@ -345,6 +351,9 @@ function getPrompt({
       body: t('Sentry is importing repositories.'),
       actions: [],
     };
+  }
+  if (findingManageReposUrl) {
+    return {title: titles.checking, variant: 'muted', body: null, actions: []};
   }
   // A member can't use Manage repositories, so their popup doesn't point at it.
   const problem = getProblem(access, orgSlug, canInstall ? manageReposUrl : undefined);
@@ -429,13 +438,13 @@ export function ConnectScmBlock({
   });
 
   const canAccess = access?.status === 'found';
-  const {data: integrations} = useQuery({
+  const canInstall = canManageIntegrations(organization);
+  // Only those who can use Manage repositories need to know where it goes.
+  const needsManageReposUrl =
+    access?.status === 'repo_not_in_sentry' && repoName !== null && canInstall;
+  const {data: integrations, isPending: integrationsPending} = useQuery({
     ...organizationIntegrationsQueryOptions({organization}),
-    // Only for those who can use Manage repositories.
-    enabled:
-      access?.status === 'repo_not_in_sentry' &&
-      repoName !== null &&
-      canManageIntegrations(organization),
+    enabled: needsManageReposUrl,
   });
   const manageReposUrl =
     integrations && repoName ? getManageReposUrl(integrations, repoName) : undefined;
@@ -498,7 +507,10 @@ export function ConnectScmBlock({
         repoName,
         orgSlug: organization.slug,
         manageReposUrl,
-        canInstall: canManageIntegrations(organization),
+        // A disabled query is pending too, so only a lookup that's running counts. One that
+        // failed isn't pending, and the popup falls back to Go to repositories.
+        findingManageReposUrl: needsManageReposUrl && integrationsPending,
+        canInstall,
         requestedMessages,
         onConnect: openConnectModal,
         onContinue: () => respondToUserInput(pendingInput.id, {decision: 'retry'}),
