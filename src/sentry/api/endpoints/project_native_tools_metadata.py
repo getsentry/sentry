@@ -1,11 +1,10 @@
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint
+from sentry.api.bases.project import ProjectAttachmentDetailsPermission, ProjectEndpoint
 from sentry.models.project import Project
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.symbolicator.tools import get_minidump_metadata
@@ -29,6 +28,9 @@ class ProjectNativeToolsMetadataEndpoint(ProjectEndpoint):
         }
     )
 
+    # Make sure a user has permissions to view attachment (minidump) details.
+    permission_classes = (ProjectAttachmentDetailsPermission,)
+
     def get(self, request: Request, project: Project, event_id: str) -> Response:
         """
         Retrieve the metadata (system info) of an event's minidump.
@@ -36,7 +38,5 @@ class ProjectNativeToolsMetadataEndpoint(ProjectEndpoint):
         This invokes Symbolicator's `get_metadata` tool on the minidump attached to
         the given event. The call blocks until Symbolicator responds.
         """
-        if not features.has("organizations:native-tools", project.organization, actor=request.user):
-            return Response(status=404)
 
-        return get_minidump_metadata(project, event_id)
+        return get_minidump_metadata(request.user, project, event_id)

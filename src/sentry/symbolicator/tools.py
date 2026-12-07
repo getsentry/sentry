@@ -2,6 +2,8 @@ from enum import Enum
 
 from rest_framework.response import Response
 
+from sentry import features
+from sentry.auth.principal import RequestPrincipal
 from sentry.lang.native.processing import MINIDUMP_ATTACHMENT_TYPE
 from sentry.lang.native.symbolicator import (
     Symbolicator,
@@ -11,6 +13,19 @@ from sentry.lang.native.symbolicator import (
 from sentry.models.eventattachment import V2_PREFIX, EventAttachment
 from sentry.models.project import Project
 from sentry.services import eventstore
+
+
+class ToolInvokeError(Enum):
+    NOT_FOUND = "not_found"
+    UNAVAILABLE = "unavailable"
+    UNKNOWN = "unknown"
+
+    def to_response(self) -> Response:
+        if self == ToolInvokeError.NOT_FOUND:
+            return Response({"detail": "Symbolicator not found"}, status=404)
+        elif self == ToolInvokeError.UNAVAILBLE:
+            return Response({"detail": "Symbolicator not found"}, status=503)
+        return Response({"detail": "Unknown symbolication error"}, status=500)
 
 
 class GetBlobPathError(Enum):
@@ -51,10 +66,17 @@ def _get_blob_path(project_id, event_id) -> str | GetBlobPathError:
     return blob_path
 
 
-def get_minidump_metadata(project: Project, event_id: str) -> Response:
+def get_minidump_metadata(user: RequestPrincipal, project: Project, event_id: str) -> Response:
     """
-    Retrieve the metadata (system info) of an event's minidump.
+    Retrieve the metadata (system info) of an event's minidump, returning an HTTP response
+    of the result.
     """
+
+    if not features.has(
+        "organizations:native-tools", project.organization, actor=user
+    ) or not features.has("organizations:event-attachments", project.organization, actor=user):
+        return Response(status=404)
+
     blob_path = _get_blob_path(project.id, event_id)
 
     if isinstance(blob_path, GetBlobPathError):
@@ -69,6 +91,9 @@ def get_minidump_metadata(project: Project, event_id: str) -> Response:
     )
 
     response = symbolicator.get_minidump_metadata(blob_path.removeprefix(V2_PREFIX))
+
+    if isinstance(response, ToolInvokeError):
+        return response.to_response()
 
     if response is None or response.get("status") == "failed":
         return Response({"detail": "Symbolicator failed to read the minidump"}, status=502)

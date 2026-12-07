@@ -29,6 +29,7 @@ from sentry.lang.native.utils import Backoff
 from sentry.models.project import Project
 from sentry.net.http import Session
 from sentry.objectstore import UsecaseId, get_internal_download_url, get_session
+from sentry.symbolicator.tools import ToolInvokeError
 from sentry.utils import metrics
 
 MAX_ATTEMPTS = 3
@@ -260,7 +261,9 @@ class Symbolicator:
         key = "".join(f"{k}{v}" for k, v in sorted(parts.items()))
         return hashlib.sha256(key.encode()).hexdigest()[:32]
 
-    def _invoke_tool(self, tool_name: str, json: dict[str, Any], worker_id: str) -> Any:
+    def _invoke_tool(
+        self, tool_name: str, json: dict[str, Any], worker_id: str
+    ) -> dict[str, Any] | ToolInvokeError:
         """
         Invokes a Symbolicator tool via the `invoke_tool` endpoint.
 
@@ -275,10 +278,21 @@ class Symbolicator:
             worker_id=worker_id,
         )
 
-        with session, metrics.timer("events.symbolicator.invoke_tool", tags={"tool": tool_name}):
-            return session.create_task("invoke_tool", json=json)
+        try:
+            with (
+                session,
+                metrics.timer("events.symbolicator.invoke_tool", tags={"tool": tool_name}),
+            ):
+                return session.create_task("invoke_tool", json=json)
+        except TaskIdNotFound:
+            return ToolInvokeError.NOT_FOUND
+        except ServiceUnavailable:
+            return ToolInvokeError.UNAVAILABLE
+        except Exception as e:
+            logger.exception("Unknown error during symbolicator tool invocation", repr(e))
+            return ToolInvokeError.UNKNOWN
 
-    def get_minidump_metadata(self, stored_id: str) -> Any:
+    def get_minidump_metadata(self, stored_id: str) -> dict[str, Any] | ToolInvokeError:
         """
         Returns the system info of the minidump stored at `stored_id` in Objectstore.
         """
