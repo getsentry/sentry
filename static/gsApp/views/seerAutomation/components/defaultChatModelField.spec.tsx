@@ -56,10 +56,34 @@ describe('DefaultChatModelField', () => {
     ).toHaveTextContent('Opus 5.5 · High');
   });
 
-  it('shows the default when chat no longer offers the stored model', async () => {
+  it.each([
+    ['when the organization has not set one', null],
+    [
+      'when chat no longer offers the stored model',
+      {model: 'sonnet-4.6', reasoning_effort: 'medium'},
+    ],
+  ])("shows Sentry's default %s", async (_, defaultSeerChatModelSelection) => {
+    const followingOrganization = OrganizationFixture({
+      ...organization,
+      defaultSeerChatModelSelection,
+    });
+
+    render(
+      <FieldGroup>
+        <DefaultChatModelField organization={followingOrganization} />
+      </FieldGroup>,
+      {organization: followingOrganization}
+    );
+
+    expect(
+      await screen.findByRole('button', {name: /Default Chat Model/})
+    ).toHaveTextContent('Sentry default (Sonnet 5.5 · Medium)');
+  });
+
+  it('shows the stored model at its default effort when chat dropped the effort', async () => {
     const staleOrganization = OrganizationFixture({
       ...organization,
-      defaultSeerChatModelSelection: {model: 'sonnet-4.6', reasoning_effort: 'medium'},
+      defaultSeerChatModelSelection: {model: 'opus-5.5', reasoning_effort: 'minimal'},
     });
 
     render(
@@ -71,7 +95,7 @@ describe('DefaultChatModelField', () => {
 
     expect(
       await screen.findByRole('button', {name: /Default Chat Model/})
-    ).toHaveTextContent('Sonnet 5.5 · Medium');
+    ).toHaveTextContent('Opus 5.5 · Medium');
   });
 
   it('offers the models and efforts chat serves', async () => {
@@ -140,6 +164,36 @@ describe('DefaultChatModelField', () => {
           data: {
             defaultSeerChatModelSelection: {model: 'haiku-5.5', reasoning_effort: 'low'},
           },
+        })
+      );
+    });
+  });
+
+  it("goes back to Sentry's default", async () => {
+    const putMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/`,
+      method: 'PUT',
+      body: {...organization, defaultSeerChatModelSelection: null},
+    });
+
+    render(
+      <FieldGroup>
+        <DefaultChatModelField organization={organization} />
+      </FieldGroup>,
+      {organization}
+    );
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: /Default Chat Model/})
+    );
+    await userEvent.click(screen.getByRole('option', {name: /Sentry default/}));
+
+    await waitFor(() => {
+      expect(putMock).toHaveBeenCalledWith(
+        `/organizations/${organization.slug}/`,
+        expect.objectContaining({
+          method: 'PUT',
+          data: {defaultSeerChatModelSelection: null},
         })
       );
     });
@@ -215,7 +269,7 @@ describe('DefaultChatModelField', () => {
   });
 
   it.each([
-    ['without token billing', []],
+    ['without token billing', ['seer-chat-model-selection']],
     ['with token billing but without the rollout flag', ['token-billed-seer-enabled']],
   ])('is hidden %s', (_, features) => {
     const otherOrganization = OrganizationFixture({features, access: ['org:write']});

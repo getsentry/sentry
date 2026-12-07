@@ -106,7 +106,8 @@ export interface Organization extends OrganizationSummary {
   /**
    * The Seer chat model and reasoning effort that Slack conversations, and chats by users
    * who haven't picked one, run on. Only token-billed organizations can set it. Null when
-   * Seer chat offers no models.
+   * the organization follows Sentry's default, including when Seer chat no longer offers
+   * the model it set.
    */
   defaultSeerChatModelSelection?: {model: string; reasoning_effort: string} | null;
   defaultSeerScannerAutomation?: boolean;

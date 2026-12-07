@@ -13,8 +13,9 @@ import {canPickSeerChatModel} from 'sentry/utils/seer/canPickSeerChatModel';
 import {useCanWriteSettings} from 'sentry/utils/seer/useCanWriteSettings';
 import {
   chatModelSelectionQueryFilter,
-  getSeerModelSelectionLabel,
   getReasoningEffortLabel,
+  getSeerModel,
+  getSeerModelSelectionLabel,
   useSeerModels,
 } from 'sentry/views/seerExplorer/chatModels';
 
@@ -24,6 +25,9 @@ const schema = z.object({defaultSeerChatModelSelection: z.string()});
 function toKey(selection: {model: string; reasoning_effort: string}): string {
   return `${selection.model}:${selection.reasoning_effort}`;
 }
+
+// The entry that clears the organization's default, so its chats follow Sentry's.
+const SENTRY_DEFAULT_KEY = 'sentry-default';
 
 interface Props {
   organization: Organization;
@@ -52,14 +56,21 @@ export function DefaultChatModelField({organization}: Props) {
       })
     )
   );
-  const options = models.map(model => ({
-    key: model.alias,
-    label: model.label,
-    options: model.efforts.map(effort => ({
-      value: toKey({model: model.alias, reasoning_effort: effort}),
-      label: getReasoningEffortLabel(effort),
+  const sentryDefaultLabel = getSeerModelSelectionLabel(
+    models,
+    seerModels.default_selection
+  );
+  const options = [
+    {value: SENTRY_DEFAULT_KEY, label: t('Sentry default'), details: sentryDefaultLabel},
+    ...models.map(model => ({
+      key: model.alias,
+      label: model.label,
+      options: model.efforts.map(effort => ({
+        value: toKey({model: model.alias, reasoning_effort: effort}),
+        label: getReasoningEffortLabel(effort),
+      })),
     })),
-  }));
+  ];
 
   const orgEndpoint = getApiUrl('/organizations/$organizationIdOrSlug/', {
     path: {organizationIdOrSlug: organization.slug},
@@ -70,9 +81,10 @@ export function DefaultChatModelField({organization}: Props) {
         method: 'PUT',
         url: orgEndpoint,
         data: {
-          defaultSeerChatModelSelection: selectionByKey.get(
-            data.defaultSeerChatModelSelection
-          ),
+          defaultSeerChatModelSelection:
+            data.defaultSeerChatModelSelection === SENTRY_DEFAULT_KEY
+              ? null
+              : selectionByKey.get(data.defaultSeerChatModelSelection),
         },
       }),
     onSuccess: updatedOrganization => {
@@ -84,14 +96,17 @@ export function DefaultChatModelField({organization}: Props) {
     },
   });
 
-  // The organization loads separately from the models, so its default may name a model
-  // chat no longer offers. Chats then run on the models' default, so we show that.
+  // The organization loads separately from the models, so its default may name a model or
+  // effort chat no longer offers. Like the backend, we keep an offered model at its default
+  // effort, and otherwise show that the organization follows Sentry's default.
   const stored = organization.defaultSeerChatModelSelection;
-  const storedKey = stored ? toKey(stored) : undefined;
-  const initialKey =
-    storedKey && selectionByKey.has(storedKey)
-      ? storedKey
-      : toKey(seerModels.default_selection);
+  const storedModel = stored ? getSeerModel(models, stored.model) : undefined;
+  let initialKey = SENTRY_DEFAULT_KEY;
+  if (stored && storedModel) {
+    initialKey = selectionByKey.has(toKey(stored))
+      ? toKey(stored)
+      : toKey({model: storedModel.alias, reasoning_effort: storedModel.default_effort});
+  }
 
   return (
     <AutoSaveForm
@@ -106,7 +121,7 @@ export function DefaultChatModelField({organization}: Props) {
           <field.Layout.Row
             label={t('Default Chat Model')}
             hintText={t(
-              "Seer runs new Slack conversations on this model and effort, and chats by people who haven't picked a model yet. Larger models and higher effort use more tokens."
+              "Seer runs new Slack conversations on this model and effort, and chats by people who haven't picked a model yet. Sentry default moves to newer models over time. Larger models and higher effort use more tokens."
             )}
           >
             <field.CompactSelect
@@ -116,9 +131,11 @@ export function DefaultChatModelField({organization}: Props) {
               disabled={!canWrite}
               trigger={triggerProps => (
                 <OverlayTrigger.Button {...triggerProps}>
-                  {selection
-                    ? getSeerModelSelectionLabel(models, selection)
-                    : field.state.value}
+                  {field.state.value === SENTRY_DEFAULT_KEY
+                    ? t('Sentry default (%s)', sentryDefaultLabel)
+                    : selection
+                      ? getSeerModelSelectionLabel(models, selection)
+                      : field.state.value}
                 </OverlayTrigger.Button>
               )}
             />
