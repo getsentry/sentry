@@ -253,6 +253,22 @@ class TestDeleteReplaysBulk(APITestCase, ReplaysSnubaTestCase):
         assert self.job.status == "completed"
         assert self.job.offset == 2
 
+    def test_run_bulk_replay_delete_job_non_positive_batch_size(self) -> None:
+        t1 = self.range_start + datetime.timedelta(seconds=10)
+        self.store_replays(
+            mock_replay(t1, self.project.id, uuid.uuid4().hex, segment_id=0, environment="prod")
+        )
+        self.store_replays(
+            mock_replay(t1, self.project.id, uuid.uuid4().hex, segment_id=0, environment="prod")
+        )
+
+        with TaskRunner(), override_options({"replay.bulk-delete.batch-size": 0}):
+            run_bulk_replay_delete_job.delay(self.job.id)
+
+        self.job.refresh_from_db()
+        assert self.job.status == "completed"
+        assert self.job.offset == 2
+
     def test_run_bulk_replay_delete_job_already_failed(self) -> None:
         t1 = datetime.datetime.now() - datetime.timedelta(seconds=10)
         replay_id1 = uuid.uuid4().hex

@@ -223,8 +223,9 @@ def run_bulk_replay_delete_job(
     are already gone (a swallowed 404) and re-publishes an archive event.
     """
     job = ReplayDeletionJobModel.objects.get(id=replay_delete_job_id)
-    # Read on every activation so a change reaches jobs that are already running.
-    limit = options.get("replay.bulk-delete.batch-size")
+    # Read on every activation so a change reaches jobs that are already running. The query fails
+    # on a page size below one, so a bad value would fail every running job.
+    limit = max(1, options.get("replay.bulk-delete.batch-size"))
 
     # If this is the first run of the task we set the model to in-progress.
     if job.status == DeletionJobStatus.PENDING:
