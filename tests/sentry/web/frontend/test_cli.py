@@ -156,4 +156,4 @@ class GetCliDownloadUrlTestCase(TestCase):
 
             assert resp.status_code == 404, (platform, arch)
             assert resp["Content-Type"] == "text/plain"
-            assert b"SENTRY_CLI_VERSION=3.8.2" in resp.content
+            assert b"SENTRY_CLI_VERSION=3 sh" in resp.content

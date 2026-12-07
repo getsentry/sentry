@@ -3,50 +3,15 @@ import {useEffect, useMemo} from 'react';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {isStacktraceNewestFirst} from 'sentry/components/events/interfaces/utils';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {IssueStackTracePreview} from 'sentry/components/stackTrace/issueStackTrace/issueStackTracePreview';
-import {findBestThread} from 'sentry/components/stackTrace/issueThreadStackTrace/threadSelector/findBestThread';
-import {getThreadStacktrace} from 'sentry/components/stackTrace/issueThreadStackTrace/threadSelector/getThreadStacktrace';
+import {
+  getStackTracePreviewData,
+  IssueStackTracePreview,
+} from 'sentry/components/stackTrace/issueStackTrace/issueStackTracePreview';
 import {t} from 'sentry/locale';
-import type {Event} from 'sentry/types/event';
-import {EntryType} from 'sentry/types/event';
-import type {StacktraceType} from 'sentry/types/stacktrace';
-import {defined} from 'sentry/utils/defined';
 
 import {GroupPreviewHovercard} from './groupPreviewHovercard';
 import {useDelayedLoadingState, usePreviewEvent} from './utils';
-
-export function getStacktrace(event: Event): StacktraceType | null {
-  const exceptionsWithStacktrace =
-    event.entries
-      .find(e => e.type === EntryType.EXCEPTION)
-      ?.data?.values.filter(({stacktrace}: any) => defined(stacktrace)) ?? [];
-
-  const exceptionStacktrace: StacktraceType | undefined = isStacktraceNewestFirst()
-    ? exceptionsWithStacktrace[exceptionsWithStacktrace.length - 1]?.stacktrace
-    : exceptionsWithStacktrace[0]?.stacktrace;
-
-  if (exceptionStacktrace) {
-    return exceptionStacktrace;
-  }
-
-  const threads =
-    event.entries.find(e => e.type === EntryType.THREADS)?.data?.values ?? [];
-  const bestThread = findBestThread(threads);
-
-  if (!bestThread) {
-    return null;
-  }
-
-  const bestThreadStacktrace = getThreadStacktrace(false, bestThread);
-
-  if (bestThreadStacktrace) {
-    return bestThreadStacktrace;
-  }
-
-  return null;
-}
 
 type StackTracePreviewProps = {
   children: React.ReactNode;
@@ -84,7 +49,10 @@ function StackTracePreviewBody({
     return onUnmount;
   }, [isPending, onRequestBegin, onRequestEnd, onUnmount]);
 
-  const stacktrace = useMemo(() => (data ? getStacktrace(data) : null), [data]);
+  const stacktrace = useMemo(
+    () => (data ? getStackTracePreviewData(data)?.stacktrace : null),
+    [data]
+  );
 
   if (isPending) {
     return (
