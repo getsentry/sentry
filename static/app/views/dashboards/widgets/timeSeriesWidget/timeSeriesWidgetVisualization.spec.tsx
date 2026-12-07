@@ -1,4 +1,4 @@
-import type {LineSeriesOption} from 'echarts';
+import type {ECharts, LineSeriesOption} from 'echarts';
 import type {CallbackDataParams} from 'echarts/types/dist/shared';
 import {OutcomeRowFixture} from 'sentry-fixture/outcomeRow';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
@@ -9,7 +9,9 @@ import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {BAND_Z} from 'sentry/components/charts/bands/bandShapes';
 import {ANNOTATION_BAND_SERIES_ID} from 'sentry/components/charts/bands/useAnnotationBand';
 import {BaseChart} from 'sentry/components/charts/baseChart';
+import {ANNOTATION_MARKERS_SERIES_ID} from 'sentry/components/charts/markers/useAnnotationMarkers';
 import {DROPPED_DATA_SERIES_ID} from 'sentry/components/droppedData/band/useDroppedDataBand';
+import type {EChartClickHandler} from 'sentry/types/echarts';
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
@@ -48,6 +50,7 @@ const annotations: AnnotationItem[] = [
   {
     id: 'release:ui@0.1.2',
     kind: 'release',
+    category: 'release',
     start: sampleThroughputTimeSeries.values[2]!.timestamp,
     title: 'ui@0.1.2',
   },
@@ -151,7 +154,45 @@ describe('TimeSeriesWidgetVisualization', () => {
 
     expect(fromAnnotations).toBe(fromDroppedData);
     expect(fromAnnotations).toContain('Dropped Spans');
-    expect(fromAnnotations).toContain('Releases');
+    expect(fromAnnotations).toContain('Release');
+  });
+
+  it('calls onAnnotationClick with the bucket of a clicked pinned marker', () => {
+    const {timestamp: start} = sampleThroughputTimeSeries.values[2]!;
+    const pinned: AnnotationItem = {
+      id: 'timeseriesAnnotation:1',
+      kind: 'timeseriesAnnotation',
+      category: 'sentry_outage',
+      start,
+      title: 'Span ingestion outage',
+      pinned: true,
+    };
+    const onAnnotationClick = jest.fn();
+
+    render(
+      <TimeSeriesWidgetVisualization
+        plottables={plottables}
+        annotations={[pinned]}
+        onAnnotationClick={onAnnotationClick}
+      />
+    );
+
+    const {onClick} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    onClick?.(
+      {
+        seriesId: ANNOTATION_MARKERS_SERIES_ID,
+        dataIndex: 0,
+      } as Parameters<EChartClickHandler>[0],
+      {} as ECharts
+    );
+
+    expect(onAnnotationClick).toHaveBeenCalledWith(
+      expect.objectContaining({
+        start,
+        end: start + sampleThroughputTimeSeries.meta.interval,
+        items: [pinned],
+      })
+    );
   });
 
   describe('confidence', () => {

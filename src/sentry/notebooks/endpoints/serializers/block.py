@@ -75,7 +75,9 @@ class NotebookBlockSerializerResponse(TypedDict):
         NotebookBlockExecutionSerializerResponse | None,
         ApiDescription("The latest execution, if the block has run"),
     ]
-    config: Annotated[dict[str, JsonValue], ApiDescription("How the block runs, such as auto-run")]
+    config: Annotated[
+        dict[str, JsonValue], ApiDescription("How the block runs, such as a dataset hint")
+    ]
     display: Annotated[
         dict[str, JsonValue],
         ApiDescription(

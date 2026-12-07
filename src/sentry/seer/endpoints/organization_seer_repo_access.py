@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Final
+
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
@@ -12,15 +14,19 @@ from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
 from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.integrations.services.integration import integration_service
 from sentry.models.organization import Organization
 from sentry.models.repository import REPOSITORY_NAME_LENGTH
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.client_utils import has_seer_agent_access_with_detail
-from sentry.seer.agent.tools import get_repository_definition
-from sentry.seer.scm_connect import NO_SCM_INTEGRATION, has_seer_scm_integration
-from sentry.seer.sentry_data_models import RepositoryDefinitionFailure
+from sentry.seer.agent.tools import get_repo_account_integration_ids, get_repository_definition
+from sentry.seer.scm_connect import NO_SCM_INTEGRATION
+from sentry.seer.seer_setup import get_supported_scm_providers
+from sentry.seer.sentry_data_models import RepositoryDefinitionFailure, RepositoryDefinitionResponse
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.utils.auth import is_user_from_viewer_context
+
+REPOS_SYNCING: Final = "repos_syncing"
 
 
 class RepoAccessQuerySerializer(serializers.Serializer):
@@ -29,6 +35,7 @@ class RepoAccessQuerySerializer(serializers.Serializer):
     repoName = serializers.CharField(
         max_length=REPOSITORY_NAME_LENGTH, trim_whitespace=True, required=False
     )
+    integrationId = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
 
 
 @cell_silo_endpoint
@@ -71,8 +78,13 @@ class OrganizationSeerRepoAccessEndpoint(OrganizationEndpoint):
         ``scm_account_not_connected``, ``repo_not_in_sentry`` or ``repo_ambiguous``) when it
         can't, or ``unknown`` when the lookup misses for a reason Sentry can't name.
 
-        Without ``repoName``, ``status`` is ``found`` when any source control Seer can use is
-        connected, and ``no_scm_integration`` when none is.
+        A found repo takes precedence over any sync. On a miss, an active sync for the repo’s
+        account returns ``repos_syncing``. An optional ``integrationId`` narrows which syncs
+        matter, without narrowing the repo lookup. ``syncFailure`` is present if a relevant
+        sync failed.
+
+        Without ``repoName``, ``found`` means Seer can retry listing repositories, not that the
+        list is nonempty. A failed sync does not block listing the repos Sentry already has.
         """
         # The auth middleware signs in a viewer-context user before authentication runs, so the
         # call would pass as a browser session. Refuse it: only the UI checks this.
@@ -92,23 +104,57 @@ class OrganizationSeerRepoAccessEndpoint(OrganizationEndpoint):
             return Response(serializer.errors, status=400)
 
         repo_name = serializer.validated_data.get("repoName")
-        if repo_name is None:
-            status = "found" if has_seer_scm_integration(organization) else NO_SCM_INTEGRATION
-            return Response({"status": status, "connectedAccounts": []})
+        integration_id = serializer.validated_data.get("integrationId")
+        providers = get_supported_scm_providers(organization)
 
-        result = get_repository_definition(
-            organization_id=organization.id,
-            repo_full_name=repo_name,
-            report_failure_reason=True,
-        )
-        # Only the outcome is returned: the popup doesn't need the repository's details.
-        if isinstance(result, RepositoryDefinitionFailure):
-            return Response(
-                {
-                    "status": result.failure_reason,
-                    "connectedAccounts": result.connected_accounts,
-                }
+        connected_accounts: list[str] = []
+        if repo_name is None:
+            status = "found"
+            sync_ids = None if integration_id is None else [integration_id]
+        else:
+            result = get_repository_definition(
+                organization_id=organization.id,
+                repo_full_name=repo_name,
+                report_failure_reason=True,
             )
-        return Response(
-            {"status": "unknown" if result is None else "found", "connectedAccounts": []}
+            if isinstance(result, RepositoryDefinitionResponse):
+                return _repo_access_response("found", [])
+
+            status = "unknown"
+            if isinstance(result, RepositoryDefinitionFailure):
+                status = result.failure_reason
+                connected_accounts = result.connected_accounts
+
+            if status not in {"repo_not_in_sentry", "unknown"}:
+                return _repo_access_response(status, connected_accounts)
+
+            sync_ids = [
+                candidate
+                for candidate in get_repo_account_integration_ids(
+                    organization.id, repo_name, providers
+                )
+                if integration_id in (None, candidate)
+            ]
+            if not sync_ids:
+                return _repo_access_response(status, connected_accounts)
+
+        sync = integration_service.get_scm_repo_sync_state(
+            organization_id=organization.id, providers=providers, sync_integration_ids=sync_ids
         )
+        if not sync.has_integration:
+            return _repo_access_response(NO_SCM_INTEGRATION, [])
+        if sync.syncing:
+            return _repo_access_response(REPOS_SYNCING, connected_accounts)
+        return _repo_access_response(status, connected_accounts, sync_failure=sync.failure_reason)
+
+
+def _repo_access_response(
+    status: str, connected_accounts: list[str], *, sync_failure: str | None = None
+) -> Response:
+    return Response(
+        {
+            "status": status,
+            "connectedAccounts": connected_accounts,
+            **({"syncFailure": sync_failure} if sync_failure is not None else {}),
+        }
+    )

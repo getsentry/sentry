@@ -1,14 +1,14 @@
 import {EventFixture} from 'sentry-fixture/event';
 import {EventStacktraceFrameFixture} from 'sentry-fixture/eventStacktraceFrame';
-import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
+import {IssueStackTracePreview} from 'sentry/components/stackTrace/issueStackTrace/issueStackTracePreview';
 import type {EventError, ExceptionType, ExceptionValue, Frame} from 'sentry/types/event';
 import {EntryType} from 'sentry/types/event';
 import type {StacktraceType} from 'sentry/types/stacktrace';
 
-import {StackTracePreview, StackTracePreviewContent} from './stackTracePreview';
+import {StackTracePreview} from './stackTracePreview';
 
 function makeNativePreview() {
   const stacktrace: StacktraceType = {
@@ -127,29 +127,15 @@ describe('StackTracePreview', () => {
     expect(screen.queryAllByRole('img')).toHaveLength(0);
   });
 
-  it('renders legacy native stack trace previews without the feature flag', () => {
+  it('renders native stack trace previews', () => {
     const {event, stacktrace} = makeNativePreview();
 
-    render(<StackTracePreviewContent event={event} stacktrace={stacktrace} />);
-
-    expect(screen.getByTestId('stack-trace-frame')).toBeInTheDocument();
-    expect(
-      screen.queryByTestId('native-stack-trace-frame-title')
-    ).not.toBeInTheDocument();
-  });
-
-  it('renders new native stack trace previews with the feature flag', () => {
-    const {event, stacktrace} = makeNativePreview();
-
-    render(<StackTracePreviewContent event={event} stacktrace={stacktrace} />, {
-      organization: OrganizationFixture({features: ['issue-details-native-stack-trace']}),
-    });
+    render(<IssueStackTracePreview event={event} stacktrace={stacktrace} />);
 
     expect(screen.getByTestId('native-stack-trace-frame-title')).toBeInTheDocument();
-    expect(screen.queryByTestId('stack-trace-frame')).not.toBeInTheDocument();
   });
 
-  it('shows every system-only native frame in the new preview', () => {
+  it('shows every system-only native frame', () => {
     const {event, stacktrace} = makeNativePreview();
     stacktrace.frames = ['system_start', 'system_wait', 'system_end'].map(functionName =>
       EventStacktraceFrameFixture({
@@ -159,9 +145,7 @@ describe('StackTracePreview', () => {
       })
     );
 
-    render(<StackTracePreviewContent event={event} stacktrace={stacktrace} />, {
-      organization: OrganizationFixture({features: ['issue-details-native-stack-trace']}),
-    });
+    render(<IssueStackTracePreview event={event} stacktrace={stacktrace} />);
 
     expect(screen.getByText('system_start')).toBeInTheDocument();
     expect(screen.getByText('system_wait')).toBeInTheDocument();

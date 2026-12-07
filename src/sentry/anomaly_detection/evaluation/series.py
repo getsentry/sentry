@@ -35,6 +35,11 @@ def uses_trials(key: SeriesKey) -> bool:
     return key.signal == Signal.FAILED_RATE or is_share(key)
 
 
+def is_rate(key: SeriesKey) -> bool:
+    """Whether the series divides events by a denominator: a share or a derived service rate."""
+    return is_share(key) or key.signal in _DERIVED_RATES
+
+
 def rate_parts(key: SeriesKey) -> tuple[SeriesKey, SeriesKey, SeriesKey] | None:
     """Return a service rate's events, denominator, and samples behind that denominator.
 

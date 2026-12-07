@@ -766,6 +766,33 @@ class InvestigationOrchestrationDispatchTest(TestCase):
             == inherited
         )
 
+    @override_settings(SEER_API_SHARED_SECRET="human-dispatch-test-secret")
+    @mock.patch(
+        "sentry.investigations.seer_client.get_monitoring_provider_connections", return_value=[]
+    )
+    @mock.patch("sentry.investigations.seer_client.investigation_connection_pool.urlopen")
+    def test_service_account_trigger_sends_human_work_as_creator(
+        self, urlopen: mock.Mock, connections: mock.Mock
+    ) -> None:
+        urlopen.return_value = self.seer_run_response()
+        service_account = ViewerContext(
+            actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=910001),
+            organization_id=self.organization.id,
+        )
+
+        with viewer_context_scope(service_account):
+            dispatch_investigation_orchestration_create(self.orchestration_run.id)
+            assert get_viewer_context() == service_account
+
+        assert decode_viewer_context(
+            urlopen.call_args.kwargs["headers"]["X-Viewer-Context"],
+            key="human-dispatch-test-secret",
+        ) == ViewerContext(
+            actor=Actor(type=ActorType.USER, actor_id=self.user.id),
+            organization_id=self.organization.id,
+        )
+        connections.assert_called_once_with(self.organization, self.user.id, skip_rpc_errors=False)
+
     @with_feature(["organizations:investigations", "organizations:service-accounts"])
     @override_settings(SEER_API_SHARED_SECRET="saved-actor-test-secret")
     @mock.patch(

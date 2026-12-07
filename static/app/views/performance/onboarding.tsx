@@ -71,6 +71,7 @@ import {Tab} from 'sentry/views/explore/hooks/useTab';
 
 import {traceAnalytics} from './traceDetails/traceAnalytics';
 import {useFirstTrace} from './useFirstTrace';
+import {useTrackTracingOnboardingViewed} from './useTrackTracingOnboardingViewed';
 
 const performanceSetupUrl =
   'https://docs.sentry.io/performance-monitoring/getting-started/';
@@ -280,6 +281,7 @@ function OnboardingPanel({
       organization,
       platform: project.platform ?? 'unknown',
       product: 'traces',
+      project_id: project.id,
       source,
     });
   };
@@ -443,18 +445,14 @@ export function Onboarding({
   const {isPending: isLoadingRegistry, data: registryData} =
     useSourcePackageRegistries(organization);
 
-  useEffect(() => {
-    if (isLoading || !currentPlatform || !dsn || !projectKeyId) {
-      return;
-    }
-
-    traceAnalytics.trackTracingOnboarding(
-      organization,
-      currentPlatform.id,
-      !noPerformanceSupport,
-      withPerformanceOnboarding.has(currentPlatform.id)
-    );
-  }, [currentPlatform, isLoading, dsn, projectKeyId, organization, noPerformanceSupport]);
+  useTrackTracingOnboardingViewed({
+    currentPlatform,
+    isReady: !isLoading && !!dsn && !!projectKeyId,
+    organization,
+    project,
+    supportsPerformance: !noPerformanceSupport,
+    variant: 'legacy',
+  });
 
   const performanceDocs = docs?.performanceOnboarding;
 
@@ -478,10 +476,11 @@ export function Onboarding({
             href="https://docs.sentry.io/platforms/"
             external
             onClick={() => {
-              traceAnalytics.trackPlatformDocsViewed(
-                organization,
-                currentPlatform?.id ?? project.platform ?? 'unknown'
-              );
+              traceAnalytics.trackPlatformDocsViewed(organization, {
+                platform: currentPlatform?.id ?? project.platform ?? 'unknown',
+                project_id: project.id,
+                variant: 'legacy',
+              });
             }}
           >
             {t('Go to Documentation')}
@@ -506,10 +505,11 @@ export function Onboarding({
             href="https://docs.sentry.io/product/trace-explorer/"
             external
             onClick={() => {
-              traceAnalytics.trackPerformanceSetupDocsViewed(
-                organization,
-                currentPlatform?.id ?? project.platform ?? 'unknown'
-              );
+              traceAnalytics.trackPerformanceSetupDocsViewed(organization, {
+                platform: currentPlatform?.id ?? project.platform ?? 'unknown',
+                project_id: project.id,
+                variant: 'legacy',
+              });
             }}
           >
             {t('Go to Documentation')}
@@ -567,6 +567,7 @@ export function Onboarding({
                     borderless
                     steps={steps}
                     source="performance_onboarding"
+                    projectId={project.id}
                   />
                 ) : undefined
               }

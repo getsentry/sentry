@@ -31,10 +31,10 @@ setLocale(DEFAULT_LOCALE_DATA);
  */
 enableFetchMocks();
 
-// @ts-expect-error XXX(epurkhiser): Gross hack to fix a bug in jsdom which makes testing of
+// XXX(epurkhiser): Gross hack to fix a bug in jsdom which makes testing of
 // framer-motion SVG components fail
 // See https://github.com/jsdom/jsdom/issues/1330
-SVGElement.prototype.getTotalLength ??= () => 1;
+(SVGElement.prototype as Partial<SVGGeometryElement>).getTotalLength ??= () => 1;
 
 /**
  * Skip all framer-motion animations in tests so components render immediately
@@ -123,7 +123,6 @@ jest.mock('@tanstack/react-pacer', () => ({
   useDebouncedCallback: <TFn>(fn: TFn) => fn,
   useDebouncedValue: <T>(value: T) => [value, {state: {isPending: false}}] as const,
 }));
-jest.mock('sentry/utils/recreateRoute');
 jest.mock('sentry/api');
 jest
   .spyOn(performanceForSentry, 'VisuallyCompleteWithData')

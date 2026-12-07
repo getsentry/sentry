@@ -1163,7 +1163,6 @@ static/app/types/fileLoader.d.ts
 static/app/types/group.tsx
 static/app/types/hooks.tsx
 static/app/types/integrations.tsx
-static/app/types/legacyReactRouter.tsx
 static/app/types/notificationActions.tsx
 static/app/types/organization.tsx
 static/app/types/profiling/core.tsx
@@ -2000,7 +1999,6 @@ tests/sentry/models/test_group.py
 tests/sentry/models/test_groupassignee.py
 tests/sentry/models/test_grouphash.py
 tests/sentry/models/test_grouphistory.py
-tests/sentry/models/test_groupinbox.py
 tests/sentry/models/test_groupmeta.py
 tests/sentry/models/test_groupowner.py
 tests/sentry/models/test_groupreaction.py
