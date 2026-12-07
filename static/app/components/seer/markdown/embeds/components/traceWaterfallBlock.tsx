@@ -12,6 +12,7 @@ import {useTrace} from 'sentry/views/performance/traceDetails/traceApi/useTrace'
 import {useTraceMeta} from 'sentry/views/performance/traceDetails/traceApi/useTraceMeta';
 import {useTraceRootEvent} from 'sentry/views/performance/traceDetails/traceApi/useTraceRootEvent';
 import {useTraceTree} from 'sentry/views/performance/traceDetails/traceApi/useTraceTree';
+import {useTraceWebVitalMetrics} from 'sentry/views/performance/traceDetails/traceApi/useTraceWebVitalMetrics';
 import {
   DEFAULT_TRACE_VIEW_PREFERENCES,
   type TracePreferencesState,
@@ -80,7 +81,12 @@ function TraceWaterfallEmbed({
     {traceSlug: traceId, timestamp: timestampSeconds},
     {disableUrlSync: true}
   );
-  const tree = useTraceTree({trace, replay: null});
+  const webVitalMetrics = useTraceWebVitalMetrics({
+    enabled: organization.features.includes('dashboards-web-vitals-trace-metrics'),
+    queryParams,
+    traceSlug: traceId,
+  });
+  const tree = useTraceTree({trace, replay: null, webVitalMetrics});
   const rootEventResults = useTraceRootEvent({
     tree,
     logs: undefined,

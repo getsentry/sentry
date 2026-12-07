@@ -1,34 +1,11 @@
 import {EventFixture} from 'sentry-fixture/event';
-import {EventStacktraceFrameFixture} from 'sentry-fixture/eventStacktraceFrame';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {IssueStackTracePreview} from 'sentry/components/stackTrace/issueStackTrace/issueStackTracePreview';
 import type {EventError, ExceptionType, ExceptionValue, Frame} from 'sentry/types/event';
 import {EntryType} from 'sentry/types/event';
-import type {StacktraceType} from 'sentry/types/stacktrace';
 
 import {StackTracePreview} from './stackTracePreview';
-
-function makeNativePreview() {
-  const stacktrace: StacktraceType = {
-    frames: [
-      EventStacktraceFrameFixture({
-        filename: 'ViewController.m',
-        function: 'ViewController.causeCrash',
-        inApp: true,
-        instructionAddr: '0x100001000',
-        package: '/build/CrashyApp.app/CrashyApp',
-        platform: 'cocoa',
-      }),
-    ],
-    framesOmitted: null,
-    hasSystemFrames: false,
-    registers: null,
-  };
-
-  return {event: EventFixture({platform: 'cocoa'}), stacktrace};
-}
 
 beforeEach(() => {
   MockApiClient.clearMockResponses();
@@ -125,30 +102,5 @@ describe('StackTracePreview', () => {
     expect(await screen.findByTestId('core-stacktrace-frame-row')).toBeInTheDocument();
     // Hide the platform icon for stack trace previews
     expect(screen.queryAllByRole('img')).toHaveLength(0);
-  });
-
-  it('renders native stack trace previews', () => {
-    const {event, stacktrace} = makeNativePreview();
-
-    render(<IssueStackTracePreview event={event} stacktrace={stacktrace} />);
-
-    expect(screen.getByTestId('native-stack-trace-frame-title')).toBeInTheDocument();
-  });
-
-  it('shows every system-only native frame', () => {
-    const {event, stacktrace} = makeNativePreview();
-    stacktrace.frames = ['system_start', 'system_wait', 'system_end'].map(functionName =>
-      EventStacktraceFrameFixture({
-        function: functionName,
-        inApp: false,
-        platform: 'cocoa',
-      })
-    );
-
-    render(<IssueStackTracePreview event={event} stacktrace={stacktrace} />);
-
-    expect(screen.getByText('system_start')).toBeInTheDocument();
-    expect(screen.getByText('system_wait')).toBeInTheDocument();
-    expect(screen.getByText('system_end')).toBeInTheDocument();
   });
 });

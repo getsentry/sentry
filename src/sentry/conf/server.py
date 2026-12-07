@@ -1036,10 +1036,12 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.ping",
     "sentry.tasks.post_process",
     "sentry.tasks.process_buffer",
+    "sentry.tasks.refresh_unmerge_source",
     "sentry.tasks.relay",
     "sentry.tasks.ai_agent_monitoring",
     "sentry.tasks.release_registry",
     "sentry.tasks.reprocessing2",
+    "sentry.tasks.run_unmerge_operation",
     "sentry.tasks.scim.privilege_sync",
     "sentry.tasks.statistical_detectors",
     "sentry.tasks.store",
@@ -2117,8 +2119,6 @@ GRANULAR_SCOPES = frozenset(
     [
         "dashboard:read",
         "dashboard:write",
-        "saved_query:read",
-        "saved_query:write",
         # Accepted by endpoints, but not granted by any role yet.
         "membership:read",
         "membership:write",

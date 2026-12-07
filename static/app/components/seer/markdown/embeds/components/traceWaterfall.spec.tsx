@@ -1,4 +1,8 @@
-import {screen, waitFor} from 'sentry-test/reactTestingLibrary';
+import {OrganizationFixture} from 'sentry-fixture/organization';
+
+import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
+
+import {SeerMarkdown} from 'sentry/components/seer/markdown';
 
 import {renderEmbed, renderEmbedMarkdown} from './resourceEmbedTestUtils';
 import {TraceWaterfall} from './traceWaterfall';
@@ -64,6 +68,37 @@ describe('traceWaterfall embed', () => {
       );
       expect(metaRequest).toHaveBeenCalled();
     });
+  });
+
+  it('requests web vitals from trace metrics when flagged', async () => {
+    mockTraceRequests();
+    const metricsRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      match: [MockApiClient.matchQuery({dataset: 'tracemetrics'})],
+      body: {data: []},
+    });
+
+    render(
+      <SeerMarkdown
+        raw={`{% traceWaterfall %}${JSON.stringify({traceId, timestamp})}{% /traceWaterfall %}`}
+      />,
+      {
+        organization: OrganizationFixture({
+          features: ['dashboards-web-vitals-trace-metrics'],
+        }),
+      }
+    );
+
+    await waitFor(() => expect(metricsRequest).toHaveBeenCalled());
+
+    expect(metricsRequest).toHaveBeenCalledWith(
+      '/organizations/org-slug/events/',
+      expect.objectContaining({
+        query: expect.objectContaining({
+          query: expect.stringContaining(`trace:${traceId}`),
+        }),
+      })
+    );
   });
 
   it('does not let the host page query string steer the trace fetch', async () => {

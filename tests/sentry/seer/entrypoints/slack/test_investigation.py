@@ -1,18 +1,30 @@
 from collections.abc import Mapping
 from typing import Any
+from unittest.mock import MagicMock, patch
 
 from sentry.notifications.models.notificationthread import NotificationThread
-from sentry.seer.entrypoints.slack.investigation import announce_investigation
+from sentry.notifications.platform.tracking import NotificationLink
+from sentry.notifications.platform.types import NotificationSource
+from sentry.seer.entrypoints.slack.investigation import (
+    announce_investigation,
+    update_investigation_work_object,
+)
 from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.options import override_options
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
 
 ANNOUNCEMENT_TS = "1712345678.111111"
 CHANNEL_ID = "CXXXXXXXXX3"
 WORKFLOW_RUN_ID = "11111111-1111-4111-8111-111111111111"
+LATER_TS = "1712345999.222222"
+LATER_WORKFLOW_RUN_ID = "22222222-2222-4222-8222-222222222222"
+TRACKING_ENABLED = {
+    "notifications.tracking.sources": [NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT]
+}
 
 
-class AnnounceInvestigationTest(TestCase):
+class AnnouncementTestBase(TestCase):
     def setUp(self) -> None:
         self.integration = self.create_slack_install("slack_staging")
         self.investigation = self.create_notebook(
@@ -40,6 +52,8 @@ class AnnounceInvestigationTest(TestCase):
     def announce(self, integration_id: int | None = None) -> None:
         announce_investigation(
             investigation=self.investigation,
+            headline="Checkout is slow",
+            summary="A slow query blocked checkout",
             workflow_run_id=WORKFLOW_RUN_ID,
             integration_id=integration_id or self.integration.id,
             channel_id=CHANNEL_ID,
@@ -48,16 +62,23 @@ class AnnounceInvestigationTest(TestCase):
     def posts(self) -> list[Mapping[str, Any]]:
         return [call.kwargs for call in self.mock_post_message.call_args_list]
 
+
+class AnnounceInvestigationTest(AnnouncementTestBase):
     def test_alert_is_posted_in_the_channel_and_remembered(self) -> None:
         self.announce()
 
         (message,) = self.posts()
         assert message["channel"] == CHANNEL_ID
-        assert message["text"] == "Checkout is slow"
+        assert message["text"] == "Seer looked into the Checkout p95 latency alert"
         thread = NotificationThread.objects.get(object_id=self.investigation.id)
         assert thread.thread_identifier == ANNOUNCEMENT_TS
         assert thread.target_id == CHANNEL_ID
         assert thread.provider_key == "slack"
+        assert thread.provider_data == {
+            "announced_run_id": WORKFLOW_RUN_ID,
+            "alert_headline": "Checkout is slow",
+            "alert_summary": "A slow query blocked checkout",
+        }
 
     def test_nothing_is_posted_without_the_feature(self) -> None:
         with self.feature({"organizations:investigations-first-class-slack": False}):
@@ -90,3 +111,98 @@ class AnnounceInvestigationTest(TestCase):
         self.announce(integration_id=production.id)
 
         self.mock_post_message.assert_not_called()
+
+    def test_alert_carries_the_investigation_work_object(self) -> None:
+        self.announce()
+
+        (message,) = self.posts()
+        (entity,) = message["metadata"].to_dict()["entities"]
+        assert entity["external_ref"] == {
+            "id": f"{self.organization.id}:{self.investigation.id}",
+            "type": "investigation",
+        }
+        assert entity["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
+
+    @override_options(TRACKING_ENABLED)
+    @patch("sentry.seer.entrypoints.slack.investigation.record_sent")
+    def test_alert_with_a_work_object_records_no_links(self, mock_record_sent: MagicMock) -> None:
+        self.announce()
+
+        assert mock_record_sent.call_args.kwargs["links"] == set()
+
+    @override_options(TRACKING_ENABLED)
+    @patch("sentry.seer.entrypoints.slack.investigation.record_sent")
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.build_investigation_entity",
+        side_effect=ValueError,
+    )
+    def test_alert_without_a_work_object_records_its_link(
+        self, _mock_entity: MagicMock, mock_record_sent: MagicMock
+    ) -> None:
+        self.announce()
+
+        assert mock_record_sent.call_args.kwargs["links"] == {NotificationLink.INVESTIGATION}
+
+
+class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.organization.update_option("sentry:first_class_slack_seer_channel", CHANNEL_ID)
+        self.mock_update = self.enterContext(
+            mock_slack_response("chat_update", body={"ok": True, "ts": ANNOUNCEMENT_TS})
+        )
+
+    def test_announcement_is_edited_with_the_latest_work_object(self) -> None:
+        self.announce()
+        self.investigation.update(title="Checkout is slow because of a lock")
+
+        update_investigation_work_object(investigation=self.investigation)
+
+        update = self.mock_update.call_args.kwargs
+        assert update["channel"] == CHANNEL_ID
+        assert update["ts"] == ANNOUNCEMENT_TS
+        assert update["text"] == "Seer looked into the Checkout p95 latency alert"
+        (entity,) = update["metadata"]["entities"]
+        assert entity["external_ref"]["id"] == f"{self.organization.id}:{self.investigation.id}"
+        assert entity["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
+
+    def test_every_announcement_is_edited(self) -> None:
+        self.announce()
+        with mock_slack_response("chat_postMessage", body={"ok": True, "ts": LATER_TS}):
+            announce_investigation(
+                investigation=self.investigation,
+                headline="Checkout is slow because of a lock",
+                summary="A lock blocked checkout",
+                workflow_run_id=LATER_WORKFLOW_RUN_ID,
+                integration_id=self.integration.id,
+                channel_id=CHANNEL_ID,
+            )
+
+        update_investigation_work_object(investigation=self.investigation)
+
+        # Slack doesn't share card contents between messages, so each one is edited.
+        assert sorted(call.kwargs["ts"] for call in self.mock_update.call_args_list) == [
+            ANNOUNCEMENT_TS,
+            LATER_TS,
+        ]
+
+    def test_nothing_is_edited_before_the_announcement(self) -> None:
+        update_investigation_work_object(investigation=self.investigation)
+
+        self.mock_update.assert_not_called()
+
+    def test_announcements_in_another_channel_are_left_alone(self) -> None:
+        self.announce()
+        self.organization.update_option("sentry:first_class_slack_seer_channel", "COTHER")
+
+        update_investigation_work_object(investigation=self.investigation)
+
+        self.mock_update.assert_not_called()
+
+    def test_nothing_is_edited_without_the_feature(self) -> None:
+        self.announce()
+
+        with self.feature({"organizations:investigations-first-class-slack": False}):
+            update_investigation_work_object(investigation=self.investigation)
+
+        self.mock_update.assert_not_called()
