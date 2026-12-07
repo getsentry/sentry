@@ -110,7 +110,7 @@ class BaseDateRange extends Component<Props, State> {
     const end = this.props.end ?? undefined;
     const {analyticsRoutePath, onChange, organization} = this.props;
     const startTime = e.target.value;
-    const newStartTime = setDateToTime(start, startTime, {local: true});
+    const newStartTime = setDateToTime(start, startTime);
 
     if (!startTime || !isValidTime(startTime) || (end && newStartTime > end)) {
       this.setState({hasStartErrors: true});
@@ -135,7 +135,7 @@ class BaseDateRange extends Component<Props, State> {
     const end = this.props.end ?? '';
     const {analyticsRoutePath, onChange, organization} = this.props;
     const endTime = e.target.value;
-    const newEndTime = setDateToTime(end, endTime, {local: true});
+    const newEndTime = setDateToTime(end, endTime);
 
     if (!endTime || !isValidTime(endTime) || (start && start > newEndTime)) {
       this.setState({hasEndErrors: true});

@@ -5,13 +5,12 @@ import {useQuery} from '@tanstack/react-query';
 import {Tag} from '@sentry/scraps/badge';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import type {SortDirection, TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type SortDirection, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Hovercard} from 'sentry/components/hovercard';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {ActionMetadata} from 'sentry/components/workflowEngine/ui/actionMetadata';
 import {PluginIcon} from 'sentry/icons/pluginIcon';
@@ -190,50 +189,50 @@ export function MonitorTable({
   const alertTargets = useMonitorAlertTargets(monitors.map(monitor => monitor.id));
 
   return (
-    <SimpleTable
+    <Table
       columns={COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Monitor')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Monitor')}</Table.HeaderCell>
+          <Table.HeaderCell
             sort={lastBreachSort?.direction}
             handleSortClick={lastBreachSort?.onSort}
           >
             {t('Last breach')}
-          </SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Notifies')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell />
-        </SimpleTable.HeaderRow>
+          </Table.HeaderCell>
+          <Table.HeaderCell>{t('Notifies')}</Table.HeaderCell>
+          <Table.HeaderCell />
+        </Table.HeaderRow>
       }
     >
-      {isError && <SimpleTable.Error />}
+      {isError && <Table.Error />}
       {!isError &&
         pendingRows > 0 &&
         Array.from({length: pendingRows}, (_, index) => (
-          <SimpleTable.Row key={index}>
-            <SimpleTable.RowCell>
+          <Table.Row key={index}>
+            <Table.RowCell>
               <Stack gap="xs" width="100%">
                 <Placeholder height="20px" width="50%" />
                 <Placeholder height="16px" width="70%" />
               </Stack>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Placeholder height="20px" />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Placeholder height="20px" />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell />
-          </SimpleTable.Row>
+            </Table.RowCell>
+            <Table.RowCell />
+          </Table.Row>
         ))}
       {!isError && pendingRows === 0 && monitors.length === 0 && (
-        <SimpleTable.Empty>{emptyMessage ?? t('No monitors found')}</SimpleTable.Empty>
+        <Table.Empty>{emptyMessage ?? t('No monitors found')}</Table.Empty>
       )}
       {!isError &&
         pendingRows === 0 &&
         monitors.map(monitor => (
-          <SimpleTable.Row key={monitor.id}>
-            <SimpleTable.RowCell>
+          <Table.Row key={monitor.id}>
+            <Table.RowCell>
               <Hovercard
                 header={monitor.name}
                 body={<MetricDetectorDetailsDetect detector={monitor} />}
@@ -243,22 +242,20 @@ export function MonitorTable({
               >
                 <DetectorLink detector={monitor} openInNewTab />
               </Hovercard>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <LastBreach monitor={monitor} />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <AlertTargets
                 targets={alertTargets.data?.get(monitor.id)}
                 isPending={alertTargets.isPending}
                 isError={alertTargets.isError}
               />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
-              {renderAction(monitor)}
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+            <Table.RowCell justify="end">{renderAction(monitor)}</Table.RowCell>
+          </Table.Row>
         ))}
-    </SimpleTable>
+    </Table>
   );
 }

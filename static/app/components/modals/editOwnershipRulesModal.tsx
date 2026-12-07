@@ -2,6 +2,7 @@ import {Fragment} from 'react';
 import {css, type Theme} from '@emotion/react';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 
 import type {EditOwnershipRulesModalOptions} from 'sentry/actionCreators/modal';
 import {t} from 'sentry/locale';
@@ -13,7 +14,9 @@ function EditOwnershipRulesModal({Body, Header, onSave, closeModal, ...props}: P
   return (
     <Fragment>
       <Header closeButton>
-        <h4>{t('Edit Ownership Rules')}</h4>
+        <Heading as="h4" size="xl">
+          {t('Edit Ownership Rules')}
+        </Heading>
       </Header>
       <Body>
         <EditOwnershipRules {...props} onSave={onSave} onCancel={closeModal} />

@@ -33,6 +33,10 @@ from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import assert_last_analytics_event
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.silo import assume_test_silo_mode_of
+from sentry.users.models.user_avatar import UserAvatar, UserAvatarType
+from sentry.utils.avatar import get_gravatar_url
+from sentry.utils.http import absolute_uri
 from sentry.utils.outcomes import Outcome
 
 
@@ -1484,6 +1488,47 @@ class ProjectPreprodSnapshotGetTest(APITestCase):
         assert response.data["approval_status"] == "approved"
         assert len(response.data["approvers"]) == 1
         assert response.data["approvers"][0]["source"] == "sentry"
+        assert response.data["approvers"][0]["avatar_url"] is None
+
+    @patch("sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.get_snapshot_storage")
+    def test_get_snapshot_sentry_approver_uploaded_avatar(
+        self, mock_get_session: MagicMock
+    ) -> None:
+        with assume_test_silo_mode_of(UserAvatar):
+            avatar = UserAvatar.objects.create(user=self.user, avatar_type=UserAvatarType.UPLOAD)
+        artifact, _, _, manifest_json, _ = self._create_artifact_with_manifest()
+        self.create_preprod_comparison_approval(
+            preprod_artifact=artifact,
+            approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+            approved_by_id=self.user.id,
+        )
+        mock_get_session.return_value = self._create_mock_session(manifest_json)
+
+        response = self.client.get(self._get_detail_url(artifact.id))
+
+        assert response.status_code == 200
+        assert response.data["approvers"][0]["avatar_url"] == absolute_uri(
+            f"/avatar/{avatar.ident}/"
+        )
+
+    @patch("sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.get_snapshot_storage")
+    def test_get_snapshot_sentry_approver_gravatar(self, mock_get_session: MagicMock) -> None:
+        with assume_test_silo_mode_of(UserAvatar):
+            UserAvatar.objects.create(user=self.user, avatar_type=UserAvatarType.GRAVATAR)
+        artifact, _, _, manifest_json, _ = self._create_artifact_with_manifest()
+        self.create_preprod_comparison_approval(
+            preprod_artifact=artifact,
+            approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+            approved_by_id=self.user.id,
+        )
+        mock_get_session.return_value = self._create_mock_session(manifest_json)
+
+        response = self.client.get(self._get_detail_url(artifact.id))
+
+        assert response.status_code == 200
+        assert response.data["approvers"][0]["avatar_url"] == get_gravatar_url(
+            self.user.email, default="404"
+        )
 
     @patch("sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.get_snapshot_storage")
     def test_get_snapshot_hides_approval_for_a_changed_result(

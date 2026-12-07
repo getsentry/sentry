@@ -13,6 +13,7 @@ from sentry.integrations.slack.work_objects.investigations import (
     build_investigation_entity,
     get_breached_metric_query,
     get_notebook,
+    get_participants,
     get_status,
 )
 from sentry.investigations.models import WorkflowRun
@@ -84,6 +85,14 @@ def create_breached_metric_notebook(test: TestCase) -> tuple[Notebook, Any]:
     return notebook, subscription
 
 
+def tag_participants(test: TestCase, run: WorkflowRun, participants: list[dict[str, str]]) -> None:
+    test.create_workflow_node_run(
+        run,
+        "participants",
+        {"output_schema": "ParticipantsArtifact", "output": {"participants": participants}},
+    )
+
+
 @cell_silo_test
 @with_feature("organizations:investigations")
 class BuildInvestigationEntityTest(TestCase):
@@ -114,15 +123,8 @@ class BuildInvestigationEntityTest(TestCase):
     def payload(self) -> dict[str, Any]:
         return self.build()["entity_payload"]
 
-    def find_participants(self, run: WorkflowRun, *names: str) -> None:
-        self.create_workflow_node_run(
-            run,
-            "participants",
-            {
-                "output_schema": "ParticipantsArtifact",
-                "output": {"participants": [{"name": name} for name in names]},
-            },
-        )
+    def tag(self, run: WorkflowRun, participants: list[dict[str, str]]) -> None:
+        tag_participants(self, run, participants)
 
     def test_status_follows_the_latest_run(self) -> None:
         assert get_status(notebook=self.notebook, run=None) == "Draft"
@@ -148,7 +150,7 @@ class BuildInvestigationEntityTest(TestCase):
         self.create_notebook_action_request(
             self.notebook, workflow_run=binding, primary=True, title="Filter out synthetic tests"
         )
-        self.find_participants(run, "Helly R.")
+        self.tag(run, [{"name": "Helly R.", "email": self.user.email}])
         shared_url = f"{self.notebook.get_absolute_url()}?tab=report"
 
         assert self.build(shared_url) == {
@@ -189,7 +191,7 @@ class BuildInvestigationEntityTest(TestCase):
                         "label": "Participants",
                         "type": "array",
                         "item_type": "slack#/types/user",
-                        "value": [{"type": "slack#/types/user", "user": {"text": "Helly R."}}],
+                        "value": [{"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}}],
                     },
                 ],
                 "display_order": ["summary", "next_step", "status", "participants"],
@@ -238,19 +240,49 @@ class BuildInvestigationEntityTest(TestCase):
         custom = {field["key"]: field for field in self.payload()["custom_fields"]}
         assert custom["next_step"]["value"] == "Roll back"
 
-    def test_participants_are_the_people_the_run_found(self) -> None:
-        run = self.start_run()
+    def test_participants_are_the_people_seer_found_in_the_latest_run(self) -> None:
+        old_run = self.start_run(status="succeeded")
+        self.tag(old_run, [{"name": "From an old run"}])
+        run = self.start_run(status="succeeded")
+        # Viewers aren't participants.
+        self.create_notebook_seen(self.notebook, self.user, last_seen=timezone.now())
         assert "participants" not in self.payload()["display_order"]
 
-        self.find_participants(run, "Helly R.", " Dylan G. ", "", "Mark S.", "Irving B.")
-
+        self.tag(
+            run,
+            [
+                {"name": "Helly R."},
+                {"name": "Viewer", "email": self.user.email},
+                {"name": "Mark S."},
+                {"name": "Irving B."},
+            ],
+        )
         participants = self.payload()["custom_fields"][-1]["value"]
         assert [participant["user"] for participant in participants] == [
             {"text": "Helly R."},
-            {"text": "Dylan G."},
+            {"user_id": "UXXXXXXX1"},
             {"text": "Mark S."},
             {"text": "+1 more"},
         ]
+
+    def test_malformed_participants_are_dropped(self) -> None:
+        run = self.start_run(status="succeeded")
+        self.create_workflow_node_run(
+            run,
+            "participants",
+            {
+                "output_schema": "ParticipantsArtifact",
+                "output": {
+                    "participants": [
+                        {"name": "Helly R.", "email": None},
+                        {"email": "nameless@example.com"},
+                        "Mark S.",
+                    ]
+                },
+            },
+        )
+
+        assert get_participants(run) == [{"name": "Helly R."}]
 
     def test_status_only(self) -> None:
         self.notebook.update(summary=None)
@@ -429,15 +461,8 @@ class BuildInvestigationDetailsTest(TestCase):
             title="Roll back release 1.2",
             rationale="It's the only change in the window.",
         )
-        self.create_workflow_node_run(
-            run,
-            "participants",
-            {
-                "output_schema": "ParticipantsArtifact",
-                "output": {"participants": [{"name": "Helly R.", "email": "helly@example.com"}]},
-            },
-        )
-        participant = {"type": "slack#/types/user", "user": {"text": "Helly R."}}
+        tag_participants(self, run, [{"name": "Helly R.", "email": self.user.email}])
+        slack_user = {"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}}
 
         details = build_investigation_details(
             notebook=self.notebook, integration=self.integration
@@ -473,7 +498,7 @@ class BuildInvestigationDetailsTest(TestCase):
             "value": "Manual",
             "tag_color": "gray",
         }
-        assert custom["participants"]["value"] == [participant]
+        assert custom["participants"]["value"] == [slack_user]
         assert payload["display_order"] == [
             "description",
             "status",
