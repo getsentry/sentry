@@ -10,7 +10,6 @@ from sentry.workflow_engine.registry import detector_settings_registry, workflow
 from sentry.workflow_engine.types import (
     APIGate,
     WorkflowCreationLimit,
-    WorkflowCreationLimitResolver,
     WorkflowEngineAPIOperation,
     WorkflowType,
 )
@@ -49,12 +48,11 @@ def override_workflow_api_availability(
 
 @contextmanager
 def override_workflow_creation_limit(
-    workflow_type: WorkflowType,
-    creation_limit: WorkflowCreationLimit | WorkflowCreationLimitResolver,
+    workflow_type: WorkflowType, creation_limit: WorkflowCreationLimit
 ) -> Iterator[None]:
     settings = workflow_settings_registry.get(workflow_type)
 
-    with patch.object(settings, "creation_limit", creation_limit):
+    with patch.object(settings, "get_creation_limit", return_value=creation_limit):
         yield
 
 

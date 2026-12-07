@@ -864,30 +864,6 @@ class TestWorkflowValidatorCreate(TestCase):
             )
         ]
 
-    def test_create_enforces_creation_limit_returned_by_callable(self) -> None:
-        self.create_workflow(organization=self.organization)
-
-        get_creation_limit = mock.Mock(return_value=1)
-
-        validator = WorkflowValidator(data=self.valid_data, context=self.context)
-
-        validator.is_valid(raise_exception=True)
-
-        with (
-            override_workflow_creation_limit(WorkflowType.ALERT, get_creation_limit),
-            pytest.raises(ValidationError) as excinfo,
-        ):
-            validator.create(validator.validated_data)
-
-        get_creation_limit.assert_called_once_with(self.organization)
-
-        assert excinfo.value.detail == [
-            ErrorDetail(
-                string="You may not exceed 1 alert workflows per organization.",
-                code="invalid",
-            )
-        ]
-
     def test_create_succeeds_with_no_workflow_creation_limit(self) -> None:
         self.create_workflow(organization=self.organization)
 
