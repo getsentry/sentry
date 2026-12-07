@@ -48,14 +48,10 @@ interface Props {
 export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
   const organization = useOrganization();
   const crashReportId = eventData?.contexts?.feedback?.associated_event_id;
-  const reportedTool = isAgentFeedback(eventData)
-    ? getReportedTool(eventData)
-    : undefined;
-  // Tool Calls covers the trace, which only holds the feedback submission.
+  const isAgent = isAgentFeedback(eventData);
+  const reportedTool = isAgent ? getReportedTool(eventData) : undefined;
   const hasTracePreview =
-    !reportedTool &&
-    !!eventData?.contexts.trace?.trace_id &&
-    !eventHasSyntheticTrace(eventData);
+    !!eventData?.contexts.trace?.trace_id && !eventHasSyntheticTrace(eventData);
 
   const overflowRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -112,11 +108,14 @@ export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
             </FeedbackItemSection>
           ) : null}
 
-          <FeedbackReplay
-            eventData={eventData}
-            feedbackItem={feedbackItem}
-            organization={organization}
-          />
+          {/* Agents report from an MCP server, so there's no browser session to replay. */}
+          {isAgent ? null : (
+            <FeedbackReplay
+              eventData={eventData}
+              feedbackItem={feedbackItem}
+              organization={organization}
+            />
+          )}
 
           {eventData && hasTracePreview ? (
             <FeedbackItemSection
