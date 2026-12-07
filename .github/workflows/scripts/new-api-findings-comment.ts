@@ -1,7 +1,8 @@
 /**
  * Posts or updates one PR comment listing the new API findings that
  * `tools.api_guidelines.check_new` wrote to its findings file, or saying the
- * check couldn't run.
+ * check couldn't run. Findings the PR hasn't had before also get a separate
+ * comment asking Junior to suggest fixes.
  *
  * Invoked from the lint job in `.github/workflows/pre-commit.yml` via
  * actions/github-script, after the step that writes the file.
@@ -13,6 +14,8 @@ import {readFileSync} from 'node:fs';
 type PublishStatus = 'public' | 'public_experimental' | 'private';
 
 interface Finding {
+  // (rule, path, scope, key) as one JSON string, the same on every push since it has no line
+  signature: string;
   path: string;
   line: number;
   rule: string;
@@ -61,6 +64,8 @@ interface SyncArgs {
   core: {info: (message: string) => void};
   findingsPath: string;
   checkFailed: boolean;
+  // defaults to JUNIOR_PINGS_ENABLED, set by tests to cover both
+  pingsEnabled?: boolean;
 }
 
 const NEW_API_FINDINGS_MARKER = '<!-- NEW_API_FINDINGS -->';
@@ -68,6 +73,16 @@ const NEW_API_FINDINGS_MARKER = '<!-- NEW_API_FINDINGS -->';
 const NEW_API_FINDINGS_FIXED_MARKER = '<!-- NEW_API_FINDINGS_FIXED -->';
 // a clean run after a failed one has nothing it fixed
 const NEW_API_FINDINGS_FAILED_MARKER = '<!-- NEW_API_FINDINGS_FAILED -->';
+// the signatures already handled on this PR, carried forward by every body so a failed or
+// resolved run doesn't make old findings look new
+const SIGNATURES_MARKER_PREFIX = '<!-- NEW_API_FINDINGS_SIGNATURES: ';
+const SIGNATURES_MARKER_SUFFIX = ' -->';
+// the jr automation only answers comments with this marker, and the cap counts them
+const PING_MARKER = '<!-- NEW_API_FINDINGS_PING -->';
+const MAX_PINGS = 3;
+// turns the Junior pings off if its suggestions are bad. Signatures are still recorded
+// while it's off, so turning it back on doesn't ping old findings
+const JUNIOR_PINGS_ENABLED = true;
 const APIS_ARE_PUBLIC_DOCS_URL =
   'https://develop.sentry.dev/backend/api/design/#apis-are-public';
 
@@ -92,12 +107,47 @@ function readFindings(findingsPath: string): Finding[] {
   return JSON.parse(raw) as Finding[];
 }
 
+/**
+ * The signatures the comment says it already handled
+ * `body` the existing comment's body
+ * Returns them, or null when the comment predates the marker
+ */
+function readSignatures(body: string): Set<string> | null {
+  const start = body.indexOf(SIGNATURES_MARKER_PREFIX);
+  if (start === -1) {
+    return null;
+  }
+  const from = start + SIGNATURES_MARKER_PREFIX.length;
+  const end = body.indexOf(SIGNATURES_MARKER_SUFFIX, from);
+  try {
+    return new Set(JSON.parse(body.slice(from, end)) as string[]);
+  } catch {
+    // an unreadable marker is treated like a missing one, which records without pinging
+    return null;
+  }
+}
+
+/**
+ * The marker lines every body starts with
+ * `signatures` the signatures to carry forward, or null to leave them out
+ */
+function header(signatures: Set<string> | null): string {
+  if (signatures === null) {
+    return NEW_API_FINDINGS_MARKER;
+  }
+  // sorted, so an unchanged set gives the same body and the comment isn't re-edited
+  const sorted = [...signatures].sort();
+  return `${NEW_API_FINDINGS_MARKER}
+${SIGNATURES_MARKER_PREFIX}${JSON.stringify(sorted)}${SIGNATURES_MARKER_SUFFIX}`;
+}
+
 function findingsBody(
   findings: Finding[],
   owner: string,
   repo: string,
   sha: string,
-  runUrl: string
+  runUrl: string,
+  signatures: Set<string> | null
 ): string {
   const blobUrl = `https://github.com/${owner}/${repo}/blob/${sha}`;
   // rule -> path -> line links, in the check's path then line order
@@ -151,7 +201,7 @@ function findingsBody(
   const privateNote = findings.some(finding => finding.publish_status === 'private')
     ? `Private endpoints count too: [every endpoint is public](${APIS_ARE_PUBLIC_DOCS_URL}), even if it isn't documented, so the same rules apply.\n\n`
     : '';
-  return `${NEW_API_FINDINGS_MARKER}
+  return `${header(signatures)}
 ## New API findings
 
 This PR adds API inputs the schema doesn't declare, so the docs drift from what the code accepts and changes can break customers without anyone noticing. Heads-up only, doesn't block merge.
@@ -164,8 +214,8 @@ Add \`# api-exception: <rule> <status> - <reason>\` next to the error if it's in
 Is this accurate? React with 👍 or 👎. If it's 👎, please reply with which finding is wrong so that we know what edge case to fix in our tooling`;
 }
 
-function failedBody(runUrl: string): string {
-  return `${NEW_API_FINDINGS_MARKER}
+function failedBody(runUrl: string, signatures: Set<string> | null): string {
+  return `${header(signatures)}
 ${NEW_API_FINDINGS_FAILED_MARKER}
 ## New API findings
 
@@ -176,9 +226,9 @@ Couldn't run the API findings check, see [the run](${runUrl}).`;
  * Replaces the comment once nothing is found, so its reactions stay. `fixed`
  * is false when the comment never listed findings since the check last failed.
  */
-function resolvedBody(fixed: boolean): string {
+function resolvedBody(fixed: boolean, signatures: Set<string> | null): string {
   const marker = fixed ? NEW_API_FINDINGS_FIXED_MARKER : NEW_API_FINDINGS_FAILED_MARKER;
-  return `${NEW_API_FINDINGS_MARKER}
+  return `${header(signatures)}
 ${marker}
 ## New API findings
 
@@ -187,27 +237,56 @@ ${marker}
 Was the earlier comment accurate (it's in the edit history)? React with 👍 or 👎.`;
 }
 
+/**
+ * The comment asking Junior to suggest fixes
+ * `findings` the findings whose signatures are new on this PR
+ * `blobUrl` the head commit's blob URL the line links point into
+ * Returns the body, listing only those findings so Junior doesn't redo the old ones
+ */
+function pingBody(findings: Finding[], blobUrl: string): string {
+  const byRule = new Map<string, string[]>();
+  const ruleLines = new Map<string, string>();
+  for (const finding of findings.slice(0, MAX_LISTED)) {
+    if (!byRule.has(finding.rule)) {
+      byRule.set(finding.rule, []);
+      ruleLines.set(
+        finding.rule,
+        `**${finding.title}** · \`${finding.rule}\`: ${finding.fix} See [the docs](${finding.docs_url}).`
+      );
+    }
+    byRule
+      .get(finding.rule)!
+      .push(
+        `- [${finding.path}#L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})`
+      );
+  }
+  const sections: string[] = [];
+  for (const [rule, links] of byRule) {
+    sections.push(ruleLines.get(rule)!, '', ...links, '');
+  }
+  if (findings.length > MAX_LISTED) {
+    sections.push(`And ${findings.length - MAX_LISTED} more.`, '');
+  }
+  return `${PING_MARKER}
+@sentry-junior please suggest fixes for these new API findings. Use \`suggestion\` blocks on lines in the diff, and a regular comment with a diff for anything outside it.
+
+${sections.join('\n')}`;
+}
+
 export async function syncNewApiFindingsComment({
   github,
   context,
   core,
   findingsPath,
   checkFailed,
+  pingsEnabled = JUNIOR_PINGS_ENABLED,
 }: SyncArgs): Promise<void> {
   const {owner, repo} = context.repo;
   const pr = context.payload.pull_request;
 
   const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
 
-  let body: string | null = null;
-  if (checkFailed) {
-    body = failedBody(runUrl);
-  } else {
-    const findings = readFindings(findingsPath);
-    if (findings.length > 0) {
-      body = findingsBody(findings, owner, repo, pr.head.sha, runUrl);
-    }
-  }
+  const findings = checkFailed ? [] : readFindings(findingsPath);
 
   const comments = await github.paginate<IssueComment>(github.rest.issues.listComments, {
     owner,
@@ -218,12 +297,34 @@ export async function syncNewApiFindingsComment({
     comment.body?.includes(NEW_API_FINDINGS_MARKER)
   );
 
-  if (body === null) {
+  // a PR with no comment yet has handled nothing. One whose comment predates the marker
+  // (open on the day this shipped) is null, so its findings get recorded without a ping
+  const previous = existing ? readSignatures(existing.body ?? '') : new Set<string>();
+  const fresh: Finding[] = [];
+  const signatures = new Set(previous);
+  for (const finding of findings) {
+    if (previous !== null && !previous.has(finding.signature)) {
+      fresh.push(finding);
+    }
+    signatures.add(finding.signature);
+  }
+  // a pre-marker comment stays unmarked until a run actually has findings to record
+  const carried = previous === null && findings.length === 0 ? null : signatures;
+
+  let body: string | null = null;
+  if (checkFailed) {
+    body = failedBody(runUrl, carried);
+  } else if (findings.length > 0) {
+    body = findingsBody(findings, owner, repo, pr.head.sha, runUrl, carried);
+  } else {
     if (!existing) {
       core.info('No new API findings.');
       return;
     }
-    body = resolvedBody(!existing.body?.includes(NEW_API_FINDINGS_FAILED_MARKER));
+    body = resolvedBody(
+      !existing.body?.includes(NEW_API_FINDINGS_FAILED_MARKER),
+      carried
+    );
   }
 
   // every clean push would otherwise re-edit the resolved comment
@@ -239,4 +340,30 @@ export async function syncNewApiFindingsComment({
     await github.rest.issues.createComment({owner, repo, issue_number: pr.number, body});
     core.info(`Posted the new API findings comment on #${pr.number}.`);
   }
+
+  if (fresh.length === 0) {
+    return;
+  }
+  if (!pingsEnabled) {
+    core.info('Junior pings are off.');
+    return;
+  }
+  let pings = 0;
+  for (const comment of comments) {
+    if (comment.body?.includes(PING_MARKER)) {
+      pings += 1;
+    }
+  }
+  if (pings >= MAX_PINGS) {
+    core.info(`#${pr.number} already has ${MAX_PINGS} Junior pings.`);
+    return;
+  }
+  const blobUrl = `https://github.com/${owner}/${repo}/blob/${pr.head.sha}`;
+  await github.rest.issues.createComment({
+    owner,
+    repo,
+    issue_number: pr.number,
+    body: pingBody(fresh, blobUrl),
+  });
+  core.info(`Asked Junior to suggest fixes on #${pr.number}.`);
 }
