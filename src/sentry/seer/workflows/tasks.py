@@ -56,7 +56,6 @@ def expire_automation_executions(**kwargs: Any) -> None:
         .select_related("run__workflow_config")
         .order_by("run__date_added", "id")[:EXPIRY_BATCH_SIZE]
     )
-    # Leaving the block waits for every cancel request to finish.
     with ContextPropagatingThreadPoolExecutor(max_workers=CANCEL_WORKERS) as pool:
         for execution in executions:
             try:
@@ -103,7 +102,6 @@ def cancel_workflow_run(run_id: UUID, *, viewer: ViewerContext, execution_id: in
                 "POST", f"/runs/{run_id}/commands", operation="commands", data={"command": "cancel"}
             )
     except Exception:
-        # The pool drops exceptions, so record them here.
         logger.exception(
             "seer.workflow.investigation_cancel_error",
             extra={"execution_id": execution_id, "workflow_run_id": str(run_id)},
