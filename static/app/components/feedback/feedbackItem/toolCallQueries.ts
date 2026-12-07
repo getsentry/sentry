@@ -11,10 +11,10 @@ import {
 import {skipToken} from '@tanstack/react-query';
 
 import {eventHasSyntheticTrace} from 'sentry/components/events/interfaces/performance/utils';
+import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
 import type {Event} from 'sentry/types/event';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
-import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 
 export const TOOL_CALL_LOOKBACK_MINUTES = 10;
