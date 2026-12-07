@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from datetime import timezone
 from functools import cached_property
 from time import time
-from typing import cast
+from typing import Any, cast
 
 import pytest
 import responses
@@ -31,7 +31,7 @@ class VisualStudioRepositoryProviderTest(TestCase):
     def provider(self) -> VstsRepositoryProvider:
         return VstsRepositoryProvider("integrations:vsts")
 
-    def create_repo(self) -> Repository:
+    def create_vsts_repo(self) -> Repository:
         integration = self.create_provider_integration(
             provider="vsts",
             external_id=self.vsts_external_id,
@@ -61,7 +61,9 @@ class VisualStudioRepositoryProviderTest(TestCase):
             )
         return repo
 
-    def add_compare_commits_responses(self, file_changes_status: int = 200) -> None:
+    def add_compare_commits_responses(
+        self, file_changes_status: int = 200, commit_details_status: int = 200
+    ) -> None:
         responses.add(
             responses.POST,
             "https://visualstudio.com/_apis/git/repositories/123/commitsBatch",
@@ -76,13 +78,14 @@ class VisualStudioRepositoryProviderTest(TestCase):
         responses.add(
             responses.GET,
             f"https://visualstudio.com/_apis/git/repositories/123/commits/{COMMIT_ID}",
-            body=COMMIT_DETAILS_EXAMPLE,
+            body=COMMIT_DETAILS_EXAMPLE if commit_details_status == 200 else "{}",
+            status=commit_details_status,
         )
 
     @responses.activate
     def test_compare_commits(self) -> None:
         self.add_compare_commits_responses()
-        repo = self.create_repo()
+        repo = self.create_vsts_repo()
 
         res = self.provider.compare_commits(repo, "a", "b")
 
@@ -101,16 +104,27 @@ class VisualStudioRepositoryProviderTest(TestCase):
     @responses.activate
     def test_compare_commits_keeps_commit_when_its_changes_are_not_found(self) -> None:
         self.add_compare_commits_responses(file_changes_status=404)
-        repo = self.create_repo()
+        repo = self.create_vsts_repo()
 
         res = self.provider.compare_commits(repo, "a", "b")
 
-        assert [(c["id"], c["patch_set"]) for c in res] == [(COMMIT_ID, None)]
+        commit: Mapping[str, Any] = res[0]
+        assert (len(res), commit["id"], commit.get("patch_set")) == (1, COMMIT_ID, None)
+
+    @responses.activate
+    def test_compare_commits_keeps_changes_when_commit_details_are_not_found(self) -> None:
+        self.add_compare_commits_responses(commit_details_status=404)
+        repo = self.create_vsts_repo()
+
+        res = self.provider.compare_commits(repo, "a", "b")
+
+        commit: Mapping[str, Any] = res[0]
+        assert commit["patch_set"] == [{"path": "/README.md", "type": "M"}]
 
     @responses.activate
     def test_compare_commits_raises_when_fetching_changes_fails(self) -> None:
         self.add_compare_commits_responses(file_changes_status=500)
-        repo = self.create_repo()
+        repo = self.create_vsts_repo()
 
         with pytest.raises(ApiError):
             self.provider.compare_commits(repo, "a", "b")
