@@ -82,10 +82,11 @@ export function InvalidTokenTooltip({
 }
 
 type GridInvalidTokenTooltipProps = InvalidTokenTooltipProps &
-  Pick<GridProps, 'height' | 'minHeight'> & {columnCount: number};
+  Pick<GridProps, 'minHeight'> & {columnCount: number; height?: string};
 
 // The token's height defaults to one line; pass `auto` with a `minHeight` for a
-// token whose content wraps.
+// token whose content wraps. A container can also set `--search-token-height` and
+// `--search-token-columns` on a token to lay it out differently while it is edited.
 
 export function GridInvalidTokenTooltip({
   children,
@@ -97,9 +98,9 @@ export function GridInvalidTokenTooltip({
   return (
     <Grid
       align="stretch"
-      height={height}
+      height={`var(--search-token-height, ${height})`}
       minHeight={minHeight}
-      columns={`repeat(${columnCount}, auto)`}
+      columns={`var(--search-token-columns, repeat(${columnCount}, auto))`}
     >
       {styleProps => (
         <InvalidTokenTooltip {...props} {...styleProps}>

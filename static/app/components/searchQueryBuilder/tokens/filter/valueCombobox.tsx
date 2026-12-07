@@ -1397,6 +1397,7 @@ export function SearchQueryBuilderValueCombobox({
           aria-label={t('Edit value: %s', value)}
           onClick={() => editValue(index)}
           wrapValues={showAllFilterValues}
+          data-value-chip-label
         >
           {value}
         </ValueChipLabel>
