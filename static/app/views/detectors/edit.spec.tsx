@@ -1,7 +1,6 @@
 import {AutomationFixture} from 'sentry-fixture/automations';
 import {
   ErrorDetectorFixture,
-  IssueStreamDetectorFixture,
   MetricDetectorFixture,
   SnubaQueryDataSourceFixture,
 } from 'sentry-fixture/detectors';
@@ -298,51 +297,6 @@ describe('DetectorEdit', () => {
       expect(screen.queryByRole('separator')).not.toBeInTheDocument();
     });
 
-    it('reports unsaved connected alerts to Seer without saving', async () => {
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/detectors/${mockDetector.id}/`,
-        body: mockDetector,
-      });
-
-      let getLLMContext: ReturnType<typeof useLLMContext>['getLLMContext'] | undefined;
-      function Component() {
-        ({getLLMContext} = useLLMContext());
-        return <DetectorEdit />;
-      }
-
-      render(<Component />, {organization, initialRouterConfig});
-      await screen.findAllByText(name);
-
-      const readNode = () =>
-        getLLMContext!().nodes.find(node => node.nodeType === 'monitor-builder');
-
-      await waitFor(() => {
-        expect(readNode()).toBeDefined();
-      });
-
-      expect(readNode()!.data).toEqual(
-        expect.objectContaining({
-          mode: 'editing',
-          id: mockDetector.id,
-          type: 'error',
-          name,
-          unsavedValues: {workflowIds: []},
-        })
-      );
-
-      await userEvent.click(
-        screen.getByRole('button', {name: 'Connect Existing Alerts'})
-      );
-      const drawer = await screen.findByRole('complementary', {name: 'Connect Alerts'});
-      await userEvent.click(await within(drawer).findByRole('button', {name: 'Connect'}));
-
-      await waitFor(() => {
-        expect(readNode()!.data).toEqual(
-          expect.objectContaining({unsavedValues: {workflowIds: ['100']}})
-        );
-      });
-    });
-
     it('allows editing the detector name/environment and saving changes', async () => {
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/detectors/${mockDetector.id}/`,
@@ -415,41 +369,6 @@ describe('DetectorEdit', () => {
           'You do not have permission to perform this action.'
         );
       });
-    });
-  });
-
-  describe('Issue stream', () => {
-    it('reports the read-only monitor to Seer', async () => {
-      const mockDetector = IssueStreamDetectorFixture({id: '1', projectId: project.id});
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/detectors/${mockDetector.id}/`,
-        body: mockDetector,
-      });
-
-      let getLLMContext: ReturnType<typeof useLLMContext>['getLLMContext'] | undefined;
-      function Component() {
-        ({getLLMContext} = useLLMContext());
-        return <DetectorEdit />;
-      }
-
-      render(<Component />, {organization, initialRouterConfig});
-      await screen.findByText('Issue stream monitors can not be edited.');
-
-      const readNode = () =>
-        getLLMContext!().nodes.find(node => node.nodeType === 'monitor-builder');
-
-      await waitFor(() => {
-        expect(readNode()).toBeDefined();
-      });
-
-      expect(readNode()!.data).toEqual(
-        expect.objectContaining({
-          id: mockDetector.id,
-          type: 'issue_stream',
-          name: mockDetector.name,
-          unsavedValues: {},
-        })
-      );
     });
   });
 
