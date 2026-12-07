@@ -90,7 +90,8 @@ def _parse_chat_model(entry: object) -> ChatModel | None:
     label = entry.get("label")
     efforts = entry.get("efforts")
     default_effort = entry.get("default_effort")
-    replaces = entry.get("replaces", [])
+    # The automator's YAML reads `replaces:` with nothing under it as None.
+    replaces = entry.get("replaces") or []
     if (
         not isinstance(alias, str)
         or not isinstance(label, str)

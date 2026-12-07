@@ -18,29 +18,10 @@ from sentry.testutils.helpers.options import override_options
 from sentry.testutils.helpers.seer_chat_models import (
     CHAT_MODEL_OPTIONS,
     DEFAULT_CHAT_MODEL_SELECTION,
+    OPUS_6_REPLACES_OPUS_5_5,
 )
 from sentry.testutils.silo import cell_silo_test
 from sentry.users.services.user_option import user_option_service
-
-# Opus 6 took over the retired opus-5.5 and accepts fewer efforts.
-OPUS_6_REPLACES_OPUS_5_5 = {
-    "seer.chat.models": [
-        {
-            "alias": "opus-6",
-            "label": "Opus 6",
-            "efforts": ["medium", "high"],
-            "default_effort": "high",
-            "replaces": ["opus-5.5"],
-        },
-        {
-            "alias": "haiku-5.5",
-            "label": "Haiku 5.5",
-            "efforts": ["low", "medium"],
-            "default_effort": "low",
-        },
-    ],
-    "seer.chat.default-selection": {"model": "haiku-5.5", "reasoning_effort": "low"},
-}
 
 
 def _model(alias: str, **overrides: object) -> dict[str, object]:
@@ -98,11 +79,34 @@ class ChatModelsTest(TestCase):
         }
 
     def test_entry_without_replaces_replaces_nothing(self) -> None:
-        with override_options({"seer.chat.models": [_model("good-1")]}):
+        with override_options(
+            {"seer.chat.models": [_model("good-1"), _model("good-2", replaces=None)]}
+        ):
             chat_models = get_chat_models()
 
-        assert chat_models.models[0].replaces == ()
+        assert [model.replaces for model in chat_models.models] == [(), ()]
         assert chat_models.successors == {}
+
+    @patch("sentry.seer.agent.model_selection.logger")
+    def test_first_model_to_replace_an_alias_takes_it_over(self, mock_logger: MagicMock) -> None:
+        with override_options(
+            {
+                "seer.chat.models": [
+                    _model("new-1", replaces=["old-1"]),
+                    _model("new-2", replaces=["old-1"]),
+                ]
+            }
+        ):
+            chat_models = get_chat_models()
+
+        assert chat_models.resolve({"model": "old-1", "reasoning_effort": "low"}) == {
+            "model": "new-1",
+            "reasoning_effort": "low",
+        }
+        mock_logger.warning.assert_called_once_with(
+            "seer.chat_models.duplicate_successor",
+            extra={"alias": "old-1", "option": "seer.chat.models"},
+        )
 
     def test_default_selection_comes_from_its_option(self) -> None:
         with override_options(

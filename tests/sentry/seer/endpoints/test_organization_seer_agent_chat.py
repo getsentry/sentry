@@ -44,6 +44,7 @@ from sentry.testutils.helpers.options import override_options
 from sentry.testutils.helpers.seer_chat_models import (
     CHAT_MODEL_OPTIONS,
     DEFAULT_CHAT_MODEL_SELECTION,
+    OPUS_6_REPLACES_OPUS_5_5,
     PICK_MODEL_FEATURES,
 )
 from sentry.testutils.outbox import outbox_runner
@@ -293,20 +294,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
                 "model_selection": {"model": "opus-5.5", "reasoning_effort": effort},
             }
         )
-        with override_options(
-            {
-                "seer.chat.models": [
-                    {
-                        "alias": "opus-6",
-                        "label": "Opus 6",
-                        "efforts": ["medium", "high"],
-                        "default_effort": "high",
-                        "replaces": ["opus-5.5"],
-                    }
-                ],
-                "seer.chat.default-selection": {"model": "opus-6", "reasoning_effort": "high"},
-            }
-        ):
+        with override_options(OPUS_6_REPLACES_OPUS_5_5):
             response = self.client.get(f"{self.url}123/")
         assert response.status_code == 200
         return response.data

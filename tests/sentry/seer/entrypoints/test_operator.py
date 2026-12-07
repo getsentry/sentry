@@ -85,11 +85,11 @@ from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.helpers.seer_chat_models import (
     CHAT_MODEL_OPTIONS,
+    OPUS_6_REPLACES_OPUS_5_5,
     PICK_MODEL_FEATURES,
 )
 from sentry.types.activity import ActivityType
 from sentry.utils.locking import UnableToAcquireLock
-from tests.sentry.seer.agent.test_model_selection import OPUS_6_REPLACES_OPUS_5_5
 
 
 class MockCachePayload(TypedDict):
@@ -1871,6 +1871,21 @@ class TestSeerAgentOperatorModelSelection(TestCase):
                 get_run_error=SeerApiError("Seer request failed", 500),
             )
 
+        assert mock_client.continue_run.call_args.kwargs["model_selection"] is None
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options({"seer.chat.models": [], "seer.chat.default-selection": {}})
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_continued_conversation_without_models_reads_no_model(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        mock_client = self._trigger(
+            mock_client_cls,
+            latest_run=Mock(run=Mock(seer_run_state_id=5)),
+            thread_model=RunModelSelection(model="opus-5.5", reasoning_effort="max"),
+        )
+
+        mock_client.get_run.assert_not_called()
         assert mock_client.continue_run.call_args.kwargs["model_selection"] is None
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
