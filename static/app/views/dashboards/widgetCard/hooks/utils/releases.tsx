@@ -33,7 +33,6 @@ const RATE_FUNCTIONS = [
 const MAX_POINTS = 10000;
 
 function fieldsToDerivedMetrics(field: string): string {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   return FIELD_TO_METRICS_EXPRESSION[field] ?? field;
 }
 

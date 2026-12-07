@@ -108,6 +108,7 @@ describe('ScheduledInvestigationForm', () => {
         configsUrl,
         expect.objectContaining({
           data: {
+            cronSchedules: [{crontab: '0 0 * * *', timezone: 'UTC'}],
             strategy: 'scheduled_investigation',
             name: 'Scheduled Investigation',
             enabled: false,
@@ -130,7 +131,7 @@ describe('ScheduledInvestigationForm', () => {
       await userEvent.click(getAllProjectsSwitches()[0]!);
       await addProject('checkout-api');
       await selectEvent.select(
-        screen.getByRole('textbox', {name: 'Environments'}),
+        screen.getByRole('combobox', {name: 'Environments'}),
         'production'
       );
       await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
@@ -147,6 +148,100 @@ describe('ScheduledInvestigationForm', () => {
           })
         )
       );
+    });
+
+    it('sends the crontab and timezone when creating', async () => {
+      const create = MockApiClient.addMockResponse({
+        url: configsUrl,
+        method: 'POST',
+        body: config,
+      });
+      render(<ScheduledInvestigationForm mode="create" />, {organization});
+
+      const crontab = screen.getByRole('textbox', {name: 'Crontab Schedule'});
+      await userEvent.clear(crontab);
+      await userEvent.type(crontab, '30 9 * * 1-5');
+      await userEvent.type(
+        screen.getByRole('combobox', {name: 'Timezone'}),
+        'New York{Enter}'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
+
+      await waitFor(() =>
+        expect(create).toHaveBeenCalledWith(
+          configsUrl,
+          expect.objectContaining({
+            data: expect.objectContaining({
+              cronSchedules: [{crontab: '30 9 * * 1-5', timezone: 'America/New_York'}],
+            }),
+          })
+        )
+      );
+    });
+
+    it('saves a pasted tab-separated crontab with spaces', async () => {
+      const create = MockApiClient.addMockResponse({
+        url: configsUrl,
+        method: 'POST',
+        body: config,
+      });
+      render(<ScheduledInvestigationForm mode="create" />, {organization});
+
+      const crontab = screen.getByRole('textbox', {name: 'Crontab Schedule'});
+      await userEvent.clear(crontab);
+      await userEvent.click(crontab);
+      await userEvent.paste('30\t9\t*\t*\t1-5');
+      expect(crontab).toHaveValue('30 9 * * 1-5');
+
+      await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
+
+      await waitFor(() =>
+        expect(create).toHaveBeenCalledWith(
+          configsUrl,
+          expect.objectContaining({
+            data: expect.objectContaining({
+              cronSchedules: [{crontab: '30 9 * * 1-5', timezone: 'UTC'}],
+            }),
+          })
+        )
+      );
+    });
+
+    it('limits an automation to one crontab', async () => {
+      render(<ScheduledInvestigationForm mode="create" />, {organization});
+
+      const add = screen.getByRole('button', {name: 'Add schedule'});
+      // The button marks itself disabled with aria-disabled so its tooltip still works
+      expect(add).toHaveAttribute('aria-disabled', 'true');
+      // An automation always has at least one schedule
+      expect(screen.getByRole('button', {name: 'Remove schedule'})).toBeDisabled();
+
+      await userEvent.click(add);
+      expect(screen.getAllByRole('textbox', {name: 'Crontab Schedule'})).toHaveLength(1);
+
+      await userEvent.hover(add);
+      expect(
+        await screen.findByText('An automation can have up to 1 crontab.')
+      ).toBeInTheDocument();
+    });
+
+    it('blocks saving an invalid crontab', async () => {
+      const create = MockApiClient.addMockResponse({
+        url: configsUrl,
+        method: 'POST',
+        body: config,
+      });
+      render(<ScheduledInvestigationForm mode="create" />, {organization});
+
+      const crontab = screen.getByRole('textbox', {name: 'Crontab Schedule'});
+      await userEvent.clear(crontab);
+      await userEvent.type(crontab, 'every day');
+      await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
+
+      expect(
+        await screen.findByText('Enter a valid crontab schedule, e.g. 0 0 * * *')
+      ).toBeInTheDocument();
+      expect(create).not.toHaveBeenCalled();
     });
 
     it('defaults to the first accessible project without all-project access', () => {
@@ -403,11 +498,11 @@ describe('ScheduledInvestigationForm', () => {
 
       // Still offered after switching away from it
       await selectEvent.select(
-        screen.getByRole('textbox', {name: 'Environments'}),
+        screen.getByRole('combobox', {name: 'Environments'}),
         'staging'
       );
       await selectEvent.select(
-        screen.getByRole('textbox', {name: 'Environments'}),
+        screen.getByRole('combobox', {name: 'Environments'}),
         'canary'
       );
       expect(screen.getByText('canary')).toBeInTheDocument();
@@ -433,11 +528,45 @@ describe('ScheduledInvestigationForm', () => {
           `${configsUrl}42/`,
           expect.objectContaining({
             data: {
+              cronSchedules: [{crontab: '0 10,22 * * *', timezone: 'UTC'}],
               name: 'Checkout triage',
               projectIds: [1, 2],
               environments: ['production'],
               serviceAccount: {scopes, projectIds: [1, 2], allProjects: false},
             },
+          })
+        )
+      );
+    });
+
+    it('sends the crontab and timezone when saving', async () => {
+      const update = MockApiClient.addMockResponse({
+        url: `${configsUrl}42/`,
+        method: 'PUT',
+        body: config,
+      });
+      render(<AutomationDetail />, {
+        organization,
+        initialRouterConfig: detailRouterConfig,
+      });
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+      const crontab = screen.getByRole('textbox', {name: 'Crontab Schedule'});
+      await userEvent.clear(crontab);
+      await userEvent.type(crontab, '30 9 * * 1-5');
+      await userEvent.type(
+        screen.getByRole('combobox', {name: 'Timezone'}),
+        'New York{Enter}'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+      await waitFor(() =>
+        expect(update).toHaveBeenCalledWith(
+          `${configsUrl}42/`,
+          expect.objectContaining({
+            data: expect.objectContaining({
+              cronSchedules: [{crontab: '30 9 * * 1-5', timezone: 'America/New_York'}],
+            }),
           })
         )
       );

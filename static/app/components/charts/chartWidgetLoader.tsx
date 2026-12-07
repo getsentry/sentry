@@ -34,7 +34,6 @@ const CHART_MAP = {
  */
 export function ChartWidgetLoader(props: Props) {
   const query = useQuery<{default: React.FC<LoadableChartWidgetProps>}>({
-    // oxlint-disable-next-line react/refs
     queryKey: [`widget-${props.id}`],
     queryFn: () => {
       if (Object.hasOwn(CHART_MAP, props.id)) {

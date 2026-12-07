@@ -42,6 +42,7 @@ from sentry.api.exceptions import (
     SuperuserRequired,
     UserRequired,
 )
+from sentry.api.helpers.deprecation import add_deprecated_fields_header, brown_out_deprecated_fields
 from sentry.apidocs.hooks import HTTP_METHOD_NAME
 from sentry.auth import access
 from sentry.auth.principal import RequestPrincipal, acting_user_id, has_user, set_request_principal
@@ -286,6 +287,9 @@ class BaseEndpointMixin(abc.ABC):
         pass
 
 
+READ_ONLY_METHODS: frozenset[HTTP_METHOD_NAME] = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
 class Endpoint(APIView):
     # Note: the available renderer and parser classes can be found in conf/server.py.
     authentication_classes: tuple[type[BaseAuthentication], ...] = DEFAULT_AUTHENTICATION
@@ -305,6 +309,17 @@ class Endpoint(APIView):
     # changing the outcome. Published as `x-sentry-idempotent`; see apidocs/README.md.
     # None means undeclared, which the schema build rejects for published writes.
     idempotent_methods: frozenset[HTTP_METHOD_NAME] | None = None
+    # Methods that don't write to the org, so read scopes such as `bundle:read_only` scopes may
+    # reach them. Add a non-safe method, as in `READ_ONLY_METHODS | {"POST"}`, only when it just
+    # writes some metadata under the hood, such as when a user last opened something, who viewed a
+    # replay, or a Seer run that returns an unsaved draft. tests/sentry/auth/test_scope_bundles.py
+    # checks every other method.
+    read_only_methods: frozenset[HTTP_METHOD_NAME] = READ_ONLY_METHODS
+    # How each method's request names the projects whose data it returns or changes,
+    # for clients that limit a caller to some projects. Published as
+    # `x-sentry-project-scope`; see apidocs/README.md. The schema build derives "path"
+    # and "filter", so endpoints mostly declare "org-metadata" and "response:" values.
+    project_scope: dict[HTTP_METHOD_NAME, str] = {}
     rate_limits: RateLimitConfig | Callable[..., RateLimitConfig] = DEFAULT_RATE_LIMIT_CONFIG
     enforce_rate_limit: bool = settings.SENTRY_RATELIMITER_ENABLED
     # Origins that serve this endpoint, for the API docs; the schema build adds the base path.
@@ -501,6 +516,22 @@ class Endpoint(APIView):
             user = orig_user if rv.user is None else rv.user
             set_request_principal(rv, user, auth)
         return rv
+
+    def finalize_response(
+        self, request: Request, response: Response, *args: Any, **kwargs: Any
+    ) -> Response:
+        response = super().finalize_response(request, response, *args, **kwargs)
+        # these run after dispatch's error handling, so a raise here would 500 the request.
+        # a deprecation must never fail the request it's attached to
+        try:
+            add_deprecated_fields_header(type(self), request, response)
+        except Exception:
+            logger.exception("api.deprecated_fields.failed")
+        try:
+            brown_out_deprecated_fields(type(self), request, response, kwargs)
+        except Exception:
+            logger.exception("api.deprecated_fields.brownout_failed")
+        return response
 
     def has_pagination(self, response: Response) -> bool:
         # If response is paginated, it will have a "Link" header

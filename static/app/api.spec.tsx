@@ -1,5 +1,7 @@
+import {createMemoryRouter} from 'react-router';
 import * as Sentry from '@sentry/react';
 import fetchMock from 'jest-fetch-mock';
+import Cookies from 'js-cookie';
 
 import {waitFor} from 'sentry-test/reactTestingLibrary';
 import {setWindowLocation} from 'sentry-test/utils';
@@ -227,6 +229,63 @@ describe('api', () => {
     ).rejects.toBeInstanceOf(RequestError);
     expect(testableWindowLocation.assign).not.toHaveBeenCalled();
     unregister();
+  });
+
+  describe('SPA auth redirects', () => {
+    let client: Client;
+    let router: ReturnType<typeof createMemoryRouter>;
+    let unregister: (() => void) | undefined;
+
+    beforeEach(() => {
+      router = createMemoryRouter([{path: '*'}], {
+        initialEntries: ['/previous/', '/current/'],
+      });
+
+      jest.isolateModules(() => {
+        jest.doMock('./constants', () => ({
+          ...jest.requireActual('./constants'),
+          EXPERIMENTAL_SPA: true,
+        }));
+        const spaApi = jest.requireActual<typeof import('./api')>('./api');
+        const {ConfigStore} =
+          jest.requireActual<typeof import('./stores/configStore')>(
+            './stores/configStore'
+          );
+        ConfigStore.set('features', new Set());
+        spaApi.setApiNavigate(router.navigate.bind(router));
+        unregister = spaApi.initApiClientErrorHandling();
+        client = new spaApi.Client();
+      });
+    });
+
+    afterEach(() => {
+      unregister?.();
+      unregister = undefined;
+      router.dispose();
+      jest.dontMock('./constants');
+      Cookies.remove('session_expired');
+    });
+
+    it.each([
+      {detail: {code: 'not-authenticated'}, destination: '/auth/login/'},
+      {
+        detail: {
+          code: 'member-disabled-over-limit',
+          extra: {next: '/organizations/org-slug/disabled-member/'},
+        },
+        destination: '/organizations/org-slug/disabled-member/',
+      },
+    ])(
+      'replaces the current page when redirecting to $destination',
+      async ({detail, destination}) => {
+        fetchMock.mockResponseOnce(JSON.stringify({detail}), {status: 401});
+        client.request('/test/');
+
+        await waitFor(() => expect(router.state.location.pathname).toBe(destination));
+        await router.navigate(-1);
+        expect(router.state.location.pathname).toBe('/previous/');
+      }
+    );
   });
 
   describe('sso-required', () => {

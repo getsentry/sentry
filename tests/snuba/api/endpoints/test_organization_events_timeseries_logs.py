@@ -114,6 +114,11 @@ class OrganizationEventsStatsOurlogsMetricsEndpointTest(OrganizationEventsEndpoi
                     timestamp=self.start + timedelta(minutes=1),
                     attributes={"environment": {"string_value": "dev"}},
                 ),
+                self.create_ourlog(
+                    {"body": "foo"},
+                    timestamp=self.start + timedelta(minutes=1),
+                    attributes={"environment": {"string_value": "prod"}},
+                ),
             ]
         )
 
@@ -130,6 +135,7 @@ class OrganizationEventsStatsOurlogsMetricsEndpointTest(OrganizationEventsEndpoi
                 "dataset": "logs",
                 "excludeOther": 0,
                 "topEvents": 2,
+                "orderby": "-count()",
             }
         )
 
@@ -146,7 +152,7 @@ class OrganizationEventsStatsOurlogsMetricsEndpointTest(OrganizationEventsEndpoi
         assert len(timeseries["values"]) == 6
         assert timeseries["yAxis"] == "count()"
         assert timeseries["values"] == build_expected_timeseries(
-            self.start, 60_000, [0, 2, 0, 0, 0, 0], ignore_accuracy=True
+            self.start, 60_000, [0, 3, 0, 0, 0, 0], ignore_accuracy=True
         )
         assert timeseries["groupBy"] == [{"key": "environment", "value": "prod"}]
         assert timeseries["meta"] == {
@@ -198,4 +204,5 @@ class OrganizationEventsStatsOurlogsMetricsEndpointTest(OrganizationEventsEndpoi
             self.start,
             3_600_000,
             [0] * 7,
+            exceeds_query_range=[6],
         )

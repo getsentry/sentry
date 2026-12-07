@@ -6,13 +6,20 @@ from sentry.api.serializers.rest_framework.base import convert_dict_key_case, sn
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.notifications.models.notificationaction import ActionTarget
 from sentry.notifications.notification_action.utils import execute_via_group_type_registry
+from sentry.workflow_engine.handlers import action_validators
 from sentry.workflow_engine.transformers import TargetTypeConfigTransformer
-from sentry.workflow_engine.types import ActionHandler, ActionInvocation, ConfigTransformer
+from sentry.workflow_engine.types import (
+    ActionHandler,
+    ActionInvocation,
+    ConfigTransformer,
+)
 
 logger = logging.getLogger(__name__)
 
 
 class IntegrationActionHandler(ActionHandler, ABC):
+    event_validators = (action_validators.require_issue_group,)
+    invocation_validators = (action_validators.require_project_scoped_detector,)
     provider_slug: IntegrationProviderSlug
 
 

@@ -1,8 +1,7 @@
 import ReactEchartsCore from 'echarts-for-react/lib/core';
-import type {Location} from 'history';
-import {DashboardFixture} from 'sentry-fixture/dashboard';
 import {MetricsTotalCountByReleaseIn24h} from 'sentry-fixture/metrics';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {OutcomeRowFixture} from 'sentry-fixture/outcomeRow';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 import {WidgetFixture} from 'sentry-fixture/widget';
@@ -29,7 +28,6 @@ import type {
   WidgetQuery,
 } from 'sentry/views/dashboards/types';
 import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
-import {WidgetLegendSelectionState} from 'sentry/views/dashboards/widgetLegendSelectionState';
 
 import DataWidgetViewerModal from './dataWidgetViewerModal';
 
@@ -65,19 +63,6 @@ async function renderModal({
 }) {
   const routerLocation = initialRouterConfig.location;
   const routerConfig: RouterConfig = {...initialRouterConfig, location: routerLocation};
-  const widgetLegendLocation = {
-    ...routerLocation,
-    hash: '',
-    search: '',
-    state: undefined,
-    key: 'initial',
-  } as Location;
-  const widgetLegendState = new WidgetLegendSelectionState({
-    location: widgetLegendLocation,
-    dashboard: DashboardFixture([widget], {id: 'new', title: 'Dashboard'}),
-    organization,
-    navigate: jest.fn(),
-  });
   const rendered = render(
     <DataWidgetViewerModal
       Header={stubEl}
@@ -90,7 +75,6 @@ async function renderModal({
       onEdit={() => {}}
       dashboardFilters={dashboardFilters}
       queryPriority={queryPriority}
-      widgetLegendState={widgetLegendState}
     />,
     {organization, initialRouterConfig: routerConfig}
   );
@@ -254,6 +238,58 @@ describe('Modals -> DataWidgetViewerModal', () => {
       'aria-selected',
       'false'
     );
+  });
+
+  it('notes that dropped data ignores the filters and environment', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: []},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: [TimeSeriesFixture({yAxis: 'count()'})]},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-dropped/',
+      body: {
+        droppedEvents: [OutcomeRowFixture({count: 10})],
+        acceptedEvents: [OutcomeRowFixture({outcome: 'accepted', count: 90})],
+        meta: {dataset: 'spans', start: 0, end: 0, interval: 0},
+      },
+    });
+    const widget = WidgetFixture({
+      title: 'Spans Widget',
+      displayType: DisplayType.LINE,
+      widgetType: WidgetType.SPANS,
+      queries: [
+        {
+          name: '',
+          conditions: 'span.op:db',
+          fields: ['count()'],
+          aggregates: ['count()'],
+          columns: [],
+          orderby: '',
+        },
+      ],
+    });
+
+    await renderModal({
+      initialData: {
+        ...initialData,
+        organization: OrganizationFixture({
+          features: [
+            'discover-query',
+            'explore-data-fidelity-annotations',
+            'dashboards-data-fidelity-annotations',
+          ],
+        }),
+      },
+      widget,
+    });
+
+    expect(
+      await screen.findByText('Dropped spans ignore filters and environment')
+    ).toBeInTheDocument();
   });
 
   describe('Errors Widgets', () => {

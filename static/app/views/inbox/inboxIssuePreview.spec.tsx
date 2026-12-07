@@ -1,14 +1,25 @@
+import {
+  MetricDetectorFixture,
+  SnubaQueryDataSourceFixture,
+} from 'sentry-fixture/detectors';
 import {EventFixture} from 'sentry-fixture/event';
 import {EventsStatsFixture} from 'sentry-fixture/events';
+import {EventStacktraceExceptionFixture} from 'sentry-fixture/eventStacktraceException';
 import {GroupFixture} from 'sentry-fixture/group';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ReleaseFixture} from 'sentry-fixture/release';
 
-import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {GroupStatus} from 'sentry/types/group';
+import {GroupStatus, IssueCategory, IssueType, ProgressState} from 'sentry/types/group';
 
 import {InboxIssuePreview} from './inboxIssuePreview';
 
@@ -20,10 +31,20 @@ describe('InboxIssuePreview', () => {
     firstSeen: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
     lastSeen: new Date(Date.now() - 60 * 1000).toISOString(),
   });
+  const metricGroup = GroupFixture({
+    id: group.id,
+    project,
+    issueCategory: IssueCategory.METRIC,
+    issueType: IssueType.METRIC_ISSUE,
+  });
   const event = EventFixture({id: 'event-id', projectID: project.id});
 
   beforeEach(() => {
     ProjectsStore.loadInitialData([project]);
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/replay-count/`,
+      body: {},
+    });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/issues/${group.id}/`,
       body: group,
@@ -39,6 +60,10 @@ describe('InboxIssuePreview', () => {
     MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${project.slug}/events/${event.id}/owners/`,
       body: {owners: [], rules: []},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/${group.id}/attachments/`,
+      body: [],
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/issues/${group.id}/first-last-release/`,
@@ -71,13 +96,30 @@ describe('InboxIssuePreview', () => {
   });
 
   it('shows the issue header and overview', async () => {
-    render(<InboxIssuePreview groupId={group.id} />, {organization});
+    render(<InboxIssuePreview groupId={group.id} />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/inbox/issue/${group.id}/`,
+          query: {subjectType: 'issue'},
+        },
+      },
+    });
 
+    const issueUrl = `/organizations/${organization.slug}/issues/${group.id}/`;
     expect(
-      await screen.findByRole('heading', {name: 'RequestError'})
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText('327,482 events')).toBeInTheDocument();
-    expect(screen.getByLabelText('35,097 affected users')).toBeInTheDocument();
+      await screen.findByRole('link', {name: 'Issue, RequestError'})
+    ).toHaveAttribute('href', issueUrl);
+    const stats = screen.getByRole('list', {name: 'Issue stats'});
+    expect(within(stats).getByRole('link', {name: 'Events (total)'})).toHaveAttribute(
+      'href',
+      `${issueUrl}events/`
+    );
+    expect(within(stats).getByRole('link', {name: 'Users (90d)'})).toHaveAttribute(
+      'href',
+      `${issueUrl}?drawer=distributions&tagKey=user`
+    );
+    expect(screen.getByRole('list', {name: 'Issue properties'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Archive'})).toBeInTheDocument();
     expect(screen.getByRole('tab', {name: 'Overview'})).toHaveAttribute(
       'aria-selected',
@@ -85,6 +127,9 @@ describe('InboxIssuePreview', () => {
     );
     expect(screen.getByRole('heading', {name: 'Issue timeline'})).toBeInTheDocument();
     expect(screen.getByRole('combobox', {name: 'Add a comment'})).toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', {name: 'Metric history'})
+    ).not.toBeInTheDocument();
 
     const sidebar = screen.getByRole('complementary', {name: 'Issue overview'});
     expect(
@@ -108,6 +153,125 @@ describe('InboxIssuePreview', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('shows the stack trace and links to the full trace in Telemetry', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/${group.id}/events/recommended/`,
+      body: EventStacktraceExceptionFixture({id: event.id}),
+    });
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/stacktrace-link/`,
+      body: {config: null, sourceUrl: null, integrations: []},
+    });
+
+    const pathname = `/organizations/${organization.slug}/inbox/issue/${group.id}/`;
+    render(<InboxIssuePreview groupId={group.id} />, {
+      organization,
+      initialRouterConfig: {location: {pathname}},
+    });
+
+    const trace = within(await screen.findByRole('region', {name: 'Stack Trace'}));
+    expect(trace.getByText('doThing')).toBeVisible();
+    expect(trace.getByRole('link', {name: 'View full stack trace'})).toHaveAttribute(
+      'href',
+      `${pathname}?preview=telemetry#exception`
+    );
+  });
+
+  it('shows the impact assessment in the sidebar', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/${group.id}/`,
+      body: {
+        ...group,
+        derivedData: {
+          hasOpenFixPr: false,
+          hasRootCause: false,
+          isAssigned: false,
+          lastProgressedAt: null,
+          progress: ProgressState.IDENTIFIED,
+          status: 'open',
+          viewCount: 0,
+          impact: {
+            level: 'super_high',
+            score: 91,
+            description: 'Checkout is broken for all users.',
+            citations: [],
+            sourceEventId: event.id,
+            runUuid: null,
+            promptVersion: null,
+          },
+        },
+      },
+    });
+
+    render(<InboxIssuePreview groupId={group.id} />, {
+      organization: OrganizationFixture({features: ['seer-impact-assessment']}),
+    });
+
+    const sidebar = await screen.findByRole('complementary', {name: 'Issue overview'});
+    expect(within(sidebar).getByRole('heading', {name: 'Impact'})).toBeInTheDocument();
+    expect(within(sidebar).getByText('Super High (91)')).toBeInTheDocument();
+    expect(within(sidebar).getByLabelText('alpha')).toBeInTheDocument();
+    // Once in the header and once in the sidebar.
+    expect(screen.getAllByText('Super High (91)')).toHaveLength(2);
+    expect(sidebar).toHaveTextContent(/Assignee.*Impact.*Priority/);
+    expect(
+      within(sidebar).queryByRole('button', {name: 'Assess impact'})
+    ).not.toBeInTheDocument();
+  });
+
+  it('starts an impact assessment from the sidebar', async () => {
+    const assessRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/${group.id}/impact/assess/`,
+      method: 'POST',
+      body: {runId: '1'},
+    });
+
+    render(<InboxIssuePreview groupId={group.id} />, {
+      organization: OrganizationFixture({features: ['seer-impact-assessment']}),
+    });
+
+    const sidebar = await screen.findByRole('complementary', {name: 'Issue overview'});
+    await userEvent.click(within(sidebar).getByRole('button', {name: 'Assess impact'}));
+
+    expect(await screen.findByText('Starting impact assessment…')).toBeInTheDocument();
+    expect(assessRequest).toHaveBeenCalled();
+  });
+
+  it('hides impact assessments without the impact assessment feature', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/${group.id}/`,
+      body: {
+        ...group,
+        derivedData: {
+          hasOpenFixPr: false,
+          hasRootCause: false,
+          isAssigned: false,
+          lastProgressedAt: null,
+          progress: ProgressState.IDENTIFIED,
+          status: 'open',
+          viewCount: 0,
+          impact: {
+            level: 'super_high',
+            score: 91,
+            description: 'Checkout is broken for all users.',
+            citations: [],
+            sourceEventId: event.id,
+            runUuid: null,
+            promptVersion: null,
+          },
+        },
+      },
+    });
+
+    render(<InboxIssuePreview groupId={group.id} />, {organization});
+
+    const sidebar = await screen.findByRole('complementary', {name: 'Issue overview'});
+    expect(
+      within(sidebar).queryByRole('heading', {name: 'Impact'})
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Super High (91)')).not.toBeInTheDocument();
+  });
+
   it('pairs each timestamp with its release', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/issues/${group.id}/first-last-release/`,
@@ -127,8 +291,13 @@ describe('InboxIssuePreview', () => {
 
   it('links to the linked investigation and the top related issues', async () => {
     const relatedIssues = ['11', '12', '13'].map(id => ({
-      issue: GroupFixture({id, shortId: `CHECKOUT-${id}`, title: `Checkout error ${id}`}),
-      relations: [{type: 'same_trace'}],
+      issue: GroupFixture({
+        id,
+        shortId: `CHECKOUT-${id}`,
+        title: `Checkout error ${id}`,
+        metadata: {type: 'TimeoutError', value: `Checkout timed out after ${id}s`},
+      }),
+      relations: [{type: 'similar_stacktrace', score: 0.9432}, {type: 'same_trace'}],
     }));
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/issues/${group.id}/related/`,
@@ -143,6 +312,7 @@ describe('InboxIssuePreview', () => {
         ],
         meta: {
           types: [
+            {type: 'similar_stacktrace', status: 'ok'},
             {type: 'same_trace', status: 'ok'},
             {type: 'investigations', status: 'ok'},
           ],
@@ -153,9 +323,10 @@ describe('InboxIssuePreview', () => {
     render(<InboxIssuePreview groupId={group.id} />, {organization});
 
     const sidebar = await screen.findByRole('complementary', {name: 'Issue overview'});
-    expect(
-      await within(sidebar).findByRole('link', {name: 'Payment timeouts'})
-    ).toHaveAttribute(
+    const investigationLink = await within(sidebar).findByRole('link', {
+      name: 'Payment timeouts',
+    });
+    expect(investigationLink).toHaveAttribute(
       'href',
       `/organizations/${organization.slug}/seer/investigations/5172/`
     );
@@ -169,6 +340,21 @@ describe('InboxIssuePreview', () => {
     expect(
       within(sidebar).queryByRole('link', {name: 'CHECKOUT-13 – Checkout error 13'})
     ).not.toBeInTheDocument();
+
+    // Hovering a row explains why it's related
+    await userEvent.hover(investigationLink);
+    expect(
+      await screen.findByText('Its timeouts start with the deploy.')
+    ).toBeInTheDocument();
+    await userEvent.hover(
+      within(sidebar).getByRole('link', {name: 'CHECKOUT-11 – Checkout error 11'})
+    );
+    expect(
+      await screen.findByText('Similar stack trace (94%) · Same trace')
+    ).toBeInTheDocument();
+    // Shown like the issue stream: the error type, then the message
+    expect(screen.getByText('TimeoutError')).toBeInTheDocument();
+    expect(screen.getByText('Checkout timed out after 11s')).toBeInTheDocument();
   });
 
   it('shows an error when every related issue type that applies failed', async () => {
@@ -216,6 +402,70 @@ describe('InboxIssuePreview', () => {
     );
   });
 
+  describe('metric issues', () => {
+    const detector = MetricDetectorFixture({projectId: project.id});
+
+    beforeEach(() => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/issues/${group.id}/`,
+        body: metricGroup,
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/issues/${group.id}/events/recommended/`,
+        body: EventFixture({
+          id: event.id,
+          projectID: project.id,
+          occurrence: {
+            type: 8001,
+            evidenceData: {
+              detectorId: detector.id,
+              dataSources: [SnubaQueryDataSourceFixture()],
+            },
+          },
+        }),
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/detectors/${detector.id}/`,
+        body: detector,
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events-stats/`,
+        body: EventsStatsFixture(),
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/open-periods/`,
+        body: [],
+      });
+    });
+
+    it('shows the breach chart in the overview', async () => {
+      render(<InboxIssuePreview groupId={group.id} />, {organization});
+
+      expect(
+        await screen.findByRole('region', {name: 'Metric history'})
+      ).toBeInTheDocument();
+      expect(await screen.findByTestId('area-chart')).toBeInTheDocument();
+    });
+
+    it('hides the chart when the event has no metric monitor', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/issues/${group.id}/events/recommended/`,
+        body: event,
+      });
+
+      render(<InboxIssuePreview groupId={group.id} />, {organization});
+
+      expect(
+        await screen.findByRole('heading', {name: 'Issue timeline'})
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('region', {name: 'Metric history'})
+        ).not.toBeInTheDocument()
+      );
+    });
+  });
+
   function mockTelemetryResponses() {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/issues/${group.id}/tags/`,
@@ -251,18 +501,39 @@ describe('InboxIssuePreview', () => {
     });
   }
 
-  it('shows the event filters, graph, and details in the telemetry tab', async () => {
+  it('shows event filters, graph, and details when opening a telemetry link', async () => {
     mockTelemetryResponses();
 
-    render(<InboxIssuePreview groupId={group.id} />, {organization});
-
-    await userEvent.click(await screen.findByRole('tab', {name: 'Telemetry'}));
+    render(<InboxIssuePreview groupId={group.id} />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/inbox/issue/${group.id}/`,
+          query: {preview: 'telemetry'},
+        },
+      },
+    });
 
     expect(await screen.findByRole('button', {name: 'All Envs'})).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Filter events\u2026')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Close sidebar'})).not.toBeInTheDocument();
     expect(
       await screen.findByRole('button', {name: 'Copy Event ID'})
+    ).toBeInTheDocument();
+  });
+
+  it('returns to the overview when going back from the telemetry tab', async () => {
+    mockTelemetryResponses();
+
+    const {router} = render(<InboxIssuePreview groupId={group.id} />, {organization});
+
+    await userEvent.click(await screen.findByRole('tab', {name: 'Telemetry'}));
+    await waitFor(() => expect(router.location.query.preview).toBe('telemetry'));
+
+    router.navigate(-1);
+
+    expect(
+      await screen.findByRole('heading', {name: 'Issue timeline'})
     ).toBeInTheDocument();
   });
 });
