@@ -62,14 +62,12 @@ describe('getAgentSetupPrompt', () => {
 describe('ManualInstrumentationNote', () => {
   const docsLink = <a href="https://docs.sentry.io">docs</a>;
 
-  it('renders "Copy instructions" text', () => {
+  it('does not name a copy button that only some setup pages show', () => {
     const organization = OrganizationFixture();
 
     render(<ManualInstrumentationNote docsLink={docsLink} />, {organization});
 
-    expect(screen.getByText(/Copy instructions/)).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', {name: 'Copy Prompt for AI Agent'})
-    ).not.toBeInTheDocument();
+    expect(screen.getByText(/let an AI coding agent do it for you/)).toBeInTheDocument();
+    expect(screen.queryByText(/Copy instructions/)).not.toBeInTheDocument();
   });
 });
