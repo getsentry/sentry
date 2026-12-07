@@ -354,7 +354,6 @@ describe('ConnectScmBlock', () => {
     });
     renderBlock({failureReason: 'repo_not_in_sentry'});
 
-    // The access check has answered, and the integrations haven't.
     await waitFor(() => expect(integrations).toHaveBeenCalled());
     expect(
       screen.getByText('Checking whether Seer can access acme/app')

@@ -42,10 +42,6 @@ import {
 // there, and so does the popup when Seer couldn't open the repo for a reason it can't name.
 const SCM_CATEGORY = 'source code management';
 
-/**
- * Sent with a member's request when source control is connected but the repo isn't in Sentry, so
- * the owners' email asks them to give Sentry access to the repo instead of installing anything.
- */
 type RequestFailureReason = 'repo_not_in_sentry';
 
 /**
@@ -78,18 +74,10 @@ type Problem = {body: string} & (
   | {
       fix: {label: string; to: string} | {href: string; label: string};
       needsInstall: false;
-      /**
-       * Set when the fix is giving Sentry access to the repo, which members can't do either, so
-       * they request it from the owners instead of following the fix.
-       */
       requestReason?: RequestFailureReason;
     }
 );
 
-/**
- * Where Manage repositories goes: the settings of the GitHub app's installation on the repo's
- * account. Other providers have no such page, so one with the same account name doesn't count.
- */
 function getManageReposUrl(
   integrations: OrganizationIntegration[],
   repoName: string
@@ -173,7 +161,7 @@ function getProblem(
 
 /**
  * For members, who can't install integrations: emails the organization's owners to install
- * source control (or give Sentry access to the repo), with why Seer needs it.
+ * source control, with why Seer needs it.
  */
 function RequestInstallButton({
   failureReason,
@@ -285,7 +273,6 @@ interface Prompt {
   body: string | null;
   title: string;
   variant: 'muted' | 'warning';
-  /** Under the body, before what else they can do: how a member gets the problem fixed. */
   hint?: string;
 }
 
@@ -306,10 +293,6 @@ function getPrompt({
   /** Whether the user can install integrations, which members can't. */
   canInstall: boolean;
   checkFailed: boolean;
-  /**
-   * Whether it's still looking up where Manage repositories goes. Until it knows, it can't tell
-   * whether to offer Manage repositories or Go to repositories.
-   */
   findingManageReposUrl: boolean;
   manageReposUrl: string | undefined;
   onConnect: () => void;
@@ -355,7 +338,6 @@ function getPrompt({
   if (findingManageReposUrl) {
     return {title: titles.checking, variant: 'muted', body: null, actions: []};
   }
-  // A member can't use Manage repositories, so their popup doesn't point at it.
   const problem = getProblem(access, orgSlug, canInstall ? manageReposUrl : undefined);
   if (!problem) {
     return {
@@ -368,10 +350,6 @@ function getPrompt({
     };
   }
 
-  // Installing source control and giving Sentry access to a repo are fixes a member can't make,
-  // so they request them, and the message says which problem it is. A new problem (say, the
-  // owners connected a different account) needs a new request, so only a request for this one
-  // counts.
   const requestReason = problem.needsInstall ? undefined : problem.requestReason;
   const mustRequest =
     !canInstall && (problem.needsInstall || requestReason !== undefined);
@@ -439,7 +417,6 @@ export function ConnectScmBlock({
 
   const canAccess = access?.status === 'found';
   const canInstall = canManageIntegrations(organization);
-  // Only those who can use Manage repositories need to know where it goes.
   const needsManageReposUrl =
     access?.status === 'repo_not_in_sentry' && repoName !== null && canInstall;
   const {data: integrations, isPending: integrationsPending} = useQuery({
@@ -507,8 +484,6 @@ export function ConnectScmBlock({
         repoName,
         orgSlug: organization.slug,
         manageReposUrl,
-        // A disabled query is pending too, so only a lookup that's running counts. One that
-        // failed isn't pending, and the popup falls back to Go to repositories.
         findingManageReposUrl: needsManageReposUrl && integrationsPending,
         canInstall,
         requestedMessages,
@@ -516,7 +491,6 @@ export function ConnectScmBlock({
         onContinue: () => respondToUserInput(pendingInput.id, {decision: 'retry'}),
       });
   const isChecking = prompt.body === null;
-  // Under the body, after a member's hint: what else they can do in the chat.
   const otherWays = repoName
     ? t('You can also tell Seer to use a different repo or continue without code.')
     : t('You can also tell Seer to continue without code.');

@@ -17,10 +17,6 @@ interface RepoAccess {
   status: string;
 }
 
-/**
- * Answers the popup's repo access check with `access`, or never when it's null, and its lookup of
- * the organization's integrations with a GitHub integration on `githubAccount`, or none.
- */
 class RepoAccessQueryClient extends QueryClient {
   access: RepoAccess | null | 'error';
   githubAccount: string | undefined;
@@ -81,7 +77,6 @@ function Example({
   /** Show it to someone who can't install integrations. */
   asMember?: boolean;
   connectedAccounts?: string[];
-  /** The account a GitHub integration is installed on, if any. */
   githubAccount?: string;
   /** Null for a list of repos that came back empty. */
   repoName?: string | null;
