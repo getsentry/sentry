@@ -172,7 +172,7 @@ class SavedQueriesTest(APITestCase):
             position=99,
         )
         service_account = self.create_service_account(
-            organization=self.org, project_ids=self.project_ids
+            organization=self.org, scope_list=["saved_query:read"], project_ids=self.project_ids
         )
         viewer_context = encode_viewer_context(
             ViewerContext(

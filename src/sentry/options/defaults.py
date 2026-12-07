@@ -363,7 +363,7 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# Maximum background completion checks per operation table per tick. Zero pauses dispatch.
+# Maximum completion checks and outstanding source refreshes dispatched per operation table per tick.
 register(
     "issues.merge-completion.poll-batch-size",
     default=0,
@@ -899,6 +899,13 @@ register(
 register(
     "snuba.search.max-pre-snuba-candidates",
     default=5000,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Statement timeout (ms) for the issue search pre-Snuba candidate query. On timeout, search
+# proceeds as if there were too many candidates. 0 disables the timeout.
+register(
+    "snuba.search.candidate-query-timeout-ms",
+    default=0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register("snuba.search.chunk-growth-rate", default=1.5, flags=FLAG_AUTOMATOR_MODIFIABLE)
@@ -3136,6 +3143,58 @@ register(
 # Enables statistical detectors for a project
 register(
     "statistical_detectors.enable",
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Anomaly detection rollout limits (sentry.anomaly_detection.schedule)
+# Whether this cell scans for anomaly detectors to schedule and cleans up their state.
+register(
+    "anomaly_detection.schedule.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "anomaly_detection.max_organizations_per_tick",
+    type=Int,
+    default=20,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "anomaly_detection.max_projects_per_organization",
+    type=Int,
+    default=10,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "anomaly_detection.max_catchup_minutes",
+    type=Int,
+    default=15,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Checkpoints further behind than this restart cold instead of replaying the gap.
+register(
+    "anomaly_detection.max_resume_lag_minutes",
+    type=Int,
+    default=60,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Optional evaluator stages. Off until their precision is proven in production.
+register(
+    "anomaly_detection.rate_shifts.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "anomaly_detection.novelty_admission.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "anomaly_detection.shared_dependencies.enabled",
+    type=Bool,
     default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )

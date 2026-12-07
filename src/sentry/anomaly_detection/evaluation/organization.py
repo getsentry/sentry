@@ -45,6 +45,7 @@ from sentry.anomaly_detection.evaluation.deviations import DeviationTracker, Dev
 from sentry.anomaly_detection.evaluation.novelty import Novelty, NoveltyState, size_of
 from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftSeriesState, RateShiftTracker
 from sentry.anomaly_detection.evaluation.series import Series, build
+from sentry.anomaly_detection.inputs.measurements import SeriesQuery, series_query
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
 
 _MINUTE = timedelta(minutes=1)
@@ -66,15 +67,19 @@ _VOUCHABLE_SIGNALS = frozenset({Signal.ERROR_RATE, Signal.FAILED_RATE, Signal.ER
 
 
 class AnomalyEvidence(TypedDict):
-    """Occurrence evidence. Only project-scoped facts about the root change, never
-    dimensions, other services or free-form issue evidence."""
+    """Occurrence evidence. Only project-scoped facts about the root change: its own series,
+    never other services, other projects or free-form issue evidence."""
 
-    signal: str  # The root's Signal, or "other" for signals without a public description.
+    signal: Signal
     change_type: ChangeType
     started_at: str  # ISO 8601, UTC.
     actual: NotRequired[float]
     expected: NotRequired[float]
     confidence: NotRequired[float]
+    # The root series, so an investigation can query exactly what moved.
+    metric: Metric
+    dimension_value: NotRequired[str]  # The endpoint, database, domain, release or issue.
+    series: SeriesQuery
 
 
 @dataclass(frozen=True)
@@ -84,6 +89,7 @@ class AnomalyDecision:
     timestamp: datetime
     urgency: Urgency
     is_resolved: bool
+    # Not sent to Seer, which reads the signal and the series instead.
     title: str
     evidence: AnomalyEvidence
     env: str  # Empty means no environment.
@@ -676,12 +682,15 @@ def _has_nearby_harm(episode: Episode, minute: datetime, harms: Sequence[Episode
 def _first_decision(action: AnomalyAction) -> AnomalyDecision:
     root = action.root
     assert root is not None  # Correlator.step attaches the final root to every action.
-    signal = str(root.key.signal) if root.key.signal in _PUBLIC_TITLES else "other"
     title = _PUBLIC_TITLES.get(root.key.signal, "Unexpected change detected")
     if root.key.metric == Metric.FAILURE_RATE:
         title = "More requests failed"
     evidence = AnomalyEvidence(
-        signal=signal, change_type=root.change_type, started_at=root.start.isoformat()
+        signal=root.key.signal,
+        change_type=root.change_type,
+        started_at=root.start.isoformat(),
+        metric=root.key.metric,
+        series=series_query(root.key),
     )
     if isfinite(root.actual):
         evidence["actual"] = root.actual
@@ -689,6 +698,8 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
         evidence["expected"] = root.expected
     if isfinite(root.confidence):
         evidence["confidence"] = root.confidence
+    if root.key.dim_value:
+        evidence["dimension_value"] = root.key.dim_value
     return AnomalyDecision(
         group_key=action.anomaly.id,
         project_id=root.key.project_id,

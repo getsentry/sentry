@@ -42,6 +42,7 @@ class AuthConfigResponse(TypedDict):
     warning: NotRequired[str]
     loginBannerMarkdown: NotRequired[str]
     singleOrganizationSlug: NotRequired[str]
+    signupUrl: NotRequired[str]
 
 
 @control_silo_endpoint
@@ -124,6 +125,9 @@ class AuthConfigEndpoint(Endpoint, OrganizationMixin):
             "hasNewsletter": newsletter.backend.is_enabled(),
             "pendingMfa": None,
         }
+
+        if settings.SENTRY_SIGNUP_URL:
+            context["signupUrl"] = settings.SENTRY_SIGNUP_URL
 
         if "session_expired" in request.COOKIES:
             context["warning"] = str(WARN_SESSION_EXPIRED)
