@@ -397,7 +397,7 @@ describe('spans query embed', () => {
     });
   });
 
-  it('ranks top groups by the charted aggregate when the sort names another', async () => {
+  it('ranks top groups by the table sort when it names an uncharted aggregate', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
       body: {data: [{'span.op': 'http.server', count_span_duration: 12}]},
@@ -413,7 +413,7 @@ describe('spans query embed', () => {
         mode: 'aggregate',
         groupBy: ['span.op'],
         // Grouping already spends a series per group, so only the first y-axis
-        // is charted — and the sort naming the second cannot rank it.
+        // is charted, while the table is sorted by the second.
         yAxes: ['count(span.duration)', 'p95(span.duration)'],
         sort: '-p95_span_duration',
         statsPeriod: '24h',
@@ -427,8 +427,8 @@ describe('spans query embed', () => {
         '/organizations/org-slug/events-stats/',
         expect.objectContaining({
           query: expect.objectContaining({
-            field: ['span.op', 'count(span.duration)'],
-            sort: '-count_span_duration',
+            field: ['span.op', 'count(span.duration)', 'p95(span.duration)'],
+            sort: '-p95_span_duration',
             topEvents: '5',
             yAxis: ['count(span.duration)'],
           }),

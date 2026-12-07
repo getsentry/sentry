@@ -216,19 +216,24 @@ export function buildSpansChartQuery(
   // Grouping already spends a series per group, so the chart plots a single
   // aggregate rather than multiplying that out by every y-axis.
   const yAxis = yAxes[0] ?? DEFAULT_AGGREGATE;
-  const fields = [...groupBy, yAxis];
 
   // The endpoint ranks the top groups by `sort`, which has to name one of the
-  // fields it was given. A query sorted by a y-axis this chart left out does
-  // not, so fall back to ranking by the aggregate actually being plotted.
+  // fields it was given. The table's sort can name a y-axis this chart leaves
+  // out, so send that field too: it ranks the groups without becoming a series
+  // of its own, and the legend lists the same groups as the table's rows.
   //
   // Unlike the Explore link, the sort stays in its alias spelling here — the
   // events API is what Explore's own `formatSort` aliases for.
   const sorts = (Array.isArray(sort) ? sort : [sort]).filter(
     (item): item is string => typeof item === 'string' && item !== ''
   );
-  const chartSort =
-    sorts.find(item => findSortedField(item, fields)) ?? `-${getAggregateAlias(yAxis)}`;
+  const tableFields = eventView.getFields();
+  const tableSort = sorts.find(item => findSortedField(item, tableFields));
+  const sortedField = tableSort && findSortedField(tableSort, tableFields);
+  const fields = Array.from(
+    new Set([...groupBy, yAxis, ...(sortedField ? [sortedField] : [])])
+  );
+  const chartSort = tableSort ?? `-${getAggregateAlias(yAxis)}`;
 
   return {
     ...rest,
