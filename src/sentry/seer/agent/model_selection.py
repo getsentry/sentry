@@ -238,7 +238,7 @@ def get_org_set_chat_model_selection(
     """The default the organization set for its chats and Slack conversations, as it runs now.
 
     None when the organization follows get_default_chat_model_selection: it never set one,
-    cleared it, or set a model chat doesn't offer.
+    cleared it, or set a model chat neither offers nor replaced.
     """
     if seer_models is None:
         seer_models = get_seer_models()
