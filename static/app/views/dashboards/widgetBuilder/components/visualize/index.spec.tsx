@@ -2821,7 +2821,7 @@ describe('Visualize', () => {
 
     beforeEach(() => {
       unifiedOrganization = OrganizationFixture({
-        features: ['performance-view', 'dashboards-trace-metrics-unified-visualize'],
+        features: ['dashboards-trace-metrics-unified-visualize'],
       });
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/events/',
@@ -2993,6 +2993,10 @@ describe('Visualize', () => {
           `equation|${SUM_ALPHA} + ${SUM_BETA}`,
         ]);
       });
+      expect(trackAnalytics).toHaveBeenCalledWith(
+        'dashboards_views.widget_builder.change',
+        expect.objectContaining({field: 'visualize.toggleRowVisibility', value: 'hide'})
+      );
       expect(
         await screen.findByRole('button', {name: 'Show series A'})
       ).toBeInTheDocument();
@@ -3006,6 +3010,10 @@ describe('Visualize', () => {
           `equation|${SUM_ALPHA} + ${SUM_BETA}`,
         ]);
       });
+      expect(trackAnalytics).toHaveBeenCalledWith(
+        'dashboards_views.widget_builder.change',
+        expect.objectContaining({field: 'visualize.toggleRowVisibility', value: 'show'})
+      );
     });
 
     it('explains why a hidden series cannot be deleted', async () => {
@@ -3040,6 +3048,29 @@ describe('Visualize', () => {
           SUM_BETA,
           SUM_ALPHA,
           `equation|${SUM_BETA} + ${SUM_BETA}`,
+        ]);
+      });
+    });
+
+    it('lets a row used by an equation switch to a rate aggregate', async () => {
+      const PER_SECOND_ALPHA = 'per_second(value,alpha_metric,counter,none)';
+      const {router} = renderUnified([
+        SUM_ALPHA,
+        SUM_BETA,
+        `equation|${SUM_ALPHA} / ${SUM_BETA}`,
+      ]);
+      await screen.findByRole('button', {name: 'Hide series A'});
+
+      await userEvent.click(
+        screen.getAllByRole('button', {name: 'Aggregate Selection'})[0]!
+      );
+      await userEvent.click(await screen.findByRole('option', {name: 'per_second'}));
+
+      await waitFor(() => {
+        expect(decodeList(router.location.query.yAxis)).toEqual([
+          PER_SECOND_ALPHA,
+          SUM_BETA,
+          `equation|${PER_SECOND_ALPHA} / ${SUM_BETA}`,
         ]);
       });
     });

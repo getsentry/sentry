@@ -2,9 +2,8 @@ import {Fragment, useEffect} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {
   OrganizationIntegration,
@@ -53,7 +52,7 @@ export function IntegrationServerlessFunctions({
         organization,
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [isSuccess]);
 
   return (
@@ -65,27 +64,27 @@ export function IntegrationServerlessFunctions({
           )}
         </Alert>
       </Alert.Container>
-      <SimpleTable
+      <Table
         aria-label={t('Serverless Functions')}
         columns={COLUMNS}
         scrollable
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Name')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Layer Status')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Enabled')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Name')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Layer Status')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Enabled')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {isPending ? (
-          <SimpleTable.Loading />
+          <Table.Loading />
         ) : isError ? (
-          <SimpleTable.Error
+          <Table.Error
             message={t('Error loading serverless functions')}
             onRetry={refetch}
           />
         ) : serverlessFunctions.length === 0 ? (
-          <SimpleTable.Empty>{t('No serverless functions found')}</SimpleTable.Empty>
+          <Table.Empty>{t('No serverless functions found')}</Table.Empty>
         ) : (
           serverlessFunctions.map((serverlessFn, i) => (
             <IntegrationServerlessRow
@@ -112,7 +111,7 @@ export function IntegrationServerlessFunctions({
             />
           ))
         )}
-      </SimpleTable>
+      </Table>
     </Fragment>
   );
 }

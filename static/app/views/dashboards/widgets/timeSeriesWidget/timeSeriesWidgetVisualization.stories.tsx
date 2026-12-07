@@ -10,7 +10,10 @@ import {CodeBlock} from '@sentry/scraps/codeBlock';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Heading} from '@sentry/scraps/text';
 
-import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import type {
+  AnnotationCount,
+  AnnotationItem,
+} from 'sentry/components/charts/annotations/types';
 import {ConfigStore} from 'sentry/stores/configStore';
 import * as Storybook from 'sentry/stories';
 import type {DateString} from 'sentry/types/core';
@@ -94,6 +97,7 @@ const releases = [
 const releaseAnnotations: AnnotationItem[] = releases.map(({timestamp, version}) => ({
   id: `release:${version}`,
   kind: 'release',
+  category: 'release',
   start: new Date(timestamp).getTime(),
   title: version,
 }));
@@ -104,23 +108,25 @@ const flagAnnotations: AnnotationItem[] = [
 ].map(({flag, index}) => ({
   id: `flag:${flag}`,
   kind: 'flag',
+  category: 'feature_flag_change',
   start: new Date(sampleThroughputTimeSeries.values.at(index)!.timestamp).getTime(),
   title: flag,
 }));
 
 const changeAnnotations: AnnotationItem[] = (
   [
-    [8, 'high', 'sentry_outage', 'Delayed event ingestion in the US region', 12],
-    [14, 'low', 'sdk_update', 'Upgraded @sentry/browser to 10.0.0'],
+    [8, 'high', true, 'sentry_outage', 'Delayed event ingestion in the US region', 12],
+    [14, 'low', false, 'sdk_update', 'Upgraded @sentry/browser to 10.0.0'],
     [
       30,
       'high',
+      true,
       'infrastructure_change',
       'Moved span ingestion to a new Kafka cluster',
       'ongoing',
     ],
   ] as const
-).map(([index, severity, annotationType, title, endIndex]) => ({
+).map(([index, severity, pinned, category, title, endIndex]) => ({
   id: `change:${index}`,
   kind: 'timeseriesAnnotation',
   start: sampleThroughputTimeSeries.values.at(index)!.timestamp,
@@ -129,9 +135,14 @@ const changeAnnotations: AnnotationItem[] = (
       ? sampleThroughputTimeSeries.values.at(endIndex)!.timestamp
       : endIndex,
   title,
-  annotationType,
+  category,
+  pinned,
   severity,
 }));
+
+function countEach(items: AnnotationItem[]): AnnotationCount[] {
+  return items.map(({category, start}) => ({category, count: 1, start}));
+}
 
 export default Storybook.story('TimeSeriesWidgetVisualization', story => {
   story('Getting Started', () => {
@@ -886,8 +897,7 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
         <p>
           Data points with <code>confidence: 'low'</code> are estimated from too few
           samples to be reliable. With <code>showConfidence</code>,{' '}
-          <code>TimeSeriesWidgetVisualization</code> draws them differently from
-          high-confidence data, hatches the chart background behind any stretch of time
+          <code>TimeSeriesWidgetVisualization</code> hatches over any stretch of time
           where a visible series has low confidence data, and the tooltip labels them.
         </p>
 
@@ -1291,10 +1301,11 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
         </p>
 
         <p>
-          Releases and flag changes can also be passed as <code>annotations</code>, which
-          draws a band that marks each of the chart's time buckets that has annotations,
-          so it lines up with the other bands under the plot, like dropped data. Its
-          tooltip counts each kind of annotation in the bucket.
+          Counts of releases and flag changes per time bucket can also be passed as{' '}
+          <code>annotationCounts</code>, which draws a band that marks each of the chart's
+          time buckets that has annotations, so it lines up with the other bands under the
+          plot, like dropped data. Its tooltip counts each kind of annotation in the
+          bucket.
         </p>
 
         <Storybook.SideBySide>
@@ -1337,7 +1348,7 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
                 new Line(sampleDurationTimeSeries),
                 new Line(sampleDurationTimeSeriesP50),
               ]}
-              annotations={[...releaseAnnotations, ...flagAnnotations]}
+              annotationCounts={countEach([...releaseAnnotations, ...flagAnnotations])}
             />
           </MediumWidget>
         </Storybook.SideBySide>
@@ -1349,19 +1360,20 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
     return (
       <Fragment>
         <p>
-          Severe <code>annotations</code> also get a marker on the plot: a dotted vertical
-          line with a circle on top, at the center of their time bucket. Severe
-          annotations in the same bucket share one marker. A severe annotation that covers
-          a range of time also gets a solid line along the top of the plot, up to the
-          bucket it ends in, or to the right edge when it's ongoing. Hovering a marker
-          shows the annotations it stands for. Every annotation, severe or not, still
-          counts toward the band under the plot.
+          <code>pinnedAnnotations</code> get a marker on the plot: a dotted vertical line
+          with a circle on top, at the center of their time bucket. Pinned annotations in
+          the same bucket share one marker. A pinned annotation that covers a range of
+          time also gets a solid line along the top of the plot, up to the bucket it ends
+          in, or to the right edge when it's ongoing. Hovering a marker shows the
+          annotations it stands for. The band under the plot comes from{' '}
+          <code>annotationCounts</code>, which count pinned annotations too.
         </p>
 
         <MediumWidget>
           <TimeSeriesWidgetVisualization
             plottables={[new Bars(sampleThroughputTimeSeries)]}
-            annotations={[...releaseAnnotations, ...changeAnnotations]}
+            annotationCounts={countEach([...releaseAnnotations, ...changeAnnotations])}
+            pinnedAnnotations={changeAnnotations.filter(({pinned}) => pinned)}
           />
         </MediumWidget>
       </Fragment>

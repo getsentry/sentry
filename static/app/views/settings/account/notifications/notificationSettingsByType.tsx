@@ -294,14 +294,23 @@ export function NotificationSettingsByType({notificationType}: Props) {
   };
 
   const getProviders = (): SupportedProviders[] => {
-    const relevantProviderSettings = notificationProviders.filter(
-      option => option.scopeType === 'user' && option.type === notificationType
+    const userProviderSettings = notificationProviders.filter(
+      option => option.scopeType === 'user'
     );
+    const relevantProviderSettings = userProviderSettings.filter(
+      option => option.type === notificationType
+    );
+    // Like the backend, Inbox uses the issue workflow delivery methods until the user
+    // picks Inbox ones.
+    const fallbackProviderSettings =
+      notificationType === 'inbox'
+        ? userProviderSettings.filter(option => option.type === 'workflow')
+        : [];
 
     return SUPPORTED_PROVIDERS.filter(isProviderSupported).filter(provider => {
-      const providerSetting = relevantProviderSettings.find(
-        option => option.provider === provider
-      );
+      const providerSetting =
+        relevantProviderSettings.find(option => option.provider === provider) ??
+        fallbackProviderSettings.find(option => option.provider === provider);
       // if there is a matched setting use that, otherwise check provider defaults
       return providerSetting
         ? providerSetting.value === 'always'

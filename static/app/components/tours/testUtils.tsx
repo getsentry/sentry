@@ -23,5 +23,3 @@ export const emptyTourContext = {
   previousStep: jest.fn(),
   setStep: jest.fn(),
 };
-
-export const mockTour = () => emptyTourContext;

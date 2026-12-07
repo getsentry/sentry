@@ -1,6 +1,7 @@
-import {Fragment, useMemo, useRef} from 'react';
-import styled from '@emotion/styled';
+import {Fragment, useMemo} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
+
+import {Text} from '@sentry/scraps/text';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {
@@ -13,7 +14,10 @@ import {usePlaylistQuery} from 'sentry/components/replays/usePlaylistQuery';
 import {t, tct} from 'sentry/locale';
 import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
-import {ListItemCheckboxProvider} from 'sentry/utils/list/useListItemCheckboxState';
+import {
+  ListItemCheckboxProvider,
+  useListItemCheckboxContext,
+} from 'sentry/utils/list/useListItemCheckboxState';
 import {MIN_REPLAY_CLICK_SDK} from 'sentry/utils/replays/sdkVersions';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useDimensions} from 'sentry/utils/useDimensions';
@@ -24,6 +28,7 @@ import {
   DeadRageSelectorCardsPlaceholder,
 } from 'sentry/views/explore/replays/selectors/deadRageSelectorCards';
 import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
+import {useSeerSelectionContext} from 'sentry/views/seerExplorer/contexts/seerSelection';
 
 import {BulkDeleteAlert} from './bulkDeleteAlert';
 import {useReplayIndexTableColumns} from './useReplayIndexTableColumns';
@@ -55,8 +60,7 @@ export function ReplayIndexTable({
     selection: {projects},
   } = usePageFilters();
 
-  const tableRef = useRef<HTMLTableElement>(null);
-  const tableDimensions = useDimensions({elementRef: tableRef});
+  const {ref: tableRef, ...tableDimensions} = useDimensions();
 
   const {onSortClick, sortType} = useReplayTableSort();
 
@@ -95,15 +99,16 @@ export function ReplayIndexTable({
         knownIds={replays.map(replay => replay.id)}
         endpointOptions={endpointOptions}
       >
+        <ReplaySeerSelectionContext replays={replays} />
         {needsSDKUpdateForClickSearch ? (
           <Fragment>
             {t('Unindexed search field')}
-            <EmptyStateSubheading>
+            <Text as="div" variant="muted" size="md">
               {tct('Field [field] requires an [sdkPrompt]', {
                 field: <strong>'click'</strong>,
                 sdkPrompt: <strong>{t('SDK version >= 7.44.0')}</strong>,
               })}
-            </EmptyStateSubheading>
+            </Text>
           </Fragment>
         ) : (
           <ReplayTable
@@ -121,6 +126,27 @@ export function ReplayIndexTable({
       </ListItemCheckboxProvider>
     </Fragment>
   );
+}
+
+function ReplaySeerSelectionContext({replays}: {replays: ReplayListRecord[]}) {
+  const {selectedIds} = useListItemCheckboxContext();
+  useSeerSelectionContext({
+    itemType: 'replay',
+    rows: replays,
+    selectedIds,
+    toSummary: replayToSeerSummary,
+  });
+  return null;
+}
+
+function replayToSeerSummary(replay: ReplayListRecord) {
+  return {
+    id: replay.id,
+    projectId: replay.project_id,
+    startedAt: replay.started_at?.toISOString() ?? null,
+    durationSeconds: replay.duration?.asSeconds() ?? null,
+    errors: replay.count_errors,
+  };
 }
 
 function useNeedsSDKUpdateForClickSearch({search}: {search: undefined | string}) {
@@ -144,8 +170,3 @@ function useNeedsSDKUpdateForClickSearch({search}: {search: undefined | string})
     return needsUpdate && isSearchingForClicks;
   }, [needsUpdate, search]);
 }
-
-const EmptyStateSubheading = styled('div')`
-  color: ${p => p.theme.tokens.content.secondary};
-  font-size: ${p => p.theme.font.size.md};
-`;

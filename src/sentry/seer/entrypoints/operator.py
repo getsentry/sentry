@@ -1,6 +1,7 @@
 import logging
 from typing import Any, NotRequired, TypedDict
 
+from django.db.models import Q
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS,
     SEER_BILLING_FEATURE_SEER_AGENT_SLACK,
@@ -12,7 +13,6 @@ from sentry.constants import ENABLE_SEER_CODING_DEFAULT
 from sentry.inbox.issue import ISSUE_PR_READY_FOR_REVIEW, IssuePRReadyForReviewData
 from sentry.inbox.types import SYSTEM_ACTOR as INBOX_SYSTEM_ACTOR
 from sentry.inbox.types import InboxActor
-from sentry.investigations.models import InvestigationOrchestrationRun
 from sentry.investigations.services import create_agentic_breached_metric_investigation
 from sentry.investigations.services.breached_metrics import BreachedMetricSource
 from sentry.issues.action_log.publish import action_context_scope
@@ -35,7 +35,13 @@ from sentry.seer.agent.on_completion_hook import AgentOnCompletionHook
 from sentry.seer.autofix.commit_author import commit_author_for_user
 from sentry.seer.autofix.constants import AutofixReferrer
 from sentry.seer.autofix.exceptions import NoSeerQuotaException, SeerOutOfCreditsException
-from sentry.seer.autofix.feature.dispatch import check_autofix_billing, get_run_billing_feature
+from sentry.seer.autofix.feature.dispatch import (
+    check_autofix_billing,
+    get_run_billing_feature,
+    should_use_single_run,
+    single_run_writes_code,
+)
+from sentry.seer.autofix.steps import AutofixStep
 from sentry.seer.autofix.utils import (
     AutofixStoppingPoint,
     get_automation_handoff,
@@ -177,15 +183,22 @@ class SeerAutofixOperator[CachePayloadT]:
         """
         Checks if a group is permitted to trigger autofix.
         Validates Seer access for the organization, the issue category, and that the
-        organization can pay for the root cause step.
+        organization can pay for the run it would start.
         """
         if not has_seer_access(group.organization) or not is_issue_category_eligible(group):
             return False
+        writes_code = should_use_single_run(
+            group, AutofixStep.ROOT_CAUSE
+        ) and single_run_writes_code(group, None)
         try:
             check_autofix_billing(
                 group.organization,
                 SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS,
-                SeerOperation.AUTOFIX_ROOT_CAUSE,
+                (
+                    SeerOperation.AUTOFIX_SINGLE_RUN
+                    if writes_code
+                    else SeerOperation.AUTOFIX_ROOT_CAUSE
+                ),
                 is_new_run=True,
                 # Free cohort orgs have no subscription, so the quota check always fails for them.
                 skip_quota_for_free_cohort=True,
@@ -602,10 +615,13 @@ class SeerAgentOperator[CachePayloadT]:
             )
 
             enable_code_mode_tools = "off"
+            enable_investigation_tools = False
             has_create_pr = False
             if category_key == "slack_thread":
                 enable_code_mode_tools = "only"
-                # Same gate as Ask Seer; Seer only exposes write_pull_request with coding and bash on.
+                # Same as Ask Seer; the client still checks the investigations feature and open membership.
+                enable_investigation_tools = True
+                # Same gate as Ask Seer. Seer only exposes write_pull_request when coding is also on.
                 has_create_pr = features.has(
                     "organizations:ask-seer-create-pr", organization, actor=user
                 )
@@ -625,9 +641,9 @@ class SeerAgentOperator[CachePayloadT]:
                     hook_call_on_failure=True,
                     is_interactive=True,
                     enable_coding=enable_coding,
-                    enable_bash_mode=enable_coding,
                     enable_write_pull_request=enable_coding,
                     enable_code_mode_tools=enable_code_mode_tools,
+                    enable_investigation_tools=enable_investigation_tools,
                     # Entrypoints (e.g. Slack) render responses as plain markdown and
                     # can't display embed widgets, so the raw Markdoc tags would leak as
                     # text. Don't ask the agent to emit them in the first place.
@@ -731,14 +747,18 @@ class SeerInvestigationOperator[CachePayloadT]:
                 {"organization_id": organization.id, "project_id": resolved_source.project_id}
             )
             try:
-                investigation, created = create_agentic_breached_metric_investigation(
-                    organization=organization,
-                    creator=ActorId(ActorType.USER, user_id),
-                    title=None,
-                    resolved_source=resolved_source,
-                    project_ids=[resolved_source.project_id],
-                    filters={},
-                )
+                with action_context_scope(
+                    self.entrypoint.action_source, GroupActionActor.user(user_id)
+                ):
+                    investigation, created = create_agentic_breached_metric_investigation(
+                        organization=organization,
+                        creator=ActorId(ActorType.USER, user_id),
+                        title=None,
+                        resolved_source=resolved_source,
+                        project_ids=[resolved_source.project_id],
+                        filters={},
+                        workflow_launch="background",
+                    )
             except Exception as e:
                 with SeerOperatorEventLifecycleMetric(
                     interaction_type=SeerOperatorInteractionType.ENTRYPOINT_ON_TRIGGER_INVESTIGATION,
@@ -834,7 +854,7 @@ def _create_seer_activity(
     elif event_type == SentryAppEventType.SEER_STOPPED:
         activity_data.update(event_payload.get("stop") or {})
 
-    Activity.objects.create_group_activity(
+    activity = Activity.objects.create_group_activity(
         group,
         activity_type,
         user_id=actor_user_id,
@@ -851,21 +871,62 @@ def _create_seer_activity(
             owner_user_ids, owner_team_ids = IssueOwnersActivityAlertStrategy(
                 group=group
             ).get_issue_owner_ids()
-            for pr_url in pr_urls:
-                safe_execute(
-                    create_inbox_items,
-                    event_type=ISSUE_PR_READY_FOR_REVIEW,
-                    subject=group,
-                    data=IssuePRReadyForReviewData(
-                        pr_url=pr_url,
-                        seer_run_id=event_payload["run_id"],
-                    ),
-                    user_ids=owner_user_ids,
-                    team_ids=owner_team_ids,
-                    actor=InboxActor.user(actor_user_id)
-                    if actor_user_id is not None
-                    else INBOX_SYSTEM_ACTOR,
-                )
+            safe_execute(
+                create_inbox_items,
+                event_type=ISSUE_PR_READY_FOR_REVIEW,
+                subject=group,
+                data=IssuePRReadyForReviewData(
+                    activity_id=activity.id,
+                    pr_urls=pr_urls,
+                    seer_run_id=event_payload["run_id"],
+                ),
+                user_ids=owner_user_ids,
+                team_ids=owner_team_ids,
+                actor=InboxActor.user(actor_user_id)
+                if actor_user_id is not None
+                else INBOX_SYSTEM_ACTOR,
+            )
+
+
+def _get_pr_url(pull_request: Any) -> str | None:
+    return get_path(pull_request, "pull_request", "pr_url")
+
+
+def _get_announced_pr_urls(group: Group, run_id: object) -> set[str]:
+    return {
+        pr_url
+        for data in Activity.objects.filter(
+            group=group, type=ActivityType.SEER_PR_READY_FOR_REVIEW.value
+        ).values_list("data", flat=True)
+        if data and data.get("run_id") == run_id
+        for pr in data.get("pull_requests") or []
+        if (pr_url := _get_pr_url(pr))
+    }
+
+
+def _create_pr_ready_activity(
+    group: Group,
+    event_payload: dict[str, Any],
+    activity_attribution: SeerActivityAttribution | None,
+) -> None:
+    """Records the reported pull requests that no earlier PR-ready activity for the run includes,
+    and nothing if every reported pull request was already recorded."""
+    run_id = event_payload.get("run_id")
+    lock = locks.get(
+        f"seer:pr_ready_activity:{group.id}:{run_id}", duration=30, name="seer_pr_ready_activity"
+    )
+    with lock.blocking_acquire(initial_delay=0.1, timeout=10):
+        pull_requests = event_payload.get("pull_requests") or []
+        announced = _get_announced_pr_urls(group, run_id)
+        unannounced = [pr for pr in pull_requests if _get_pr_url(pr) not in announced]
+        if pull_requests and not unannounced:
+            return
+        _create_seer_activity(
+            group,
+            SentryAppEventType.SEER_PR_READY_FOR_REVIEW,
+            {**event_payload, "pull_requests": unannounced},
+            activity_attribution,
+        )
 
 
 def record_seer_activity(
@@ -899,7 +960,10 @@ def record_seer_activity(
 
     try:
         with action_context_scope(action_source, action_actor):
-            _create_seer_activity(group, event_type, event_payload, normalized_attribution)
+            if event_type == SentryAppEventType.SEER_PR_READY_FOR_REVIEW:
+                _create_pr_ready_activity(group, event_payload, normalized_attribution)
+            else:
+                _create_seer_activity(group, event_type, event_payload, normalized_attribution)
     except Exception:
         logger.exception(
             "seer.activity_creation_failed",
@@ -1020,23 +1084,23 @@ def process_autofix_updates(
 )
 def process_investigation_updates(*, investigation_id: int) -> None:
     """
-    Sends the latest orchestration run to each entrypoint with a cache for it.
+    Sends investigation updates to each entrypoint with a cache for the notebook.
     Metric open period runs go to each entrypoint, also without a cache.
     """
     with SeerOperatorEventLifecycleMetric(
         interaction_type=SeerOperatorInteractionType.OPERATOR_PROCESS_INVESTIGATION_UPDATE
     ).capture() as lifecycle:
-        try:
-            run = InvestigationOrchestrationRun.objects.select_related("investigation").get(
-                investigation_id=investigation_id
-            )
-        except InvestigationOrchestrationRun.DoesNotExist:
+        investigation = Notebook.objects.filter(
+            Q(orchestration_run__isnull=False) | Q(source_key__startswith="v2:metric_open_period:"),
+            pk=investigation_id,
+        ).get_or_none()
+        if investigation is None:
             lifecycle.add_extra("investigation_id", investigation_id)
             lifecycle.record_failure(failure_reason="run_not_found")
             return
 
         try:
-            organization = Organization.objects.get_from_cache(id=run.investigation.organization_id)
+            organization = Organization.objects.get_from_cache(id=investigation.organization_id)
         except Organization.DoesNotExist:
             lifecycle.add_extra("investigation_id", investigation_id)
             lifecycle.record_failure(failure_reason="organization_not_found")
@@ -1067,7 +1131,7 @@ def process_investigation_updates(*, investigation_id: int) -> None:
             if cache_payload is None:
                 # Metric investigations started outside Slack have no entrypoint cache, but their
                 # conclusions still need to reach the Slack alert threads found via NotificationThread.
-                if run.investigation.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
+                if investigation.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
                     continue
             elif cache_payload["organization_id"] != organization.id:
                 lifecycle.record_failure(failure_reason="org_mismatch")
@@ -1078,7 +1142,9 @@ def process_investigation_updates(*, investigation_id: int) -> None:
                 entrypoint_key=str(entrypoint_key),
             ).capture() as ept_lifecycle:
                 try:
-                    entrypoint_cls.on_investigation_update(cache_payload=cache_payload, run=run)
+                    entrypoint_cls.on_investigation_update(
+                        cache_payload=cache_payload, investigation=investigation
+                    )
                 except UnableToAcquireLock as e:
                     ept_lifecycle.record_halt(halt_reason=e)
                     lifecycle.record_halt(halt_reason=e)

@@ -1,5 +1,4 @@
 import LazyLoad from 'react-lazyload';
-import {useTheme} from '@emotion/react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconFire} from '@sentry/icons/fire';
 import {IconWarning} from '@sentry/icons/warning';
@@ -9,7 +8,9 @@ import {Tag} from '@sentry/scraps/badge';
 import {LinkButton} from '@sentry/scraps/button';
 import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {GuideAnchor} from 'sentry/components/assistant/guideAnchor';
@@ -19,7 +20,6 @@ import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {NotAvailable} from 'sentry/components/notAvailable';
 import {extractSelectionParameters} from 'sentry/components/pageFilters/parse';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tn} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Release, ReleaseProject} from 'sentry/types/release';
@@ -79,7 +79,7 @@ export function ReleaseCardProjectRow({
   showPlaceholders,
   showReleaseAdoptionStages,
 }: Props) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const {id, newGroups} = project;
 
   const crashCount = getHealthData.getCrashCount(
@@ -102,15 +102,15 @@ export function ReleaseCardProjectRow({
       : null;
 
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell>
+    <Table.Row>
+      <Table.RowCell>
         <Container minWidth="0">
           <ProjectBadge project={project} avatarSize={16} />
         </Container>
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
       {showReleaseAdoptionStages && (
-        <SimpleTable.RowCell>
+        <Table.RowCell>
           {adoptionStageLabel ? (
             <Tooltip title={adoptionStageLabel.tooltipTitle}>
               <Link
@@ -125,10 +125,10 @@ export function ReleaseCardProjectRow({
           ) : (
             <NotAvailable />
           )}
-        </SimpleTable.RowCell>
+        </Table.RowCell>
       )}
 
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         {showPlaceholders ? (
           <Placeholder width="100px" height="15px" />
         ) : (
@@ -164,9 +164,9 @@ export function ReleaseCardProjectRow({
             </LazyLoad>
           </Grid>
         )}
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell justify="end">
+      <Table.RowCell justify="end">
         {showPlaceholders ? (
           <Placeholder width="60px" height="15px" />
         ) : defined(crashFreeRate) ? (
@@ -177,9 +177,9 @@ export function ReleaseCardProjectRow({
         ) : (
           <NotAvailable />
         )}
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell justify="end">
+      <Table.RowCell justify="end">
         {showPlaceholders ? (
           <Placeholder width="30px" height="15px" />
         ) : defined(crashCount) ? (
@@ -207,9 +207,9 @@ export function ReleaseCardProjectRow({
         ) : (
           <NotAvailable />
         )}
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell justify="end">
+      <Table.RowCell justify="end">
         <Tooltip title={t('Open in Issues')}>
           <Link
             to={{
@@ -224,9 +224,9 @@ export function ReleaseCardProjectRow({
             <Count value={newGroups || 0} />
           </Link>
         </Tooltip>
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell justify="end">
+      <Table.RowCell justify="end">
         <GuideAnchor disabled={!isTopRelease || index !== 0} target="view_release">
           <LinkButton
             size="xs"
@@ -245,7 +245,7 @@ export function ReleaseCardProjectRow({
             {t('View')}
           </LinkButton>
         </GuideAnchor>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }

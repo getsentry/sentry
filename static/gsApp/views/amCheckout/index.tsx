@@ -6,6 +6,7 @@ import {loadStripe} from '@stripe/stripe-js';
 import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
 import moment from 'moment-timezone';
+import {parseAsString, useQueryState} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -105,12 +106,8 @@ function AMCheckoutContent(props: Props) {
   const [invoice, setInvoice] = useState<Invoice | undefined>(undefined);
   const [previewData, setPreviewData] = useState<PreviewData | undefined>(undefined);
 
-  const referrer = useMemo(() => {
-    if (Array.isArray(location?.query?.referrer)) {
-      return location?.query?.referrer[0];
-    }
-    return location?.query?.referrer ?? undefined;
-  }, [location]);
+  const [referrerParam] = useQueryState('referrer', parseAsString);
+  const referrer = referrerParam ?? undefined;
 
   const checkoutSteps = useMemo(() => {
     // Do not include Payment Method and Billing Details sections for subscriptions billed through partners
@@ -618,7 +615,7 @@ function AMCheckoutContent(props: Props) {
           title={t('Checkout Completed')}
           orgSlug={organization.slug}
         />
-        <Flex width="100%" justify="center" borderBottom="primary">
+        <Flex width="100%" justify="center" borderBottomColor="primary">
           <Flex width="100%" justify="start" padding="2xl" maxWidth="1440px">
             <LogoSentry />
           </Flex>
@@ -670,7 +667,7 @@ function AMCheckoutContent(props: Props) {
         maxWidth={{zero: '100%', '2xl': '26rem'}}
         position={{zero: 'static', '2xl': 'sticky'}}
         top={{zero: 'auto', '2xl': '6.25rem'}}
-        borderTop={{zero: 'primary', '2xl': 'none'}}
+        borderTopColor={{zero: 'primary', '2xl': 'none'}}
         padding={{zero: '0 2xl', '2xl': '0 2xl 3xl 3xl'}}
         background={{zero: 'secondary', '2xl': 'primary'}}
       >

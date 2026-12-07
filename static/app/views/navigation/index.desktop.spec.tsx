@@ -20,9 +20,11 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import * as modal from 'sentry/actionCreators/modal';
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import Inbox from 'sentry/views/inbox';
 import {Navigation} from 'sentry/views/navigation';
 
@@ -44,6 +46,8 @@ const ALL_AVAILABLE_FEATURES = [
   'profiling',
   'visibility-explore-view',
 ];
+
+jest.mock('sentry/utils/analytics');
 
 const mockUsingCustomerDomain = jest.fn();
 const mockCustomerDomain = jest.fn();
@@ -121,6 +125,7 @@ function mockUnreadCount(count: number) {
 
 function setupMocks() {
   ProjectsStore.reset();
+  PageFiltersStore.reset();
   localStorage.clear();
   sessionStorage.clear();
   MockApiClient.clearMockResponses();
@@ -148,7 +153,7 @@ function setupMocks() {
     body: [],
   });
   MockApiClient.addMockResponse({
-    url: '/organizations/org-slug/dashboards/',
+    url: '/organizations/org-slug/dashboards/starred/',
     body: [
       // This ensures that we test the "All Projects", "My projects", "multiple projects" icons
       DashboardListItemFixture({id: '1', title: 'All projects', projects: []}),
@@ -491,7 +496,7 @@ describe('desktop navigation', () => {
           'group-search-views/starred',
           'issues-count',
           'explore/all-queries',
-          'dashboards',
+          'dashboards/starred',
           'inbox/count',
         ]) {
           MockApiClient.addMockResponse({
@@ -633,6 +638,35 @@ describe('desktop navigation', () => {
       }
     );
 
+    it('groups the project selector into my projects and other projects', async () => {
+      ProjectsStore.loadInitialData([
+        ProjectFixture({id: '1', slug: 'project-slug', isMember: true}),
+        ProjectFixture({id: '2', slug: 'python', isMember: false}),
+        ProjectFixture({id: '3', slug: 'go', isMember: true, isBookmarked: true}),
+      ]);
+      render(
+        <PrimaryNavigationContextProvider>
+          <Navigation />
+        </PrimaryNavigationContextProvider>,
+        navigationContext({
+          organization: settingsV3,
+          initialRouterConfig: {
+            location: {pathname: '/settings/org-slug/projects/project-slug/'},
+            route: '/settings/org-slug/projects/:projectId?/*',
+          },
+        })
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Select a project'}));
+
+      const optionNames = (name: string) =>
+        within(screen.getByRole('group', {name}))
+          .getAllByRole('option')
+          .map(option => option.textContent);
+      expect(optionNames('My Projects')).toEqual(['go', 'project-slug']);
+      expect(optionNames('Other Projects')).toEqual(['python']);
+    });
+
     it('returns to the last selected project after visiting org settings', async () => {
       const {router} = render(
         <PrimaryNavigationContextProvider>
@@ -667,7 +701,10 @@ describe('desktop navigation', () => {
     });
 
     it('links to the remembered project by ID after it was renamed', async () => {
-      localStorage.setItem(getSettingsLastProjectKey('org-slug'), JSON.stringify('999'));
+      sessionStorage.setItem(
+        getSettingsLastProjectKey('org-slug'),
+        JSON.stringify('999')
+      );
       ProjectsStore.loadInitialData([
         ProjectFixture(),
         ProjectFixture({id: '999', slug: 'renamed-project'}),
@@ -690,11 +727,46 @@ describe('desktop navigation', () => {
       );
     });
 
-    it('falls back to the first project when the remembered one is unavailable', async () => {
-      localStorage.setItem(
-        getSettingsLastProjectKey('org-slug'),
-        JSON.stringify('12345')
+    it('forgets the remembered project after returning to the app', async () => {
+      const {router} = render(
+        <PrimaryNavigationContextProvider>
+          <Navigation />
+        </PrimaryNavigationContextProvider>,
+        navigationContext({
+          organization: settingsV3,
+          initialRouterConfig: {
+            location: {pathname: '/settings/org-slug/projects/second-project/'},
+            routes: [
+              '/organizations/:orgId/issues/',
+              '/settings/:orgId/',
+              '/settings/:orgId/projects/:projectId/',
+            ],
+          },
+        })
       );
+
+      await userEvent.click(screen.getByRole('link', {name: 'Org'}));
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/second-project/'
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Back to app'}));
+      expect(router.location.pathname).toBe('/organizations/org-slug/issues/');
+      act(() => router.navigate('/settings/org-slug/'));
+
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/project-slug/'
+      );
+    });
+
+    it('links to the project selected in the page filter', () => {
+      PageFiltersStore.onInitializeUrlState({
+        projects: [999],
+        environments: [],
+        datetime: {period: '14d', start: null, end: null, utc: null},
+      });
       render(
         <PrimaryNavigationContextProvider>
           <Navigation />
@@ -705,11 +777,60 @@ describe('desktop navigation', () => {
         })
       );
 
-      await waitFor(() =>
-        expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
-          'href',
-          '/settings/org-slug/projects/project-slug/'
-        )
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/second-project/'
+      );
+    });
+
+    it('falls back to a bookmarked project, then a project the user is a member of', () => {
+      ProjectsStore.loadInitialData([
+        ProjectFixture({id: '1', slug: 'a-other', isMember: false}),
+        ProjectFixture({id: '2', slug: 'b-member', isMember: true}),
+        ProjectFixture({
+          id: '3',
+          slug: 'c-bookmarked',
+          isMember: false,
+          isBookmarked: true,
+        }),
+      ]);
+      sessionStorage.setItem(
+        getSettingsLastProjectKey('org-slug'),
+        JSON.stringify('12345')
+      );
+      const {unmount} = render(
+        <PrimaryNavigationContextProvider>
+          <Navigation />
+        </PrimaryNavigationContextProvider>,
+        navigationContext({
+          organization: settingsV3,
+          initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
+        })
+      );
+
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/c-bookmarked/'
+      );
+      unmount();
+
+      ProjectsStore.loadInitialData([
+        ProjectFixture({id: '1', slug: 'a-other', isMember: false}),
+        ProjectFixture({id: '2', slug: 'b-member', isMember: true}),
+      ]);
+      render(
+        <PrimaryNavigationContextProvider>
+          <Navigation />
+        </PrimaryNavigationContextProvider>,
+        navigationContext({
+          organization: settingsV3,
+          initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
+        })
+      );
+
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/b-member/'
       );
     });
 
@@ -1010,7 +1131,7 @@ describe('desktop navigation', () => {
           [`${ORG}/issues/errors-outages/`, 'Issues', 'Errors & Outages'],
           [`${ORG}/issues/breached-metrics/`, 'Issues', 'Breached Metrics'],
           [`${ORG}/issues/warnings/`, 'Issues', 'Warnings'],
-          [`${ORG}/issues/feedback/`, 'Issues', 'User Feedback'],
+          [`${ORG}/issues/feedback/`, 'Issues', 'Feedback'],
           [`${ORG}/issues/views/`, 'Issues', 'All Views'],
           [`${ORG}/monitors/`, 'Monitors', 'All Monitors'],
           // Explore
@@ -1114,7 +1235,7 @@ describe('desktop navigation', () => {
         const cases: RouteCase[] = [
           // Issues
           ['/issues/', 'Issues', 'Feed'],
-          ['/issues/feedback/', 'Issues', 'User Feedback'],
+          ['/issues/feedback/', 'Issues', 'Feedback'],
           ['/issues/views/', 'Issues', 'All Views'],
           // Explore
           ['/explore/traces/', 'Explore', 'Traces'],
@@ -2156,6 +2277,704 @@ describe('desktop navigation', () => {
         expect(
           within(secondaryNav).getByRole('link', {name: 'Feed'})
         ).toBeInTheDocument();
+      });
+    });
+
+    describe('nav peek', () => {
+      const navPeek = {features: [...ALL_AVAILABLE_FEATURES, 'nav-peek']};
+      const navPeekWithInbox = {
+        features: [...ALL_AVAILABLE_FEATURES, 'nav-peek', 'universal-inbox'],
+      };
+
+      describe('hover', () => {
+        beforeEach(() => {
+          jest.useFakeTimers();
+        });
+
+        afterEach(() => {
+          try {
+            cleanup();
+            act(() => jest.runOnlyPendingTimers());
+          } finally {
+            jest.useRealTimers();
+          }
+        });
+
+        it('does not swap the secondary navigation on hover', async () => {
+          render(
+            <PrimaryNavigationContextProvider>
+              <Navigation />
+            </PrimaryNavigationContextProvider>,
+            navigationContext({organization: navPeek})
+          );
+
+          const secondaryNav = screen.getByRole('navigation', {
+            name: 'Secondary Navigation',
+          });
+          await userEvent.hover(screen.getByRole('link', {name: 'Explore'}), {
+            delay: null,
+          });
+          // Advance past the longest hover activation delay.
+          act(() => jest.advanceTimersByTime(250));
+
+          expect(
+            within(secondaryNav).getByRole('link', {name: 'Feed'})
+          ).toBeInTheDocument();
+          expect(
+            within(secondaryNav).queryByRole('link', {name: 'Traces'})
+          ).not.toBeInTheDocument();
+        });
+      });
+
+      it('previews the current item while the sidebar is collapsed', async () => {
+        render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+          </PrimaryNavigationContextProvider>,
+          navigationContext({organization: navPeek})
+        );
+
+        await userEvent.click(screen.getByRole('button', {name: 'Collapse'}));
+        await userEvent.hover(screen.getByRole('link', {name: 'Issues'}));
+
+        const preview = within(
+          await screen.findByRole('dialog', {name: 'Navigation preview'})
+        );
+        expect(preview.getByRole('link', {name: 'Feed'})).toBeInTheDocument();
+        expect(
+          screen.queryByRole('navigation', {name: 'Secondary Navigation'})
+        ).not.toBeInTheDocument();
+        expect(
+          screen.queryByTestId('collapsed-secondary-sidebar')
+        ).not.toBeInTheDocument();
+
+        expect(screen.queryByRole('button', {name: 'Expand'})).not.toBeInTheDocument();
+        await userEvent.hover(
+          screen.getByRole('button', {name: 'Toggle organization menu'})
+        );
+        await userEvent.click(screen.getByRole('button', {name: 'Expand'}));
+
+        const sidebar = within(
+          screen.getByRole('navigation', {name: 'Secondary Navigation'})
+        );
+        expect(sidebar.getByRole('link', {name: 'Feed'})).toBeInTheDocument();
+        expect(
+          screen.queryByRole('dialog', {name: 'Navigation preview'})
+        ).not.toBeInTheDocument();
+      });
+
+      it('reveals Expand when the organization switcher receives keyboard focus', async () => {
+        localStorage.setItem(NAVIGATION_SIDEBAR_COLLAPSED_LOCAL_STORAGE_KEY, 'true');
+        render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+          </PrimaryNavigationContextProvider>,
+          navigationContext({organization: navPeek})
+        );
+
+        const switcher = screen.getByRole('button', {name: 'Toggle organization menu'});
+        act(() => switcher.focus());
+        await userEvent.tab();
+
+        const expand = screen.getByRole('button', {name: 'Expand'});
+        expect(expand).toHaveFocus();
+        await userEvent.keyboard('{Enter}');
+        const sidebar = screen.getByRole('navigation', {name: 'Secondary Navigation'});
+        expect(sidebar).toContainElement(document.activeElement as HTMLElement);
+      });
+
+      it('shows saved and starred queries together in the Explore preview', async () => {
+        MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/explore/all-queries/',
+          body: [
+            {
+              id: 1,
+              queryType: 'explore',
+              name: 'Starred Explore Query',
+              dataset: 'spans',
+              projects: [],
+              starred: true,
+              position: 1,
+              query: [{query: '', fields: [], groupby: [], visualize: []}],
+            },
+          ],
+        });
+        const {router} = render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+          </PrimaryNavigationContextProvider>,
+          navigationContext({organization: navPeek})
+        );
+
+        const secondaryNav = screen.getByRole('navigation', {
+          name: 'Secondary Navigation',
+        });
+        const primaryNav = within(
+          screen.getByRole('navigation', {name: 'Primary Navigation'})
+        );
+        await userEvent.hover(primaryNav.getByRole('link', {name: 'Explore'}));
+
+        const preview = within(
+          await screen.findByRole('dialog', {name: 'Navigation preview'})
+        );
+        expect(preview.getByRole('tab', {name: 'Explore'})).toHaveAttribute(
+          'aria-selected',
+          'true'
+        );
+        expect(preview.getByRole('link', {name: 'Traces'})).toBeInTheDocument();
+        expect(
+          within(secondaryNav).getByRole('link', {name: 'Feed'})
+        ).toBeInTheDocument();
+
+        await userEvent.hover(preview.getByRole('tab', {name: 'Saved Queries'}));
+        await userEvent.click(preview.getByRole('tab', {name: 'Saved Queries'}));
+        const queries = within(preview.getByRole('tabpanel', {name: 'Saved Queries'}));
+        expect(
+          await queries.findByRole('link', {name: 'Starred Explore Query'})
+        ).toBeInTheDocument();
+        expect(queries.getByRole('separator')).toBeInTheDocument();
+        expect(
+          preview.queryByRole('tab', {name: 'Starred Queries'})
+        ).not.toBeInTheDocument();
+        expect(router.location.pathname).toBe('/organizations/org-slug/issues/');
+
+        await userEvent.click(preview.getByRole('link', {name: 'Saved Queries'}));
+        expect(router.location.pathname).toBe(
+          '/organizations/org-slug/explore/saved-queries/'
+        );
+        expect(
+          screen.queryByRole('dialog', {name: 'Navigation preview'})
+        ).not.toBeInTheDocument();
+      });
+
+      it('shows Feed with Issue Types and Views with Starred Views in the Issues preview', async () => {
+        render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+          </PrimaryNavigationContextProvider>,
+          navigationContext({
+            organization: navPeek,
+            initialRouterConfig: {location: {pathname: '/organizations/org-slug/inbox/'}},
+          })
+        );
+
+        await userEvent.hover(screen.getByRole('link', {name: 'Issues'}));
+
+        const preview = within(
+          await screen.findByRole('dialog', {name: 'Navigation preview'})
+        );
+        const feed = within(preview.getByRole('tabpanel', {name: 'Feed'}));
+        expect(feed.getByRole('link', {name: 'Feed'})).toBeInTheDocument();
+        expect(feed.getByRole('link', {name: 'Feedback'})).toBeInTheDocument();
+        expect(feed.getByRole('separator')).toBeInTheDocument();
+        expect(preview.queryByRole('tab', {name: 'Issue Types'})).not.toBeInTheDocument();
+        expect(preview.getByRole('tab', {name: 'Autofix'})).toBeInTheDocument();
+
+        await userEvent.click(preview.getByRole('tab', {name: 'Views'}));
+        const views = within(preview.getByRole('tabpanel', {name: 'Views'}));
+        expect(views.getByRole('link', {name: 'All Views'})).toBeInTheDocument();
+        expect(
+          await views.findByRole('link', {name: /Starred View 1/})
+        ).toBeInTheDocument();
+        expect(views.getByRole('separator')).toBeInTheDocument();
+        expect(
+          preview.queryByRole('tab', {name: 'Starred Views'})
+        ).not.toBeInTheDocument();
+      });
+
+      it('shows monitor types under Monitors with a divider', async () => {
+        render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+          </PrimaryNavigationContextProvider>,
+          navigationContext({organization: navPeek})
+        );
+
+        await userEvent.hover(screen.getByRole('link', {name: 'Monitors'}));
+
+        const preview = within(
+          await screen.findByRole('dialog', {name: 'Navigation preview'})
+        );
+        const monitors = within(preview.getByRole('tabpanel', {name: 'Monitors'}));
+        expect(monitors.getByRole('link', {name: 'All Monitors'})).toBeInTheDocument();
+        expect(monitors.getByRole('link', {name: 'Cron'})).toBeInTheDocument();
+        expect(monitors.getByRole('separator')).toBeInTheDocument();
+        expect(
+          preview.queryByRole('tab', {name: 'By Monitor Type'})
+        ).not.toBeInTheDocument();
+        expect(preview.getByRole('tab', {name: 'Alerts'})).toBeInTheDocument();
+      });
+
+      it('shows the AI section as its own tab in the Insights preview', async () => {
+        render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+          </PrimaryNavigationContextProvider>,
+          navigationContext({organization: navPeek})
+        );
+
+        await userEvent.hover(screen.getByRole('link', {name: 'Insights'}));
+
+        const preview = within(
+          await screen.findByRole('dialog', {name: 'Navigation preview'})
+        );
+        await userEvent.click(preview.getByRole('tab', {name: 'AI'}));
+        const ai = within(preview.getByRole('tabpanel', {name: 'AI'}));
+        expect(ai.getByRole('link', {name: 'Agents'})).toBeInTheDocument();
+      });
+
+      it('keeps the preview open while hovering across primary items', async () => {
+        render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+          </PrimaryNavigationContextProvider>,
+          navigationContext({organization: navPeek})
+        );
+
+        const explore = screen.getByRole('link', {name: 'Explore'});
+        const dashboards = screen.getByRole('link', {name: 'Dashboards'});
+        await userEvent.hover(explore);
+
+        const dialog = await screen.findByRole('dialog', {name: 'Navigation preview'});
+        const preview = within(dialog);
+        const traces = preview.getByRole('link', {name: 'Traces'});
+
+        await userEvent.hover(dashboards);
+        expect(screen.getByRole('dialog', {name: 'Navigation preview'})).toBe(dialog);
+        const allDashboards = preview.getByRole('link', {name: 'All Dashboards'});
+        expect(traces).not.toBeInTheDocument();
+
+        await userEvent.hover(explore);
+        expect(screen.getByRole('dialog', {name: 'Navigation preview'})).toBe(dialog);
+        expect(preview.getByRole('link', {name: 'Traces'})).toBeInTheDocument();
+        expect(allDashboards).not.toBeInTheDocument();
+      });
+
+      it('dismisses the preview when the pointer moves to the current primary item', async () => {
+        render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+          </PrimaryNavigationContextProvider>,
+          navigationContext({organization: navPeek})
+        );
+
+        await userEvent.hover(screen.getByRole('link', {name: 'Explore'}));
+        await screen.findByRole('dialog', {name: 'Navigation preview'});
+
+        await userEvent.hover(screen.getByRole('link', {name: 'Issues'}));
+        expect(
+          screen.queryByRole('dialog', {name: 'Navigation preview'})
+        ).not.toBeInTheDocument();
+      });
+
+      it('shows a single-section preview without a tab list', async () => {
+        MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/dashboards/starred/',
+          body: [],
+        });
+
+        render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+          </PrimaryNavigationContextProvider>,
+          navigationContext({organization: navPeek})
+        );
+
+        await userEvent.hover(screen.getByRole('link', {name: 'Dashboards'}));
+
+        const preview = within(
+          await screen.findByRole('dialog', {name: 'Navigation preview'})
+        );
+        expect(preview.getByRole('link', {name: 'All Dashboards'})).toBeInTheDocument();
+        expect(preview.queryByRole('tablist')).not.toBeInTheDocument();
+      });
+
+      it('opens the preview from the keyboard and returns focus on Escape', async () => {
+        render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+          </PrimaryNavigationContextProvider>,
+          navigationContext({organization: navPeek})
+        );
+
+        const explore = screen.getByRole('link', {name: 'Explore'});
+        act(() => explore.focus());
+        await userEvent.keyboard('{ArrowRight}');
+
+        const preview = within(
+          await screen.findByRole('dialog', {name: 'Navigation preview'})
+        );
+        expect(preview.getByRole('tab', {name: 'Explore'})).toHaveFocus();
+        await userEvent.keyboard('{Escape}');
+        expect(
+          screen.queryByRole('dialog', {name: 'Navigation preview'})
+        ).not.toBeInTheDocument();
+        await waitFor(() => expect(explore).toHaveFocus());
+      });
+
+      it('dismisses a preview on Inbox hover and opens Inbox on click', async () => {
+        const {router} = render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+          </PrimaryNavigationContextProvider>,
+          navigationContext({organization: navPeekWithInbox})
+        );
+
+        const primaryNav = within(
+          screen.getByRole('navigation', {name: 'Primary Navigation'})
+        );
+        await userEvent.hover(primaryNav.getByRole('link', {name: 'Explore'}));
+        await screen.findByRole('dialog', {name: 'Navigation preview'});
+
+        const inbox = primaryNav.getByRole('link', {name: 'Inbox'});
+        await userEvent.hover(inbox);
+        expect(
+          screen.queryByRole('dialog', {name: 'Navigation preview'})
+        ).not.toBeInTheDocument();
+        expect(router.location.pathname).toBe('/organizations/org-slug/issues/');
+
+        await userEvent.click(inbox);
+        expect(router.location.pathname).toBe('/organizations/org-slug/inbox/');
+      });
+
+      it('adds a tab for a section that renders after the preview opens', async () => {
+        render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+          </PrimaryNavigationContextProvider>,
+          navigationContext({organization: navPeek})
+        );
+
+        await userEvent.hover(screen.getByRole('link', {name: 'Dashboards'}));
+
+        const preview = within(
+          await screen.findByRole('dialog', {name: 'Navigation preview'})
+        );
+        // Starred dashboards render once they load, after "All Dashboards".
+        expect(
+          await preview.findByRole('tab', {name: 'Starred Dashboards'})
+        ).toBeInTheDocument();
+        expect(preview.getAllByRole('tab').map(tab => tab.textContent)).toEqual([
+          'Dashboards',
+          'Starred Dashboards',
+        ]);
+        expect(
+          within(preview.getByRole('tabpanel', {name: 'Dashboards'})).getByRole('link', {
+            name: 'All Dashboards',
+          })
+        ).toBeInTheDocument();
+        expect(preview.queryByRole('separator')).not.toBeInTheDocument();
+      });
+
+      it('adds a late tab without moving focus from the keyboard-opened preview', async () => {
+        let loadDashboards!: () => void;
+        MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/dashboards/starred/',
+          body: [DashboardListItemFixture({id: '1', title: 'Starred dashboard'})],
+          asyncDelay: new Promise<void>(resolve => (loadDashboards = resolve)),
+        });
+        render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+          </PrimaryNavigationContextProvider>,
+          navigationContext({organization: navPeek})
+        );
+
+        const dashboards = screen.getByRole('link', {name: 'Dashboards'});
+        act(() => dashboards.focus());
+        await userEvent.keyboard('{ArrowRight}');
+
+        const dialog = await screen.findByRole('dialog', {name: 'Navigation preview'});
+        const allDashboards = within(dialog).getByRole('link', {name: 'All Dashboards'});
+        expect(allDashboards).toHaveFocus();
+        act(() => loadDashboards());
+        const starredTab = await within(dialog).findByRole('tab', {
+          name: 'Starred Dashboards',
+        });
+        expect(allDashboards).toHaveFocus();
+
+        await userEvent.click(starredTab);
+        expect(
+          await within(dialog).findByRole('link', {name: 'Starred dashboard'})
+        ).toBeInTheDocument();
+      });
+
+      it('keeps the preview open when a link opens in a new tab', async () => {
+        const {router} = render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+          </PrimaryNavigationContextProvider>,
+          navigationContext({organization: navPeek})
+        );
+
+        const primaryNav = within(
+          screen.getByRole('navigation', {name: 'Primary Navigation'})
+        );
+        await userEvent.hover(primaryNav.getByRole('link', {name: 'Explore'}));
+        const preview = within(
+          await screen.findByRole('dialog', {name: 'Navigation preview'})
+        );
+
+        // jsdom cannot open a new tab, so skip the browser's default action.
+        const preventNavigation = (event: MouseEvent) => event.preventDefault();
+        document.addEventListener('click', preventNavigation);
+        const user = userEvent.setup();
+        await user.keyboard('{Meta>}');
+        await user.click(preview.getByRole('link', {name: 'Traces'}));
+        await user.keyboard('{/Meta}');
+        document.removeEventListener('click', preventNavigation);
+
+        expect(router.location.pathname).toBe('/organizations/org-slug/issues/');
+        expect(
+          screen.getByRole('dialog', {name: 'Navigation preview'})
+        ).toBeInTheDocument();
+      });
+
+      describe('analytics', () => {
+        beforeEach(() => {
+          jest.mocked(trackAnalytics).mockClear();
+        });
+
+        it('tracks a peek that ends in a secondary item click', async () => {
+          render(
+            <PrimaryNavigationContextProvider>
+              <Navigation />
+            </PrimaryNavigationContextProvider>,
+            navigationContext({organization: navPeek})
+          );
+
+          await userEvent.hover(screen.getByRole('link', {name: 'Explore'}));
+          const preview = within(
+            await screen.findByRole('dialog', {name: 'Navigation preview'})
+          );
+          expect(trackAnalytics).toHaveBeenCalledWith(
+            'navigation.peek_opened',
+            expect.objectContaining({item: 'explore', trigger: 'hover'})
+          );
+
+          await userEvent.click(preview.getByRole('link', {name: 'Traces'}));
+          expect(trackAnalytics).toHaveBeenCalledWith(
+            'navigation.secondary_item_clicked',
+            expect.objectContaining({
+              nav_peek_enabled: true,
+              tray_state: 'peek',
+              ms_since_peek_open: expect.any(Number),
+            })
+          );
+          expect(trackAnalytics).not.toHaveBeenCalledWith(
+            'navigation.peek_dismissed',
+            expect.anything()
+          );
+        });
+
+        it('does not track a dismissal after a modifier click in the peek', async () => {
+          render(
+            <PrimaryNavigationContextProvider>
+              <Navigation />
+            </PrimaryNavigationContextProvider>,
+            navigationContext({organization: navPeek})
+          );
+
+          await userEvent.hover(screen.getByRole('link', {name: 'Explore'}));
+          const preview = within(
+            await screen.findByRole('dialog', {name: 'Navigation preview'})
+          );
+          // jsdom cannot open the link in a new tab.
+          const preventNewTab = (event: MouseEvent) => event.preventDefault();
+          document.addEventListener('click', preventNewTab);
+          const user = userEvent.setup();
+          await user.keyboard('{Meta>}');
+          await user.click(preview.getByRole('link', {name: 'Traces'}));
+          await user.keyboard('{/Meta}');
+          document.removeEventListener('click', preventNewTab);
+          expect(trackAnalytics).toHaveBeenCalledWith(
+            'navigation.secondary_item_clicked',
+            expect.objectContaining({tray_state: 'peek'})
+          );
+          expect(
+            screen.getByRole('dialog', {name: 'Navigation preview'})
+          ).toBeInTheDocument();
+
+          await user.keyboard('{Escape}');
+          expect(
+            screen.queryByRole('dialog', {name: 'Navigation preview'})
+          ).not.toBeInTheDocument();
+          expect(trackAnalytics).not.toHaveBeenCalledWith(
+            'navigation.peek_dismissed',
+            expect.anything()
+          );
+        });
+
+        it('tracks a modifier click on a reorderable link in the peek', async () => {
+          MockApiClient.addMockResponse({
+            url: '/organizations/org-slug/dashboards/starred/',
+            body: [
+              DashboardListItemFixture({id: '1', title: 'All projects', projects: []}),
+            ],
+          });
+          render(
+            <PrimaryNavigationContextProvider>
+              <Navigation />
+            </PrimaryNavigationContextProvider>,
+            navigationContext({
+              organization: {features: [...navPeek.features, 'dashboards-starred']},
+            })
+          );
+
+          await userEvent.hover(screen.getByRole('link', {name: 'Dashboards'}));
+          const preview = within(
+            await screen.findByRole('dialog', {name: 'Navigation preview'})
+          );
+          await userEvent.click(
+            await preview.findByRole('tab', {name: 'Starred Dashboards'})
+          );
+          // jsdom cannot open the link in a new tab.
+          const preventNewTab = (event: MouseEvent) => event.preventDefault();
+          document.addEventListener('click', preventNewTab);
+          const user = userEvent.setup();
+          await user.keyboard('{Meta>}');
+          await user.click(preview.getByRole('link', {name: 'All projects'}));
+          await user.keyboard('{/Meta}');
+          document.removeEventListener('click', preventNewTab);
+
+          expect(trackAnalytics).toHaveBeenCalledWith(
+            'navigation.secondary_item_clicked',
+            expect.objectContaining({item: 'dashboard_starred_item', tray_state: 'peek'})
+          );
+        });
+
+        it('keeps one peek when switching between hover and keyboard on an item', async () => {
+          render(
+            <PrimaryNavigationContextProvider>
+              <Navigation />
+            </PrimaryNavigationContextProvider>,
+            navigationContext({organization: navPeek})
+          );
+
+          const explore = screen.getByRole('link', {name: 'Explore'});
+          await userEvent.hover(explore);
+          await screen.findByRole('dialog', {name: 'Navigation preview'});
+          act(() => explore.focus());
+          await userEvent.keyboard('{ArrowRight}');
+
+          expect(
+            jest
+              .mocked(trackAnalytics)
+              .mock.calls.filter(([event]) => event === 'navigation.peek_opened')
+          ).toHaveLength(1);
+          expect(trackAnalytics).not.toHaveBeenCalledWith(
+            'navigation.peek_dismissed',
+            expect.anything()
+          );
+        });
+
+        it('tracks peeks dismissed by switching items and clicking the primary item', async () => {
+          render(
+            <PrimaryNavigationContextProvider>
+              <Navigation />
+            </PrimaryNavigationContextProvider>,
+            navigationContext({organization: navPeek})
+          );
+
+          await userEvent.hover(screen.getByRole('link', {name: 'Explore'}));
+          await screen.findByRole('dialog', {name: 'Navigation preview'});
+          const dashboards = screen.getByRole('link', {name: 'Dashboards'});
+          await userEvent.hover(dashboards);
+          expect(trackAnalytics).toHaveBeenCalledWith(
+            'navigation.peek_dismissed',
+            expect.objectContaining({
+              item: 'explore',
+              reason: 'switched_item',
+              trigger: 'hover',
+              open_ms: expect.any(Number),
+            })
+          );
+
+          await userEvent.click(dashboards.querySelector('[data-icon-container]')!);
+          expect(trackAnalytics).toHaveBeenCalledWith(
+            'navigation.peek_dismissed',
+            expect.objectContaining({item: 'dashboards', reason: 'primary_clicked'})
+          );
+          expect(trackAnalytics).toHaveBeenCalledWith(
+            'navigation.primary_item_clicked',
+            expect.objectContaining({nav_peek_enabled: true, tray_state: 'pinned'})
+          );
+        });
+
+        it('tracks a press on a primary item outside its icon as primary_clicked', async () => {
+          render(
+            <PrimaryNavigationContextProvider>
+              <Navigation />
+            </PrimaryNavigationContextProvider>,
+            navigationContext({organization: navPeek})
+          );
+
+          const explore = screen.getByRole('link', {name: 'Explore'});
+          await userEvent.hover(explore);
+          await screen.findByRole('dialog', {name: 'Navigation preview'});
+
+          // jsdom cannot load another document, which the link's default action
+          // can ask for here. Only the press matters to this test.
+          const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+          await userEvent.click(explore);
+          await new Promise(resolve => setImmediate(resolve));
+          consoleError.mockRestore();
+
+          expect(trackAnalytics).toHaveBeenCalledWith(
+            'navigation.peek_dismissed',
+            expect.objectContaining({item: 'explore', reason: 'primary_clicked'})
+          );
+        });
+
+        it('tracks a keyboard peek dismissed with Escape', async () => {
+          render(
+            <PrimaryNavigationContextProvider>
+              <Navigation />
+            </PrimaryNavigationContextProvider>,
+            navigationContext({organization: navPeek})
+          );
+
+          act(() => screen.getByRole('link', {name: 'Explore'}).focus());
+          await userEvent.keyboard('{ArrowRight}');
+          await screen.findByRole('dialog', {name: 'Navigation preview'});
+          await userEvent.keyboard('{Escape}');
+
+          expect(trackAnalytics).toHaveBeenCalledWith(
+            'navigation.peek_opened',
+            expect.objectContaining({item: 'explore', trigger: 'keyboard'})
+          );
+          expect(trackAnalytics).toHaveBeenCalledWith(
+            'navigation.peek_dismissed',
+            expect.objectContaining({
+              item: 'explore',
+              reason: 'interact_outside',
+              trigger: 'keyboard',
+            })
+          );
+        });
+
+        it('reports a pinned tray without nav-peek', async () => {
+          render(
+            <PrimaryNavigationContextProvider>
+              <Navigation />
+            </PrimaryNavigationContextProvider>,
+            navigationContext()
+          );
+
+          const secondaryNav = within(
+            screen.getByRole('navigation', {name: 'Secondary Navigation'})
+          );
+          await userEvent.click(secondaryNav.getByRole('link', {name: 'Feed'}));
+
+          expect(trackAnalytics).toHaveBeenCalledWith(
+            'navigation.secondary_item_clicked',
+            expect.objectContaining({nav_peek_enabled: false, tray_state: 'pinned'})
+          );
+          expect(trackAnalytics).not.toHaveBeenCalledWith(
+            'navigation.secondary_item_clicked',
+            expect.objectContaining({ms_since_peek_open: expect.anything()})
+          );
+        });
       });
     });
   });

@@ -10,16 +10,10 @@ import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {Container} from '@sentry/scraps/layout';
 
-import {mockTour} from 'sentry/components/tours/testUtils';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 
 import {GroupDataContextProvider} from './groupDataContext';
 import {GroupDetailsLayout} from './groupDetailsLayout';
-
-jest.mock('sentry/views/issueDetails/issueDetailsTour', () => ({
-  ...jest.requireActual('sentry/views/issueDetails/issueDetailsTour'),
-  useIssueDetailsTour: () => mockTour(),
-}));
 
 describe('GroupDetailsLayout', () => {
   const organization = OrganizationFixture();

@@ -2,8 +2,8 @@ import {IconBusiness} from '@sentry/icons/business';
 import {IconClose} from '@sentry/icons/close';
 
 import {Button} from '@sentry/scraps/button';
+import {Table} from '@sentry/scraps/table';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Member, Organization} from 'sentry/types/organization';
 import {isMemberDisabledFromLimit} from 'sentry/utils/isMemberDisabledFromLimit';
@@ -31,8 +31,8 @@ export function MemberListHeader({members, organization}: Props) {
   }
 
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell column="1 / -1" gap="md" wrap="wrap">
+    <Table.Row>
+      <Table.RowCell column="1 / -1" gap="md" wrap="wrap">
         <IconClose variant="danger" />
         {tct('Multiple members requires [planName] Plan or above', {
           planName: displayPlanName(bestPlan),
@@ -50,7 +50,7 @@ export function MemberListHeader({members, organization}: Props) {
             </Button>
           )}
         </UpsellProvider>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }

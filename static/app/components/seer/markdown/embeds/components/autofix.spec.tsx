@@ -9,6 +9,7 @@ import {
   screen,
   userEvent,
   waitFor,
+  within,
 } from 'sentry-test/reactTestingLibrary';
 
 import type {
@@ -23,6 +24,7 @@ import type {Group} from 'sentry/types/group';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import type {Artifact} from 'sentry/views/seerExplorer/types';
 
 import {AutofixRef} from './autofix';
 
@@ -502,6 +504,87 @@ describe('AutofixRef embed', () => {
     }
   );
 
+  describe('single run that stopped early', () => {
+    const stopArtifact = {
+      key: 'stop',
+      reason: 'stop',
+      data: {
+        reason: 'The error comes from a flaky upstream. It recovers on retry.',
+        suggestion: 'Ignore the issue until it escalates.',
+      },
+    };
+
+    function makeStoppedRun(artifacts: Artifact[]): ExplorerAutofixState {
+      return {
+        run_id: 42,
+        feature_id: 'autofix_single_run',
+        status: 'completed',
+        updated_at: '2026-01-01T00:00:00Z',
+        blocks: [
+          {
+            id: 'block-0',
+            timestamp: '2026-01-01T00:00:00Z',
+            message: {role: 'assistant', content: 'done', metadata: {step: 'single_run'}},
+            artifacts,
+          },
+        ],
+      };
+    }
+
+    it('shows the stop outside the collapsed root cause block', async () => {
+      mockRun(
+        makeStoppedRun([
+          {
+            key: 'single_run_root_cause',
+            reason: 'found',
+            data: {headline: 'Divides by zero', cause: 'Empty weights.'},
+          },
+          stopArtifact,
+        ])
+      );
+
+      render(<AutofixRefFor step="root_cause" />, {organization});
+
+      expect(await screen.findByTestId('autofix-single-run-stop')).toHaveTextContent(
+        'The error comes from a flaky upstream.'
+      );
+      expect(
+        within(screen.getByTestId('seer-autofix-embed')).queryByTestId(
+          'autofix-single-run-stop'
+        )
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows only the stop when the run stopped before a root cause', async () => {
+      mockRun(makeStoppedRun([stopArtifact]));
+
+      render(<AutofixRefFor step="root_cause" />, {organization});
+
+      expect(await screen.findByTestId('autofix-single-run-stop')).toHaveTextContent(
+        'Ignore the issue until it escalates.'
+      );
+      expect(screen.queryByTestId('seer-autofix-embed')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['processing', undefined, /Finding the root cause/, 0],
+      ['error', undefined, /This one is on us/, 1],
+      ['error', 'out_of_credits', /Seer stopped before finishing the root cause/, 1],
+    ] as const)(
+      'replaces an old stop when the run is %s (%s)',
+      async (status, failure_reason, message, retryCount) => {
+        mockRun({...makeStoppedRun([stopArtifact]), status, failure_reason});
+
+        render(<AutofixRefFor step="root_cause" />, {organization});
+        await expandAll(1);
+
+        expect(await screen.findByText(message)).toBeInTheDocument();
+        expect(getButtons('Try again')).toHaveLength(retryCount);
+        expect(screen.queryByTestId('autofix-single-run-stop')).not.toBeInTheDocument();
+      }
+    );
+  });
+
   describe('out of credits', () => {
     const creditsOrganization = OrganizationFixture({
       slug: 'org-slug',
@@ -509,22 +592,26 @@ describe('AutofixRef embed', () => {
     });
     const retryTooltip = 'Your organization does not have enough Seer credits for this.';
 
-    function mockCreditCheck(operation: string, hasEnoughCredits: boolean) {
+    function mockCreditCheck(
+      operation: string,
+      hasEnoughCredits: boolean,
+      denialReason: SeerCreditDenialReason | null = null
+    ) {
       return MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/seer/credit-check/`,
         match: [MockApiClient.matchQuery({operation})],
-        body: {hasEnoughCredits},
+        body: {hasEnoughCredits, denialReason},
       });
     }
 
     // While the check is in flight the button is natively disabled. Once it
     // settles it is only aria-disabled, so it stays focusable and its tooltip
     // can say why.
-    async function expectDisabledForCredits(button: HTMLElement) {
+    async function expectDisabledForCredits(button: HTMLElement, tooltip = retryTooltip) {
       await waitFor(() => expect(button).toBeEnabled());
       expect(button).toHaveAttribute('aria-disabled', 'true');
       await userEvent.hover(button);
-      expect(await screen.findByText(retryTooltip)).toBeInTheDocument();
+      expect(await screen.findByText(tooltip)).toBeInTheDocument();
     }
 
     function makeStoppedRun(step: AutofixExplorerStep): ExplorerAutofixState {
@@ -635,7 +722,7 @@ describe('AutofixRef embed', () => {
       ],
       [
         'a_future_reason',
-        'Seer stopped before finishing the code changes because your organization ran out of credits.',
+        'Seer stopped before finishing the code changes because your organization does not have enough credits.',
       ],
     ])('says why a step stopped when denied for %s', async (denialReason, message) => {
       mockRun({
@@ -648,21 +735,30 @@ describe('AutofixRef embed', () => {
       expect(screen.getByText(message)).toBeInTheDocument();
     });
 
-    it('disables drafting the pull request again while out of credits', async () => {
-      mockRun(withOutOfCreditsPR(makeRunThrough('code_changes', {pullRequest: 'error'})));
-      mockCreditCheck('autofix_open_pr', false);
-      render(
-        <AutofixChatProvider sendMessage={jest.fn()}>
-          <AutofixRefFor step="code_changes" />
-        </AutofixChatProvider>,
-        {organization: creditsOrganization}
-      );
-      await expandAll(1);
+    it.each([
+      ['not_enough_credits', retryTooltip],
+      ['daily_cap_exceeded', 'Your organization hit its daily usage limit.'],
+    ] as const)(
+      'disables drafting the pull request again while denied for credits (%s)',
+      async (denialReason, tooltip) => {
+        mockRun(
+          withOutOfCreditsPR(makeRunThrough('code_changes', {pullRequest: 'error'}))
+        );
+        mockCreditCheck('autofix_open_pr', false, denialReason);
+        render(
+          <AutofixChatProvider sendMessage={jest.fn()}>
+            <AutofixRefFor step="code_changes" />
+          </AutofixChatProvider>,
+          {organization: creditsOrganization}
+        );
+        await expandAll(1);
 
-      await expectDisabledForCredits(
-        screen.getByRole('button', {name: 'Draft a pull request'})
-      );
-    });
+        await expectDisabledForCredits(
+          screen.getByRole('button', {name: 'Draft a pull request'}),
+          tooltip
+        );
+      }
+    );
 
     it('drafts the pull request again once the organization can afford it', async () => {
       mockRun(withOutOfCreditsPR(makeRunThrough('code_changes', {pullRequest: 'error'})));
@@ -692,7 +788,7 @@ describe('AutofixRef embed', () => {
 
       expect(
         screen.getByText(
-          "Seer couldn't open a pull request in getsentry/sentry because your organization ran out of credits."
+          "Seer couldn't open a pull request in getsentry/sentry because your organization does not have enough credits."
         )
       ).toBeInTheDocument();
       expect(screen.queryByText(/This one is on us/)).not.toBeInTheDocument();

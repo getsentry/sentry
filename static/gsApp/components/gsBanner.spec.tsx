@@ -18,6 +18,7 @@ import {textWithMarkupMatcher} from 'sentry-test/utils';
 import type {Guide} from 'sentry/components/assistant/types';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {GuideStoreState} from 'sentry/stores/guideStore';
+import {DataCategory} from 'sentry/types/core';
 
 import {openTrialEndingModal} from 'getsentry/actionCreators/modal';
 import {GSBanner} from 'getsentry/components/gsBanner';
@@ -419,6 +420,44 @@ describe('GSBanner', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', {name: /update billing details/i})
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows the product trial for the page after navigating', async () => {
+    const organization = OrganizationFixture();
+    const subscription = SubscriptionFixture({organization, plan: 'am3_team'});
+    subscription.productTrials = [
+      {
+        category: DataCategory.REPLAYS,
+        isStarted: false,
+        reasonCode: 1001,
+        endDate: moment().utc().add(20, 'days').format(),
+      },
+      {
+        category: DataCategory.LOG_BYTE,
+        isStarted: false,
+        reasonCode: 1001,
+        endDate: moment().utc().add(20, 'days').format(),
+      },
+    ];
+    SubscriptionStore.set(organization.slug, subscription);
+
+    const {router} = render(<GSBanner organization={organization} />, {
+      organization,
+      initialRouterConfig: {location: {pathname: '/explore/replays/'}},
+    });
+
+    expect(
+      await screen.findByRole('heading', {name: 'Try Session Replay for free'})
+    ).toBeInTheDocument();
+
+    act(() => router.navigate('/explore/logs/'));
+
+    expect(
+      await screen.findByRole('heading', {name: 'Try Logging for free'})
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', {name: 'Try Session Replay for free'})
     ).not.toBeInTheDocument();
   });
 });

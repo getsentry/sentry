@@ -1050,7 +1050,7 @@ class FromSentryAppTest(AccessFactoryTestCase):
         assert result.has_scope("org:read")
         assert result.has_scope("dashboard:write")
         assert result.has_scope("saved_query:write")
-        assert result.has_scope("user_preference:write")
+        assert not result.has_scope("user_preference:write")
 
 
 @all_silo_test
@@ -1297,6 +1297,39 @@ class DefaultAccessTest(TestCase):
             assert not access.DEFAULT.has_scope("org:write")
 
         options_get.assert_not_called()
+
+    @patch("sentry.auth.scope_declaration.options.get")
+    def test_replacement_scope_checks_do_not_read_audit_option(self, options_get: Mock) -> None:
+        class Permission:
+            scope_map = {"GET": ("member:admin",)}
+
+        with bind_endpoint_scope_declaration(
+            endpoint="test.Endpoint", method="GET", permission_classes=(Permission,)
+        ):
+            assert not access.has_member_scope(access.DEFAULT, "member:admin")
+            assert not access.has_member_scope(access.DEFAULT, "member:invite")
+
+        options_get.assert_not_called()
+
+    @patch("sentry.auth.scope_declaration.capture_message")
+    @patch("sentry.auth.scope_declaration.logger.warning")
+    @override_options({"api.permission-scope-audit.enabled": True})
+    def test_replacement_scope_of_undeclared_scope_is_still_reported(
+        self, warning: Mock, capture_message: Mock
+    ) -> None:
+        class Permission:
+            scope_map = {"GET": ("member:read",)}
+
+        with bind_endpoint_scope_declaration(
+            endpoint="test.Endpoint", method="GET", permission_classes=(Permission,)
+        ):
+            assert not access.DEFAULT.has_scope("membership:read")
+            assert not access.DEFAULT.has_scope("membership:admin")
+
+        assert [call.kwargs["extra"]["scope"] for call in warning.call_args_list] == [
+            "membership:admin"
+        ]
+        assert capture_message.call_count == 1
 
     @patch("sentry.auth.scope_declaration.capture_message")
     @patch("sentry.auth.scope_declaration.logger.warning")

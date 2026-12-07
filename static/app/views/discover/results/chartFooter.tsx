@@ -1,9 +1,5 @@
 import type {SelectValue} from '@sentry/scraps/select';
 
-import {
-  ChartLayersControl,
-  type ChartLayersControlProps,
-} from 'sentry/components/charts/chartLayersControl';
 import {IntervalSelector} from 'sentry/components/charts/intervalSelector';
 import {OptionSelector} from 'sentry/components/charts/optionSelector';
 import {
@@ -33,12 +29,10 @@ type Props = {
   yAxisOptions: Array<SelectValue<string>>;
   yAxisValue: string[];
   droppedDataFilterNote?: Pick<DroppedDataFilterNoteProps, 'dataset'>;
-  droppedDataLayer?: ChartLayersControlProps;
 };
 
 export function ChartFooter({
   droppedDataFilterNote,
-  droppedDataLayer,
   total,
   yAxisValue,
   yAxisOptions,
@@ -81,7 +75,6 @@ export function ChartFooter({
     <ChartControls>
       <InlineContainer>{elements}</InlineContainer>
       <InlineContainer>
-        {droppedDataLayer ? <ChartLayersControl {...droppedDataLayer} /> : null}
         <IntervalSelector
           key={
             // this key forces the IntervalSelector to re-set it’s internal state

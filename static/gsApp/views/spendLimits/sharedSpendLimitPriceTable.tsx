@@ -3,10 +3,9 @@ import styled from '@emotion/styled';
 
 import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
@@ -63,12 +62,12 @@ export function SharedSpendLimitPriceTable({
       aria-label={t('Product prices')}
       columns={COLUMNS}
       header={
-        <SimpleTable.HeaderRow className="spend-limit-price-header">
-          <SimpleTable.HeaderCell>{t('Product')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell align="right" divider={false}>
+        <Table.HeaderRow className="spend-limit-price-header">
+          <Table.HeaderCell>{t('Product')}</Table.HeaderCell>
+          <Table.HeaderCell align="right" divider={false}>
             <Container display={{zero: 'none', md: 'block'}}>{t('Price')}</Container>
-          </SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+          </Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
       {baseCategories.map(category => {
@@ -91,8 +90,8 @@ export function SharedSpendLimitPriceTable({
           getSingularCategoryName({plan: activePlan, category, capitalize: false});
 
         return (
-          <SimpleTable.Row key={category}>
-            <SimpleTable.RowCell
+          <Table.Row key={category}>
+            <Table.RowCell
               column={STACKED_CELL_COLUMN}
               gap="xs"
               paddingBottom={{zero: '0', md: 'lg'}}
@@ -119,8 +118,8 @@ export function SharedSpendLimitPriceTable({
                   />
                 )
               )}
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell
+            </Table.RowCell>
+            <Table.RowCell
               column={STACKED_CELL_COLUMN}
               justify={{zero: 'start', md: 'end'}}
               paddingTop={{zero: 'xs', md: 'lg'}}
@@ -132,8 +131,8 @@ export function SharedSpendLimitPriceTable({
                 </Text>
                 <Text variant="muted">/{singularName}</Text>
               </Container>
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         );
       })}
       {includedAddOns.map(apiName => {
@@ -158,8 +157,8 @@ export function SharedSpendLimitPriceTable({
         });
 
         return (
-          <SimpleTable.Row key={apiName}>
-            <SimpleTable.RowCell
+          <Table.Row key={apiName}>
+            <Table.RowCell
               column={STACKED_CELL_COLUMN}
               gap="xs"
               paddingBottom={{zero: '0', md: 'lg'}}
@@ -174,8 +173,8 @@ export function SharedSpendLimitPriceTable({
                 </Text>
               )}
               {tooltipText && <InfoTip title={tooltipText} position="top" size="xs" />}
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell
+            </Table.RowCell>
+            <Table.RowCell
               column={STACKED_CELL_COLUMN}
               justify={{zero: 'start', md: 'end'}}
               paddingTop={{zero: 'xs', md: 'lg'}}
@@ -204,22 +203,22 @@ export function SharedSpendLimitPriceTable({
                   );
                 })}
               </Container>
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         );
       })}
-      <SimpleTable.FullWidthRow>
+      <Table.FullWidthRow>
         <Flex justify="end" padding="md xl">
           <Text variant="muted" size="sm">
             {t('* starting rate')}
           </Text>
         </Flex>
-      </SimpleTable.FullWidthRow>
+      </Table.FullWidthRow>
     </FlushTable>
   );
 }
 
-const FlushTable = styled(SimpleTable)`
+const FlushTable = styled(Table)`
   border-width: 1px 0 0;
   border-radius: 0;
 

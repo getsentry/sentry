@@ -10,12 +10,7 @@ import type {Organization} from 'sentry/types/organization';
 
 import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
-import {
-  getTrialDaysLeft,
-  getTrialLength,
-  hasPerformance,
-  isTrial,
-} from 'getsentry/utils/billing';
+import {getTrialDaysLeft, getTrialLength, isTrial} from 'getsentry/utils/billing';
 
 import {Details} from './details';
 
@@ -40,7 +35,7 @@ export default function UpsellModal({source, organization}: Props) {
       </Subheader>
       <Header>{t('Your trial is currently active')}</Header>
     </div>
-  ) : hasPerformance(subscription.planDetails) ? (
+  ) : (
     <div>
       <Subheader>
         {canTrial
@@ -48,15 +43,6 @@ export default function UpsellModal({source, organization}: Props) {
           : t('Next stop - Business Plan')}
       </Subheader>
       <Header>{t('Try the upgrade. Regret less.')}</Header>
-    </div>
-  ) : (
-    <div>
-      <Subheader>
-        {canTrial
-          ? t('%s-day Performance Trial', getTrialLength(organization))
-          : t("But wait there's more")}
-      </Subheader>
-      <Header>{t('Get a Performance Boost')}</Header>
     </div>
   );
 

@@ -25,7 +25,7 @@ permissions:
 jobs:
   files-changed:
     name: detect what files changed
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 3
     permissions:
       contents: read
@@ -57,7 +57,7 @@ jobs:
     if: needs.files-changed.outputs.frontend_all == 'true'
     needs: files-changed
     name: typescript
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-26.04-arm
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
@@ -79,7 +79,7 @@ jobs:
     if: needs.files-changed.outputs.frontend_lint == 'true'
     needs: files-changed
     name: oxlint
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 15
     outputs:
       budgets: ${{ steps.ratchet.outputs.budgets }}
@@ -164,7 +164,7 @@ jobs:
     if: needs.files-changed.outputs.frontend_all == 'true'
     needs: files-changed
     name: ${{ matrix.command }}
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-26.04-arm
     strategy:
       fail-fast: false
       matrix:
@@ -177,16 +177,19 @@ jobs:
       - uses: $/.github/actions/setup-node-pnpm
 
       - name: ${{ matrix.command }}
-        run: pnpm run ${{ matrix.command }}
+        env:
+          COMMAND: ${{ matrix.command }}
+        run: pnpm run "$COMMAND"
 
   jest-config:
     if: needs.files-changed.outputs.testable_rules_changed == 'true' || needs.files-changed.outputs.testable_modified == 'true'
     name: Configure Jest
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 3
     needs: files-changed
     outputs:
       jest_test_matrix: ${{ steps.jest_test_config.outputs.jest_test_matrix }}
+      jest_run_started_at: ${{ steps.jest_test_config.outputs.jest_run_started_at }}
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         name: Checkout sentry
@@ -214,7 +217,7 @@ jobs:
         run: ./.github/workflows/scripts/jest-test-config.sh
 
       - name: Upload jest test file list
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # 4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: jest-test-files
           path: jest-test-files.json
@@ -225,10 +228,9 @@ jobs:
     if: needs.files-changed.outputs.testable_rules_changed == 'true' || needs.files-changed.outputs.testable_modified == 'true'
     needs: [files-changed, jest-config]
     name: Jest (shard ${{ matrix.index }})
-    # If you change the master runner, you must also change the runner in jest-balance.yml
-    # so that the balancer runs in the same environment as the tests. Pull requests run
-    # on Arm and reuse those shard weights, which are relative.
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-24.04' }}
+    # If you change this runner, you must also change the runner in jest-balance.yml
+    # so that the balancer runs in the same environment as the tests.
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
     strategy:
       # This helps not having to run multiple jobs because one fails, thus, reducing resource usage
@@ -282,6 +284,7 @@ jobs:
 
           CI_NODE_TOTAL: ${{ matrix.total }}
           CI_NODE_INDEX: ${{ matrix.index }}
+          JEST_RUN_STARTED_AT: ${{ needs.jest-config.outputs.jest_run_started_at }}
 
           GITHUB_PR_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           GITHUB_PR_REF: ${{ github.event.pull_request.head.ref || github.ref }}
@@ -302,7 +305,7 @@ jobs:
     if: needs.files-changed.outputs.frontend_all == 'true'
     needs: files-changed
     name: form field registry
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-26.04-arm
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
@@ -324,7 +327,7 @@ jobs:
     if: needs.files-changed.outputs.embed_widget_schema == 'true'
     needs: files-changed
     name: embed widgets
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-26.04-arm
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
@@ -345,7 +348,7 @@ jobs:
   # Runs on every PR: nav files import constants from anywhere, so no path filter is complete.
   seer-nav-snapshot:
     name: seer nav snapshot
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-26.04-arm
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
@@ -374,7 +377,7 @@ jobs:
     name: Frontend
     # This is necessary since a failed/skipped dependent job would cause this job to be skipped
     if: always()
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-26.04-arm
     permissions: {}
     steps:
       # If any jobs we depend on fail, we will fail since this is a required check

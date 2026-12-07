@@ -1,0 +1,602 @@
+from datetime import timedelta
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+from django.utils import timezone
+
+from sentry.incidents.grouptype import MetricIssue
+from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
+from sentry.integrations.slack.work_objects.investigations import (
+    RUN_STATUSES,
+    STATUS_COLORS,
+    build_investigation_details,
+    build_investigation_entity,
+    get_breached_metric_query,
+    get_notebook,
+    get_participants,
+    get_status,
+)
+from sentry.investigations.models import WorkflowRun
+from sentry.models.groupopenperiod import GroupOpenPeriod
+from sentry.notebooks.models.action_request import NotebookActionRequestState
+from sentry.notebooks.models.notebook import Notebook, NotebookSourceType, NotebookStatus
+from sentry.snuba.dataset import Dataset
+from sentry.snuba.models import SnubaQuery
+from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
+from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.silo import cell_silo_test
+
+CHART_URL = "https://charts.example.com/breach.png"
+
+
+def create_breached_metric_notebook(test: TestCase) -> tuple[Notebook, Any]:
+    group = test.create_group(project=test.project, type=MetricIssue.type_id)
+    open_period = GroupOpenPeriod.objects.get(group=group, date_ended__isnull=True)
+    query = create_snuba_query(
+        query_type=SnubaQuery.Type.ERROR,
+        dataset=Dataset.Events,
+        query="is:unresolved",
+        aggregate="count()",
+        time_window=timedelta(minutes=5),
+        resolution=timedelta(minutes=1),
+        environment=None,
+    )
+    subscription = create_snuba_subscription(
+        project=test.project, subscription_type="incidents", snuba_query=query
+    )
+    detector = test.create_detector(
+        project=test.project,
+        type=MetricIssue.slug,
+        name="Checkout errors",
+        config={"detection_type": "static"},
+    )
+    data_source = test.create_data_source(
+        organization=test.organization,
+        source_id=str(subscription.id),
+        type=DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION,
+    )
+    test.create_data_source_detector(data_source=data_source, detector=detector)
+    notebook = test.create_notebook(
+        organization=test.organization,
+        title="Checkout errors breached",
+        summary="Errors doubled after the deploy.",
+        source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
+        source_key=f"v2:metric_open_period:{group.id}:{open_period.id}",
+        source_revision=1,
+        source={
+            "type": "metric_open_period",
+            "ref": {"groupId": str(group.id), "openPeriodId": str(open_period.id)},
+            "snapshot": {
+                "monitor": {
+                    "id": str(detector.id),
+                    "name": "Checkout errors",
+                    "aggregate": "count()",
+                    "query": "is:unresolved",
+                    "environment": "production",
+                    "conditions": [
+                        {"type": "gt", "comparison": 100, "result": 75},
+                        {"type": "lte", "comparison": 100, "result": 0},
+                    ],
+                }
+            },
+        },
+    )
+    return notebook, subscription
+
+
+def tag_participants(test: TestCase, run: WorkflowRun, participants: list[dict[str, str]]) -> None:
+    test.create_workflow_node_run(
+        run,
+        "participants",
+        {"output_schema": "ParticipantsArtifact", "output": {"participants": participants}},
+    )
+
+
+@cell_silo_test
+@with_feature("organizations:investigations")
+class BuildInvestigationEntityTest(TestCase):
+    def setUp(self) -> None:
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        self.integration = self.create_slack_integration(self.organization, user=self.user)
+        self.notebook = self.create_notebook(
+            organization=self.organization,
+            title="Checkout latency spike",
+            summary="A deploy slowed checkout.",
+            summary_description="Long, evidence-backed detail.",
+        )
+
+    def start_run(self, notebook: Notebook | None = None, status: str = "running") -> WorkflowRun:
+        run = self.create_workflow_run(
+            organization=self.organization, user=self.user, status=status
+        )
+        self.create_notebook_workflow_run(notebook or self.notebook, run)
+        return run
+
+    def build(self, app_unfurl_url: str | None = None) -> dict[str, Any]:
+        # The JSON Slack receives.
+        return build_investigation_entity(
+            notebook=self.notebook, integration=self.integration, app_unfurl_url=app_unfurl_url
+        ).to_dict()
+
+    def payload(self) -> dict[str, Any]:
+        return self.build()["entity_payload"]
+
+    def tag(self, run: WorkflowRun, participants: list[dict[str, str]]) -> None:
+        tag_participants(self, run, participants)
+
+    def test_status_follows_the_latest_run(self) -> None:
+        assert get_status(notebook=self.notebook, run=None) == "Draft"
+
+        run = self.start_run()
+        for status, expected in [
+            ("pending", "Investigating"),
+            ("running", "Investigating"),
+            ("awaiting_input", "Needs Input"),
+            ("succeeded", "Complete"),
+            ("failed", "Failed"),
+            ("cancelled", "Cancelled"),
+        ]:
+            run.update(checkpoint={**run.checkpoint, "status": status})
+            assert get_status(notebook=self.notebook, run=run) == expected
+
+        self.notebook.update(status=NotebookStatus.ARCHIVED)
+        assert get_status(notebook=self.notebook, run=run) == "Archived"
+
+    def test_entity(self) -> None:
+        run = self.start_run(status="succeeded")
+        binding = self.notebook.notebookworkflowrun_set.get()
+        self.create_notebook_action_request(
+            self.notebook, workflow_run=binding, primary=True, title="Filter out synthetic tests"
+        )
+        self.tag(run, [{"name": "Helly R.", "email": self.user.email}])
+        shared_url = f"{self.notebook.get_absolute_url()}?tab=report"
+
+        assert self.build(shared_url) == {
+            "app_unfurl_url": shared_url,
+            "url": self.notebook.get_absolute_url(),
+            "external_ref": {
+                "id": f"{self.organization.id}:{self.notebook.id}",
+                "type": "investigation",
+            },
+            "entity_type": "slack#/entities/incident",
+            "entity_payload": {
+                "attributes": {
+                    "title": {"text": "Checkout latency spike"},
+                    "display_type": "Investigation",
+                    "product_name": "Sentry",
+                    "metadata_last_modified": int(
+                        max(run.date_updated, self.notebook.date_updated).timestamp()
+                    ),
+                },
+                "fields": {"status": {"value": "Complete"}},
+                "custom_fields": [
+                    {
+                        "key": "summary",
+                        "label": "",
+                        "type": "string",
+                        "long": True,
+                        "value": "A deploy slowed checkout.",
+                    },
+                    {
+                        "key": "next_step",
+                        "label": "Next step",
+                        "type": "string",
+                        "long": True,
+                        "value": "Filter out synthetic tests",
+                    },
+                    {
+                        "key": "participants",
+                        "label": "Participants",
+                        "type": "array",
+                        "item_type": "slack#/types/user",
+                        "value": [{"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}}],
+                    },
+                ],
+                "display_order": ["summary", "next_step", "status", "participants"],
+                "actions": {
+                    "primary_actions": [
+                        {
+                            "text": "Open in Sentry",
+                            "action_id": "work_object_open_in_sentry",
+                            "url": self.notebook.get_absolute_url(),
+                        }
+                    ]
+                },
+            },
+        }
+
+    def test_messages_leave_out_the_unfurl_url(self) -> None:
+        entity = self.build()
+
+        assert "app_unfurl_url" not in entity
+        assert entity["url"] == self.notebook.get_absolute_url()
+
+    def test_next_step_is_the_live_primary_of_the_latest_run(self) -> None:
+        self.start_run(status="succeeded")
+        old_binding = self.notebook.notebookworkflowrun_set.get()
+        self.start_run(status="succeeded")
+        binding = self.notebook.notebookworkflowrun_set.order_by("-id").first()
+        self.create_notebook_action_request(
+            self.notebook, workflow_run=old_binding, key="old", primary=True, title="Old run"
+        )
+        self.create_notebook_action_request(
+            self.notebook, workflow_run=binding, key="aside", title="Not primary"
+        )
+        self.create_notebook_action_request(
+            self.notebook,
+            workflow_run=binding,
+            key="superseded",
+            primary=True,
+            state=NotebookActionRequestState.SUPERSEDED,
+            title="Superseded",
+        )
+        assert "next_step" not in self.payload()["display_order"]
+
+        self.create_notebook_action_request(
+            self.notebook, workflow_run=binding, key="current", primary=True, title="Roll back"
+        )
+        custom = {field["key"]: field for field in self.payload()["custom_fields"]}
+        assert custom["next_step"]["value"] == "Roll back"
+
+    def test_participants_are_the_people_seer_found_in_the_latest_run(self) -> None:
+        old_run = self.start_run(status="succeeded")
+        self.tag(old_run, [{"name": "From an old run"}])
+        run = self.start_run(status="succeeded")
+        # Viewers aren't participants.
+        self.create_notebook_seen(self.notebook, self.user, last_seen=timezone.now())
+        assert "participants" not in self.payload()["display_order"]
+
+        self.tag(
+            run,
+            [
+                {"name": "Helly R."},
+                {"name": "Viewer", "email": self.user.email},
+                {"name": "Mark S."},
+                {"name": "Irving B."},
+            ],
+        )
+        participants = self.payload()["custom_fields"][-1]["value"]
+        assert [participant["user"] for participant in participants] == [
+            {"text": "Helly R."},
+            {"user_id": "UXXXXXXX1"},
+            {"text": "Mark S."},
+            {"text": "+1 more"},
+        ]
+
+    def test_malformed_participants_are_dropped(self) -> None:
+        run = self.start_run(status="succeeded")
+        self.create_workflow_node_run(
+            run,
+            "participants",
+            {
+                "output_schema": "ParticipantsArtifact",
+                "output": {
+                    "participants": [
+                        {"name": "Helly R.", "email": None},
+                        {"email": "nameless@example.com"},
+                        "Mark S.",
+                    ]
+                },
+            },
+        )
+
+        assert get_participants(run) == [{"name": "Helly R."}]
+
+    def test_status_only(self) -> None:
+        self.notebook.update(summary=None)
+        payload = self.payload()
+
+        assert payload["fields"] == {"status": {"value": "Draft"}}
+        # slack_sdk leaves empty lists out of the payload.
+        assert "custom_fields" not in payload
+        assert payload["display_order"] == ["status"]
+
+    def test_last_modified_follows_the_run(self) -> None:
+        run = self.start_run()
+        later = self.notebook.date_updated + timedelta(minutes=5)
+        run.update(date_updated=later)
+
+        assert self.payload()["attributes"]["metadata_last_modified"] == int(later.timestamp())
+
+    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        return_value=CHART_URL,
+    )
+    def test_breached_metric_chart_below_the_summary(
+        self, mock_chart: MagicMock, mock_enabled: MagicMock
+    ) -> None:
+        mock_enabled.return_value = True
+        self.notebook, subscription = create_breached_metric_notebook(self)
+
+        payload = self.payload()
+
+        assert payload["custom_fields"][1] == {
+            "key": "chart",
+            "label": "Checkout errors",
+            "type": "slack#/types/image",
+            "image_url": CHART_URL,
+            "alt_text": "Checkout errors",
+        }
+        assert payload["display_order"] == ["summary", "chart", "status"]
+        kwargs = mock_chart.call_args.kwargs
+        assert kwargs["size"] == {"width": 600, "height": 130}
+        assert kwargs["snuba_query"] == subscription.snuba_query
+        assert kwargs["subscription"] == subscription
+        assert kwargs["open_period_context"].id == int(self.notebook.source["ref"]["openPeriodId"])
+
+    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        return_value=CHART_URL,
+    )
+    def test_breached_metric_chart_is_reused_until_the_breach_closes(
+        self, mock_chart: MagicMock, mock_enabled: MagicMock
+    ) -> None:
+        mock_enabled.return_value = True
+        self.notebook, _ = create_breached_metric_notebook(self)
+
+        self.payload()
+        self.payload()
+        assert mock_chart.call_count == 1
+
+        # The flexpane renders a bigger chart, so it doesn't reuse the unfurl's.
+        build_investigation_details(notebook=self.notebook, integration=self.integration)
+        assert mock_chart.call_count == 2
+
+        GroupOpenPeriod.objects.filter(id=self.notebook.source["ref"]["openPeriodId"]).update(
+            date_ended=timezone.now()
+        )
+        self.payload()
+        assert mock_chart.call_count == 3
+
+    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        side_effect=Exception("chartcuterie is down"),
+    )
+    def test_breached_metric_without_a_chart(
+        self, mock_chart: MagicMock, mock_enabled: MagicMock
+    ) -> None:
+        mock_enabled.return_value = True
+        self.notebook, _ = create_breached_metric_notebook(self)
+
+        assert "chart" not in self.payload()["display_order"]
+
+    @patch("sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart")
+    def test_no_chart_without_a_breach(self, mock_chart: MagicMock) -> None:
+        assert "chart" not in self.payload()["display_order"]
+        assert not mock_chart.called
+
+    def test_get_notebook(self) -> None:
+        assert (
+            get_notebook(organization=self.organization, notebook_id=str(self.notebook.id))
+            == self.notebook
+        )
+        assert get_notebook(organization=self.organization, notebook_id="abc") is None
+
+    def test_get_notebook_requires_open_membership(self) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+
+        assert (
+            get_notebook(organization=self.organization, notebook_id=str(self.notebook.id)) is None
+        )
+
+    def test_get_notebook_rejects_notebooks_from_another_org(self) -> None:
+        other = self.create_notebook(
+            organization=self.create_organization(owner=self.user), title="Other"
+        )
+
+        assert get_notebook(organization=self.organization, notebook_id=str(other.id)) is None
+
+
+def hypothesis_plan(statement: str, rationale: str) -> dict[str, Any]:
+    return {"statement": statement, "rationale": rationale, "verificationSteps": []}
+
+
+@cell_silo_test
+@with_feature("organizations:investigations")
+class BuildInvestigationDetailsTest(TestCase):
+    def setUp(self) -> None:
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        self.integration = self.create_slack_integration(self.organization, user=self.user)
+        self.notebook = self.create_notebook(
+            organization=self.organization,
+            created_by=self.user,
+            title="Checkout latency spike",
+            summary="A deploy slowed checkout.",
+            summary_description="Latency rose 4x right after release 1.2.",
+        )
+
+    def payload(self) -> dict[str, Any]:
+        return build_investigation_details(
+            notebook=self.notebook, integration=self.integration
+        ).to_dict()["entity_payload"]
+
+    def judge(self, run: WorkflowRun, plan: dict[str, Any], verdict: str, rationale: str) -> None:
+        self.create_workflow_node_run(
+            run,
+            "judge",
+            {
+                "output_schema": "HypothesisJudgmentArtifact",
+                "input": {"hypothesis": plan, "evidence": [], "checks": []},
+                "output": {
+                    "verdict": verdict,
+                    "confidence": 0.8,
+                    "rationale": rationale,
+                    "supportingEvidenceIndexes": [],
+                    "refutingEvidenceIndexes": [],
+                },
+            },
+        )
+
+    def test_details(self) -> None:
+        run = self.create_workflow_run(
+            organization=self.organization, user=self.user, status="succeeded"
+        )
+        binding = self.create_notebook_workflow_run(self.notebook, run)
+        slow_query = hypothesis_plan("The release added a slow query", "p95 rose with it.")
+        cache = hypothesis_plan("Cache misses", "The hit rate might have dropped.")
+        bots = hypothesis_plan("Bot traffic", "Traffic might be synthetic.")
+        region = hypothesis_plan("A slower payment region", "Latency may be regional.")
+        self.create_workflow_node_run(
+            run,
+            "scan",
+            {
+                "output_schema": "BroadScanArtifact",
+                "output": {"summary": "", "hypotheses": [slow_query, cache, bots, region]},
+            },
+        )
+        self.judge(run, cache, "refuted", "Hit rate held steady.")
+        self.judge(run, slow_query, "supported", "p95 tracks the deploy.")
+        self.judge(run, bots, "inconclusive", "No user agent data.")
+        self.create_notebook_action_request(
+            self.notebook,
+            workflow_run=binding,
+            primary=True,
+            title="Roll back release 1.2",
+            rationale="It's the only change in the window.",
+        )
+        tag_participants(self, run, [{"name": "Helly R.", "email": self.user.email}])
+        slack_user = {"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}}
+
+        details = build_investigation_details(
+            notebook=self.notebook, integration=self.integration
+        ).to_dict()
+
+        assert "app_unfurl_url" not in details
+        assert details["url"] == self.notebook.get_absolute_url()
+        assert details["external_ref"] == {
+            "id": f"{self.organization.id}:{self.notebook.id}",
+            "type": "investigation",
+        }
+        assert details["entity_type"] == "slack#/entities/incident"
+        payload = details["entity_payload"]
+        assert payload["attributes"]["title"] == {"text": "Checkout latency spike"}
+        assert payload["fields"] == {
+            "status": {"value": "Complete", "tag_color": "blue"},
+            "date_created": {"value": int(self.notebook.date_added.timestamp())},
+            "description": {"value": "Latency rose 4x right after release 1.2."},
+        }
+        custom = {field["key"]: field for field in payload["custom_fields"]}
+        assert custom["next_step"]["value"] == "Roll back release 1.2"
+        assert custom["next_step_rationale"]["value"] == "It's the only change in the window."
+        # Only the hypothesis Seer supported shows; refuted, inconclusive and unjudged ones don't.
+        assert (custom["hypothesis_1"]["label"], custom["hypothesis_1"]["value"]) == (
+            "Hypothesis",
+            "The release added a slow query\n\np95 tracks the deploy.",
+        )
+        assert "hypothesis_2" not in custom
+        assert custom["source"] == {
+            "key": "source",
+            "label": "Origin",
+            "type": "string",
+            "value": "Manual",
+            "tag_color": "gray",
+        }
+        assert custom["participants"]["value"] == [slack_user]
+        assert payload["display_order"] == [
+            "description",
+            "status",
+            "next_step",
+            "next_step_rationale",
+            "hypothesis_1",
+            "source",
+            "date_created",
+            "participants",
+        ]
+
+    def test_draft(self) -> None:
+        self.notebook.update(summary_description=None)
+
+        payload = self.payload()
+
+        assert payload["fields"]["status"] == {"value": "Draft", "tag_color": "gray"}
+        # Without a longer description, the summary stands in.
+        assert payload["fields"]["description"] == {"value": "A deploy slowed checkout."}
+        assert payload["display_order"] == ["description", "status", "source", "date_created"]
+
+    def test_every_status_has_a_color(self) -> None:
+        assert {*RUN_STATUSES.values(), "Draft", "Archived"} <= STATUS_COLORS.keys()
+
+    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        return_value=CHART_URL,
+    )
+    def test_breached_metric_chart(self, mock_chart: MagicMock, mock_enabled: MagicMock) -> None:
+        mock_enabled.return_value = True
+        self.notebook, _ = create_breached_metric_notebook(self)
+
+        payload = self.payload()
+
+        custom = {field["key"]: field for field in payload["custom_fields"]}
+        assert custom["source"]["value"] == "Breached Metrics"
+        # Slack hides image labels, so the query sits above the chart to describe it.
+        assert custom["metric_query"] == {
+            "key": "metric_query",
+            "label": "Metric Query",
+            "type": "string",
+            "long": True,
+            "value": "count() > 100 where is:unresolved in production",
+        }
+        assert (custom["chart"]["label"], custom["chart"]["image_url"]) == (
+            "Metric Chart",
+            CHART_URL,
+        )
+        # Below the hypotheses (none here), above the rest of the metadata.
+        assert payload["display_order"] == [
+            "description",
+            "status",
+            "metric_query",
+            "chart",
+            "source",
+            "date_created",
+        ]
+        # Larger than the unfurl card's chart.
+        assert mock_chart.call_args.kwargs["size"] == {"width": 1200, "height": 400}
+
+    @patch("sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart")
+    def test_no_chart_without_a_breach(self, mock_chart: MagicMock) -> None:
+        payload = self.payload()
+
+        assert not {"metric_query", "chart"} & set(payload["display_order"])
+        assert not mock_chart.called
+
+    def test_breached_metric_query(self) -> None:
+        assert get_breached_metric_query({}) is None
+        assert get_breached_metric_query({"aggregate": "p95(span.duration)"}) == (
+            "p95(span.duration)"
+        )
+        assert (
+            get_breached_metric_query({"aggregate": "count()", "environment": "development"})
+            == "count() in development"
+        )
+        # The highest priority threshold is the one that breached.
+        assert (
+            get_breached_metric_query(
+                {
+                    "aggregate": "count()",
+                    "conditions": [
+                        {"type": "gte", "comparison": 50, "result": 50},
+                        {"type": "gte", "comparison": 80, "result": 75},
+                        {"type": "lt", "comparison": 80, "result": 0},
+                    ],
+                }
+            )
+            == "count() ≥ 80"
+        )
+
+
+@cell_silo_test
+class GetNotebookAccessTest(TestCase):
+    def test_requires_investigations(self) -> None:
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        notebook = self.create_notebook(organization=self.organization, title="Spike")
+
+        assert get_notebook(organization=self.organization, notebook_id=str(notebook.id)) is None

@@ -411,6 +411,41 @@ class OrganizationDetailsTest(OrganizationDetailsTestBase):
             == SEER_AUTOMATED_RUN_STOPPING_POINT_DEFAULT
         )
 
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature("organizations:service-accounts")
+    def test_service_account_has_access_only_to_linked_projects(self) -> None:
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        linked = self.create_project(organization=self.organization, teams=[self.team])
+        unlinked = self.create_project(organization=self.organization, teams=[self.team])
+        service_account = self.create_service_account(
+            organization=self.organization,
+            scope_list=["org:read", "project:read"],
+            project_ids=[linked.id],
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+
+        response = self.client.get(
+            reverse(self.endpoint, args=[self.organization.slug]),
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+        )
+
+        assert response.status_code == 200, response.content
+        projects = {int(project["id"]): project for project in response.data["projects"]}
+        assert projects[linked.id]["hasAccess"] is True
+        assert projects[linked.id]["isMember"] is False
+        assert projects[linked.id]["access"] == ["org:read", "project:read"]
+        assert projects[unlinked.id]["hasAccess"] is False
+        assert projects[unlinked.id]["access"] == []
+        assert [team["hasAccess"] for team in response.data["teams"]] == [False]
+        assert response.data["teams"][0]["access"] == []
+
 
 @cell_silo_test(cells=cells)
 class OrganizationUpdateTest(OrganizationDetailsTestBase):
@@ -895,6 +930,13 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         assert self.organization.get_option("sentry:store_crash_reports") is None
         assert b"storeCrashReports" in resp.content
 
+    def test_rejects_markup_in_organization_name(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug, name="<b>Example</b>", status_code=400
+        )
+
+        assert response.data["name"] == ["Organization name cannot contain a URL or HTML."]
+
     def test_update_name_with_mapping_and_slug_reservation(self) -> None:
         response = self.get_success_response(self.organization.slug, name="SaNtRy")
 
@@ -1204,6 +1246,43 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
 
         mock_cleanup_task.assert_called_once_with(self.organization.id, [])
 
+    def test_agentic_triage_cohort_default_none(self) -> None:
+        response = self.get_success_response(self.organization.slug)
+        assert response.data["storedAgenticTriageCohort"] is None
+
+    def test_agentic_triage_cohort_no_staff_member(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug, status_code=400, storedAgenticTriageCohort="free"
+        )
+        assert response.data["storedAgenticTriageCohort"] == [
+            "Only staff members can change the agentic triage cohort."
+        ]
+        assert self.organization.get_option("sentry:agentic-triage-cohort") is None
+
+    def test_agentic_triage_cohort_staff_can_set_and_clear(self) -> None:
+        staff_user = self.create_user(is_staff=True)
+        self.create_member(organization=self.organization, user=staff_user, role="owner")
+        self.login_as(user=staff_user, staff=True)
+
+        response = self.get_success_response(
+            self.organization.slug, storedAgenticTriageCohort="seat"
+        )
+        assert response.data["storedAgenticTriageCohort"] == "seat"
+        assert self.organization.get_option("sentry:agentic-triage-cohort") == "seat"
+
+        response = self.get_success_response(self.organization.slug, storedAgenticTriageCohort=None)
+        assert response.data["storedAgenticTriageCohort"] is None
+        assert self.organization.get_option("sentry:agentic-triage-cohort") is None
+
+    def test_agentic_triage_cohort_invalid_value(self) -> None:
+        staff_user = self.create_user(is_staff=True)
+        self.create_member(organization=self.organization, user=staff_user, role="owner")
+        self.login_as(user=staff_user, staff=True)
+
+        self.get_error_response(
+            self.organization.slug, status_code=400, storedAgenticTriageCohort="enterprise"
+        )
+
     def test_enable_seer_coding_default_true(self) -> None:
         response = self.get_success_response(self.organization.slug)
         assert response.data["enableSeerCoding"] is True
@@ -1371,6 +1450,35 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
             self.organization.get_option("sentry:seer_default_coding_agent_integration_id") is None
         )
         assert response.data["defaultCodingAgentIntegrationId"] is None
+
+    @with_feature("organizations:investigations-first-class-slack")
+    def test_seer_investigation_slack_channel_id_can_be_set_and_cleared(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug, seerInvestigationSlackChannelId="C123"
+        )
+
+        assert response.data["seerInvestigationSlackChannelId"] == "C123"
+        assert self.organization.get_option("sentry:first_class_slack_seer_channel") == "C123"
+
+        response = self.get_success_response(
+            self.organization.slug, seerInvestigationSlackChannelId=None
+        )
+
+        assert response.data["seerInvestigationSlackChannelId"] is None
+
+    def test_seer_investigation_slack_channel_id_needs_the_feature_but_can_always_be_cleared(
+        self,
+    ) -> None:
+        self.organization.update_option("sentry:first_class_slack_seer_channel", "C123")
+
+        self.get_error_response(
+            self.organization.slug, status_code=400, seerInvestigationSlackChannelId="C456"
+        )
+        response = self.get_success_response(
+            self.organization.slug, seerInvestigationSlackChannelId=None
+        )
+
+        assert response.data["seerInvestigationSlackChannelId"] is None
 
     def test_granular_replay_permissions_flag_set(self) -> None:
         with assume_test_silo_mode_of(AuditLogEntry):
@@ -1739,6 +1847,42 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
 
         assert response.data["hasGranularReplayPermissions"] is False
         assert response.data["replayAccessMembers"] == []
+
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature("organizations:service-accounts")
+    def test_service_account_cannot_update(self) -> None:
+        project = self.create_project(organization=self.organization)
+        service_account = self.create_service_account(
+            organization=self.organization,
+            scope_list=["org:read", "org:write", "org:admin"],
+            project_ids=[project.id],
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+        url = reverse(self.endpoint, args=[self.organization.slug])
+
+        response = self.client.put(
+            url,
+            data={
+                "trustedRelays": [
+                    {"name": "relay", "publicKey": _VALID_RELAY_KEYS[0], "description": ""}
+                ]
+            },
+            format="json",
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+        )
+
+        assert response.status_code == 403, response.content
+        assert response.data["detail"]["code"] == "user-required"
+        assert self.organization.get_option("sentry:trusted-relays") is None
+
+        response = self.client.get(url, HTTP_X_VIEWER_CONTEXT=viewer_context)
+        assert response.status_code == 200, response.content
 
 
 class OrganizationUpdateAsyncReplicationTest(OrganizationDetailsTestBase):

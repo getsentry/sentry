@@ -4,7 +4,7 @@ import {Separator} from '@sentry/scraps/separator';
 import {Text} from '@sentry/scraps/text';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {StacktraceBanners} from 'sentry/components/events/interfaces/crashContent/exception/banners/stacktraceBanners';
+import {getStacktracePlatform} from 'sentry/components/events/interfaces/utils';
 import {
   RelatedExceptionsTree,
   ToggleRelatedExceptionsButton,
@@ -25,25 +25,26 @@ import type {Group} from 'sentry/types/group';
 import type {StacktraceType} from 'sentry/types/stacktrace';
 import {defined} from 'sentry/utils/defined';
 import {isNativePlatform} from 'sentry/utils/platform';
-import {useOrganization} from 'sentry/utils/useOrganization';
 
+import {StacktraceBanners} from './banners/stacktraceBanners';
 import {IssueFrameActions} from './issueFrameActions';
 import {IssueStackTraceFrameContext} from './issueStackTraceFrameContext';
 import {
   formatExceptionsAsText,
   getExceptionEntryMeta,
   getFirstVisibleStacktraceIndex,
-  getIssueStackTracePlatform,
   getOrderedExceptions,
   resolveExceptionFields,
 } from './utils';
 
-export interface IssueStackTraceFrameListProps {
+interface IssueStackTraceFrameListProps {
   event: Event;
   hasScmSourceContext: boolean;
   stacktrace: StacktraceType | null;
   exceptionIndex?: number;
   groupingCurrentLevel?: Group['metadata']['current_level'];
+  /** Leaves out frame actions and source context that need an authenticated request. */
+  isShared?: boolean;
   meta?: StackTraceMeta;
   minifiedStacktrace?: StacktraceType;
 }
@@ -53,6 +54,7 @@ interface IssueExceptionStackTraceProps {
   values: ExceptionValue[];
   groupingCurrentLevel?: Group['metadata']['current_level'];
   hasScmSourceContext?: boolean;
+  isShared?: boolean;
   isStandalone?: boolean;
 }
 
@@ -60,6 +62,7 @@ export function IssueExceptionStackTrace({
   event,
   groupingCurrentLevel,
   hasScmSourceContext = false,
+  isShared = false,
   isStandalone = false,
   values,
 }: IssueExceptionStackTraceProps) {
@@ -85,7 +88,7 @@ export function IssueExceptionStackTrace({
 
   if (view === 'raw') {
     return (
-      <Container border="primary" radius="md">
+      <Container borderColor="primary" radius="md">
         <RawStackTraceText>
           {formatExceptionsAsText({
             exceptions,
@@ -118,16 +121,17 @@ export function IssueExceptionStackTrace({
             />
           </Stack>
         ) : null}
-        {exception.stacktrace && (
+        {exception.stacktrace && !isShared ? (
           <ErrorBoundary customComponent={null}>
             <StacktraceBanners event={event} stacktrace={exception.stacktrace} />
           </ErrorBoundary>
-        )}
+        ) : null}
         <IssueStackTraceFrameList
           event={event}
           exceptionIndex={isStandalone ? undefined : exception.exceptionIndex}
           groupingCurrentLevel={groupingCurrentLevel}
           hasScmSourceContext={hasScmSourceContext}
+          isShared={isShared}
           meta={isStandalone ? rawEntryMeta : exceptionMeta?.stacktrace}
           minifiedStacktrace={exception.rawStacktrace ?? undefined}
           stacktrace={exception.stacktrace}
@@ -145,7 +149,7 @@ export function IssueExceptionStackTrace({
           exceptions.length
         )}
       </Text>
-      <Separator orientation="horizontal" border="primary" />
+      <Separator orientation="horizontal" borderColor="primary" />
       {exceptions.map((exception, index) => {
         if (
           exception.mechanism?.parent_id !== undefined &&
@@ -191,7 +195,9 @@ export function IssueExceptionStackTrace({
                   newestFirst={isNewestFirst}
                   onExceptionClick={expandException}
                 />
-                {exception.stacktrace && index === firstVisibleExceptionIndex ? (
+                {exception.stacktrace &&
+                index === firstVisibleExceptionIndex &&
+                !isShared ? (
                   <ErrorBoundary customComponent={null}>
                     <StacktraceBanners event={event} stacktrace={exception.stacktrace} />
                   </ErrorBoundary>
@@ -201,6 +207,7 @@ export function IssueExceptionStackTrace({
                   exceptionIndex={exception.exceptionIndex}
                   groupingCurrentLevel={groupingCurrentLevel}
                   hasScmSourceContext={hasScmSourceContext}
+                  isShared={isShared}
                   meta={exceptionValuesMeta?.[exception.exceptionIndex]?.stacktrace}
                   minifiedStacktrace={exception.rawStacktrace ?? undefined}
                   stacktrace={exception.stacktrace}
@@ -214,13 +221,15 @@ export function IssueExceptionStackTrace({
   );
 }
 
-export function IssueStackTraceFrameList(props: IssueStackTraceFrameListProps) {
-  const organization = useOrganization();
-  const platform = getIssueStackTracePlatform(
-    organization,
-    props.event,
-    props.stacktrace
-  );
+export function IssueStackTraceFrameList({
+  isShared,
+  ...props
+}: IssueStackTraceFrameListProps) {
+  const platform = getStacktracePlatform(props.event, props.stacktrace);
+  if (isShared) {
+    return <StackTraceFrameList {...props} platform={platform} />;
+  }
+
   return (
     <StackTraceFrameList
       {...props}

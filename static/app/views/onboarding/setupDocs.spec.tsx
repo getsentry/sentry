@@ -9,12 +9,14 @@ import {
   waitFor,
   waitForElementToBeRemoved,
 } from 'sentry-test/reactTestingLibrary';
+import {textWithMarkupMatcher} from 'sentry-test/utils';
 
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {
   OnboardingContextProvider,
   useOnboardingContext,
 } from 'sentry/components/onboarding/onboardingContext';
+import {OnboardingDrawerStore} from 'sentry/stores/onboardingDrawerStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -90,6 +92,34 @@ describe('Onboarding Setup Docs', () => {
         `product-${ProductSolution.ERROR_MONITORING}-${ProductSolution.PERFORMANCE_MONITORING}-${ProductSolution.SESSION_REPLAY}`
       )
     ).not.toBeInTheDocument();
+  });
+
+  it('names the created project', async () => {
+    const organization = OrganizationFixture();
+    const project = ProjectFixture({
+      slug: 'my-repo',
+      name: 'my-repo',
+      platform: 'python',
+    });
+
+    ProjectsStore.init();
+    ProjectsStore.loadInitialData([project]);
+
+    renderMockRequests({project, orgSlug: organization.slug});
+
+    render(
+      <OnboardingContextProvider>
+        <SetupDocs onComplete={() => {}} recentCreatedProject={project} />
+      </OnboardingContextProvider>
+    );
+
+    expect(
+      await screen.findByText(
+        textWithMarkupMatcher(
+          'Your project my-repo is ready. Follow the steps below to send it your first event.'
+        )
+      )
+    ).toBeInTheDocument();
   });
 
   it('renders SDK version from the sentry release registry', async () => {
@@ -479,6 +509,43 @@ describe('Onboarding Setup Docs', () => {
     expect(screen.getByTestId('selected-features')).not.toHaveTextContent(
       ProductSolution.SESSION_REPLAY
     );
+  });
+
+  it('leaves onboarding for the project issues with Quick Start open on Set up later', async () => {
+    const organization = OrganizationFixture();
+    const project = ProjectFixture({
+      slug: 'javascript-react',
+      platform: 'javascript-react',
+      firstEvent: null,
+    });
+
+    ProjectsStore.init();
+    ProjectsStore.loadInitialData([project]);
+
+    renderMockRequests({project, orgSlug: organization.slug});
+    sessionStorageWrapper.setItem(
+      'onboarding',
+      JSON.stringify({selectedPlatform: {key: project.platform}})
+    );
+    const openSpy = jest.spyOn(OnboardingDrawerStore, 'open');
+
+    const {router} = render(
+      <OnboardingContextProvider>
+        <SetupDocs onComplete={() => {}} recentCreatedProject={project} />
+      </OnboardingContextProvider>,
+      {organization}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Set up later'}));
+
+    expect(router.location.pathname).toBe(`/organizations/${organization.slug}/issues/`);
+    expect(router.location.query).toEqual(
+      expect.objectContaining({project: project.id, referrer: 'onboarding-setup-docs'})
+    );
+    expect(sessionStorageWrapper.getItem('onboarding')).toBeNull();
+    await waitFor(() => expect(openSpy).toHaveBeenCalled());
+
+    openSpy.mockRestore();
   });
 
   it('reads feature selections from URL params', async () => {

@@ -252,7 +252,7 @@ end_value = ~r"[\t\n )]|$"
 """
 )
 
-MAX_REGEX_PATTERN_LENGTH = 64
+MAX_REGEX_PATTERN_LENGTH = 256
 
 # Each regex filter compiles on the web worker before any Snuba query runs, so we
 # bound how many (potentially expensive) filters can take parsing time per query
@@ -1862,8 +1862,7 @@ class SearchVisitor(NodeVisitor[list[QueryToken]]):
             if value[idx - 1] != "\\":
                 raise _invalid_quote(node.text)
 
-            value = value[idx + 1 :]
-            idx = value.find('"')
+            idx = value.find('"', idx + 1)
 
         return node.text.replace('\\"', '"')
 

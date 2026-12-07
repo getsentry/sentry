@@ -92,6 +92,7 @@ export interface Organization extends OrganizationSummary {
   streamlineOnly: boolean | null;
   targetSampleRate: number;
   teamRoleList: TeamRole[];
+  agenticTriageCohort?: 'legacy' | 'seat' | 'free' | null;
   consoleSdkInviteQuota?: number;
   dashboardsAsyncQueueParallelLimit?: number;
   defaultAutofixAutomationTuning?:
@@ -111,6 +112,8 @@ export interface Organization extends OrganizationSummary {
   orgRole?: string;
   planSampleRate?: number | null;
   relayDsnEndpoint?: string | null;
+  seerInvestigationSlackChannelId?: string | null;
+  storedAgenticTriageCohort?: 'legacy' | 'seat' | 'free' | null;
   trustedRelays?: Relay[];
 }
 

@@ -34,6 +34,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {scheduleMicroTask} from 'sentry/utils/scheduleMicroTask';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useApi} from 'sentry/utils/useApi';
@@ -184,6 +185,8 @@ function getDashboardLocation({
   return normalizeUrl({pathname: dashboardUrl, query: filterParams});
 }
 
+const EXPECTED_GENERATED_DASHBOARD_SAVE_STATUSES = new Set([401, 403, 429]);
+
 class DashboardDetail extends Component<Props, State> {
   state: State = {
     dashboardState: this.props.initialState,
@@ -316,7 +319,6 @@ class DashboardDetail extends Component<Props, State> {
         openWidgetViewerModal({
           organization,
           widget,
-          widgetLegendState: this.state.widgetLegendState,
           dashboardFilters: getMergedDashboardFilters(dashboard.filters, location),
           dashboardPermissions: dashboard.permissions,
           dashboardCreator: dashboard.createdBy,
@@ -894,19 +896,38 @@ class DashboardDetail extends Component<Props, State> {
             },
             error => {
               // Currently only runs for seer-generated dashboards
-              if (seerRunIdParam !== null) {
-                Sentry.withScope(scope => {
-                  scope.setFingerprint(['generated-dashboard-save-failed']);
-                  scope.setTag('seer.run_id', String(seerRunIdParam));
-                  scope.setLevel('error');
-                  Sentry.captureMessage('Generated dashboard failed to save', {
-                    extra: {
-                      dashboard_title: newModifiedDashboard.title,
-                      error_message: error instanceof Error ? error.message : undefined,
-                    },
-                  });
-                });
+              if (seerRunIdParam === null) {
+                return;
               }
+              // Auth, permission, and rate-limit failures are expected, so log
+              // them instead of reporting an error.
+              if (
+                error instanceof RequestError &&
+                error.status !== undefined &&
+                EXPECTED_GENERATED_DASHBOARD_SAVE_STATUSES.has(error.status)
+              ) {
+                Sentry.logger.warn('Generated dashboard failed to save', {
+                  seer_run_id: seerRunIdParam,
+                  status: error.status,
+                  response: JSON.stringify(error.responseJSON),
+                });
+                return;
+              }
+              Sentry.withScope(scope => {
+                scope.setFingerprint(['generated-dashboard-save-failed']);
+                scope.setTag('seer.run_id', String(seerRunIdParam));
+                scope.setLevel('error');
+                Sentry.captureMessage('Generated dashboard failed to save', {
+                  extra: {
+                    dashboard_title: newModifiedDashboard.title,
+                    error_message: error instanceof Error ? error.message : undefined,
+                    response:
+                      error instanceof RequestError
+                        ? JSON.stringify(error.responseJSON)
+                        : undefined,
+                  },
+                });
+              });
             }
           );
         }
@@ -1078,7 +1099,7 @@ class DashboardDetail extends Component<Props, State> {
             {/* Mirrors ExploreBodySearch, the sticky controls pattern shared by Logs,
                             Traces, and Replays. */}
             <Layout.Body
-              borderBottom="primary"
+              borderBottomColor="primary"
               flexGrow={0}
               padding="0"
               position="sticky"

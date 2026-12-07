@@ -729,7 +729,7 @@ describe('ExploreCharts', () => {
     });
   });
 
-  describe('dropped data layer', () => {
+  describe('dropped data', () => {
     const features = ['explore-data-fidelity-annotations'];
 
     beforeEach(() => {
@@ -742,7 +742,11 @@ describe('ExploreCharts', () => {
       droppedEvents = [],
       organizationFeatures = features,
       query = '',
-      timeseriesResult = timeseriesResultFixture(),
+      timeseriesResult = timeseriesResultFixture({
+        data: {
+          'count(span.duration)': [TimeSeriesFixture({yAxis: 'count(span.duration)'})],
+        },
+      }),
     }: {
       acceptedEvents?: OutcomeRow[];
       asyncDelay?: Promise<void>;
@@ -816,29 +820,21 @@ describe('ExploreCharts', () => {
       );
     });
 
-    it('notes that dropped spans ignore the search while the layer is on', async () => {
+    it('notes that dropped spans ignore the search, without a Layers control', async () => {
       renderCharts({droppedEvents: [OutcomeRowFixture()], query: 'span.op:db'});
 
-      expect(
-        await screen.findByText('Dropped spans are not filtered by search')
-      ).toBeInTheDocument();
-
-      await userEvent.click(screen.getByLabelText('Chart layers'));
-      await userEvent.click(screen.getByRole('option', {name: 'Dropped Spans'}));
-
-      expect(
-        screen.queryByText('Dropped spans are not filtered by search')
-      ).not.toBeInTheDocument();
+      expect(await screen.findByText('Dropped spans ignore filters')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Chart layers')).not.toBeInTheDocument();
     });
 
     it('omits the filter note without a search or environment', async () => {
       renderCharts({droppedEvents: [OutcomeRowFixture()]});
 
-      expect(await screen.findByLabelText('Chart layers')).toBeInTheDocument();
-      expect(screen.queryByText(/are not filtered by/)).not.toBeInTheDocument();
+      expect(await screen.findByLabelText('Chart values')).toBeInTheDocument();
+      expect(screen.queryByText(/^Dropped spans ignore/)).not.toBeInTheDocument();
     });
 
-    it('hides the Layers control without the feature flag', async () => {
+    it('requests no dropped data without the feature flag', async () => {
       const request = renderCharts({
         organizationFeatures: [],
         droppedEvents: [OutcomeRowFixture()],
@@ -846,62 +842,16 @@ describe('ExploreCharts', () => {
 
       expect(await screen.findByLabelText('Collapse chart')).toBeInTheDocument();
       expect(request).not.toHaveBeenCalled();
-      expect(screen.queryByLabelText('Chart layers')).not.toBeInTheDocument();
     });
 
-    it('disables the dropped-data layer when only accepted annotations are present', async () => {
-      renderCharts({
-        acceptedEvents: [OutcomeRowFixture({outcome: 'accepted', count: 8000})],
-      });
-
-      await userEvent.click(await screen.findByLabelText('Chart layers'));
-
-      const option = screen.getByRole('option', {name: 'Dropped Spans'});
-      expect(option).toHaveAttribute('aria-disabled', 'true');
-
-      await userEvent.hover(within(option).getByText('Dropped Spans'));
-      expect(
-        await screen.findByText('No significant dropped spans in this time range')
-      ).toBeInTheDocument();
-    });
-
-    it('disables the dropped-data layer when every drop is intentional', async () => {
+    it('omits the filter note when every drop is intentional', async () => {
       renderCharts({
         droppedEvents: [OutcomeRowFixture({tags: ['intentional']})],
         query: 'span.op:db',
       });
 
-      await userEvent.click(await screen.findByLabelText('Chart layers'));
-
-      expect(screen.getByRole('option', {name: 'Dropped Spans'})).toHaveAttribute(
-        'aria-disabled',
-        'true'
-      );
-      expect(screen.queryByText(/are not filtered by/)).not.toBeInTheDocument();
-    });
-
-    it('shows the Layers control when a drop ratio is below 5%', async () => {
-      renderCharts({
-        droppedEvents: [OutcomeRowFixture({count: 4})],
-        acceptedEvents: [OutcomeRowFixture({outcome: 'accepted', count: 96})],
-      });
-
-      expect(await screen.findByLabelText('Chart layers')).toBeInTheDocument();
-    });
-
-    it('shows the Layers control and toggles the dropped-data layer', async () => {
-      renderCharts({droppedEvents: [OutcomeRowFixture()]});
-
-      await userEvent.click(await screen.findByLabelText('Chart layers'));
-
-      const option = await screen.findByRole('option', {name: 'Dropped Spans'});
-      expect(option).toHaveAttribute('aria-selected', 'true');
-
-      await userEvent.click(option);
-      expect(await screen.findByRole('option', {name: 'Dropped Spans'})).toHaveAttribute(
-        'aria-selected',
-        'false'
-      );
+      expect(await screen.findByLabelText('Chart values')).toBeInTheDocument();
+      expect(screen.queryByText(/^Dropped spans ignore/)).not.toBeInTheDocument();
     });
   });
 

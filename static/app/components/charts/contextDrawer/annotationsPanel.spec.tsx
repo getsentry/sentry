@@ -1,124 +1,414 @@
+import {CommitAuthorFixture} from 'sentry-fixture/commitAuthor';
+import {DeployFixture} from 'sentry-fixture/deploy';
+import {OrganizationFixture} from 'sentry-fixture/organization';
+import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ReleaseFixture} from 'sentry-fixture/release';
 
-import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import {ANNOTATION_BAND_SERIES_ID} from 'sentry/components/charts/bands/useAnnotationBand';
+import {BaseChart} from 'sentry/components/charts/baseChart';
+import {ANNOTATION_MARKERS_SERIES_ID} from 'sentry/components/charts/markers/useAnnotationMarkers';
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {trackAnalytics} from 'sentry/utils/analytics';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
 import {AnnotationsPanel} from './annotationsPanel';
 
+jest.mock('sentry/utils/analytics');
+jest.mock('sentry/components/charts/baseChart', () => ({BaseChart: jest.fn(() => null)}));
+
+const organization = OrganizationFixture();
+
 const release: AnnotationItem = {
-  id: 'release:1.0.0',
+  id: 'release:frontend@1.2.0',
   kind: 'release',
+  category: 'release',
   start: 0,
-  title: '1.0.0',
+  title: 'frontend@1.2.0',
 };
 
-function change(id: string, severity: AnnotationItem['severity']): AnnotationItem {
-  return {id, kind: 'timeseriesAnnotation', start: 0, title: id, severity};
+function change(id: string, start = 0, pinned = false): AnnotationItem {
+  return {id, kind: 'timeseriesAnnotation', category: 'custom', start, title: id, pinned};
 }
+
+function setSixHourRange() {
+  PageFiltersStore.onInitializeUrlState(
+    PageFiltersFixture({
+      datetime: {
+        start: '2026-01-01T00:00:00Z',
+        end: '2026-01-01T06:00:00Z',
+        period: null,
+        utc: true,
+      },
+    })
+  );
+}
+
+const selectedStretch = {
+  pathname: '/',
+  query: {
+    contextStart: String(Date.parse('2026-01-01T02:00:00Z')),
+    contextEnd: String(Date.parse('2026-01-01T03:00:00Z')),
+  },
+};
 
 describe('AnnotationsPanel', () => {
   beforeEach(() => {
-    MockApiClient.addMockResponse({url: '/organizations/org-slug/releases/', body: []});
+    PageFiltersStore.reset();
   });
 
-  it('lists severe items under Severe and the rest under their kind', () => {
+  it('lists every annotation under a count', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/releases/`,
+      body: [],
+    });
+
     render(
       <AnnotationsPanel
-        items={[change('outage', 'high'), change('sdk-update', 'low')]}
-        kinds={['timeseriesAnnotation']}
-      />
-    );
-
-    expect(
-      within(screen.getByRole('region', {name: 'Changes'})).getByText('1')
-    ).toBeInTheDocument();
-    expect(
-      within(screen.getByRole('region', {name: 'Severe'})).getByText('1')
-    ).toBeInTheDocument();
-  });
-
-  it('lists severe items newest first with their type and severity', () => {
-    render(
-      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
         items={[
-          {...change('Delayed ingestion', 'high'), annotationType: 'sentry_outage'},
-          {...change('SDK rollout', 'high'), annotationType: 'sdk_update', start: 1000},
+          release,
+          {
+            id: 'flag:1',
+            kind: 'flag',
+            category: 'feature_flag_change',
+            start: 0,
+            title: 'new-checkout',
+            action: 'updated',
+          },
+          {...change('Delayed ingestion'), category: 'sentry_outage'},
         ]}
-        kinds={['timeseriesAnnotation']}
+      />,
+      {organization}
+    );
+
+    expect(screen.getByRole('heading', {name: '3 annotations'})).toBeInTheDocument();
+    expect(
+      screen.getByText('Your releases, flag changes, and filters are listed below.')
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Release '1.2.0'")).toBeInTheDocument();
+    expect(screen.getByText('new-checkout')).toBeInTheDocument();
+    expect(screen.getByText('Updated')).toBeInTheDocument();
+    expect(screen.getByRole('img', {name: 'Sentry outage'})).toBeInTheDocument();
+  });
+
+  it('describes releases with their details', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/releases/`,
+      match: [
+        MockApiClient.matchQuery({
+          query: 'release:[frontend@1.2.0]',
+          per_page: 1,
+          status: '',
+        }),
+      ],
+      body: [
+        ReleaseFixture({
+          version: 'frontend@1.2.0',
+          lastDeploy: DeployFixture({environment: 'control'}),
+          commitCount: 4,
+          authors: [CommitAuthorFixture()],
+        }),
+      ],
+    });
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[release]}
+      />,
+      {organization}
+    );
+
+    expect(
+      await screen.findByText(
+        "Release '1.2.0' deployed to control: 4 commits by 1 author"
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('marks pinned annotations with a pin', () => {
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[change('pinned', 0, true), change('unpinned')]}
       />
     );
 
-    const [, newest, oldest] = within(
-      screen.getByRole('table', {name: 'Severe annotations'})
+    const [pinnedRow, unpinnedRow] = within(
+      screen.getByRole('table', {name: 'Annotations'})
     ).getAllByRole('row');
-    expect(within(newest!).getByText('SDK update')).toBeInTheDocument();
-    expect(within(newest!).getByText('SDK rollout')).toBeInTheDocument();
-    expect(within(newest!).getByText('High')).toBeInTheDocument();
-    expect(within(oldest!).getByText('Sentry outage')).toBeInTheDocument();
-    expect(within(oldest!).getByText('Delayed ingestion')).toBeInTheDocument();
-  });
-
-  it('says when nothing is severe', async () => {
-    render(<AnnotationsPanel items={[release]} kinds={['release']} />);
-
+    expect(within(pinnedRow!).getByRole('img', {name: 'Pinned'})).toBeInTheDocument();
     expect(
-      screen.getByText('No severe annotations in this time range')
-    ).toBeInTheDocument();
-    expect(await screen.findByText('No releases')).toBeInTheDocument();
+      within(unpinnedRow!).queryByRole('img', {name: 'Pinned'})
+    ).not.toBeInTheDocument();
   });
 
-  it('lists releases that open the releases drawer', async () => {
+  it('pages through annotations 15 at a time', async () => {
+    const items = Array.from({length: 16}, (_, index) =>
+      change(`annotation-${index}`, index)
+    );
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={items}
+      />
+    );
+
+    expect(screen.queryByText('annotation-0')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+
+    expect(router.location.query.contextPage).toBe('1');
+    expect(await screen.findByText('annotation-0')).toBeInTheDocument();
+  });
+
+  it('filters annotations by type', async () => {
     MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/releases/',
-      body: [ReleaseFixture({version: 'frontend@1.2.0'})],
+      url: `/organizations/${organization.slug}/releases/`,
+      body: [],
     });
 
-    const {router} = render(<AnnotationsPanel items={[release]} kinds={['release']} />, {
-      initialRouterConfig: {
-        location: {
-          pathname: '/explore/traces/',
-          query: {droppedData: 'spans', contextTab: 'annotations'},
-        },
-      },
-    });
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          {
+            id: 'release:frontend@1.2.0',
+            kind: 'release',
+            category: 'release',
+            start: 0,
+            title: 'frontend@1.2.0',
+          },
+          change('deploy'),
+          change('rollback'),
+        ]}
+      />
+    );
 
-    const releases = screen.getByRole('region', {name: 'Releases'});
-    await userEvent.click(await within(releases).findByRole('link', {name: /1\.2\.0/}));
+    await userEvent.click(screen.getByRole('button', {name: 'All Annotations'}));
+    await userEvent.click(screen.getByRole('option', {name: /Custom/}));
 
-    expect(router.location.query).toEqual(
-      expect.objectContaining({
-        droppedData: 'spans',
-        contextTab: 'annotations',
-        rd: 'show',
-        rdRelease: 'frontend@1.2.0',
-        rdSource: 'chart-context-drawer',
-      })
+    expect(router.location.query.contextTypes).toBe('release');
+    expect(
+      await screen.findByRole('heading', {name: '1 annotation'})
+    ).toBeInTheDocument();
+    expect(screen.queryByText('deploy')).not.toBeInTheDocument();
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'explore.chart_context.annotation_types_changed',
+      expect.objectContaining({categories: ['release']})
     );
   });
 
-  it('lists flag changes', async () => {
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/flags/logs/',
-      body: {
-        data: [
+  it('lists only the clicked stretch while the chart keeps every annotation', () => {
+    setSixHourRange();
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          change('inside', Date.parse('2026-01-01T02:10:00Z')),
+          change('outside', Date.parse('2026-01-01T04:00:00Z')),
+        ]}
+      />,
+      {initialRouterConfig: {location: selectedStretch}}
+    );
+
+    expect(screen.getByRole('heading', {name: '2 annotations'})).toBeInTheDocument();
+    const table = screen.getByRole('table', {name: 'Annotations'});
+    expect(within(table).getByRole('row', {name: /inside/})).toBeInTheDocument();
+    expect(within(table).queryByRole('row', {name: /outside/})).not.toBeInTheDocument();
+
+    const series = [jest.mocked(BaseChart).mock.calls.at(-1)![0].series].flat();
+    expect(series.map(({id}: any) => id)).toContain('focus');
+    const custom: any = series.find(({name}: any) => name === 'Custom');
+    expect(custom.data.filter(({value: [, count]}: any) => count > 0)).toHaveLength(2);
+  });
+
+  it('counts only the clicked stretch in the type selector', async () => {
+    setSixHourRange();
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          change('deploy', Date.parse('2026-01-01T02:10:00Z')),
+          change('rollback', Date.parse('2026-01-01T02:20:00Z')),
           {
-            id: 1,
-            action: 'updated',
-            createdAt: '2026-11-03T13:00:00Z',
-            createdBy: 'user@example.com',
-            createdByType: 'email',
-            flag: 'new-checkout',
-            tags: {},
+            ...change('outage', Date.parse('2026-01-01T04:00:00Z')),
+            category: 'sentry_outage',
           },
-        ],
-      },
+        ]}
+      />,
+      {initialRouterConfig: {location: selectedStretch}}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'All Annotations'}));
+
+    expect(screen.getByRole('option', {name: /Custom/})).toHaveTextContent('2');
+    expect(screen.queryByRole('option', {name: /Sentry outage/})).not.toBeInTheDocument();
+  });
+
+  it('draws a marker for pinned annotations in the chart, without a band', () => {
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[change('outage', Date.now() - 60 * 60 * 1000, true), change('deploy')]}
+      />
+    );
+
+    const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    const seriesIds = [series].flat().map(({id}: any) => id);
+    expect(seriesIds).toContain(ANNOTATION_MARKERS_SERIES_ID);
+    expect(seriesIds).not.toContain(ANNOTATION_BAND_SERIES_ID);
+  });
+
+  it('colors each type the same in the chart and the list, with a readable inbound filter icon', () => {
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          {...change('flag'), category: 'feature_flag_change'},
+          {...change('filter'), category: 'inbound_filter_change'},
+        ]}
+      />
+    );
+
+    const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    const colorBySeries = Object.fromEntries(
+      [series].flat().map(({name, color}: any) => [name, color])
+    );
+    const table = screen.getByRole('table', {name: 'Annotations'});
+    expect(within(table).getByRole('img', {name: 'Feature flags'})).toHaveStyle({
+      color: colorBySeries['Feature flags'],
+    });
+    expect(
+      within(table).getByRole('img', {name: 'Inbound filter change'})
+    ).not.toHaveStyle({color: colorBySeries['Inbound filter change']});
+  });
+
+  it('says when no types are selected', async () => {
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[change('deploy')]}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'All Annotations'}));
+    await userEvent.click(screen.getByRole('option', {name: /Custom/}));
+
+    expect(await screen.findByText('No annotation types selected.')).toBeInTheDocument();
+    expect(screen.queryByRole('table', {name: 'Annotations'})).not.toBeInTheDocument();
+  });
+
+  it('sorts annotations by kind and flips the direction', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/releases/`,
+      body: [],
     });
 
-    render(<AnnotationsPanel items={[]} kinds={['flag']} />);
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          change('deploy', 2),
+          {
+            id: 'release:frontend@1.2.0',
+            kind: 'release',
+            category: 'release',
+            start: 1,
+            title: 'frontend@1.2.0',
+          },
+        ]}
+      />
+    );
 
-    const flags = screen.getByRole('region', {name: 'Flags'});
-    expect(await within(flags).findByText('new-checkout')).toBeInTheDocument();
-    expect(within(flags).getByText('Updated')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: /Sort by/}));
+    await userEvent.click(screen.getByRole('option', {name: 'Kind'}));
+
+    expect(router.location.query.contextSort).toBe('kind');
+    const table = screen.getByRole('table', {name: 'Annotations'});
+    await waitFor(() =>
+      expect(within(table).getAllByRole('row')[0]).toHaveTextContent("Release '1.2.0'")
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Sort ascending'}));
+
+    expect(router.location.query.contextSortDir).toBe('asc');
+    await waitFor(() =>
+      expect(within(table).getAllByRole('row')[0]).toHaveTextContent('deploy')
+    );
+    expect(trackAnalytics).toHaveBeenLastCalledWith(
+      'explore.chart_context.annotation_sort_changed',
+      expect.objectContaining({sort: 'kind', direction: 'asc'})
+    );
+  });
+
+  it('focuses the bucket of a clicked bar', () => {
+    setSixHourRange();
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          change('inside', Date.parse('2026-01-01T02:30:00Z')),
+          change('outside', Date.parse('2026-01-01T04:00:00Z')),
+        ]}
+      />
+    );
+
+    const {series, onClick} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    const seriesIndex = [series].flat().findIndex(({name}: any) => name === 'Custom');
+    act(() => onClick?.({seriesIndex, dataIndex: 2} as any, {} as any));
+
+    expect(screen.getByText('inside')).toBeInTheDocument();
+    expect(screen.queryByText('outside')).not.toBeInTheDocument();
+  });
+
+  it('says when there are no annotations', () => {
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[]}
+      />
+    );
+
+    expect(screen.getByText('No annotations')).toBeInTheDocument();
   });
 });

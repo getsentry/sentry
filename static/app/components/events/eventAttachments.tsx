@@ -2,7 +2,8 @@ import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
 
 import {LinkButton} from '@sentry/scraps/button';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Flex} from '@sentry/scraps/layout';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {
   useDeleteEventAttachmentOptimistic,
@@ -10,7 +11,6 @@ import {
 } from 'sentry/actionCreators/events';
 import {FileSize} from 'sentry/components/fileSize';
 import {LoadingError} from 'sentry/components/loadingError';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group, IssueAttachment} from 'sentry/types/group';
@@ -144,33 +144,35 @@ function EventAttachmentsContent({
       )}
 
       {attachments.length > 0 && (
-        <SimpleTable
+        <Table
           columns={ATTACHMENT_COLUMNS}
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell>
+            <Table.HeaderRow>
+              <Table.HeaderCell>
                 <Name>{t('File Name')}</Name>
-              </SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>
-                <Size>{t('Size')}</Size>
-              </SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Actions')}</SimpleTable.HeaderCell>
-            </SimpleTable.HeaderRow>
+              </Table.HeaderCell>
+              <Table.HeaderCell>
+                <Flex align="center" justify="end" whiteSpace="nowrap">
+                  {t('Size')}
+                </Flex>
+              </Table.HeaderCell>
+              <Table.HeaderCell>{t('Actions')}</Table.HeaderCell>
+            </Table.HeaderRow>
           }
         >
           {attachments.map(attachment => (
             <Fragment key={attachment.id}>
-              <SimpleTable.Row>
-                <SimpleTable.RowCell>
+              <Table.Row>
+                <Table.RowCell>
                   <Name>{attachment.name}</Name>
-                </SimpleTable.RowCell>
+                </Table.RowCell>
 
-                <SimpleTable.RowCell>
-                  <Size>
+                <Table.RowCell>
+                  <Flex align="center" justify="end" whiteSpace="nowrap">
                     <FileSize bytes={attachment.size} />
-                  </Size>
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
+                  </Flex>
+                </Table.RowCell>
+                <Table.RowCell>
                   <EventAttachmentActions
                     withPreviewButton
                     attachment={attachment}
@@ -189,20 +191,20 @@ function EventAttachmentsContent({
                       attachment
                     )}
                   />
-                </SimpleTable.RowCell>
-              </SimpleTable.Row>
+                </Table.RowCell>
+              </Table.Row>
               {attachmentPreviewIsOpen(attachmentPreviews, attachment) ? (
-                <SimpleTable.FullWidthRow>
+                <Table.FullWidthRow>
                   <InlineEventAttachment
                     attachment={attachment}
                     eventId={event.id}
                     projectSlug={project.slug}
                   />
-                </SimpleTable.FullWidthRow>
+                </Table.FullWidthRow>
               ) : null}
             </Fragment>
           ))}
-        </SimpleTable>
+        </Table>
       )}
     </FoldSection>
   );
@@ -224,11 +226,4 @@ const Name = styled('div')`
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-`;
-
-const Size = styled('div')`
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  white-space: nowrap;
 `;

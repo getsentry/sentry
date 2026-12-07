@@ -102,6 +102,7 @@ from sentry.seer.endpoints.utils import (
     SEER_PERMISSION_DENIED,
     SeerPaymentRequiredCode,
     get_seer_run,
+    record_manual_continuation,
     refuse_service_account_token,
     resolve_seer_run,
     seer_out_of_credits_response,
@@ -136,6 +137,11 @@ AUTOFIX_SETUP_REQUIRED_DETAIL: dict[AutofixSetupCode, str] = {
         "before a new run can be started."
     ),
 }
+
+SINGLE_RUN_STEP_DETAIL = (
+    "This Autofix run goes from root cause to code changes in one pass, so it can't run "
+    "a separate step. Fetch the run for its result, or leave out the run ID to start a new one."
+)
 
 
 class AutofixConflictResponse(TypedDict):
@@ -627,6 +633,11 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                             status=status.HTTP_409_CONFLICT,
                         )
 
+                    if is_single_run(run_state):
+                        return Response(
+                            {"detail": SINGLE_RUN_STEP_DETAIL}, status=status.HTTP_409_CONFLICT
+                        )
+
                     # A truncating re-run would strand a PR/coding agent (they live
                     # outside the blocks). Refuse it, mirroring the frontend gate.
                     if data.get("insert_index") is not None and (
@@ -710,6 +721,9 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                     sentry_run_id = str(run.uuid)
                 else:
                     sentry_run_id = resolved_sentry_run_id
+
+        if resolved_run_id is not None:
+            record_manual_continuation(request, run_id=resolved_run_id)
 
         kickoff_body = {
             "run_id": run_id,

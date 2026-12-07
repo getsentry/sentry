@@ -56,11 +56,15 @@ export const ALLOWED_SCOPES = [
   'project:read',
   'project:releases',
   'project:write',
+  'replay:read',
+  'replay:write',
   'service_account:read',
   'service_account:write',
   'team:admin',
   'team:read',
   'team:write',
+  'user_preference:read',
+  'user_preference:write',
 ] as const;
 
 export type Scope = (typeof ALLOWED_SCOPES)[number];

@@ -1,7 +1,10 @@
 from datetime import timedelta
+from math import log1p
+from unittest.mock import patch
 
 from django.utils import timezone
 
+from sentry.models.deploy import Deploy
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
@@ -12,9 +15,15 @@ from sentry.timeseries_annotations.models import (
     Severity,
     TimeseriesAnnotation,
 )
+from sentry.utils.cache import cache
 
 
-@with_feature("organizations:timeseries-annotations")
+@with_feature(
+    [
+        "organizations:timeseries-annotations",
+        "organizations:timeseries-annotations-include-releases",
+    ]
+)
 class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
     endpoint = "sentry-api-0-organization-timeseries-annotations"
 
@@ -158,12 +167,14 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             scope=AnnotationScope.SPANS,
             severity=Severity.HIGH,
             environment_id=env.id,
+            title="Legacy browsers filtered",
             tags={"filter": "legacy-browsers"},
             created_by_label="statuspage",
         )
         response = self.get_success_response(self.organization.slug, statsPeriod="14d")
         row = response.data[0]
         assert row["id"] == str(annotation.id)
+        assert row["title"] == "Legacy browsers filtered"
         assert row["organizationId"] == str(self.organization.id)
         assert row["projectId"] is None
         assert row["environmentId"] == str(env.id)
@@ -171,9 +182,16 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         assert row["annotationType"] == "inbound_filter_change"
         assert row["scope"] == "spans"
         assert row["severity"] == "high"
+        assert row["pinned"] is False
         assert row["tags"] == {"filter": "legacy-browsers"}
         assert row["createdBy"] is None
         assert row["createdByLabel"] == "statuspage"
+
+    def test_serialized_pinned(self) -> None:
+        annotation = self._annotation(pinned=True)
+        response = self.get_success_response(self.organization.slug, statsPeriod="14d")
+        row = next(r for r in response.data if r["id"] == str(annotation.id))
+        assert row["pinned"] is True
 
     def test_serialized_user_creator(self) -> None:
         annotation = self._annotation(created_by_label=None, created_by_id=self.user.id)
@@ -220,8 +238,280 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             str(open_fresh.id),
         }
 
+    def test_attaches_rarity_without_changing_severity(self) -> None:
+        cache.delete(f"ta:rarity-counts:v1:{self.organization.id}")
+        rare = self._annotation(
+            annotation_type=AnnotationType.CUSTOM,
+            severity=Severity.LOW,
+            start_timestamp=before_now(days=1),
+        )
+        for days_ago in (2, 3, 4, 5, 6):
+            self._annotation(
+                annotation_type=AnnotationType.INBOUND_FILTER_CHANGE,
+                severity=Severity.HIGH,
+                start_timestamp=before_now(days=days_ago),
+            )
+        common = self._annotation(
+            annotation_type=AnnotationType.INBOUND_FILTER_CHANGE,
+            severity=Severity.HIGH,
+            start_timestamp=before_now(hours=12),
+        )
 
-@with_feature("organizations:timeseries-annotations")
+        with self.options({"system.event-retention-days": 90}):
+            response = self.get_success_response(self.organization.slug, statsPeriod="14d")
+
+        by_id = {row["id"]: row for row in response.data}
+        rare_row = by_id[str(rare.id)]
+        common_row = by_id[str(common.id)]
+
+        assert rare_row["severity"] == "low"
+        assert common_row["severity"] == "high"
+        assert rare_row["rarityWindowDays"] == 90
+        assert common_row["rarityWindowDays"] == 90
+        assert rare_row["rarityScore"] == 1.0 / (1.0 + log1p(1))
+        assert common_row["rarityScore"] == 1.0 / (1.0 + log1p(6))
+        assert rare_row["rarityScore"] > common_row["rarityScore"]
+
+    def test_rarity_uses_90d_baseline_not_chart_window(self) -> None:
+        cache.delete(f"ta:rarity-counts:v1:{self.organization.id}")
+        # One custom in the 14d chart window; five more custom outside 14d but inside 90d.
+        in_chart = self._annotation(
+            annotation_type=AnnotationType.CUSTOM,
+            start_timestamp=before_now(days=1),
+        )
+        for days_ago in (20, 30, 40, 50, 60):
+            self._annotation(
+                annotation_type=AnnotationType.CUSTOM,
+                start_timestamp=before_now(days=days_ago),
+            )
+
+        with self.options({"system.event-retention-days": 90}):
+            response = self.get_success_response(self.organization.slug, statsPeriod="14d")
+
+        assert [row["id"] for row in response.data] == [str(in_chart.id)]
+        # Chart has one row, but rarity denominator counted all six in 90d.
+        assert response.data[0]["rarityScore"] == 1.0 / (1.0 + log1p(6))
+        assert response.data[0]["rarityWindowDays"] == 90
+
+    def test_rarity_window_clamped_to_retention(self) -> None:
+        cache.delete(f"ta:rarity-counts:v1:{self.organization.id}")
+        self._annotation()
+        with self.options({"system.event-retention-days": 30}):
+            response = self.get_success_response(self.organization.slug, statsPeriod="14d")
+        assert response.data[0]["rarityWindowDays"] == 30
+
+    def test_includes_release_as_a_point(self) -> None:
+        created = before_now(days=1)
+        release = self.create_release(
+            self.project,
+            version="frontend@8dbd0523db76",
+            date_added=created,
+            date_released=created,
+        )
+        release.update(commit_count=1, authors=["1", "2"])
+        response = self.get_success_response(self.organization.slug, statsPeriod="14d")
+        row = next(item for item in response.data if item["annotationType"] == "releases")
+        assert row == {
+            "id": str(release.id),
+            "organizationId": str(self.organization.id),
+            "startTimestamp": release.date_added,
+            "endTimestamp": None,
+            "intervalType": "point",
+            "annotationType": "releases",
+            "pinned": False,
+            "title": "frontend@8dbd0523db76",
+            "description": "Release '8dbd0523db76' finalized: 1 commit by 2 authors",
+            "dateAdded": release.date_added,
+        }
+
+    def test_release_finalized_description_without_commits(self) -> None:
+        release = self.create_release(
+            self.project,
+            version="backend@1.2.0",
+            date_added=before_now(days=1),
+            date_released=before_now(days=1),
+        )
+        response = self.get_success_response(self.organization.slug, statsPeriod="14d")
+        row = next(item for item in response.data if item["id"] == str(release.id))
+        assert row["description"] == "Release '1.2.0' finalized"
+
+    def test_release_created_description_without_commits(self) -> None:
+        release = self.create_release(
+            self.project, version="backend@1.2.0", date_added=before_now(days=1)
+        )
+        response = self.get_success_response(self.organization.slug, statsPeriod="14d")
+        row = next(item for item in response.data if item["id"] == str(release.id))
+        assert row["description"] == "Release '1.2.0' created"
+        assert row["title"] == "backend@1.2.0"
+
+    def test_release_description_commits_without_authors(self) -> None:
+        release = self.create_release(
+            self.project, version="backend@1.2.0", date_added=before_now(days=1)
+        )
+        release.update(commit_count=5, authors=[])
+        response = self.get_success_response(self.organization.slug, statsPeriod="14d")
+        row = next(item for item in response.data if item["id"] == str(release.id))
+        assert row["description"] == "Release '1.2.0' created: 5 commits"
+
+    def test_release_description_uses_deploy_environment(self) -> None:
+        environment = self.create_environment(project=self.project, name="prod")
+        release = self.create_release(
+            self.project, version="frontend@43a76e497425", date_added=before_now(days=1)
+        )
+        deploy = Deploy.objects.create(
+            organization_id=self.organization.id,
+            release=release,
+            environment_id=environment.id,
+        )
+        release.update(last_deploy_id=deploy.id, commit_count=1, authors=["1"])
+        response = self.get_success_response(self.organization.slug, statsPeriod="14d")
+        row = next(item for item in response.data if item["id"] == str(release.id))
+        assert row["description"] == (
+            "Release '43a76e497425' deployed to prod: 1 commit by 1 author"
+        )
+
+    def test_release_description_pluralizes_commits_and_authors(self) -> None:
+        environment = self.create_environment(project=self.project, name="staging")
+        release = self.create_release(
+            self.project, version="pkg@aaaaaaaaaaaa", date_added=before_now(days=1)
+        )
+        deploy = Deploy.objects.create(
+            organization_id=self.organization.id,
+            release=release,
+            environment_id=environment.id,
+        )
+        release.update(last_deploy_id=deploy.id, commit_count=4, authors=["1", "2"])
+        response = self.get_success_response(self.organization.slug, statsPeriod="14d")
+        row = next(item for item in response.data if item["id"] == str(release.id))
+        assert row["description"] == (
+            "Release 'aaaaaaaaaaaa' deployed to staging: 4 commits by 2 authors"
+        )
+
+    def test_release_outside_window_excluded(self) -> None:
+        self.create_release(self.project, version="old@1.0.0", date_added=before_now(days=30))
+        inside = self.create_release(
+            self.project, version="new@1.0.0", date_added=before_now(days=1)
+        )
+        response = self.get_success_response(self.organization.slug, statsPeriod="14d")
+        assert [row["id"] for row in response.data if row["annotationType"] == "releases"] == [
+            str(inside.id)
+        ]
+
+    def test_release_scoped_to_selected_project(self) -> None:
+        other = self.create_project(organization=self.organization)
+        visible = self.create_release(
+            self.project, version="visible@1.0.0", date_added=before_now(days=1)
+        )
+        hidden = self.create_release(other, version="hidden@1.0.0", date_added=before_now(days=1))
+        response = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", project=self.project.id
+        )
+        ids = {row["id"] for row in response.data}
+        assert str(visible.id) in ids
+        assert str(hidden.id) not in ids
+
+    def test_release_scoped_to_environment(self) -> None:
+        prod = self.create_environment(project=self.project, name="prod")
+        staging = self.create_environment(project=self.project, name="staging")
+        prod_release = self.create_release(
+            self.project,
+            version="prod@1.0.0",
+            date_added=before_now(days=1),
+            environments=[prod],
+        )
+        self.create_release(
+            self.project,
+            version="staging@1.0.0",
+            date_added=before_now(days=1),
+            environments=[staging],
+        )
+        response = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", environment="prod"
+        )
+        assert [row["id"] for row in response.data if row["annotationType"] == "releases"] == [
+            str(prod_release.id)
+        ]
+
+    def test_release_on_multiple_projects_is_one_row(self) -> None:
+        other = self.create_project(organization=self.organization)
+        release = self.create_release(
+            self.project,
+            version="shared@1.0.0",
+            date_added=before_now(days=1),
+            additional_projects=[other],
+        )
+        response = self.get_success_response(self.organization.slug, statsPeriod="14d")
+        assert [row["id"] for row in response.data if row["annotationType"] == "releases"] == [
+            str(release.id)
+        ]
+
+    def test_annotation_type_filter_excludes_releases(self) -> None:
+        self.create_release(self.project, version="1.0.0", date_added=before_now(days=1))
+        outage = self._annotation(annotation_type=AnnotationType.SENTRY_OUTAGE)
+        response = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", annotationType="sentry_outage"
+        )
+        assert [row["id"] for row in response.data] == [str(outage.id)]
+
+    def test_annotation_type_releases_returns_only_releases(self) -> None:
+        release = self.create_release(self.project, version="1.0.0", date_added=before_now(days=1))
+        self._annotation()
+        response = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", annotationType="releases"
+        )
+        assert [row["id"] for row in response.data] == [str(release.id)]
+
+    def test_scope_filter_keeps_releases(self) -> None:
+        release = self.create_release(self.project, version="1.0.0", date_added=before_now(days=1))
+        spans = self._annotation(scope=AnnotationScope.SPANS)
+        self._annotation(scope=AnnotationScope.LOGS)
+        response = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", scope="spans"
+        )
+        assert {row["id"] for row in response.data} == {str(spans.id), str(release.id)}
+
+    def test_releases_paginate_with_annotations(self) -> None:
+        older = self._annotation(start_timestamp=before_now(days=3))
+        release = self.create_release(self.project, version="1.0.0", date_added=before_now(days=1))
+        first = self.get_success_response(self.organization.slug, statsPeriod="14d", per_page=1)
+        assert [row["id"] for row in first.data] == [str(older.id)]
+        assert 'rel="next"' in first["Link"]
+        second = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            per_page=1,
+            cursor=self.get_cursor_headers(first)[1],
+        )
+        assert [row["id"] for row in second.data] == [str(release.id)]
+
+    @with_feature({"organizations:timeseries-annotations-include-releases": False})
+    def test_include_releases_flag_off_skips_the_release_scan(self) -> None:
+        annotation = self._annotation()
+        self.create_release(self.project, version="hidden@1.0.0", date_added=before_now(days=1))
+        with patch(
+            "sentry.timeseries_annotations.endpoints."
+            "organization_timeseries_annotation_endpoint.get_releases"
+        ) as get_releases:
+            response = self.get_success_response(self.organization.slug, statsPeriod="14d")
+        assert get_releases.call_count == 0
+        assert [row["id"] for row in response.data] == [str(annotation.id)]
+
+    @with_feature({"organizations:timeseries-annotations-include-releases": False})
+    def test_include_releases_flag_off_rejects_releases_annotation_type(self) -> None:
+        self.get_error_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            annotationType="releases",
+            status_code=400,
+        )
+
+
+@with_feature(
+    [
+        "organizations:timeseries-annotations",
+        "organizations:timeseries-annotations-external-writes",
+    ]
+)
 class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
     endpoint = "sentry-api-0-organization-timeseries-annotations"
     method = "post"
@@ -241,7 +531,7 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
 
     def test_creates_point_annotation(self) -> None:
         response = self.get_success_response(
-            self.organization.slug, **self._payload(), status_code=201
+            self.organization.slug, **self._payload(title="Prod deploy"), status_code=201
         )
         annotation = TimeseriesAnnotation.objects.get(id=response.data["id"])
         assert annotation.organization_id == self.organization.id
@@ -249,8 +539,28 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         assert annotation.interval_type == IntervalType.POINT
         assert annotation.scope == AnnotationScope.GLOBAL
         assert annotation.severity == Severity.LOW
+        assert annotation.pinned is False
+        assert annotation.title == "Prod deploy"
         assert annotation.created_by_id == self.user.id
         assert response.data["createdBy"] == {"type": "user", "id": str(self.user.id)}
+        assert response.data["pinned"] is False
+        assert response.data["title"] == "Prod deploy"
+
+    def test_title_defaults_to_empty(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug, **self._payload(), status_code=201
+        )
+        annotation = TimeseriesAnnotation.objects.get(id=response.data["id"])
+        assert annotation.title == ""
+        assert response.data["title"] == ""
+
+    def test_creates_pinned_annotation(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug, **self._payload(pinned=True), status_code=201
+        )
+        annotation = TimeseriesAnnotation.objects.get(id=response.data["id"])
+        assert annotation.pinned is True
+        assert response.data["pinned"] is True
 
     def test_creates_range_annotation(self) -> None:
         start = before_now(days=2)
@@ -259,6 +569,7 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             self.organization.slug,
             **self._payload(
                 annotationType="sentry_outage",
+                intervalType="range",
                 scope="spans",
                 severity="high",
                 startTimestamp=start.isoformat(),
@@ -273,6 +584,59 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         assert annotation.scope == AnnotationScope.SPANS
         assert annotation.severity == Severity.HIGH
         assert annotation.tags == {"region": "us"}
+
+    def test_creates_open_range_annotation(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug,
+            **self._payload(
+                annotationType="sentry_outage",
+                intervalType="range",
+                startTimestamp=before_now(days=1).isoformat(),
+            ),
+            status_code=201,
+        )
+        annotation = TimeseriesAnnotation.objects.get(id=response.data["id"])
+        assert annotation.interval_type == IntervalType.RANGE
+        assert annotation.end_timestamp is None
+
+    def test_point_with_end_timestamp_is_400(self) -> None:
+        self.get_error_response(
+            self.organization.slug,
+            **self._payload(
+                intervalType="point",
+                startTimestamp=before_now(days=2).isoformat(),
+                endTimestamp=before_now(days=1).isoformat(),
+            ),
+            status_code=400,
+        )
+        assert not TimeseriesAnnotation.objects.exists()
+
+    def test_equal_timestamps_without_range_become_a_point(self) -> None:
+        at = before_now(days=1)
+        response = self.get_success_response(
+            self.organization.slug,
+            **self._payload(
+                startTimestamp=at.isoformat(),
+                endTimestamp=at.isoformat(),
+            ),
+            status_code=201,
+        )
+        annotation = TimeseriesAnnotation.objects.get(id=response.data["id"])
+        assert annotation.interval_type == IntervalType.POINT
+        assert annotation.end_timestamp is None
+
+    def test_range_with_equal_timestamps_is_400(self) -> None:
+        at = before_now(days=1)
+        self.get_error_response(
+            self.organization.slug,
+            **self._payload(
+                intervalType="range",
+                startTimestamp=at.isoformat(),
+                endTimestamp=at.isoformat(),
+            ),
+            status_code=400,
+        )
+        assert not TimeseriesAnnotation.objects.exists()
 
     def test_scopes_annotation_to_project(self) -> None:
         project = self.create_project(organization=self.organization)
@@ -305,7 +669,12 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         )
 
 
-@with_feature("organizations:timeseries-annotations")
+@with_feature(
+    [
+        "organizations:timeseries-annotations",
+        "organizations:timeseries-annotations-external-writes",
+    ]
+)
 class UpdateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
     endpoint = "sentry-api-0-organization-timeseries-annotations"
     method = "put"
@@ -336,12 +705,14 @@ class UpdateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         response = self.get_success_response(
             self.organization.slug,
             filters={"id": annotation.id, "tags": {"region": "us"}},
+            title="Outage resolved",
             description="resolved",
             severity="high",
             endTimestamp=end.isoformat(),
         )
         annotation.refresh_from_db()
         other.refresh_from_db()
+        assert annotation.title == "Outage resolved"
         assert annotation.description == "resolved"
         assert annotation.severity == Severity.HIGH
         assert annotation.end_timestamp is not None

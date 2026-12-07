@@ -1,3 +1,5 @@
+import {useEffect} from 'react';
+import {matchPath} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
@@ -11,10 +13,16 @@ import {GlobalCommandPaletteActions} from 'sentry/components/commandPalette/ui/c
 import {CommandPaletteSlot} from 'sentry/components/commandPalette/ui/commandPaletteSlot';
 import {CommandPaletteHotkeys} from 'sentry/components/commandPalette/ui/commandPaletteStateContext';
 import {t} from 'sentry/locale';
+import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useCaptureReturnPath} from 'sentry/utils/useReturnPath';
+import {removeStorageValue} from 'sentry/utils/useSessionStorage';
 
-import {SETTINGS_PATH_PREFIX, getSettingsReturnPathKey} from './constants';
+import {
+  SETTINGS_PATH_PREFIX,
+  getSettingsLastProjectKey,
+  getSettingsReturnPathKey,
+} from './constants';
 import {MobileNavigation} from './mobileNavigation';
 import {Navigation as DesktopNavigation} from './navigation';
 import {NavigationTourProvider, useNavigationTour} from './navigationTour';
@@ -60,6 +68,19 @@ function UserAndOrganizationNavigation({pageBannerHeight}: NavigationProps) {
     key: organization ? getSettingsReturnPathKey(organization.slug) : null,
     excludePrefix: SETTINGS_PATH_PREFIX,
   });
+
+  // Each trip into settings starts without a remembered project, so the
+  // project rail item does not return to one from an earlier visit.
+  const {pathname} = useLocation();
+  const organizationSlug = organization?.slug;
+  useEffect(() => {
+    if (
+      organizationSlug &&
+      !matchPath({path: SETTINGS_PATH_PREFIX, end: false}, pathname)
+    ) {
+      removeStorageValue(getSettingsLastProjectKey(organizationSlug));
+    }
+  }, [organizationSlug, pathname]);
 
   useHotkeys(
     visible
@@ -152,7 +173,7 @@ function SkipLink() {
   return (
     <SkipLinkContainer
       padding="sm md"
-      border="primary"
+      borderColor="primary"
       background="primary"
       radius="md"
       position="absolute"

@@ -6,7 +6,7 @@ import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {PlanTier} from 'getsentry-test/planTier';
 import {act, render, screen} from 'sentry-test/reactTestingLibrary';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table} from '@sentry/scraps/table';
 
 import {MemberListHeader} from 'getsentry/overrides/memberListHeader';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
@@ -45,7 +45,7 @@ describe('MemberListHeader', () => {
         organization={organization}
         members={[disabledMember, enabledMember]}
       />,
-      {additionalWrapper: SimpleTable}
+      {additionalWrapper: Table}
     );
 
     expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument();
@@ -58,7 +58,7 @@ describe('MemberListHeader', () => {
     const members = [disabledMember, enabledMember];
 
     render(<MemberListHeader organization={organization} members={members} />, {
-      additionalWrapper: SimpleTable,
+      additionalWrapper: Table,
     });
 
     expect(
@@ -73,7 +73,7 @@ describe('MemberListHeader', () => {
     const members = [enabledMember];
 
     render(<MemberListHeader organization={organization} members={members} />, {
-      additionalWrapper: SimpleTable,
+      additionalWrapper: Table,
     });
 
     await act(tick);

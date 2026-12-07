@@ -2,6 +2,7 @@
 
 sentry_frontend_workflow_file: &sentry_frontend_workflow_file
   - added|modified: '.github/workflows/frontend.yml'
+  - added|modified: '.github/actions/setup-node-{pnpm,toolchain}/action.yml'
 
 sentry_frontend_snapshots_workflow_file: &sentry_frontend_snapshots_workflow_file
   - added|modified: '.github/workflows/frontend-snapshots.yml'
@@ -23,7 +24,7 @@ testable_rules_changed: &testable_rules_changed
   - added|deleted|modified: 'tests/js/jest.config.ci.mjs'
   - added|deleted|modified: 'tests/js/createJestConfig.ts'
   - added|deleted|modified: 'tests/js/bin/test.mjs'
-  - added|deleted|modified: 'scripts/{test,testCi,jestSingleShard}.js'
+  - added|deleted|modified: 'scripts/{test,testCi,jestLimits,jestSingleShard}.js'
   - added|deleted|modified: 'scripts/testCi.test.ts'
   - added|deleted|modified: 'static/packages/**/package.json'
   - added|deleted|modified: 'pnpm-lock.yaml'

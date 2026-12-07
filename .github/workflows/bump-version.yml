@@ -50,8 +50,8 @@ jobs:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
           token: ${{ steps.getsentry.outputs.token }}
-          persist-credentials: true
-      - uses: astral-sh/setup-uv@884ad927a57e558e7a70b92f2bccf9198a4be546 # v6
+          persist-credentials: true # scripts/bump-version.py pushes the version bump
+      - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
         with:
           version: '0.13.7'
       - run: .github/workflows/scripts/bump-version.py

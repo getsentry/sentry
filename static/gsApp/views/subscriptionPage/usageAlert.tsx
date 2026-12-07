@@ -21,6 +21,7 @@ import {
   getBestActionToIncreaseEventLimits,
   hasPerformance,
   isBizPlanFamily,
+  isTokenBilledSeer,
   isUnlimitedReserved,
   UsageAction,
 } from 'getsentry/utils/billing';
@@ -45,8 +46,9 @@ type ExceededInfoProps = {
 function ExceededInfo({getActionSentence, primaryCTA, subscription}: ExceededInfoProps) {
   const exceededList = sortCategoriesWithKeys(subscription.categories)
     .filter(
-      ([category]) =>
-        category !== DataCategory.SPANS_INDEXED || subscription.hadCustomDynamicSampling
+      ([category, metricHistory]) =>
+        !isTokenBilledSeer(metricHistory) &&
+        (category !== DataCategory.SPANS_INDEXED || subscription.hadCustomDynamicSampling)
     )
     .reduce<string[]>((acc, [category, currentHistory]) => {
       if (currentHistory.usageExceeded) {
@@ -75,7 +77,7 @@ function ExceededInfo({getActionSentence, primaryCTA, subscription}: ExceededInf
   return (
     <Container
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="md"
       data-test-id="usage-exceeded-alert"
     >
@@ -176,6 +178,7 @@ export function UsageAlert({subscription, usage}: Props) {
     return Object.entries(subscription.categories).reduce<ProjectedOverages>(
       (acc, [category, currentHistory]) => {
         if (
+          isTokenBilledSeer(currentHistory) ||
           currentHistory.reserved === RESERVED_BUDGET_QUOTA ||
           isUnlimitedReserved(currentHistory.reserved) ||
           isUnlimitedReserved(currentHistory.prepaid)
@@ -209,8 +212,11 @@ export function UsageAlert({subscription, usage}: Props) {
     return null;
   }
 
+  // These alerts ask for more reserved volume to avoid data loss. Seer credits
+  // don't fit that: Seer pauses when they run out, and the Seer wallet card
+  // offers auto-reload instead.
   const hasExceeded = Object.values(subscription.categories).some(
-    ({usageExceeded}) => usageExceeded
+    metricHistory => metricHistory.usageExceeded && !isTokenBilledSeer(metricHistory)
   );
   const projectedOverages = getProjectedOverages();
   const hasOverage = hasExceeded || !!projectedOverages.length;
@@ -232,7 +238,7 @@ export function UsageAlert({subscription, usage}: Props) {
   const projectedInfo = (
     <Container
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="md"
       data-test-id="projected-overage-alert"
     >

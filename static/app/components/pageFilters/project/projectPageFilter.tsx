@@ -164,9 +164,7 @@ export function ProjectPageFilter({
         ),
         trailingItems: (props: {isFocused: boolean}) => {
           return (
-            // This is nasty, but because CompactSelect's Menu.ListItem has padding around the entire item and a height
-            // that is smaller than the height of an xs button, they end up being misaligned and we need to manually adjust them.
-            <Flex align="center" style={{marginTop: '-4px'}}>
+            <Flex align="center">
               {props.isFocused ? (
                 <Fragment>
                   <LinkButton
@@ -683,7 +681,7 @@ function QuickSelectLabel({
           right="0"
           pointerEvents="none"
         >
-          <Separator orientation="horizontal" border="secondary" />
+          <Separator orientation="horizontal" borderColor="secondary" />
         </Container>
       ) : null}
     </Flex>

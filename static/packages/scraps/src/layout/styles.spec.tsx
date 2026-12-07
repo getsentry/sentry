@@ -6,11 +6,18 @@ import {act, render, renderHook, screen} from '@testing-library/react';
 
 import {Container} from '@sentry/scraps/layout';
 import {darkTheme, lightTheme, lightTheme as theme} from '@sentry/scraps/theme';
-import type {BackgroundToken, BorderToken, BreakpointSize} from '@sentry/scraps/theme';
+import type {
+  BackgroundToken,
+  BorderToken,
+  BorderWidthToken,
+  BreakpointSize,
+} from '@sentry/scraps/theme';
 
 import {
   getBackground,
-  getBorder,
+  getBorderEdge,
+  getBorderStyles,
+  getBorderWidth,
   rc,
   useActiveBreakpoint,
   useContainerBreakpoint,
@@ -189,28 +196,35 @@ describe('getBackground', () => {
         const path = prefix ? `${prefix}.${key}` : key;
         if (typeof value === 'string') {
           paths.push(path as BackgroundToken);
-          expect(getBackground(path as BackgroundToken, undefined, t)).toBe(value);
+          expect(getBackground(path as BackgroundToken, t)).toBe(value);
         } else {
           collect(value as Record<string, unknown>, path);
         }
       }
     };
     collect(t.tokens.background, '');
-    expect(paths).toHaveLength(15);
+    expect(paths).toHaveLength(16);
   });
 
   it('returns undefined when omitted', () => {
-    expect(getBackground(undefined, undefined, theme)).toBeUndefined();
+    expect(getBackground(undefined, theme)).toBeUndefined();
   });
 });
 
-describe('getBorder', () => {
-  it('resolves a border variant to a full declaration', () => {
-    expect(getBorder('primary', undefined, theme)).toBe(
-      `1px solid ${theme.tokens.border.primary}`
-    );
+describe('getBorderWidth', () => {
+  it('resolves every border width token', () => {
+    const entries = Object.entries(theme.border) as Array<[BorderWidthToken, string]>;
+    for (const [token, value] of entries) {
+      expect(getBorderWidth(token, theme)).toBe(value);
+    }
   });
 
+  it('returns undefined when omitted', () => {
+    expect(getBorderWidth(undefined, theme)).toBeUndefined();
+  });
+});
+
+describe('getBorderEdge', () => {
   it.each([lightTheme, darkTheme])('resolves every border token path', t => {
     const paths: BorderToken[] = [];
     const collect = (node: Record<string, unknown>, prefix: string) => {
@@ -218,7 +232,9 @@ describe('getBorder', () => {
         const path = prefix ? `${prefix}.${key}` : key;
         if (typeof value === 'string') {
           paths.push(path as BorderToken);
-          expect(getBorder(path as BorderToken, undefined, t)).toBe(`1px solid ${value}`);
+          expect(getBorderEdge('border', path as BorderToken, t)).toBe(
+            `border-style: solid;border-color: ${value};`
+          );
         } else {
           collect(value as Record<string, unknown>, path);
         }
@@ -228,22 +244,26 @@ describe('getBorder', () => {
     expect(paths).toHaveLength(40);
   });
 
-  it('returns "none" so a border can be turned off responsively', () => {
-    expect(getBorder('none', undefined, theme)).toBe('none');
-  });
-
-  it('returns undefined when omitted', () => {
-    expect(getBorder(undefined, undefined, theme)).toBeUndefined();
-  });
-
-  it('lets a responsive border move sides across breakpoints', () => {
-    const output = rc('border-bottom', {zero: 'primary', lg: 'none'}, theme, getBorder);
-    assert(output);
-    // Present below lg…
-    expect(output).toContain(`border-bottom: 1px solid ${theme.tokens.border.primary}`);
+  it('lets a responsive edge turn off across breakpoints', () => {
+    const output = getBorderEdge('border-bottom', {zero: 'primary', lg: 'none'}, theme);
+    // Drawn below lg…
+    expect(output).toContain('border-bottom-style: solid;');
     // …and explicitly removed at lg via `none`.
     expect(output).toContain(`@container (min-width: ${theme.container.lg})`);
-    expect(output).toContain('border-bottom: none');
+    expect(output).toContain('border-bottom-style: none;');
+  });
+});
+
+describe('getBorderStyles', () => {
+  it('draws nothing without a border prop', () => {
+    expect(getBorderStyles({}, theme)).toBeUndefined();
+  });
+
+  it('treats an empty responsive object as omitted', () => {
+    expect(getBorderStyles({borderColor: {}, borderTopColor: {}}, theme)).toBeUndefined();
+    expect(getBorderStyles({borderWidth: 'xl', borderTopColor: {}}, theme)).toBe(
+      getBorderStyles({borderWidth: 'xl'}, theme)
+    );
   });
 });
 
