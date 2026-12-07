@@ -44,17 +44,12 @@ from sentry.testutils.helpers.options import override_options
 from sentry.testutils.helpers.seer_chat_models import (
     CHAT_MODEL_OPTIONS,
     DEFAULT_CHAT_MODEL_SELECTION,
+    PICK_MODEL_FEATURES,
 )
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.utils import json
 from sentry.utils.security.orgauthtoken_token import generate_token, hash_token
-
-# Token billing and the rollout flag, which new chats need to start on a pick.
-PICK_MODEL_FEATURES = [
-    "organizations:token-billed-seer-enabled",
-    "organizations:seer-chat-model-selection",
-]
 
 DENIAL_REASON_CASES = [
     (CheckSeerCreditsResponse.DENIAL_REASON_NOT_ENOUGH_CREDITS, "not_enough_credits"),

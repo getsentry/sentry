@@ -42,6 +42,7 @@ from sentry.seer.agent.model_selection import (
     get_chat_model_selection,
     get_chat_models,
     get_org_default_chat_model_selection,
+    offers_chat_models,
 )
 from sentry.seer.agent.scm_connect_analytics import (
     record_scm_connect_new_message,
@@ -298,15 +299,6 @@ _MODEL_PICK_FIELDS: dict[int | str, Any] = {
 }
 
 
-def _can_pick_model(request: Request, organization: Organization) -> bool:
-    if not features.has(
-        "organizations:token-billed-seer-enabled", organization, actor=request.user
-    ):
-        return False
-    # Without models in seer.chat.models, nobody picks one.
-    return bool(get_chat_models().models)
-
-
 def _is_chat_run(resolved: ResolvedSeerRun) -> bool:
     return resolved.source in CHAT_RUN_SOURCES
 
@@ -326,17 +318,17 @@ def _get_starting_model_selection(
     organization: Organization, user_id: int | None
 ) -> ModelSelection | None:
     """What a new chat starts on: the user's last pick, else the organization's default."""
-    if user_id is None:
-        return get_org_default_chat_model_selection(organization)
-    try:
-        return get_chat_model_selection(organization, user_id)
-    except Exception:
-        # The pick only chooses the model, so a control silo outage shouldn't fail the message.
-        logger.exception(
-            "seer.agent_chat.read_model_selection_failed",
-            extra={"organization_id": organization.id, "user_id": user_id},
-        )
-        return get_org_default_chat_model_selection(organization)
+    if user_id is not None:
+        try:
+            return get_chat_model_selection(organization, user_id)
+        except Exception:
+            # The pick only chooses the model, so a control silo outage shouldn't fail the
+            # message.
+            logger.exception(
+                "seer.agent_chat.read_model_selection_failed",
+                extra={"organization_id": organization.id, "user_id": user_id},
+            )
+    return get_org_default_chat_model_selection(organization)
 
 
 def _maybe_reply_to_single_run(
@@ -465,7 +457,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 can_install_integrations=request.access.has_scope("org:integrations"),
             )
             session = state if has_elevated_mode(request) else redact_autofix_prompts(state)
-            can_pick_model = _can_pick_model(request, organization)
+            can_pick_model = offers_chat_models(organization, request.user)
             is_chat = _is_chat_run(resolved)
             model_selection_replaced = False
             if can_pick_model and is_chat:
@@ -524,7 +516,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         # Without the rollout flag, new chats keep Seer's default. We still take a pick on a
         # started chat, so a chat on a picked model can move off a retired one.
         can_pick_model = (
-            _can_pick_model(request, organization)
+            offers_chat_models(organization, request.user)
             if run_id is not None
             else can_pick_chat_model(organization, request.user)
         )
@@ -621,17 +613,17 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 )
 
         # Token-billed organizations pay for the model they pick, so only they pick one, and only
-        # for chats. A new chat without a pick starts on the user's last pick, else the
-        # organization's default, and a follow-up without one stays on the chat's model, which
-        # Seer keeps. Other runs continued here, such as Autofix or dashboard generation, keep
+        # for chats. Other runs continued here, such as Autofix or dashboard generation, keep
         # their own model.
         model_selection: ModelSelection | None = None
-        if can_pick_model and (
-            resolved is None or (requested_model_selection is not None and _is_chat_run(resolved))
-        ):
-            model_selection = requested_model_selection or _get_starting_model_selection(
-                organization, acting_user_id(request.user)
-            )
+        if can_pick_model:
+            if resolved is None:
+                model_selection = requested_model_selection or _get_starting_model_selection(
+                    organization, acting_user_id(request.user)
+                )
+            elif _is_chat_run(resolved):
+                # Without a pick we send none, so Seer keeps the chat's model.
+                model_selection = requested_model_selection
 
         try:
             # Seer only exposes write_pull_request when coding is also on.

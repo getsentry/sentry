@@ -85,16 +85,11 @@ from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.helpers.seer_chat_models import (
     CHAT_MODEL_OPTIONS,
+    PICK_MODEL_FEATURES,
 )
 from sentry.types.activity import ActivityType
 from sentry.utils.locking import UnableToAcquireLock
 from tests.sentry.seer.agent.test_model_selection import OPUS_6_REPLACES_OPUS_5_5
-
-# Token billing and the rollout flag, which new conversations need to run on the org's default.
-PICK_MODEL_FEATURES = [
-    "organizations:token-billed-seer-enabled",
-    "organizations:seer-chat-model-selection",
-]
 
 
 class MockCachePayload(TypedDict):
