@@ -65,9 +65,7 @@ export function maybeFocusTraceRow(
   }
 
   previouslyFocusedNodeRef.current = node;
-  // The virtualized list already scrolls its own container to this row. Letting the browser
-  // scroll too yanks the whole page to the trace wherever it is embedded, e.g. in Seer content.
-  ref.focus({preventScroll: true});
+  ref.focus();
 }
 
 export function TraceRowConnectors(props: {
