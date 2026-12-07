@@ -199,11 +199,18 @@ export function BillingPackages() {
 
   const query = search.trim();
   const needle = query.toLowerCase();
-  const packages = (data?.packages ?? []).filter(
-    pkg =>
-      (scope === 'all' || pkg.availability === 'on_sale') &&
-      (pkg.adminTitle.toLowerCase().includes(needle) || pkg.uid.includes(needle))
+  const matchesSearch = (pkg: BillingPackage) =>
+    pkg.adminTitle.toLowerCase().includes(needle) || pkg.uid.includes(needle);
+  const inScope = (data?.packages ?? []).filter(
+    pkg => scope === 'all' || pkg.availability === 'on_sale'
   );
+  const packages = inScope.filter(matchesSearch);
+  // Most packages are not for sale, so a search for a customer's package often
+  // matches only packages the scope hides.
+  const hiddenMatches =
+    (data?.packages ?? []).filter(matchesSearch).length - packages.length;
+  const hiddenLinkedPackage =
+    linkedPackage && !packages.includes(linkedPackage) ? linkedPackage : null;
   const groups = GROUP_ORDER.map(availability => ({
     availability,
     packages: packages
@@ -260,6 +267,14 @@ export function BillingPackages() {
         </Button>
       </Flex>
 
+      {!cell && (
+        <Alert.Container>
+          <Alert variant="warning">
+            No region is available to load billing packages from.
+          </Alert>
+        </Alert.Container>
+      )}
+
       {cell && data?.seerCreditsEnabled && (
         <Alert.Container>
           <Alert variant="info">
@@ -285,7 +300,11 @@ export function BillingPackages() {
         // Every group after the first starts screens below the scope control, so
         // the count and the group links are what show that the scope changed.
         <Flex gap="md" align="center" wrap="wrap">
-          <Text variant="muted">{`Showing ${packages.length} of ${data.packages.length} packages`}</Text>
+          <Text variant="muted">
+            {scope === 'all'
+              ? `Showing ${packages.length} of ${inScope.length} packages`
+              : `Showing ${packages.length} of ${inScope.length} packages for sale now`}
+          </Text>
           {groups.length > 1 &&
             groups.map(group => (
               <Button
@@ -302,11 +321,44 @@ export function BillingPackages() {
         </Flex>
       )}
 
+      {hiddenLinkedPackage && (
+        <Flex gap="sm" align="center" wrap="wrap">
+          <Text variant="muted">
+            {`The linked package ${hiddenLinkedPackage.adminTitle} is hidden by the scope or search.`}
+          </Text>
+          <Button
+            variant="link"
+            size="zero"
+            onClick={() => {
+              setScope('all');
+              setSearch('');
+            }}
+          >
+            Show it
+          </Button>
+        </Flex>
+      )}
+
       {data &&
         (packages.length === 0 ? (
-          <Text as="p" variant="muted">
-            {query ? `No packages match “${query}”.` : 'No packages.'}
-          </Text>
+          query && hiddenMatches > 0 ? (
+            <Flex gap="sm" align="center" wrap="wrap">
+              <Text variant="muted">
+                {`No packages for sale now match “${query}”. ${
+                  hiddenMatches === 1
+                    ? '1 package matches'
+                    : `${hiddenMatches} packages match`
+                } in all packages.`}
+              </Text>
+              <Button variant="link" size="zero" onClick={() => setScope('all')}>
+                Show all packages
+              </Button>
+            </Flex>
+          ) : (
+            <Text as="p" variant="muted">
+              {query ? `No packages match “${query}”.` : 'No packages.'}
+            </Text>
+          )
         ) : (
           groups.map(group => (
             <Stack key={group.availability} id={groupId(group.availability)} gap="lg">
@@ -452,7 +504,9 @@ function LineItemTiers({item}: {item: LineItem}) {
                         {interval.label}
                       </SimpleTable.HeaderCell>
                     ))}
-                    <SimpleTable.HeaderCell>Price per added unit</SimpleTable.HeaderCell>
+                    <SimpleTable.HeaderCell>
+                      Price per added unit (per month)
+                    </SimpleTable.HeaderCell>
                   </SimpleTable.HeaderRow>
                 }
               >
