@@ -542,7 +542,7 @@ register(
 # Page size of the Snuba query that the bulk replay deletion task runs per activation.
 register(
     "replay.bulk-delete.batch-size",
-    type=Int,
+    type=NonNegativeInt,
     default=100,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )

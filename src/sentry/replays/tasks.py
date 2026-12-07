@@ -39,6 +39,11 @@ from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 
 logger = logging.getLogger()
 
+# Every row in a page fans out into recording blob deletes and archive events that must finish
+# within the task's processing deadline. 10x the default leaves room to tune without risking that,
+# and stays under Snuba's 10,000 row query limit.
+BULK_DELETE_MAX_BATCH_SIZE = 1000
+
 
 @instrumented_task(
     name="sentry.replays.tasks.delete_replay",
@@ -223,9 +228,9 @@ def run_bulk_replay_delete_job(
     are already gone (a swallowed 404) and re-publishes an archive event.
     """
     job = ReplayDeletionJobModel.objects.get(id=replay_delete_job_id)
-    # Read on every activation so a change reaches jobs that are already running. The query fails
-    # on a page size below one, so a bad value would fail every running job.
-    limit = max(1, options.get("replay.bulk-delete.batch-size"))
+    # Read on every activation so a change reaches jobs that are already running. Clamped because a
+    # bad automator value would otherwise fail or stall every running job at once.
+    limit = min(max(1, options.get("replay.bulk-delete.batch-size")), BULK_DELETE_MAX_BATCH_SIZE)
 
     # If this is the first run of the task we set the model to in-progress.
     if job.status == DeletionJobStatus.PENDING:

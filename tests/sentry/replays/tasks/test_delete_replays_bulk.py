@@ -11,7 +11,7 @@ from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
 from sentry.replays.lib.storage import RecordingSegmentStorageMeta, StorageBlob
 from sentry.replays.models import DeletionJobStatus, ReplayDeletionJobModel
-from sentry.replays.tasks import run_bulk_replay_delete_job
+from sentry.replays.tasks import BULK_DELETE_MAX_BATCH_SIZE, run_bulk_replay_delete_job
 from sentry.replays.testutils import mock_replay
 from sentry.replays.usecases.delete import (
     MatchedRows,
@@ -253,7 +253,7 @@ class TestDeleteReplaysBulk(APITestCase, ReplaysSnubaTestCase):
         assert self.job.status == "completed"
         assert self.job.offset == 2
 
-    def test_run_bulk_replay_delete_job_non_positive_batch_size(self) -> None:
+    def _run_job_with_batch_size(self, batch_size: int) -> None:
         t1 = self.range_start + datetime.timedelta(seconds=10)
         self.store_replays(
             mock_replay(t1, self.project.id, uuid.uuid4().hex, segment_id=0, environment="prod")
@@ -262,12 +262,25 @@ class TestDeleteReplaysBulk(APITestCase, ReplaysSnubaTestCase):
             mock_replay(t1, self.project.id, uuid.uuid4().hex, segment_id=0, environment="prod")
         )
 
-        with TaskRunner(), override_options({"replay.bulk-delete.batch-size": 0}):
+        with TaskRunner(), override_options({"replay.bulk-delete.batch-size": batch_size}):
             run_bulk_replay_delete_job.delay(self.job.id)
 
         self.job.refresh_from_db()
         assert self.job.status == "completed"
         assert self.job.offset == 2
+
+    def test_run_bulk_replay_delete_job_zero_batch_size(self) -> None:
+        self._run_job_with_batch_size(0)
+
+    def test_run_bulk_replay_delete_job_batch_size_above_max(self) -> None:
+        with patch(
+            "sentry.replays.tasks.fetch_rows_matching_pattern", wraps=fetch_rows_matching_pattern
+        ) as fetch:
+            self._run_job_with_batch_size(BULK_DELETE_MAX_BATCH_SIZE * 100)
+
+        assert {call.kwargs["limit"] for call in fetch.call_args_list} == {
+            BULK_DELETE_MAX_BATCH_SIZE
+        }
 
     def test_run_bulk_replay_delete_job_already_failed(self) -> None:
         t1 = datetime.datetime.now() - datetime.timedelta(seconds=10)
