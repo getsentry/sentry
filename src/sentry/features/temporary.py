@@ -473,6 +473,9 @@ def register_temporary_features(manager: FeatureManager) -> None:
     manager.add("organizations:theme-variants", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     # Enable the timeseries annotations framework
     manager.add("organizations:timeseries-annotations", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
+    # Customer POST and PUT. Off disables external writes. List GET stays on
+    # organizations:timeseries-annotations. Internal producers do not check this.
+    manager.add("organizations:timeseries-annotations-external-writes", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Include releases on the timeseries annotation list GET
     manager.add("organizations:timeseries-annotations-include-releases", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Enable the inbound-filter-change producer for timeseries annotations, and show them on charts
