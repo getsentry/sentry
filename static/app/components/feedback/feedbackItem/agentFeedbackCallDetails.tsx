@@ -1,4 +1,4 @@
-import {Fragment, type ReactNode} from 'react';
+import {Fragment, useState} from 'react';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {
   SEARCH_GEN_AI__TOOL__CALL__ARGUMENTS,
@@ -8,12 +8,16 @@ import {
 import {useQuery, type UseQueryResult} from '@tanstack/react-query';
 
 import {LinkButton} from '@sentry/scraps/button';
-import {CodeBlock} from '@sentry/scraps/codeBlock';
+import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
-import {Markdown} from '@sentry/scraps/markdown';
 import {Tabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
 
+import {ToolOutputContent} from 'sentry/components/ai/toolDetails/toolOutput';
+import {
+  parseToolOutput,
+  type ToolOutputData,
+} from 'sentry/components/ai/toolDetails/toolOutputData';
 import {LoadingError} from 'sentry/components/loadingError';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
@@ -27,10 +31,11 @@ import {
   type TraceItemResponseAttribute,
 } from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {TraceItemDataset} from 'sentry/views/explore/types';
+import {AIContentRenderer} from 'sentry/views/performance/traceDetails/traceDrawer/details/span/eapSections/aiContentRenderer';
 import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
 import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
 
-import {isFailedCall, type AgentToolCall} from './agentFeedbackQueries';
+import type {AgentToolCall} from './agentFeedbackQueries';
 
 const ARGUMENT_PREFIXES = [
   `${SEARCH_GEN_AI__TOOL__CALL__ARGUMENTS}.`,
@@ -48,6 +53,7 @@ export function AgentFeedbackCallDetails({
 }) {
   const organization = useOrganization();
   const location = useLocation();
+  const [tab, setTab] = useState<PayloadKind>('input');
   const timestamp = getTimeStampFromTableDateField(call.timestamp);
   const details = useQuery(
     traceItemDetailsApiOptions({
@@ -70,14 +76,16 @@ export function AgentFeedbackCallDetails({
     timestamp,
     source: TraceViewSources.FEEDBACK_DETAILS,
   });
+  const attributes = details.data?.attributes ?? [];
+  const payloads = {
+    input: parseToolOutput(getToolInput(attributes)),
+    output: parseToolOutput(getToolOutput(attributes)),
+  };
+  const selected = payloads[tab];
 
   return (
-    <Stack background="secondary" minWidth={0} padding="sm md md" width="100%">
-      <Tabs
-        size="sm"
-        aria-label={t('Tool call details')}
-        defaultValue={isFailedCall(call['span.status']) ? 'output' : 'input'}
-      >
+    <Stack background="secondary" minWidth={0} padding="sm md md 2xl" width="100%">
+      <Tabs size="sm" aria-label={t('Tool call details')} value={tab} onChange={setTab}>
         {({TabList, TabPanels}) => (
           <Fragment>
             <Flex align="center" justify="between" gap="sm">
@@ -85,16 +93,26 @@ export function AgentFeedbackCallDetails({
                 <TabList.Item key="input">{t('Input')}</TabList.Item>
                 <TabList.Item key="output">{t('Output')}</TabList.Item>
               </TabList>
-              <LinkButton to={traceUrl} size="xs">
-                {t('View Trace')}
-              </LinkButton>
+              <Flex align="center" gap="xs">
+                {details.isSuccess && selected.kind !== 'missing' && (
+                  <CopyToClipboardButton
+                    text={getCopyText(selected)}
+                    aria-label={tab === 'input' ? t('Copy input') : t('Copy output')}
+                    size="xs"
+                    variant="transparent"
+                  />
+                )}
+                <LinkButton to={traceUrl} size="xs">
+                  {t('View Trace')}
+                </LinkButton>
+              </Flex>
             </Flex>
             <TabPanels>
               <TabPanels.Item key="input">
-                <CallPayload details={details} kind="input" />
+                <CallPayload details={details} payload={payloads.input} kind="input" />
               </TabPanels.Item>
               <TabPanels.Item key="output">
-                <CallPayload details={details} kind="output" />
+                <CallPayload details={details} payload={payloads.output} kind="output" />
               </TabPanels.Item>
             </TabPanels>
           </Fragment>
@@ -104,18 +122,35 @@ export function AgentFeedbackCallDetails({
   );
 }
 
+type PayloadKind = 'input' | 'output';
+
+function getCopyText(payload: ToolOutputData) {
+  return typeof payload.value === 'string'
+    ? payload.value
+    : JSON.stringify(payload.value, null, 2);
+}
+
 function CallPayload({
   details,
+  payload,
   kind,
 }: {
   details: UseQueryResult<TraceItemDetailsResponse>;
-  kind: 'input' | 'output';
+  kind: PayloadKind;
+  payload: ToolOutputData;
 }) {
   if (details.isLoading) {
     return (
       <Container paddingTop="sm">
         <VisuallyHidden role="status">{t('Loading tool details…')}</VisuallyHidden>
-        <Stack aria-hidden background="primary" gap="sm" padding="md" radius="md">
+        <Stack
+          aria-hidden
+          background="primary"
+          borderColor="primary"
+          gap="sm"
+          padding="md"
+          radius="md"
+        >
           <Placeholder width="35%" height="10px" />
           <Placeholder width="58%" height="10px" />
           <Placeholder width="24%" height="10px" />
@@ -132,18 +167,36 @@ function CallPayload({
     );
   }
 
-  const attributes = details.data?.attributes ?? [];
-  return kind === 'input' ? (
-    <ToolPayload
-      value={getToolInput(attributes)}
-      emptyMessage={t('No input was captured.')}
-    />
-  ) : (
-    <ToolPayload
-      value={getToolOutput(attributes)}
-      emptyMessage={t('No output was captured.')}
-      markdown
-    />
+  if (payload.kind === 'missing') {
+    return (
+      <Container paddingTop="sm">
+        <Text size="sm" variant="muted">
+          {kind === 'input' ? t('No input was captured.') : t('No output was captured.')}
+        </Text>
+      </Container>
+    );
+  }
+
+  // Tool output can run to thousands of lines, so it scrolls inside the row.
+  return (
+    <Container paddingTop="sm">
+      <Container
+        background="primary"
+        borderColor="primary"
+        maxHeight="400px"
+        minWidth="0"
+        overflow="auto"
+        padding="md"
+        radius="md"
+        tabIndex={0}
+      >
+        {payload.kind === 'text' && payload.value !== '' ? (
+          <AIContentRenderer text={payload.value} inline />
+        ) : (
+          <ToolOutputContent output={payload} />
+        )}
+      </Container>
+    </Container>
   );
 }
 
@@ -187,46 +240,4 @@ function parseJsonOrText(value: unknown): unknown {
     }
   }
   return value;
-}
-
-function ToolPayload({
-  value,
-  emptyMessage,
-  markdown,
-}: {
-  emptyMessage: string;
-  value: unknown;
-  markdown?: boolean;
-}) {
-  const payload = parseJsonOrText(value);
-
-  let content: ReactNode;
-  if (payload === undefined || payload === null || payload === '') {
-    content = (
-      <Text size="sm" variant="muted">
-        {emptyMessage}
-      </Text>
-    );
-  } else if (typeof payload !== 'string') {
-    content = (
-      <CodeBlock language="json" wrapMode="wrap">
-        {JSON.stringify(payload, null, 2)}
-      </CodeBlock>
-    );
-  } else if (markdown) {
-    content = (
-      <Container background="primary" padding="md" radius="md">
-        <Markdown raw={payload} />
-      </Container>
-    );
-  } else {
-    content = <CodeBlock wrapMode="wrap">{payload}</CodeBlock>;
-  }
-
-  // Tool output can run to thousands of lines, so it scrolls inside the row.
-  return (
-    <Container maxHeight="400px" overflow="auto" paddingTop="sm" tabIndex={0}>
-      {content}
-    </Container>
-  );
 }

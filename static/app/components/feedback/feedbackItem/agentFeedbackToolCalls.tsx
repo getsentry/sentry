@@ -21,6 +21,7 @@ import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Project} from 'sentry/types/project';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
 import {getExploreUrl} from 'sentry/views/explore/utils';
@@ -41,7 +42,6 @@ import {FeedbackItemSection} from './feedbackItemSection';
 
 const COLUMNS = [
   {key: 'tool', width: 'minmax(140px, 1fr)'},
-  {key: 'status', width: 'max-content'},
   {key: 'duration', width: 'max-content'},
   {key: 'time', width: 'max-content'},
 ];
@@ -139,7 +139,8 @@ function ToolCallTable({
     ? calls.find(call => getCallToolName(call) === reportedTool)?.id
     : undefined;
 
-  if (!isLoading && !isError && !calls.length) {
+  // Without a scope the query never runs, so there is nothing to load.
+  if (!search?.scope.value || (!isLoading && !isError && !calls.length)) {
     const linkedByTrace = !search?.scope.value || search.scope.key === 'trace';
     return (
       <Stack gap="xs">
@@ -177,13 +178,12 @@ function ToolCallTable({
       header={
         <SimpleTable.HeaderRow>
           <SimpleTable.HeaderCell>{t('Tool')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
           <SimpleTable.HeaderCell>{t('Duration')}</SimpleTable.HeaderCell>
           <SimpleTable.HeaderCell>{t('Time')}</SimpleTable.HeaderCell>
         </SimpleTable.HeaderRow>
       }
     >
-      {search && <FeedbackSubmissionRow date={search.end} />}
+      <FeedbackSubmissionRow date={search.end} />
       {isLoading ? (
         <ToolCallSkeletonRows />
       ) : isError ? (
@@ -196,6 +196,7 @@ function ToolCallTable({
             project={project}
             reported={call.id === reportedCallId}
             routingHint={data?.meta?.routingHint}
+            submittedAt={search.end}
           />
         ))
       )}
@@ -204,19 +205,20 @@ function ToolCallTable({
 }
 
 function ToolCallSkeletonRows() {
-  return ['56%', '42%', '68%'].map(width => (
+  return ['160px', '112px', '136px'].map(width => (
     <SimpleTable.Row key={width} aria-hidden>
       <SimpleTable.RowCell>
-        <Placeholder width={width} height="12px" />
+        {/* Matches a collapsed tool call toggle, so loading doesn't shift the rows. */}
+        <Flex align="center" gap="sm" minHeight="28px" paddingLeft="md">
+          <IconChevron size="xs" direction="right" variant="muted" />
+          <Placeholder width={width} height="12px" />
+        </Flex>
       </SimpleTable.RowCell>
       <SimpleTable.RowCell>
-        <Placeholder width="32px" height="16px" />
+        <Placeholder width="28px" height="12px" />
       </SimpleTable.RowCell>
       <SimpleTable.RowCell>
-        <Placeholder width="40px" height="12px" />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
-        <Placeholder width="64px" height="12px" />
+        <Placeholder width="28px" height="12px" />
       </SimpleTable.RowCell>
     </SimpleTable.Row>
   ));
@@ -235,7 +237,7 @@ function FeedbackSubmissionRow({date}: {date: string}) {
         </Flex>
       </SimpleTable.RowCell>
       <SimpleTable.RowCell>
-        <ActivityTimestamp date={date} label={t('Submitted')} muted />
+        <SubmittedTime date={date} />
       </SimpleTable.RowCell>
     </SimpleTable.Row>
   );
@@ -246,12 +248,15 @@ function AgentToolCallRow({
   project,
   reported,
   routingHint,
+  submittedAt,
 }: {
   call: AgentToolCall;
   project: Project;
   reported: boolean;
+  submittedAt: string;
   routingHint?: string;
 }) {
+  const organization = useOrganization();
   const [expanded, setExpanded] = useState(false);
   const name = getCallToolName(call) ?? t('Unknown tool');
   const duration = call['span.duration'];
@@ -263,7 +268,16 @@ function AgentToolCallRow({
           <ToolToggle
             aria-expanded={expanded}
             icon={<IconChevron size="xs" direction={expanded ? 'down' : 'right'} />}
-            onClick={() => setExpanded(value => !value)}
+            onClick={() => {
+              if (!expanded) {
+                trackAnalytics('feedback.tool-call-expanded', {
+                  organization,
+                  failed: isFailedCall(call['span.status']),
+                  reported,
+                });
+              }
+              setExpanded(!expanded);
+            }}
             size="xs"
             variant="transparent"
           >
@@ -271,9 +285,7 @@ function AgentToolCallRow({
               {name}
             </Text>
           </ToolToggle>
-          {reported && <Tag variant="muted">{t('Reported')}</Tag>}
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell>
+          {reported && <Tag variant="info">{t('Reported')}</Tag>}
           <CallStatus status={call['span.status']} />
         </SimpleTable.RowCell>
         <SimpleTable.RowCell>
@@ -282,7 +294,7 @@ function AgentToolCallRow({
           </Text>
         </SimpleTable.RowCell>
         <SimpleTable.RowCell>
-          <ActivityTimestamp date={call.timestamp} label={t('Tool call')} muted />
+          <TimeBeforeFeedback date={call.timestamp} submittedAt={submittedAt} />
         </SimpleTable.RowCell>
       </SimpleTable.Row>
       {expanded && (
@@ -298,15 +310,7 @@ function AgentToolCallRow({
   );
 }
 
-function ActivityTimestamp({
-  date,
-  label,
-  muted,
-}: {
-  date: string;
-  label: string;
-  muted?: boolean;
-}) {
+function SubmittedTime({date}: {date: string}) {
   const formatDateTime = useDateTimeFormatter();
 
   return (
@@ -316,11 +320,35 @@ function ActivityTimestamp({
       maxWidth={RELATIVE_TIME_MAX_WIDTH}
       monospace
       size="sm"
-      title={<RelativeTime date={date} label={label} showSeconds />}
-      variant={muted ? 'muted' : 'inherit'}
+      title={<RelativeTime date={date} label={t('Submitted')} showSeconds />}
+      variant="muted"
       wrap="nowrap"
     >
       {formatDateTime(date, {mode: 'time', precision: 'second'})}
+    </InfoText>
+  );
+}
+
+function TimeBeforeFeedback({date, submittedAt}: {date: string; submittedAt: string}) {
+  const seconds = Math.max(
+    0,
+    Math.round((new Date(submittedAt).getTime() - new Date(date).getTime()) / 1000)
+  );
+  const minutes = Math.floor(seconds / 60);
+  const offset = minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
+
+  return (
+    <InfoText
+      as="time"
+      dateTime={date}
+      monospace
+      size="sm"
+      maxWidth={RELATIVE_TIME_MAX_WIDTH}
+      title={<RelativeTime date={date} label={t('Tool call')} showSeconds />}
+      variant="muted"
+      wrap="nowrap"
+    >
+      {`\u2212${offset}`}
     </InfoText>
   );
 }
@@ -333,11 +361,8 @@ function formatCallDuration(milliseconds: number) {
 }
 
 function CallStatus({status}: {status: string | null}) {
-  if (status === 'ok') {
-    return <Tag variant="success">{t('OK')}</Tag>;
-  }
   if (!status || !isFailedCall(status)) {
-    return <Text variant="muted">—</Text>;
+    return null;
   }
   // Span statuses are snake_case, such as `internal_error`.
   const label = status.replaceAll('_', ' ');

@@ -41,7 +41,7 @@ import {MessageTitle} from './messageTitle';
 interface Props {
   eventData: Event | undefined;
   feedbackItem: FeedbackIssue;
-  onBackToList?: () => void;
+  onBackToList: () => void;
 }
 
 export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
