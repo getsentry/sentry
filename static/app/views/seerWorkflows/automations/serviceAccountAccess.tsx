@@ -14,7 +14,11 @@ import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
-import {SENTRY_APP_PERMISSIONS} from 'sentry/constants';
+import {
+  SEER_SENTRY_APP_PERMISSION,
+  SENTRY_APP_PERMISSIONS,
+  type PermissionObj,
+} from 'sentry/constants';
 import {t, tn} from 'sentry/locale';
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -90,6 +94,15 @@ export const DEFAULT_SERVICE_ACCOUNT_SCOPES = [
   'team:read',
 ];
 
+/**
+ * An automation's account runs Seer, so it also starts with the scope for that
+ */
+export const DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES = [
+  ...DEFAULT_SERVICE_ACCOUNT_SCOPES,
+  'seer:read',
+  'seer:write',
+].sort();
+
 const RESOURCE_ORDER = [
   'Event',
   'Alerts',
@@ -99,9 +112,13 @@ const RESOURCE_ORDER = [
   'Team',
   'Member',
   'Distribution',
+  'Seer',
 ];
 
-export const PERMISSIONS = SENTRY_APP_PERMISSIONS.toSorted(
+export const PERMISSIONS = [
+  ...SENTRY_APP_PERMISSIONS,
+  SEER_SENTRY_APP_PERMISSION,
+].toSorted(
   (a, b) => RESOURCE_ORDER.indexOf(a.resource) - RESOURCE_ORDER.indexOf(b.resource)
 );
 
@@ -109,7 +126,7 @@ export const PERMISSIONS = SENTRY_APP_PERMISSIONS.toSorted(
  * Choices ascend, so the last one fully granted is the current level
  */
 export function getPermissionLevel(
-  permission: (typeof SENTRY_APP_PERMISSIONS)[number],
+  permission: PermissionObj,
   scopes: Set<string>
 ): string {
   return (

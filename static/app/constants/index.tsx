@@ -146,6 +146,17 @@ export const USER_PREFERENCE_SENTRY_APP_PERMISSION: PermissionObj = {
   },
 };
 
+// Only offered on service accounts, which run Seer's investigations.
+export const SEER_SENTRY_APP_PERMISSION: PermissionObj = {
+  resource: 'Seer',
+  help: 'Seer-generated work, such as running Autofix analysis',
+  choices: {
+    'no-access': {label: 'No Access', scopes: []},
+    read: {label: 'Read', scopes: ['seer:read']},
+    write: {label: 'Read & Write', scopes: ['seer:read', 'seer:write']},
+  },
+};
+
 export const CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION: SpecialPermissionObj = {
   fieldName: 'ContinuousIntegration--permission',
   label: 'Continuous Integration (CI)',
