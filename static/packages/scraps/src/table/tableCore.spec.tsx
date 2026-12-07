@@ -5,7 +5,11 @@ import userEvent, {PointerEventsCheckLevel} from '@testing-library/user-event';
 import {expectTypeOf} from 'expect-type';
 
 import {Container} from '@sentry/scraps/layout';
-import {COL_WIDTH_UNDEFINED, Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {
+  COL_WIDTH_UNDEFINED,
+  TableCore,
+  type TableColumnConfig,
+} from '@sentry/scraps/table';
 import {lightTheme} from '@sentry/scraps/theme';
 
 import {dragHandle, dragMove} from '../../test/dragMove';
@@ -19,26 +23,26 @@ const COLUMNS: TableColumnConfig[] = [
 function TestTable({
   columns = COLUMNS,
   ...props
-}: Partial<React.ComponentProps<typeof Table>>) {
+}: Partial<React.ComponentProps<typeof TableCore>>) {
   return (
-    <Table columns={columns} {...props}>
-      <Table.Head>
-        <Table.Row>
+    <TableCore columns={columns} {...props}>
+      <TableCore.Head>
+        <TableCore.Row>
           {columns.map((column, index) => (
-            <Table.HeadCell columnIndex={index} key={column.key}>
+            <TableCore.HeadCell columnIndex={index} key={column.key}>
               {column.key}
-            </Table.HeadCell>
+            </TableCore.HeadCell>
           ))}
-        </Table.Row>
-      </Table.Head>
-      <Table.Body>
-        <Table.Row>
+        </TableCore.Row>
+      </TableCore.Head>
+      <TableCore.Body>
+        <TableCore.Row>
           {columns.map(column => (
-            <Table.Cell key={column.key}>{`${column.key}-value`}</Table.Cell>
+            <TableCore.Cell key={column.key}>{`${column.key}-value`}</TableCore.Cell>
           ))}
-        </Table.Row>
-      </Table.Body>
-    </Table>
+        </TableCore.Row>
+      </TableCore.Body>
+    </TableCore>
   );
 }
 
@@ -46,9 +50,9 @@ const gridTemplate = () => screen.getByRole('table').style.gridTemplateColumns;
 // Resize handles receive pointer events through their ::before hit area.
 const resizers = () => screen.getAllByRole('separator');
 
-describe('Table', () => {
+describe('TableCore', () => {
   it('requires columns', () => {
-    expectTypeOf<React.ComponentProps<typeof Table>>()
+    expectTypeOf<React.ComponentProps<typeof TableCore>>()
       .toHaveProperty('columns')
       .toEqualTypeOf<TableColumnConfig[]>();
   });
@@ -56,15 +60,15 @@ describe('Table', () => {
   it('sorts from an accessible header button', async () => {
     const onSort = jest.fn();
     renderWithTheme(
-      <Table columns={[{key: 'duration'}]}>
-        <Table.Head>
-          <Table.Row>
-            <Table.HeadCell sort="desc" onSort={onSort}>
+      <TableCore columns={[{key: 'duration'}]}>
+        <TableCore.Head>
+          <TableCore.Row>
+            <TableCore.HeadCell sort="desc" onSort={onSort}>
               Duration
-            </Table.HeadCell>
-          </Table.Row>
-        </Table.Head>
-      </Table>
+            </TableCore.HeadCell>
+          </TableCore.Row>
+        </TableCore.Head>
+      </TableCore>
     );
     expect(screen.getByRole('columnheader')).toHaveAttribute('aria-sort', 'descending');
     await userEvent.click(screen.getByRole('button', {name: 'Duration'}));
@@ -73,13 +77,13 @@ describe('Table', () => {
 
   it('links to the sort destination outside the app router', () => {
     renderWithTheme(
-      <Table columns={[{key: 'duration'}]}>
-        <Table.Head>
-          <Table.Row>
-            <Table.HeadCell to="/sorted/">Duration</Table.HeadCell>
-          </Table.Row>
-        </Table.Head>
-      </Table>
+      <TableCore columns={[{key: 'duration'}]}>
+        <TableCore.Head>
+          <TableCore.Row>
+            <TableCore.HeadCell to="/sorted/">Duration</TableCore.HeadCell>
+          </TableCore.Row>
+        </TableCore.Head>
+      </TableCore>
     );
     expect(screen.getByRole('link', {name: 'Duration'})).toHaveAttribute(
       'href',
@@ -566,11 +570,11 @@ describe('Table', () => {
 
   it('leaves consumer-provided tracks alone when no columns are described', () => {
     renderWithTheme(
-      <Table columns={[]} style={{gridTemplateColumns: '1fr 2fr'}}>
-        <Table.Body>
-          <Table.Status>No results</Table.Status>
-        </Table.Body>
-      </Table>
+      <TableCore columns={[]} style={{gridTemplateColumns: '1fr 2fr'}}>
+        <TableCore.Body>
+          <TableCore.Status>No results</TableCore.Status>
+        </TableCore.Body>
+      </TableCore>
     );
 
     expect(gridTemplate()).toBe('1fr 2fr');
