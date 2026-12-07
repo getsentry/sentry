@@ -4,6 +4,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ProjectFixture} from 'sentry-fixture/project';
+import {SeerChatModelsFixture} from 'sentry-fixture/seerChatModels';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
@@ -1140,6 +1141,7 @@ describe('SeerExplorerContent', () => {
       selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
       defaultSelection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
       followsDefault: true,
+      models: SeerChatModelsFixture().models,
       readOnly: false,
       sentSelection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
       setSelection: jest.fn(),
