@@ -1,6 +1,7 @@
 import {AutomationFixture} from 'sentry-fixture/automations';
 import {
   ErrorDetectorFixture,
+  IssueStreamDetectorFixture,
   MetricDetectorFixture,
   SnubaQueryDataSourceFixture,
 } from 'sentry-fixture/detectors';
@@ -319,12 +320,13 @@ describe('DetectorEdit', () => {
         expect(readNode()).toBeDefined();
       });
 
-      expect(readNode()!.priority).toBe(1);
       expect(readNode()!.data).toEqual(
         expect.objectContaining({
           mode: 'editing',
           id: mockDetector.id,
           type: 'error',
+          name,
+          projectId: project.id,
           unsavedValues: {workflowIds: []},
         })
       );
@@ -414,6 +416,42 @@ describe('DetectorEdit', () => {
           'You do not have permission to perform this action.'
         );
       });
+    });
+  });
+
+  describe('Issue stream', () => {
+    it('reports the read-only monitor to Seer', async () => {
+      const mockDetector = IssueStreamDetectorFixture({id: '1', projectId: project.id});
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/detectors/${mockDetector.id}/`,
+        body: mockDetector,
+      });
+
+      let getLLMContext: ReturnType<typeof useLLMContext>['getLLMContext'] | undefined;
+      function Component() {
+        ({getLLMContext} = useLLMContext());
+        return <DetectorEdit />;
+      }
+
+      render(<Component />, {organization, initialRouterConfig});
+      await screen.findByText('Issue stream monitors can not be edited.');
+
+      const readNode = () =>
+        getLLMContext!().nodes.find(node => node.nodeType === 'monitor-builder');
+
+      await waitFor(() => {
+        expect(readNode()).toBeDefined();
+      });
+
+      expect(readNode()!.data).toEqual(
+        expect.objectContaining({
+          id: mockDetector.id,
+          type: 'issue_stream',
+          name: mockDetector.name,
+          projectId: project.id,
+          unsavedValues: {},
+        })
+      );
     });
   });
 

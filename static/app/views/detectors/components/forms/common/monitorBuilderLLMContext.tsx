@@ -26,6 +26,8 @@ function MonitorBuilderNodeInner({
     mode: 'editing',
     id: detector.id,
     type: detector.type,
+    name: detector.name,
+    projectId: detector.projectId,
     unsavedValues,
   });
 

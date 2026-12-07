@@ -169,7 +169,6 @@ export function EditExistingErrorDetectorForm({
 
         <form.Subscribe selector={state => state.values.workflowIds}>
           {workflowIds => (
-            // Error monitors only let the user edit their connected alerts.
             <MonitorBuilderNode detector={detector} unsavedValues={{workflowIds}} />
           )}
         </form.Subscribe>
