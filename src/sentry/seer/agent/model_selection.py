@@ -11,7 +11,7 @@ from sentry import features, options
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.auth.principal import RequestPrincipal
 from sentry.models.organization import Organization
-from sentry.users.services.user_option import user_option_service
+from sentry.users.services.user_option import RpcUserOption, user_option_service
 
 logger = logging.getLogger(__name__)
 
@@ -94,18 +94,19 @@ def _parse_chat_model(entry: object) -> ChatModel | None:
 
 
 def _parse_chat_models(entries: object) -> ChatModels:
-    models: list[ChatModel] = []
+    models: dict[str, ChatModel] = {}
     for entry in entries if isinstance(entries, Sequence) else ():
         model = _parse_chat_model(entry)
-        if model is None or any(offered.alias == model.alias for offered in models):
-            # Chat keeps offering the valid models, so one bad entry doesn't take it down.
-            logger.error(
+        if model is None or model.alias in models:
+            # Chat keeps offering the valid models, so one bad entry doesn't take it down. We
+            # parse on every read, so an error here would report each request.
+            logger.warning(
                 "seer.chat_models.invalid_entry",
                 extra={"entry": entry, "option": CHAT_MODELS_OPTION},
             )
             continue
-        models.append(model)
-    return ChatModels(models=tuple(models))
+        models[model.alias] = model
+    return ChatModels(models=tuple(models.values()))
 
 
 def get_chat_models() -> ChatModels:
@@ -119,20 +120,22 @@ def get_default_chat_model_selection(
 ) -> ModelSelection | None:
     """What chats and Slack conversations run on until the organization sets its own default.
 
-    The first offered model at its default effort when the option names no model chat offers,
-    and None when chat offers no models.
+    The first offered model at its default effort when the option is unset or names no model
+    chat offers, and None when chat offers no models.
     """
     if chat_models is None:
         chat_models = get_chat_models()
     if not chat_models.models:
         return None
-    selection = chat_models.resolve(options.get(DEFAULT_CHAT_MODEL_SELECTION_OPTION))
+    stored = options.get(DEFAULT_CHAT_MODEL_SELECTION_OPTION)
+    selection = chat_models.resolve(stored)
     if selection is not None:
         return selection
-    logger.error(
-        "seer.chat_models.default_not_offered",
-        extra={"option": DEFAULT_CHAT_MODEL_SELECTION_OPTION},
-    )
+    if stored:
+        logger.warning(
+            "seer.chat_models.default_not_offered",
+            extra={"option": DEFAULT_CHAT_MODEL_SELECTION_OPTION},
+        )
     first = chat_models.models[0]
     return {"model": first.alias, "reasoning_effort": first.default_effort}
 
@@ -150,17 +153,23 @@ CHAT_RUN_SOURCES = frozenset({"", "slack_thread"})
 LAST_CHAT_MODEL_SELECTION_KEY = "seer_chat_model_selection"
 
 
-def can_pick_chat_model(organization: Organization, actor: RequestPrincipal | None) -> bool:
-    """Whether the organization's new chats start on a model it picks.
+def offers_chat_models(organization: Organization, actor: RequestPrincipal | None) -> bool:
+    """Whether the organization's chats run on models it picks at all.
 
-    Token-billed organizations pay for the model, so only they pick it. The rollout flag, or an
-    empty seer.chat.models, turns picking off without touching token billing.
+    Token-billed organizations pay for the model, so only they pick it. An empty
+    seer.chat.models turns picking off without touching token billing.
     """
-    if not features.has("organizations:token-billed-seer-enabled", organization, actor=actor):
-        return False
-    if not features.has("organizations:seer-chat-model-selection", organization, actor=actor):
-        return False
-    return bool(get_chat_models().models)
+    return features.has(
+        "organizations:token-billed-seer-enabled", organization, actor=actor
+    ) and bool(get_chat_models().models)
+
+
+def can_pick_chat_model(organization: Organization, actor: RequestPrincipal | None) -> bool:
+    """Whether the organization's new chats start on a model it picks, which the rollout flag
+    also turns off."""
+    return offers_chat_models(organization, actor) and features.has(
+        "organizations:seer-chat-model-selection", organization, actor=actor
+    )
 
 
 class ModelSelectionSerializer(serializers.Serializer):
@@ -191,18 +200,22 @@ def get_org_default_chat_model_selection(organization: Organization) -> ModelSel
     return chat_models.resolve(stored) or get_default_chat_model_selection(chat_models)
 
 
-def get_last_chat_model_selection(organization_id: int, user_id: int) -> ModelSelection | None:
-    """The model and effort the user last picked in the organization.
-
-    None when there is no last pick, or when chat no longer offers its model.
-    """
-    stored = user_option_service.get_many(
+def _get_stored_last_picks(organization_id: int, user_id: int) -> list[RpcUserOption]:
+    return user_option_service.get_many(
         filter={
             "user_ids": [user_id],
             "organization_id": organization_id,
             "keys": [LAST_CHAT_MODEL_SELECTION_KEY],
         }
     )
+
+
+def get_last_chat_model_selection(organization_id: int, user_id: int) -> ModelSelection | None:
+    """The model and effort the user last picked in the organization.
+
+    None when there is no last pick, or when chat no longer offers its model.
+    """
+    stored = _get_stored_last_picks(organization_id, user_id)
     if not stored:
         return None
     return get_chat_models().resolve(stored[0].value)
@@ -221,13 +234,7 @@ def set_last_chat_model_selection(
             value=selection,
         )
         return
-    stored = user_option_service.get_many(
-        filter={
-            "user_ids": [user_id],
-            "organization_id": organization_id,
-            "keys": [LAST_CHAT_MODEL_SELECTION_KEY],
-        }
-    )
+    stored = _get_stored_last_picks(organization_id, user_id)
     if stored:
         user_option_service.delete_options(option_ids=[option.id for option in stored])
 
