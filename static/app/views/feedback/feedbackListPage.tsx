@@ -59,7 +59,7 @@ function PageContent({
   return (
     <PageFiltersContainer>
       <ErrorBoundary>
-        <Stack flex={1} align="stretch" gap="xl" background="primary" overflow="hidden">
+        <Stack flex={1} align="stretch" gap="xl" background="secondary" overflow="hidden">
           <Grid
             columns={{
               zero: '1fr',

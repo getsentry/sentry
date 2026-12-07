@@ -21,6 +21,7 @@ export const TableGrid = styled('table')<TableGridProps>`
   box-sizing: border-box;
   border-collapse: collapse;
   margin: 0;
+  background: ${p => p.theme.tokens.background.primary};
 
   ${p =>
     p.hiddenColumnIndexes?.map(
@@ -40,6 +41,12 @@ const subgrid = css`
 
 export const TableHead = styled('thead')<{sticky?: boolean}>`
   ${subgrid}
+  background: ${p => p.theme.tokens.background.secondary};
+
+  &:first-child {
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+  }
 
   ${p =>
     p.sticky &&

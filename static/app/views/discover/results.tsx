@@ -688,17 +688,19 @@ class ResultsContent extends Component<Props, State> {
 
               {!hasDatasetSelectorFeature && <SampleDataAlert query={query} />}
 
-              <DiscoverQueryControls
-                eventView={eventView}
-                handleSearch={this.handleSearch}
-                organization={organization}
-                location={location}
-                savedQuery={savedQuery}
-                yAxis={yAxisArray}
-                isHomepage={isHomepage}
-                setSavedQuery={setSavedQuery}
-                errorCode={errorCode}
-              />
+              <Container background="primary" padding="md" radius="md">
+                <DiscoverQueryControls
+                  eventView={eventView}
+                  handleSearch={this.handleSearch}
+                  organization={organization}
+                  location={location}
+                  savedQuery={savedQuery}
+                  yAxis={yAxisArray}
+                  isHomepage={isHomepage}
+                  setSavedQuery={setSavedQuery}
+                  errorCode={errorCode}
+                />
+              </Container>
               {!transactionsUnsupported && (
                 <ResultsChartContainer
                   organization={organization}
