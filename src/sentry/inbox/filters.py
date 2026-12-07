@@ -1,7 +1,7 @@
-from collections.abc import Collection
 from typing import Literal, TypedDict
 
-from django.db.models import Exists, F, OuterRef, Q, QuerySet
+from django.db.models import F, OuterRef, Q, QuerySet, Subquery, Value
+from django.db.models.functions import Coalesce
 from rest_framework import serializers
 
 from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_type_registry
@@ -43,12 +43,12 @@ class InboxFilterSerializer(serializers.Serializer[InboxFilters]):
     event_type = serializers.ListField(
         child=serializers.ChoiceField(choices=tuple(inbox_item_event_type_registry.registrations)),
         required=False,
-        help_text="Filter by event type.",
+        help_text="Filter by the type of the item's latest event.",
     )
     exclude_event_type = serializers.ListField(
         child=serializers.ChoiceField(choices=tuple(inbox_item_event_type_registry.registrations)),
         required=False,
-        help_text="Exclude items containing any event of these types.",
+        help_text="Exclude items whose latest event has one of these types.",
     )
     id = serializers.ListField(
         child=serializers.IntegerField(),
@@ -59,14 +59,14 @@ class InboxFilterSerializer(serializers.Serializer[InboxFilters]):
         child=serializers.ChoiceField(choices=("team", "user")),
         required=False,
         help_text=(
-            "Filter by events addressed to a team (`team`) or the authenticated user (`user`). "
-            "When combined with `event_type`, both filters must match the same event."
+            "Filter by whether the item's latest event was addressed to a team (`team`) "
+            "or the authenticated user (`user`)."
         ),
     )
     exclude_recipient = serializers.ListField(
         child=serializers.ChoiceField(choices=("team", "user")),
         required=False,
-        help_text="Exclude items containing any event addressed to these recipients.",
+        help_text="Exclude items whose latest event was addressed to one of these recipients.",
     )
     is_read = serializers.ChoiceField(
         choices=("true", "false"),
@@ -80,30 +80,11 @@ class InboxFilterSerializer(serializers.Serializer[InboxFilters]):
         return attrs
 
 
-def _has_event(event_types: Collection[str]) -> Exists:
-    return Exists(InboxItemEvent.objects.filter(inbox_item_id=OuterRef("pk"), type__in=event_types))
-
-
-def filter_inbox_items(items: QuerySet[InboxItem], filters: InboxFilters) -> QuerySet[InboxItem]:
-    subject_types = filters.get("subject_type")
+def _filter_by_latest_event(
+    items: QuerySet[InboxItem], filters: InboxFilters
+) -> QuerySet[InboxItem]:
     event_types = filters.get("event_type")
     recipients = filters.get("recipient")
-
-    if subject_types:
-        items = items.filter(subject_type__in=subject_types)
-    if excluded_subjects := filters.get("exclude_subject_type"):
-        items = items.exclude(subject_type__in=excluded_subjects)
-    if "subject_id" in filters:
-        items = items.filter(subject_id=filters["subject_id"])
-    if event_types or recipients:
-        matching_event_types = event_types or inbox_item_event_type_registry.registrations.keys()
-        if recipients:
-            matching_event_types = [
-                event_type
-                for event_type in matching_event_types
-                if inbox_item_event_type_registry.get(event_type).recipient in recipients
-            ]
-        items = items.filter(_has_event(matching_event_types))
     excluded_types = set(filters.get("exclude_event_type", []))
     if excluded_recipients := filters.get("exclude_recipient"):
         excluded_types.update(
@@ -111,8 +92,39 @@ def filter_inbox_items(items: QuerySet[InboxItem], filters: InboxFilters) -> Que
             for key, event_type in inbox_item_event_type_registry.registrations.items()
             if event_type.recipient in excluded_recipients
         )
-    if excluded_types:
-        items = items.exclude(_has_event(excluded_types))
+    if not (event_types or recipients or excluded_types):
+        return items
+
+    latest_type = Subquery(
+        InboxItemEvent.objects.filter(inbox_item_id=OuterRef("pk"))
+        .order_by("-date_added", "-id")
+        .values("type")[:1]
+    )
+    if event_types or recipients:
+        matching_types = {
+            key
+            for key, event_type in inbox_item_event_type_registry.registrations.items()
+            if (not event_types or key in event_types)
+            and (not recipients or event_type.recipient in recipients)
+        }
+        return items.alias(latest_event_type=latest_type).filter(
+            latest_event_type__in=matching_types - excluded_types
+        )
+
+    # Items without events still pass an exclusion-only filter.
+    return items.alias(latest_event_type=Coalesce(latest_type, Value(""))).exclude(
+        latest_event_type__in=excluded_types
+    )
+
+
+def filter_inbox_items(items: QuerySet[InboxItem], filters: InboxFilters) -> QuerySet[InboxItem]:
+    items = _filter_by_latest_event(items, filters)
+    if subject_types := filters.get("subject_type"):
+        items = items.filter(subject_type__in=subject_types)
+    if excluded_subjects := filters.get("exclude_subject_type"):
+        items = items.exclude(subject_type__in=excluded_subjects)
+    if "subject_id" in filters:
+        items = items.filter(subject_id=filters["subject_id"])
     if "id" in filters:
         items = items.filter(id__in=filters["id"])
     is_read = filters.get("is_read")

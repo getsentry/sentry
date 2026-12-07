@@ -303,7 +303,7 @@ class OrganizationInboxIndexTest(APITestCase):
         )
         assert [entry["id"] for entry in response.data] == [str(team.id)]
 
-    def test_negative_filters_exclude_items_with_any_matching_event(self) -> None:
+    def test_negative_filters_apply_to_latest_event(self) -> None:
         mentioned = self.create_inbox_item(subject_id=str(self.group.id))
         assigned = self.create_inbox_item(subject_id=str(self.create_group().id))
         for item in (mentioned, assigned):
@@ -318,10 +318,18 @@ class OrganizationInboxIndexTest(APITestCase):
 
         response = self.get_success_response(
             self.organization.slug,
-            event_type="issue.team_mentioned",
+            event_type=["issue.team_mentioned", "issue.user_assigned"],
             exclude_event_type=["issue.user_assigned", "issue.team_assigned"],
         )
         assert [entry["id"] for entry in response.data] == [str(mentioned.id)]
+
+        response = self.get_success_response(
+            self.organization.slug, exclude_event_type="issue.team_mentioned"
+        )
+        assert [entry["id"] for entry in response.data] == [str(assigned.id)]
+
+        response = self.get_success_response(self.organization.slug, exclude_recipient="team")
+        assert [entry["id"] for entry in response.data] == [str(assigned.id)]
 
         response = self.get_success_response(self.organization.slug, exclude_recipient="user")
         assert [entry["id"] for entry in response.data] == [str(mentioned.id)]
@@ -388,7 +396,8 @@ class OrganizationInboxIndexTest(APITestCase):
             items_by_recipient["team"] + items_by_recipient["user"]
         )
 
-    def test_recipient_and_event_type_match_the_same_event(self) -> None:
+    @freeze_time()
+    def test_recipient_and_event_type_match_the_latest_event(self) -> None:
         item = self.create_inbox_item(subject_id=str(self.group.id))
         self.create_inbox_item_event(
             inbox_item=item,
@@ -400,6 +409,10 @@ class OrganizationInboxIndexTest(APITestCase):
             type="issue.user_assigned",
             data={"assignment_source": None, "activity_id": 1},
         )
+        with freeze_time(before_now(minutes=1)):
+            self.create_inbox_item_event(
+                inbox_item=item, type="issue.team_mentioned", data={"comment_id": 2}
+            )
 
         response = self.get_success_response(
             self.organization.slug, recipient="team", event_type="issue.user_assigned"
@@ -409,10 +422,13 @@ class OrganizationInboxIndexTest(APITestCase):
         response = self.get_success_response(
             self.organization.slug, recipient="team", event_type="issue.team_mentioned"
         )
-        assert [entry["id"] for entry in response.data] == [str(item.id)]
+        assert response.data == []
 
-        response = self.get_success_response(self.organization.slug, recipient="user")
+        response = self.get_success_response(
+            self.organization.slug, recipient="user", event_type="issue.user_assigned"
+        )
         assert [entry["id"] for entry in response.data] == [str(item.id)]
+        assert response.data[0]["latestEvent"]["type"] == "issue.user_assigned"
 
     def test_invalid_filters(self) -> None:
         for params in (
@@ -725,6 +741,7 @@ class OrganizationInboxUpdateTest(APITestCase):
         self.create_inbox_item_event(inbox_item=target, type="issue.user_assigned")
         self.create_inbox_item_event(inbox_item=target, type="issue.user_assigned")
         other_event = self.create_inbox_item(subject_id="2")
+        self.create_inbox_item_event(inbox_item=other_event, type="issue.user_assigned")
         self.create_inbox_item_event(inbox_item=other_event, type="issue.user_mentioned")
         already_read = self.create_inbox_item(
             subject_id="3", last_activity_at=before_now(minutes=1), last_read_at=timezone.now()
@@ -952,6 +969,7 @@ class OrganizationInboxDeleteTest(APITestCase):
         self.create_inbox_item_event(target, type="issue.user_assigned")
         self.create_inbox_item_event(target, type="issue.user_assigned")
         other_event = self.create_inbox_item(subject_id="2")
+        self.create_inbox_item_event(other_event, type="issue.user_assigned")
         self.create_inbox_item_event(other_event, type="issue.user_mentioned")
         already_read = self.create_inbox_item(
             subject_id="3", last_activity_at=before_now(minutes=1), last_read_at=timezone.now()
