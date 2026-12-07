@@ -40,6 +40,7 @@ from sentry.seer.agent.model_selection import (
     ModelSelectionSerializer,
     can_pick_chat_model,
     get_chat_model_selection,
+    get_chat_models,
     get_org_default_chat_model_selection,
 )
 from sentry.seer.agent.scm_connect_analytics import (
@@ -291,7 +292,12 @@ _MODEL_PICK_FIELDS: dict[int | str, Any] = {"is_chat": True, "session": {"model_
 
 
 def _can_pick_model(request: Request, organization: Organization) -> bool:
-    return features.has("organizations:token-billed-seer-enabled", organization, actor=request.user)
+    if not features.has(
+        "organizations:token-billed-seer-enabled", organization, actor=request.user
+    ):
+        return False
+    # Without models in seer.chat.models, nobody picks one.
+    return bool(get_chat_models().models)
 
 
 def _is_chat_run(resolved: ResolvedSeerRun) -> bool:
@@ -300,7 +306,7 @@ def _is_chat_run(resolved: ResolvedSeerRun) -> bool:
 
 def _get_starting_model_selection(
     organization: Organization, user_id: int | None
-) -> ModelSelection:
+) -> ModelSelection | None:
     """What a new chat starts on: the user's last pick, else the organization's default."""
     if user_id is None:
         return get_org_default_chat_model_selection(organization)

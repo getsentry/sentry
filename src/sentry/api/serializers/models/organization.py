@@ -655,9 +655,9 @@ class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerRespo
     dashboardsAsyncQueueParallelLimit: int
     storedAgenticTriageCohort: str | None
     defaultSeerChatModelSelection: Annotated[
-        ModelSelection,
+        ModelSelection | None,
         ApiDescription(
-            "Model and reasoning effort that Seer chats and Slack conversations run on when nobody picked one, for organizations on token-billed Seer"
+            "Model and reasoning effort that Seer chats and Slack conversations run on when nobody picked one, for organizations on token-billed Seer. Null when Seer chat offers no models"
         ),
     ]
 

@@ -38,7 +38,6 @@ from sentry.seer.agent.client_models import (
     SeerRunState,
 )
 from sentry.seer.agent.model_selection import (
-    DEFAULT_CHAT_MODEL_SELECTION,
     ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
     set_last_chat_model_selection,
 )
@@ -82,6 +81,10 @@ from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.action_log import capture_action_log
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
+from sentry.testutils.helpers.seer_chat_models import (
+    CHAT_MODEL_OPTIONS,
+    DEFAULT_CHAT_MODEL_SELECTION,
+)
 from sentry.types.activity import ActivityType
 from sentry.utils.locking import UnableToAcquireLock
 
@@ -1736,6 +1739,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
 class TestSeerAgentOperatorModelSelection(TestCase):
     def setUp(self) -> None:
         self.operator = SeerAgentOperator(MockAgentEntrypoint())
+        self.enterContext(override_options(CHAT_MODEL_OPTIONS))
 
     def _trigger(
         self,
@@ -1788,6 +1792,21 @@ class TestSeerAgentOperatorModelSelection(TestCase):
             mock_client.start_run.call_args.kwargs["model_selection"]
             == DEFAULT_CHAT_MODEL_SELECTION
         )
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @override_options({"seer.chat.models": [], "seer.chat.default-selection": {}})
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_new_conversation_without_models_keeps_seer_default(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
+        mock_client = self._trigger(mock_client_cls)
+
+        assert mock_client.start_run.call_args.kwargs["model_selection"] is None
 
     @with_feature("organizations:token-billed-seer-enabled")
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")

@@ -44,16 +44,16 @@ from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.organizationmapping import OrganizationMapping
 from sentry.models.organizationslugreservation import OrganizationSlugReservation
 from sentry.replays.models import OrganizationMemberReplayAccess
-from sentry.seer.agent.model_selection import (
-    CHAT_MODEL_EFFORTS,
-    DEFAULT_CHAT_MODEL_SELECTION,
-    ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
-)
+from sentry.seer.agent.model_selection import ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION
 from sentry.signals import project_created
 from sentry.silo.safety import unguarded_write
 from sentry.testutils.cases import APITestCase, TwoFactorAPITestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
+from sentry.testutils.helpers.seer_chat_models import (
+    CHAT_MODEL_OPTIONS,
+    DEFAULT_CHAT_MODEL_SELECTION,
+)
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode_of, cell_silo_test, create_test_cells
 from sentry.testutils.skips import requires_snuba
@@ -409,15 +409,26 @@ class OrganizationDetailsTest(OrganizationDetailsTestBase):
             assert "onboarding" not in response.data["features"]
 
     @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
     def test_default_seer_chat_model_selection_default(self) -> None:
         response = self.get_success_response(self.organization.slug)
         assert response.data["defaultSeerChatModelSelection"] == DEFAULT_CHAT_MODEL_SELECTION
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    def test_default_seer_chat_model_selection_is_null_without_models(self) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+        response = self.get_success_response(self.organization.slug)
+        assert response.data["defaultSeerChatModelSelection"] is None
 
     def test_default_seer_chat_model_selection_hidden_without_token_billing(self) -> None:
         response = self.get_success_response(self.organization.slug)
         assert "defaultSeerChatModelSelection" not in response.data
 
     @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
     def test_stored_chat_model_chat_no_longer_offers_falls_back_to_default(self) -> None:
         self.organization.update_option(
             ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
@@ -1466,6 +1477,7 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
                 self.get_error_response(self.organization.slug, status_code=400, **data)
 
     @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
     def test_default_seer_chat_model_selection_can_be_set(self) -> None:
         pick = {"model": "opus-5.5", "reasoning_effort": "xhigh"}
         response = self.get_success_response(
@@ -1482,6 +1494,22 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         assert response.data["defaultSeerChatModelSelection"] == pick
         assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) == pick
 
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
+    def test_first_default_seer_chat_model_selection_is_audited(self) -> None:
+        with assume_test_silo_mode_of(AuditLogEntry):
+            AuditLogEntry.objects.filter(organization_id=self.organization.id).delete()
+
+        with outbox_runner():
+            self.get_success_response(
+                self.organization.slug, defaultSeerChatModelSelection=DEFAULT_CHAT_MODEL_SELECTION
+            )
+
+        with assume_test_silo_mode_of(AuditLogEntry):
+            log = AuditLogEntry.objects.get(organization_id=self.organization.id)
+        assert "defaultSeerChatModelSelection" in log.data
+
+    @override_options(CHAT_MODEL_OPTIONS)
     def test_default_seer_chat_model_selection_requires_token_billing(self) -> None:
         response = self.get_error_response(
             self.organization.slug,
@@ -1492,6 +1520,7 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) is None
 
     @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
     def test_default_seer_chat_model_selection_rejects_model_chat_does_not_offer(self) -> None:
         response = self.get_error_response(
             self.organization.slug,
@@ -1502,7 +1531,13 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) is None
 
     @with_feature("organizations:token-billed-seer-enabled")
-    @patch.dict(CHAT_MODEL_EFFORTS, {"tiny-1": ("low",)})
+    @override_options(
+        {
+            "seer.chat.models": [
+                {"alias": "tiny-1", "label": "Tiny 1", "efforts": ["low"], "default_effort": "low"}
+            ]
+        }
+    )
     def test_default_seer_chat_model_selection_rejects_effort_model_lacks(self) -> None:
         response = self.get_error_response(
             self.organization.slug,
