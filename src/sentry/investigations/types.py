@@ -1,0 +1,40 @@
+from __future__ import annotations
+
+from typing import Any, NotRequired, TypedDict
+
+
+class InvestigationParticipant(TypedDict):
+    """Someone Seer found to involve in an investigation."""
+
+    name: str
+    email: NotRequired[str]
+
+
+class ParticipantsArtifact(TypedDict):
+    participants: list[InvestigationParticipant]
+
+
+def parse_investigation_participant(value: Any) -> InvestigationParticipant | None:
+    if not isinstance(value, dict):
+        return None
+    name, email = value.get("name"), value.get("email")
+    if not isinstance(name, str) or not name.strip():
+        return None
+    name = name.strip()
+    if isinstance(email, str) and email:
+        return InvestigationParticipant(name=name, email=email)
+    return InvestigationParticipant(name=name)
+
+
+def parse_participants_artifact(value: Any) -> ParticipantsArtifact | None:
+    """A `ParticipantsArtifact` output, keeping only the participants that parse."""
+    participants = value.get("participants") if isinstance(value, dict) else None
+    if not isinstance(participants, list):
+        return None
+    return ParticipantsArtifact(
+        participants=[
+            participant
+            for item in participants
+            if (participant := parse_investigation_participant(item)) is not None
+        ]
+    )

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest import mock
 
@@ -22,36 +22,116 @@ from sentry.search.eap.types import AdditionalQueries, EAPResponse
 from sentry.search.events.types import SnubaParams
 from sentry.snuba import discover
 from sentry.snuba.spans_rpc import Spans
+from sentry.testutils.helpers.datetime import freeze_time
+
+NOW = datetime(2024, 1, 2, 12, 0, 0, tzinfo=timezone.utc)
+
+
+def stats_period_request() -> Any:
+    query = QueryDict(mutable=True)
+    query["statsPeriod"] = "6h"
+    return mock.Mock(GET=query)
+
+
+def absolute_request() -> Any:
+    query = QueryDict(mutable=True)
+    query["start"] = "2024-01-02T06:00:00"
+    query["end"] = "2024-01-02T12:00:00"
+    return mock.Mock(GET=query)
+
+
+def window_ending(end: datetime) -> SnubaParams:
+    return SnubaParams(start=end - timedelta(hours=6), end=end)
 
 
 def test_legacy_dataset_is_not_cache_candidate() -> None:
-    query = QueryDict(mutable=True)
-    query["statsPeriod"] = "6h"
-    request = mock.Mock(GET=query)
-    assert not cache_candidate(
-        request,
-        discover,
-        None,
-        AdditionalQueries(),
-    )
-    assert cache_candidate(
-        request,
-        Spans,
-        None,
-        AdditionalQueries(),
-    )
+    request = stats_period_request()
+    params = window_ending(NOW)
+    assert not cache_candidate(request, discover, None, AdditionalQueries(), params, 60)
+    assert cache_candidate(request, Spans, None, AdditionalQueries(), params, 60)
 
 
 def test_additional_query_is_not_cache_candidate() -> None:
-    query = QueryDict(mutable=True)
-    query["statsPeriod"] = "6h"
-    request = mock.Mock(GET=query)
     assert not cache_candidate(
-        request,
+        stats_period_request(),
         Spans,
         None,
         AdditionalQueries(span=["is_starred_transaction:true"]),
+        window_ending(NOW),
+        60,
     )
+
+
+@pytest.mark.parametrize(
+    ("end", "rollup", "expected"),
+    [
+        pytest.param(NOW, 60, True, id="ends now"),
+        pytest.param(NOW - timedelta(seconds=16), 60, True, id="ends seconds ago"),
+        pytest.param(NOW + timedelta(minutes=5), 60, True, id="ends in the future"),
+        pytest.param(NOW - timedelta(seconds=90), 30, True, id="ingestion delay is the minimum"),
+        pytest.param(NOW - timedelta(minutes=2), 60, True, id="two buckets ago"),
+        pytest.param(NOW - timedelta(minutes=3), 60, False, id="three buckets ago"),
+        pytest.param(NOW - timedelta(hours=1), 1800, True, id="two large buckets ago"),
+        pytest.param(NOW - timedelta(days=1), 3600, False, id="ends yesterday"),
+    ],
+)
+def test_absolute_window_is_cache_candidate_when_it_ends_near_now(
+    end: datetime, rollup: int, expected: bool
+) -> None:
+    with freeze_time(NOW):
+        candidate = cache_candidate(
+            absolute_request(), Spans, None, AdditionalQueries(), window_ending(end), rollup
+        )
+    assert candidate is expected
+
+
+@mock.patch("sentry.api.helpers.timeseries_cache.sentry_sdk.set_attribute")
+def test_ends_near_now_sets_attribute(set_attribute: mock.MagicMock) -> None:
+    with freeze_time(NOW):
+        assert cache_candidate(
+            absolute_request(), Spans, None, AdditionalQueries(), window_ending(NOW), 60
+        )
+    set_attribute.assert_called_once_with("query.cache.ends_near_now", "true")
+
+
+@mock.patch("sentry.api.helpers.timeseries_cache.sentry_sdk.set_attribute")
+def test_stats_period_does_not_set_ends_near_now(set_attribute: mock.MagicMock) -> None:
+    with freeze_time(NOW):
+        assert cache_candidate(
+            stats_period_request(), Spans, None, AdditionalQueries(), window_ending(NOW), 60
+        )
+    set_attribute.assert_not_called()
+
+
+def test_stats_period_is_cache_candidate_whatever_the_end() -> None:
+    with freeze_time(NOW):
+        assert cache_candidate(
+            stats_period_request(),
+            Spans,
+            None,
+            AdditionalQueries(),
+            window_ending(NOW - timedelta(days=1)),
+            60,
+        )
+
+
+def test_recent_absolute_window_still_needs_a_cacheable_query() -> None:
+    params = window_ending(NOW)
+    with freeze_time(NOW):
+        assert not cache_candidate(
+            absolute_request(), discover, None, AdditionalQueries(), params, 60
+        )
+        assert not cache_candidate(
+            absolute_request(), Spans, timedelta(days=1), AdditionalQueries(), params, 60
+        )
+        assert not cache_candidate(
+            absolute_request(),
+            Spans,
+            None,
+            AdditionalQueries(span=["is_starred_transaction:true"]),
+            params,
+            60,
+        )
 
 
 @pytest.mark.parametrize(

@@ -1,36 +1,22 @@
-import {generatePath} from 'react-router';
-import trim from 'lodash/trim';
+import {Navigate, useLocation} from 'react-router';
 import trimEnd from 'lodash/trimEnd';
 import trimStart from 'lodash/trimStart';
 
-import {Redirect} from 'sentry/components/redirect';
+import {generateMatchedPath, useMatchedRoute} from 'sentry/router/useMatchedRoute';
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import {normalizeUrl} from './url/normalizeUrl';
-import {recreateRoute} from './recreateRoute';
 import {testableWindowLocation} from './testableWindowLocation';
 import {useOrganization} from './useOrganization';
-import {useParams} from './useParams';
-import {useRoutes} from './useRoutes';
 
 /**
- * withDomainRedirect is a higher-order component (HOC) meant to be used with <Route /> components within
- * static/app/routes.tsx whose route paths contains the :orgId parameter at least once.
- * For example:
- *
- *  <Route
- *    path="/organizations/:orgId/issues/(searches/:searchId/)"
- *    component={withDomainRedirect(errorHandler(IssueListContainer))}
- *  / >
- *
- * withDomainRedirect checks if the associated route path is accessed within a customer domain (e.g. orgslug.sentry.io),
- * then redirect the browser to a route path with /organization/:orgId/ and /:orgId/ omitted (in that order).
- * For example, redirect /organizations/:orgId/issues/(searches/:searchId/) to /issues/(searches/:searchId/)
- *
- * If a redirect should occur, then a Sentry event will be emitted.
- *
- * If either a customer domain is not being used, or if :orgId is not present in the route path, then WrappedComponent
- * is rendered.
+ * On a customer domain, redirects organization-prefixed routes to their shorter
+ * form, such as `/organizations/:orgId/issues/` to `/issues/`.
+ * Legacy aliases can specify a customer-domain destination on the route handle.
+ * Same-domain redirects replace the history entry.
+ * When the current organization and subdomain are both known, a slug mismatch
+ * or disabled multi-region support triggers a full reload through the main
+ * Sentry URL so the server can choose the destination.
  */
 export function withDomainRedirect(WrappedComponent: React.ComponentType<any>) {
   // eslint-disable-next-line @typescript-eslint/no-restricted-types
@@ -38,48 +24,37 @@ export function withDomainRedirect(WrappedComponent: React.ComponentType<any>) {
     const {customerDomain, links, features} = ConfigStore.getState();
     const {sentryUrl} = links;
     const currentOrganization = useOrganization({allowNull: true});
-    const params = useParams();
-    const routes = useRoutes();
+    const {pattern, params, handle} = useMatchedRoute();
+    const {search, hash} = useLocation();
 
-    if (customerDomain) {
-      // Customer domain is being used on a route that has an :orgId parameter.
-      const redirectPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-      const redirectURL = `${trimEnd(sentryUrl, '/')}/${trimStart(redirectPath, '/')}`;
-
-      // If we have domain information, but the subdomain and slug are different
-      // redirect to the slug path and let django decide what happens next.
-      if (
-        currentOrganization &&
-        customerDomain.subdomain &&
-        (currentOrganization.slug !== customerDomain.subdomain ||
-          !features.has('system:multi-region'))
-      ) {
-        testableWindowLocation.replace(redirectURL);
-        return null;
-      }
-
-      // Regenerate the full route with the :orgId parameter omitted.
-      const newParams = {...params} as Record<string, string>;
-      Object.keys(params).forEach(param => {
-        newParams[param] = `:${param}`;
-      });
-      const fullRoute = recreateRoute('', {routes, params: newParams});
-      const orglessSlugRoute = normalizeUrl(fullRoute, {forceCustomerDomain: true});
-
-      if (orglessSlugRoute === fullRoute) {
-        // :orgId is not present in the route, so we do not need to perform a redirect here.
-        return <WrappedComponent {...props} />;
-      }
-
-      const orglessRedirectPath = generatePath(orglessSlugRoute, params);
-      const redirectOrgURL = `/${trim(orglessRedirectPath, '/')}/${
-        window.location.search
-      }${window.location.hash}`;
-
-      // Redirect to a route path with :orgId omitted.
-      return <Redirect to={redirectOrgURL} />;
+    if (!customerDomain) {
+      return <WrappedComponent {...props} />;
     }
 
-    return <WrappedComponent {...props} />;
+    if (
+      currentOrganization &&
+      customerDomain.subdomain &&
+      (currentOrganization.slug !== customerDomain.subdomain ||
+        !features.has('system:multi-region'))
+    ) {
+      const redirectPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      const serverRedirectUrl = `${trimEnd(sentryUrl, '/')}/${trimStart(redirectPath, '/')}`;
+      testableWindowLocation.replace(serverRedirectUrl);
+      return null;
+    }
+
+    const orglessPattern =
+      handle &&
+      typeof handle === 'object' &&
+      'customerDomainRedirectTo' in handle &&
+      typeof handle.customerDomainRedirectTo === 'string'
+        ? handle.customerDomainRedirectTo
+        : normalizeUrl(pattern, {forceCustomerDomain: true});
+    if (orglessPattern === pattern) {
+      return <WrappedComponent {...props} />;
+    }
+
+    const pathname = generateMatchedPath(orglessPattern, params);
+    return <Navigate to={{pathname, search, hash}} replace />;
   };
 }

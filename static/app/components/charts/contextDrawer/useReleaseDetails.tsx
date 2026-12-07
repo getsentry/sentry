@@ -30,7 +30,6 @@ export function useReleaseDetails(rows: readonly AnnotationItem[]) {
         // turns that filter off, so archived releases get details too.
         status: '',
       },
-      headers: {'X-Performance-Optimizations': 'enabled'},
       staleTime: 30_000,
     }),
     placeholderData: keepPreviousData,

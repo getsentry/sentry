@@ -11,7 +11,7 @@ import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {Flex, Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -19,7 +19,6 @@ import type {InviteStatus} from 'sentry/components/modals/inviteMembersModal/typ
 import type {InviteModalRenderFunc} from 'sentry/components/modals/memberInviteModalCustomization';
 import {InviteModalHook} from 'sentry/components/modals/memberInviteModalCustomization';
 import {RoleSelectControl} from 'sentry/components/roleSelectControl';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TeamSelector} from 'sentry/components/teamSelector';
 import {t, tct, tn} from 'sentry/locale';
 import type {MissingMember, Organization, OrgRole} from 'sentry/types/organization';
@@ -225,44 +224,44 @@ export function InviteMissingMembersModal({
       <h4>{t('Invite Your Dev Team')}</h4>
       {headerInfo}
       <StyledSimpleTable columns={INVITE_COLUMNS} customSections>
-        <SimpleTable.Head sticky>
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>
+        <Table.Head sticky>
+          <Table.HeaderRow>
+            <Table.HeaderCell>
               <Checkbox
                 aria-label={selectedAll ? t('Deselect All') : t('Select All')}
                 onChange={() => selectAll(!selectedAll)}
                 checked={selectedAll}
               />
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('User Information')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>
+            </Table.HeaderCell>
+            <Table.HeaderCell>{t('User Information')}</Table.HeaderCell>
+            <Table.HeaderCell>
               <Flex gap="xs">
                 {t('Recent Commits')}
                 <Tooltip title={t('Based on the last 30 days of commit data')}>
                   <IconInfo size="xs" />
                 </Tooltip>
               </Flex>
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Role')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Team')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
-        </SimpleTable.Head>
-        <SimpleTable.Body>
+            </Table.HeaderCell>
+            <Table.HeaderCell>{t('Role')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Team')}</Table.HeaderCell>
+          </Table.HeaderRow>
+        </Table.Head>
+        <Table.Body>
           {memberInvites?.map((member, i) => {
             const checked = memberInvites[i]!.selected;
             const username = member.externalId.split(':').pop();
             const isTeamRolesAllowed =
               allowedRolesMap[member.role]?.isTeamRolesAllowed ?? true;
             return (
-              <SimpleTable.Row key={i}>
-                <SimpleTable.RowCell>
+              <Table.Row key={i}>
+                <Table.RowCell>
                   <Checkbox
                     aria-label={t('Select %s', member.email)}
                     checked={checked}
                     onChange={() => toggleCheckbox(!checked, i)}
                   />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell align="start" direction="column" justify="center">
+                </Table.RowCell>
+                <Table.RowCell align="start" direction="column" justify="center">
                   <InlineContentRow>
                     <IconGithub size="sm" />
                     <StyledExternalLink href={`https://github.com/${username}`}>
@@ -270,12 +269,12 @@ export function InviteMissingMembersModal({
                     </StyledExternalLink>
                   </InlineContentRow>
                   <MemberEmail>{member.email}</MemberEmail>
-                </SimpleTable.RowCell>
+                </Table.RowCell>
                 <ContentRow>
                   <IconCommit size="sm" />
                   {member.commitCount}
                 </ContentRow>
-                <SimpleTable.RowCell>
+                <Table.RowCell>
                   <RoleSelectControl
                     aria-label={t('Role')}
                     data-test-id="select-role"
@@ -287,8 +286,8 @@ export function InviteMissingMembersModal({
                     menuPortalTarget={modalContainerRef?.current}
                     isInsideModal
                   />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
+                </Table.RowCell>
+                <Table.RowCell>
                   <TeamSelector
                     value={Array.from(member.teamSlugs)}
                     aria-label={t('Add to Team')}
@@ -305,11 +304,11 @@ export function InviteMissingMembersModal({
                     menuPortalTarget={modalContainerRef?.current}
                     isInsideModal
                   />
-                </SimpleTable.RowCell>
-              </SimpleTable.Row>
+                </Table.RowCell>
+              </Table.Row>
             );
           })}
-        </SimpleTable.Body>
+        </Table.Body>
       </StyledSimpleTable>
       <Flex justify="between">
         <div>
@@ -359,7 +358,7 @@ export function InviteMissingMembersModal({
   );
 }
 
-const StyledSimpleTable = styled(SimpleTable)`
+const StyledSimpleTable = styled(Table)`
   overflow: scroll;
   max-height: 475px;
 `;
@@ -371,7 +370,7 @@ const contentRowStyle = (p: {theme: Theme}) => css`
   gap: ${p.theme.space.sm};
 `;
 
-const ContentRow = styled(SimpleTable.RowCell)`
+const ContentRow = styled(Table.RowCell)`
   ${contentRowStyle}
 `;
 

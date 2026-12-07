@@ -60,7 +60,7 @@ from sentry.preprod.models import (
     PreprodSnapshotMetrics,
 )
 from sentry.replays.models import ReplayDeletionJobModel
-from sentry.service_accounts.models import ServiceAccount
+from sentry.service_accounts.models import ServiceAccount, ServiceAccountToken
 from sentry.services.eventstore.models import Event
 from sentry.silo.base import SiloMode
 from sentry.telemetry_classifiers.models import TelemetryClassifier
@@ -119,6 +119,8 @@ if TYPE_CHECKING:
         InvestigationOrchestrationCommand,
         InvestigationOrchestrationEvent,
         InvestigationOrchestrationRun,
+        WorkflowNodeRun,
+        WorkflowRun,
     )
     from sentry.issues.models.issuemergeoperation import IssueMergeOperation, IssueUnmergeOperation
     from sentry.models.apiapplication import ApiApplication
@@ -166,6 +168,7 @@ if TYPE_CHECKING:
         NotebookFavoriteUser,
         NotebookProject,
         NotebookSeen,
+        NotebookWorkflowRun,
     )
     from sentry.notifications.models.inboxitem import InboxItem
     from sentry.notifications.models.inboxitemevent import InboxItemEvent
@@ -349,6 +352,15 @@ class Fixtures:
         self, *args: Any, **kwargs: Any
     ) -> InvestigationOrchestrationRun:
         return Factories.create_investigation_orchestration_run(*args, **kwargs)
+
+    def create_workflow_run(self, *args: Any, **kwargs: Any) -> WorkflowRun:
+        return Factories.create_workflow_run(*args, **kwargs)
+
+    def create_workflow_node_run(self, *args: Any, **kwargs: Any) -> WorkflowNodeRun:
+        return Factories.create_workflow_node_run(*args, **kwargs)
+
+    def create_notebook_workflow_run(self, *args: Any, **kwargs: Any) -> NotebookWorkflowRun:
+        return Factories.create_notebook_workflow_run(*args, **kwargs)
 
     def create_investigation_orchestration_event(
         self, *args: Any, **kwargs: Any
@@ -970,6 +982,9 @@ class Fixtures:
 
     def create_service_account(self, *args: Any, **kwargs: Any) -> ServiceAccount:
         return Factories.create_service_account(*args, **kwargs)
+
+    def create_service_account_token(self, *args: Any, **kwargs: Any) -> ServiceAccountToken:
+        return Factories.create_service_account_token(*args, **kwargs)
 
     def create_organization_contributor(
         self,

@@ -1,9 +1,20 @@
 import type * as React from 'react';
-import {createContext, Fragment, useContext, useMemo, useRef, useState} from 'react';
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
+import {FocusScope, useFocusManager} from '@react-aria/focus';
 import {mergeRefs} from '@react-aria/utils';
 import {IconClose} from '@sentry/icons/close';
+import {useIsPresent} from 'framer-motion';
 
 import {Button} from '@sentry/scraps/button';
 import {ContainerQueryProvider} from '@sentry/scraps/layout';
@@ -11,6 +22,8 @@ import {useOverlayContext} from '@sentry/scraps/overlayContext';
 import {SlideOverPanel} from '@sentry/scraps/slideOverPanel';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
+
+import {isModalOpen, subscribeToModalOpen} from '../modal/state';
 
 import type {DrawerOptions} from './globalDrawer';
 import {
@@ -69,6 +82,9 @@ export function DrawerPanel({
   const {panelRef, resizeHandleRef, handleResizeStart, persistedWidthPercent, enabled} =
     useDrawerResizing({drawerKey, drawerWidth, drawerMaxWidth, enabled: resizable});
   const [tooltipContainer, setTooltipContainer] = useState<HTMLDivElement | null>(null);
+  const isBlocking = mode === 'blocking';
+  const isPresent = useIsPresent();
+  const isDialogOpen = useSyncExternalStore(subscribeToModalOpen, isModalOpen);
 
   // Calculate actual drawer width in pixels
   const actualDrawerWidth =
@@ -77,43 +93,70 @@ export function DrawerPanel({
   return (
     <DrawerContainer mode={mode}>
       <DrawerWidthContext.Provider value={actualDrawerWidth}>
-        <DrawerSlidePanel
-          mode={mode}
-          minPanelWidth={minPanelWidth}
-          topOffset={topOffset === undefined ? undefined : `${topOffset}px`}
-          height={topOffset === undefined ? undefined : `calc(100% - ${topOffset}px)`}
-          ariaLabel={ariaLabel}
-          position="right"
-          ref={mergeRefs(panelRef, ref, (node: HTMLDivElement | null) =>
-            setTooltipContainer(node)
-          )}
-          panelWidth="var(--drawer-width)" // Initial width only
-          className="drawer-panel"
+        <FocusScope
+          contain={isBlocking && isPresent && !isDialogOpen}
+          restoreFocus={isBlocking}
         >
-          {drawerKey && enabled && (
-            <ResizeHandle
-              ref={resizeHandleRef}
-              onMouseDown={handleResizeStart}
-              data-at-min-width={(persistedWidthPercent <= MIN_WIDTH_PERCENT).toString()}
-              data-at-max-width={(
-                Math.abs(persistedWidthPercent - MAX_WIDTH_PERCENT) < 1
-              ).toString()}
-            />
-          )}
-          {/*
+          <DrawerSlidePanel
+            mode={mode}
+            tabIndex={isBlocking ? -1 : undefined}
+            minPanelWidth={minPanelWidth}
+            topOffset={topOffset === undefined ? undefined : `${topOffset}px`}
+            height={topOffset === undefined ? undefined : `calc(100% - ${topOffset}px)`}
+            ariaLabel={ariaLabel}
+            position="right"
+            ref={mergeRefs(panelRef, ref, (node: HTMLDivElement | null) =>
+              setTooltipContainer(node)
+            )}
+            panelWidth="var(--drawer-width)" // Initial width only
+            className="drawer-panel"
+          >
+            {drawerKey && enabled && (
+              <ResizeHandle
+                ref={resizeHandleRef}
+                onMouseDown={handleResizeStart}
+                data-at-min-width={(
+                  persistedWidthPercent <= MIN_WIDTH_PERCENT
+                ).toString()}
+                data-at-max-width={(
+                  Math.abs(persistedWidthPercent - MAX_WIDTH_PERCENT) < 1
+                ).toString()}
+              />
+            )}
+            {/*
             This provider allows data passed to openDrawer to be accessed by drawer components.
             For example: <DrawerHeader />, will trigger the custom onClose callback set in openDrawer
             when it's button is pressed.
           */}
-          <TooltipContext value={{container: tooltipContainer}}>
-            <DrawerContentContext value={{onClose, ariaLabel}}>
-              {children}
-            </DrawerContentContext>
-          </TooltipContext>
-        </DrawerSlidePanel>
+            <TooltipContext value={{container: tooltipContainer}}>
+              <DrawerContentContext value={{onClose, ariaLabel}}>
+                {children}
+                {/* Keep this last so the content's focus effects, including autoFocus,
+                    run before the drawer applies its default focus. */}
+                {isBlocking && isPresent && <DrawerInitialFocus panelRef={panelRef} />}
+              </DrawerContentContext>
+            </TooltipContext>
+          </DrawerSlidePanel>
+        </FocusScope>
       </DrawerWidthContext.Provider>
     </DrawerContainer>
   );
+}
+
+function DrawerInitialFocus({panelRef}: {panelRef: React.RefObject<HTMLDivElement>}) {
+  const focusManager = useFocusManager();
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel || isModalOpen() || panel.contains(panel.ownerDocument.activeElement)) {
+      return;
+    }
+    if (!focusManager?.focusFirst({tabbable: true})) {
+      panel.focus({preventScroll: true});
+    }
+  }, [focusManager, panelRef]);
+
+  return null;
 }
 
 export interface DrawerHeaderProps {

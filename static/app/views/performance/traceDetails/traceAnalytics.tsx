@@ -4,7 +4,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {parseAsRawList} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
 
 import type {TraceDrawerActionKind} from './traceDrawer/details/utils';
 import type {TraceShape, TraceTree} from './traceModels/traceTree';
@@ -252,6 +252,15 @@ const trackCompressedTimelinePreferenceChange = (
 ) =>
   trackAnalytics('trace.preferences.compressed_timeline_change', {organization, enabled});
 
+const trackClockDriftCorrectionPreferenceChange = (
+  organization: Organization,
+  enabled: boolean
+) =>
+  trackAnalytics('trace.preferences.clock_drift_correction_change', {
+    organization,
+    enabled,
+  });
+
 const traceAnalytics = {
   // Trace Onboarding
   trackTracingOnboarding,
@@ -290,6 +299,7 @@ const traceAnalytics = {
   trackAutogroupingPreferenceChange,
   trackMissingInstrumentationPreferenceChange,
   trackCompressedTimelinePreferenceChange,
+  trackClockDriftCorrectionPreferenceChange,
   // Trace Drawer Details
   trackEAPSpanHasDetails,
   trackGenAISpanDetailsViewed,
