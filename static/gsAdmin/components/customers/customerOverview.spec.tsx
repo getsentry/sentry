@@ -1,7 +1,6 @@
 import moment from 'moment-timezone';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {ManualPauseFixture} from 'getsentry-test/fixtures/manualPause';
 import {MetricHistoryFixture} from 'getsentry-test/fixtures/metricHistory';
 import {SeerReservedBudgetFixture} from 'getsentry-test/fixtures/reservedBudget';
 import {
@@ -24,31 +23,6 @@ import {CustomerOverview} from 'admin/components/customers/customerOverview';
 import {AddOnCategory} from 'getsentry/types';
 
 describe('CustomerOverview', () => {
-  beforeEach(() => {
-    MockApiClient.addMockResponse({url: '/_admin/customers/org-slug/pauses/', body: []});
-  });
-
-  it('shows an organization pause', async () => {
-    const organization = OrganizationFixture();
-    const subscription = SubscriptionFixture({organization});
-    MockApiClient.addMockResponse({
-      url: `/_admin/customers/${organization.slug}/pauses/`,
-      body: [ManualPauseFixture()],
-    });
-
-    render(
-      <CustomerOverview
-        customer={subscription}
-        onAction={jest.fn()}
-        organization={organization}
-      />
-    );
-
-    expect(
-      await screen.findByText(/Ingestion is paused for the whole organization since/)
-    ).toBeInTheDocument();
-  });
-
   it('renders DetailLabels for SubscriptionSummary section', () => {
     const organization = OrganizationFixture();
     const subscription = SubscriptionFixture({organization});

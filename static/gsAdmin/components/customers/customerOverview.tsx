@@ -27,7 +27,6 @@ import {CustomerStatus} from 'admin/components/customerStatus';
 import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer, DetailsHeading} from 'admin/components/detailsContainer';
 import {ExtendProductTrialAction} from 'admin/components/extendProductTrialAction';
-import {ManualPausesNotice} from 'admin/components/manualPausesNotice';
 import {getLogQuery} from 'admin/utils';
 import {BILLED_DATA_CATEGORY_INFO, UNLIMITED} from 'getsentry/constants';
 import type {
@@ -165,7 +164,6 @@ function ReservedData({customer}: ReservedDataProps) {
 
   return (
     <Fragment>
-      <ManualPausesNotice orgId={customer.slug} />
       {sortCategories(customer.categories).map(categoryHistory => {
         const category = categoryHistory.category;
         const categoryName = getPlanCategoryName({
