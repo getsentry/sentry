@@ -6,7 +6,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 import {
@@ -27,7 +27,9 @@ function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRend
   return (
     <Fragment>
       <Header>
-        <h3>{t('Choose Integration Type')}</h3>
+        <Heading as="h3" size="xl">
+          {t('Choose Integration Type')}
+        </Heading>
       </Header>
       <Body>
         <Alert.Container>
@@ -53,7 +55,7 @@ function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRend
         <Stack gap="xl">
           <Stack gap="sm">
             <Text bold>{t('Start from scratch')}</Text>
-            <Stack border="primary" radius="md">
+            <Stack borderColor="primary" radius="md">
               <ChoiceRow
                 title={t('Internal Integration')}
                 description={tct(
@@ -139,7 +141,7 @@ function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRend
                   {t('Get started with a pre-configured internal integration.')}
                 </Text>
               </Stack>
-              <Stack border="primary" radius="md">
+              <Stack borderColor="primary" radius="md">
                 {templates.map((template, index) => (
                   <Fragment key={template.slug}>
                     {index > 0 && <Stack.Separator />}

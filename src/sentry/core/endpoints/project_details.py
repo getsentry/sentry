@@ -271,6 +271,12 @@ E.g. `{'user': ['id', 'email']}`""",
         help_text="""A list of strings with tag keys to highlight on this project's issues.
 E.g. `['release', 'environment']`""",
     )
+    impactAssessmentProjectContext = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=4_000,
+        help_text="Customer-provided guidance about the project's user-facing purpose.",
+    )
     digestsMinDelay = serializers.IntegerField(
         required=False,
         min_value=60,
@@ -644,6 +650,14 @@ E.g. `['release', 'environment']`""",
             )
         return value
 
+    def validate_impactAssessmentProjectContext(self, value: str) -> str:
+        organization = self.context["project"].organization
+        if not features.has("organizations:seer-impact-assessment", organization):
+            raise serializers.ValidationError(
+                "Organization does not have the impact assessment feature enabled."
+            )
+        return value
+
     def validate_debugFilesRole(self, value: str | None) -> str | None:
         if value is None:
             return value
@@ -916,6 +930,16 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
         if result.get("highlightTags") is not None:
             if project.update_option("sentry:highlight_tags", result["highlightTags"]):
                 changed_proj_settings["sentry:highlight_tags"] = result["highlightTags"]
+        if "impactAssessmentProjectContext" in result:
+            context = result["impactAssessmentProjectContext"] or None
+            old_context = project.get_option("sentry:impact_assessment_project_context") or None
+            if old_context != context:
+                if context:
+                    project.update_option("sentry:impact_assessment_project_context", context)
+                else:
+                    project.delete_option("sentry:impact_assessment_project_context")
+                changed_proj_settings["old_impact_assessment_project_context"] = old_context
+                changed_proj_settings["new_impact_assessment_project_context"] = context
         if "storeCrashReports" in result:
             if project.get_option("sentry:store_crash_reports") != result["storeCrashReports"]:
                 changed_proj_settings["sentry:store_crash_reports"] = result["storeCrashReports"]
@@ -1296,6 +1320,7 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                     "sentry:blacklisted_ips",
                     clean_newline_inputs(options["filters:blacklisted_ips"]),
                 )
+            updated_by_id = acting_user_id(request.user)
             if f"filters:{FilterTypes.RELEASES}" in options:
                 if features.has("projects:custom-inbound-filters", project, actor=request.user):
                     set_list(
@@ -1305,6 +1330,7 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                             FilterTypes.RELEASES,
                             options[f"filters:{FilterTypes.RELEASES}"].split("\n"),
                         ),
+                        updated_by_id=updated_by_id,
                     )
                 else:
                     return Response({"detail": "You do not have that feature enabled"}, status=400)
@@ -1317,6 +1343,7 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                             FilterTypes.ERROR_MESSAGES,
                             options[f"filters:{FilterTypes.ERROR_MESSAGES}"].split("\n"),
                         ),
+                        updated_by_id=updated_by_id,
                     )
                 else:
                     return Response({"detail": "You do not have that feature enabled"}, status=400)
@@ -1333,6 +1360,7 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                             FilterTypes.LOG_MESSAGES,
                             options[f"filters:{FilterTypes.LOG_MESSAGES}"].split("\n"),
                         ),
+                        updated_by_id=updated_by_id,
                     )
                 else:
                     return Response({"detail": "You do not have that feature enabled"}, status=400)
@@ -1349,11 +1377,14 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                             FilterTypes.TRACE_METRIC_NAMES,
                             options[f"filters:{FilterTypes.TRACE_METRIC_NAMES}"].split("\n"),
                         ),
+                        updated_by_id=updated_by_id,
                     )
                 else:
                     return Response({"detail": "You do not have that feature enabled"}, status=400)
             if "copy_from_project" in result:
-                if not project.copy_settings_from(result["copy_from_project"]):
+                if not project.copy_settings_from(
+                    result["copy_from_project"], updated_by_id=updated_by_id
+                ):
                     return Response({"detail": "Copy project settings failed."}, status=409)
 
             if "sentry:dynamic_sampling_biases" in changed_proj_settings:

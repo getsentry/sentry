@@ -183,7 +183,6 @@ export function AgentsCharts() {
                 <WidgetCard
                   disableFullscreen
                   disableTableActions
-                  disableZoom
                   dashboardFilters={dashboard.filters}
                   selection={selection}
                   showContextMenu

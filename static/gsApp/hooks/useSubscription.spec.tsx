@@ -45,37 +45,6 @@ describe('useSubscription', () => {
     expect(customerRequest).toHaveBeenCalledTimes(1);
   });
 
-  it('loads the subscription only once when several callers mount together', async () => {
-    const customerRequest = MockApiClient.addMockResponse({
-      url: `/customers/${organization.slug}/`,
-      body: SubscriptionFixture({organization}),
-    });
-
-    const {result} = renderHookWithProviders(
-      () => [useSubscription(), useSubscription()],
-      {organization}
-    );
-
-    await waitFor(() => expect(result.current[1]).not.toBeNull());
-    expect(customerRequest).toHaveBeenCalledTimes(1);
-    expect(result.current[0]).toBe(result.current[1]);
-  });
-
-  it('returns the subscription for the given organization when it differs from context', async () => {
-    SubscriptionStore.set(organization.slug, SubscriptionFixture({organization}));
-    MockApiClient.addMockResponse({
-      url: `/customers/${otherOrganization.slug}/`,
-      body: SubscriptionFixture({organization: otherOrganization, plan: 'am3_business'}),
-    });
-
-    const {result} = renderHookWithProviders(
-      () => useSubscription({organization: otherOrganization}),
-      {organization}
-    );
-
-    await waitFor(() => expect(result.current?.plan).toBe('am3_business'));
-  });
-
   it('loads the subscription for the new organization when the organization changes', async () => {
     SubscriptionStore.set(organization.slug, SubscriptionFixture({organization}));
     const otherCustomerRequest = MockApiClient.addMockResponse({

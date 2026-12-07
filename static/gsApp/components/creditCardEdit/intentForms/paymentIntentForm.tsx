@@ -32,7 +32,6 @@ export function PaymentIntentForm(props: PaymentIntentFormProps) {
 
   useEffect(() => {
     if (isError) {
-      // oxlint-disable-next-line react/set-state-in-effect
       setErrorMessage(
         error === NOT_FOUND_DETAIL
           ? t('This invoice can no longer be paid. Refresh the page to see its status.')
@@ -122,6 +121,7 @@ export function PaymentIntentForm(props: PaymentIntentFormProps) {
           Sentry.withScope(scope => {
             scope.setExtras({invoiceGuid, paymentIntentId});
             scope.setTag('payment_confirm_failed', 'true');
+            // oxlint-disable-next-line react/invariant
             Sentry.captureException(err);
           });
         }

@@ -68,10 +68,7 @@ function ConversationDetailPage() {
     setExpandAll(null);
   }
   const toggleExpandAll = () =>
-    setExpandAll(previous => ({
-      generation: (previous?.generation ?? 0) + 1,
-      open: !previous?.open,
-    }));
+    setExpandAll(previous => ({requestId: Symbol('expand-all'), open: !previous?.open}));
 
   const messages = useMemo(() => extractMessagesFromNodes(nodes), [nodes]);
   const isInitialLoading = isLoading && nodes.length === 0;
@@ -160,7 +157,11 @@ function ConversationDetailPage() {
           {isDefaultTabPending ? (
             <Placeholder width="180px" height="32px" />
           ) : (
-            <Tabs value={activeTab} onChange={handleTabChange}>
+            <Tabs
+              aria-label={t('Conversation details')}
+              value={activeTab}
+              onChange={handleTabChange}
+            >
               {({TabList}) => (
                 <TabList variant="floating">
                   <TabList.Item key="transcript">{t('Transcript')}</TabList.Item>

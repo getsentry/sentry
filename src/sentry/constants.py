@@ -375,6 +375,7 @@ KNOWN_DIF_FORMATS: dict[str, str] = {
     "application/x-il2cpp-json": "il2cpp",
     "application/x-portable-pdb": "portablepdb",
     "application/x-dartsymbolmap+json": "dartsymbolmap",
+    "application/x-dxil": "dxil",
 }
 
 NATIVE_UNKNOWN_STRING = "<unknown>"
@@ -728,7 +729,6 @@ METRIC_ALERTS_THREAD_DEFAULT = True
 DATA_CONSENT_DEFAULT = False
 UPTIME_AUTODETECTION = True
 TARGET_SAMPLE_RATE_DEFAULT = 1.0
-SAMPLING_MODE_DEFAULT = "organization"
 ROLLBACK_ENABLED_DEFAULT = True
 AUTOFIX_AUTOMATION_TUNING_DEFAULT = AutofixAutomationTuningSettings.OFF
 DEFAULT_SEER_SCANNER_AUTOMATION_DEFAULT = True

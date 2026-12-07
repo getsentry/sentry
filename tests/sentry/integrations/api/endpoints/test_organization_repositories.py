@@ -1,3 +1,4 @@
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 from django.urls import reverse
@@ -277,6 +278,43 @@ class OrganizationRepositoriesScmConnectHeaderTest(APITestCase):
         assert SCM_CONNECT_HEADER not in response
 
 
+class OrganizationRepositoriesSeerTest(APITestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.org = self.create_organization(owner=self.user)
+        self.project = self.create_project(organization=self.org)
+        self.url = reverse("sentry-api-0-organization-repositories", args=[self.org.slug])
+        self.login_as(user=self.user)
+        self.integrationless_repo = self.create_repo(project=self.project, name="org/orphaned")
+
+    def get_as_seer(self) -> Any:
+        return self.client.get(self.url, format="json", HTTP_X_SEER_REFERRER="seer-agent")
+
+    def test_seer_leaves_out_repo_without_integration(self) -> None:
+        integration = self.create_integration(
+            organization=self.org, provider="github", external_id="github:1"
+        )
+        repo = self.create_repo(
+            project=self.project,
+            name="org/connected",
+            provider="integrations:github",
+            integration_id=integration.id,
+        )
+
+        response = self.get_as_seer()
+
+        assert response.status_code == 200, response.content
+        assert [row["id"] for row in response.data] == [str(repo.id)]
+        assert int(response["X-Hits"]) == 1
+
+    def test_user_still_sees_repo_without_integration(self) -> None:
+        response = self.client.get(self.url, format="json")
+
+        assert response.status_code == 200, response.content
+        assert [row["id"] for row in response.data] == [str(self.integrationless_repo.id)]
+        assert SCM_CONNECT_HEADER not in response
+
+
 class OrganizationRepositoriesCreateTest(APITestCase):
     def test_simple(self) -> None:
         self.login_as(user=self.user)
@@ -350,6 +388,17 @@ class OrganizationRepositoriesCreateTest(APITestCase):
         )
 
         assert response.status_code == 201, (response.status_code, response.content)
+
+    def test_non_string_provider(self) -> None:
+        self.login_as(user=self.user)
+
+        org = self.create_organization(owner=self.user, name="baz")
+
+        url = reverse("sentry-api-0-organization-repositories", args=[org.slug])
+        response = self.client.post(url, data={"provider": {}}, format="json")
+
+        assert response.status_code == 400, (response.status_code, response.content)
+        assert response.data["error_type"] == "validation"
 
 
 class OrganizationIntegrationRepositoriesCreateTest(APITestCase):

@@ -93,6 +93,8 @@ class AgentChatRequest(TypedDict):
     query: str
     run_id: int | None
     insert_index: int | None
+    retry_block_id: NotRequired[str]
+    retry_input_revision: NotRequired[int]
     on_page_context: str | None
     external_idempotency_key: NotRequired[str]
     page_name: NotRequired[str | None]
@@ -112,10 +114,10 @@ class AgentChatRequest(TypedDict):
     metadata: NotRequired[dict[str, Any]]
     agent_run_options: NotRequired[dict[str, Any]]
     max_iterations: NotRequired[int]
-    proxy_headers: NotRequired[dict[str, str] | None]
     ui_tools: NotRequired[str | None]
     monitoring_providers: NotRequired[list[dict[str, Any]]]
     available_monitoring_providers: NotRequired[list[dict[str, Any]]]
+    enable_turn_queue: NotRequired[bool]
 
 
 class AgentUpdateRequest(TypedDict):
@@ -135,9 +137,7 @@ class AgentRunOptions(TypedDict):
     enable_assisted_query_code_mode: NotRequired[bool]
     enable_frontend_code_search: NotRequired[bool | None]
     is_context_engine_enabled: NotRequired[bool]
-    enable_bash_mode: NotRequired[bool]
     enable_coding: NotRequired[bool]
-    enable_pr_context_tools: NotRequired[bool]
     enable_write_pull_request: NotRequired[bool]
     enable_investigation_tools: NotRequired[bool]
     enable_inbox_tools: NotRequired[bool]
@@ -154,8 +154,9 @@ class SeerFeatureRunRequest(TypedDict):
     payload: dict[str, Any]
     agent_run_options: NotRequired[AgentRunOptions]
     user_org_context: NotRequired[UserOrgContext]
-    proxy_headers: NotRequired[dict[str, str] | None]
+    monitoring_providers: NotRequired[list[dict[str, Any]]]
     referrer: str
+    enable_turn_queue: NotRequired[bool]
 
 
 class SeerFeatureRunWireRequest(SeerFeatureRunRequest):
@@ -494,30 +495,6 @@ def collect_user_org_context(
         if sender.name.strip():
             context["user_name"] = sender.name
     return context
-
-
-def get_proxy_headers() -> dict[str, str] | None:
-    """Build auth headers for Seer to echo back to Sentry on callbacks.
-
-    Returns a single ``X-Viewer-Context`` JWT header, or ``None`` when no
-    ViewerContext is set. Matches the format used by the standard inbound
-    Seer → Sentry path (``X-Viewer-Context`` JWT, no separate signature
-    header), so Sentry's middleware decodes both with the same code path.
-    """
-    from sentry.viewer_context import encode_viewer_context, get_viewer_context
-
-    ctx = get_viewer_context()
-    if ctx is None:
-        return None
-
-    if not settings.SEER_API_SHARED_SECRET:
-        return None
-
-    try:
-        return {"X-Viewer-Context": encode_viewer_context(ctx)}
-    except Exception:
-        logger.exception("Failed to encode viewer context JWT for proxy headers")
-        return None
 
 
 def fetch_run_status(

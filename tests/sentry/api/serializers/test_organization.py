@@ -29,6 +29,7 @@ from sentry.models.organizationonboardingtask import (
 )
 from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
 from sentry.replays.models import OrganizationMemberReplayAccess
+from sentry.seer.autofix.utils import AGENTIC_TRIAGE_COHORT_OPTION
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import with_feature
 from sentry.testutils.skips import requires_snuba
@@ -65,8 +66,6 @@ granular_scopes = [
     "dashboard:write",
     "saved_query:read",
     "saved_query:write",
-    "user_preference:read",
-    "user_preference:write",
 ]
 # Accepted by endpoints, but no role grants them yet.
 ungranted_scopes = [
@@ -82,8 +81,9 @@ non_default_owner_scopes = [
     "email",
     "profile",
     "project:distribution",
-    *granular_scopes,
     *ungranted_scopes,
+    # Roles grant the scopes in a bundle, not the bundle itself.
+    *settings.SENTRY_SCOPE_BUNDLES,
 ]
 default_owner_scopes = frozenset(
     filter(lambda scope: scope not in non_default_owner_scopes, settings.SENTRY_SCOPES)
@@ -123,7 +123,6 @@ class OrganizationSummarySerializerTest(TestCase):
             "integrations-vercel",
             "invite-members",
             "open-membership",
-            "performance-view",
             "relay",
             "session-replay-ui",
             "shared-issues",
@@ -294,6 +293,29 @@ class OrganizationSerializerTest(TestCase):
             assert result["experiments"] == {"experiment-test": "active"}
         finally:
             features.default_manager._entity_handler = None
+
+
+class OrganizationSerializerAgenticTriageCohortTest(TestCase):
+    def setUp(self) -> None:
+        self.user = self.create_user()
+        self.organization = self.create_organization(owner=self.user)
+
+    def _cohort(self) -> object:
+        acc = access.from_user(self.user, self.organization)
+        result = _serialize_organization(
+            self.organization, self.user, OrganizationSerializer(), acc
+        )
+        return result["agenticTriageCohort"]
+
+    def _set_cohort(self, cohort: str) -> None:
+        self.organization.update_option(AGENTIC_TRIAGE_COHORT_OPTION, cohort)
+
+    def test_null_without_cohort(self) -> None:
+        assert self._cohort() is None
+
+    def test_free_cohort(self) -> None:
+        self._set_cohort("free")
+        assert self._cohort() == "free"
 
 
 class OrganizationWithProjectsAndTeamsSerializerTest(TestCase):

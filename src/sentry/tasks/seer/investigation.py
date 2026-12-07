@@ -5,7 +5,9 @@ from contextlib import AbstractContextManager, nullcontext
 from datetime import timedelta
 from typing import Any, Literal
 
+import orjson
 from django.db import OperationalError, router, transaction
+from django.db.models import Count, Min
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
@@ -22,6 +24,8 @@ from sentry.investigations.models import (
     InvestigationOrchestrationRerun,
     InvestigationOrchestrationRun,
     InvestigationOrchestrationStatus,
+    WorkflowNodeRun,
+    WorkflowRun,
 )
 from sentry.investigations.seer_client import (
     CommandRejectionCode,
@@ -37,11 +41,15 @@ from sentry.investigations.services.action_kinds.connect_telemetry import (
     open_connect_requests,
     telemetry_available,
 )
-from sentry.investigations.services.actor_access import resolve_investigation_service_account
+from sentry.investigations.services.actor_access import (
+    actor_can_investigate,
+    resolve_investigation_service_account,
+)
 from sentry.investigations.services.issue_links import link_investigation_issues
 from sentry.investigations.services.orchestration import (
     FOLLOW_UP_COMMAND_TYPES,
     INTERNAL_COMMAND_TYPES,
+    breached_metric_orchestration_source,
     clear_command_dispatch_error,
     requeue_commands_behind,
     schedule_orchestration_commands,
@@ -52,15 +60,33 @@ from sentry.investigations.services.orchestration_events import (
     schedule_investigation_updates,
     synchronize_orchestration_projection,
 )
+from sentry.investigations.services.workflow_client import forward_workflow_request
+from sentry.investigations.services.workflow_runtime import (
+    claim_due_nodes,
+    fail_metric_workflow_launch,
+)
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook
 from sentry.notebooks.services.action_requests import complete_action_requests
 from sentry.notebooks.services.notebooks import NotebookValidationError
 from sentry.seer.models import SeerApiError
-from sentry.seer.signed_seer_api import SeerViewerContext
+from sentry.seer.signed_seer_api import (
+    SeerViewerContext,
+    make_signed_seer_api_request,
+    seer_autofix_default_connection_pool,
+)
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
-from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
+from sentry.types.cell import get_local_cell
+from sentry.utils import metrics
+from sentry.utils.cache import cache
+from sentry.viewer_context import (
+    Actor,
+    ActorType,
+    ViewerContext,
+    get_viewer_context,
+    viewer_context_scope,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +103,7 @@ COMMAND_VERSION_CONFLICT_MESSAGE = (
 )
 INTERNAL_COMMAND_REJECTED_MESSAGE = "Seer turned down this update."
 AUTO_CONNECT_MAX_AGE = timedelta(days=1)
+RECOVERY_ORGS_PER_TICK = 32
 
 
 def _is_last_dispatch_attempt() -> bool:
@@ -314,9 +341,13 @@ def _dispatch_viewer_scope(
         actor = command.requested_by_actor if command is not None else investigation.creator_actor
     except ValueError as error:
         raise PermissionDenied from error
-    # Human dispatch and missing creators retain the legacy ambient-context merging.
+    # Missing creators keep the caller's context, as do users unless a service account triggered it.
     # Actorless commands are already interpreted as system by requested_by_actor.
-    if actor is None or actor.type == ActorType.USER:
+    viewer = get_viewer_context()
+    if actor is None or (
+        actor.type == ActorType.USER
+        and (viewer is None or viewer.actor.type != ActorType.SERVICE_ACCOUNT)
+    ):
         return nullcontext()
     if actor.type == ActorType.SERVICE_ACCOUNT:
         try:
@@ -392,6 +423,75 @@ def _mark_command_dispatch_acknowledged(
             requeue_commands_behind(run, command)
         clear_command_dispatch_error(run, request_id=command.request_id)
         run.save(update_fields=["error", "projection", "date_updated"])
+
+
+@instrumented_task(
+    name="sentry.tasks.seer.investigation.dispatch_metric_workflow",
+    namespace=seer_tasks,
+    wait_for_delivery=True,
+    retry=Retry(
+        times=ORCHESTRATION_DISPATCH_RETRIES,
+        delay=2,
+        on=(SeerApiError, RpcRemoteException, OperationalError),
+    ),
+)
+def dispatch_metric_workflow(notebook_id: int, attempt_id: str) -> None:
+    notebook = (
+        Notebook.objects.select_related("organization")
+        .filter(
+            pk=notebook_id,
+            status="active",
+            workflow_launch__attempt=attempt_id,
+            workflow_launch__status="starting",
+        )
+        .get_or_none()
+    )
+    if notebook is None or not (attempt := notebook.workflow_launch):
+        return
+    actor = notebook.creator_actor
+    try:
+        if actor is None or not actor_can_investigate(
+            organization=notebook.organization,
+            actor=actor,
+            project_ids=notebook.projects.values_list("id", flat=True),
+        ):
+            raise PermissionDenied
+        with viewer_context_scope(
+            ViewerContext(
+                organization_id=notebook.organization_id,
+                actor=Actor(type=actor.type, actor_id=actor.id),
+            )
+        ):
+            response = forward_workflow_request(
+                "POST",
+                "/runs",
+                operation="runs",
+                data={
+                    "workflow": "breached_metrics",
+                    "requestId": attempt["requestId"],
+                    "input": {
+                        **breached_metric_orchestration_source(notebook.source),
+                        "notebookId": str(notebook.id),
+                    },
+                },
+            )
+        if not Notebook.objects.filter(pk=notebook_id, workflow_launch=attempt).exists():
+            return  # Seer committed its binding, or a newer attempt took over.
+        if (
+            response.status_code < 400
+            or response.status_code >= 500
+            or response.status_code in (408, 429)
+        ):
+            raise SeerApiError("Waiting for Seer to confirm the start.", response.status_code)
+        detail = response.data.get("detail") if isinstance(response.data, dict) else None
+        error = str(detail or "Seer rejected the investigation.")[:1000]
+    except PermissionDenied:
+        error = ACTOR_ACCESS_DENIED_MESSAGE
+    except (SeerApiError, RpcRemoteException, OperationalError):
+        if not _is_last_dispatch_attempt():
+            raise
+        error = CREATE_DISPATCH_ERROR_MESSAGE
+    fail_metric_workflow_launch(notebook_id, attempt, error)
 
 
 @instrumented_task(
@@ -630,3 +730,116 @@ def mark_investigation_telemetry_connected(
         applied_by=user_id,
         details=ConnectTelemetryAppliedDetails(provider=provider),
     )
+
+
+@instrumented_task(
+    name="sentry.tasks.seer.investigation.recover_workflow_nodes",
+    namespace=seer_tasks,
+    processing_deadline_duration=60,
+)
+def recover_workflow_nodes() -> None:
+    """Give each organization with overdue nodes a turn, even if earlier jobs are still queued."""
+    now = timezone.now()
+    due = WorkflowNodeRun.objects.filter(next_check_at__lte=now)
+    oldest = due.order_by("next_check_at").values_list("next_check_at", flat=True).first()
+    metrics.gauge(
+        "seer.workflow.recovery.oldest_due_seconds",
+        (now - oldest).total_seconds() if oldest else 0,
+        unit="second",
+    )
+    if oldest is None:
+        return
+
+    cursor_key = f"workflow:recovery:org-cursor:{get_local_cell().name}"
+    cursor = cache.get(cursor_key, 0)
+    organizations = (
+        due.values("run__organization_id")
+        .annotate(backlog=Count("id"), oldest=Min("next_check_at"))
+        .order_by("run__organization_id")
+    )
+    page = list(organizations.filter(run__organization_id__gt=cursor)[:RECOVERY_ORGS_PER_TICK])
+    if cursor and len(page) < RECOVERY_ORGS_PER_TICK:
+        page.extend(
+            organizations.filter(run__organization_id__lte=cursor)[
+                : RECOVERY_ORGS_PER_TICK - len(page)
+            ]
+        )
+    if page:
+        cache.set(cursor_key, page[-1]["run__organization_id"], timeout=86400)
+
+    for row in page:
+        org = row["run__organization_id"]
+        age = (now - row["oldest"]).total_seconds()
+        metrics.distribution("seer.workflow.recovery.organization_due_nodes", row["backlog"])
+        metrics.distribution(
+            "seer.workflow.recovery.organization_oldest_due_seconds", age, unit="second"
+        )
+        logger.info(
+            "workflow.node_recovery_backlog",
+            extra={"organization_id": org, "due_nodes": row["backlog"], "oldest_due_seconds": age},
+        )
+        try:
+            recover_workflow_nodes_for_organization.delay(organization_id=org)
+        except Exception:
+            logger.exception(
+                "workflow.node_recovery_enqueue_failed", extra={"organization_id": org}
+            )
+
+
+@instrumented_task(
+    name="sentry.tasks.seer.investigation.recover_workflow_nodes_for_organization",
+    namespace=seer_tasks,
+    processing_deadline_duration=30,
+    expires=timedelta(minutes=5),
+)
+def recover_workflow_nodes_for_organization(organization_id: int) -> None:
+    claim = claim_due_nodes(organization_id)
+    if not claim.node_ids:
+        return
+
+    with viewer_context_scope(
+        ViewerContext(actor=Actor(type=ActorType.SYSTEM), organization_id=organization_id)
+    ):
+        try:
+            response = make_signed_seer_api_request(
+                seer_autofix_default_connection_pool,
+                "/v1/automation/investigation-workflows/recover",
+                body=orjson.dumps({"nodes": claim.node_ids}),
+                timeout=5,
+                retries=False,
+            )
+        except HTTPError:
+            logger.exception(
+                "workflow.node_recovery_unavailable", extra={"organization_id": organization_id}
+            )
+            return
+    if response.status == 200:
+        try:
+            receipt = orjson.loads(response.data)
+        except orjson.JSONDecodeError:
+            receipt = None
+        if isinstance(receipt, dict) and receipt.get("accepted") == len(claim.node_ids):
+            claim.acknowledge()
+            return
+    logger.error(
+        "workflow.node_recovery_rejected",
+        extra={"organization_id": organization_id, "status": response.status},
+    )
+
+
+@instrumented_task(
+    name="sentry.tasks.seer.investigation.expire_workflow_runs",
+    namespace=seer_tasks,
+    processing_deadline_duration=60,
+)
+def expire_workflow_runs() -> None:
+    """Expire run inputs and cascading node state 91 days after the run was created."""
+    cutoff = timezone.now() - timedelta(days=91)
+    with transaction.atomic(using=router.db_for_write(WorkflowRun)):
+        ids = list(
+            WorkflowRun.objects.select_for_update(skip_locked=True)
+            .filter(date_added__lt=cutoff)
+            .order_by("date_added", "id")
+            .values_list("id", flat=True)[:1000]
+        )
+        WorkflowRun.objects.filter(pk__in=ids).delete()

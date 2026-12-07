@@ -1,4 +1,5 @@
 import {isValidElement} from 'react';
+import {Outlet} from 'react-router';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {DetailedProjectFixture} from 'sentry-fixture/project';
 
@@ -15,9 +16,12 @@ import {selectEvent} from 'sentry-test/selectEvent';
 import {toast} from '@sentry/scraps/toast';
 
 import {removePageFiltersStorage} from 'sentry/components/pageFilters/persistence';
+import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {ProjectRouteProvider} from 'sentry/views/projects/projectRouteContext';
-import {ProjectGeneralSettings} from 'sentry/views/settings/projectGeneralSettings';
+import ProjectGeneralSettingsContainer, {
+  ProjectGeneralSettings,
+} from 'sentry/views/settings/projectGeneralSettings';
 
 jest.mock('sentry/components/pageFilters/persistence');
 
@@ -38,6 +42,7 @@ describe('projectGeneralSettings', () => {
   });
   let putMock: jest.Mock;
   const mockOnChangeSlug = jest.fn();
+  const initialCustomerDomain = ConfigStore.get('customerDomain');
 
   const initialRouterConfig = {
     location: {pathname: `/settings/${organization.slug}/projects/${project.slug}/`},
@@ -72,6 +77,7 @@ describe('projectGeneralSettings', () => {
   });
 
   afterEach(() => {
+    ConfigStore.set('customerDomain', initialCustomerDomain);
     MockApiClient.clearMockResponses();
     jest.clearAllMocks();
   });
@@ -216,12 +222,10 @@ describe('projectGeneralSettings', () => {
       initialRouterConfig,
     });
 
-    await userEvent.click(await screen.findByRole('button', {name: 'Transfer Project'}));
-
-    // Click confirmation button
     renderGlobalModal();
+    await userEvent.click(await screen.findByRole('button', {name: 'Transfer Project'}));
     await userEvent.type(getField('textbox', 'Organization Owner'), 'billy@sentry.io');
-    await userEvent.click(screen.getByTestId('confirm-button'));
+    await userEvent.click(screen.getByRole('button', {name: 'Transfer project'}));
 
     await waitFor(() =>
       expect(deleteMock).toHaveBeenCalledWith(
@@ -231,6 +235,31 @@ describe('projectGeneralSettings', () => {
     );
 
     expect(toast.success).toHaveBeenCalled();
+  });
+
+  it.each(['', 'invalid-email'])('rejects invalid transfer email %j', async email => {
+    const transferMock = MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/transfer/`,
+      method: 'POST',
+    });
+
+    render(<ProjectGeneralSettings project={project} onChangeSlug={mockOnChangeSlug} />, {
+      organization,
+      initialRouterConfig,
+    });
+
+    renderGlobalModal();
+    await userEvent.click(await screen.findByRole('button', {name: 'Transfer Project'}));
+    if (email) {
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Organization Owner'}),
+        email
+      );
+    }
+    await userEvent.click(screen.getByRole('button', {name: 'Transfer project'}));
+
+    expect(await screen.findByText('Enter a valid email address')).toBeInTheDocument();
+    expect(transferMock).not.toHaveBeenCalled();
   });
 
   it('handles errors on transfer project', async () => {
@@ -246,12 +275,10 @@ describe('projectGeneralSettings', () => {
       initialRouterConfig,
     });
 
-    await userEvent.click(await screen.findByRole('button', {name: 'Transfer Project'}));
-
-    // Click confirmation button
     renderGlobalModal();
+    await userEvent.click(await screen.findByRole('button', {name: 'Transfer Project'}));
     await userEvent.type(getField('textbox', 'Organization Owner'), 'billy@sentry.io');
-    await userEvent.click(screen.getByTestId('confirm-button'));
+    await userEvent.click(screen.getByRole('button', {name: 'Transfer project'}));
 
     await waitFor(() => expect(deleteMock).toHaveBeenCalled());
 
@@ -356,7 +383,7 @@ describe('projectGeneralSettings', () => {
       {organization, initialRouterConfig}
     );
 
-    const platformSelect = await screen.findByRole('textbox', {name: 'Platform'});
+    const platformSelect = await screen.findByRole('combobox', {name: 'Platform'});
     await selectEvent.select(platformSelect, ['React']);
 
     expect(putMock).toHaveBeenCalled();
@@ -365,38 +392,64 @@ describe('projectGeneralSettings', () => {
     expect(ProjectsStore.getById('2')!.platform).toBe('javascript');
   });
 
-  it('changing name updates ProjectsStore', async () => {
-    ProjectsStore.loadInitialData([project]);
-    putMock = MockApiClient.addMockResponse({
-      url: `/projects/${organization.slug}/${project.slug}/`,
-      method: 'PUT',
-      body: {...project, slug: 'new-project'},
-    });
+  it.each([false, true])(
+    'replaces the settings URL and updates ProjectsStore after a slug change (customer domain: %s)',
+    async customerDomain => {
+      ConfigStore.set(
+        'customerDomain',
+        customerDomain
+          ? {
+              subdomain: organization.slug,
+              organizationUrl: `https://${organization.slug}.sentry.io`,
+              sentryUrl: 'https://sentry.io',
+            }
+          : null
+      );
+      const projectSettingsPath = customerDomain
+        ? '/settings/projects/'
+        : `/settings/${organization.slug}/projects/`;
+      ProjectsStore.loadInitialData([project]);
+      putMock = MockApiClient.addMockResponse({
+        url: `/projects/${organization.slug}/${project.slug}/`,
+        method: 'PUT',
+        body: {...project, slug: 'new-project'},
+      });
 
-    render(
-      <ProjectRouteProvider projectSlug={project.slug}>
-        <ProjectGeneralSettings project={project} onChangeSlug={mockOnChangeSlug} />
-      </ProjectRouteProvider>,
-      {organization, initialRouterConfig}
-    );
+      const {router} = render(<Outlet context={{project}} />, {
+        organization,
+        initialRouterConfig: {
+          route: customerDomain
+            ? '/settings/projects/:projectId/'
+            : initialRouterConfig.route,
+          location: {
+            pathname: `${projectSettingsPath}${project.slug}/?q=${project.slug}#project-details`,
+          },
+          children: [{index: true, element: <ProjectGeneralSettingsContainer />}],
+        },
+      });
 
-    await userEvent.type(
-      await screen.findByRole('textbox', {name: 'Slug'}),
-      'New Project'
-    );
+      const slugInput = await screen.findByRole('textbox', {name: 'Slug'});
+      await userEvent.clear(slugInput);
+      await userEvent.type(slugInput, 'New Project');
 
-    // Slug does not save on blur
-    expect(putMock).not.toHaveBeenCalled();
+      expect(putMock).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
-    // Saves when clicking save
-    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
-
-    // Check the mock was called with the new slug
-    await waitFor(() => expect(mockOnChangeSlug).toHaveBeenCalledWith('new-project'));
-
-    // Verify store was updated
-    expect(ProjectsStore.getById('2')!.slug).toBe('new-project');
-  });
+      await waitFor(() =>
+        expect(router.location).toMatchObject({
+          pathname: `${projectSettingsPath}new-project/`,
+          search: `?q=${project.slug}`,
+          hash: '#project-details',
+        })
+      );
+      expect(router.historyAction).toBe('REPLACE');
+      expect(putMock).toHaveBeenCalledWith(
+        `/projects/${organization.slug}/${project.slug}/`,
+        expect.objectContaining({method: 'PUT', data: {slug: 'new-project'}})
+      );
+      expect(ProjectsStore.getById('2')!.slug).toBe('new-project');
+    }
+  );
 
   describe('Non-"save on blur" Field', () => {
     beforeEach(() => {
@@ -501,7 +554,7 @@ describe('projectGeneralSettings', () => {
         {organization: orgWithGamingAccess, initialRouterConfig: routerConfig}
       );
 
-      const platformSelect = await screen.findByRole('textbox', {name: 'Platform'});
+      const platformSelect = await screen.findByRole('combobox', {name: 'Platform'});
       await userEvent.click(platformSelect);
 
       // Should also show non-console platforms
@@ -537,7 +590,7 @@ describe('projectGeneralSettings', () => {
         {organization: orgWithoutGamingFeature, initialRouterConfig: routerConfig}
       );
 
-      const platformSelect = await screen.findByRole('textbox', {name: 'Platform'});
+      const platformSelect = await screen.findByRole('combobox', {name: 'Platform'});
       await userEvent.click(platformSelect);
 
       // Should not show console platforms except nintendo
