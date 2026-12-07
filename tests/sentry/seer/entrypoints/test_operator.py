@@ -85,6 +85,12 @@ from sentry.testutils.helpers.options import override_options
 from sentry.types.activity import ActivityType
 from sentry.utils.locking import UnableToAcquireLock
 
+# Token billing and the rollout flag, which new conversations need to run on the org's default.
+PICK_MODEL_FEATURES = [
+    "organizations:token-billed-seer-enabled",
+    "organizations:seer-chat-model-selection",
+]
+
 
 class MockCachePayload(TypedDict):
     thread_id: str
@@ -1733,7 +1739,7 @@ class TestSeerAgentOperatorModelSelection(TestCase):
         )
         return mock_client
 
-    @with_feature("organizations:token-billed-seer-enabled")
+    @with_feature(PICK_MODEL_FEATURES)
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_new_conversation_runs_on_org_default(self, mock_client_cls: MagicMock) -> None:
         self.organization.update_option(
@@ -1752,7 +1758,7 @@ class TestSeerAgentOperatorModelSelection(TestCase):
             "reasoning_effort": "high",
         }
 
-    @with_feature("organizations:token-billed-seer-enabled")
+    @with_feature(PICK_MODEL_FEATURES)
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_new_conversation_without_org_default_runs_on_default(
         self, mock_client_cls: MagicMock
@@ -1778,7 +1784,7 @@ class TestSeerAgentOperatorModelSelection(TestCase):
         mock_client.continue_run.assert_called_once()
         assert "model_selection" not in mock_client.continue_run.call_args.kwargs
 
-    @with_feature("organizations:token-billed-seer-enabled")
+    @with_feature(PICK_MODEL_FEATURES)
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_run_that_is_not_a_chat_keeps_its_model(self, mock_client_cls: MagicMock) -> None:
         self.organization.update_option(
@@ -1791,18 +1797,19 @@ class TestSeerAgentOperatorModelSelection(TestCase):
         assert mock_client.start_run.call_args.kwargs["model_selection"] is None
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
-    def test_without_token_billing_sends_no_model_or_effort(
-        self, mock_client_cls: MagicMock
-    ) -> None:
+    def test_sends_no_model_or_effort_without_both_flags(self, mock_client_cls: MagicMock) -> None:
         self.organization.update_option(
             ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
             {"model": "opus-5.5", "reasoning_effort": "high"},
         )
 
-        mock_client = self._trigger(mock_client_cls)
+        # Neither flag, and token billing without the rollout flag.
+        for features in ([], ["organizations:token-billed-seer-enabled"]):
+            with self.subTest(features=features), self.feature(features):
+                mock_client = self._trigger(mock_client_cls)
 
-        assert mock_client.start_run.call_args.kwargs["model_selection"] is None
-        assert "reasoning_effort" not in mock_client_cls.call_args.kwargs
+                assert mock_client.start_run.call_args.kwargs["model_selection"] is None
+                assert "reasoning_effort" not in mock_client_cls.call_args.kwargs
 
 
 class TestSeerInvestigationOperatorAccess(TestCase):

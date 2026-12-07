@@ -1676,6 +1676,10 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         set_last_chat_model_selection(
             self.organization.id, self.user.id, {"model": "haiku-5.5", "reasoning_effort": "low"}
         )
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
 
         response = self._start(
             mock_client_class,
@@ -1697,7 +1701,7 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
 
     # Token billing alone, without the rollout flag, so a chat that runs on a picked model can
     # move off a retired one.
-    @with_feature("organizations:token-billed-seer-enabled")
+    @with_feature(PICK_MODEL_FEATURES)
     def test_start_without_any_pick_uses_org_default(self, mock_client_class: MagicMock) -> None:
         org_default: ModelSelection = {"model": "opus-5.5", "reasoning_effort": "high"}
         self.organization.update_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION, org_default)
