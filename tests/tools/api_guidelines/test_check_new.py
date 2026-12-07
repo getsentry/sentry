@@ -277,8 +277,11 @@ def test_new_findings_are_written_for_the_pr_comment(pr: tuple[Path, str]) -> No
 
     rows = json.loads((root / FINDINGS_PATH).read_text())
     s026 = RULES[ApiRule.S026]
+    # both reads are query:id in the same method, so they share one line-free signature
+    signature = f'["S026","{PATH}","ExampleEndpoint.get","query:id"]'
     assert rows == [
         {
+            "signature": signature,
             "path": PATH,
             "line": 5,
             "rule": "S026",
@@ -288,6 +291,7 @@ def test_new_findings_are_written_for_the_pr_comment(pr: tuple[Path, str]) -> No
             "publish_status": "public",
         },
         {
+            "signature": signature,
             "path": PATH,
             "line": 6,
             "rule": "S026",
