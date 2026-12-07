@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import Executor
 from datetime import timedelta
 from typing import Any
+from uuid import UUID
 
 from django.utils import timezone
 
@@ -17,6 +19,7 @@ from sentry.seer.workflows.runs import InvalidWorkflowTransition, SeerWorkflowRu
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
+from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 
 logger = logging.getLogger(__name__)
@@ -26,6 +29,8 @@ EXECUTION_DEADLINE = timedelta(minutes=90)
 # Executions whose run is older than this are no longer looked at.
 EXPIRY_LOOKBACK = timedelta(hours=24)
 EXPIRY_BATCH_SIZE = 1000
+# Concurrent cancel requests to Seer.
+CANCEL_WORKERS = 8
 
 
 @instrumented_task(
@@ -51,26 +56,28 @@ def expire_automation_executions(**kwargs: Any) -> None:
         .select_related("run__workflow_config")
         .order_by("run__date_added", "id")[:EXPIRY_BATCH_SIZE]
     )
-    for execution in executions:
-        try:
-            SeerWorkflowRunLifecycle(
-                run_id=execution.run_id, organization_id=execution.run.organization_id
-            ).complete_execution(
-                execution.id,
-                error=WorkflowRunError(
-                    code="timed_out", message="The automation did not finish in time."
-                ),
-            )
-        except InvalidWorkflowTransition:
-            logger.info(
-                "seer.workflow.execution_completion_conflict",
-                extra={"execution_id": execution.id},
-            )
-            continue
-        cancel_investigations(execution)
+    # Leaving the block waits for every cancel request to finish.
+    with ContextPropagatingThreadPoolExecutor(max_workers=CANCEL_WORKERS) as pool:
+        for execution in executions:
+            try:
+                SeerWorkflowRunLifecycle(
+                    run_id=execution.run_id, organization_id=execution.run.organization_id
+                ).complete_execution(
+                    execution.id,
+                    error=WorkflowRunError(
+                        code="timed_out", message="The automation did not finish in time."
+                    ),
+                )
+            except InvalidWorkflowTransition:
+                logger.info(
+                    "seer.workflow.execution_completion_conflict",
+                    extra={"execution_id": execution.id},
+                )
+                continue
+            cancel_investigations(execution, pool)
 
 
-def cancel_investigations(execution: SeerWorkflowRunExecution) -> None:
+def cancel_investigations(execution: SeerWorkflowRunExecution, pool: Executor) -> None:
     """Ask Seer to stop the investigation workflows the execution started."""
     config = execution.run.workflow_config
     if config is None or config.service_account_id is None:
@@ -86,19 +93,28 @@ def cancel_investigations(execution: SeerWorkflowRunExecution) -> None:
         actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=config.service_account_id),
     )
     for run_id in run_ids:
+        pool.submit(cancel_workflow_run, run_id, viewer=viewer, execution_id=execution.id)
+
+
+def cancel_workflow_run(run_id: UUID, *, viewer: ViewerContext, execution_id: int) -> None:
+    try:
         with viewer_context_scope(viewer):
             response = forward_workflow_request(
-                "POST",
-                f"/runs/{run_id}/commands",
-                operation="commands",
-                data={"command": "cancel"},
+                "POST", f"/runs/{run_id}/commands", operation="commands", data={"command": "cancel"}
             )
-        if response.status_code >= 400:
-            logger.warning(
-                "seer.workflow.investigation_cancel_failed",
-                extra={
-                    "execution_id": execution.id,
-                    "workflow_run_id": str(run_id),
-                    "status": response.status_code,
-                },
-            )
+    except Exception:
+        # The pool drops exceptions, so record them here.
+        logger.exception(
+            "seer.workflow.investigation_cancel_error",
+            extra={"execution_id": execution_id, "workflow_run_id": str(run_id)},
+        )
+        return
+    if response.status_code >= 400:
+        logger.warning(
+            "seer.workflow.investigation_cancel_failed",
+            extra={
+                "execution_id": execution_id,
+                "workflow_run_id": str(run_id),
+                "status": response.status_code,
+            },
+        )
