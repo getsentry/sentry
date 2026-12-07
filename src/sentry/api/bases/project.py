@@ -68,7 +68,8 @@ class ProjectAttachmentPermission(ProjectPermission):
     """
     Attachments can contain sensitive data, so reading them requires attachment:read.
     Members hold it only when their role meets the organization's attachments role, see
-    Organization.get_scopes. Deleting them requires attachment:write.
+    Organization.get_scopes. Deleting them requires attachment:write and, for members, a
+    role that meets the attachments role.
     """
 
     scope_map = {
@@ -87,7 +88,12 @@ class ProjectAttachmentPermission(ProjectPermission):
             return False
 
         if request.method not in SAFE_METHODS:
-            return True
+            # attachment:write isn't filtered by the attachments role, and deletes required
+            # that role before attachment:write existed.
+            role = request.access.role
+            if role is None:
+                return is_service_account_auth(request.auth)
+            return project.organization.can_role_read_attachments(role)
 
         if request.access.has_scope("attachment:read"):
             # A caller with no role, such as a service account, isn't filtered by

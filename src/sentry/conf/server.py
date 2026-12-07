@@ -2183,13 +2183,6 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
             "attachment:read",
         ]
     ),
-    "project:admin": frozenset(
-        [
-            # Removed once project:admin has a full 1:1 translation to granular scopes.
-            "project:admin",
-            "attachment:write",
-        ]
-    ),
 }
 
 # API attribution tags whether a caller still holds one (see sentry.api.caller_scopes).

@@ -1361,9 +1361,6 @@ def from_request(
     return from_user(user=request.user, organization=organization, scopes=scopes, is_staff=is_staff)
 
 
-_ATTACHMENT_SCOPES = frozenset({"attachment:read", "attachment:write"})
-
-
 def _sentry_app_scopes(
     scope_list: Iterable[str], organization: Organization | RpcOrganization
 ) -> frozenset[str]:
@@ -1371,9 +1368,9 @@ def _sentry_app_scopes(
     # scopes only where the organization's roles grant them too.
     if features.has("organizations:granular-permission-scopes", organization):
         granted = frozenset(scope_list)
-        # project:read and project:admin never let a Sentry App read or delete attachments, so
-        # only an explicit grant gives it the attachment scopes.
-        return translate_deprecated_scopes(granted) - (_ATTACHMENT_SCOPES - granted)
+        # project:read never let a Sentry App read attachments, so only an explicit grant
+        # gives it attachment:read.
+        return translate_deprecated_scopes(granted) - ({"attachment:read"} - granted)
     return frozenset(scope_list)
 
 
