@@ -751,6 +751,37 @@ def _get_investigation_thread(
     )
 
 
+def build_investigation_thread_context(
+    *, organization_id: int, integration_id: int, channel_id: str, thread_ts: str
+) -> str | None:
+    """Describes the investigation a Slack thread belongs to, for the Seer Agent, or None if it has none."""
+    thread = (
+        NotificationThread.objects.filter(
+            key_type=NotificationSource.SEER_INVESTIGATION_CONCLUSION,
+            object_type=NotificationThreadObjectType.INVESTIGATION,
+            integration_id=integration_id,
+            target_id=channel_id,
+            thread_identifier=thread_ts,
+        )
+        .order_by("-date_added")
+        .first()
+    )
+    if thread is None:
+        return None
+    investigation = Notebook.objects.get_or_none(
+        id=thread.object_id, organization_id=organization_id
+    )
+    if investigation is None:
+        return None
+    lines = [
+        f'This Slack thread is about Seer investigation {investigation.id}, "{investigation.title}".',
+        f"Link: {investigation.get_absolute_url()}",
+    ]
+    if investigation.summary:
+        lines.append(f"Summary: {investigation.summary}")
+    return "\n".join(lines)
+
+
 def _get_install(*, integration_id: int, organization_id: int) -> SlackIntegration | None:
     from sentry.integrations.slack.integration import SlackIntegration
 
