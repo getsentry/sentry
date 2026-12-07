@@ -213,7 +213,10 @@ function buildRoutes(): RouteObject[] {
     {path: '/user-feedback/', redirectTo: '/issues/feedback/'},
     {
       path: '/organizations/new/',
-      component: make(() => import('sentry/views/organizationCreate')),
+      component: make(() => import('sentry/views/organizationCreate/layout')),
+      children: [
+        {index: true, component: make(() => import('sentry/views/organizationCreate'))},
+      ],
     },
     {
       path: '/data-export/:dataExportId',
