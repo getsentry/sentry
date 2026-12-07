@@ -36,6 +36,7 @@ from sentry.workflow_engine.types import (
     FeatureGate,
     UnsupportedActionEvent,
     WorkflowEventData,
+    WorkflowType,
 )
 from tests.sentry.workflow_engine.test_base import BaseWorkflowTest, OrganizationEvent
 
@@ -551,7 +552,7 @@ class TestActionFrequencyEligibility(BaseWorkflowTest):
         assert not WorkflowActionGroupStatus.objects.exists()
 
     def test_mixed_activity_processing_preserves_throttle_and_notification_uuid(self) -> None:
-        self.unthrottled.update(type=Workflow.Type.INBOX)
+        self.unthrottled.update(type=WorkflowType.INBOX)
         # Prime only the alert's throttle, then evaluate both workflows normally.
         get_eligible_actions({self.throttled_group}, self.event_data)
         status = WorkflowActionGroupStatus.objects.get()
