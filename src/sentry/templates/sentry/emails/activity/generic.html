@@ -28,7 +28,7 @@
   <div class="header-with-buttons">
     {{ block.super }}
     <div class="header-buttons">
-      <a href="{{ link }}" class="btn view-on-sentry">View on Sentry</a>
+      <a href="{% block view_on_sentry_url %}{{ link }}{% endblock %}" class="btn view-on-sentry">View on Sentry</a>
     </div>
   </div>
 {% endblock %}
