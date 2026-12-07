@@ -135,6 +135,12 @@ class NotebookPermission(OrganizationPermission):
     }
 
 
+class InvestigationRunPermission(NotebookPermission):
+    """Starting or steering an investigation runs Seer, so it needs ``seer:write``."""
+
+    scope_map = {**NotebookPermission.scope_map, "POST": ["seer:write"]}
+
+
 class OrganizationNotebooksBaseEndpoint(OrganizationEndpoint):
     """Base for endpoints addressing the investigation collection."""
 

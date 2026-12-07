@@ -26,6 +26,7 @@ from sentry.issues.action_log import action_context_scope
 from sentry.issues.action_log.request import resolve_action_actor, resolve_action_source
 from sentry.models.organization import Organization
 from sentry.notebooks.endpoints.base import (
+    InvestigationRunPermission,
     OrganizationNotebooksBaseEndpoint,
     organization_project_ids,
     request_creator_actor,
@@ -45,6 +46,7 @@ from sentry.notebooks.telemetry import record_notebook_started
 class OrganizationInvestigationStartEndpoint(OrganizationNotebooksBaseEndpoint):
     owner = ApiOwner.ML_AI
     publish_status = {"POST": ApiPublishStatus.PRIVATE}
+    permission_classes = (InvestigationRunPermission,)
 
     @extend_schema(
         operation_id="Start an Investigation",
