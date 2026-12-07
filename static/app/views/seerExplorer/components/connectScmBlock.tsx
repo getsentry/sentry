@@ -86,17 +86,25 @@ type Problem = {body: string} & (
     }
 );
 
+/**
+ * Where Manage repositories goes: the settings of the GitHub app's installation on the repo's
+ * account. Other providers have no such page, so one with the same account name doesn't count.
+ */
 function getManageReposUrl(
   integrations: OrganizationIntegration[],
   repoName: string
 ): string | undefined {
   const owner = repoName.split('/')[0]?.toLowerCase();
-  const integration = integrations.find(
-    i =>
-      i.status === 'active' &&
-      i.domainName?.split('/').slice(1).join('/').toLowerCase() === owner
+  return (
+    integrations
+      .filter(
+        i =>
+          i.status === 'active' &&
+          i.domainName?.split('/').slice(1).join('/').toLowerCase() === owner
+      )
+      .map(i => getProviderConfigUrl(i))
+      .find(url => url !== null) ?? undefined
   );
-  return (integration && getProviderConfigUrl(integration)) ?? undefined;
 }
 
 /**

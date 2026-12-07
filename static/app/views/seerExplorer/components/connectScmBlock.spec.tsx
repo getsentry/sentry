@@ -2,6 +2,7 @@ import {Fragment, useState} from 'react';
 import {focusManager} from '@tanstack/react-query';
 import {GitHubIntegrationFixture} from 'sentry-fixture/githubIntegration';
 import {GitHubIntegrationProviderFixture} from 'sentry-fixture/githubIntegrationProvider';
+import {GitLabIntegrationFixture} from 'sentry-fixture/gitlabIntegration';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {
@@ -305,6 +306,33 @@ describe('ConnectScmBlock', () => {
       )
     ).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Manage repositories'})).toHaveAttribute(
+      'href',
+      'https://github.com/organizations/acme/settings/installations/123'
+    );
+  });
+
+  it('skips another provider with the same account name for Manage repositories', async () => {
+    mockRepoAccess('repo_not_in_sentry');
+    MockApiClient.addMockResponse({
+      url: INTEGRATIONS_URL,
+      body: [
+        GitLabIntegrationFixture({
+          id: '2',
+          domainName: 'gitlab.com/acme',
+          externalId: '999',
+        }),
+        GitHubIntegrationFixture({
+          domainName: 'github.com/acme',
+          externalId: '123',
+          accountType: 'Organization',
+        }),
+      ],
+    });
+    renderBlock({failureReason: 'repo_not_in_sentry'});
+
+    expect(
+      await screen.findByRole('button', {name: 'Manage repositories'})
+    ).toHaveAttribute(
       'href',
       'https://github.com/organizations/acme/settings/installations/123'
     );
