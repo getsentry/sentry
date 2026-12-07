@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import uuid
 from collections.abc import Generator
+from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
@@ -281,6 +282,46 @@ class TestDeleteReplaysBulk(APITestCase, ReplaysSnubaTestCase):
         assert {call.kwargs["limit"] for call in fetch.call_args_list} == {
             BULK_DELETE_MAX_BATCH_SIZE
         }
+
+    @patch("sentry.replays.tasks.metrics")
+    def test_run_bulk_replay_delete_job_batch_size_changed_mid_job(
+        self, mock_metrics: MagicMock
+    ) -> None:
+        t1 = self.range_start + datetime.timedelta(seconds=10)
+        for _ in range(5):
+            self.store_replays(
+                mock_replay(t1, self.project.id, uuid.uuid4().hex, segment_id=0, environment="prod")
+            )
+
+        limits: list[int] = []
+        # override_options reads this dict on every lookup, so mutating it stands in for an
+        # automator change.
+        overrides = {"replay.bulk-delete.batch-size": 1}
+
+        def fetch_then_resize(**kwargs: Any) -> MatchedRows:
+            limits.append(kwargs["limit"])
+            overrides["replay.bulk-delete.batch-size"] = 3
+            return fetch_rows_matching_pattern(**kwargs)
+
+        with (
+            TaskRunner(),
+            override_options(overrides),
+            patch(
+                "sentry.replays.tasks.fetch_rows_matching_pattern", side_effect=fetch_then_resize
+            ),
+        ):
+            run_bulk_replay_delete_job.delay(self.job.id)
+
+        assert limits[:2] == [1, 3]
+        self.job.refresh_from_db()
+        assert self.job.status == "completed"
+        assert self.job.offset == 5
+        rows_deleted = sum(
+            call.kwargs["amount"]
+            for call in mock_metrics.incr.call_args_list
+            if call.args[0] == "replays.bulk_delete_job.rows_deleted"
+        )
+        assert rows_deleted == 5
 
     def test_run_bulk_replay_delete_job_already_failed(self) -> None:
         t1 = datetime.datetime.now() - datetime.timedelta(seconds=10)
