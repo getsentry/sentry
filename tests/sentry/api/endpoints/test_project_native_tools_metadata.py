@@ -38,7 +38,7 @@ class ProjectNativeToolsMetadataTest(APITestCase):
             blob_path=blob_path,
         )
 
-    @patch("sentry.api.endpoints.project_native_tools_metadata.Symbolicator")
+    @patch("sentry.symbolicator.tools.Symbolicator")
     def test_simple(self, mock_symbolicator: object) -> None:
         self.create_minidump()
         mock_symbolicator.return_value.get_minidump_metadata.return_value = SYSTEM_INFO
@@ -81,7 +81,7 @@ class ProjectNativeToolsMetadataTest(APITestCase):
 
         assert response.status_code == 400, response.content
 
-    @patch("sentry.api.endpoints.project_native_tools_metadata.Symbolicator")
+    @patch("sentry.symbolicator.tools.Symbolicator")
     def test_symbolicator_failure(self, mock_symbolicator: object) -> None:
         self.create_minidump()
         mock_symbolicator.return_value.get_minidump_metadata.return_value = {
