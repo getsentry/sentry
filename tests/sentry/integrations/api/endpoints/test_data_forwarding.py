@@ -4,6 +4,8 @@ from rest_framework.response import Response
 from sentry.integrations.models.data_forwarder import DataForwarder
 from sentry.integrations.types import DataForwarderProviderSlug
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.service_accounts import authenticate_as_service_account
 from sentry.testutils.silo import cell_silo_test
 
 
@@ -210,6 +212,69 @@ class DataForwardingIndexGetTest(DataForwardingIndexEndpointTest):
         assert response.data[0]["id"] == str(data_forwarder.id)
         assert response.data[0]["isEnabled"] is False
 
+    @with_feature("organizations:service-accounts")
+    def test_get_redacts_config_of_shared_forwarder_for_project_limited_service_account(
+        self,
+    ) -> None:
+        linked = self.create_project(organization=self.organization)
+        unlinked = self.create_project(organization=self.organization)
+        shared = self.create_data_forwarder(
+            provider=DataForwarderProviderSlug.SEGMENT, config={"write_key": "shared_key"}
+        )
+        self.create_data_forwarder_project(
+            data_forwarder=shared, project=linked, overrides={"write_key": "linked_override"}
+        )
+        self.create_data_forwarder_project(
+            data_forwarder=shared, project=unlinked, overrides={"write_key": "unlinked_override"}
+        )
+        own = self.create_data_forwarder(
+            provider=DataForwarderProviderSlug.SPLUNK,
+            config={
+                "instance_url": "https://splunk.example.com",
+                "index": "main",
+                "source": "sentry",
+                "token": "own-token",
+            },
+        )
+        self.create_data_forwarder_project(data_forwarder=own, project=linked)
+        auto_enrolling = self.create_data_forwarder(
+            provider=DataForwarderProviderSlug.SQS,
+            config={"queue_url": "https://sqs.us-east-1.amazonaws.com/1/q"},
+            enroll_new_projects=True,
+        )
+        self.create_data_forwarder_project(data_forwarder=auto_enrolling, project=linked)
+        authenticate_as_service_account(self, project_ids=[linked.id])
+
+        response = self.get_success_response(self.organization.slug)
+        forwarders = {f["id"]: f for f in response.data}
+
+        shared_data = forwarders[str(shared.id)]
+        assert shared_data["config"] is None
+        project_configs = {pc["project"]["id"]: pc for pc in shared_data["projectConfigs"]}
+        assert project_configs[str(linked.id)]["overrides"] == {}
+        assert project_configs[str(linked.id)]["effectiveConfig"] == {}
+        assert project_configs[str(unlinked.id)]["overrides"] == {}
+        assert project_configs[str(unlinked.id)]["effectiveConfig"] == {}
+
+        assert forwarders[str(auto_enrolling.id)]["config"] is None
+
+        own_data = forwarders[str(own.id)]
+        assert own_data["config"]["token"] == "own-token"
+        assert own_data["projectConfigs"][0]["effectiveConfig"]["token"] == "own-token"
+
+    @with_feature("organizations:service-accounts")
+    def test_get_includes_config_for_all_projects_service_account(self) -> None:
+        data_forwarder = self.create_data_forwarder(
+            provider=DataForwarderProviderSlug.SEGMENT, config={"write_key": "test_key"}
+        )
+        project = self.create_project(organization=self.organization)
+        self.create_data_forwarder_project(data_forwarder=data_forwarder, project=project)
+        authenticate_as_service_account(self, project_ids=None)
+
+        response = self.get_success_response(self.organization.slug)
+        assert response.data[0]["config"] == {"write_key": "test_key"}
+        assert response.data[0]["projectConfigs"][0]["effectiveConfig"] == {"write_key": "test_key"}
+
 
 @cell_silo_test
 class DataForwardingIndexPostTest(DataForwardingIndexEndpointTest):
@@ -414,3 +479,50 @@ class DataForwardingIndexPostTest(DataForwardingIndexEndpointTest):
 
         response = self.get_error_response(self.organization.slug, status_code=400, **payload)
         assert "message_group_id" in str(response.data).lower()
+
+    @with_feature("organizations:service-accounts")
+    def test_project_limited_service_account_creates_only_for_linked_projects(self) -> None:
+        linked = self.create_project(organization=self.organization)
+        unlinked = self.create_project(organization=self.organization)
+        authenticate_as_service_account(self, project_ids=[linked.id])
+        payload = {
+            "provider": DataForwarderProviderSlug.SEGMENT,
+            "config": {"write_key": "test_key"},
+        }
+
+        self.get_error_response(
+            self.organization.slug,
+            status_code=403,
+            project_ids=[linked.id, unlinked.id],
+            **payload,
+        )
+        self.get_error_response(
+            self.organization.slug,
+            status_code=403,
+            project_ids=[linked.id],
+            enroll_new_projects=True,
+            **payload,
+        )
+        assert not DataForwarder.objects.filter(organization=self.organization).exists()
+
+        response = self.get_success_response(
+            self.organization.slug, status_code=201, project_ids=[linked.id], **payload
+        )
+        assert response.data["config"] == {"write_key": "test_key"}
+        data_forwarder = DataForwarder.objects.get(id=response.data["id"])
+        assert list(data_forwarder.projects.values_list("project_id", flat=True)) == [linked.id]
+
+    @with_feature("organizations:service-accounts")
+    def test_all_projects_service_account_creates_for_any_project(self) -> None:
+        project = self.create_project(organization=self.organization)
+        authenticate_as_service_account(self, project_ids=None)
+
+        response = self.get_success_response(
+            self.organization.slug,
+            status_code=201,
+            provider=DataForwarderProviderSlug.SEGMENT,
+            config={"write_key": "test_key"},
+            enroll_new_projects=True,
+            project_ids=[project.id],
+        )
+        assert response.data["enrollNewProjects"] is True

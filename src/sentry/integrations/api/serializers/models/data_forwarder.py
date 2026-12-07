@@ -1,5 +1,5 @@
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Annotated, Any, TypedDict
 
@@ -7,7 +7,7 @@ from django.contrib.auth.models import AnonymousUser
 
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.apidocs.descriptions import ApiDescription
-from sentry.auth.access import Access
+from sentry.auth.access import Access, ServiceAccountAccess
 from sentry.integrations.models.data_forwarder import DataForwarder
 from sentry.integrations.models.data_forwarder_project import DataForwarderProject
 from sentry.users.models.user import User
@@ -73,6 +73,25 @@ class DataForwarderResponse(TypedDict):
     ]
 
 
+def has_forwarder_config_access(
+    access: Access | None, enroll_new_projects: bool, project_ids: Iterable[int]
+) -> bool:
+    """
+    Whether `access` may read and change a forwarder's provider config, whose credentials
+    apply to every project the forwarder sends.
+
+    org:write grants this across the organization. A service account limited to its linked
+    projects holds org:write over those projects only, so it gets this only for a forwarder
+    that can't send any other project: every attached project is linked to the account, and
+    new projects aren't enrolled automatically.
+    """
+    if access is None or not access.has_scope("org:write"):
+        return False
+    if isinstance(access, ServiceAccountAccess) and not access.has_all_projects:
+        return not enroll_new_projects and set(project_ids) <= access.accessible_project_ids
+    return True
+
+
 @register(DataForwarder)
 class DataForwarderSerializer(Serializer[DataForwarderResponse]):
     def get_attrs(
@@ -101,8 +120,12 @@ class DataForwarderSerializer(Serializer[DataForwarderResponse]):
         **kwargs: Any,
     ) -> DataForwarderResponse:
         access: Access | None = kwargs.get("access")
-        has_config_access = access.has_scope("org:write") if access else False
         project_configs = attrs.get("project_configs", set())
+        has_config_access = has_forwarder_config_access(
+            access,
+            obj.enroll_new_projects,
+            (project_config.project_id for project_config in project_configs),
+        )
 
         return {
             "id": str(obj.id),
@@ -120,7 +143,12 @@ class DataForwarderSerializer(Serializer[DataForwarderResponse]):
             "provider": obj.provider,
             "config": obj.config if has_config_access else None,
             "projectConfigs": [
-                serialize(project_config, user=user, access=access)
+                serialize(
+                    project_config,
+                    user=user,
+                    access=access,
+                    has_config_access=has_config_access,
+                )
                 for project_config in project_configs
             ],
             "dateAdded": obj.date_added,
@@ -138,13 +166,11 @@ class DataForwarderProjectSerializer(Serializer[DataForwarderProjectResponse]):
         **kwargs: Any,
     ) -> DataForwarderProjectResponse:
         access: Access | None = kwargs.get("access")
-        has_config_access = False
-        has_override_access = False
-        if access:
-            has_config_access = access.has_scope("org:write")
-            has_override_access = has_config_access or access.has_project_scope(
-                obj.project, "project:write"
-            )
+        # The forwarder's serializer decides this, since it depends on all of its projects.
+        has_config_access: bool = kwargs.get("has_config_access", False)
+        has_override_access = has_config_access or (
+            access is not None and access.has_project_scope(obj.project, "project:write")
+        )
         return {
             "id": str(obj.id),
             "isEnabled": obj.is_enabled,

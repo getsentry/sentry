@@ -22,7 +22,11 @@ from sentry.apidocs.constants import RESPONSE_BAD_REQUEST, RESPONSE_FORBIDDEN, R
 from sentry.apidocs.examples.integration_examples import IntegrationExamples
 from sentry.apidocs.parameters import DataForwarderParams, GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.integrations.api.serializers.models.data_forwarder import DataForwarderResponse
+from sentry.auth.access import ServiceAccountAccess
+from sentry.integrations.api.serializers.models.data_forwarder import (
+    DataForwarderResponse,
+    has_forwarder_config_access,
+)
 from sentry.integrations.api.serializers.rest_framework.data_forwarder import (
     DataForwarderProjectSerializer,
     DataForwarderSerializer,
@@ -120,6 +124,19 @@ class DataForwardingDetailsEndpoint(OrganizationEndpoint):
             data_forwarder, data=data, context={"organization": organization}
         )
         if serializer.is_valid():
+            if not (
+                has_forwarder_config_access(
+                    request.access,
+                    data_forwarder.enroll_new_projects,
+                    data_forwarder.projects.values_list("project_id", flat=True),
+                )
+                and has_forwarder_config_access(
+                    request.access,
+                    serializer.validated_data["enroll_new_projects"],
+                    serializer.validated_data["project_ids"],
+                )
+            ):
+                raise PermissionDenied
             data_forwarder = serializer.save()
             return Response(
                 serialize(data_forwarder, request.user, access=request.access),
@@ -179,12 +196,19 @@ class DataForwardingDetailsEndpoint(OrganizationEndpoint):
         # Validate permissions on all projects
         # org:write users can enroll/unenroll any project in the organization
         # project:write users need explicit permission on each project
-        if not request.access.has_scope("org:write"):
+        # A service account limited to its linked projects holds org:write on those only
+        limited_service_account = (
+            isinstance(request.access, ServiceAccountAccess) and not request.access.has_all_projects
+        )
+        if limited_service_account or not request.access.has_scope("org:write"):
+            project_scopes = (
+                ["org:write", "project:write"] if limited_service_account else ["project:write"]
+            )
             unauthorized_project_ids: set[int] = {
                 project_id
                 for project_id in all_projects_by_id.keys()
-                if not request.access.has_project_scope(
-                    all_projects_by_id[project_id], "project:write"
+                if not request.access.has_any_project_scope(
+                    all_projects_by_id[project_id], project_scopes
                 )
             }
             if unauthorized_project_ids:
@@ -370,5 +394,11 @@ class DataForwardingDetailsEndpoint(OrganizationEndpoint):
         """
         Deletes a data forwarder for an organization. All project-specific overrides will be deleted as well.
         """
+        if not has_forwarder_config_access(
+            request.access,
+            data_forwarder.enroll_new_projects,
+            data_forwarder.projects.values_list("project_id", flat=True),
+        ):
+            raise PermissionDenied
         data_forwarder.delete()
         return self.respond(status=status.HTTP_204_NO_CONTENT)
