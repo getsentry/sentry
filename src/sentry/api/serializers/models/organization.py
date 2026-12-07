@@ -77,7 +77,7 @@ from sentry.organizations.services.organization import RpcOrganizationSummary
 from sentry.replays.models import OrganizationMemberReplayAccess
 from sentry.seer.agent.model_selection import (
     ModelSelection,
-    get_org_default_chat_model_selection,
+    get_org_set_chat_model_selection,
 )
 from sentry.seer.autofix.utils import (
     AGENTIC_TRIAGE_COHORT_OPTION,
@@ -667,7 +667,7 @@ class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerRespo
     defaultSeerChatModelSelection: Annotated[
         ModelSelection | None,
         ApiDescription(
-            "Model and reasoning effort that Seer chats and Slack conversations run on when nobody picked one, for organizations on token-billed Seer. Null when Seer chat offers no models"
+            "Model and reasoning effort that Seer chats and Slack conversations run on when nobody picked one, for organizations on token-billed Seer. Null when the organization follows Sentry's default, including when Seer chat no longer offers the model it set"
         ),
     ]
 
@@ -1078,7 +1078,7 @@ class OrganizationSerializer(OrganizationSummarySerializer):
 
         # Only token-billed organizations choose the model, so other organizations see no default.
         if features.has("organizations:token-billed-seer-enabled", obj, actor=user):
-            context["defaultSeerChatModelSelection"] = get_org_default_chat_model_selection(obj)
+            context["defaultSeerChatModelSelection"] = get_org_set_chat_model_selection(obj)
 
         context["ingestThroughTrustedRelaysOnly"] = obj.get_option(
             "sentry:ingest-through-trusted-relays-only",

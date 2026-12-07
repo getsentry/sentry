@@ -44,7 +44,10 @@ from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.organizationmapping import OrganizationMapping
 from sentry.models.organizationslugreservation import OrganizationSlugReservation
 from sentry.replays.models import OrganizationMemberReplayAccess
-from sentry.seer.agent.model_selection import ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION
+from sentry.seer.agent.model_selection import (
+    ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+    get_org_default_chat_model_selection,
+)
 from sentry.signals import project_created
 from sentry.silo.safety import unguarded_write
 from sentry.testutils.cases import APITestCase, TwoFactorAPITestCase
@@ -410,9 +413,9 @@ class OrganizationDetailsTest(OrganizationDetailsTestBase):
 
     @with_feature("organizations:token-billed-seer-enabled")
     @override_options(CHAT_MODEL_OPTIONS)
-    def test_default_seer_chat_model_selection_default(self) -> None:
+    def test_default_seer_chat_model_selection_is_null_until_set(self) -> None:
         response = self.get_success_response(self.organization.slug)
-        assert response.data["defaultSeerChatModelSelection"] == DEFAULT_CHAT_MODEL_SELECTION
+        assert response.data["defaultSeerChatModelSelection"] is None
 
     @with_feature("organizations:token-billed-seer-enabled")
     def test_default_seer_chat_model_selection_is_null_without_models(self) -> None:
@@ -429,13 +432,13 @@ class OrganizationDetailsTest(OrganizationDetailsTestBase):
 
     @with_feature("organizations:token-billed-seer-enabled")
     @override_options(CHAT_MODEL_OPTIONS)
-    def test_stored_chat_model_chat_no_longer_offers_falls_back_to_default(self) -> None:
+    def test_stored_chat_model_chat_no_longer_offers_is_null(self) -> None:
         self.organization.update_option(
             ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
             {"model": "sonnet-4.6", "reasoning_effort": "medium"},
         )
         response = self.get_success_response(self.organization.slug)
-        assert response.data["defaultSeerChatModelSelection"] == DEFAULT_CHAT_MODEL_SELECTION
+        assert response.data["defaultSeerChatModelSelection"] is None
 
     def test_invalid_stored_stopping_point_falls_back_to_default(self) -> None:
         self.organization.update_option("sentry:default_automated_run_stopping_point", "foo-bar")
@@ -1493,6 +1496,24 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         )
         assert response.data["defaultSeerChatModelSelection"] == pick
         assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) == pick
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
+    def test_default_seer_chat_model_selection_can_be_cleared(self) -> None:
+        self.get_success_response(
+            self.organization.slug,
+            defaultSeerChatModelSelection={"model": "haiku-5.5", "reasoning_effort": "low"},
+        )
+
+        response = self.get_success_response(
+            self.organization.slug, defaultSeerChatModelSelection=None
+        )
+
+        assert response.data["defaultSeerChatModelSelection"] is None
+        assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) is None
+        assert (
+            get_org_default_chat_model_selection(self.organization) == DEFAULT_CHAT_MODEL_SELECTION
+        )
 
     @with_feature("organizations:token-billed-seer-enabled")
     @override_options(CHAT_MODEL_OPTIONS)

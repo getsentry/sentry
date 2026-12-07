@@ -387,9 +387,11 @@ class OrganizationSerializer(BaseOrganizationSerializer):
     defaultAutomatedRunStoppingPoint = serializers.CharField(required=False)
     defaultSeerChatModelSelection = ModelSelectionSerializer(
         required=False,
+        allow_null=True,
         help_text=(
             "The model and reasoning effort that Seer chats and Slack conversations run on when "
-            "nobody picked one. Only organizations with token-billed Seer can set it."
+            "nobody picked one. Null follows Sentry's default. Only organizations with "
+            "token-billed Seer can set it."
         ),
     )
     autoOpenPrs = serializers.BooleanField(required=False)
@@ -455,7 +457,9 @@ class OrganizationSerializer(BaseOrganizationSerializer):
             raise serializers.ValidationError(f'"{value}" is not a valid choice.')
         return value
 
-    def validate_defaultSeerChatModelSelection(self, value: dict[str, Any]) -> ModelSelection:
+    def validate_defaultSeerChatModelSelection(
+        self, value: dict[str, Any] | None
+    ) -> ModelSelection | None:
         # Token-billed organizations pay for the model, so only they choose it.
         if not features.has(
             "organizations:token-billed-seer-enabled",
@@ -465,6 +469,8 @@ class OrganizationSerializer(BaseOrganizationSerializer):
             raise serializers.ValidationError(
                 "This organization can't set the default Seer chat model."
             )
+        if value is None:
+            return None
         return {"model": value["model"], "reasoning_effort": value["reasoning_effort"]}
 
     def validate_sensitiveFields(self, value: list[str]) -> list[str]:
