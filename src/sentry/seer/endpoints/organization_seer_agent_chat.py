@@ -36,11 +36,12 @@ from sentry.seer.agent.client_utils import (
 )
 from sentry.seer.agent.model_selection import (
     CHAT_RUN_SOURCES,
-    DEFAULT_CHAT_MODEL_SELECTION,
     ModelSelection,
     ModelSelectionSerializer,
     can_pick_chat_model,
     get_chat_model_selection,
+    get_chat_models,
+    get_default_chat_model_selection,
 )
 from sentry.seer.agent.scm_connect_analytics import (
     record_scm_connect_new_message,
@@ -291,17 +292,24 @@ _MODEL_PICK_FIELDS: dict[int | str, Any] = {"is_chat": True, "session": {"model_
 
 
 def _can_pick_model(request: Request, organization: Organization) -> bool:
-    return features.has("organizations:token-billed-seer-enabled", organization, actor=request.user)
+    if not features.has(
+        "organizations:token-billed-seer-enabled", organization, actor=request.user
+    ):
+        return False
+    # Without models in seer.chat.models, nobody picks one.
+    return bool(get_chat_models().models)
 
 
 def _is_chat_run(resolved: ResolvedSeerRun) -> bool:
     return resolved.source in CHAT_RUN_SOURCES
 
 
-def _get_starting_model_selection(organization_id: int, user_id: int | None) -> ModelSelection:
+def _get_starting_model_selection(
+    organization_id: int, user_id: int | None
+) -> ModelSelection | None:
     """What a new chat starts on: the user's last pick, else the default."""
     if user_id is None:
-        return DEFAULT_CHAT_MODEL_SELECTION
+        return get_default_chat_model_selection()
     try:
         return get_chat_model_selection(organization_id, user_id)
     except Exception:
@@ -310,7 +318,7 @@ def _get_starting_model_selection(organization_id: int, user_id: int | None) -> 
             "seer.agent_chat.read_model_selection_failed",
             extra={"organization_id": organization_id, "user_id": user_id},
         )
-        return DEFAULT_CHAT_MODEL_SELECTION
+        return get_default_chat_model_selection()
 
 
 def _maybe_reply_to_single_run(

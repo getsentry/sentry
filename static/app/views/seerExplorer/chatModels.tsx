@@ -32,8 +32,8 @@ export interface ChatModel {
 
 /** The models Seer chat offers, from the seer.chat.models option. */
 export interface ChatModels {
-  /** What chats run on until the organization sets its own default. */
-  default_selection: ChatModelSelection;
+  /** What new chats start on until the user picks one. Null when chat offers no models. */
+  default_selection: ChatModelSelection | null;
   models: ChatModel[];
 }
 
@@ -84,8 +84,8 @@ export function getReasoningEffortLabel(effort: ReasoningEffort): string {
 }
 
 interface ChatModelPicks {
-  /** What chats start on when the user has no last pick. */
-  default_model_selection: ChatModelSelection;
+  /** What chats start on when the user has no last pick. Null when chat offers no models. */
+  default_model_selection: ChatModelSelection | null;
   /** The model and effort the user last picked by hand, which their new chats start on. */
   last_model_selection: ChatModelSelection | null;
 }
@@ -147,8 +147,9 @@ interface ChatModelSelectionState {
  * its first message goes out. A started chat shows its own model read-only. Without the
  * rollout flag, the picker hides and new chats keep Seer's default, but a started chat
  * still sends the model that replaced its retired one. Null for other organizations, which
- * keep Seer's default model, for runs that aren't chats, which keep their feature's model,
- * for chats Seer stored no model for, and while the open run loads.
+ * keep Seer's default model, when chat offers no models, for runs that aren't chats, which
+ * keep their feature's model, for chats Seer stored no model for, and while the open run
+ * loads.
  */
 export function useChatModelSelection({
   runId,
@@ -218,20 +219,22 @@ export function useChatModelSelection({
   if (
     !isTokenBilled ||
     (runId === null && !canPickModel) ||
+    chatModels?.models.length === 0 ||
     (runId !== null && (runIsChat !== true || runSelection === null))
   ) {
     return null;
   }
   const chatSelection =
     runId === null
-      ? data && (data.last_model_selection ?? data.default_model_selection)
+      ? ((data && (data.last_model_selection ?? data.default_model_selection)) ??
+        undefined)
       : (runSelection ?? undefined);
   return {
     // The picker needs the models' labels and efforts, which load only with the rollout flag.
     selection: chatModels ? chatSelection : undefined,
     sentSelection: runId === null || runSelectionReplaced ? chatSelection : undefined,
     models: chatModels?.models ?? [],
-    defaultSelection: data?.default_model_selection,
+    defaultSelection: data?.default_model_selection ?? undefined,
     followsDefault: runId === null && data?.last_model_selection === null,
     readOnly: runId !== null || isSending,
     setSelection: picked => storePick({orgSlug: organization.slug, selection: picked}),

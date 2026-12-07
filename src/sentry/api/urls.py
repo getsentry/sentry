@@ -619,6 +619,9 @@ from sentry.seer.endpoints.organization_seer_autofix_overview import (
 from sentry.seer.endpoints.organization_seer_chat_model_selection import (
     OrganizationSeerChatModelSelectionEndpoint,
 )
+from sentry.seer.endpoints.organization_seer_chat_models import (
+    OrganizationSeerChatModelsEndpoint,
+)
 from sentry.seer.endpoints.organization_seer_chat_suggestions import (
     OrganizationSeerChatSuggestionsEndpoint,
 )
@@ -2662,6 +2665,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/seer/chat-model-selection/$",
         OrganizationSeerChatModelSelectionEndpoint.as_view(),
         name="sentry-api-0-organization-seer-chat-model-selection",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/seer/chat-models/$",
+        OrganizationSeerChatModelsEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-chat-models",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/seer/chat-suggestions/$",

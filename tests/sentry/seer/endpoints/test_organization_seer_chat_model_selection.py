@@ -4,9 +4,14 @@ from sentry.seer.agent.model_selection import (
 )
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.options import override_options
+from sentry.testutils.helpers.seer_chat_models import (
+    CHAT_MODEL_OPTIONS,
+)
+from sentry.testutils.helpers.seer_chat_models import (
+    DEFAULT_CHAT_MODEL_SELECTION as DEFAULT,
+)
 from sentry.testutils.silo import cell_silo_test
-
-DEFAULT = {"model": "sonnet-5.5", "reasoning_effort": "medium"}
 
 
 @cell_silo_test
@@ -16,6 +21,7 @@ class OrganizationSeerChatModelSelectionTest(APITestCase):
     def setUp(self) -> None:
         super().setUp()
         self.login_as(self.user)
+        self.enterContext(override_options(CHAT_MODEL_OPTIONS))
 
     def test_requires_token_billing(self) -> None:
         self.get_error_response(self.organization.slug, status_code=404)
@@ -104,3 +110,14 @@ class OrganizationSeerChatModelSelectionTest(APITestCase):
         response = self.get_error_response(self.organization.slug, method="put", status_code=400)
 
         assert "model_selection" in response.data
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options({"seer.chat.models": [], "seer.chat.default-selection": {}})
+    def test_no_default_without_models(self) -> None:
+        set_last_chat_model_selection(
+            self.organization.id, self.user.id, {"model": "opus-5.5", "reasoning_effort": "xhigh"}
+        )
+
+        response = self.get_success_response(self.organization.slug)
+
+        assert response.data == {"last_model_selection": None, "default_model_selection": None}

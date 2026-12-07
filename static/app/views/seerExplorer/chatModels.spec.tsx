@@ -229,6 +229,24 @@ describe('useChatModelSelection', () => {
     expect(result.current?.models.map(model => model.alias)).toEqual(['opus-6']);
   });
 
+  it('is null when chat offers no models', async () => {
+    const chatModels = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/chat-models/`,
+      body: {models: [], default_selection: null},
+    });
+    MockApiClient.addMockResponse({
+      url,
+      body: {last_model_selection: null, default_model_selection: null},
+    });
+
+    const {result} = renderHookWithProviders(() => useChatModelSelection(NEW_CHAT), {
+      organization,
+    });
+
+    await waitFor(() => expect(chatModels).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current).toBeNull());
+  });
+
   it("shows the model that replaced an open chat's retired one", async () => {
     MockApiClient.addMockResponse({
       url,

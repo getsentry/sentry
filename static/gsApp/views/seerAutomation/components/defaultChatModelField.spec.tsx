@@ -195,6 +195,25 @@ describe('DefaultChatModelField', () => {
     ).toBeDisabled();
   });
 
+  it('is hidden when chat offers no models', async () => {
+    const chatModels = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/chat-models/`,
+      body: {models: [], default_selection: null},
+    });
+
+    render(
+      <FieldGroup>
+        <DefaultChatModelField organization={organization} />
+      </FieldGroup>,
+      {organization}
+    );
+
+    await waitFor(() => expect(chatModels).toHaveBeenCalledTimes(1));
+    expect(
+      screen.queryByRole('button', {name: /Default Chat Model/})
+    ).not.toBeInTheDocument();
+  });
+
   it.each([
     ['without token billing', []],
     ['with token billing but without the rollout flag', ['token-billed-seer-enabled']],

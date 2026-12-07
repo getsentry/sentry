@@ -14,13 +14,13 @@ from sentry.apidocs.parameters import GlobalParams
 from sentry.auth.principal import require_user
 from sentry.models.organization import Organization
 from sentry.seer.agent.model_selection import (
-    DEFAULT_CHAT_MODEL_SELECTION,
     ModelSelectionSerializer,
+    get_default_chat_model_selection,
     get_last_chat_model_selection,
     set_last_chat_model_selection,
 )
 
-_CANT_PICK_MODEL_DETAIL = "This organization can't pick the Seer chat model."
+CANT_PICK_MODEL_DETAIL = "This organization can't pick the Seer chat model."
 
 
 class ChatModelSelectionPermission(OrganizationPermission):
@@ -52,7 +52,7 @@ class OrganizationSeerChatModelSelectionEndpoint(OrganizationEndpoint):
         return Response(
             {
                 "last_model_selection": get_last_chat_model_selection(organization.id, user_id),
-                "default_model_selection": DEFAULT_CHAT_MODEL_SELECTION,
+                "default_model_selection": get_default_chat_model_selection(),
             }
         )
 
@@ -67,7 +67,7 @@ class OrganizationSeerChatModelSelectionEndpoint(OrganizationEndpoint):
         organization, and the default that their new chats start on without a pick.
         """
         if not self._can_pick_model(request, organization):
-            return Response({"detail": _CANT_PICK_MODEL_DETAIL}, status=404)
+            return Response({"detail": CANT_PICK_MODEL_DETAIL}, status=404)
         return self._response(organization, require_user(request).id)
 
     @extend_schema(
@@ -81,7 +81,7 @@ class OrganizationSeerChatModelSelectionEndpoint(OrganizationEndpoint):
         Null clears it, so their new chats start on the default again.
         """
         if not self._can_pick_model(request, organization):
-            return Response({"detail": _CANT_PICK_MODEL_DETAIL}, status=404)
+            return Response({"detail": CANT_PICK_MODEL_DETAIL}, status=404)
         user = require_user(request)
         serializer = ChatModelSelectionPutSerializer(data=request.data)
         if not serializer.is_valid():

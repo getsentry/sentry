@@ -48,7 +48,8 @@ export function DefaultChatModelField({organization}: Props) {
   const queryClient = useQueryClient();
   const chatModels = useChatModels(organization);
 
-  if (!canPickSeerChatModel(organization) || !chatModels) {
+  // Without models chat has no default either, so there is nothing to choose.
+  if (!canPickSeerChatModel(organization) || !chatModels?.default_selection) {
     return null;
   }
 
