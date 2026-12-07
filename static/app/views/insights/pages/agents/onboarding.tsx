@@ -1,55 +1,36 @@
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {parseAsInteger, useQueryState} from 'nuqs';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
 import agentTracingEmptyStateImg from 'sentry-images/spot/agent-tracing-empty-state.svg';
 
-import {Button} from '@sentry/scraps/button';
+import {Button, LinkButton} from '@sentry/scraps/button';
 import {Image} from '@sentry/scraps/image';
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {Text} from '@sentry/scraps/text';
 
-import {GuidedSteps} from 'sentry/components/guidedSteps/guidedSteps';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {AuthTokenGeneratorProvider} from 'sentry/components/onboarding/gettingStartedDoc/authTokenGenerator';
-import {ContentBlocksRenderer} from 'sentry/components/onboarding/gettingStartedDoc/contentBlocks/renderer';
-import {
-  CopyMarkdownButton,
-  OnboardingCopyMarkdownButton,
-} from 'sentry/components/onboarding/gettingStartedDoc/onboardingCopyMarkdownButton';
-import {
-  StepIndexProvider,
-  TabSelectionScope,
-} from 'sentry/components/onboarding/gettingStartedDoc/selectedCodeTabContext';
-import {StepTitles} from 'sentry/components/onboarding/gettingStartedDoc/step';
 import type {
   DocsParams,
-  OnboardingStep,
+  OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {DocsPageLocation} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {useSourcePackageRegistries} from 'sentry/components/onboarding/gettingStartedDoc/useSourcePackageRegistries';
 import {useLoadGettingStarted} from 'sentry/components/onboarding/gettingStartedDoc/utils/useLoadGettingStarted';
 import {PlatformOptionDropdown} from 'sentry/components/onboarding/platformOptionDropdown';
-import {Panel} from 'sentry/components/panels/panel';
-import {PanelBody} from 'sentry/components/panels/panelBody';
-import {SetupTitle} from 'sentry/components/updatedEmptyState';
+import {ManualSetupSteps} from 'sentry/components/productEmptyState/manualSetupSteps';
+import {ProductEmptyState} from 'sentry/components/productEmptyState/productEmptyState';
 import {agentMonitoringPlatforms} from 'sentry/data/platformCategories';
 import {otherPlatform, allPlatforms as platforms} from 'sentry/data/platforms';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
-import type {Project} from 'sentry/types/project';
-import {trackAnalytics} from 'sentry/utils/analytics';
+import type {PlatformIntegration, Project, ProjectKey} from 'sentry/types/project';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {
-  BulletList,
-  HeaderText,
-  PulseSpacer,
   PulsingIndicator,
-  SubTitle,
   useOnboardingProject,
   useSpanWaiter,
 } from 'sentry/views/insights/pages/onboardingUtils';
@@ -61,9 +42,20 @@ import {
 import {getHasAiSpansFilter} from './utils/query';
 import {Referrer} from './utils/referrers';
 import {useAgentOnboardingOptions} from './utils/useAgentOnboardingOptions';
-import {LLM_ONBOARDING_COPY_MARKDOWN} from './llmOnboardingInstructions';
 
-function WaitingIndicator({project}: {project: Project}) {
+const AGENT_MONITORING_BENEFITS = [
+  t('Track token usage, costs, and latency across all your LLM calls'),
+  t('Follow agent conversations, tool calls, and decisions step by step'),
+  t('Debug failed requests and slow prompts with detailed traces'),
+];
+
+const AGENT_MONITORING_AGENT_STEPS = [
+  t('Install or update the Sentry SDK with tracing'),
+  t('Add the integration for your AI library or agent framework'),
+  t('Run an agent call and check its traces in Sentry'),
+];
+
+function FirstAgentEventFooter({project}: {project: Project}) {
   const spanRequest = useSpanWaiter({
     project,
     search: getHasAiSpansFilter(),
@@ -72,153 +64,63 @@ function WaitingIndicator({project}: {project: Project}) {
   const {reloadProjects, fetching} = useProjects();
   const hasEvents = Boolean(spanRequest.data?.length);
 
-  return hasEvents ? (
-    <Button variant="primary" busy={fetching} onClick={reloadProjects}>
-      {t('View Agent Monitoring')}
-    </Button>
-  ) : (
-    <EventWaitingIndicator />
-  );
-}
+  if (!hasEvents) {
+    return (
+      <Flex align="center" gap="md">
+        <Text size="md" variant="accent">
+          {t("Waiting for this project's first agent events")}
+        </Text>
+        <PulsingIndicator />
+      </Flex>
+    );
+  }
 
-function StepRenderer({
-  project,
-  step,
-  stepIndex,
-  isLastStep,
-  trailingItems,
-}: {
-  isLastStep: boolean;
-  project: Project;
-  step: OnboardingStep;
-  stepIndex: number;
-  trailingItems?: React.ReactNode;
-}) {
-  const theme = useTheme();
   return (
-    <GuidedSteps.Step
-      stepKey={step.type || step.title}
-      title={step.title || (step.type && StepTitles[step.type])}
-      trailingItems={trailingItems}
-    >
-      <StepIndexProvider index={stepIndex}>
-        <ContentBlocksRenderer spacing={theme.space.md} contentBlocks={step.content} />
-      </StepIndexProvider>
-      <GuidedSteps.ButtonWrapper>
-        <GuidedSteps.BackButton size="md" />
-        <GuidedSteps.NextButton size="md" />
-        {isLastStep && <WaitingIndicator project={project} />}
-      </GuidedSteps.ButtonWrapper>
-      {/* This spacer ensures the whole pulse effect is visible, as the parent has overflow: hidden */}
-      {isLastStep && <PulseSpacer />}
-    </GuidedSteps.Step>
+    <Flex align="center" justify="between" gap="md">
+      <Text size="md" variant="success">
+        {t("We've received this project's first agent events!")}
+      </Text>
+      <Button variant="primary" busy={fetching} onClick={reloadProjects}>
+        {t('View Agent Monitoring')}
+      </Button>
+    </Flex>
   );
 }
 
-function OnboardingPanel({
-  project,
-  children,
-}: {
-  children: React.ReactNode;
-  project: Project;
-}) {
+function DocsFallback({children, href}: {children: React.ReactNode; href: string}) {
   return (
-    <Panel>
-      <PanelBody>
-        <AuthTokenGeneratorProvider projectSlug={project?.slug}>
-          <TabSelectionScope>
-            <div>
-              <Flex
-                containerType="inline-size"
-                justify="between"
-                gap="2xl"
-                radius="md"
-                padding="3xl"
-              >
-                <HeaderText>
-                  <Title>{t('Monitor AI Agents')}</Title>
-                  <SubTitle>
-                    {t(
-                      'Get comprehensive visibility into your AI agents and LLM applications to understand performance, costs, and user interactions.'
-                    )}
-                  </SubTitle>
-                  <BulletList>
-                    <li>
-                      {t(
-                        'Track token usage, costs, and latency across all your LLM calls'
-                      )}
-                    </li>
-                    <li>
-                      {t(
-                        'Monitor agent conversations, tool usage, and decision-making processes'
-                      )}
-                    </li>
-                    <li>
-                      {t(
-                        'Set a conversation ID for each chat so Sentry can group related spans in Conversations'
-                      )}
-                    </li>
-                    <li>
-                      {t(
-                        'Debug failed requests and optimize prompt performance with detailed traces'
-                      )}
-                    </li>
-                  </BulletList>
-                </HeaderText>
-                <Container
-                  display={{zero: 'none', xl: 'block'}}
-                  alignSelf="center"
-                  pointerEvents="none"
-                  flexShrink={0}
-                >
-                  <Image
-                    src={agentTracingEmptyStateImg}
-                    alt=""
-                    height="180px"
-                    width="auto"
-                  />
-                </Container>
-              </Flex>
-              <Divider />
-              <Body>
-                <Setup>{children}</Setup>
-                <Container padding="3xl">
-                  <BodyTitle>{t('Preview Agent Insights')}</BodyTitle>
-                  <Arcade
-                    src="https://demo.arcade.software/0NzB6M1Wn8sDsFDAj4sE?embed"
-                    loading="lazy"
-                    allowFullScreen
-                  />
-                </Container>
-              </Body>
-            </div>
-          </TabSelectionScope>
-        </AuthTokenGeneratorProvider>
-      </PanelBody>
-    </Panel>
+    <Stack gap="md">
+      <Text>{children}</Text>
+      <div>
+        <LinkButton size="sm" href={href} external>
+          {t('Go to Documentation')}
+        </LinkButton>
+      </div>
+    </Stack>
   );
 }
 
-export function Onboarding() {
+interface AgentMonitoringManualSetupProps {
+  agentMonitoringDocs: OnboardingConfig | undefined;
+  currentPlatform: PlatformIntegration | undefined;
+  dsn: ProjectKey['dsn'] | undefined;
+  project: Project;
+  projectKeyId: string | undefined;
+}
+
+function AgentMonitoringManualSetup({
+  agentMonitoringDocs,
+  currentPlatform,
+  dsn,
+  project,
+  projectKeyId,
+}: AgentMonitoringManualSetupProps) {
   const api = useApi();
+  const organization = useOrganization();
   const {isSelfHosted, urlPrefix} = useStore(
     ConfigStore,
     useShallow(state => ({isSelfHosted: state.isSelfHosted, urlPrefix: state.urlPrefix}))
   );
-  const project = useOnboardingProject();
-  const organization = useOrganization();
-  const [guidedStep, setGuidedStep] = useQueryState('guidedStep', parseAsInteger);
-
-  const currentPlatform = project?.platform
-    ? platforms.find(p => p.id === project.platform)
-    : undefined;
-
-  const {isLoading, docs, dsn, projectKeyId} = useLoadGettingStarted({
-    platform: currentPlatform || otherPlatform,
-    orgSlug: organization.slug,
-    projSlug: project?.slug,
-  });
-
   const {
     deploymentTarget,
     integrationDeploymentTarget,
@@ -227,34 +129,38 @@ export function Onboarding() {
     selectedPlatformOptions,
     showPlatformOptions,
   } = useAgentOnboardingOptions({
-    platform: project?.platform,
+    platform: project.platform,
     platformInfo: currentPlatform,
   });
-
   const {isPending: isLoadingRegistry, data: registryData} =
     useSourcePackageRegistries(organization);
 
-  if (!project) {
-    return <div>{t('No project found')}</div>;
-  }
-
   if (!agentMonitoringPlatforms.has(project.platform!)) {
     return (
-      <UnsupportedPlatformOnboarding
-        project={project}
-        platformName={currentPlatform?.name || project.slug}
-      />
+      <DocsFallback
+        href={
+          project.platform?.startsWith('javascript')
+            ? `${AI_INSTRUMENTATION_DOCS_LINKS.javascript}manual-instrumentation/`
+            : `${AI_INSTRUMENTATION_DOCS_LINKS.python}manual-instrumentation/`
+        }
+      >
+        {tct(
+          'Auto instrumentation of AI Agents is not available for your [platform] project. You can manually instrument your agents using the Sentry SDK tracing API.',
+          {platform: currentPlatform?.name || project.slug}
+        )}
+      </DocsFallback>
     );
   }
 
-  if (isLoading) {
-    return <LoadingIndicator />;
-  }
-
-  const agentMonitoringDocs = docs?.agentMonitoringOnboarding;
-
   if (!agentMonitoringDocs || !dsn || !projectKeyId) {
-    return <NoDocsOnboarding project={project} />;
+    return (
+      <DocsFallback href={AI_AGENTS_GETTING_STARTED_DOCS_LINK}>
+        {tct(
+          "The agent monitoring setup steps aren't available for your [project] project yet. Read the docs to set up the Sentry SDK.",
+          {project: project.slug}
+        )}
+      </DocsFallback>
+    );
   }
 
   const docParams: DocsParams<any> = {
@@ -286,10 +192,9 @@ export function Onboarding() {
   ].filter(s => !s.collapsible);
 
   return (
-    <OnboardingPanel project={project}>
-      <SetupTitle project={project} />
+    <Stack gap="xl">
       {showPlatformOptions && (
-        <OptionsWrapper>
+        <Flex align="center" gap="md" wrap="wrap">
           <PlatformOptionDropdown
             platformOptions={platformOptions}
             // Framework projects only render the runtime selector, which then
@@ -301,7 +206,7 @@ export function Onboarding() {
                 : undefined
             }
           />
-        </OptionsWrapper>
+        </Flex>
       )}
       {introduction && <DescriptionWrapper>{introduction}</DescriptionWrapper>}
       {!projectAgentIntegration && (
@@ -319,209 +224,70 @@ export function Onboarding() {
           </p>
         </DescriptionWrapper>
       )}
-      <GuidedSteps
-        // Remount when the integration or runtime changes so the stepper doesn't
+      <ManualSetupSteps
+        // Remount when the integration or runtime changes so the steps don't
         // carry over stale per-step state from the previous selection.
         key={`${selectedPlatformOptions.integration}-${deploymentTarget}`}
-        initialStep={guidedStep ?? undefined}
-        onStepChange={step => {
-          setGuidedStep(step, {history: 'push'});
-        }}
-      >
-        {steps.map((step, index) => (
-          <StepRenderer
-            key={step.title || step.type}
-            project={project}
-            step={step}
-            stepIndex={index}
-            isLastStep={index === steps.length - 1}
-            trailingItems={
-              index === 0 ? (
-                <OnboardingCopyMarkdownButton
-                  borderless
-                  steps={steps}
-                  source="agent_monitoring_onboarding"
-                  postamble={LLM_ONBOARDING_COPY_MARKDOWN}
-                  onCopy={() => {
-                    trackAnalytics('agent-monitoring.copy-llm-prompt-click', {
-                      organization,
-                    });
-                  }}
-                />
-              ) : undefined
-            }
-          />
-        ))}
-      </GuidedSteps>
-    </OnboardingPanel>
+        project={project}
+        steps={steps}
+      />
+    </Stack>
   );
 }
 
-function CopyInstructionsButton() {
+export function Onboarding() {
+  const project = useOnboardingProject();
   const organization = useOrganization();
 
+  const currentPlatform = project?.platform
+    ? platforms.find(p => p.id === project.platform)
+    : undefined;
+
+  const {isLoading, docs, dsn, projectKeyId} = useLoadGettingStarted({
+    platform: currentPlatform || otherPlatform,
+    orgSlug: organization.slug,
+    projSlug: project?.slug,
+  });
+
+  if (!project) {
+    return <div>{t('No project found')}</div>;
+  }
+
+  if (isLoading) {
+    return <LoadingIndicator />;
+  }
+
   return (
-    <CopyMarkdownButton
-      title={t('Copies setup instructions as Markdown, optimized for use with an LLM.')}
-      source="agent_monitoring_onboarding"
-      getMarkdown={() => LLM_ONBOARDING_COPY_MARKDOWN}
-      onCopy={() => {
-        trackAnalytics('agent-monitoring.copy-llm-prompt-click', {organization});
-      }}
+    <ProductEmptyState
+      title={t('Agent Monitoring in Sentry')}
+      benefits={AGENT_MONITORING_BENEFITS}
+      media={
+        <Container pointerEvents="none">
+          <Image src={agentTracingEmptyStateImg} alt="" height="180px" width="auto" />
+        </Container>
+      }
+      agentSteps={AGENT_MONITORING_AGENT_STEPS}
+      product="agent_monitoring"
+      productName={t('Agent Monitoring')}
+      project={project}
+      feedbackSource="agent-monitoring-onboarding"
+      manualSetup={
+        <AgentMonitoringManualSetup
+          agentMonitoringDocs={docs?.agentMonitoringOnboarding}
+          currentPlatform={currentPlatform}
+          dsn={dsn}
+          project={project}
+          projectKeyId={projectKeyId}
+        />
+      }
+      footer={<FirstAgentEventFooter project={project} />}
     />
   );
 }
 
-export function UnsupportedPlatformOnboarding({
-  project,
-  platformName,
-}: {
-  platformName: string;
-  project: Project;
-}) {
-  return (
-    <OnboardingPanel project={project}>
-      <DescriptionWrapper>
-        <p>
-          {tct(
-            'Fiddlesticks. Auto instrumentation of AI Agents is not available for your [platform] project.',
-            {platform: platformName}
-          )}
-        </p>
-        <p>
-          {tct(
-            'You can [link:manually instrument] your agents using the Sentry SDK tracing API, or click [bold:Copy instructions] to have an AI coding agent do it for you.',
-            {
-              link: (
-                <ExternalLink
-                  href={
-                    project.platform?.startsWith('javascript')
-                      ? `${AI_INSTRUMENTATION_DOCS_LINKS.javascript}manual-instrumentation/`
-                      : `${AI_INSTRUMENTATION_DOCS_LINKS.python}manual-instrumentation/`
-                  }
-                />
-              ),
-              bold: <strong />,
-            }
-          )}
-        </p>
-        <CopyInstructionsButton />
-      </DescriptionWrapper>
-    </OnboardingPanel>
-  );
-}
-
-export function NoDocsOnboarding({project}: {project: Project}) {
-  return (
-    <OnboardingPanel project={project}>
-      <DescriptionWrapper>
-        <p>
-          {tct(
-            "The agent monitoring onboarding checklist isn't available for your [project] project yet.",
-            {project: project.slug}
-          )}
-        </p>
-        <p>
-          {tct(
-            'You can set up the Sentry SDK by following our [link:documentation], or click [bold:Copy instructions] to have an AI coding agent do it for you.',
-            {
-              link: <ExternalLink href={AI_AGENTS_GETTING_STARTED_DOCS_LINK} />,
-              bold: <strong />,
-            }
-          )}
-        </p>
-        <CopyInstructionsButton />
-      </DescriptionWrapper>
-    </OnboardingPanel>
-  );
-}
-
-const EventWaitingIndicator = styled((p: React.HTMLAttributes<HTMLDivElement>) => (
-  <div {...p}>
-    {t("Waiting for this project's first agent events")}
-    <PulsingIndicator />
-  </div>
-))`
-  display: flex;
-  align-items: center;
-  position: relative;
-  padding: 0 ${p => p.theme.space.md};
-  z-index: 10;
-  gap: ${p => p.theme.space.md};
-  flex-grow: 1;
-  font-size: ${p => p.theme.font.size.md};
-  color: ${p => p.theme.colors.pink500};
-  padding-right: ${p => p.theme.space['3xl']};
-`;
-
-const Title = styled('div')`
-  font-size: 26px;
-  font-weight: ${p => p.theme.font.weight.sans.medium};
-`;
-
-const BodyTitle = styled('div')`
-  font-size: ${p => p.theme.font.size.xl};
-  font-weight: ${p => p.theme.font.weight.sans.medium};
-  margin-bottom: ${p => p.theme.space.md};
-`;
-
-const Setup = styled('div')`
-  padding: ${p => p.theme.space['3xl']};
-
-  &:after {
-    content: '';
-    position: absolute;
-    right: 50%;
-    top: 2.5%;
-    height: 95%;
-    border-right: 1px ${p => p.theme.tokens.border.primary} solid;
-  }
-`;
-
-const Body = styled('div')`
-  display: grid;
-  position: relative;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-
-  h4 {
-    margin-bottom: 0;
-  }
-`;
-
-const Arcade = styled('iframe')`
-  width: 750px;
-  max-width: 100%;
-  min-height: 370px;
-  margin-top: ${p => p.theme.space['2xl']};
-  border: 0;
-`;
-
-const Divider = styled('hr')`
-  height: 1px;
-  width: 95%;
-  /* oxlint-disable-next-line @sentry/scraps/use-semantic-token */
-  background: ${p => p.theme.tokens.border.primary};
-  border: none;
-  margin-top: 0;
-  margin-bottom: 0;
-`;
-
 const DescriptionWrapper = styled('div')`
   code:not([class*='language-']) {
     color: ${p => p.theme.colors.pink500};
-  }
-
-  :not(:last-child) {
-    margin-bottom: ${p => p.theme.space.md};
-  }
-
-  && > h4,
-  && > h5,
-  && > h6 {
-    font-size: ${p => p.theme.font.size.xl};
-    font-weight: ${p => p.theme.font.weight.sans.medium};
-    line-height: 34px;
   }
 
   && > * {
@@ -530,12 +296,4 @@ const DescriptionWrapper = styled('div')`
       margin-bottom: ${p => p.theme.space.md};
     }
   }
-`;
-
-const OptionsWrapper = styled('div')`
-  display: flex;
-  gap: ${p => p.theme.space.md};
-  align-items: center;
-  flex-wrap: wrap;
-  padding-bottom: ${p => p.theme.space.md};
 `;

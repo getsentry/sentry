@@ -73,7 +73,7 @@ Then offer to set up the [Sentry plugin](https://docs.sentry.io/ai/agent-plugin/
  * steps so the LLM knows to complete those first.
  */
 
-export const LLM_ONBOARDING_COPY_MARKDOWN = `
+const LLM_ONBOARDING_COPY_MARKDOWN = `
 > The setup steps above contain the correct DSN and project-specific SDK configuration — complete them first.
 > Then follow the skill references below for instrumentation and agent naming.
 > If the app has multi-turn chats, set a conversation ID for each chat so Sentry can send the gen_ai.conversation.id attribute and show the session in Conversations.
