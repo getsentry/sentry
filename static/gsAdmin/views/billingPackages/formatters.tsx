@@ -8,24 +8,29 @@ const PLAIN_DECIMAL = /^(\d+)(?:\.(\d+))?$/;
 
 /**
  * Shows an exact decimal string of cents as dollars, digit for digit:
- * "0.03625" is "$0.0003625" and "24.999984" is "$0.24999984".
+ * "0.03625" is "$0.0003625" and "24.999984" is "$0.24999984". A missing price
+ * is a dash.
  *
  * It moves the decimal point in the string instead of dividing a float, which
  * would print 0.3001 cents as 0.0030009999999999998 dollars, and it keeps every
  * digit instead of rounding to a fixed number of them.
  */
-export function formatUnitPriceCents(cents: string): string {
+export function formatUnitPriceCents(cents: string | null | undefined): string {
+  if (cents === null || cents === undefined) {
+    return DASH;
+  }
   const match = PLAIN_DECIMAL.exec(cents);
   if (!match) {
     return cents;
   }
   const [, whole = '0', fraction = ''] = match;
   const padded = whole.padStart(3, '0');
-  const dollars = padded.slice(0, -2).replace(/^0+(?=\d)/, '');
+  // A BigInt keeps every digit of whole dollars too many for a Number.
+  const dollars = BigInt(padded.slice(0, -2)).toLocaleString('en-US');
   const dollarFraction = `${padded.slice(-2)}${fraction}`
     .replace(/0+$/, '')
     .padEnd(2, '0');
-  return `$${dollars.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${dollarFraction}`;
+  return `$${dollars}.${dollarFraction}`;
 }
 
 /** Shows integer cents as dollars ("$29.00"), or a dash when not sold. */

@@ -34,6 +34,11 @@ describe('formatUnitPriceCents', () => {
   it('shows a value that is not a plain decimal as it came', () => {
     expect(formatUnitPriceCents('1e-7')).toBe('1e-7');
   });
+
+  it('shows a missing price as a dash', () => {
+    expect(formatUnitPriceCents(null)).toBe('–');
+    expect(formatUnitPriceCents(undefined)).toBe('–');
+  });
 });
 
 describe('formatPriceCents', () => {
