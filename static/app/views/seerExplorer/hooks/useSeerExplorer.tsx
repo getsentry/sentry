@@ -18,7 +18,7 @@ import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck'
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   useChatModelSelection,
-  type ChatModelSelection,
+  type SeerModelSelection,
 } from 'sentry/views/seerExplorer/chatModels';
 import {
   toChatPromptMetadata,
@@ -145,7 +145,7 @@ export const useSeerExplorer = () => {
   // before its state loads.
   const [createdChat, setCreatedChat] = useState<{
     runId: SeerExplorerRunId;
-    selection: ChatModelSelection | undefined;
+    selection: SeerModelSelection | undefined;
   } | null>(null);
   // Set when the last chat message or user-input response failed, so the UI can show an
   // alert until a later request succeeds. `query` is the failed chat message, if any,
@@ -260,7 +260,7 @@ export const useSeerExplorer = () => {
       chatPrompt: ChatPrompt | null;
       insertIndex: number | undefined;
       /** The model and effort a new chat starts on. */
-      modelSelection: ChatModelSelection | undefined;
+      modelSelection: SeerModelSelection | undefined;
       orgSlug: string;
       pageLocation: LLMContextLocation | undefined;
       pageName: string;

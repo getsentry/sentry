@@ -9,7 +9,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.models.organization import Organization
-from sentry.seer.agent.model_selection import get_chat_models, get_default_chat_model_selection
+from sentry.seer.agent.model_selection import get_seer_models, get_default_chat_model_selection
 from sentry.seer.endpoints.organization_seer_chat_model_selection import (
     CANT_PICK_MODEL_DETAIL,
 )
@@ -31,7 +31,7 @@ class OrganizationSeerChatModelsEndpoint(OrganizationEndpoint):
             "organizations:token-billed-seer-enabled", organization, actor=request.user
         ):
             return Response({"detail": CANT_PICK_MODEL_DETAIL}, status=404)
-        chat_models = get_chat_models()
+        seer_models = get_seer_models()
         return Response(
             {
                 "models": [
@@ -41,8 +41,8 @@ class OrganizationSeerChatModelsEndpoint(OrganizationEndpoint):
                         "efforts": list(model.efforts),
                         "default_effort": model.default_effort,
                     }
-                    for model in chat_models.models
+                    for model in seer_models.models
                 ],
-                "default_selection": get_default_chat_model_selection(chat_models),
+                "default_selection": get_default_chat_model_selection(seer_models),
             }
         )
