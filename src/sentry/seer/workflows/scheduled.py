@@ -341,7 +341,8 @@ def _start_autofix_workflow(
         run.complete_execution(
             execution_id,
             error=WorkflowRunError(
-                code="no_issue", message="No unresolved issue had events in the last 6 hours."
+                code="no_issue",
+                message="Cancelled - No unresolved issue had events in the last 6 hours.",
             ),
         )
         return
