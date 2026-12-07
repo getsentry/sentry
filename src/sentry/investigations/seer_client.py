@@ -100,14 +100,14 @@ __all__ = [
 
 
 def monitoring_providers(
-    organization: Organization, *, actor: ActorId | None
+    organization: Organization, *, actor: ActorId | None, skip_rpc_errors: bool = False
 ) -> list[dict[str, Any]]:
     """Replace Seer's connections with this actor's personal and organization connections."""
 
     user_id = actor.id if actor is not None and actor.type == ActorType.USER else None
     try:
         connections = get_monitoring_provider_connections(
-            organization, user_id, skip_rpc_errors=False
+            organization, user_id, skip_rpc_errors=skip_rpc_errors
         )
     except RpcException as error:
         logger.warning(

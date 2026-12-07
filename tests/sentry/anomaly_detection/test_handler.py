@@ -151,7 +151,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         ) as connections:
             investigation = self.open(self.decision(MINUTE))
 
-        connections.assert_called_once_with(self.organization, None, skip_rpc_errors=False)
+        connections.assert_called_once_with(self.organization, None, skip_rpc_errors=True)
         self.produce.assert_not_called()
         self.seer.assert_called_once_with(
             "POST",

@@ -7,7 +7,6 @@ from urllib3.exceptions import HTTPError
 
 from sentry.investigations.seer_client import monitoring_providers
 from sentry.models.organization import Organization
-from sentry.seer.models import SeerApiError
 from sentry.seer.signed_seer_api import (
     MissingViewerContextError,
     make_signed_seer_api_request,
@@ -60,10 +59,7 @@ def start_workflow_run(data: WorkflowRunStart) -> Response:
     if viewer is None or viewer.organization_id is None:
         raise MissingViewerContextError("Starting a workflow run requires an organization viewer")
     organization = Organization.objects.get_from_cache(id=viewer.organization_id)
-    try:
-        providers = monitoring_providers(organization, actor=viewer.actor.id)
-    except SeerApiError as error:
-        return Response({"detail": error.message}, status=error.status)
+    providers = monitoring_providers(organization, actor=viewer.actor.id, skip_rpc_errors=True)
     return forward_workflow_request(
         "POST", "/runs", operation="runs", data={**data, "monitoringProviders": providers}
     )
