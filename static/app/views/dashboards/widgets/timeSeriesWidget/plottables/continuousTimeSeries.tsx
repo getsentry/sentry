@@ -58,6 +58,11 @@ export type ContinuousTimeSeriesPlottingOptions = {
    */
   yAxisPosition: 'left' | 'right';
   /**
+   * Color behind the plot. Faded line stretches are blended into it rather than
+   * drawn translucent, so they stay opaque and cover the hatch under the data
+   */
+  backgroundColor?: string;
+  /**
    * Hatches the plottable's low confidence marks with lines in a contrasting
    * shade of the plottable's color
    */

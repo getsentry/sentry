@@ -799,6 +799,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       maxOffset: thresholdMaxOffset,
       bounds: dataBounds,
       lowConfidenceStripes,
+      backgroundColor: theme.tokens.background.primary,
       stackTimestamps: isArea ? areaStackTimestamps[yAxisPosition] : undefined,
       stackedOn: isArea ? areaStacks[yAxisPosition] : undefined,
       segmentBy: plottable instanceof Line ? lineSegmentBy : undefined,

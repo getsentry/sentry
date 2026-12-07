@@ -10,13 +10,13 @@ import {BAND_Z} from 'sentry/components/charts/bands/bandShapes';
 import {ANNOTATION_BAND_SERIES_ID} from 'sentry/components/charts/bands/useAnnotationBand';
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {DROPPED_DATA_SERIES_ID} from 'sentry/components/droppedData/band/useDroppedDataBand';
+import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
 import {sampleDurationTimeSeries} from './fixtures/sampleDurationTimeSeries';
 import {sampleThroughputTimeSeries} from './fixtures/sampleThroughputTimeSeries';
 import {Area} from './plottables/area';
 import {Line} from './plottables/line';
-import {LOW_CONFIDENCE_OPACITY} from './settings';
 import {
   LOW_CONFIDENCE_AREAS_NAME,
   TimeSeriesWidgetVisualization,
@@ -209,12 +209,21 @@ describe('TimeSeriesWidgetVisualization', () => {
         />
       );
 
-      expect(plottedLines().map(item => item.lineStyle?.opacity)).toEqual([
+      // Faded by blending into the background, so the line stays opaque
+      const lines = plottedLines();
+      expect(lines.map(item => item.lineStyle?.opacity)).toEqual([
         undefined,
-        LOW_CONFIDENCE_OPACITY,
+        undefined,
         undefined,
         undefined,
       ]);
+      expect(lines.map(item => defined(item.lineStyle?.color))).toEqual([
+        false,
+        true,
+        false,
+        false,
+      ]);
+      expect(lines[1]?.lineStyle?.color).not.toEqual(lines[1]?.color);
     });
 
     it('keeps stacked areas stacked when their low-confidence buckets differ', () => {
