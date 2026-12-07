@@ -908,6 +908,7 @@ TASKWORKER_DEFAULT_TOPIC = os.getenv("TASKWORKER_DEFAULT_TOPIC")
 # This list includes all tasks even if they are imported transitively by other modules.
 TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.ai_monitoring.tasks",
+    "sentry.anomaly_detection.schedule",
     "sentry.cadence.tasks",
     "sentry.conduit.tasks",
     "sentry.data_export.tasks",
@@ -953,6 +954,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.integrations.tasks.update_comment",
     "sentry.integrations.vsts.tasks.kickoff_subscription_check",
     "sentry.integrations.vsts.tasks.subscription_check",
+    "sentry.investigations.tasks",
     "sentry.issues.action_log.tasks",
     "sentry.issues.derived.tasks",
     "sentry.issues.escalating.forecasts",
@@ -1034,10 +1036,12 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.ping",
     "sentry.tasks.post_process",
     "sentry.tasks.process_buffer",
+    "sentry.tasks.refresh_unmerge_source",
     "sentry.tasks.relay",
     "sentry.tasks.ai_agent_monitoring",
     "sentry.tasks.release_registry",
     "sentry.tasks.reprocessing2",
+    "sentry.tasks.run_unmerge_operation",
     "sentry.tasks.scim.privilege_sync",
     "sentry.tasks.statistical_detectors",
     "sentry.tasks.store",
@@ -1095,6 +1099,14 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "health-check-organization-detectors": {
         "task": "workflow_engine:sentry.workflow_engine.tasks.health_check.health_check_organization_detectors",
         "schedule": crontab("*/30", "*", "*", "*", "*"),
+    },
+    "schedule-anomaly-detectors": {
+        "task": "workflow_engine:sentry.anomaly_detection.schedule.schedule_anomaly_detectors",
+        "schedule": timedelta(minutes=1),
+    },
+    "cleanup-anomaly-detection-state": {
+        "task": "workflow_engine:sentry.anomaly_detection.schedule.cleanup_anomaly_detection_state",
+        "schedule": crontab("0", "*", "*", "*", "*"),
     },
     "resolve-stale-sourcemap-detectors": {
         "task": "workflow_engine:sentry.processing_errors.tasks.resolve_stale_sourcemap_detectors",
@@ -2107,8 +2119,6 @@ GRANULAR_SCOPES = frozenset(
     [
         "dashboard:read",
         "dashboard:write",
-        "saved_query:read",
-        "saved_query:write",
         # Accepted by endpoints, but not granted by any role yet.
         "membership:read",
         "membership:write",
