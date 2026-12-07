@@ -232,6 +232,19 @@ class ModelSelectionSerializer(serializers.Serializer):
         return attrs
 
 
+def get_org_set_chat_model_selection(
+    organization: Organization, seer_models: SeerModels | None = None
+) -> ModelSelection | None:
+    """The default the organization set for its chats and Slack conversations, as it runs now.
+
+    None when the organization follows get_default_chat_model_selection: it never set one,
+    cleared it, or set a model chat doesn't offer.
+    """
+    if seer_models is None:
+        seer_models = get_seer_models()
+    return seer_models.resolve(organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION))
+
+
 def get_org_default_chat_model_selection(organization: Organization) -> ModelSelection | None:
     """The model and effort the organization runs chats and Slack conversations on by default.
 
@@ -239,8 +252,9 @@ def get_org_default_chat_model_selection(organization: Organization) -> ModelSel
     when chat neither offers nor replaced its model. None when chat offers no models.
     """
     seer_models = get_seer_models()
-    stored = organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION)
-    return seer_models.resolve(stored) or get_default_chat_model_selection(seer_models)
+    return get_org_set_chat_model_selection(
+        organization, seer_models
+    ) or get_default_chat_model_selection(seer_models)
 
 
 def _get_stored_last_picks(organization_id: int, user_id: int) -> list[RpcUserOption]:
