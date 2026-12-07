@@ -2956,18 +2956,6 @@
       "first_seen": "2026-11-19"
     },
     {
-      "rule": "S025",
-      "path": "src/sentry/core/endpoints/organization_member_index.py",
-      "scope": "OrganizationMemberIndexEndpoint.post",
-      "key": "body:OrganizationMemberRoleInputSerializer",
-      "count": 1,
-      "owner": "foundations",
-      "publish_status": "public",
-      "status": "debt-breaking",
-      "reason": "new since the baseline",
-      "first_seen": "2026-12-03"
-    },
-    {
       "rule": "S026",
       "path": "src/sentry/core/endpoints/organization_member_index.py",
       "scope": "OrganizationMemberIndexEndpoint.post",
@@ -4081,18 +4069,6 @@
       "publish_status": "public",
       "status": "debt-breaking",
       "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
-    },
-    {
-      "rule": "S025",
-      "path": "src/sentry/integrations/api/endpoints/organization_code_mappings.py",
-      "scope": "OrganizationCodeMappingsEndpoint.post",
-      "key": "body:RepositoryProjectPathConfigSerializer",
-      "count": 1,
-      "owner": "agent-interfaces-sentry-backend",
-      "publish_status": "public",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S025",
       "first_seen": "2026-11-19"
     },
     {

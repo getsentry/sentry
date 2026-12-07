@@ -1,0 +1,371 @@
+import {Fragment, useState, type ReactNode} from 'react';
+import {ThemeProvider} from '@emotion/react';
+import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {expectTypeOf} from 'expect-type';
+
+import {BottomSheet, type BottomSheetProps} from '@sentry/scraps/bottomSheet';
+import {GlobalDrawer, useDrawer} from '@sentry/scraps/drawer';
+import {InfoText} from '@sentry/scraps/info';
+import {closeModal, GlobalModal, openModal} from '@sentry/scraps/modal';
+import {lightTheme} from '@sentry/scraps/theme';
+
+function Wrapper({children}: {children: ReactNode}) {
+  return <ThemeProvider theme={lightTheme}>{children}</ThemeProvider>;
+}
+
+function SheetTrigger() {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <Fragment>
+      <button onClick={() => setIsOpen(true)}>Open sheet</button>
+      <BottomSheet isOpen={isOpen} onOpenChange={setIsOpen} aria-label="Sheet">
+        <button>Sheet action</button>
+      </BottomSheet>
+    </Fragment>
+  );
+}
+
+function ModalOpener() {
+  return (
+    <button
+      onClick={() =>
+        openModal(({Body}) => (
+          <Body>
+            Modal content
+            <SheetTrigger />
+          </Body>
+        ))
+      }
+    >
+      Open modal
+    </button>
+  );
+}
+
+function DrawerOpener() {
+  const {openDrawer, isDrawerOpen} = useDrawer();
+
+  return (
+    <Fragment>
+      <span>{isDrawerOpen ? 'drawer open' : 'drawer closed'}</span>
+      <button
+        onClick={() =>
+          openDrawer(
+            () => (
+              <Fragment>
+                Drawer content
+                <SheetTrigger />
+              </Fragment>
+            ),
+            {ariaLabel: 'Drawer'}
+          )
+        }
+      >
+        Open drawer
+      </button>
+    </Fragment>
+  );
+}
+
+function Example({
+  children,
+  onOpenChange,
+}: {
+  children?: ReactNode;
+  onOpenChange?: (isOpen: boolean) => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <Fragment>
+      <button onClick={() => setIsOpen(true)}>Open details</button>
+      <button>Outside action</button>
+      <BottomSheet
+        isOpen={isOpen}
+        onOpenChange={open => {
+          onOpenChange?.(open);
+          setIsOpen(open);
+        }}
+        aria-label="Details"
+      >
+        {children}
+        <button>First action</button>
+        <button onClick={() => setIsOpen(false)}>Close details</button>
+      </BottomSheet>
+    </Fragment>
+  );
+}
+
+describe('BottomSheet', () => {
+  it('requires exactly one of aria-label or aria-labelledby', () => {
+    type Base = {
+      children: ReactNode;
+      isOpen: boolean;
+      onOpenChange: (isOpen: boolean) => void;
+    };
+
+    expectTypeOf<Base>().not.toExtend<BottomSheetProps>();
+    expectTypeOf<Base & {'aria-label': string}>().toExtend<BottomSheetProps>();
+    expectTypeOf<Base & {'aria-labelledby': string}>().toExtend<BottomSheetProps>();
+    expectTypeOf<
+      Base & {'aria-label': string; 'aria-labelledby': string}
+    >().not.toExtend<BottomSheetProps>();
+  });
+
+  it('renders a named modal dialog only when opened', async () => {
+    render(<Example />, {wrapper: Wrapper});
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('bottom-sheet-underlay')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+
+    expect(screen.getByRole('dialog', {name: 'Details'})).toHaveAttribute(
+      'aria-modal',
+      'true'
+    );
+  });
+
+  it('uses the referenced heading as the dialog name', () => {
+    function NamedSheet() {
+      return (
+        <BottomSheet isOpen onOpenChange={() => {}} aria-labelledby="details-heading">
+          <h2 id="details-heading">Project details</h2>
+        </BottomSheet>
+      );
+    }
+    render(<NamedSheet />, {wrapper: Wrapper});
+
+    expect(screen.getByRole('dialog', {name: 'Project details'})).toBeInTheDocument();
+  });
+
+  it('closes on Escape and returns focus to the trigger', async () => {
+    const onOpenChange = jest.fn();
+    render(<Example onOpenChange={onOpenChange} />, {wrapper: Wrapper});
+
+    const trigger = screen.getByRole('button', {name: 'Open details'});
+    await userEvent.click(trigger);
+    await userEvent.keyboard('{Escape}');
+
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('closes on a backdrop press', async () => {
+    const onOpenChange = jest.fn();
+    render(<Example onOpenChange={onOpenChange} />, {wrapper: Wrapper});
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+    await userEvent.click(screen.getByTestId('bottom-sheet-underlay'));
+
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('focuses the dialog on open and cycles Tab within it', async () => {
+    render(<Example />, {wrapper: Wrapper});
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+
+    const dialog = screen.getByRole('dialog', {name: 'Details'});
+    const first = within(dialog).getByRole('button', {name: 'First action'});
+    const last = within(dialog).getByRole('button', {name: 'Close details'});
+    expect(dialog).toHaveFocus();
+    await userEvent.tab();
+    expect(first).toHaveFocus();
+    await userEvent.tab({shift: true});
+    expect(last).toHaveFocus();
+    await userEvent.tab();
+    expect(first).toHaveFocus();
+  });
+
+  it('focuses the dialog when opened with the keyboard', async () => {
+    render(<Example />, {wrapper: Wrapper});
+
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Open details'})).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+
+    expect(screen.getByRole('dialog', {name: 'Details'})).toHaveFocus();
+  });
+
+  it('preserves focus when a child takes focus on mount', async () => {
+    render(
+      <Example>
+        <input aria-label="Search details" ref={input => input?.focus()} />
+      </Example>,
+      {wrapper: Wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+
+    expect(screen.getByRole('textbox', {name: 'Search details'})).toHaveFocus();
+  });
+
+  it('closes from the hidden Dismiss buttons for screen readers', async () => {
+    const onOpenChange = jest.fn();
+    render(<Example onOpenChange={onOpenChange} />, {wrapper: Wrapper});
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+    const dialog = screen.getByRole('dialog', {name: 'Details'});
+    expect(within(dialog).getAllByRole('button', {name: 'Dismiss'})).toHaveLength(2);
+    await userEvent.click(within(dialog).getAllByRole('button', {name: 'Dismiss'})[0]!);
+
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
+  });
+
+  it('keeps tooltips interactive', async () => {
+    const onClick = jest.fn();
+    render(
+      <Example>
+        <InfoText title={<button onClick={onClick}>Tooltip action</button>}>
+          Retention
+        </InfoText>
+      </Example>,
+      {wrapper: Wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+    await userEvent.hover(screen.getByText('Retention'));
+    await userEvent.click(await screen.findByRole('button', {name: 'Tooltip action'}));
+
+    expect(onClick).toHaveBeenCalled();
+  });
+
+  it('hides the page from assistive technology while the sheet is open', async () => {
+    render(<Example />, {wrapper: Wrapper});
+
+    expect(screen.getByRole('button', {name: 'Outside action'})).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+
+    expect(
+      screen.queryByRole('button', {name: 'Outside action'})
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Close details'}));
+    expect(
+      await screen.findByRole('button', {name: 'Outside action'})
+    ).toBeInTheDocument();
+  });
+});
+
+describe('BottomSheet inside a GlobalModal', () => {
+  beforeEach(() => {
+    jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    closeModal();
+    jest.restoreAllMocks();
+  });
+
+  async function openSheetInModal() {
+    render(
+      <Fragment>
+        <ModalOpener />
+        <GlobalModal />
+      </Fragment>,
+      {wrapper: Wrapper}
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Open modal'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Open sheet'}));
+    return screen.getByRole('dialog', {name: 'Sheet'});
+  }
+
+  it('moves focus into the sheet and keeps it there', async () => {
+    const sheet = await openSheetInModal();
+
+    expect(sheet).toHaveFocus();
+    await userEvent.tab();
+    expect(within(sheet).getByRole('button', {name: 'Sheet action'})).toHaveFocus();
+  });
+
+  it('closes only the sheet on Escape and returns focus to its trigger', async () => {
+    await openSheetInModal();
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', {name: 'Sheet'})).not.toBeInTheDocument()
+    );
+    expect(screen.getByText('Modal content')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', {name: 'Open sheet'})).toHaveFocus()
+    );
+  });
+
+  it('closes only the sheet on a backdrop press', async () => {
+    await openSheetInModal();
+    await userEvent.click(screen.getByTestId('bottom-sheet-underlay'));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', {name: 'Sheet'})).not.toBeInTheDocument()
+    );
+    expect(screen.getByText('Modal content')).toBeInTheDocument();
+  });
+});
+
+describe('BottomSheet inside a GlobalDrawer', () => {
+  beforeEach(() => {
+    jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  async function openSheetInDrawer() {
+    render(
+      <GlobalDrawer>
+        <DrawerOpener />
+      </GlobalDrawer>,
+      {wrapper: Wrapper}
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Open drawer'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Open sheet'}));
+    return screen.getByRole('dialog', {name: 'Sheet'});
+  }
+
+  it('moves focus into the sheet and keeps it there', async () => {
+    const sheet = await openSheetInDrawer();
+
+    expect(sheet).toHaveFocus();
+    await userEvent.tab();
+    expect(within(sheet).getByRole('button', {name: 'Sheet action'})).toHaveFocus();
+  });
+
+  it('closes only the sheet on Escape', async () => {
+    await openSheetInDrawer();
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', {name: 'Sheet'})).not.toBeInTheDocument()
+    );
+    expect(screen.getByText('drawer open')).toBeInTheDocument();
+  });
+
+  it('closes only the sheet on a backdrop press', async () => {
+    await openSheetInDrawer();
+    await userEvent.click(screen.getByTestId('bottom-sheet-underlay'));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', {name: 'Sheet'})).not.toBeInTheDocument()
+    );
+    expect(screen.getByText('drawer open')).toBeInTheDocument();
+  });
+
+  it('keeps the drawer open on a touch on the sheet backdrop', async () => {
+    await openSheetInDrawer();
+    fireEvent.touchStart(screen.getByTestId('bottom-sheet-underlay'));
+
+    expect(screen.getByText('drawer open')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', {name: 'Sheet'})).toBeInTheDocument();
+  });
+
+  it('keeps the drawer open when pressing inside the sheet', async () => {
+    const sheet = await openSheetInDrawer();
+    await userEvent.click(within(sheet).getByRole('button', {name: 'Sheet action'}));
+
+    expect(screen.getByText('drawer open')).toBeInTheDocument();
+  });
+});
