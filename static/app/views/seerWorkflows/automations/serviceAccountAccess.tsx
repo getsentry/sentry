@@ -95,10 +95,14 @@ export const DEFAULT_SERVICE_ACCOUNT_SCOPES = [
 ];
 
 export const DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES = [
-  ...DEFAULT_SERVICE_ACCOUNT_SCOPES,
+  'event:read',
+  'member:read',
+  'org:read',
+  'project:read',
   'seer:read',
   'seer:write',
-].sort();
+  'team:read',
+];
 
 const RESOURCE_ORDER = [
   'Event',
