@@ -6,19 +6,13 @@ import {Text} from '@sentry/scraps/text';
 import {t} from 'sentry/locale';
 import {
   getChatModel,
+  getChatModelSelectionLabel,
   getReasoningEffortLabel,
   type ChatModel,
   type ChatModelSelection,
 } from 'sentry/views/seerExplorer/chatModels';
 
 const DEFAULT_OPTION = 'default';
-
-function getModelLabel(
-  models: readonly ChatModel[],
-  selection: ChatModelSelection
-): string {
-  return getChatModel(models, selection.model)?.label ?? selection.model;
-}
 
 interface ChatModelPickerProps {
   defaultSelection: ChatModelSelection | undefined;
@@ -45,7 +39,7 @@ export function ChatModelPicker({
   readOnly,
 }: ChatModelPickerProps) {
   const model = getChatModel(models, selection.model);
-  const modelLabel = getModelLabel(models, selection);
+  const modelLabel = model?.label ?? selection.model;
   const effortLabel = getReasoningEffortLabel(selection.reasoning_effort);
   const chosenModelOption = followsDefault ? DEFAULT_OPTION : selection.model;
 
@@ -93,7 +87,7 @@ export function ChatModelPicker({
             value: DEFAULT_OPTION,
             label: t('Org default'),
             details: defaultSelection
-              ? `${getModelLabel(models, defaultSelection)} · ${getReasoningEffortLabel(defaultSelection.reasoning_effort)}`
+              ? getChatModelSelectionLabel(models, defaultSelection)
               : undefined,
           },
           ...models.map(chatModel => ({value: chatModel.alias, label: chatModel.label})),
