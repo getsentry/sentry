@@ -247,6 +247,53 @@ describe('logs query embed', () => {
     });
   });
 
+  it('sorts the table and chart groups by an aggregate the embed names', async () => {
+    const timeseries = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: TIME_SERIES},
+    });
+    const table = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: [{severity: 'error', 'count(message)': 42}]},
+    });
+
+    render(
+      <ExampleLogsQueryEmbed
+        data={{
+          query: '',
+          mode: 'aggregate',
+          groupBy: ['severity'],
+          // The sort names the first y-axis, so falling back to the trailing
+          // one would rank the rows by something else.
+          yAxes: ['count(message)', 'count_unique(trace)'],
+          sort: '-count(message)',
+          statsPeriod: '7d',
+        }}
+      />
+    );
+
+    expect(await screen.findByText('error')).toBeInTheDocument();
+
+    // `EventView` keeps only the alias spelling, and drops a sort in any other.
+    await waitFor(() => {
+      expect(table).toHaveBeenCalledWith(
+        '/organizations/org-slug/events/',
+        expect.objectContaining({
+          query: expect.objectContaining({sort: '-count_message'}),
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(timeseries).toHaveBeenCalledWith(
+        '/organizations/org-slug/events-timeseries/',
+        expect.objectContaining({
+          query: expect.objectContaining({sort: '-count_message'}),
+        })
+      );
+    });
+  });
+
   it('leaves the chart unsorted when an aggregate has no groups to rank', async () => {
     const timeseries = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events-timeseries/',
