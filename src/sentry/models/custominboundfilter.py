@@ -119,6 +119,7 @@ class CustomInboundFilter(DefaultFieldsModel):
         choices=[(legacy_filter, legacy_filter) for legacy_filter in LegacyFilter],
         null=True,
     )
+    additional_notes = models.TextField(max_length=1500, null=True, blank=True)
     # The user who last saved the filter. Null on rows not saved since this column was
     # added, and once the editor's user is deleted.
     updated_by_id = HybridCloudForeignKey("sentry.User", null=True, on_delete="SET_NULL")
