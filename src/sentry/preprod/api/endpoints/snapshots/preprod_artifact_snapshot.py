@@ -38,6 +38,7 @@ from sentry.issues.action_log.request import resolve_action_source
 from sentry.models.commitcomparison import CommitComparison
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.notifications.utils.avatar import get_user_avatar_url
 from sentry.preprod.analytics import (
     PreprodArtifactApiDeleteEvent,
     PreprodArtifactApiGetSnapshotDetailsEvent,
@@ -96,8 +97,10 @@ from sentry.preprod.url_utils import get_preprod_artifact_url
 from sentry.preprod.vcs.tasks import update_preprod_snapshot_vcs
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
+from sentry.users.services.user import RpcUser
 from sentry.users.services.user.service import user_service
 from sentry.utils import metrics
+from sentry.utils.avatar import get_gravatar_url
 from sentry.utils.outcomes import Outcome, track_outcome
 
 logger = logging.getLogger(__name__)
@@ -223,6 +226,17 @@ _COMPACT_PAIR_LIST_KEYS = ("changed", "renamed", "errored")
 
 def _strip_to_compact(img: dict[str, Any]) -> dict[str, Any]:
     return {k: img[k] for k in _COMPACT_FIELDS if k in img}
+
+
+def _sentry_user_avatar_url(user: RpcUser) -> str | None:
+    avatar_type = user.get_avatar_type()
+    if avatar_type == "upload":
+        return get_user_avatar_url(user, size=0) or None
+    if avatar_type == "gravatar" and user.email:
+        # 404 instead of a default image, so the frontend falls back to initials
+        # when the email has no gravatar.
+        return get_gravatar_url(user.email, default="404")
+    return None
 
 
 MAX_SNAPSHOT_REQUEST_BODY_SIZE = 256 * 1024 * 1024
@@ -697,6 +711,7 @@ class OrganizationPreprodSnapshotEndpoint(OrganizationEndpoint):
                                 name=user.get_display_name(),
                                 email=user.email,
                                 username=user.username,
+                                avatar_url=_sentry_user_avatar_url(user),
                                 approved_at=iso_datetime(approval.approved_at)
                                 if approval.approved_at
                                 else None,
