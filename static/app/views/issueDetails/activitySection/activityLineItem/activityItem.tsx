@@ -591,13 +591,8 @@ function getActivityItemContent({
     case GroupActivityType.SEER_STOPPED:
       return {
         title: t('Seer stopped early'),
-        details: (
-          <Fragment>
-            {activity.data.reason}
-            {activity.data.suggestion &&
-              ` ${t('Suggestion: %s', activity.data.suggestion)}`}
-          </Fragment>
-        ),
+        // The Autofix stop notice already shows the suggestion as the next step.
+        details: activity.data.reason,
       };
     case GroupActivityType.TRIGGER_AUTOFIX:
       switch (activity.data.referrer) {

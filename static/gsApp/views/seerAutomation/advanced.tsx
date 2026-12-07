@@ -17,6 +17,7 @@ import {useCanWriteSettings} from 'sentry/utils/seer/useCanWriteSettings';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
+import {InvestigationSlackChannelField} from 'getsentry/views/seerAutomation/components/investigationSlackChannelField';
 import {SeerSettingsPageBanners} from 'getsentry/views/seerAutomation/components/seerSettingsPageBanners';
 import {useSeerMissingRepository} from 'getsentry/views/seerAutomation/scmRequired';
 
@@ -95,6 +96,9 @@ export default function SeerAutomationAdvancedSettings() {
               )}
             </AutoSaveForm>
           )}
+          {organization.features.includes('investigations-first-class-slack') ? (
+            <InvestigationSlackChannelField />
+          ) : null}
         </FieldGroup>
       </Stack>
     </AnalyticsArea>

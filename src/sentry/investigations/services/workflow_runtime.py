@@ -2,8 +2,9 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any
-from uuid import NAMESPACE_URL, UUID, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from django.db import router, transaction
 from django.utils import timezone
@@ -11,12 +12,14 @@ from django.utils.dateparse import parse_datetime
 from rest_framework import serializers
 from rest_framework.exceptions import APIException, PermissionDenied
 
-from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
+from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.investigations.services.actor_access import actor_can_investigate
 from sentry.investigations.services.breached_metrics import resolve_investigation_source
 from sentry.investigations.services.orchestration import (
     get_or_create_metric_workflow_notebook,
 )
+from sentry.investigations.services.orchestration_events import schedule_investigation_updates
+from sentry.investigations.tasks import enqueue_workflow_run_events
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services import NotebookSourceNotFound, NotebookValidationError
@@ -47,6 +50,58 @@ def workflow_launch_request_id(notebook_id: int) -> UUID:
     return uuid5(NAMESPACE_URL, f"sentry:metric-investigation-v2:{notebook_id}")
 
 
+def claim_workflow_launch(notebook: Notebook, *, background: bool = False) -> dict[str, str] | None:
+    """Under the notebook lock, reserve a foreground request or enqueue it for the owner."""
+    from sentry.tasks.seer.investigation import dispatch_metric_workflow
+
+    if notebook.notebookworkflowrun_set.exists():
+        return None
+    previous = notebook.workflow_launch or {}
+    launch = public_workflow_launch(notebook)
+    if (
+        launch
+        and launch["status"] == "starting"
+        and (not background or previous.get("delivery") == "task")
+    ):
+        return None
+    attempt = {
+        "attempt": str(uuid4()),
+        "requestId": str(workflow_launch_request_id(notebook.id)),
+        "startedAt": timezone.now().isoformat(),
+        "status": "starting",
+    }
+    # Once an automation or Slack owns delivery, UI retries must go through the same worker.
+    if background or previous.get("delivery") == "task":
+        attempt["delivery"] = "task"
+    notebook.update(workflow_launch=attempt)
+    if attempt.get("delivery") == "task":
+
+        def enqueue() -> None:
+            try:
+                dispatch_metric_workflow.delay(notebook.id, attempt["attempt"])
+            except Exception:
+                fail_metric_workflow_launch(
+                    notebook.id, attempt, "Unable to queue the investigation."
+                )
+                raise
+
+        transaction.on_commit(enqueue, using=router.db_for_write(Notebook))
+        return None
+    return attempt
+
+
+def fail_metric_workflow_launch(notebook_id: int, attempt: dict[str, str], detail: str) -> None:
+    from sentry.seer.entrypoints.operator import process_investigation_updates
+    from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
+
+    if Notebook.objects.filter(pk=notebook_id, workflow_launch=attempt).update(
+        workflow_launch={**attempt, "status": "failed", "detail": detail}
+    ):
+        # The broker itself may be down. Settle linked automations before scheduling Slack.
+        finish_investigation_executions(investigation_id=notebook_id)
+        process_investigation_updates.delay(investigation_id=notebook_id)
+
+
 class StaleWorkflow(APIException):
     status_code = 409
     default_detail = "Workflow state changed."
@@ -75,7 +130,34 @@ class NodeCheckpoint(serializers.Serializer):
     next_check_at = serializers.DateTimeField(allow_null=True)
 
 
-def save_nodes(run: WorkflowRun, values: list[dict[str, Any]]) -> None:
+_NODE_EVENT_FIELDS = (
+    "node_id",
+    "item_index",
+    "status",
+    "attempt",
+    "created_at",
+    "updated_at",
+    "next_check_at",
+    "attempt_started_at",
+)
+
+
+def _node_event_payload(
+    run: WorkflowRun, node: WorkflowNodeRun, value: dict[str, Any]
+) -> dict[str, Any]:
+    return {
+        "id": str(node.uuid),
+        "organization_id": run.organization_id,
+        "workflow_id": run.checkpoint.get("workflow_id"),
+        "workflow_run_id": str(run.uuid),
+        **{key: value.get(key) for key in _NODE_EVENT_FIELDS},
+    }
+
+
+def save_nodes(
+    run: WorkflowRun, values: list[dict[str, Any]], *, event_version: int | None = None
+) -> list[WorkflowRunEvent]:
+    events = []
     for value in values:
         node = NodeCheckpoint(data=value)
         node.is_valid(raise_exception=True)
@@ -89,11 +171,25 @@ def save_nodes(run: WorkflowRun, values: list[dict[str, Any]]) -> None:
             due = timezone.now() + PAUSED_RECOVERY_INTERVAL
         if due and value.get("lease_expires_at"):
             due = max(due, serializers.DateTimeField().to_internal_value(value["lease_expires_at"]))
-        WorkflowNodeRun.objects.update_or_create(
+        saved, created = WorkflowNodeRun.objects.select_for_update().get_or_create(
             run=run,
             uuid=node.validated_data["id"],
             defaults={"checkpoint": value, "next_check_at": due},
         )
+        if not created:
+            if event_version is not None and saved.checkpoint["status"] != value["status"]:
+                events.append(
+                    WorkflowRunEvent(
+                        run=run,
+                        version=event_version,
+                        kind=WorkflowRunEvent.Kind.NODE_STATUS_CHANGED,
+                        payload=_node_event_payload(run, saved, value),
+                    )
+                )
+            saved.checkpoint = value
+            saved.next_check_at = due
+            saved.save(update_fields=("checkpoint", "next_check_at", "date_updated"))
+    return events
 
 
 def _breach_source(
@@ -293,6 +389,11 @@ def cancel_notebook_workflows(notebook: Notebook) -> None:
         run.checkpoint.update(status="cancelled", finished_at=now.isoformat(), next_check_at=None)
         run.update(checkpoint=run.checkpoint, version=run.version + 1)
 
+    if (notebook.source_key or "").startswith("v2:metric_open_period:") and (
+        runs or notebook.workflow_launch
+    ):
+        schedule_investigation_updates(notebook.id, router.db_for_write(WorkflowRun))
+
 
 def worker_snapshot(run: WorkflowRun) -> dict[str, Any]:
     return {
@@ -303,7 +404,8 @@ def worker_snapshot(run: WorkflowRun) -> dict[str, Any]:
 
 
 def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
-    with transaction.atomic(using=router.db_for_write(WorkflowRun)):
+    using = router.db_for_write(WorkflowRun)
+    with transaction.atomic(using=using):
         run = WorkflowRun.objects.select_for_update().get(pk=run.pk)
         if run.version != data["version"]:
             raise StaleWorkflow()
@@ -345,7 +447,7 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
         }
         if "usage" in data:
             run.checkpoint["usage"] = data["usage"]
-        save_nodes(run, data["nodes"])
+        events = save_nodes(run, data["nodes"], event_version=run.version + 1)
         if any(
             n["node_id"] == "notebook/metadata" and n["status"] == "succeeded"
             for n in data["nodes"]
@@ -368,6 +470,17 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
         }
         run.version += 1
         run.save(update_fields=("checkpoint", "version", "date_updated"))
+
+        if events:
+            WorkflowRunEvent.objects.using(using).bulk_create(events)
+            transaction.on_commit(partial(enqueue_workflow_run_events, run.id), using=using)
+        if (
+            previous.get("notebook_id")
+            and run.definition.get("name") == "breached_metrics"
+            and run.checkpoint.get("input", {}).get("type") != "manual"
+            and (events or previous["status"] != run.checkpoint["status"])
+        ):
+            schedule_investigation_updates(int(previous["notebook_id"]), using)
 
 
 def public_snapshot(run: WorkflowRun, *, activity: bool) -> dict[str, Any]:

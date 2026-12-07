@@ -11,6 +11,7 @@ from django.http.request import QueryDict
 from rest_framework.request import Request
 from rest_framework.response import Response
 from slack_sdk.errors import SlackApiError
+from slack_sdk.models.metadata import EventAndEntityMetadata
 
 from sentry import analytics, features, options
 from sentry.api.api_owners import ApiOwner
@@ -33,6 +34,10 @@ from sentry.integrations.slack.spec import SlackMessagingSpec
 from sentry.integrations.slack.unfurl.handlers import link_handlers, match_link
 from sentry.integrations.slack.unfurl.types import LinkType, UnfurlableUrl
 from sentry.integrations.slack.views.link_identity import build_linking_url
+from sentry.integrations.slack.work_objects.entities import (
+    get_work_object_details,
+    get_work_object_entities,
+)
 from sentry.organizations.services.organization import organization_service
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.seer.entrypoints.slack.analytics import SlackSeerAgentConversation
@@ -313,7 +318,7 @@ class SlackEventEndpoint(SlackDMEndpoint):
 
         return results
 
-    def on_link_shared(self, request: Request, slack_request: SlackDMRequest) -> bool:
+    def on_link_shared(self, request: Request, slack_request: SlackEventRequest) -> bool:
         """Returns true on success"""
 
         data = slack_request.data.get("event", {})
@@ -363,34 +368,81 @@ class SlackEventEndpoint(SlackDMEndpoint):
         matches = self._get_unfurlable_links(
             request, slack_request, data, organization, logger_params
         )
-        if not matches:
-            return False
-
         # Unfurl each link type
         results = self._unfurl_links(slack_request, matches)
-        if not results:
+        entities = get_work_object_entities(slack_request=slack_request)
+        if not results and not entities:
             return False
 
+        client = SlackSdkClient(integration_id=slack_request.integration.id)
+        if entities:
+            with MessagingInteractionEvent(
+                interaction_type=MessagingInteractionType.UNFURL_WORK_OBJECTS,
+                spec=SlackMessagingSpec(),
+            ).capture() as lifecycle:
+                try:
+                    client.chat_unfurl(
+                        channel=data["channel"],
+                        ts=data["message_ts"],
+                        unfurls=results or None,
+                        metadata=EventAndEntityMetadata(entities=list(entities)),
+                    )
+                    return True
+                except SlackApiError as e:
+                    lifecycle.add_extras(logger_params)
+                    if options.get("slack.log-unfurl-payload", False):
+                        lifecycle.add_extras(
+                            {
+                                "unfurls": results,
+                                "entities": [entity.to_dict() for entity in entities],
+                            }
+                        )
+                    lifecycle.record_failure(e)
+            if not results:
+                return False
+
+        # TODO(Leander): Until we replace unfurls entirlely, fall back after a failed Work Object attempt
         with MessagingInteractionEvent(
             interaction_type=MessagingInteractionType.UNFURL_LINK,
             spec=SlackMessagingSpec(),
         ).capture() as lifecycle:
-            payload = {"channel": data["channel"], "ts": data["message_ts"], "unfurls": results}
-            client = SlackSdkClient(integration_id=slack_request.integration.id)
             try:
-                client.chat_unfurl(
-                    channel=data["channel"],
-                    ts=data["message_ts"],
-                    unfurls=payload["unfurls"],
-                )
+                client.chat_unfurl(channel=data["channel"], ts=data["message_ts"], unfurls=results)
             except SlackApiError as e:
                 lifecycle.add_extras(logger_params)
                 if options.get("slack.log-unfurl-payload", False):
-                    lifecycle.add_extra("unfurls", payload["unfurls"])
+                    lifecycle.add_extra("unfurls", results)
                 lifecycle.record_failure(e)
                 return False
 
         return True
+
+    def on_entity_details_requested(self, slack_request: SlackEventRequest) -> Response:
+        """Fill the Work Object flexpane a user opened from one of our unfurls."""
+        with MessagingInteractionEvent(
+            interaction_type=MessagingInteractionType.PRESENT_ENTITY_DETAILS,
+            spec=SlackMessagingSpec(),
+        ).capture() as lifecycle:
+            data = slack_request.dm_data
+            trigger_id = data.get("trigger_id")
+            lifecycle.add_extras(
+                {
+                    "integration_id": slack_request.integration.id,
+                    "external_ref": data.get("external_ref"),
+                    "channel_id": slack_request.channel_id,
+                }
+            )
+            if not trigger_id:
+                lifecycle.record_halt(SeerSlackHaltReason.MISSING_EVENT_DATA)
+                return self.respond()
+
+            details = get_work_object_details(slack_request=slack_request)
+            client = SlackSdkClient(integration_id=slack_request.integration.id)
+            try:
+                client.entity_presentDetails(trigger_id=trigger_id, **details)
+            except SlackApiError as e:
+                lifecycle.record_failure(e)
+        return self.respond()
 
     def _handle_seer_prompt(
         self,
@@ -640,6 +692,9 @@ class SlackEventEndpoint(SlackDMEndpoint):
         if slack_request.type == "link_shared":
             if self.on_link_shared(request, slack_request):
                 return self.respond()
+
+        if slack_request.type == "entity_details_requested":
+            return self.on_entity_details_requested(slack_request)
 
         if slack_request.type == "app_mention":
             return self.on_app_mention(slack_request)

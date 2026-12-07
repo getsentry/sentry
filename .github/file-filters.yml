@@ -2,6 +2,7 @@
 
 sentry_frontend_workflow_file: &sentry_frontend_workflow_file
   - added|modified: '.github/workflows/frontend.yml'
+  - added|modified: '.github/actions/setup-node-{pnpm,toolchain}/action.yml'
 
 sentry_frontend_snapshots_workflow_file: &sentry_frontend_snapshots_workflow_file
   - added|modified: '.github/workflows/frontend-snapshots.yml'
