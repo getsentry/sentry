@@ -268,7 +268,6 @@ function NotificationConfigurator() {
 
   // onSubmit closes over the form once, so read the latest sources via a ref.
   const imageSourcesRef = useRef(imageSources);
-  // oxlint-disable-next-line react/refs
   imageSourcesRef.current = imageSources;
 
   const imageSourceOptions = useMemo(
@@ -302,6 +301,7 @@ function NotificationConfigurator() {
         const result = await controller.postMessage(message);
         setResponses(prev => [result, ...prev]);
       } catch (error) {
+        // oxlint-disable-next-line react/invariant
         setResponses(prev => [error, ...prev]);
       }
     },

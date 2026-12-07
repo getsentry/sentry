@@ -10,6 +10,7 @@ from sentry.api.bases.organization import (
     OrganizationEndpoint,
     OrganizationIntegrationsLoosePermission,
 )
+from sentry.api.client_kind import ClientKind, get_client_kind
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.repository import (
@@ -128,6 +129,9 @@ class OrganizationRepositoriesEndpoint(OrganizationEndpoint):
             queryset = queryset.exclude(status=ObjectStatus.ACTIVE)
         elif status:
             queryset = queryset.none()
+
+        if get_client_kind(request) == ClientKind.SEER:
+            queryset = queryset.filter(integration_id__isnull=False)
 
         response = self.paginate(
             request=request,

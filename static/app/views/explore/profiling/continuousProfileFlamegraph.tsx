@@ -94,7 +94,7 @@ export default function ContinuousProfileFlamegraphWrapper() {
       },
     };
     // We only want to decode this when our component mounts
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
   }, []);
 
   return (

@@ -1,5 +1,11 @@
+import type {DurationUnit, SizeUnit} from './fields';
+
+export type SizeUnitName = `${SizeUnit}`;
+
+export type DurationUnitName = Exclude<`${DurationUnit}`, 'month' | 'year'>;
+
 // TODO: Remove this, use `SIZE_UNIT_MULTIPLIERS` instead
-export const SIZE_UNITS = {
+export const SIZE_UNITS: Record<string, number> = {
   bit: 1 / 8,
   byte: 1,
   kibibyte: 1024,
@@ -14,10 +20,10 @@ export const SIZE_UNITS = {
   terabyte: 1000 ** 4,
   petabyte: 1000 ** 5,
   exabyte: 1000 ** 6,
-};
+} satisfies Record<SizeUnitName, number>;
 
 // TODO: Remove this, use `DURATION_UNIT_MULTIPLIERS` instead
-export const DURATION_UNITS = {
+export const DURATION_UNITS: Record<string, number> = {
   nanosecond: 1 / 1000 ** 2,
   microsecond: 1 / 1000,
   millisecond: 1,
@@ -26,4 +32,4 @@ export const DURATION_UNITS = {
   hour: 1000 * 60 * 60,
   day: 1000 * 60 * 60 * 24,
   week: 1000 * 60 * 60 * 24 * 7,
-};
+} satisfies Record<DurationUnitName, number>;

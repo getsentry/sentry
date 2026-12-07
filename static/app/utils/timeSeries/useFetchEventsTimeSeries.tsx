@@ -73,6 +73,10 @@ interface UseFetchEventsTimeSeriesOptions<YAxis, Attribute> {
    */
   sampling?: SamplingMode;
   /**
+   * Bypass the backend timeseries cache. Debug-only, see `useShouldSkipTimeseriesCache`.
+   */
+  skipCache?: boolean;
+  /**
    * Sort order for the results, only applies if `groupBy` is provided.
    */
   sort?: Sort;
@@ -125,6 +129,7 @@ export function useFetchEventsTimeSeries<YAxis extends string, Attribute extends
     sampling,
     caseInsensitive,
     pageFilters,
+    skipCache,
     sort,
     topEvents,
     logQuery,
@@ -189,6 +194,7 @@ export function useFetchEventsTimeSeries<YAxis extends string, Attribute extends
           logQuery: logQueryParams,
           metricQuery: metricQueryParams,
           spanQuery: spanQueryParams,
+          ...(skipCache ? {skipCache: '1' as const} : {}),
         },
         staleTime: Infinity,
       }

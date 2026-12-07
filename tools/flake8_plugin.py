@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import os
+import re
 from collections import Counter
 from collections.abc import Generator, Iterator
 from dataclasses import dataclass
@@ -48,6 +49,54 @@ class GeneralRule(StrEnum):
     S032 = "S032"
     S033 = "S033"
     S035 = "S035"
+    S038 = "S038"
+
+
+S038_msg = f"{GeneralRule.S038} Keep legacy global option access at the existing store boundary."
+_S038_MODEL_MODULES = {
+    "sentry.models",
+    "sentry.models.options",
+    "sentry.models.options.option",
+}
+_S038_MODEL_NAMES = {"Option", "ControlOption"}
+_S038_STORE_MODULES = {"sentry.options", "sentry.options.store"}
+_S038_STORE_MEMBERS = {"model", "get_store", "set_store", "delete_store", "get_last_update_channel"}
+_S038_ORM_MEMBERS = {"objects", "_default_manager", "_base_manager"}
+_S038_REFERENCE_ATTRIBUTES = (
+    _S038_MODEL_NAMES
+    | _S038_STORE_MEMBERS
+    | _S038_ORM_MEMBERS
+    | {"default_store", "OptionsStore", "store"}
+)
+_S038_IMPORT_MODULES = _S038_MODEL_MODULES | _S038_STORE_MODULES | {"sentry"}
+_S038_LEGACY_LITERAL = re.compile(
+    r"\b(?:sentry_(?:control)?option|sentry\.(?:models\.options\.(?:option\.)?)?(?:control)?option)\b",
+    re.IGNORECASE,
+)
+_S038_ALLOWLIST: dict[str, dict[str, int]] = {
+    "src/sentry/api/endpoints/system_options.py": {"default_store": 1, "default_store.model": 1},
+    "src/sentry/backup/dependencies.py": {"legacy model or table name": 2},
+    "src/sentry/migrations/0001_squashed_1118_add_group_derived_data.py": {
+        "legacy model or table name": 2,
+    },
+    "src/sentry/models/options/__init__.py": {"import ControlOption": 1, "import Option": 1},
+    "src/sentry/models/options/option.py": {"legacy model or table name": 2},
+    "src/sentry/options/__init__.py": {"import OptionsStore": 1},
+    "src/sentry/options/manager.py": {"import OptionsStore": 1},
+    "src/sentry/options/store.py": {"import ControlOption": 2, "import Option": 2},
+    "src/sentry/runner/initializer.py": {"import default_store": 1},
+    "src/sentry/tasks/options.py": {"default_store": 2, "default_store.model": 1},
+    "src/sentry/testutils/pytest/sentry.py": {"default_store": 1},
+    "src/sentry/testutils/helpers/options.py": {"default_manager.store": 2},
+    "src/sentry/testutils/helpers/backups.py": {
+        "import ControlOption": 1,
+        "import Option": 1,
+        "Option.objects": 1,
+        "ControlOption.objects": 1,
+    },
+    "getsentry/api/spend_allocations/spend_allocation_toggle.py": {"import Option": 1},
+    "bin/options_inventory.py": {"import default_store": 1, "default_store.model": 2},
+}
 
 
 S001_fmt = (
@@ -291,7 +340,8 @@ S025_query_msg = (
 S026_msg = (
     f"{ApiRule.S026} {{}} is read straight off the {{}} instead of through a serializer declared in "
     "@extend_schema, so nothing ties the schema to what this endpoint accepts. Read it "
-    "through a declared serializer, or declare this endpoint's input as an exception."
+    "through a declared serializer, or declare this endpoint's input as an exception. An "
+    "OpenApiParameter only documents a param but doesn't validate it."
 )
 S027_msg = (
     f"{ApiRule.S027} the {{}} is read with the computed key {{}}, so no schema can document it. "
@@ -686,6 +736,29 @@ def _declared_elements(value: ast.expr) -> list[ast.expr]:
     return [value]
 
 
+def _extend_schema_view_entries(decorators: list[ast.expr], method: str) -> list[ast.expr]:
+    """The `@extend_schema` calls a class's `@extend_schema_view` gives one method
+    `decorators` the class's decorators
+    `method` the method's name, i.e "post"
+    Returns the calls. drf-spectacular applies them to the method, so they count as its own
+    """
+    entries: list[ast.expr] = []
+    for dec in decorators:
+        if not isinstance(dec, ast.Call):
+            continue
+        if _name_of(dec.func).rsplit(".", 1)[-1] != "extend_schema_view":
+            continue
+        for kw in dec.keywords:
+            if kw.arg != method:
+                continue
+            # a method can take one extend_schema or a list of them
+            if isinstance(kw.value, (ast.List, ast.Tuple)):
+                entries.extend(kw.value.elts)
+            else:
+                entries.append(kw.value)
+    return entries
+
+
 def _declared_names(decorators: list[ast.expr], keyword: str) -> set[str]:
     """Short names declared under `@extend_schema(<keyword>=...)`. A serializer
     written with arguments, like `MySerializer(partial=True)`, counts as `MySerializer`"""
@@ -1072,7 +1145,7 @@ def _joined_str(node: ast.expr) -> str | None:
 def _repo_relative(filename: str) -> str:
     """Repo-relative path for safelist matching, tolerant of absolute paths."""
     normalized = filename.replace("\\", "/")
-    for marker in ("/src/sentry/", "/tools/", "/tests/"):
+    for marker in ("/src/sentry/", "/tools/", "/tests/", "/bin/", "/getsentry/"):
         idx = normalized.rfind(marker)
         if idx != -1:
             return normalized[idx + 1 :]
@@ -1232,6 +1305,10 @@ class _InputCtx:
         self.body_validators: list[tuple[_StartEnd, str]] = []
         # (start_end, key, source) reads with a literal key
         self.literal_reads: list[tuple[_StartEnd, str, str]] = []
+        # (start_end, key, source) for each `source.pop("key")` whose result is thrown away
+        self.discarded_pops: list[tuple[_StartEnd, str, str]] = []
+        # (source, serializer) for each serializer built from a source with data=
+        self.validated_sources: list[tuple[str, str]] = []
         # (start_end, rendered key, source) reads whose key is computed
         self.computed_reads: list[tuple[_StartEnd, str, str]] = []
         # loop variable names currently marked safe (i.e, keys that are known/fixed)
@@ -1644,9 +1721,13 @@ class SentryVisitor(ast.NodeVisitor):
         self._s030_legacy_names: dict[str, str] = {}
         self._s030_module_aliases: set[str] = set()
         self._s030_uses: list[tuple[int, int, str, str]] = []
+        self._s038_imports: dict[str, str] = {}
+        self._s038_uses: list[tuple[int, int, str]] = []
         # Module-level classes, indexed as encountered. A base is always defined
         # before its subclass at module level, so in-order indexing suffices.
         self._module_classes: dict[str, ast.ClassDef] = {}
+        # calls written as a statement of their own, whose result nothing uses
+        self._discarded_calls: set[ast.Call] = set()
         # {name : count of how many times `name` is bound at the module level} filled before the walk
         self._module_bindings: dict[str, int] = {}
         # { class name : its body's binding counts} filled when a lookup first needs them
@@ -1673,6 +1754,26 @@ class SentryVisitor(ast.NodeVisitor):
         self._reported_inputs: set[tuple[ApiRule, str, str, _StartEnd]] = set()
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        module = node.module
+        if node.level:
+            package = _repo_relative(self.filename).removeprefix("src/").split("/")[:-1]
+            if package and package[0] == "sentry" and len(package) >= node.level:
+                parents = package[: len(package) - node.level + 1]
+                module = ".".join([*parents, module] if module else parents)
+            else:
+                module = None
+        if module in _S038_IMPORT_MODULES:
+            for alias in node.names:
+                self._s038_imports[alias.asname or alias.name] = f"{module}.{alias.name}"
+                if module in _S038_MODEL_MODULES and alias.name in _S038_MODEL_NAMES | {"*"}:
+                    self._s038_record(node, f"import {alias.name}")
+                elif module == "sentry.options" and alias.name in {"default_store", "*"}:
+                    self._s038_record(node, f"import {alias.name}")
+                elif module == "sentry.options" and alias.name == "OptionsStore":
+                    self._s038_record(node, "import OptionsStore")
+                elif module == "sentry.options.store" and alias.name in {"OptionsStore", "*"}:
+                    self._s038_record(node, f"import {alias.name}")
+
         if node.module == _S030_LEGACY_MODULE and not node.level:
             for alias in node.names:
                 if alias.name in _S030_LEGACY_NAMES:
@@ -1729,6 +1830,8 @@ class SentryVisitor(ast.NodeVisitor):
 
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:
+            if alias.asname and alias.name in _S038_IMPORT_MODULES:
+                self._s038_imports[alias.asname] = alias.name
             if alias.name == _S030_LEGACY_MODULE:
                 if alias.asname:
                     self._s030_module_aliases.add(alias.asname)
@@ -1751,6 +1854,27 @@ class SentryVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
+        is_legacy_member = node.attr in _S038_REFERENCE_ATTRIBUTES
+        if is_legacy_member and isinstance(node.value, (ast.Attribute, ast.Name)):
+            receiver = self._s038_imported_name(node.value)
+            module, _, name = receiver.rpartition(".")
+            if receiver in _S038_MODEL_MODULES and node.attr in _S038_MODEL_NAMES:
+                self._s038_record(node, node.attr)
+            elif receiver == "sentry.options" and node.attr == "default_store":
+                self._s038_record(node, "default_store")
+            elif receiver in _S038_STORE_MODULES and node.attr == "OptionsStore":
+                self._s038_record(node, "OptionsStore")
+            elif receiver == "sentry.options.default_manager" and node.attr == "store":
+                self._s038_record(node, "default_manager.store")
+            elif receiver == "sentry.options.default_store" and node.attr in _S038_STORE_MEMBERS:
+                self._s038_record(node, f"default_store.{node.attr}")
+            elif (
+                module in _S038_MODEL_MODULES
+                and name in _S038_MODEL_NAMES
+                and node.attr in _S038_ORM_MEMBERS
+            ):
+                self._s038_record(node, f"{name}.{node.attr}")
+
         if node.attr in S001_methods:
             self.errors.append((node.lineno, node.col_offset, S001_fmt.format(node.attr)))
         elif node.attr in S004_methods:
@@ -1773,12 +1897,21 @@ class SentryVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Constant(self, node: ast.Constant) -> None:
+        if isinstance(node.value, str) and _S038_LEGACY_LITERAL.search(node.value):
+            self._s038_record(node, "legacy model or table name")
         if isinstance(node.value, str) and node.value == S018_fqn:
             self.errors.append((node.lineno, node.col_offset, S018_msg))
         elif isinstance(node.value, str) and node.value == _S030_LEGACY_ROUTE:
             self._s030_record(node, f"use {_S030_LEGACY_ROUTE}")
 
         self.generic_visit(node)
+
+    def _s038_imported_name(self, node: ast.expr) -> str:
+        root, sep, attributes = _name_of(node).partition(".")
+        return f"{self._s038_imports.get(root, root)}{sep}{attributes}"
+
+    def _s038_record(self, node: ast.stmt | ast.expr, kind: str) -> None:
+        self._s038_uses.append((node.lineno, node.col_offset, kind))
 
     def visit_arg(self, node: ast.arg) -> None:
         if node.arg == "monkeypatch":
@@ -2357,7 +2490,11 @@ class SentryVisitor(ast.NodeVisitor):
         declared_body: set[str] = set()
 
         if publish_status is not None:
-            decorators = self._class_decorators + node.decorator_list
+            decorators = (
+                self._class_decorators
+                + _extend_schema_view_entries(self._class_decorators, node.name)
+                + node.decorator_list
+            )
             declared_params = _declared_names(decorators, "parameters")
             declared_body = _declared_names(decorators, "request")
 
@@ -2380,6 +2517,14 @@ class SentryVisitor(ast.NodeVisitor):
             source = ctx.source_of(func.value)
             if source is not None and node.args:
                 ctx.record_read(node.args[0], source, node)
+                key = node.args[0]
+                if (
+                    func.attr == "pop"
+                    and node in self._discarded_calls
+                    and isinstance(key, ast.Constant)
+                    and isinstance(key.value, str)
+                ):
+                    ctx.discarded_pops.append((_start_and_end(node), key.value, source))
             # On anything but the request this is an ordinary lookup, and
             # `options.get("k", request.GET)` passes a default, not the dict.
             return
@@ -2424,6 +2569,9 @@ class SentryVisitor(ast.NodeVisitor):
             if not _looks_like_a_class(node.func):
                 continue
             name = _name_of(node.func).rsplit(".", 1)[-1]
+            source = ctx.source_of(keyword.value)
+            if source is not None:
+                ctx.validated_sources.append((source, name))
             if ctx.is_query(keyword.value):
                 ctx.query_validators.append((_start_and_end(node), name))
             elif ctx.is_body(keyword.value):
@@ -2480,10 +2628,45 @@ class SentryVisitor(ast.NodeVisitor):
         if enforced or os.environ.get(INPUT_LINT_ALL_ENV):
             self.errors.append((start_end.line, start_end.column, msg))
 
+    def _with_same_file_bases(self, declared: set[str]) -> set[str]:
+        """The declared serializers plus every class in this file they inherit from
+        `declared` short names from @extend_schema
+        Returns the names. A declared subclass documents all of its parent's fields, so reading the
+        parent through a serializer is documented too
+        """
+        names: set[str] = set()
+        for name in declared:
+            for cls in self._handle_inheritance_method_lookup(name):
+                # a base from another file isn't followed since its fields can't be checkedd here
+                if cls == name or cls in self._module_classes:
+                    names.add(cls)
+        return names
+
+    def _drop_validated_discarded_pops(self, ctx: _InputCtx) -> None:
+        """Stops counting a thrown-away `.pop("key")` as a read when a serializer with that field
+        validates the same data, since the value never gets read raw
+        `ctx` one function's facts, changed in place before any merging
+        """
+        dropped: set[_StartEnd] = set()
+        for start_end, key, source in ctx.discarded_pops:
+            for validated, serializer in ctx.validated_sources:
+                cls = self._module_classes.get(serializer)
+                # a serializer from another file can't be checked for the field so the pop stays
+                if validated != source or cls is None:
+                    continue
+                if key in _class_field_names(cls, self._module_classes):
+                    dropped.add(start_end)
+        kept = []
+        for read in ctx.literal_reads:
+            if read[0] not in dropped:
+                kept.append(read)
+        ctx.literal_reads = kept
+
     def _report_checked_inputs(self) -> None:
         """Report input reads and hand-offs for each checked endpoint method after traversing through the complete file"""
         checked: list[_InputCtx] = []
         for ctx in self._function_ctxs:
+            self._drop_validated_discarded_pops(ctx)
             if ctx.publish_status is not None:
                 checked.append(ctx)
         # most public first, so a helper shared by a public and a private method is reported with the
@@ -2492,14 +2675,16 @@ class SentryVisitor(ast.NodeVisitor):
         for http_ctx in checked:
             # the HTTP method's own facts plus those of every same-file helper it reaches
             ctx = self._merged_http_method_inputs(http_ctx)
+            declared_params = self._with_same_file_bases(ctx.declared_params)
+            declared_body = self._with_same_file_bases(ctx.declared_body)
             for start_end, name in ctx.query_validators:
-                if name not in ctx.declared_params:
+                if name not in declared_params:
                     msg = S025_query_msg.format(name)
                     self._report_input(
                         ctx, start_end, msg, "declared", name, "query string", ApiRule.S025
                     )
             for start_end, name in ctx.body_validators:
-                if name not in ctx.declared_body:
+                if name not in declared_body:
                     msg = S025_body_msg.format(name)
                     self._report_input(
                         ctx, start_end, msg, "declared", name, "request body", ApiRule.S025
@@ -2884,7 +3069,20 @@ class SentryVisitor(ast.NodeVisitor):
                 new_ctx=new_ctx, ctx=helper_ctx, seen=seen, bindings=helper_bindings
             )
 
+    def visit_Expr(self, node: ast.Expr) -> None:
+        if isinstance(node.value, ast.Call):
+            self._discarded_calls.add(node.value)
+        self.generic_visit(node)
+
     def visit_Call(self, node: ast.Call) -> None:
+        if (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr == "get_model"
+            and len(node.args) >= 2
+            and _joined_str(node.args[0]) == "sentry"
+            and (_joined_str(node.args[1]) or "").lower() in {"option", "controloption"}
+        ):
+            self._s038_record(node, "legacy model or table name")
         self._s024_visit_call(node)
         if legacy_name := self._s030_call_name(node.func):
             self._s030_record(node, f"call {legacy_name}")
@@ -3024,6 +3222,7 @@ class SentryCheck:
         yield from self._s024(visitor)
         yield from self._s029(visitor)
         yield from self._s030(visitor)
+        yield from self._s038(visitor)
 
         for e in visitor.errors:
             yield (*e, type(self))
@@ -3039,6 +3238,18 @@ class SentryCheck:
             assert visitor._s024_parses is not None
             line, col = visitor._s024_parses
             yield (line, col, S024_msg, type(self))
+
+    def _s038(self, visitor: SentryVisitor) -> Generator[tuple[int, int, str, type[Any]]]:
+        rel = _repo_relative(self.filename)
+        if not rel.startswith(("src/sentry/", "getsentry/", "bin/")):
+            return
+
+        allowed = _S038_ALLOWLIST.get(rel, {})
+        seen: Counter[str] = Counter()
+        for line, col, kind in visitor._s038_uses:
+            seen[kind] += 1
+            if seen[kind] > allowed.get(kind, 0):
+                yield (line, col, f"{S038_msg} ({kind})", type(self))
 
     def _s029(self, visitor: SentryVisitor) -> Generator[tuple[int, int, str, type[Any]]]:
         for line, col, receiver in visitor._s029_urlopen_calls:

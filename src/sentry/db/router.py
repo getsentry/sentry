@@ -70,6 +70,7 @@ class SiloRouter:
         "authidentity_duplicate": SiloMode.CONTROL,
         "authprovider_duplicate": SiloMode.CONTROL,
         "feedback_feedback": SiloMode.CELL,
+        "sentry_groupinbox": SiloMode.CELL,
         "hybridcloud_externalactorreplica": SiloMode.CONTROL,
         "hybridcloud_organizationslugreservationreplica": SiloMode.CELL,
         "investigations_investigation": SiloMode.CELL,

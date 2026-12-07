@@ -640,6 +640,8 @@ class CustomInboundFiltersEndpoint(ProjectCustomInboundFilterEndpoint):
                 custom_filter.id,
                 DataType(custom_filter.data_type),
                 "created",
+                custom_filter.name,
+                len(custom_filter.conditions),
                 request.user,
             )
 
@@ -784,6 +786,8 @@ class CustomInboundFilterDetailsEndpoint(ProjectCustomInboundFilterEndpoint):
                     custom_filter.id,
                     DataType(custom_filter.data_type),
                     "updated",
+                    custom_filter.name,
+                    len(custom_filter.conditions),
                     request.user,
                 )
 
@@ -823,6 +827,8 @@ class CustomInboundFilterDetailsEndpoint(ProjectCustomInboundFilterEndpoint):
                 custom_filter.id,
                 DataType(custom_filter.data_type),
                 "deleted",
+                custom_filter.name,
+                len(custom_filter.conditions),
                 request.user,
             )
 

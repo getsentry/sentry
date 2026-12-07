@@ -58,7 +58,7 @@ describe('DocIntegrationModal', () => {
       'https://www.meow.com/report-issue/'
     );
     await userEvent.type(screen.getByRole('spinbutton', {name: 'Popularity'}), '8');
-    await selectEvent.select(screen.getByRole('textbox', {name: 'Features'}), [
+    await selectEvent.select(screen.getByRole('combobox', {name: 'Features'}), [
       'stacktrace-link',
     ]);
 

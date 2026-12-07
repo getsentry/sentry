@@ -6,6 +6,7 @@ import {Container, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Radio} from '@sentry/scraps/radio';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {Override} from 'sentry/components/override';
 import {t, tct} from 'sentry/locale';
@@ -227,7 +228,7 @@ const Visualization = styled(Container)`
 `;
 
 function MetricVisualization() {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const danger = theme.colors.red400;
   const defaultChartColor =
     theme.chart.getColorPalette(0)[0] ?? theme.tokens.graphics.accent.vibrant;
@@ -704,7 +705,7 @@ function UptimeVisualization() {
 }
 
 function MobileBuildVisualization() {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const danger = theme.colors.red400;
   const accent =
     theme.chart.getColorPalette(0)[0] ?? theme.tokens.graphics.accent.vibrant;

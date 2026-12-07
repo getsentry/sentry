@@ -1,17 +1,22 @@
 from typing import Any
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
+from django.db import router, transaction
 from django.test import override_settings
 from django.urls import reverse
 from rest_framework.response import Response
 
-from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
+from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.investigations.services.workflow_report import notebook_report
-from sentry.investigations.services.workflow_runtime import metric_workflow_request_id
+from sentry.investigations.services.workflow_runtime import workflow_launch_request_id
+from sentry.investigations.tasks import handle_workflow_run_events
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services.notebooks import default_notebook_title
+from sentry.service_accounts.services.service_account import service_account_service
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.outbox import outbox_runner
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 
@@ -70,6 +75,20 @@ class WorkflowStorageTest(APITestCase):
             "destination": {"projectIds": []},
         }
 
+    def test_manual_seed_with_metric_references_opens_its_own_notebook(self) -> None:
+        self.payload["definition"]["name"] = "breached_metrics"
+        self.checkpoint["input"] = {
+            "type": "manual",
+            "prompt": "Compare these incidents",
+            "seed": {"metricIssueId": "7", "openPeriodId": "3"},
+        }
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        assert (
+            NotebookWorkflowRun.objects.get(run_id=self.run_id).notebook.source_type
+            != NotebookSourceType.METRIC_OPEN_PERIOD
+        )
+
     def test_monitor_launch_can_name_its_preallocated_draft(self) -> None:
         notebook = self.create_notebook(
             organization=self.organization,
@@ -78,7 +97,7 @@ class WorkflowStorageTest(APITestCase):
             source_revision=1,
             title=default_notebook_title(NotebookSourceType.METRIC_OPEN_PERIOD),
         )
-        self.checkpoint["request_id"] = str(metric_workflow_request_id(notebook.id))
+        self.checkpoint["request_id"] = str(workflow_launch_request_id(notebook.id))
         self.payload["destination"] = {"projectIds": [], "notebookId": str(notebook.id)}
         response = self.client.post(self.url, self.payload, format="json", **self.system)
         assert response.status_code == 200, response.data
@@ -180,6 +199,126 @@ class WorkflowStorageTest(APITestCase):
         assert final["elapsedSeconds"] == 557
         # Signing in as a member cannot grant access to the worker API.
         assert self.client.get(self.url).status_code in (401, 403)
+
+    def test_node_status_events_are_written_before_the_post_commit_wakeup(self) -> None:
+        next_node = {**self.leaf, "id": str(uuid4()), "node_id": "next", "status": "pending"}
+        self.payload["nodes"].append(next_node)
+        assert (
+            self.client.post(self.url, self.payload, format="json", **self.system).status_code
+            == 200
+        )
+        run = WorkflowRun.objects.get(uuid=self.run_id)
+        assert not run.events.exists()
+        timing = {
+            "created_at": "2020-01-01T00:00:00Z",
+            "attempt_started_at": "2020-01-01T00:01:00Z",
+            "updated_at": "2020-01-01T00:02:00Z",
+            "next_check_at": "2020-01-01T00:03:00Z",
+        }
+        ready_node = {**next_node, "status": "ready"}
+        update = {
+            "version": 1,
+            "run": {"status": "running"},
+            "nodes": [
+                {
+                    **self.leaf,
+                    **timing,
+                    "status": "succeeded",
+                    "state": {"output": "not in the event"},
+                    "lease_token": str(uuid4()),
+                    "lease_expires_at": "2020-01-01T00:04:00Z",
+                },
+                ready_node,
+                {**next_node, "id": str(uuid4()), "node_id": "new", "status": "ready"},
+            ],
+        }
+        with patch.object(handle_workflow_run_events, "delay") as enqueue:
+            with transaction.atomic(using=router.db_for_write(WorkflowRun)):
+                assert (
+                    self.client.put(self.url, update, format="json", **self.system).status_code
+                    == 204
+                )
+                events = list(run.events.order_by("version", "id"))
+                assert [(event.version, event.kind) for event in events] == [
+                    (2, WorkflowRunEvent.Kind.NODE_STATUS_CHANGED),
+                    (2, WorkflowRunEvent.Kind.NODE_STATUS_CHANGED),
+                ]
+                assert events[0].payload == {
+                    "id": self.node,
+                    "node_id": "scan",
+                    "status": "succeeded",
+                    "attempt": 1,
+                    "item_index": None,
+                    "organization_id": self.organization.id,
+                    "workflow_id": self.checkpoint["workflow_id"],
+                    "workflow_run_id": self.run_id,
+                    **timing,
+                }
+                assert events[1].payload["id"] == next_node["id"]
+                assert events[1].payload["status"] == "ready"
+                assert not run.events.filter(handled_at__isnull=False).exists()
+                enqueue.assert_not_called()
+            enqueue.assert_called_once_with(run.id)
+            enqueue.reset_mock()
+
+            assert (
+                self.client.put(self.url, update, format="json", **self.system).status_code == 409
+            )
+            heartbeat = {
+                **update,
+                "version": 2,
+                "nodes": [
+                    {
+                        **ready_node,
+                        "state": {"phase": "next"},
+                        "explorer_run_id": 101,
+                        "updated_at": "2020-01-01T00:03:00Z",
+                        "next_check_at": "2020-01-01T00:04:00Z",
+                        "lease_token": str(uuid4()),
+                        "lease_expires_at": "2020-01-01T00:05:00Z",
+                    }
+                ],
+            }
+            assert (
+                self.client.put(self.url, heartbeat, format="json", **self.system).status_code
+                == 204
+            )
+            enqueue.assert_not_called()
+        run.refresh_from_db()
+        assert run.version == 3
+        assert run.events.count() == 2
+
+        handle_workflow_run_events(run.id)
+        handled = list(run.events.order_by("id").values_list("handled_at", flat=True))
+        assert len(handled) == 2 and all(handled)
+        handle_workflow_run_events(run.id)
+        assert list(run.events.order_by("id").values_list("handled_at", flat=True)) == handled
+
+    def test_rollback_discards_checkpoint_events_and_wakeup(self) -> None:
+        assert (
+            self.client.post(self.url, self.payload, format="json", **self.system).status_code
+            == 200
+        )
+        run = WorkflowRun.objects.get(uuid=self.run_id)
+        update = {
+            "version": 1,
+            "run": {"status": "succeeded"},
+            "nodes": [{**self.leaf, "status": "succeeded"}],
+        }
+        using = router.db_for_write(WorkflowRun)
+        with patch.object(handle_workflow_run_events, "delay") as enqueue:
+            with transaction.atomic(using=using):
+                assert (
+                    self.client.put(self.url, update, format="json", **self.system).status_code
+                    == 204
+                )
+                assert run.events.count() == 1
+                transaction.set_rollback(True, using=using)
+            enqueue.assert_not_called()
+        assert not run.events.exists()
+        assert run.nodes.get().checkpoint["status"] == "running"
+        run.refresh_from_db()
+        assert run.version == 1
 
     def test_archive_stops_the_run_and_fences_inflight_worker_updates(self) -> None:
         response = self.client.post(self.url, self.payload, format="json", **self.system)
@@ -438,6 +577,96 @@ class WorkflowStorageTest(APITestCase):
         ).data["workflowReport"]
         assert report["phase"] == "workflow"
         assert not report["awaitingHypotheses"]
+
+    @with_feature("organizations:service-accounts")
+    def test_service_account_owns_its_run_and_notebook(self) -> None:
+        account = self.create_service_account(
+            organization=self.organization, scope_list=["org:read"], all_projects=True
+        )
+        self.checkpoint["execution_identity"] = {
+            "actor_type": "service_account",
+            "actor_id": account.id,
+            "organization_id": self.organization.id,
+        }
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        run = WorkflowRun.objects.get(uuid=self.run_id)
+        assert (run.user_id, run.service_account_id) == (None, account.id)
+        notebook = Notebook.objects.get(pk=run.checkpoint["notebook_id"])
+        assert (notebook.created_by_id, notebook.created_by_service_account_id) == (
+            None,
+            account.id,
+        )
+
+        def owner_view(**query: object) -> int:
+            return self.client.get(self.url, {"view": "check", **query}, **self.system).status_code
+
+        assert owner_view(owner=account.id, owner_type="service_account") == 200
+        assert owner_view(owner=account.id) == 404
+        assert owner_view(owner="None") == 404
+
+    @with_feature("organizations:service-accounts")
+    def test_revoking_project_access_hides_the_run_from_its_owner(self) -> None:
+        account = self.create_service_account(
+            organization=self.organization, project_ids=[self.project.id], all_projects=False
+        )
+        self.checkpoint["execution_identity"].update(
+            actor_type="service_account", actor_id=account.id
+        )
+        self.payload["destination"] = {"projectIds": [self.project.id]}
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+
+        status_url = reverse(
+            "sentry-api-0-organization-investigation-workflow-run",
+            args=[self.organization.slug, self.run_id],
+        )
+        account_header = encode_viewer_context(
+            ViewerContext(
+                organization_id=self.organization.id,
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=account.id),
+            )
+        )
+
+        def assert_owner_views(expected: int) -> None:
+            assert (
+                self.client.get(
+                    status_url, {"activity": "1"}, HTTP_X_VIEWER_CONTEXT=account_header
+                ).status_code
+                == expected
+            )
+            for view in ("check", "public"):
+                query = {
+                    "view": view,
+                    "service_account_id": account.id,
+                    "owner_type": "service_account",
+                }
+                assert self.client.get(self.url, query, **self.system).status_code == expected
+
+        assert_owner_views(200)
+        with outbox_runner():
+            service_account_service.update_service_account(
+                organization_id=self.organization.id,
+                service_account_id=account.id,
+                scope_list=["org:read"],
+                project_ids=[],
+                all_projects=False,
+            )
+        assert_owner_views(404)
+        assert self.client.get(self.url, **self.system).status_code == 200
+
+    def test_rejects_an_owner_that_is_not_a_user_or_service_account(self) -> None:
+        for identity in (
+            {"actor_type": "system", "actor_id": self.user.id},
+            {"actor_type": "user", "actor_id": None},
+        ):
+            self.checkpoint["execution_identity"] = {
+                **identity,
+                "organization_id": self.organization.id,
+            }
+            response = self.client.post(self.url, self.payload, format="json", **self.system)
+            assert response.status_code == 400, response.data
+        assert not WorkflowRun.objects.filter(uuid=self.run_id).exists()
 
     def test_rejects_cross_org_and_rolls_back_an_invalid_graph(self) -> None:
         self.leaf["organization_id"] += 1

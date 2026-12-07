@@ -4,13 +4,6 @@ import styled from '@emotion/styled';
 import {Container, Grid} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {Assembly} from 'sentry/components/events/interfaces/frame/assembly';
-import {FrameRegisters} from 'sentry/components/events/interfaces/frame/frameRegisters';
-import {usePrismTokensSourceContext} from 'sentry/components/events/interfaces/frame/usePrismTokensSourceContext';
-import {
-  hasAssembly,
-  hasContextRegisters,
-} from 'sentry/components/events/interfaces/frame/utils';
 import {parseAssembly} from 'sentry/components/events/interfaces/utils';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {
@@ -21,7 +14,11 @@ import {t} from 'sentry/locale';
 import {getFileExtension} from 'sentry/utils/fileExtension';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
+import {Assembly} from './assembly';
+import {FrameRegisters} from './frameRegisters';
 import {FrameVariablesGrid} from './frameVariablesGrid';
+import {usePrismTokensSourceContext} from './usePrismTokensSourceContext';
+import {hasAssembly, hasContextRegisters} from './utils';
 
 interface FrameContentProps {
   effectiveContext?: Array<[number, string | null]>;

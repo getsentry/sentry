@@ -64,10 +64,6 @@ class TestTriggerAutofixFeature(TestCase):
             patch(
                 "sentry.seer.autofix.feature.dispatch.SeerAgentClient", autospec=True
             ) as MockClient,
-            patch(
-                "sentry.seer.autofix.feature.dispatch.get_proxy_headers",
-                return_value={"X-Viewer-Context": "signed-viewer-context"},
-            ) as mock_get_proxy_headers,
             patch("sentry.seer.autofix.feature.dispatch.quotas") as mock_quotas,
         ):
             mock_quotas.backend.check_seer_quota.return_value = True
@@ -105,7 +101,6 @@ class TestTriggerAutofixFeature(TestCase):
         assert client_kwargs["organization"] == self.group.organization
         assert client_kwargs["project"] == self.group.project
         assert client_kwargs["group"] == self.group
-        assert client_kwargs["enable_bash_mode"] is True
 
         # A rerun uses the existing mirror rather than creating another one.
         run_kwargs = client.continue_feature_run.call_args.kwargs
@@ -144,8 +139,6 @@ class TestTriggerAutofixFeature(TestCase):
             "call_on_failure": True,
         }
         assert run_kwargs["referrer"] == AutofixReferrer.AGENTIC_TRIAGE.value
-        assert run_kwargs["proxy_headers"] == {"X-Viewer-Context": "signed-viewer-context"}
-        mock_get_proxy_headers.assert_called_once_with()
 
         client.start_feature_run.assert_not_called()
         mock_quotas.backend.check_seer_quota.assert_not_called()
@@ -256,6 +249,30 @@ class TestTriggerAutofixFeature(TestCase):
             "referrer": AutofixReferrer.AGENTIC_TRIAGE.value,
             "stopping_point": AutofixStoppingPoint.OPEN_PR.value,
         }
+        assert start_kwargs["enable_turn_queue"] is False
+
+    @with_feature("organizations:seer-explorer-turn-queue")
+    def test_new_run_enables_turn_queue_with_flag(self) -> None:
+        fake_run = self.create_seer_run(organization=self.organization, type="feature_run")
+
+        with (
+            patch("sentry.seer.autofix.feature.dispatch.SeerAgentClient") as mock_client_cls,
+            patch("sentry.seer.autofix.feature.dispatch.quotas") as mock_quotas,
+        ):
+            mock_quotas.backend.check_seer_quota.return_value = True
+            mock_client_cls.return_value.start_feature_run.return_value = fake_run
+
+            trigger_autofix_feature(
+                self.group,
+                AutofixFeatureArgs(
+                    referrer=AutofixReferrer.AGENTIC_TRIAGE,
+                    step=AutofixStep.ROOT_CAUSE,
+                    step_args=RCAStepArgs(),
+                ),
+            )
+
+        start_kwargs = mock_client_cls.return_value.start_feature_run.call_args.kwargs
+        assert start_kwargs["enable_turn_queue"] is True
 
     def test_raises_when_out_of_budget(self) -> None:
         with (
@@ -590,7 +607,6 @@ class TestTriggerAutofixFeature(TestCase):
 
         client_kwargs = mock_client_cls.call_args.kwargs
         assert client_kwargs["user"] == user
-        assert client_kwargs["enable_bash_mode"] is True
         assert client_kwargs["enable_coding"] is False
 
     def test_code_changes_enables_coding(self) -> None:
@@ -724,6 +740,27 @@ class TestSingleRunStart(TestCase):
         payload = mock_client_cls.return_value.start_feature_run.call_args.kwargs["payload"]
         assert payload["group_id"] == self.group.id
         assert "step" not in payload
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @patch(
+        "sentry.seer_credit.backend.check_seer_credits",
+        return_value=CheckSeerCreditsResponse(has_enough_credits=True),
+    )
+    def test_single_run_checks_credits_for_the_whole_run(
+        self, mock_check_seer_credits: MagicMock
+    ) -> None:
+        self._start(single_run=True)
+        self._start(single_run=True, stopping_point=AutofixStoppingPoint.ROOT_CAUSE)
+        self.organization.update_option("sentry:enable_seer_coding", False)
+        self._start(single_run=True)
+        self.organization.update_option("sentry:enable_seer_coding", True)
+        self._set_handoff()
+        self._start(single_run=True, stopping_point=AutofixStoppingPoint.OPEN_PR)
+
+        estimates = [
+            c.args[0].predicted_credit_usage for c in mock_check_seer_credits.call_args_list
+        ]
+        assert estimates == [165, 75, 75, 75]
 
     def test_unflagged_org_starts_steps(self) -> None:
         mock_client_cls = self._start()

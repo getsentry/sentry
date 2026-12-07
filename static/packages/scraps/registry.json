@@ -1,0 +1,489 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "items": [
+    {
+      "name": "scraps",
+      "type": "registry:theme",
+      "title": "Scraps",
+      "description": "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, breakpoints, and fonts from @sentry/scraps/theme.css.",
+      "dependencies": ["@sentry/scraps@>=0.8.0"],
+      "css": {"@import \"@sentry/scraps/theme.css\" layer(base)": {}},
+      "cssVars": {
+        "theme": {
+          "font-sans": "var(--scraps-font-family-sans)",
+          "font-mono": "var(--scraps-font-family-mono)",
+          "radius-2xs": "var(--scraps-radius-2xs)",
+          "radius-xs": "var(--scraps-radius-xs)",
+          "radius-sm": "var(--scraps-radius-sm)",
+          "radius-md": "var(--scraps-radius-md)",
+          "radius-lg": "var(--scraps-radius-lg)",
+          "radius-xl": "var(--scraps-radius-xl)",
+          "radius-2xl": "var(--scraps-radius-2xl)",
+          "breakpoint-xs": "500px",
+          "breakpoint-sm": "800px",
+          "breakpoint-md": "992px",
+          "breakpoint-lg": "1200px",
+          "breakpoint-xl": "1440px",
+          "breakpoint-2xl": "2560px",
+          "color-background": "var(--scraps-background-primary)",
+          "color-foreground": "var(--scraps-content-primary)",
+          "color-card": "var(--scraps-background-primary)",
+          "color-card-foreground": "var(--scraps-content-primary)",
+          "color-popover": "var(--scraps-background-overlay)",
+          "color-popover-foreground": "var(--scraps-content-primary)",
+          "color-primary": "var(--scraps-interactive-chonky-embossed-accent-background)",
+          "color-primary-foreground": "var(--scraps-interactive-chonky-embossed-accent-content)",
+          "color-secondary": "var(--scraps-background-tertiary)",
+          "color-secondary-foreground": "var(--scraps-content-primary)",
+          "color-muted": "var(--scraps-background-secondary)",
+          "color-muted-foreground": "var(--scraps-content-secondary)",
+          "color-accent": "var(--scraps-background-tertiary)",
+          "color-accent-foreground": "var(--scraps-content-primary)",
+          "color-destructive": "var(--scraps-content-danger)",
+          "color-destructive-foreground": "var(--scraps-interactive-chonky-embossed-danger-content)",
+          "color-border": "var(--scraps-border-primary)",
+          "color-input": "var(--scraps-border-primary)",
+          "color-ring": "var(--scraps-focus-default)",
+          "color-chart-1": "var(--scraps-dataviz-categorical-series5-1)",
+          "color-chart-2": "var(--scraps-dataviz-categorical-series5-2)",
+          "color-chart-3": "var(--scraps-dataviz-categorical-series5-3)",
+          "color-chart-4": "var(--scraps-dataviz-categorical-series5-4)",
+          "color-chart-5": "var(--scraps-dataviz-categorical-series5-5)",
+          "color-sidebar": "var(--scraps-background-secondary)",
+          "color-sidebar-foreground": "var(--scraps-content-primary)",
+          "color-sidebar-primary": "var(--scraps-interactive-chonky-embossed-accent-background)",
+          "color-sidebar-primary-foreground": "var(--scraps-interactive-chonky-embossed-accent-content)",
+          "color-sidebar-accent": "var(--scraps-background-tertiary)",
+          "color-sidebar-accent-foreground": "var(--scraps-content-primary)",
+          "color-sidebar-border": "var(--scraps-border-primary)",
+          "color-sidebar-ring": "var(--scraps-focus-default)",
+          "color-success": "var(--scraps-interactive-chonky-embossed-success-background)",
+          "color-success-foreground": "var(--scraps-interactive-chonky-embossed-success-content)",
+          "color-warning": "var(--scraps-interactive-chonky-embossed-warning-background)",
+          "color-warning-foreground": "var(--scraps-interactive-chonky-embossed-warning-content)",
+          "color-promotion": "var(--scraps-interactive-chonky-embossed-promotion-background)",
+          "color-promotion-foreground": "var(--scraps-interactive-chonky-embossed-promotion-content)"
+        },
+        "light": {
+          "radius": "var(--scraps-radius-lg)",
+          "background": "var(--scraps-background-primary)",
+          "foreground": "var(--scraps-content-primary)",
+          "card": "var(--scraps-background-primary)",
+          "card-foreground": "var(--scraps-content-primary)",
+          "popover": "var(--scraps-background-overlay)",
+          "popover-foreground": "var(--scraps-content-primary)",
+          "primary": "var(--scraps-interactive-chonky-embossed-accent-background)",
+          "primary-foreground": "var(--scraps-interactive-chonky-embossed-accent-content)",
+          "secondary": "var(--scraps-background-tertiary)",
+          "secondary-foreground": "var(--scraps-content-primary)",
+          "muted": "var(--scraps-background-secondary)",
+          "muted-foreground": "var(--scraps-content-secondary)",
+          "accent": "var(--scraps-background-tertiary)",
+          "accent-foreground": "var(--scraps-content-primary)",
+          "destructive": "var(--scraps-content-danger)",
+          "destructive-foreground": "var(--scraps-interactive-chonky-embossed-danger-content)",
+          "border": "var(--scraps-border-primary)",
+          "input": "var(--scraps-border-primary)",
+          "ring": "var(--scraps-focus-default)",
+          "chart-1": "var(--scraps-dataviz-categorical-series5-1)",
+          "chart-2": "var(--scraps-dataviz-categorical-series5-2)",
+          "chart-3": "var(--scraps-dataviz-categorical-series5-3)",
+          "chart-4": "var(--scraps-dataviz-categorical-series5-4)",
+          "chart-5": "var(--scraps-dataviz-categorical-series5-5)",
+          "sidebar": "var(--scraps-background-secondary)",
+          "sidebar-foreground": "var(--scraps-content-primary)",
+          "sidebar-primary": "var(--scraps-interactive-chonky-embossed-accent-background)",
+          "sidebar-primary-foreground": "var(--scraps-interactive-chonky-embossed-accent-content)",
+          "sidebar-accent": "var(--scraps-background-tertiary)",
+          "sidebar-accent-foreground": "var(--scraps-content-primary)",
+          "sidebar-border": "var(--scraps-border-primary)",
+          "sidebar-ring": "var(--scraps-focus-default)",
+          "success": "var(--scraps-interactive-chonky-embossed-success-background)",
+          "success-foreground": "var(--scraps-interactive-chonky-embossed-success-content)",
+          "warning": "var(--scraps-interactive-chonky-embossed-warning-background)",
+          "warning-foreground": "var(--scraps-interactive-chonky-embossed-warning-content)",
+          "promotion": "var(--scraps-interactive-chonky-embossed-promotion-background)",
+          "promotion-foreground": "var(--scraps-interactive-chonky-embossed-promotion-content)"
+        },
+        "dark": {
+          "radius": "var(--scraps-radius-lg)",
+          "background": "var(--scraps-background-primary)",
+          "foreground": "var(--scraps-content-primary)",
+          "card": "var(--scraps-background-primary)",
+          "card-foreground": "var(--scraps-content-primary)",
+          "popover": "var(--scraps-background-overlay)",
+          "popover-foreground": "var(--scraps-content-primary)",
+          "primary": "var(--scraps-interactive-chonky-embossed-accent-background)",
+          "primary-foreground": "var(--scraps-interactive-chonky-embossed-accent-content)",
+          "secondary": "var(--scraps-background-tertiary)",
+          "secondary-foreground": "var(--scraps-content-primary)",
+          "muted": "var(--scraps-background-secondary)",
+          "muted-foreground": "var(--scraps-content-secondary)",
+          "accent": "var(--scraps-background-tertiary)",
+          "accent-foreground": "var(--scraps-content-primary)",
+          "destructive": "var(--scraps-content-danger)",
+          "destructive-foreground": "var(--scraps-interactive-chonky-embossed-danger-content)",
+          "border": "var(--scraps-border-primary)",
+          "input": "var(--scraps-border-primary)",
+          "ring": "var(--scraps-focus-default)",
+          "chart-1": "var(--scraps-dataviz-categorical-series5-1)",
+          "chart-2": "var(--scraps-dataviz-categorical-series5-2)",
+          "chart-3": "var(--scraps-dataviz-categorical-series5-3)",
+          "chart-4": "var(--scraps-dataviz-categorical-series5-4)",
+          "chart-5": "var(--scraps-dataviz-categorical-series5-5)",
+          "sidebar": "var(--scraps-background-secondary)",
+          "sidebar-foreground": "var(--scraps-content-primary)",
+          "sidebar-primary": "var(--scraps-interactive-chonky-embossed-accent-background)",
+          "sidebar-primary-foreground": "var(--scraps-interactive-chonky-embossed-accent-content)",
+          "sidebar-accent": "var(--scraps-background-tertiary)",
+          "sidebar-accent-foreground": "var(--scraps-content-primary)",
+          "sidebar-border": "var(--scraps-border-primary)",
+          "sidebar-ring": "var(--scraps-focus-default)",
+          "success": "var(--scraps-interactive-chonky-embossed-success-background)",
+          "success-foreground": "var(--scraps-interactive-chonky-embossed-success-content)",
+          "warning": "var(--scraps-interactive-chonky-embossed-warning-background)",
+          "warning-foreground": "var(--scraps-interactive-chonky-embossed-warning-content)",
+          "promotion": "var(--scraps-interactive-chonky-embossed-promotion-background)",
+          "promotion-foreground": "var(--scraps-interactive-chonky-embossed-promotion-content)"
+        }
+      },
+      "docs": "Scraps colors follow data-color-scheme on <html>, not the .dark class. For dark mode, also add the scraps/theme-provider item, which replaces components/theme-provider.tsx and sets both."
+    },
+    {
+      "name": "scraps/button",
+      "type": "registry:ui",
+      "title": "Scraps Button",
+      "description": "The Button from Sentry's Scraps design system. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.7.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/button.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/button.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/backdrop",
+      "type": "registry:ui",
+      "title": "Scraps Backdrop",
+      "description": "The Backdrop component from Sentry's Scraps design system: an animated scrim behind drawers and modals. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/backdrop.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/backdrop.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/badge",
+      "type": "registry:ui",
+      "title": "Scraps Badge",
+      "description": "The Badge component from Sentry's Scraps design system: a status label with a required color variant. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/badge.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/badge.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/chip",
+      "type": "registry:ui",
+      "title": "Scraps Chip",
+      "description": "The Chip component from Sentry's Scraps design system: a property, operator, and value pill with an optional dismiss button. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/chip.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/chip.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/container",
+      "type": "registry:ui",
+      "title": "Scraps Container",
+      "description": "The Container component from Sentry's Scraps design system: a box with token-based padding, background, border, and radius. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/container.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/container.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/description-list",
+      "type": "registry:ui",
+      "title": "Scraps DescriptionList",
+      "description": "The DescriptionList component from Sentry's Scraps design system: term and details pairs on a grid. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/descriptionList.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/description-list.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/empty-state",
+      "type": "registry:ui",
+      "title": "Scraps EmptyState",
+      "description": "The EmptyState component from Sentry's Scraps design system: a title, description, illustration, and action for empty views. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/emptyState.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/empty-state.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/flex",
+      "type": "registry:ui",
+      "title": "Scraps Flex",
+      "description": "The Flex component from Sentry's Scraps design system: a flexbox layout with token-based gaps and responsive props. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/flex.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/flex.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/grid",
+      "type": "registry:ui",
+      "title": "Scraps Grid",
+      "description": "The Grid component from Sentry's Scraps design system: a CSS grid layout with token-based gaps and responsive props. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/grid.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/grid.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/heading",
+      "type": "registry:ui",
+      "title": "Scraps Heading",
+      "description": "The Heading component from Sentry's Scraps design system: a semantic h1 to h6 heading with a default size for each level. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/heading.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/heading.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/hotkey",
+      "type": "registry:ui",
+      "title": "Scraps Hotkey",
+      "description": "The Hotkey component from Sentry's Scraps design system: platform-aware keyboard shortcut labels. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/hotkey.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/hotkey.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/image",
+      "type": "registry:ui",
+      "title": "Scraps Image",
+      "description": "The Image component from Sentry's Scraps design system: an img with aspect ratio, fit, and token-based radius. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/image.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/image.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/indeterminate-loader",
+      "type": "registry:ui",
+      "title": "Scraps IndeterminateLoader",
+      "description": "The IndeterminateLoader component from Sentry's Scraps design system: a labeled progress bar for work of unknown length. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/indeterminateLoader.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/indeterminate-loader.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/inline-code",
+      "type": "registry:ui",
+      "title": "Scraps InlineCode",
+      "description": "The InlineCode component from Sentry's Scraps design system: an inline code fragment. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/inlineCode.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/inline-code.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/kbd",
+      "type": "registry:ui",
+      "title": "Scraps Kbd",
+      "description": "The Kbd component from Sentry's Scraps design system: a single key cap. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/kbd.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/kbd.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/prose",
+      "type": "registry:ui",
+      "title": "Scraps Prose",
+      "description": "The Prose component from Sentry's Scraps design system: typography and spacing for rich text. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/prose.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/prose.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/quote",
+      "type": "registry:ui",
+      "title": "Scraps Quote",
+      "description": "The Quote component from Sentry's Scraps design system: a blockquote with an optional attribution. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/quote.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/quote.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/separator",
+      "type": "registry:ui",
+      "title": "Scraps Separator",
+      "description": "The Separator component from Sentry's Scraps design system: a horizontal or vertical rule. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/separator.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/separator.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/spinner",
+      "type": "registry:ui",
+      "title": "Scraps Spinner",
+      "description": "The Spinner component from Sentry's Scraps design system: a circular loading indicator. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/spinner.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/spinner.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/stack",
+      "type": "registry:ui",
+      "title": "Scraps Stack",
+      "description": "The Stack component from Sentry's Scraps design system: a vertical or horizontal stack with optional separators. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/stack.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/stack.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/status-indicator",
+      "type": "registry:ui",
+      "title": "Scraps StatusIndicator",
+      "description": "The StatusIndicator component from Sentry's Scraps design system: a pulsing status dot. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/statusIndicator.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/status-indicator.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/surface",
+      "type": "registry:ui",
+      "title": "Scraps Surface",
+      "description": "The Surface component from Sentry's Scraps design system: layered backgrounds and overlay elevation. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/surface.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/surface.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/text",
+      "type": "registry:ui",
+      "title": "Scraps Text",
+      "description": "The Text component from Sentry's Scraps design system: body text with token-based sizes, color variants, and responsive typography props. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/text.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/text.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/theme-provider",
+      "type": "registry:component",
+      "title": "Scraps Theme Provider",
+      "description": "Replaces the shadcn/ui Vite ThemeProvider with the same API. It wraps the app in ScrapsProvider and sets the .dark class, so Scraps colors and Tailwind's dark: variant switch together.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/themeProvider.tsx",
+          "type": "registry:component",
+          "target": "components/theme-provider.tsx"
+        }
+      ]
+    }
+  ]
+}
