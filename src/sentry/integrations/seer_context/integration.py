@@ -102,6 +102,9 @@ class SeerContextOAuthApiStep:
 
 
 class SeerContextIntegration(IntegrationInstallation):
+    """An installation that holds one provider grant, shared by every Sentry org that
+    authorized the same provider organization. Subclasses set `app` and `access_description`."""
+
     app: ClassVar[SeerContextOAuthApp]
     # What Seer can read, shown on the integration's configuration page.
     access_description: ClassVar[str]
@@ -144,6 +147,8 @@ class SeerContextIntegration(IntegrationInstallation):
 
 
 class SeerContextIntegrationProvider(IntegrationProvider):
+    """Subclasses set `app`, `integration_cls`, `metadata`, and `key` equal to `app.key`."""
+
     app: ClassVar[SeerContextOAuthApp]
     features = frozenset([IntegrationFeatures.SEER_CONTEXT])
     requires_feature_flag = True
@@ -181,6 +186,12 @@ class SeerContextIntegrationProvider(IntegrationProvider):
 
 
 class SeerContextOrgMonitoringProvider(OrgMonitoringProvider):
+    """Gives Seer the grant's access token, gated on `organizations:integrations-<app.key>`.
+
+    Subclasses set `app` and `provider_key` equal to `app.key`, and register the class in
+    `org_monitoring_provider_registry`.
+    """
+
     app: ClassVar[SeerContextOAuthApp]
 
     def build_connection(self, organization: Organization) -> list[HeaderAuthConnectionData] | None:

@@ -123,11 +123,19 @@ class SeerContextOAuthApp(ABC):
 
     @abstractmethod
     def parse_organization(self, organization: dict[str, Any]) -> SeerContextOrganization | None:
-        pass
+        """The organization's stable id and display name, or None to reject the grant.
+
+        `external_id` becomes the integration's external id, so it must not change when the
+        organization is renamed.
+        """
 
     @abstractmethod
     def organization_metadata(self, organization: SeerContextOrganization) -> dict[str, str]:
-        """Integration metadata that identifies the organization and outlives the grant."""
+        """Integration metadata that identifies the organization and outlives the grant.
+
+        Uninstall keeps this metadata and drops only `TOKEN_METADATA_KEYS`, so it must not
+        contain credentials.
+        """
 
     @abstractmethod
     def revoke_request(
