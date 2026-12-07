@@ -9,7 +9,7 @@ import uuid
 from typing import Any, cast
 from urllib.parse import parse_qsl
 
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE_METADATA, ATTRIBUTE_NAMES, AttributeType
 from sentry_kafka_schemas.schema_types.ingest_spans_v1 import SpanEvent
 
 from sentry.spans.consumers.process_segments.types import (
@@ -18,12 +18,17 @@ from sentry.spans.consumers.process_segments.types import (
     attribute_value,
     get_span_op,
 )
-from sentry.utils import json
+from sentry.utils import json, metrics
 from sentry.utils.dates import to_datetime
 
 logger = logging.getLogger("issue_detection.shim_event_creation")
 
 FALSY_ATTRIBUTE_VALUE_ALLOWLIST = (False, 0)
+
+
+# Limit our mismatch logs to 1 per attribute/SDK pair in each replica
+ATTRIBUTE_TYPE_MISMATCHES_LOGGED: set[str] = set()
+
 
 # Catch-all prefix for request headers which don't have their own dedicated attribute
 REQUEST_HEADER_ATTRIBUTE_PREFIX = ATTRIBUTE_NAMES.HTTP_REQUEST_HEADER_KEY.removesuffix("<key>")
@@ -171,6 +176,88 @@ def make_compatible(span: SpanEvent) -> CompatibleSpan:
     )
 
     return ret
+
+
+def _get_attribute_value_as_expected_type_if_possible(
+    span: CompatibleSpan | SpanEvent, attribute_name: str
+) -> Any | None:
+    """
+    Get the given attribute's value from the span, normalizing it to the expected type, if any (and
+    if possible to be done easily). Values which are obviously the wrong type and can't be converted
+    easily are dropped and None is returned instead. None is also returned for missing attributes
+    and disallowed falsy values.
+
+    Note: This is not meant as a substitute for full event validation and normalization - nested
+    types aren't checked, for example - but rather is intended as a quick and dirty way to prevent
+    easy-to-anticipate validation errors. Also not meant to cover every numerical conversion case,
+    as might be needed for detector business logic. (See `get_numeric_value_from_span` in
+    `issue_detection/detectors/utils.py` for that use case. If the mismatch metric/logs show us
+    hitting cases where we'd need that, we can consider pulling that logic into this helper.)
+    """
+    attribute_dict = get_attribute_from_span(span, attribute_name)
+    if not attribute_dict:
+        return None
+
+    value = attribute_dict.get("value")
+
+    if not value and value not in FALSY_ATTRIBUTE_VALUE_ALLOWLIST:
+        return None
+
+    if attribute_name not in ATTRIBUTE_METADATA:  # Attribute not in `sentry_conventions`
+        return value
+
+    # The type specified in the attribute payload, verified by Relay to match the value
+    declared_type = attribute_dict.get("type")
+    # What `sentry_conventions` expects for this attribute
+    expected_type = ATTRIBUTE_METADATA[attribute_name].type
+
+    # Happy paths - return the value as is. (Note that we don't check inside arrays - validation can
+    # handle that.)
+    if (
+        expected_type == AttributeType.ANY
+        or declared_type == expected_type.value
+        or (declared_type == "array" and expected_type.name.endswith("ARRAY"))
+    ):
+        return value
+
+    # Convert the most obvious/easy cases
+    if expected_type == AttributeType.STRING:
+        return str(value)
+    elif (
+        expected_type == AttributeType.DOUBLE
+        and isinstance(value, int)
+        # Bools are technically ints, but we don't want them here
+        and not isinstance(value, bool)
+    ):
+        return float(value)
+
+    # If all else fails, track the mismatch so we can fix what SDKs are sending us, if possible,
+    # and/or do more extensive conversion above. (We see a *ton* of span buffer traffic, so in each
+    # deployed replica we only log one mismatch per attribute/SDK pair, so a rogue SDK doesn't bog
+    # us down logging a million of the same mismatch.)
+    sdk_name = attribute_value(span, ATTRIBUTE_NAMES.SENTRY_SDK_NAME)
+    sdk_version = attribute_value(span, ATTRIBUTE_NAMES.SENTRY_SDK_VERSION)
+    logging_key = f"{attribute_name}:{sdk_name}:{sdk_version}"
+
+    metrics.incr(
+        "issue_detection.shim_event.attribute_value_with_unexpected_type",
+        tags={"declared_type": declared_type, "expected_type": expected_type.value},
+    )
+    if logging_key not in ATTRIBUTE_TYPE_MISMATCHES_LOGGED:
+        ATTRIBUTE_TYPE_MISMATCHES_LOGGED.add(logging_key)
+        logger.warning(
+            "attribute_value_with_unexpected_type",
+            extra={
+                "span_id": span["span_id"],
+                "attribute_name": attribute_name,
+                "incoming_type": declared_type,
+                "expected_type": expected_type.value,
+                "sdk_name": sdk_name,
+                "sdk_version": sdk_version,
+            },
+        )
+
+    return None
 
 
 def _extract_attribute_values(
