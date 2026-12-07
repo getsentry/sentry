@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
 from types import MappingProxyType
@@ -11,7 +11,6 @@ from typing import (
     ClassVar,
     Generic,
     Protocol,
-    Sequence,
     TypeAlias,
     TypedDict,
     TypeVar,
@@ -24,6 +23,7 @@ from django.db.models import Q
 from sentry.types.group import PriorityLevel
 
 if TYPE_CHECKING:
+    from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
     from sentry.deletions.base import ModelRelation
     from sentry.eventstream.base import GroupState
     from sentry.issues.issue_occurrence import IssueOccurrence
@@ -81,6 +81,18 @@ class DetectorType(StrEnum):
     PERFORMANCE_SLOW_DB_QUERY = "performance_slow_db_query"
     PERFORMANCE_LARGE_HTTP_PAYLOAD = "performance_large_http_payload"
     QUERY_INJECTION_VULNERABILITY = "query_injection_vulnerability"
+    ANOMALY_DETECTION = "anomaly_detection"
+
+
+class WorkflowType(StrEnum):
+    # A user-configured alert
+    ALERT = "alert"
+
+    # A hidden workflow to support inbox notifications
+    INBOX = "inbox"
+
+    # A Seer automation's workflow, managed through the Seer automations API instead of Alerts
+    SEER_INVESTIGATION = "seer_investigation"
 
 
 class DetectorPriorityLevel(IntEnum):
@@ -112,7 +124,15 @@ class ConditionError:
     msg: str
 
 
-type DetectorResult = IssueOccurrence | StatusChangeMessage | None
+@dataclass(frozen=True, kw_only=True)
+class DetectorInvestigation:
+    """A detector finding keyed by the trigger's occurrence UUID."""
+
+    id: str
+    decision: AnomalyDecision
+
+
+type DetectorResult = IssueOccurrence | StatusChangeMessage | DetectorInvestigation | None
 
 
 class _WorkflowEventLocalCache(TypedDict, total=False):
@@ -476,6 +496,10 @@ class DetectorSettings(BaseWorkflowEngineSettings):
     # None preserves legacy detectors whose configuration is validated outside this model.
     config_schema: ClassVar[dict[str, Any] | None] = {}
     filter: ClassVar[Q | None] = None
+
+
+class WorkflowSettings(BaseWorkflowEngineSettings):
+    pass
 
 
 WorkflowActivityHandler: TypeAlias = Callable[["Group", "Activity", DetectorId | None], None]

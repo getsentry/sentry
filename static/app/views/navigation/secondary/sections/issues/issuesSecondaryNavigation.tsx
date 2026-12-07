@@ -35,8 +35,7 @@ function IssuesSecondaryNavigationImpl() {
   const organization = useOrganization();
   const baseUrl = `/organizations/${organization.slug}/issues`;
   const hasIssueInbox = organization.features.includes('issue-inbox');
-  const hasSeerNightShift = organization.features.includes('seer-night-shift-ui');
-  const hasAutofixSection = hasSeerNightShift || !hasIssueInbox;
+  const hasUniversalInbox = organization.features.includes('universal-inbox');
 
   const visibleIssueTypes = Object.values(ISSUE_TAXONOMY_CONFIG).filter(
     ({featureFlags}) =>
@@ -51,9 +50,7 @@ function IssuesSecondaryNavigationImpl() {
       '(a nested "issues-starred-views" node holds those, each with its own ' +
       'live issue count as a further-nested child). When present, a nested ' +
       '"Inbox" child node reports the live inbox count.',
-    hasInbox: hasIssueInbox,
-    hasAutofixSection,
-    hasAutofixOverview: hasSeerNightShift,
+    hasInbox: hasIssueInbox && !hasUniversalInbox,
     issueTypes: visibleIssueTypes.map(({key, label, badge}) => ({key, label, badge})),
   });
 
@@ -79,7 +76,7 @@ function IssuesSecondaryNavigationImpl() {
                   {t('Feed')}
                 </SecondaryNavigation.Link>
               </SecondaryNavigation.ListItem>
-              {hasIssueInbox && (
+              {hasIssueInbox && !hasUniversalInbox && (
                 <SecondaryNavigation.ListItem>
                   <SecondaryNavigation.Link
                     to={`${baseUrl}/inbox/`}
@@ -132,7 +129,7 @@ function IssuesSecondaryNavigationImpl() {
                   to={`${baseUrl}/feedback/`}
                   analyticsItemName="issues_feedback"
                 >
-                  {t('User Feedback')}
+                  {t('Feedback')}
                 </SecondaryNavigation.Link>
               </SecondaryNavigation.ListItem>
             </SecondaryNavigation.List>
@@ -140,29 +137,27 @@ function IssuesSecondaryNavigationImpl() {
         </Fragment>
       ),
     },
-    hasAutofixSection && {
+    {
       id: 'issues-autofix',
       label: t('Autofix'),
       content: (
         <SecondaryNavigation.Section id="issues-autofix" title={t('Autofix')}>
           <SecondaryNavigation.List>
-            {hasSeerNightShift && (
-              <SecondaryNavigation.ListItem>
-                <SecondaryNavigation.Link
-                  to={`${baseUrl}/autofix/`}
-                  analyticsItemName="issues_autofix_overview"
-                  end
-                  leadingItems={
-                    settingsV3 ? <SecondaryNavigation.FeatureBadge type="new" /> : null
-                  }
-                  trailingItems={
-                    settingsV3 ? null : <SecondaryNavigation.FeatureBadge type="new" />
-                  }
-                >
-                  {t('Overview')}
-                </SecondaryNavigation.Link>
-              </SecondaryNavigation.ListItem>
-            )}
+            <SecondaryNavigation.ListItem>
+              <SecondaryNavigation.Link
+                to={`${baseUrl}/autofix/`}
+                analyticsItemName="issues_autofix_overview"
+                end
+                leadingItems={
+                  settingsV3 ? <SecondaryNavigation.FeatureBadge type="new" /> : null
+                }
+                trailingItems={
+                  settingsV3 ? null : <SecondaryNavigation.FeatureBadge type="new" />
+                }
+              >
+                {t('Overview')}
+              </SecondaryNavigation.Link>
+            </SecondaryNavigation.ListItem>
             {!hasIssueInbox && (
               <SecondaryNavigation.ListItem>
                 <SecondaryNavigation.Link

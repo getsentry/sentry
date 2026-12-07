@@ -50,15 +50,8 @@ interface InputSectionProps {
   interruptState?: 'can-interrupt' | 'requested' | 'completed' | 'disabled';
   isSingleRun?: boolean;
   leadingToolbarItems?: React.ReactNode;
-  /** Shown right above the composer, for example to say why sending is blocked. */
-  notice?: React.ReactNode;
   questionActions?: QuestionActions;
   runId?: SeerExplorerRunId | null;
-  /**
-   * Shown in the toolbar under the editor, before the send or interrupt button.
-   * The chat puts the organization's credit usage here.
-   */
-  toolbarItems?: React.ReactNode;
 }
 
 export function InputSection({
@@ -75,11 +68,9 @@ export function InputSection({
   repoPRStates,
   composerRef,
   fileApprovalActions,
-  notice,
   questionActions,
   runId,
   isSingleRun,
-  toolbarItems,
   leadingToolbarItems,
 }: InputSectionProps) {
   const organization = useOrganization({allowNull: true});
@@ -194,7 +185,7 @@ export function InputSection({
         exit={{opacity: 0, y: 10}}
         transition={{duration: 0.12, delay: 0.1, ease: 'easeOut'}}
       >
-        <Container borderTop="primary" padding="md" background="secondary">
+        <Container borderTopColor="primary" padding="md" background="secondary">
           <Flex justify="between" align="center">
             <Flex align="center" gap="md" paddingLeft="md">
               <Text size="md" bold>
@@ -239,7 +230,7 @@ export function InputSection({
         exit={{opacity: 0, y: 10}}
         transition={{duration: 0.12, delay: 0.1, ease: 'easeOut'}}
       >
-        <Container borderTop="primary" padding="md" background="secondary">
+        <Container borderTopColor="primary" padding="md" background="secondary">
           <Flex justify="between" align="center">
             <Flex align="center" gap="md" paddingLeft="md">
               <Text size="md" bold>
@@ -276,8 +267,7 @@ export function InputSection({
     <Container background="primary" width="100%" position="sticky" bottom="0">
       {prLinksBar}
       <Stack gap="lg" padding="lg xl">
-        {notice}
-        <ComposerFrame border="primary" radius="lg">
+        <ComposerFrame borderColor="primary" radius="lg">
           <StyledComposer
             isWarningPlaceholder={interruptState === 'completed'}
             ref={composerRef}
@@ -302,7 +292,7 @@ export function InputSection({
             align="center"
             gap="xs"
             padding="xs"
-            borderTop="primary"
+            borderTopColor="primary"
             background="primary"
             radius="0 0 lg lg"
             data-test-id="seer-composer-toolbar"
@@ -314,7 +304,6 @@ export function InputSection({
           >
             {leadingToolbarItems}
             <Container flex="1" pointerEvents="none" />
-            {toolbarItems}
             {interruptState === 'can-interrupt' || interruptState === 'requested' ? (
               <Button
                 icon={<IconPause />}

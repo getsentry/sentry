@@ -378,6 +378,24 @@ class AgentHandoffViewTest(TestCase):
             }
         }
 
+    def test_claim_that_fails_revalidation_spends_the_code(self) -> None:
+        code = self.issue()
+        self.user.update(is_active=False)
+        self.assert_access_changed(code)
+
+        self.user.update(is_active=True)
+        self.assert_unavailable(code)
+
+    def test_claim_interrupted_by_an_error_preserves_the_code(self) -> None:
+        code = self.issue()
+        with patch.object(ApiSetupCode, "mint", side_effect=RuntimeError):
+            assert self.claim_api(code).status_code == 500
+
+        response = self.claim_api(code)
+
+        assert response.status_code == 200
+        assert json.loads(response.content)["setupCode"]
+
     def test_api_claim_requires_device_auth_when_ips_differ(self) -> None:
         code = self.issue(ip_address="192.0.2.1")
         response = self.claim_api(code, ip_address="192.0.2.2")

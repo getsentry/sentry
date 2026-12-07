@@ -258,7 +258,11 @@ export type PendingUserInput = {
 
 export interface ConnectScmData {
   failure_reason: string;
-  repo_name: string;
+  /**
+   * The repo a call couldn't open. Null when a list of repos came back empty because no source
+   * control is connected.
+   */
+  repo_name: string | null;
 }
 
 export interface ReauthMonitoringProviderData {
@@ -305,11 +309,13 @@ export type SeerExplorerResponse = {
     blocks?: Block[];
     credit_denial_reason?: SeerCreditDenialReason | null;
     failure_reason?: ExplorerFailureReason | null;
+    input_revision?: number | null;
     owner_user_id?: number | null;
     pending_user_input?: PendingUserInput | null;
     repo_pr_states?: Record<string, RepoPRState>;
   } | null;
   feature_id?: string | null;
+  owner_only?: boolean;
   sentry_run_id?: string | null;
 };
 

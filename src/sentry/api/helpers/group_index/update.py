@@ -21,6 +21,7 @@ from rest_framework.response import Response
 from sentry import analytics, features
 from sentry.analytics.events.manual_issue_assignment import ManualIssueAssignment
 from sentry.api.exceptions import UserRequired
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.actor import ActorSerializer, ActorSerializerResponse
 from sentry.api.serializers.models.groupactionlogentry import get_serialized_activity_items
@@ -38,18 +39,20 @@ from sentry.issues.action_log.read_metrics import activity_read_endpoint
 from sentry.issues.action_log.request import resolve_action_actor, resolve_action_source
 from sentry.issues.action_log.types import MergeIntoOtherAction
 from sentry.issues.grouptype import GroupCategory
-from sentry.issues.ignored import handle_archived_until_escalating, handle_ignored
-from sentry.issues.merge import MergedGroup, handle_merge
+from sentry.issues.ignored import (
+    handle_archived_until_escalating,
+    handle_ignored,
+    prepare_ignored,
+)
+from sentry.issues.merge import handle_merge
 from sentry.issues.priority import update_priority
 from sentry.issues.status_change import handle_status_update, infer_substatus
-from sentry.issues.update_inbox import update_inbox
 from sentry.models.activity import Activity, ActivityIntegration
 from sentry.models.commit import Commit
 from sentry.models.group import STATUS_UPDATE_CHOICES, Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.groupbookmark import GroupBookmark
 from sentry.models.grouphistory import record_group_history_from_activity_type
-from sentry.models.groupinbox import GroupInboxRemoveAction, remove_group_from_inbox
 from sentry.models.grouplink import GroupLink
 from sentry.models.groupopenperiod import update_group_open_period
 from sentry.models.grouprelease import GroupRelease
@@ -658,8 +661,6 @@ def process_group_resolution(
     group.status = GroupStatus.RESOLVED
     group.substatus = None
     group.resolved_at = now
-    remove_group_from_inbox(group, action=GroupInboxRemoveAction.RESOLVED, user=acting_user)
-    result["inbox"] = None
 
     assigned_to = self_subscribe_and_assign_issue(acting_user, group, self_assign_issue)
     if assigned_to is not None:
@@ -699,12 +700,7 @@ def process_group_resolution(
         )
 
 
-def merge_groups(
-    group_list: Sequence[Group],
-    project_lookup: Mapping[int, Project],
-    acting_user: RpcUser | User | None,
-    referer: str,
-) -> MergedGroup:
+def record_merge_metric(group: Group, referer: str) -> None:
     issue_stream_regex = r"^(\/organizations\/[^/]+)?\/issues\/$"
     similar_issues_tab_regex = r"^(\/organizations\/[^/]+)?\/issues\/\d+\/similar\/$"
 
@@ -713,8 +709,8 @@ def merge_groups(
         sample_rate=1.0,
         tags={
             # We assume that if someone's merging groups, they're from the same platform
-            "platform": group_list[0].platform or "unknown",
-            "sdk": group_list[0].sdk or "unknown",
+            "platform": group.platform or "unknown",
+            "sdk": group.sdk or "unknown",
             # TODO: It's probably cleaner to just send this value from the front end
             "referer": (
                 "issue stream"
@@ -727,7 +723,6 @@ def merge_groups(
             ),
         },
     )
-    return handle_merge(group_list, project_lookup, acting_user)
 
 
 def handle_other_status_updates(
@@ -745,6 +740,10 @@ def handle_other_status_updates(
     if result.get("substatus"):
         new_substatus = SUBSTATUS_UPDATE_CHOICES[result["substatus"]]
     new_substatus = infer_substatus(new_status, new_substatus, status_details, group_list)
+    is_archive_until_escalating = new_substatus == GroupSubStatus.UNTIL_ESCALATING
+    prepared_ignore = None
+    if new_status == GroupStatus.IGNORED and not is_archive_until_escalating:
+        prepared_ignore = prepare_ignored(group_list, status_details, acting_user)
 
     with transaction.atomic(router.db_for_write(Group)):
         status_updated = queryset.exclude(status=new_status).update_with_returning(
@@ -761,13 +760,12 @@ def handle_other_status_updates(
                 relationship=GroupLink.Relationship.resolves,
             ).delete()
         if new_status == GroupStatus.IGNORED:
-            if new_substatus == GroupSubStatus.UNTIL_ESCALATING:
+            if is_archive_until_escalating or prepared_ignore is None:
                 result["statusDetails"] = handle_archived_until_escalating(
                     group_list, acting_user, projects, sender=update_groups
                 )
             else:
-                result["statusDetails"] = handle_ignored(group_list, status_details, acting_user)
-            result["inbox"] = None
+                result["statusDetails"] = handle_ignored(prepared_ignore)
         else:
             result["statusDetails"] = {}
 
@@ -857,12 +855,8 @@ def prepare_response(
             return Response(
                 {"detail": "Merging across multiple projects is not supported"}, status=400
             )
-        result["merge"] = merge_groups(
-            group_list,
-            project_lookup,
-            acting_user,
-            urlparse(referer).path,
-        )
+        record_merge_metric(group_list[0], urlparse(referer).path)
+        result["merge"] = handle_merge(group_list, project_lookup, get_creator_reference(request))
         ctx = get_action_context()
         if ctx is not None and isinstance(result["merge"], dict):
             merged = result["merge"]
@@ -878,16 +872,6 @@ def prepare_response(
                     project=child.project,
                     actor=ctx.actor,
                 )
-
-    inbox = result.get("inbox", None)
-    if inbox is not None:
-        result["inbox"] = update_inbox(
-            inbox,
-            group_list,
-            project_lookup,
-            acting_user,
-            sender=update_groups,
-        )
 
     # TODO(issues): This type is very fragile since it's fields are updated in quite a few places.
     # Since this is a public API, we are using assuming a shape of MutateIssueResponse, but this

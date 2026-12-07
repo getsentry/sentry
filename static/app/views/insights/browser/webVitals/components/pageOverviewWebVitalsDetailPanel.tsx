@@ -4,9 +4,7 @@ import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useQueryState} from 'nuqs';
 
-import {DrawerHeader} from '@sentry/scraps/drawer';
 import {getDuration} from '@sentry/scraps/duration';
-import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -26,15 +24,13 @@ import {PageAlert, PageAlertProvider} from 'sentry/utils/performance/contexts/pa
 import {generateProfileFlamechartRoute} from 'sentry/utils/profiling/routes';
 import {useReplayExists} from 'sentry/utils/replayCount/useReplayExists';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {DashboardFilters} from 'sentry/views/dashboards/types';
-import {
-  parseAsScalar,
-  parseAsSingleScalar,
-} from 'sentry/views/explore/queryParams/parsers';
 import {useProjectRawWebVitalsQuery} from 'sentry/views/insights/browser/webVitals/queries/rawWebVitalsQueries/useProjectRawWebVitalsQuery';
 import {getWebVitalScoresFromTableDataRow} from 'sentry/views/insights/browser/webVitals/queries/storedScoreQueries/getWebVitalScoresFromTableDataRow';
 import {useProjectWebVitalsScoresQuery} from 'sentry/views/insights/browser/webVitals/queries/storedScoreQueries/useProjectWebVitalsScoresQuery';
@@ -58,7 +54,7 @@ import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeade
 import {generateReplayLink} from 'sentry/views/performance/transactionSummary/utils';
 
 import {WebVitalStatusLineChart} from './charts/webVitalStatusLineChart';
-import {DeviceTypeSelector, useDeviceType} from './deviceTypeSelector';
+import {DeviceTypeDrawerHeader, useDeviceType} from './deviceTypeSelector';
 import {PerformanceBadge} from './performanceBadge';
 import {WebVitalDetailHeader} from './webVitalDescription';
 
@@ -363,14 +359,13 @@ export function PageOverviewWebVitalsDetailPanel({
   return (
     <PageAlertProvider>
       <SampleDrawerContainer>
-        <DrawerHeader />
+        <DeviceTypeDrawerHeader
+          value={deviceType}
+          onChange={setDeviceType}
+          canSelectDeviceType={canSelectDeviceType}
+        />
 
         <SampleDrawerBody>
-          {canSelectDeviceType && (
-            <Flex justify="end">
-              <DeviceTypeSelector value={deviceType} onChange={setDeviceType} />
-            </Flex>
-          )}
           {webVital && (
             <WebVitalDetailHeader
               value={

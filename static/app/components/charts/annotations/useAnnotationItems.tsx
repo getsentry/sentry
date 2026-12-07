@@ -5,7 +5,7 @@ import {useReleaseStats} from 'sentry/utils/useReleaseStats';
 
 import {
   isTimeseriesAnnotationTypeEnabled,
-  timeseriesAnnotationEnd,
+  timeseriesAnnotationToItem,
   type TimeseriesAnnotation,
 } from './timeseriesAnnotation';
 import type {AnnotationItem, AnnotationKind} from './types';
@@ -45,32 +45,17 @@ export function useAnnotationItems({
     release: releases?.map(({date, version}): AnnotationItem => ({
       id: `release:${version}`,
       kind: 'release',
+      category: 'release',
       start: new Date(date).getTime(),
       title: version,
     })),
     flag: areFlagChangesEnabled
       ? timeseriesAnnotations
           ?.filter(annotation => annotation.annotationType === FLAG_CHANGE_TYPE)
-          .map(({id, startTimestamp, description, tags}): AnnotationItem => ({
-            id: `flag:${id}`,
-            kind: 'flag',
-            start: new Date(startTimestamp).getTime(),
-            title: typeof tags?.flag === 'string' ? tags.flag : description,
-            action: typeof tags?.action === 'string' ? tags.action : undefined,
-          }))
+          .map(timeseriesAnnotationToItem)
       : undefined,
     timeseriesAnnotation: timeseriesAnnotations
       ?.filter(annotation => annotation.annotationType !== FLAG_CHANGE_TYPE)
-      .map((annotation): AnnotationItem => ({
-        id: `timeseriesAnnotation:${annotation.id}`,
-        kind: 'timeseriesAnnotation',
-        start: new Date(annotation.startTimestamp).getTime(),
-        end: timeseriesAnnotationEnd(annotation),
-        title: annotation.description,
-        annotationType: annotation.annotationType,
-        environmentId: annotation.environmentId,
-        pinned: annotation.pinned,
-        severity: annotation.severity,
-      })),
+      .map(timeseriesAnnotationToItem),
   };
 }

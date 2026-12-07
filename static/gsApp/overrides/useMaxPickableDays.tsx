@@ -1,4 +1,4 @@
-import {useMemo} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import moment from 'moment-timezone';
 
 import {MAX_PICKABLE_DAYS} from 'sentry/constants';
@@ -16,6 +16,7 @@ import {
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {useSubscription} from 'getsentry/hooks/useSubscription';
+import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import type {Subscription} from 'getsentry/types';
 
 export function useDefaultMaxPickableDays() {
@@ -28,6 +29,22 @@ export function useMaxPickableDays({
 }: UseMaxPickableDaysProps): MaxPickableDaysOptions {
   const organization = useOrganization();
   const subscription = useSubscription();
+  const [failedOrgSlug, setFailedOrgSlug] = useState<string | null>(null);
+  const isLoading = !subscription && failedOrgSlug !== organization.slug;
+
+  // Callers wait on isLoading, so a failed subscription request must stop the wait
+  // instead of leaving them loading forever. Retries a load that failed earlier.
+  useEffect(() => {
+    if (!isLoading) {
+      return;
+    }
+    // loadData resolves even when the request fails, and records the error instead.
+    SubscriptionStore.loadData(organization.slug).then(() => {
+      if (SubscriptionStore.errors[organization.slug] !== undefined) {
+        setFailedOrgSlug(organization.slug);
+      }
+    });
+  }, [isLoading, organization.slug]);
 
   return useMemo(() => {
     function getMaxPickableDaysFor(dataCategory: DataCategory) {
@@ -42,8 +59,8 @@ export function useMaxPickableDays({
       return getMaxPickableDays(dataCategory, organization);
     }
 
-    return getBestMaxPickableDays(dataCategories, getMaxPickableDaysFor);
-  }, [dataCategories, organization, subscription]);
+    return {...getBestMaxPickableDays(dataCategories, getMaxPickableDaysFor), isLoading};
+  }, [dataCategories, isLoading, organization, subscription]);
 }
 
 function getMaxPickableDaysBySubscription(

@@ -61,7 +61,7 @@ function PrimaryNavigationSidebar({children, ...props}: PrimaryNavigationSidebar
       aria-label={t('Primary Navigation')}
       width={`${PRIMARY_SIDEBAR_WIDTH}px`}
       padding="0"
-      borderRight="primary"
+      borderRightColor="primary"
       // Positions `PrimaryNavigation.ExpandTab`, which only previews use.
       position={hoverBehavior === 'preview' ? 'relative' : undefined}
       background="primary"
@@ -83,7 +83,7 @@ function PrimaryNavigationSidebarHeader(props: PrimaryNavigationSidebarHeaderPro
         as="header"
         align="center"
         justify="center"
-        borderBottom="primary"
+        borderBottomColor="primary"
         width="100%"
         height={`${PRIMARY_HEADER_HEIGHT}px`}
         flexShrink={0}
@@ -173,8 +173,8 @@ function PrimaryNavigationLink({unreadCount = 0, ...props}: PrimaryNavigationLin
     [NAVIGATION_PRIMARY_LINK_DATA_ATTRIBUTE]: true,
   };
 
-  const desktopChildren = (
-    <Fragment>
+  return (
+    <DesktopNavigationLink {...sharedLinkProps}>
       <Flex
         as="span"
         position="relative"
@@ -192,15 +192,7 @@ function PrimaryNavigationLink({unreadCount = 0, ...props}: PrimaryNavigationLin
       <Text size="xs" bold variant="muted" style={{letterSpacing: '-0.05em'}}>
         {props.label}
       </Text>
-    </Fragment>
-  );
-
-  return (
-    <Tooltip title={label} disabled={unreadCount <= 0} position="right" skipWrapper>
-      <DesktopNavigationLink {...sharedLinkProps}>
-        {desktopChildren}
-      </DesktopNavigationLink>
-    </Tooltip>
+    </DesktopNavigationLink>
   );
 }
 

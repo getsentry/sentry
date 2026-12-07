@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import READ_ONLY_METHODS, cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.serializers import serialize
@@ -128,7 +128,7 @@ class ExploreSavedQueryDetailEndpoint(ExploreSavedQueryBase):
         self.check_object_permissions(request, query)
 
         if query.prebuilt_id is not None:
-            return self.respond(status=400, message="Cannot modify prebuilt queries")
+            raise ParseError(detail="Cannot modify prebuilt queries")
 
         try:
             params = self.get_filter_params(
@@ -166,6 +166,7 @@ class ExploreSavedQueryDetailEndpoint(ExploreSavedQueryBase):
         parameters=[GlobalParams.ORG_ID_OR_SLUG, ExploreSavedQueryParams.EXPLORE_SAVED_QUERY_ID],
         responses={
             204: RESPONSE_NO_CONTENT,
+            400: RESPONSE_BAD_REQUEST,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
         },
@@ -182,7 +183,7 @@ class ExploreSavedQueryDetailEndpoint(ExploreSavedQueryBase):
         self.check_object_permissions(request, query)
 
         if query.prebuilt_id is not None:
-            return self.respond(status=400, message="Cannot delete prebuilt queries")
+            raise ParseError(detail="Cannot delete prebuilt queries")
 
         query.delete()
 
@@ -203,6 +204,7 @@ class ExploreSavedQueryVisitEndpoint(ExploreSavedQueryBase):
         "POST": ApiPublishStatus.PRIVATE,
     }
     permission_classes = (ExploreSavedQueryVisitPermission,)
+    read_only_methods = READ_ONLY_METHODS | {"POST"}
 
     def has_feature(self, organization: Organization, request: Request) -> bool:
         return features.has(

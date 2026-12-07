@@ -57,11 +57,7 @@ import {MetricSelectRow} from './traceMetrics/metricSelectRow';
 import {MetricsEquationVisualize} from './traceMetrics/metricsEquationVisualize';
 import {RowLabel} from './traceMetrics/rowLabel';
 import {TraceMetricEquationRow} from './traceMetrics/traceMetricEquationRow';
-import {
-  HiddenTraceMetricRow,
-  RATE_AGGREGATES_IN_EQUATION_DISABLED,
-  TraceMetricRow,
-} from './traceMetrics/traceMetricRow';
+import {HiddenTraceMetricRow, TraceMetricRow} from './traceMetrics/traceMetricRow';
 import {useUnifiedTraceMetricRows} from './traceMetrics/useUnifiedTraceMetricRows';
 import {AggregateParameterField} from './aggregateParameterField';
 import {SelectRow} from './selectRow';
@@ -497,6 +493,17 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
     dispatch,
   });
 
+  const trackRowVisibility = (visible: boolean) =>
+    trackAnalytics('dashboards_views.widget_builder.change', {
+      builder_version: WidgetBuilderVersion.SLIDEOUT,
+      field: 'visualize.toggleRowVisibility',
+      from: source,
+      new_widget: !isEditing,
+      value: visible ? 'show' : 'hide',
+      widget_type: state.dataset ?? '',
+      organization,
+    });
+
   // Hidden rows render above the field at `anchorIndex`, or after the last one.
   const renderHiddenRows = (anchorIndex: number, indent: boolean) =>
     isUnifiedTraceMetrics
@@ -510,7 +517,10 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
               unifiedRows.setHiddenRowField(row, nextField);
               setError?.({...error, queries: []});
             }}
-            onShow={() => unifiedRows.show(row)}
+            onShow={() => {
+              unifiedRows.show(row);
+              trackRowVisibility(true);
+            }}
             showDisabledReason={hasMaxMetrics ? maxMetricsTooltip : undefined}
             transformationDataset={transformationDataset}
           />
@@ -712,7 +722,10 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                         disabled={disableTransactionWidget}
                         onToggle={
                           isReferencedByEquation && !hasRadioSelection
-                            ? () => unifiedRows.hide(index)
+                            ? () => {
+                                unifiedRows.hide(index);
+                                trackRowVisibility(false);
+                              }
                             : undefined
                         }
                       />
@@ -761,11 +774,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                 unifiedRows.setField(index, nextField);
                                 setError?.({...error, queries: []});
                               }
-                            : undefined
-                        }
-                        disabledAggregates={
-                          isReferencedByEquation
-                            ? RATE_AGGREGATES_IN_EQUATION_DISABLED
                             : undefined
                         }
                         excludeDefaultAggregates={

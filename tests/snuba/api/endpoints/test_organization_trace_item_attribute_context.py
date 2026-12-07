@@ -1,7 +1,9 @@
 from typing import Any
 from unittest import mock
+from urllib.parse import urlencode
 from uuid import uuid4
 
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework.response import Response
 
@@ -10,21 +12,29 @@ from sentry.explore.models import (
     TraceItemAttributeTypes,
     TraceItemTypes,
 )
-from sentry.testutils.cases import APITestCase, BaseSpansTestCase, SnubaTestCase
+from sentry.silo.base import SiloMode
+from sentry.testutils.cases import (
+    APITestCase,
+    BaseSpansTestCase,
+    OurLogTestCase,
+    SnubaTestCase,
+    TraceMetricsTestCase,
+)
 from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.silo import assume_test_silo_mode
 from sentry.utils import snuba_rpc
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 TRUNCATED_ATTRIBUTE_NAME_LIMIT = 5
 
 
 class OrganizationTraceItemAttributeContextEndpointTest(
-    APITestCase, BaseSpansTestCase, SnubaTestCase
+    APITestCase, BaseSpansTestCase, SnubaTestCase, OurLogTestCase, TraceMetricsTestCase
 ):
     viewname = "sentry-api-0-organization-trace-item-attribute-context"
 
     feature_flags = {
         "organizations:visibility-explore-view": True,
-        "organizations:data-browsing-attribute-context": True,
     }
 
     def setUp(self) -> None:
@@ -41,12 +51,16 @@ class OrganizationTraceItemAttributeContextEndpointTest(
             tags=tags,
         )
 
+    def store_log_attribute(self, **attributes: str) -> None:
+        self.store_eap_items([self.create_ourlog(attributes=attributes)])
+
     def do_request(
         self,
         key: str,
         data: dict[str, Any],
         query: dict[str, Any] | None = None,
         features: dict[str, bool] | None = None,
+        **extra: Any,
     ) -> Response:
         if features is None:
             features = self.feature_flags
@@ -62,6 +76,34 @@ class OrganizationTraceItemAttributeContextEndpointTest(
                 data,
                 format="json",
                 QUERY_STRING="&".join(f"{name}={value}" for name, value in query.items()),
+                **extra,
+            )
+            return response
+
+    def save_context(self, data: dict[str, Any], query: dict[str, Any] | None = None) -> None:
+        response = self.do_request("my_custom_attr", data, query)
+        assert response.status_code == 201, response.data
+
+    def do_delete(
+        self,
+        key: str,
+        features: dict[str, bool] | None = None,
+        extra: dict[str, Any] | None = None,
+        **query: Any,
+    ) -> Response:
+        url = reverse(
+            self.viewname,
+            kwargs={"organization_id_or_slug": self.organization.slug, "key": key},
+        )
+        query_params = {
+            "project": self.project.id,
+            "dataset": "spans",
+            "attributeType": "string",
+            **query,
+        }
+        with self.feature(self.feature_flags if features is None else features):
+            response: Response[Any] = self.client.delete(
+                f"{url}?{urlencode(query_params, doseq=True)}", **(extra or {})
             )
             return response
 
@@ -100,6 +142,35 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         assert context.attribute_type == TraceItemAttributeTypes.get_id_for_type_name("string")
         assert context.created_by_id == self.user.id
         assert context.updated_by_id == self.user.id
+
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    def test_creates_context_as_service_account(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        service_account = self.create_service_account(
+            organization=self.organization,
+            scope_list=["org:read", "event:write"],
+            project_ids=[self.project.id],
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+
+        response = self.do_request(
+            "my_custom_attr",
+            {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
+            features={**self.feature_flags, "organizations:service-accounts": True},
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+        )
+
+        assert response.status_code == 201, response.data
+        context = TraceItemAttributeContext.objects.get(id=response.data["id"])
+        assert context.created_by_id is None
+        assert context.created_by_service_account_id == service_account.id
+        assert context.created_by_org_auth_token_id is None
 
     def test_updates_existing_context(self) -> None:
         self.store_attribute(my_custom_attr="value")
@@ -185,6 +256,30 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         assert response.status_code == 400, response.data
         assert "brief" in response.data
+
+    def test_rejects_blank_brief(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        data = {"dataset": "spans", "attributeType": "string", "examples": ["value"]}
+        self.save_context({**data, "brief": "My custom attribute"})
+
+        response = self.do_request("my_custom_attr", {**data, "brief": ""})
+
+        assert response.status_code == 400, response.data
+        assert "brief" in response.data
+        context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
+        assert context.brief == "My custom attribute"
+
+    def test_clears_additional_context_when_blank(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        data = {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"}
+        self.do_request("my_custom_attr", {**data, "additionalContext": "Longer notes."})
+
+        response = self.do_request("my_custom_attr", {**data, "additionalContext": ""})
+
+        assert response.status_code == 200, response.data
+        assert response.data["additionalContext"] is None
+        context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
+        assert context.additional_context is None
 
     def test_org_wide_context(self) -> None:
         self.store_attribute(my_custom_attr="value")
@@ -374,13 +469,12 @@ class OrganizationTraceItemAttributeContextEndpointTest(
                 "attributeType": "string",
                 "brief": "My custom attribute",
             },
-            features={"organizations:visibility-explore-view": True},
+            features={},
         )
 
         assert response.status_code == 404
 
     def test_invalid_payload(self) -> None:
-        # `dataset` is required in the body.
         response = self.do_request(
             "my_custom_attr",
             {
@@ -391,6 +485,171 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         assert response.status_code == 400, response.data
         assert "dataset" in response.data
+
+    def test_accepts_attribute_name_containing_slashes(self) -> None:
+        self.store_attribute(**{"checkout/payment/step": "value"})
+
+        response = self.do_request(
+            "checkout/payment/step",
+            {
+                "dataset": "spans",
+                "attributeType": "string",
+                "brief": "My custom attribute",
+            },
+        )
+
+        assert response.status_code == 201, response.data
+        assert response.data["attributeKey"] == "checkout/payment/step"
+
+    def test_saves_context_for_several_datasets(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.store_log_attribute(my_custom_attr="value")
+
+        response = self.do_request(
+            "my_custom_attr",
+            {
+                "datasets": ["spans", "logs"],
+                "attributeType": "string",
+                "brief": "My custom attribute",
+            },
+        )
+
+        assert response.status_code == 201, response.data
+        assert [context["dataset"] for context in response.data["contexts"]] == [
+            "spans",
+            "logs",
+        ]
+        assert [context["brief"] for context in response.data["contexts"]] == [
+            "My custom attribute",
+            "My custom attribute",
+        ]
+        assert TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").count() == 2
+
+    def test_saves_context_for_spans_and_trace_metrics(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.store_eap_items(
+            [
+                self.create_trace_metric(
+                    "my.metric", 1.0, "counter", attributes={"my_custom_attr": "value"}
+                )
+            ]
+        )
+
+        response = self.do_request(
+            "my_custom_attr",
+            {
+                "datasets": ["spans", "tracemetrics"],
+                "attributeType": "string",
+                "brief": "My custom attribute",
+            },
+        )
+
+        assert response.status_code == 201, response.data
+        assert [context["dataset"] for context in response.data["contexts"]] == [
+            "spans",
+            "tracemetrics",
+        ]
+
+    def test_returns_200_when_every_dataset_already_has_context(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.store_log_attribute(my_custom_attr="value")
+        data = {"datasets": ["spans", "logs"], "attributeType": "string"}
+        self.do_request("my_custom_attr", {**data, "brief": "First"})
+
+        response = self.do_request("my_custom_attr", {**data, "brief": "Second"})
+
+        assert response.status_code == 200, response.data
+        assert [context["brief"] for context in response.data["contexts"]] == [
+            "Second",
+            "Second",
+        ]
+
+    def test_returns_201_when_any_dataset_gets_new_context(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.store_log_attribute(my_custom_attr="value")
+        self.do_request(
+            "my_custom_attr",
+            {"dataset": "spans", "attributeType": "string", "brief": "First"},
+        )
+
+        response = self.do_request(
+            "my_custom_attr",
+            {"datasets": ["spans", "logs"], "attributeType": "string", "brief": "Second"},
+        )
+
+        assert response.status_code == 201, response.data
+        assert [context["brief"] for context in response.data["contexts"]] == [
+            "Second",
+            "Second",
+        ]
+
+    def test_saves_no_context_when_any_dataset_is_rejected(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+
+        response = self.do_request(
+            "my_custom_attr",
+            {
+                "datasets": ["spans", "logs"],
+                "attributeType": "string",
+                "brief": "My custom attribute",
+            },
+        )
+
+        assert response.status_code == 400, response.data
+        assert response.data["detail"] == "Attribute `my_custom_attr` was not found in logs."
+        assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
+
+    def test_saves_repeated_datasets_once(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+
+        response = self.do_request(
+            "my_custom_attr",
+            {
+                "datasets": ["spans", "spans"],
+                "attributeType": "string",
+                "brief": "My custom attribute",
+            },
+        )
+
+        assert response.status_code == 201, response.data
+        assert len(response.data["contexts"]) == 1
+
+    def test_rejects_both_dataset_and_datasets(self) -> None:
+        response = self.do_request(
+            "my_custom_attr",
+            {
+                "dataset": "spans",
+                "datasets": ["spans"],
+                "attributeType": "string",
+                "brief": "My custom attribute",
+            },
+        )
+
+        assert response.status_code == 400, response.data
+        assert "dataset" in response.data
+
+    def test_rejects_empty_datasets(self) -> None:
+        response = self.do_request(
+            "my_custom_attr",
+            {"datasets": [], "attributeType": "string", "brief": "My custom attribute"},
+        )
+
+        assert response.status_code == 400, response.data
+        assert "datasets" in response.data
+
+    def test_rejects_array_attribute_type(self) -> None:
+        response = self.do_request(
+            "my_custom_attr",
+            {
+                "dataset": "spans",
+                "attributeType": "array",
+                "brief": "My custom attribute",
+            },
+        )
+
+        assert response.status_code == 400, response.data
+        assert "attributeType" in response.data
+        assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
 
     def test_member_role_can_write_context(self) -> None:
         # Authoring attribute context is scoped to `event:write`, which the
@@ -413,3 +672,183 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         )
 
         assert response.status_code == 201, response.data
+
+    def test_deletes_context(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.save_context(
+            {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
+        )
+
+        response = self.do_delete("my_custom_attr")
+
+        assert response.status_code == 204, response.data
+        assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
+
+    def test_deletes_context_for_several_datasets(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.store_log_attribute(my_custom_attr="value")
+        self.save_context(
+            {
+                "datasets": ["spans", "logs"],
+                "attributeType": "string",
+                "brief": "My custom attribute",
+            },
+        )
+
+        response = self.do_delete("my_custom_attr", dataset=["spans", "logs"])
+
+        assert response.status_code == 204, response.data
+        assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
+
+    def test_deletes_context_only_for_the_requested_dataset_and_type(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.store_log_attribute(my_custom_attr="value")
+        self.save_context(
+            {
+                "datasets": ["spans", "logs"],
+                "attributeType": "string",
+                "brief": "My custom attribute",
+            },
+        )
+
+        wrong_type_response = self.do_delete(
+            "my_custom_attr", dataset=["spans", "logs"], attributeType="number"
+        )
+        response = self.do_delete("my_custom_attr", dataset="spans")
+
+        assert wrong_type_response.status_code == 204, wrong_type_response.data
+        assert response.status_code == 204, response.data
+        context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
+        assert context.item_type == TraceItemTypes.get_id_for_type_name("logs")
+
+    def test_delete_keeps_org_wide_context_when_scoped_to_a_project(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        data = {"dataset": "spans", "attributeType": "string"}
+        self.save_context(
+            {**data, "brief": "Org-wide brief"},
+            query={"project": -1, "statsPeriod": "7d"},
+        )
+        self.save_context({**data, "brief": "Project brief"})
+
+        response = self.do_delete("my_custom_attr")
+
+        assert response.status_code == 204, response.data
+        context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
+        assert context.project_id is None
+        assert context.brief == "Org-wide brief"
+
+    def test_delete_keeps_project_context_when_org_wide(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        data = {"dataset": "spans", "attributeType": "string"}
+        self.save_context(
+            {**data, "brief": "Org-wide brief"},
+            query={"project": -1, "statsPeriod": "7d"},
+        )
+        self.save_context({**data, "brief": "Project brief"})
+
+        response = self.do_delete("my_custom_attr", project=-1)
+
+        assert response.status_code == 204, response.data
+        context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
+        assert context.project_id == self.project.id
+
+    def test_deletes_context_when_attribute_is_no_longer_stored(self) -> None:
+        with mock.patch(
+            "sentry.api.endpoints.organization_trace_item_attribute_context"
+            ".attribute_exists_in_storage",
+            return_value=True,
+        ):
+            self.save_context(
+                {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
+            )
+
+        response = self.do_delete("my_custom_attr")
+
+        assert response.status_code == 204, response.data
+        assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
+
+    def test_delete_canonicalizes_typed_tag_syntax(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.save_context(
+            {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
+        )
+
+        response = self.do_delete("tags[my_custom_attr,string]")
+
+        assert response.status_code == 204, response.data
+        assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
+
+    def test_delete_returns_204_when_there_is_no_context(self) -> None:
+        response = self.do_delete("my_custom_attr")
+
+        assert response.status_code == 204, response.data
+
+    def test_delete_requires_dataset(self) -> None:
+        response = self.do_delete("my_custom_attr", dataset=[])
+
+        assert response.status_code == 400, response.data
+        assert "dataset" in response.data
+
+    def test_delete_rejects_several_projects(self) -> None:
+        other_project = self.create_project(organization=self.organization)
+
+        response = self.do_delete("my_custom_attr", project=[self.project.id, other_project.id])
+
+        assert response.status_code == 400, response.data
+        assert "single `project`" in response.data["detail"]
+
+    def test_delete_requires_feature_flag(self) -> None:
+        response = self.do_delete("my_custom_attr", features={})
+
+        assert response.status_code == 404
+
+    def test_member_without_event_admin_can_delete_context(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.save_context(
+            {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
+        )
+        self.organization.update_option("sentry:events_member_admin", False)
+        member = self.create_user(is_superuser=False)
+        self.create_member(
+            user=member, organization=self.organization, role="member", teams=[self.team]
+        )
+        self.login_as(member)
+
+        response = self.do_delete("my_custom_attr")
+
+        assert response.status_code == 204, response.data
+        assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
+
+    def test_delete_requires_event_write(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.save_context(
+            {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
+        )
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(
+                user=self.user, scope_list=["org:read", "event:read"]
+            )
+            self.client.logout()
+
+        response = self.do_delete(
+            "my_custom_attr", extra={"HTTP_AUTHORIZATION": f"Bearer {token.plaintext_token}"}
+        )
+
+        assert response.status_code == 403, response.data
+        assert TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
+
+    def test_delete_rejects_inaccessible_project(self) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        self.store_attribute(my_custom_attr="value")
+        self.save_context(
+            {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
+        )
+        member = self.create_user(is_superuser=False)
+        self.create_member(user=member, organization=self.organization, role="member", teams=[])
+        self.login_as(member)
+
+        response = self.do_delete("my_custom_attr")
+
+        assert response.status_code == 403, response.data
+        assert TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()

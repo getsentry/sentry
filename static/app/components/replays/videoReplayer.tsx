@@ -83,7 +83,6 @@ export class VideoReplayer {
   private _durationMs: number;
   public config: VideoReplayerConfig;
   public wrapper: HTMLElement;
-  public iframe = {};
 
   constructor(
     attachments: VideoEvent[],

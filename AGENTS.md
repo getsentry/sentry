@@ -97,11 +97,14 @@ pnpm test-ci <file_path>                       # run tests
 pnpm test-ci components/avatar.spec.tsx        # specific file(s)
 ```
 
+Always pass the files or directories your change affects. Don't run the whole suite locally; leave that to CI. Run one Jest command at a time across all worktrees and agents, because the local worker and memory limits apply to each run separately.
+
 ### Context-Aware Loading
 
 Use the right AGENTS.md for the area you're working in:
 
 - **Backend** (`src/**/*.py`) → `src/AGENTS.md` (backend patterns)
+- **Python typing** → [Python typing guidelines](docs/python-typing.md)
 - **Tests** (`tests/**/*.py`, `src/**/tests/**/*.py`) → `tests/AGENTS.md` (testing patterns)
 - **Frontend** (`static/**/*.{ts,tsx,js,jsx,css,scss}`) → `static/AGENTS.md` (frontend patterns)
 - **GitHub Actions** (`.github/workflows/**`) → `docs/github-actions.md` (where step logic goes, `actions/github-script`, tests, tokens)

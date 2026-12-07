@@ -4,11 +4,20 @@ import {IconDelete} from '@sentry/icons/delete';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import {DateTime} from '@sentry/scraps/dateTime';
+import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Text} from '@sentry/scraps/text';
 
 import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {InternalAppApiToken} from 'sentry/types/user';
 import {tokenPreview} from 'sentry/views/settings/organizationAuthTokens/tokenUtils';
+
+export const API_TOKEN_COLUMNS: TableColumnConfig[] = [
+  {key: 'token'},
+  {key: 'created'},
+  {key: 'scopes'},
+  {key: 'actions', width: 'min-content'},
+];
 
 type Props = {
   onRemove: (token: InternalAppApiToken) => void;
@@ -25,11 +34,13 @@ export function ApiTokenRow({
 }: Props) {
   return (
     <SimpleTable.Row>
-      <SimpleTable.RowCell>
-        {token.name}
-        <TokenPreview aria-label={t('Token preview')}>
-          {tokenPreview(token.tokenLastCharacters)}
-        </TokenPreview>
+      <SimpleTable.RowCell direction="column" align="start" gap="xs">
+        {token.name && <Text wordBreak="break-word">{token.name}</Text>}
+        <Text variant="muted" aria-label={t('Token preview')} wordBreak="break-word">
+          {tokenPreview('')}
+          <wbr />
+          {token.tokenLastCharacters}
+        </Text>
       </SimpleTable.RowCell>
       <SimpleTable.RowCell>
         <DateTime date={token.dateCreated} />
@@ -66,8 +77,5 @@ const ScopeList = styled('div')`
   font-family: ${p => p.theme.font.family.mono};
   font-size: ${p => p.theme.font.size.sm};
   max-width: 400px;
-`;
-
-const TokenPreview = styled('div')`
-  color: ${p => p.theme.tokens.content.secondary};
+  overflow-wrap: anywhere;
 `;

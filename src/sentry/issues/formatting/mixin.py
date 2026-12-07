@@ -2,8 +2,9 @@
 
 A mixin that adds a ``formatted`` field to an endpoint's JSON response when ``?llmFormat`` is
 requested. Endpoints opt in by setting ``formatter_adapter`` (serialized response + format +
-consumer -> text). Gated by the ``organizations:issue-standardized-markdown-for-llm`` feature
-(``-api`` for API clients): when it's off the mixin is inert and the response is untouched.
+consumer -> text). API clients are gated by the
+``organizations:issue-standardized-markdown-for-llm-api`` feature: when it's off the mixin is
+inert for them and the response is untouched.
 
 The adapter is told which consumer it is rendering for, because the two want different content
 from the same endpoint -- see ``format_event_response``.
@@ -37,18 +38,11 @@ else:
 
 logger = logging.getLogger(__name__)
 
-FORMATTER_FEATURE = "organizations:issue-standardized-markdown-for-llm"
 # API clients (just the MCP today) ramp separately from the UI
 FORMATTER_FEATURE_API = "organizations:issue-standardized-markdown-for-llm-api"
 # not "format": DRF reserves that query param for renderer content-negotiation
 QUERY_PARAM = "llmFormat"
 VALID_FORMATS: tuple[Format, ...] = get_args(Format)
-
-
-_CONSUMER_FEATURES: dict[Consumer, str] = {
-    "ui": FORMATTER_FEATURE,
-    "api": FORMATTER_FEATURE_API,
-}
 
 
 def consumer_for(request: Request) -> Consumer:
@@ -57,10 +51,6 @@ def consumer_for(request: Request) -> Consumer:
     An unrecognised caller lands on ``"api"`` deliberately: it is the narrower rollout.
     """
     return "ui" if request.auth is None else "api"
-
-
-def formatter_feature_for(request: Request) -> str:
-    return _CONSUMER_FEATURES[consumer_for(request)]
 
 
 class FormattableResponseMixin(_Base):
@@ -80,7 +70,10 @@ class FormattableResponseMixin(_Base):
             adapter is None
             or fmt not in VALID_FORMATS
             or organization is None
-            or not features.has(_CONSUMER_FEATURES[consumer], organization, actor=request.user)
+            or (
+                consumer == "api"
+                and not features.has(FORMATTER_FEATURE_API, organization, actor=request.user)
+            )
         ):
             return response
         if response.status_code != 200 or not isinstance(response.data, dict):

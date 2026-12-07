@@ -1,0 +1,10 @@
+/*
+ * Everything a page needs to look like Scraps: the bundled fonts, the
+ * `--scraps-*` variables, and a small reset. Unlayered styles beat the reset,
+ * and so does any layer declared after `scraps`.
+ */
+@layer scraps.reset, scraps.tokens;
+
+@import './fonts.css';
+@import './variables.css';
+@import './reset.css';

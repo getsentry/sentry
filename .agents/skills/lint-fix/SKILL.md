@@ -36,7 +36,7 @@ The rule's error message names the replacement. For anything it leaves open, rea
 - Scraps: `static/oxlint/eslintPluginScraps/src/rules/index.ts`
 - Sentry: `static/oxlint/eslintPluginSentry/index.ts`
 
-[references/fix-patterns.md](references/fix-patterns.md) has worked fixes for some Scraps rules. For `use-semantic-token`, you MUST load [references/token-taxonomy.md](references/token-taxonomy.md).
+[references/fix-patterns.md](references/fix-patterns.md) has worked fixes for every incubator rule and for the Scraps rules with manual fixes. For an incubator rule, you MUST load it. For `use-semantic-token`, you MUST load [references/token-taxonomy.md](references/token-taxonomy.md).
 
 The rule is autofixable when its `meta` sets `fixable`.
 
@@ -49,7 +49,7 @@ pnpm run lint:suppressions --backlog --rule $0 | grep '^$1'     # file:line:col 
 pnpm run lint:suppressions --backlog --rule $0 | grep -c '^$1'  # count
 ```
 
-The backlog takes no path and scans the whole repository (about 30 seconds), so filter its output. Narrow to one file with `--file <path>`, or get JSON with `--json`.
+The backlog takes no path and scans the whole repository (about 30 seconds), so filter its output. It leaves out lines with an `oxlint-disable` comment for the rule. Those are deliberate exceptions: don't fix them or remove their comments, even when you find them by searching. Narrow to one file with `--file <path>`, or get JSON with `--json`.
 
 **Regular rule** (just enabled for a small fix):
 
