@@ -9,6 +9,8 @@ import responses
 from sentry.constants import ObjectStatus
 from sentry.integrations.bitbucket.tasks import (
     _promote_pending_secret,
+    _repository_webhook_lock,
+    refresh_repository_webhook,
     update_all_repository_webhooks,
     update_repository_webhook,
 )
@@ -249,6 +251,93 @@ class UpdateRepositoryWebhookTest(TestCase):
 
         assert apply_async.call_args.kwargs["kwargs"]["rate_limit_deferrals"] == 1
         assert apply_async.call_args.kwargs["countdown"] >= 60
+
+
+class RefreshRepositoryWebhookTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.integration, self.org_integration = self.create_provider_integration_for(
+            self.organization,
+            self.user,
+            provider="bitbucket",
+            external_id="connect:1234567",
+            name="MyBitBucket",
+            metadata={
+                "base_url": "https://api.bitbucket.org",
+                "shared_secret": "234567890",
+                "subject": "connect:1234567",
+                PENDING_WEBHOOK_SECRET_KEY: SECRET,
+            },
+        )
+        self.repo = self.create_repo(
+            name="sentryuser/newsdiffs",
+            provider="integrations:bitbucket",
+            integration_id=self.integration.id,
+        )
+        self.repo.update(config={"name": "sentryuser/newsdiffs", "webhook_id": "{hook-uuid}"})
+
+    def refresh(self) -> None:
+        # Restoring repositories during sync runs in the control silo.
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            refresh_repository_webhook(self.integration, self.organization.id, self.repo.id)
+
+    @responses.activate
+    def test_updates_hook_and_promotes_secret_from_control(self) -> None:
+        responses.add(
+            responses.PUT,
+            f"{HOOKS_URL}/{{hook-uuid}}",
+            json={"uuid": "{hook-uuid}", "secret_set": True},
+        )
+
+        self.refresh()
+
+        assert orjson.loads(responses.calls[0].request.body)["secret"] == SECRET
+        self.repo.refresh_from_db()
+        assert self.repo.config[WEBHOOK_SECRET_FINGERPRINT_KEY] == webhook_secret_fingerprint(
+            SECRET
+        )
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            metadata = Integration.objects.get(id=self.integration.id).metadata
+        assert metadata[WEBHOOK_SECRET_KEY] == SECRET
+
+    @responses.activate
+    def test_api_error_leaves_repository_pending(self) -> None:
+        responses.add(responses.PUT, f"{HOOKS_URL}/{{hook-uuid}}", status=500)
+
+        self.refresh()
+
+        self.repo.refresh_from_db()
+        assert WEBHOOK_SECRET_FINGERPRINT_KEY not in self.repo.config
+
+    @responses.activate
+    def test_recreates_missing_hook(self) -> None:
+        responses.add(responses.PUT, f"{HOOKS_URL}/{{hook-uuid}}", status=404)
+        responses.add(responses.POST, HOOKS_URL, json={"uuid": "{new-uuid}", "secret_set": True})
+
+        self.refresh()
+
+        self.repo.refresh_from_db()
+        assert self.repo.config["webhook_id"] == "{new-uuid}"
+        assert self.repo.config[WEBHOOK_SECRET_FINGERPRINT_KEY] == webhook_secret_fingerprint(
+            SECRET
+        )
+
+    @patch(
+        "sentry.integrations.bitbucket.tasks.repository_service.get_repository",
+        side_effect=RuntimeError("cell unavailable"),
+    )
+    def test_unexpected_error_is_not_raised(self, _: MagicMock) -> None:
+        self.refresh()
+
+        self.repo.refresh_from_db()
+        assert WEBHOOK_SECRET_FINGERPRINT_KEY not in self.repo.config
+
+    @responses.activate
+    def test_skips_repository_being_reconciled(self) -> None:
+        with _repository_webhook_lock(self.repo.id).acquire():
+            self.refresh()
+
+        assert len(responses.calls) == 0
 
 
 class UpdateAllRepositoryWebhooksTest(TestCase):

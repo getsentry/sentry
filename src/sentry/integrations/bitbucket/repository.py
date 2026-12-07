@@ -12,7 +12,7 @@ from scm.errors import SCMCodedError
 from scm.helpers import iter_all_pages
 from scm.types import Commit, CommitAuthor, FileStatus, GetCommitChangesProtocol, GetCommitsProtocol
 
-from sentry.integrations.bitbucket.tasks import update_repository_webhook
+from sentry.integrations.bitbucket.tasks import refresh_repository_webhook
 from sentry.integrations.bitbucket.webhook_config import (
     WEBHOOK_SECRET_FINGERPRINT_KEY,
     build_repository_webhook_data,
@@ -103,13 +103,12 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
         secret = target_webhook_secret(installation.model.metadata)
         if repo.config.get("webhook_id"):
             # A restored or relinked repository keeps its hook, which may predate the
-            # integration's current secret.
+            # integration's current secret. This runs in both silos, so update it here
+            # rather than through a task.
             if secret and repo.config.get(
                 WEBHOOK_SECRET_FINGERPRINT_KEY
             ) != webhook_secret_fingerprint(secret):
-                update_repository_webhook.delay(
-                    installation.model.id, repo.organization_id, repo.id
-                )
+                refresh_repository_webhook(installation.model, repo.organization_id, repo.id)
             return
         client = installation.get_client()
         try:

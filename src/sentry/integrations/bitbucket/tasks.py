@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import errno
 import logging
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
 
 from rest_framework import status
 from taskbroker_client.retry import Retry
@@ -32,7 +34,7 @@ from sentry.integrations.bitbucket.webhook_config import (
 )
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration import RpcIntegration, integration_service
-from sentry.integrations.services.repository import repository_service
+from sentry.integrations.services.repository import RpcRepository, repository_service
 from sentry.integrations.source_code_management.webhook_reconciliation import (
     check_rate_limit_deferral_budget,
     consume_webhook_reconciliation_capacity,
@@ -53,7 +55,11 @@ from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import integrations_tasks
 from sentry.utils import metrics
+from sentry.utils.locking import UnableToAcquireLock
 from sentry.utils.locking.lock import Lock
+
+if TYPE_CHECKING:
+    from sentry.integrations.bitbucket.client import BitbucketApiClient
 
 logger = logging.getLogger(__name__)
 
@@ -237,6 +243,149 @@ def _defer_update_repository_webhook(
     )
 
 
+# Outcomes of _push_repository_webhook after which the repository's hook carries the secret.
+HOOK_PUSHED_OUTCOMES = frozenset({"updated", "created", "recreated"})
+
+
+def _push_repository_webhook(
+    client: BitbucketApiClient,
+    repo: RpcRepository,
+    *,
+    integration_id: int,
+    organization_id: int,
+    secret: str,
+    log_extra: Mapping[str, object],
+) -> str:
+    """
+    Update the repository's hook to carry ``secret``, recreating it if Bitbucket no longer
+    has it, and record the secret's fingerprint. Returns the outcome; the caller holds the
+    repository's lock.
+    """
+    repo_name = repo.config["name"]
+    data = build_repository_webhook_data(organization_id, secret)
+    webhook_id = repo.config.get("webhook_id")
+    hook = None
+    if webhook_id:
+        try:
+            hook = client.update_hook(repo_name, webhook_id, data)
+        except ApiError as e:
+            if e.code != 404:
+                raise
+    if hook is None:
+        hook = client.create_hook(repo_name, data)
+        new_webhook_id = hook["uuid"]
+        if not repository_service.update_repository_config(
+            organization_id=organization_id,
+            id=repo.id,
+            config_updates={"webhook_id": new_webhook_id},
+            expected_integration_id=integration_id,
+            expected_config={"webhook_id": webhook_id},
+        ):
+            # Nothing references the new hook, so remove it.
+            try:
+                client.delete_hook(repo_name, new_webhook_id)
+            except ApiError as e:
+                if e.code != 404:
+                    logger.warning(
+                        "bitbucket.repository_webhook.discard_failed",
+                        extra={**log_extra, "status_code": e.code},
+                    )
+            return "repository_changed"
+        outcome = "recreated" if webhook_id else "created"
+        webhook_id = new_webhook_id
+    else:
+        outcome = "updated"
+
+    if hook.get("secret_set") is not True:
+        return "secret_not_set"
+    if not repository_service.update_repository_config(
+        organization_id=organization_id,
+        id=repo.id,
+        config_updates={WEBHOOK_SECRET_FINGERPRINT_KEY: webhook_secret_fingerprint(secret)},
+        expected_integration_id=integration_id,
+        expected_config={"webhook_id": webhook_id},
+    ):
+        return "repository_changed"
+    return outcome
+
+
+def refresh_repository_webhook(
+    integration: RpcIntegration | Integration, organization_id: int, repository_id: int
+) -> None:
+    """
+    Make one repository's hook carry the integration's target secret, in the caller's
+    process. Repository links run in either silo, so they can't rely on enqueueing
+    ``update_repository_webhook``. This is best effort: failures are logged and the
+    repository is left for the next reconciliation run.
+    """
+    log_extra = {
+        "integration_id": integration.id,
+        "organization_id": organization_id,
+        "repository_id": repository_id,
+    }
+    if integration.status != ObjectStatus.ACTIVE:
+        return
+    secret = target_webhook_secret(integration.metadata)
+    if secret is None:
+        return
+    fingerprint = webhook_secret_fingerprint(secret)
+
+    outcome = "failure"
+    try:
+        try:
+            # Nothing in here takes another lock, so a failure to acquire is this one.
+            with _repository_webhook_lock(repository_id).acquire():
+                outcome = _refresh_locked_repository_webhook(
+                    integration, organization_id, repository_id, secret, log_extra
+                )
+        except UnableToAcquireLock:
+            # A reconciliation task is updating this repository's hook right now.
+            outcome = "locked"
+            return
+
+        # Only a rollout in progress has an organization or secret left to finish.
+        if outcome in HOOK_PUSHED_OUTCOMES and PENDING_WEBHOOK_SECRET_KEY in integration.metadata:
+            _complete_organization_if_ready(integration.id, organization_id, fingerprint)
+    except Exception as e:
+        logger.warning(
+            "bitbucket.repository_webhook.refresh_failed",
+            exc_info=True,
+            extra={**log_extra, "status_code": e.code if isinstance(e, ApiError) else None},
+        )
+    finally:
+        metrics.incr(
+            "bitbucket.repository_webhook.reconcile", tags={"outcome": outcome, "source": "link"}
+        )
+        logger.info("bitbucket.repository_webhook.refresh", extra={**log_extra, "outcome": outcome})
+
+
+def _refresh_locked_repository_webhook(
+    integration: RpcIntegration | Integration,
+    organization_id: int,
+    repository_id: int,
+    secret: str,
+    log_extra: Mapping[str, object],
+) -> str:
+    repo = repository_service.get_repository(organization_id=organization_id, id=repository_id)
+    if repo is None or repo.status != ObjectStatus.ACTIVE:
+        return "repository_not_found"
+    if repo.integration_id != integration.id:
+        return "repository_changed"
+    if repo.config.get(WEBHOOK_SECRET_FINGERPRINT_KEY) == webhook_secret_fingerprint(secret):
+        return "up_to_date"
+    if not repo.config.get("name"):
+        return "missing_config"
+    client = integration.get_installation(organization_id=organization_id).get_client()
+    return _push_repository_webhook(
+        client,
+        repo,
+        integration_id=integration.id,
+        organization_id=organization_id,
+        secret=secret,
+        log_extra=log_extra,
+    )
+
+
 @instrumented_task(
     name="sentry.integrations.bitbucket.tasks.update_repository_webhook",
     namespace=integrations_tasks,
@@ -290,8 +439,7 @@ def update_repository_webhook(
                 if PENDING_WEBHOOK_SECRET_KEY in integration.metadata:
                     _complete_organization_if_ready(integration_id, organization_id, fingerprint)
                 return
-            repo_name = repo.config.get("name")
-            if not repo_name:
+            if not repo.config.get("name"):
                 outcome = "missing_config"
                 return
 
@@ -315,52 +463,15 @@ def update_repository_webhook(
                 outcome = "deferred"
                 return
 
-            data = build_repository_webhook_data(organization_id, secret)
-            webhook_id = repo.config.get("webhook_id")
-            hook = None
-            if webhook_id:
-                try:
-                    hook = client.update_hook(repo_name, webhook_id, data)
-                except ApiError as e:
-                    if e.code != 404:
-                        raise
-            if hook is None:
-                hook = client.create_hook(repo_name, data)
-                new_webhook_id = hook["uuid"]
-                if not repository_service.update_repository_config(
-                    organization_id=organization_id,
-                    id=repository_id,
-                    config_updates={"webhook_id": new_webhook_id},
-                    expected_integration_id=integration_id,
-                    expected_config={"webhook_id": webhook_id},
-                ):
-                    outcome = "repository_changed"
-                    # Nothing references the new hook, so remove it.
-                    try:
-                        client.delete_hook(repo_name, new_webhook_id)
-                    except ApiError as e:
-                        if e.code != 404:
-                            logger.warning(
-                                "bitbucket.repository_webhook.discard_failed",
-                                extra={**log_extra, "status_code": e.code},
-                            )
-                    return
-                webhook_id = new_webhook_id
-                outcome = "recreated" if repo.config.get("webhook_id") else "created"
-            else:
-                outcome = "updated"
-
-            if hook.get("secret_set") is not True:
-                outcome = "secret_not_set"
-                return
-            if not repository_service.update_repository_config(
+            outcome = _push_repository_webhook(
+                client,
+                repo,
+                integration_id=integration_id,
                 organization_id=organization_id,
-                id=repository_id,
-                config_updates={WEBHOOK_SECRET_FINGERPRINT_KEY: fingerprint},
-                expected_integration_id=integration_id,
-                expected_config={"webhook_id": webhook_id},
-            ):
-                outcome = "repository_changed"
+                secret=secret,
+                log_extra=log_extra,
+            )
+            if outcome not in HOOK_PUSHED_OUTCOMES:
                 return
 
         _complete_organization_if_ready(integration_id, organization_id, fingerprint)

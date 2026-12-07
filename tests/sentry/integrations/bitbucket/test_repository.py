@@ -148,9 +148,9 @@ class BitbucketRepositoryProviderTest(TestCase):
         assert self.repo.name == "renamed"
         assert self.repo.config == {"name": "sentryuser/newsdiffs", "webhook_id": "hook-uuid"}
 
-    @patch("sentry.integrations.bitbucket.repository.update_repository_webhook.delay")
+    @patch("sentry.integrations.bitbucket.repository.refresh_repository_webhook")
     def test_on_create_repository_refreshes_existing_hook_with_stale_secret(
-        self, delay: MagicMock
+        self, refresh: MagicMock
     ) -> None:
         with assume_test_silo_mode(SiloMode.CONTROL):
             self.integration.update(
@@ -162,11 +162,13 @@ class BitbucketRepositoryProviderTest(TestCase):
             serialize_repository(self.repo), serialize_rpc_organization(self.organization)
         )
 
-        delay.assert_called_once_with(self.integration.id, self.organization.id, self.repo.id)
+        refresh.assert_called_once()
+        assert refresh.call_args.args[0].id == self.integration.id
+        assert refresh.call_args.args[1:] == (self.organization.id, self.repo.id)
 
-    @patch("sentry.integrations.bitbucket.repository.update_repository_webhook.delay")
+    @patch("sentry.integrations.bitbucket.repository.refresh_repository_webhook")
     def test_on_create_repository_skips_existing_hook_with_current_secret(
-        self, delay: MagicMock
+        self, refresh: MagicMock
     ) -> None:
         with assume_test_silo_mode(SiloMode.CONTROL):
             self.integration.update(
@@ -184,7 +186,7 @@ class BitbucketRepositoryProviderTest(TestCase):
             serialize_repository(self.repo), serialize_rpc_organization(self.organization)
         )
 
-        delay.assert_not_called()
+        refresh.assert_not_called()
 
     @responses.activate
     def test_on_create_repository_uses_pending_secret(self) -> None:
