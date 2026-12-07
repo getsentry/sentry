@@ -77,7 +77,8 @@ def test_minute_observations_open_and_resolve_the_same_anomaly() -> None:
     assert opened.env == "prod"
     assert opened.evidence["actual"] == 480.0
     assert opened.evidence["started_at"] == start.isoformat()
-    assert "primary" not in str(opened.evidence)
+    # The root's own slice is evidence; nothing from other series is.
+    assert opened.evidence["dimension_value"] == "primary"
     assert opened.timestamp >= start + 30 * MINUTE
     assert resolved == replace(opened, timestamp=resolved.timestamp, is_resolved=True)
     assert T0 + 165 * MINUTE < resolved.timestamp < end
@@ -296,7 +297,7 @@ def test_new_failure_mode_opens_only_after_crossing_the_standalone_threshold() -
     )
     assert opened.timestamp == detected_at
     assert not opened.is_resolved
-    assert "PRIVATE-42" not in repr(opened)
+    assert opened.evidence["dimension_value"] == "PRIVATE-42"
     assert issue.ended_at is None
 
 
@@ -337,6 +338,14 @@ def test_first_qualification_pins_the_owner_through_reroot_and_merge() -> None:
         "actual": 700.0,
         "expected": 40.0,
         "confidence": 0.9,
+        "metric": "p95",
+        "dimension_value": "/private",
+        "series": {
+            "dataset": "spans",
+            "aggregate": "p95(span.duration)",
+            "query": "is_transaction:true",
+            "group_by": "transaction",
+        },
     }
 
     anomaly.urgency = Urgency.HIGH

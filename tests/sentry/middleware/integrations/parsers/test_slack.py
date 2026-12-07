@@ -747,3 +747,105 @@ class SlackRequestParserTest(TestCase):
         ((elapsed, tags),) = self._response_time_calls(mock_timing)
         assert elapsed == 1.0
         assert tags["status_code"] == "error"
+
+
+@control_silo_test(cells=create_test_cells("us", "eu"))
+class SlackRequestParserWorkObjectRoutingTest(TestCase):
+    factory = RequestFactory()
+
+    def setUp(self) -> None:
+        self.organization = self.create_organization(slug="us-org", cell="us")
+        self.integration = self.create_integration(
+            organization=self.organization, external_id="TXXXXXXX1", provider="slack"
+        )
+        self.eu_organization = self.create_organization(slug="eu-org", cell="eu")
+        self.integration.add_organization(self.eu_organization)
+        patcher = patch(
+            "sentry.integrations.slack.requests.base.SlackRequest._check_signing_secret",
+            return_value=True,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for cell in ["us", "eu"]:
+            responses.add(
+                responses.POST,
+                f"http://{cell}.testserver/extensions/slack/event/",
+                status=status.HTTP_200_OK,
+                body=cell.encode(),
+            )
+
+    def get_response(self, request: HttpRequest) -> HttpResponse:
+        return HttpResponse(status=200, content="passthrough")
+
+    def _get_cell_response(self, event: dict[str, Any]) -> bytes:
+        data = {
+            "type": "event_callback",
+            "team_id": self.integration.external_id,
+            "event_id": "E1",
+            "event": event,
+        }
+        request = self.factory.post(
+            reverse("sentry-integration-slack-event"),
+            data=orjson.dumps(data),
+            content_type="application/json",
+        )
+        response = SlackRequestParser(request, self.get_response).get_response()
+        assert isinstance(response, HttpResponse)
+        return response.content
+
+    @responses.activate
+    def test_link_shared_routes_to_work_object_cell(self) -> None:
+        content = self._get_cell_response(
+            {
+                "type": "link_shared",
+                "channel": "C1",
+                "message_ts": "123.456",
+                "links": [
+                    {"url": "https://example.com/some/other/link"},
+                    {"url": "https://us-org.sentry.io/seer/investigations/1/"},
+                ],
+            }
+        )
+        # Without routing this would go to "eu", which sorts first.
+        assert content == b"us"
+
+    @responses.activate
+    def test_link_shared_without_work_object_uses_first_cell(self) -> None:
+        content = self._get_cell_response(
+            {
+                "type": "link_shared",
+                "channel": "C1",
+                "message_ts": "123.456",
+                "links": [{"url": "https://sentry.io/organizations/eu-org/issues/1/"}],
+            }
+        )
+        assert content == b"eu"
+
+    @responses.activate
+    def test_link_shared_ignores_uninstalled_org(self) -> None:
+        self.create_organization(slug="other-org", cell="us")
+        content = self._get_cell_response(
+            {
+                "type": "link_shared",
+                "channel": "C1",
+                "message_ts": "123.456",
+                "links": [
+                    {"url": "https://other-org.sentry.io/seer/investigations/1/"},
+                    {"url": "https://sentry.io/organizations/us-org/seer/investigations/2/"},
+                ],
+            }
+        )
+        assert content == b"us"
+
+    @responses.activate
+    def test_entity_details_requested_routes_to_work_object_cell(self) -> None:
+        for organization, cell in [(self.organization, b"us"), (self.eu_organization, b"eu")]:
+            content = self._get_cell_response(
+                {
+                    "type": "entity_details_requested",
+                    "user": "U1",
+                    "trigger_id": "T1",
+                    "external_ref": {"id": f"{organization.id}:1", "type": "investigation"},
+                }
+            )
+            assert content == cell

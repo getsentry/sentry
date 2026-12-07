@@ -54,7 +54,7 @@ const AM1_FEATURES: string[] = [];
 const AM2_FEATURES: string[] = ['session-replay'];
 
 function getMockOrganizationFixture({features}: {features: string[]}) {
-  const mockOrg = OrganizationFixture({features, access: []});
+  const mockOrg = OrganizationFixture({features, access: ['replay:read']});
 
   return mockOrg;
 }
@@ -261,8 +261,7 @@ describe('ReplayList', () => {
   it('should show access denied when user does not have granular replay permissions', async () => {
     const mockOrg = OrganizationFixture({
       features: [...AM2_FEATURES],
-      hasGranularReplayPermissions: true,
-      replayAccessMembers: [999], // User ID 1 is not in this list
+      access: OrganizationFixture().access.filter(scope => scope !== 'replay:read'),
     });
     mockUseHaveSelectedProjectsSentAnyReplayEvents.mockReturnValue({
       fetching: false,
