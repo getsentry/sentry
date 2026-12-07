@@ -31,7 +31,7 @@ export interface ChatModel {
 
 /** The models Seer chat offers, from the seer.chat.models option. */
 export interface ChatModels {
-  /** What new chats start on until the user picks one. Null when chat offers no models. */
+  /** The selection seer.chat.default-selection names. Null when chat offers no models. */
   default_selection: ChatModelSelection | null;
   models: ChatModel[];
 }
@@ -80,6 +80,15 @@ export function getReasoningEffortLabel(effort: ReasoningEffort): string {
     default:
       return effort;
   }
+}
+
+/** A selection as its model's label and its effort, e.g. "Opus 5.5 · Medium". */
+export function getChatModelSelectionLabel(
+  models: readonly ChatModel[],
+  selection: ChatModelSelection
+): string {
+  const modelLabel = getChatModel(models, selection.model)?.label ?? selection.model;
+  return `${modelLabel} · ${getReasoningEffortLabel(selection.reasoning_effort)}`;
 }
 
 interface ChatModelPicks {
@@ -206,26 +215,25 @@ export function useChatModelSelection({
     },
   });
 
+  const isNewChat = runId === null;
   if (
     !canPickModel ||
     chatModels?.models.length === 0 ||
-    (runId !== null && (runIsChat !== true || runSelection === null))
+    (!isNewChat && (runIsChat !== true || runSelection === null))
   ) {
     return null;
   }
-  const chatSelection =
-    runId === null
-      ? ((data && (data.last_model_selection ?? data.default_model_selection)) ??
-        undefined)
-      : (runSelection ?? undefined);
+  const chatSelection = isNewChat
+    ? (data?.last_model_selection ?? data?.default_model_selection ?? undefined)
+    : (runSelection ?? undefined);
   return {
     // The picker needs the models' labels and efforts.
     selection: chatModels ? chatSelection : undefined,
-    sentSelection: runId === null ? chatSelection : undefined,
+    sentSelection: isNewChat ? chatSelection : undefined,
     models: chatModels?.models ?? [],
     defaultSelection: data?.default_model_selection ?? undefined,
-    followsDefault: runId === null && data?.last_model_selection === null,
-    readOnly: runId !== null || isSending,
+    followsDefault: isNewChat && data?.last_model_selection === null,
+    readOnly: !isNewChat || isSending,
     setSelection: picked => storePick({orgSlug: organization.slug, selection: picked}),
   };
 }

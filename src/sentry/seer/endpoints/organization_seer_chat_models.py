@@ -24,8 +24,8 @@ class OrganizationSeerChatModelsEndpoint(OrganizationEndpoint):
 
     def get(self, request: Request, organization: Organization) -> Response:
         """
-        The models Seer chat offers, with the efforts each accepts, and what new chats start on
-        until the user picks one. No models and no default when chat offers none.
+        The models Seer chat offers, with the efforts each accepts, and the default selection
+        that seer.chat.default-selection names. No models and no default when chat offers none.
         """
         if not features.has(
             "organizations:token-billed-seer-enabled", organization, actor=request.user

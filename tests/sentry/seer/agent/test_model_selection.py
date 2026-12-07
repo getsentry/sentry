@@ -69,8 +69,8 @@ class ChatModelsTest(TestCase):
 
         assert [model.alias for model in chat_models.models] == ["good-1"]
         assert chat_models.models[0].label == "Good-1"
-        assert mock_logger.error.call_count == len(entries) - 1
-        assert {call.args[0] for call in mock_logger.error.call_args_list} == {
+        assert mock_logger.warning.call_count == len(entries) - 1
+        assert {call.args[0] for call in mock_logger.warning.call_args_list} == {
             "seer.chat_models.invalid_entry"
         }
 
@@ -100,17 +100,19 @@ class ChatModelsTest(TestCase):
                 "model": "first-1",
                 "reasoning_effort": "low",
             }
-        mock_logger.error.assert_called_once_with(
+        mock_logger.warning.assert_called_once_with(
             "seer.chat_models.default_not_offered",
             extra={"option": "seer.chat.default-selection"},
         )
 
+    @patch("sentry.seer.agent.model_selection.logger")
     @override_options({"seer.chat.models": [_model("first-1", default_effort="low")]})
-    def test_unset_default_selection_uses_first_model(self) -> None:
+    def test_unset_default_selection_uses_first_model(self, mock_logger: MagicMock) -> None:
         assert get_default_chat_model_selection() == {
             "model": "first-1",
             "reasoning_effort": "low",
         }
+        mock_logger.warning.assert_not_called()
 
     def test_resolve(self) -> None:
         with override_options({"seer.chat.models": [_model("haiku-5.5", default_effort="low")]}):
