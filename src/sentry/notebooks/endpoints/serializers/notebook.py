@@ -104,7 +104,7 @@ class NotebookTriggerAutomationResponse(TypedDict):
 
 
 class NotebookAutomationTriggerResponse(TypedDict):
-    type: Literal["automation"]
+    type: Annotated[Literal["automation"], ApiDescription("An automation started the notebook")]
     automation: Annotated[
         NotebookTriggerAutomationResponse, ApiDescription("The automation that started it")
     ]
@@ -112,7 +112,7 @@ class NotebookAutomationTriggerResponse(TypedDict):
 
 
 class NotebookUserTriggerResponse(TypedDict):
-    type: Literal["user"]
+    type: Annotated[Literal["user"], ApiDescription("A user started the notebook")]
     user: Annotated[UserSerializerResponse, ApiDescription("The user who started it")]
 
 
