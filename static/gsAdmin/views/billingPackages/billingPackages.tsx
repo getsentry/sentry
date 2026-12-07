@@ -98,6 +98,10 @@ function columns(...widths: string[]): TableColumnConfig[] {
   return widths.map((width, index) => ({key: String(index), width}));
 }
 
+function groupId(availability: Availability): string {
+  return `billing-packages-${availability}`;
+}
+
 function describeIncluded(item: LineItem): string {
   return item.isUnlimited || item.included === null
     ? 'Unlimited'
@@ -210,6 +214,12 @@ export function BillingPackages() {
       (scope === 'all' || pkg.availability === 'on_sale') &&
       (pkg.adminTitle.toLowerCase().includes(needle) || pkg.uid.includes(needle))
   );
+  const groups = GROUP_ORDER.map(availability => ({
+    availability,
+    packages: packages
+      .filter(pkg => pkg.availability === availability)
+      .sort(byBasePriceThenTitle),
+  })).filter(group => group.packages.length > 0);
 
   function handleDownload() {
     if (!data || !cell) {
@@ -279,25 +289,41 @@ export function BillingPackages() {
         />
       )}
 
+      {data && (
+        // Every group after the first starts screens below the scope control, so
+        // the count and the group links are what show that the scope changed.
+        <Flex gap="md" align="center" wrap="wrap">
+          <Text variant="muted">{`Showing ${packages.length} of ${data.packages.length} packages`}</Text>
+          {groups.length > 1 &&
+            groups.map(group => (
+              <Button
+                key={group.availability}
+                variant="link"
+                size="zero"
+                onClick={() =>
+                  document.getElementById(groupId(group.availability))?.scrollIntoView()
+                }
+              >
+                {`${AVAILABILITY[group.availability].heading} (${group.packages.length})`}
+              </Button>
+            ))}
+        </Flex>
+      )}
+
       {data &&
         (packages.length === 0 ? (
           <Text as="p" variant="muted">
             {query ? `No packages match “${query}”.` : 'No packages.'}
           </Text>
         ) : (
-          GROUP_ORDER.map(availability => {
-            const group = packages
-              .filter(pkg => pkg.availability === availability)
-              .sort(byBasePriceThenTitle);
-            return group.length === 0 ? null : (
-              <Stack key={availability} gap="lg">
-                <Heading as="h2">{AVAILABILITY[availability].heading}</Heading>
-                {group.map(pkg => (
-                  <PackageSection key={pkg.uid} pkg={pkg} />
-                ))}
-              </Stack>
-            );
-          })
+          groups.map(group => (
+            <Stack key={group.availability} id={groupId(group.availability)} gap="lg">
+              <Heading as="h2">{AVAILABILITY[group.availability].heading}</Heading>
+              {group.packages.map(pkg => (
+                <PackageSection key={pkg.uid} pkg={pkg} />
+              ))}
+            </Stack>
+          ))
         ))}
     </Stack>
   );

@@ -106,6 +106,25 @@ describe('BillingPackages', () => {
     expect(router.location.query.scope).toBe('all');
   });
 
+  it('says how many packages it shows and links to each group', async () => {
+    MockApiClient.addMockResponse({url: US_PACKAGES_URL, body: BillingPackagesFixture()});
+    const scrollIntoView = jest.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+
+    render(<BillingPackages />, {initialRouterConfig});
+
+    // The groups after the first start screens below the scope control, so the
+    // count is what shows near it that the scope changed.
+    expect(await screen.findByText('Showing 3 of 7 packages')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Sponsored (1)'})).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('radio', {name: 'All packages'}));
+
+    expect(screen.getByText('Showing 7 of 7 packages')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Sponsored (1)'}));
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
   it('searches by admin title or uid', async () => {
     MockApiClient.addMockResponse({url: US_PACKAGES_URL, body: BillingPackagesFixture()});
 
