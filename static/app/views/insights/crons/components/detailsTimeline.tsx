@@ -9,7 +9,7 @@ import {Button} from '@sentry/scraps/button';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {TableCore, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {
@@ -274,7 +274,7 @@ const TimelineHeaderRow = styled(SimpleTable.HeaderRow)`
   position: static;
 `;
 
-const TimelineHeaderCell = styled(Table.HeadCell)`
+const TimelineHeaderCell = styled(TableCore.HeadCell)`
   position: static;
   flex-direction: column;
   font-weight: ${p => p.theme.font.weight.sans.regular};
