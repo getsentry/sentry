@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from django.db import router, transaction
 
+from sentry.api import client
 from sentry.cadence.api import (
     ScheduledTriggerType,
     TriggerFiring,
@@ -176,6 +177,69 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert kwargs["user"].service_account_id == account.id
         assert kwargs["auth"].entity_id == account.id
         assert self.is_scheduled()
+
+    def failed_execution(self) -> SeerWorkflowRunExecution:
+        (run,) = self.runs()
+        assert run.status == SeerWorkflowRunStatus.FAILED
+        (execution,) = SeerWorkflowRunExecution.objects.filter(run=run)
+        assert execution.status == SeerWorkflowExecutionStatus.FAILED
+        return execution
+
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    def test_automation_without_a_service_account_does_not_start_the_workflow(
+        self, post: MagicMock
+    ) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            self.run_task()
+
+        execution = self.failed_execution()
+        assert execution.extras["error"]["code"] == "service_account_unavailable"
+        post.assert_not_called()
+
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    def test_service_account_without_the_feature_does_not_start_the_workflow(
+        self, post: MagicMock
+    ) -> None:
+        with outbox_runner():
+            account = self.create_service_account(organization=self.organization)
+        self.config.update(service_account_id=account.id)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.run_task()
+
+        execution = self.failed_execution()
+        assert execution.extras["error"]["code"] == "service_account_unavailable"
+        post.assert_not_called()
+
+    @with_feature("organizations:service-accounts")
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    def test_refused_start_request_fails_the_run(self, post: MagicMock) -> None:
+        with outbox_runner():
+            account = self.create_service_account(organization=self.organization)
+        self.config.update(service_account_id=account.id)
+        post.side_effect = client.ApiError(409, {"detail": "Conflicting workflow request."})
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.run_task()
+
+        execution = self.failed_execution()
+        assert execution.extras["error"]["code"] == "dispatch_failed"
+        assert not SeerWorkflowOutputLink.objects.filter(execution=execution).exists()
+
+    @with_feature("organizations:service-accounts")
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    def test_workflow_without_a_notebook_fails_the_run(self, post: MagicMock) -> None:
+        with outbox_runner():
+            account = self.create_service_account(organization=self.organization)
+        self.config.update(service_account_id=account.id)
+        post.return_value.data = {"id": str(uuid4()), "notebook": False, "notebookId": None}
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.run_task()
+
+        execution = self.failed_execution()
+        assert execution.extras["error"]["code"] == "output_unavailable"
+        assert not SeerWorkflowOutputLink.objects.filter(execution=execution).exists()
 
     def configure_slack(self, integration_id: int) -> None:
         destination = {
