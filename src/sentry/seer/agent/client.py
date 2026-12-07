@@ -39,7 +39,6 @@ from sentry.seer.agent.client_utils import (
     collect_user_org_context,
     enqueue_seer_run,
     fetch_run_status,
-    get_proxy_headers,
     make_agent_chat_request,
     make_agent_repos_request,
     make_agent_update_request,
@@ -393,6 +392,7 @@ class SeerAgentClient:
         record_in_history: bool = True,
         on_run_created: Callable[[SeerRun], None] | None = None,
         billing_feature: int | None = None,
+        enable_turn_queue: bool = False,
     ) -> SeerRun:
         """
         Start a new Seer Agent session.
@@ -444,7 +444,7 @@ class SeerAgentClient:
             intelligence_level=self.intelligence_level,
             is_interactive=self.is_interactive,
             agent_run_options=agent_run_options,
-            proxy_headers=get_proxy_headers() if self.enable_code_mode_tools != "off" else None,
+            enable_turn_queue=enable_turn_queue,
         )
 
         if billing_feature is not None:
@@ -540,8 +540,8 @@ class SeerAgentClient:
         on_run_created: Callable[[SeerRun], None] | None = None,
         agent_run_options: AgentRunOptions | None = None,
         user_org_context: UserOrgContext | None = None,
-        proxy_headers: dict[str, str] | None = None,
         billing_feature: int | None = None,
+        enable_turn_queue: bool = False,
     ) -> SeerRun:
         """Dispatch a run to a registered Seer feature by feature_id via the
         SEER_RUN_CREATE outbox. The feature builds its own agent run from
@@ -586,12 +586,12 @@ class SeerAgentClient:
             agent_run_options=resolved_agent_run_options,
             referrer=referrer,
         )
+        if enable_turn_queue:
+            body["enable_turn_queue"] = True
         if billing_feature is not None:
             body["billing_feature"] = billing_feature
         if user_org_context is not None:
             body["user_org_context"] = user_org_context
-        if proxy_headers is not None:
-            body["proxy_headers"] = proxy_headers
 
         return enqueue_seer_run(
             organization=self.organization,
@@ -611,7 +611,6 @@ class SeerAgentClient:
         referrer: str,
         user_org_context: UserOrgContext,
         agent_run_options: AgentRunOptions | None = None,
-        proxy_headers: dict[str, str] | None = None,
     ) -> SeerRun:
         resolved_agent_run_options = self._build_agent_run_options()
         if agent_run_options is not None:
@@ -626,7 +625,6 @@ class SeerAgentClient:
             referrer=referrer,
             agent_run_options=resolved_agent_run_options,
             user_org_context=user_org_context,
-            proxy_headers=proxy_headers,
             monitoring_providers=[
                 connection.dict()
                 for connection in get_monitoring_provider_connections(self.organization, None)
@@ -729,6 +727,8 @@ class SeerAgentClient:
         prompt: str,
         prompt_metadata: dict[str, str] | None = None,
         insert_index: int | None = None,
+        retry_block_id: str | None = None,
+        retry_input_revision: int | None = None,
         on_page_context: str | None = None,
         page_name: str | None = None,
         page_location: dict[str, Any] | None = None,
@@ -745,6 +745,8 @@ class SeerAgentClient:
             run_id: The run ID from start_run()
             prompt: The follow-up task/query for the agent
             insert_index: Optional index to insert the message at (triggers rethink from that point)
+            retry_block_id: Optional ID of the user message being retried
+            retry_input_revision: Optional input_revision of the run state being retried
             on_page_context: Optional context from the user's screen
             artifact_key: Optional key for a new artifact to generate in this step
             artifact_schema: Optional Pydantic model for the new artifact (required if artifact_key is provided)
@@ -795,8 +797,12 @@ class SeerAgentClient:
             user_org_context=user_org_context,
             is_interactive=self.is_interactive,
             agent_run_options=agent_run_options,
-            proxy_headers=get_proxy_headers() if self.enable_code_mode_tools != "off" else None,
         )
+
+        if retry_block_id is not None:
+            chat_body["retry_block_id"] = retry_block_id
+        if retry_input_revision is not None:
+            chat_body["retry_input_revision"] = retry_input_revision
 
         if prompt_metadata:
             chat_body["query_metadata"] = prompt_metadata

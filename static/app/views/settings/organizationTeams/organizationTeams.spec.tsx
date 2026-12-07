@@ -12,11 +12,9 @@ import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {TeamStore} from 'sentry/stores/teamStore';
-import {recreateRoute} from 'sentry/utils/recreateRoute';
 
 import {OrganizationTeams} from './organizationTeams';
 
-jest.mocked(recreateRoute).mockReturnValue('');
 jest.unmock('@tanstack/react-pacer');
 
 jest.mock('sentry/actionCreators/modal', () => ({openCreateTeamModal: jest.fn()}));

@@ -4,15 +4,22 @@ import {useQueryState} from 'nuqs';
 import {getInterval} from 'sentry/components/charts/utils';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {parseFunction} from 'sentry/utils/discover/fields';
-import {useFetchSpanTimeSeries} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {
+  useFetchEventsTimeSeries,
+  useFetchSpanTimeSeries,
+} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {useReleaseStats} from 'sentry/utils/useReleaseStats';
+import {formatTraceMetricsFunction} from 'sentry/views/dashboards/datasetConfig/formatTraceMetricsFunction';
+import {webVitalP75Field} from 'sentry/views/dashboards/utils/webVitalTraceMetricFields';
 import {Line} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/line';
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
+import type {WebVitals} from 'sentry/views/insights/browser/webVitals/types';
+import {useWebVitalsDataset} from 'sentry/views/insights/browser/webVitals/utils/useWebVitalsDataset';
 import {useSpans} from 'sentry/views/insights/common/queries/useDiscover';
-import type {SpanProperty} from 'sentry/views/insights/types';
 import {SpanFields} from 'sentry/views/insights/types';
 import {
   filterToColor,
@@ -235,6 +242,8 @@ function useWebVitalsVisualization({
 }: WebVitalsVisualizationOptions) {
   const {legendSelection, onLegendSelectionChange} = useUrlLegendSelection();
   const {selection} = usePageFilters();
+  const dataset = useWebVitalsDataset();
+  const isMetrics = dataset === DiscoverDatasets.TRACEMETRICS;
 
   const {releases: releasesWithDate} = useReleaseStats(selection);
   const releases =
@@ -242,15 +251,22 @@ function useWebVitalsVisualization({
 
   const newQuery = new MutableSearch(query);
   newQuery.addFilterValue('transaction', transactionName);
-  newQuery.addFilterValue('is_transaction', '1');
+  if (!isMetrics) {
+    newQuery.addFilterValue('is_transaction', '1');
+  }
 
   const {
-    data: spanSeriesData,
-    isPending: isSpanSeriesPending,
-    isError: isSpanSeriesError,
-  } = useFetchSpanTimeSeries(
+    data: seriesData,
+    isPending: isSeriesPending,
+    isError: isSeriesError,
+  } = useFetchEventsTimeSeries(
+    dataset,
     {
-      yAxis: EAP_WEB_VITALS.map(vital => `p75(${vital})` as SpanProperty),
+      yAxis: EAP_WEB_VITALS.map(vital =>
+        isMetrics
+          ? webVitalP75Field(vital.replace('measurements.', '') as WebVitals)
+          : `p75(${vital})`
+      ),
       query: newQuery,
       interval: getInterval(selection.datetime, 'high'),
       enabled,
@@ -262,14 +278,16 @@ function useWebVitalsVisualization({
     return null;
   }
 
-  if (isSpanSeriesPending || isSpanSeriesError) {
+  if (isSeriesPending || isSeriesError) {
     return <TimeSeriesWidgetVisualization.LoadingPlaceholder />;
   }
 
   const plottables =
-    spanSeriesData?.timeSeries.map(series => {
-      return new Line(series);
-    }) ?? [];
+    seriesData?.timeSeries.map(series =>
+      isMetrics
+        ? new Line(series, {alias: formatTraceMetricsFunction(series.yAxis)})
+        : new Line(series)
+    ) ?? [];
 
   return (
     <TimeSeriesWidgetVisualization

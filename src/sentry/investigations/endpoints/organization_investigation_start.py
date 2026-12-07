@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
-from uuid import uuid4
 
 from django.db import router, transaction
-from django.utils import timezone
-from drf_spectacular.utils import OpenApiExample, extend_schema
+from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -21,7 +19,7 @@ from sentry.investigations.endpoints.validators import InvestigationStartValidat
 from sentry.investigations.services import breached_metric_orchestration_source, start_investigation
 from sentry.investigations.services.workflow_client import forward_workflow_request
 from sentry.investigations.services.workflow_runtime import (
-    metric_workflow_request_id,
+    claim_workflow_launch,
     public_workflow_launch,
 )
 from sentry.issues.action_log import action_context_scope
@@ -50,7 +48,16 @@ class OrganizationInvestigationStartEndpoint(OrganizationNotebooksBaseEndpoint):
 
     @extend_schema(
         operation_id="Start an Investigation",
-        parameters=[GlobalParams.ORG_ID_OR_SLUG],
+        parameters=[
+            GlobalParams.ORG_ID_OR_SLUG,
+            OpenApiParameter(
+                "version",
+                str,
+                OpenApiParameter.QUERY,
+                enum=["2"],
+                description="Use the durable workflow. A manual source requires a non-blank prompt.",
+            ),
+        ],
         request=InvestigationStartValidator,
         responses={
             200: inline_sentry_response_serializer(
@@ -78,7 +85,8 @@ class OrganizationInvestigationStartEndpoint(OrganizationNotebooksBaseEndpoint):
     def post(self, request: Request, organization: Organization) -> Response:
         """
         Start an agentic investigation from a source. Returns 201 for a new investigation and
-        200 when a metric source reuses an active one.
+        200 when a metric source reuses an active one. Use `?version=2` to start the durable
+        workflow from a manual question or a metric open period.
         """
         require_authenticated_user(request)
         use_workflow = request.query_params.get("version") == "2"
@@ -108,17 +116,7 @@ class OrganizationInvestigationStartEndpoint(OrganizationNotebooksBaseEndpoint):
                 )
                 if use_workflow:
                     investigation = Notebook.objects.select_for_update().get(pk=investigation.pk)
-                    launch = public_workflow_launch(investigation)
-                    if not investigation.notebookworkflowrun_set.exists() and (
-                        launch is None or launch["status"] != "starting"
-                    ):
-                        attempt = {
-                            "attempt": str(uuid4()),
-                            "requestId": str(metric_workflow_request_id(investigation.id)),
-                            "startedAt": timezone.now().isoformat(),
-                            "status": "starting",
-                        }
-                        investigation.update(workflow_launch=attempt)
+                    attempt = claim_workflow_launch(investigation)
         except Exception as error:
             response = service_error(error)
             if response is not None:
@@ -127,6 +125,13 @@ class OrganizationInvestigationStartEndpoint(OrganizationNotebooksBaseEndpoint):
         if created:
             record_notebook_started(investigation)
         if attempt is not None:
+            if investigation.source["type"] == "manual":
+                workflow_input = {
+                    **investigation.source,
+                    "projectIds": values.get("project_ids", []),
+                }
+            else:
+                workflow_input = breached_metric_orchestration_source(investigation.source)
             accepted = forward_workflow_request(
                 "POST",
                 "/runs",
@@ -134,10 +139,7 @@ class OrganizationInvestigationStartEndpoint(OrganizationNotebooksBaseEndpoint):
                 data={
                     "workflow": "breached_metrics",
                     "requestId": attempt["requestId"],
-                    "input": {
-                        **breached_metric_orchestration_source(investigation.source),
-                        "notebookId": str(investigation.id),
-                    },
+                    "input": {**workflow_input, "notebookId": str(investigation.id)},
                 },
             )
             # create_run clears this attempt in the same transaction as its binding.

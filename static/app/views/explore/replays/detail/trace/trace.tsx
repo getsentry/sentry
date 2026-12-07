@@ -17,6 +17,7 @@ import {useReplayTraceMeta} from 'sentry/views/performance/traceDetails/traceApi
 import {useTrace} from 'sentry/views/performance/traceDetails/traceApi/useTrace';
 import {useTraceRootEvent} from 'sentry/views/performance/traceDetails/traceApi/useTraceRootEvent';
 import {useTraceTree} from 'sentry/views/performance/traceDetails/traceApi/useTraceTree';
+import {useTraceWebVitalMetrics} from 'sentry/views/performance/traceDetails/traceApi/useTraceWebVitalMetrics';
 import type {TracePreferencesState} from 'sentry/views/performance/traceDetails/traceState/tracePreferences';
 import {getInitialTracePreferences} from 'sentry/views/performance/traceDetails/traceState/tracePreferences';
 import {TraceStateProvider} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
@@ -47,6 +48,7 @@ const DEFAULT_REPLAY_TRACE_VIEW_PREFERENCES: TracePreferencesState = {
   missing_instrumentation: true,
   autogroup: {parent: true, sibling: true},
   compressed_timeline: false,
+  clock_drift_correction: false,
   layout: 'drawer bottom',
   list: {width: 0.5},
 };
@@ -90,7 +92,19 @@ function NewTraceViewImpl({replay}: {replay: undefined | HydratedReplayRecord}) 
     additionalAttributes: REPLAY_TRACE_ADDITIONAL_ATTRIBUTES,
   });
   const meta = useReplayTraceMeta(replay);
-  const tree = useTraceTree({trace, replay: replay ?? null});
+  const webVitalMetrics = useTraceWebVitalMetrics({
+    enabled:
+      !!firstTrace &&
+      organization.features.includes('dashboards-web-vitals-trace-metrics'),
+    queryParams: {
+      start: undefined,
+      end: undefined,
+      statsPeriod: undefined,
+      timestamp: firstTrace?.timestamp,
+    },
+    traceSlug: firstTrace?.traceSlug ?? '',
+  });
+  const tree = useTraceTree({trace, replay: replay ?? null, webVitalMetrics});
 
   useTraceStateAnalytics({
     trace,

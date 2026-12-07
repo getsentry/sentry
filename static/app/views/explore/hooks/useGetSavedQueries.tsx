@@ -33,7 +33,11 @@ function isRawGroupBy(value: any): value is RawGroupBy {
   return typeof value === 'object' && typeof value.groupBy === 'string';
 }
 
-export type RawVisualize = {yAxes: string[]; chartType?: number};
+export type RawVisualize = {
+  yAxes: string[];
+  chartType?: number;
+  transformations?: string[];
+};
 
 export function isRawVisualize(value: any): value is RawVisualize {
   return (

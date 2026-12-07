@@ -21,7 +21,6 @@ import {defined} from 'sentry/utils/defined';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
 import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
-import {ChangeARRAction} from 'admin/components/changeARRAction';
 import {ChangeContractEndDateAction} from 'admin/components/changeContractEndDateAction';
 import {CustomerContact} from 'admin/components/customerContact';
 import {CustomerStatus} from 'admin/components/customerStatus';
@@ -114,14 +113,6 @@ function SubscriptionSummary({customer, onAction}: SubscriptionSummaryProps) {
               balance to <a href="mailto:salesops@sentry.io">salesops@sentry.io</a>
             </Text>
           )}
-        </DetailLabel>
-        <DetailLabel title="Billing Period">
-          {`${moment(customer.billingPeriodStart).format('ll')} › ${moment(
-            customer.billingPeriodEnd
-          ).format('ll')}`}
-          <Text as="div" size="sm">
-            {customer.billingInterval}
-          </Text>
         </DetailLabel>
         {customer.billingPeriodStart && (
           <DetailLabel title="Contract Period">
@@ -810,15 +801,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
           <DetailLabel title="Projects">
             {customer.totalProjects?.toLocaleString()} / {UNLIMITED}{' '}
           </DetailLabel>
-          <DetailLabel title="ARR">
-            {formatCurrency(customer.acv ?? 0)}
-            {customer.type === 'invoiced' && customer.billingInterval === 'annual' && (
-              <Fragment>
-                {' | '}
-                <ChangeARRAction customer={customer} onAction={runAction} />
-              </Fragment>
-            )}
-          </DetailLabel>
+          <DetailLabel title="ARR">{formatCurrency(customer.acv ?? 0)}</DetailLabel>
         </DescriptionList>
 
         <DetailsHeading>Subscription</DetailsHeading>
@@ -867,7 +850,6 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
             title="Billing Platform"
             yesNo={customer.hasMigratedToBillingPlatform}
           />
-          <DetailLabel title="Channel">{customer.channel || 'n/a'}</DetailLabel>
           <DetailLabel title="Sponsored Type">
             {customer.sponsoredType || 'n/a'}
           </DetailLabel>

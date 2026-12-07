@@ -33,14 +33,14 @@ from tests.sentry.apidocs import generate_schema
 
 
 @pytest.mark.parametrize(
-    ("view", "method", "component", "has_default"),
+    ("view", "method", "component", "is_invite"),
     [
         (OrganizationMemberIndexEndpoint, "post", "OrganizationMemberRequest", True),
         (OrganizationMemberDetailsEndpoint, "put", "UpdateOrgMemberRoles", False),
     ],
 )
 def test_member_team_role_request_schema(
-    view: type[Endpoint], method: str, component: str, has_default: bool
+    view: type[Endpoint], method: str, component: str, is_invite: bool
 ) -> None:
     route = "organizations/<str:organization_id_or_slug>/members/"
     schema = generate_schema(route, view=view)
@@ -49,9 +49,13 @@ def test_member_team_role_request_schema(
         "$ref": f"#/components/schemas/{component}"
     }
     components = schema["components"]["schemas"]
-    team_roles = components[component]["properties"]["teamRoles"]
+    properties = components[component]["properties"]
+    assert ("referrer" in properties) is is_invite
+    query_parameters = {p["name"] for p in operation["parameters"] if p["in"] == "query"}
+    assert ("referrer" in query_parameters) is is_invite
+    team_roles = properties["teamRoles"]
     assert team_roles["type"] == "array"
-    assert ("default" in team_roles) is has_default
+    assert ("default" in team_roles) is is_invite
     assert not team_roles.get("nullable", False)
     assert team_roles["items"] == {"$ref": "#/components/schemas/TeamRoleAssignment"}
     assignment = components["TeamRoleAssignment"]

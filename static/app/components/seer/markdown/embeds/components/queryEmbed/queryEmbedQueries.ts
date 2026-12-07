@@ -1,6 +1,8 @@
 import {skipToken, useQuery} from '@tanstack/react-query';
 import type {Query} from 'history';
 
+import {hasQueryTransformations} from 'sentry/components/seer/markdown/embeds/components/queryEmbedParams';
+import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import type {EventsStats, MultiSeriesEventsStats} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {EventsTableData} from 'sentry/utils/discover/discoverQuery';
@@ -11,6 +13,16 @@ import {QUERY_EMBED_ROW_LIMIT} from './queryEmbedConstants';
 
 /** Previews are cheap and short-lived; don't refetch one the reader just saw. */
 const STALE_TIME = 30_000;
+
+export function useHasUnsupportedQueryTransformations(
+  transformations: EmbedOutput<'spansQuery'>['transformations']
+) {
+  const organization = useOrganization();
+  return (
+    hasQueryTransformations(transformations) &&
+    !organization.features.includes('explore-interpolation-and-smoothing')
+  );
+}
 
 /**
  * The row preview behind `/organizations/$org/events/`. Every Discover-backed
@@ -48,13 +60,17 @@ export function useQueryEmbedEventsTable({
  * query themselves — whether the chart splits into a series per group is the
  * one thing that genuinely differs between datasets.
  */
-export function useQueryEmbedEventsStats(query: Query) {
+export function useQueryEmbedEventsStats(query: Query, enabled = true) {
   const organization = useOrganization();
 
   return useQuery({
     ...apiOptions.as<EventsStats | MultiSeriesEventsStats>()(
       '/organizations/$organizationIdOrSlug/events-stats/',
-      {path: {organizationIdOrSlug: organization.slug}, query, staleTime: STALE_TIME}
+      {
+        path: enabled ? {organizationIdOrSlug: organization.slug} : skipToken,
+        query,
+        staleTime: STALE_TIME,
+      }
     ),
     retry: false,
   });
