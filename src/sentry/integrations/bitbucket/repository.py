@@ -221,7 +221,12 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
             ]
         except SCMCodedError as e:
             installation = self.get_installation(repo.integration_id, repo.organization_id)
-            installation.raise_error(to_api_error(e))
+            # Raise the ApiError so it becomes the context of the IntegrationError that
+            # raise_error raises, which is what the error classifiers read.
+            try:
+                raise to_api_error(e) from e
+            except ApiError as api_error:
+                installation.raise_error(api_error)
 
     def _format_scm_commit(
         self, scm: GetCommitChangesProtocol, repo: Repository, commit: Commit

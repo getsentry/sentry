@@ -264,21 +264,22 @@ def compare_commits_halt_reason(
     provider: Any, repo: Repository, exc: Exception
 ) -> HaltReason | None:
     """Return a halt reason if the customer has to fix this error, or None if it's ours."""
-    cause = exc.__context__ if isinstance(exc, IntegrationError) else exc
-    # The release names a commit or repository that the provider doesn't have.
-    if isinstance(cause, ApiError) and cause.code == 404:
-        return "not_found"
+    if isinstance(provider, IntegrationRepositoryProvider):
+        try:
+            installation = provider.get_installation(repo.integration_id, repo.organization_id)
+        except Exception:
+            installation = None
+        if isinstance(installation, RepositoryIntegration):
+            halt_reason = installation.is_broken_integration_error(exc)
+            if halt_reason is not None:
+                return halt_reason
     if isinstance(exc, IntegrationConfigurationError):
         return "configuration_error"
-    if not isinstance(provider, IntegrationRepositoryProvider):
-        return None
-    try:
-        installation = provider.get_installation(repo.integration_id, repo.organization_id)
-    except Exception:
-        return None
-    if not isinstance(installation, RepositoryIntegration):
-        return None
-    return installation.is_broken_integration_error(exc)
+    # The release names a commit or repository that the provider doesn't have.
+    cause = exc.__context__ if isinstance(exc, IntegrationError) else exc
+    if isinstance(cause, ApiError) and cause.code == 404:
+        return "not_found"
+    return None
 
 
 def fetch_commits_for_ref_with_lifecycle(
