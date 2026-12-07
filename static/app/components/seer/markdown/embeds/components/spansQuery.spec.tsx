@@ -375,7 +375,8 @@ describe('spans query embed', () => {
     // The grouping column has to reach events-stats: `field` is what makes the
     // endpoint break the result into a series per group, and `topEvents` is
     // what caps how many come back. This is the split Explore's own chart
-    // shows, and it lines the series up with the table's rows.
+    // shows, and it lines the series up with the table's rows. The interval is
+    // the one Explore's chart starts on for a day.
     await waitFor(() => {
       expect(statsRequest).toHaveBeenCalledWith(
         '/organizations/org-slug/events-stats/',
@@ -384,6 +385,7 @@ describe('spans query embed', () => {
             dataset: 'spans',
             excludeOther: '1',
             field: ['span.op', 'p95(span.duration)'],
+            interval: '5m',
             query: 'span.op:http.server',
             sort: '-p95_span_duration',
             statsPeriod: '24h',

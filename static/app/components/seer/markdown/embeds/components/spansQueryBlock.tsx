@@ -26,6 +26,7 @@ import {getSpansQueryTitle} from './spansQueryLink';
 import {
   buildSpansChartQuery,
   buildSpansEventView,
+  getSpansChartInterval,
   getSpansQueryHref,
   hasNoGroupBy,
   resolveChartYAxes,
@@ -57,7 +58,7 @@ function SpansQueryChart({
       enabled: hasTransformations && !unsupportedTransformations,
       yAxis: yAxisFields,
       transformations: data.transformations,
-      interval: data.interval,
+      interval: getSpansChartInterval(data),
       query: data.query,
       pageFilters: toPageFilters(data),
       groupBy: groupBy?.length ? groupBy : undefined,
