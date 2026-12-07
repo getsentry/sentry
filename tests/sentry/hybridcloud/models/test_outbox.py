@@ -21,6 +21,7 @@ from sentry.hybridcloud.models.outbox import (
     get_outbox_flush_override,
     outbox_context,
 )
+from sentry.hybridcloud.outbox.base import CellOutboxProducingManager
 from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
 from sentry.hybridcloud.tasks.deliver_from_outbox import (
     _get_category_depths,
@@ -33,7 +34,6 @@ from sentry.models.apigrant import ApiGrant
 from sentry.models.apitoken import ApiToken
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
-from sentry.models.projectkey import ProjectKey
 from sentry.models.team import Team
 from sentry.silo.base import SiloMode
 from sentry.silo.safety import unguarded_write
@@ -1047,51 +1047,53 @@ def outboxed_ids() -> set[int]:
 
 class TestOutboxesManager(TestCase):
     def test_bulk_operations(self) -> None:
-        project = self.create_project()
-        do_not_touch = ProjectKey.objects.create(project=project, label="untouched")
+        # No sentry model uses this manager anymore (getsentry's PartnerAccount does),
+        # so bind one to a model that still produces outboxes.
+        manager = CellOutboxProducingManager[OrganizationMember]()
+        manager.model = OrganizationMember
+
+        org = self.create_organization()
+        do_not_touch = OrganizationMember.objects.create(
+            organization=org, email="untouched@example.com"
+        )
         # Drain the outboxes produced by the fixtures above, so each assertion below
         # counts only the outboxes from the bulk operation it follows.
         with outbox_runner():
             pass
 
-        managed = ProjectKey.objects.bulk_create(
+        managed = manager.bulk_create(
             [
-                ProjectKey(
-                    project=project,
-                    label=f"key-{i}",
-                    public_key=ProjectKey.generate_api_key(),
-                    secret_key=ProjectKey.generate_api_key(),
-                )
+                OrganizationMember(organization=org, email=f"member-{i}@example.com")
                 for i in range(0, 10)
             ]
         )
-        managed_ids = {key.id for key in managed}
+        managed_ids = {member.id for member in managed}
 
         with outbox_runner():
             assert outboxed_ids() == managed_ids
-            assert ProjectKey.objects.filter(id__in=managed_ids).count() == 10
+            assert OrganizationMember.objects.filter(id__in=managed_ids).count() == 10
 
         assert CellOutbox.objects.count() == 0
 
-        existing = list[Any](ProjectKey.objects.filter(id__in=managed_ids))
+        existing = list(OrganizationMember.objects.filter(id__in=managed_ids))
         for obj in existing:
-            obj.label = "cow"
-        ProjectKey.objects.bulk_update(existing, ["label"])
+            obj.role = "admin"
+        manager.bulk_update(existing, ["role"])
 
         with outbox_runner():
             assert outboxed_ids() == managed_ids
 
         assert CellOutbox.objects.count() == 0
-        assert ProjectKey.objects.filter(label="cow").count() == 10
+        assert OrganizationMember.objects.filter(id__in=managed_ids, role="admin").count() == 10
 
-        ProjectKey.objects.bulk_delete(existing)
+        manager.bulk_delete(existing)
 
         with outbox_runner():
             assert outboxed_ids() == managed_ids
-            assert ProjectKey.objects.filter(id__in=managed_ids).count() == 0
+            assert OrganizationMember.objects.filter(id__in=managed_ids).count() == 0
 
         assert CellOutbox.objects.count() == 0
-        assert ProjectKey.objects.filter(id=do_not_touch.id).exists()
+        assert OrganizationMember.objects.filter(id=do_not_touch.id).exists()
 
 
 @control_silo_test

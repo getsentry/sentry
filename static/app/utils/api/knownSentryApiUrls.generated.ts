@@ -68,7 +68,6 @@ export type KnownSentryApiUrls =
   | '/internal/preprod-artifact/batch-rerun-analysis/'
   | '/internal/preprod-artifact/rerun-analysis/'
   | '/internal/project-config/'
-  | '/internal/projectkey-cell-mappings/'
   | '/internal/rpc/$serviceName/$methodName/'
   | '/internal/scm-rpc/'
   | '/internal/seer-rpc/$methodName/'
