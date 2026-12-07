@@ -10,13 +10,12 @@ import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
-import {COL_WIDTH_MINIMUM, Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {Table, COL_WIDTH_MINIMUM, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Collapsible} from 'sentry/components/collapsible';
 import {Panel} from 'sentry/components/panels/panel';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {TimeSince} from 'sentry/components/timeSince';
 import {Version} from 'sentry/components/version';
@@ -124,7 +123,7 @@ export function ReleaseCard({
   return (
     <ResponsivePanel reloading={reloading} data-test-id="release-panel">
       <Stack
-        borderRight={{zero: 'none', '3xl': 'primary'}}
+        borderRightColor={{zero: 'none', '3xl': 'primary'}}
         flexShrink={1}
         gap={{zero: 'md', '3xl': '0'}}
         maxWidth={{
@@ -231,51 +230,45 @@ export function ReleaseCard({
         </ReleaseInfoSubheader>
       </Stack>
 
-      <Container borderTop={{zero: 'primary', '3xl': 'none'}} flexGrow={1}>
+      <Container borderTopColor={{zero: 'primary', '3xl': 'none'}} flexGrow={1}>
         <ProjectsTable
           aria-label={t('Projects in release %s', formatVersion(version))}
           columns={getProjectColumns(showReleaseAdoptionStages)}
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell>{t('Project Slug')}</SimpleTable.HeaderCell>
+            <Table.HeaderRow>
+              <Table.HeaderCell>{t('Project Slug')}</Table.HeaderCell>
               {showReleaseAdoptionStages && (
-                <SimpleTable.HeaderCell>{t('Adoption Stage')}</SimpleTable.HeaderCell>
+                <Table.HeaderCell>{t('Adoption Stage')}</Table.HeaderCell>
               )}
-              <AdoptionHeaderCell scope="col" aria-label={t('Adoption')}>
+              <AdoptionHeaderCell aria-label={t('Adoption')}>
                 {t('Adoption')}
                 <ReleaseCardStatsPeriod location={location} />
               </AdoptionHeaderCell>
-              <SimpleTable.HeaderCell align="right">
-                {t('Crash Free Rate')}
-              </SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell align="right">
-                {t('Crashes')}
-              </SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell align="right">
-                {t('New Issues')}
-              </SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell aria-label={t('View release')} />
-            </SimpleTable.HeaderRow>
+              <Table.HeaderCell align="right">{t('Crash Free Rate')}</Table.HeaderCell>
+              <Table.HeaderCell align="right">{t('Crashes')}</Table.HeaderCell>
+              <Table.HeaderCell align="right">{t('New Issues')}</Table.HeaderCell>
+              <Table.HeaderCell aria-label={t('View release')} />
+            </Table.HeaderRow>
           }
         >
           <Collapsible
             expandButton={({onExpand, numberOfHiddenItems}) => (
-              <SimpleTable.FullWidthRow>
+              <Table.FullWidthRow>
                 <Flex justify="center" padding="md">
                   <Button variant="primary" size="xs" onClick={onExpand}>
                     {tct('Show [numberOfHiddenItems] More', {numberOfHiddenItems})}
                   </Button>
                 </Flex>
-              </SimpleTable.FullWidthRow>
+              </Table.FullWidthRow>
             )}
             collapseButton={({onCollapse}) => (
-              <SimpleTable.FullWidthRow>
+              <Table.FullWidthRow>
                 <Flex justify="center" padding="md">
                   <Button variant="primary" size="xs" onClick={onCollapse}>
                     {t('Collapse')}
                   </Button>
                 </Flex>
-              </SimpleTable.FullWidthRow>
+              </Table.FullWidthRow>
             )}
           >
             {projectsToShow.map((project, index) => {
@@ -300,7 +293,7 @@ export function ReleaseCard({
           </Collapsible>
 
           {projectsToHide.length > 0 && (
-            <SimpleTable.FullWidthRow>
+            <Table.FullWidthRow>
               <Container padding="md xl">
                 <Text size="sm" variant="muted">
                   <Tooltip title={getHiddenProjectsTooltip()}>
@@ -314,7 +307,7 @@ export function ReleaseCard({
                   </Tooltip>
                 </Text>
               </Container>
-            </SimpleTable.FullWidthRow>
+            </Table.FullWidthRow>
           )}
         </ProjectsTable>
       </Container>
@@ -388,11 +381,11 @@ const ReleaseInfoHeader = styled('div')`
   align-items: center;
 `;
 
-const ProjectsTable = styled(SimpleTable)`
+const ProjectsTable = styled(Table)`
   border: 0;
 `;
 
-const AdoptionHeaderCell = styled(Table.HeadCell)`
+const AdoptionHeaderCell = styled(Table.CustomHeaderCell)`
   padding: 0 ${p => p.theme.space.xl};
   font-weight: ${p => p.theme.font.weight.sans.medium};
   color: ${p => p.theme.tokens.content.secondary};

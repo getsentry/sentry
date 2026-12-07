@@ -1,3 +1,4 @@
+import {getThreadException} from 'sentry/components/stackTrace/issueThreadStackTrace/threadSelector/getThreadException';
 import {FILTER_MASK} from 'sentry/constants';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Image} from 'sentry/types/debugImage';
@@ -9,8 +10,6 @@ import {StacktraceOrder, type AvatarUser} from 'sentry/types/user';
 import {defined} from 'sentry/utils/defined';
 import * as qs from 'sentry/utils/url/qs';
 
-import {getThreadException} from './threads/threadSelector/getThreadException';
-
 /**
  * Attempts to escape a string from any bash double quote special characters.
  */
@@ -21,12 +20,6 @@ interface ImageForAddressProps {
   addrMode: Frame['addrMode'];
   address: Frame['instructionAddr'];
   event: Event;
-}
-
-interface HiddenFrameIndicesProps {
-  data: StacktraceType;
-  frameCountMap: Record<number, number>;
-  toggleFrameMap: Record<number, boolean>;
 }
 
 export function findImageForAddress({
@@ -72,46 +65,6 @@ export function isRepeatedFrame(frame: Frame, nextFrame?: Frame) {
     frame.module === nextFrame.module &&
     frame.function === nextFrame.function
   );
-}
-
-function getRepeatedFrameIndices(data: StacktraceType) {
-  const repeats: number[] = [];
-  (data.frames ?? []).forEach((frame, frameIdx) => {
-    const nextFrame = (data.frames ?? [])[frameIdx + 1];
-    const repeatedFrame = isRepeatedFrame(frame, nextFrame);
-
-    if (repeatedFrame) {
-      repeats.push(frameIdx);
-    }
-  });
-  return repeats;
-}
-
-export function getHiddenFrameIndices({
-  data,
-  toggleFrameMap,
-  frameCountMap,
-}: HiddenFrameIndicesProps) {
-  const repeatedIndeces = getRepeatedFrameIndices(data);
-  let hiddenFrameIndices: number[] = [];
-  Object.keys(toggleFrameMap)
-    // @ts-expect-error TS(7015): Element implicitly has an 'any' type because index... Remove this comment to see the full error message
-    .filter(frameIndex => toggleFrameMap[frameIndex] === true)
-    .forEach(indexString => {
-      const index = parseInt(indexString, 10);
-      const indicesToBeAdded: number[] = [];
-      let i = 1;
-      let numHidden = frameCountMap[index]!;
-      while (numHidden > 0) {
-        if (!repeatedIndeces.includes(index - i)) {
-          indicesToBeAdded.push(index - i);
-          numHidden -= 1;
-        }
-        i += 1;
-      }
-      hiddenFrameIndices = [...hiddenFrameIndices, ...indicesToBeAdded];
-    });
-  return hiddenFrameIndices;
 }
 
 export function getLastFrameIndex(frames: Frame[]) {
@@ -327,6 +280,12 @@ export function isStacktraceNewestFirst() {
     default:
       return true;
   }
+}
+
+export function isAndroidAnrMechanism(mechanism: string | undefined): boolean {
+  return (
+    mechanism === 'ANR' || mechanism === 'AppExitInfo' || mechanism === 'NonFatalANR'
+  );
 }
 
 export function getCurrentThread(event: Event) {

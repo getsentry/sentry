@@ -156,8 +156,7 @@ describe('GroupReplays', () => {
       const {organization} = init({
         organizationProps: {
           features: ['session-replay'],
-          hasGranularReplayPermissions: true,
-          replayAccessMembers: [999], // User ID 1 is not in this list
+          access: OrganizationFixture().access.filter(scope => scope !== 'replay:read'),
         },
       });
       render(<GroupReplaysWithProvider groupId={mockGroup.id} />, {
@@ -241,7 +240,7 @@ describe('GroupReplays', () => {
           expect.objectContaining({
             query: {
               returnIds: true,
-              data_source: 'discover',
+              data_source: 'errors',
               query: `issue.id:[${mockGroup.id}]`,
               statsPeriod: '90d',
               project: -1,
@@ -594,7 +593,7 @@ describe('GroupReplays', () => {
         expect.objectContaining({
           query: {
             returnIds: true,
-            data_source: 'discover',
+            data_source: 'errors',
             query: `issue.id:[${mockGroup.id}]`,
             statsPeriod: '90d',
             project: -1,
@@ -664,7 +663,7 @@ describe('GroupReplays', () => {
           expect.objectContaining({
             query: {
               returnIds: true,
-              data_source: 'discover',
+              data_source: 'errors',
               query: `issue.id:[${mockGroup.id}]`,
               statsPeriod: '90d',
               project: -1,

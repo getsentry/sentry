@@ -1,11 +1,4 @@
-import {
-  Fragment,
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentProps,
-} from 'react';
+import {Fragment, useCallback, useMemo, useState, type ComponentProps} from 'react';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 import {useDebouncedValue} from '@tanstack/react-pacer';
@@ -24,7 +17,6 @@ import {
 } from 'sentry/components/checkInTimeline/gridLines';
 import {useTimeWindowConfig} from 'sentry/components/checkInTimeline/hooks/useTimeWindowConfig';
 import {getNextSort} from 'sentry/components/tables/getNextSort';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {SelectAllHeaderCheckbox} from 'sentry/components/workflowEngine/ui/selectAllHeaderCheckbox';
 import {t} from 'sentry/locale';
 import type {Detector} from 'sentry/types/workflowEngine/detectors';
@@ -38,6 +30,7 @@ import {
 } from 'sentry/views/detectors/monitorViewContext';
 import {detectorTypeIsUserCreateable} from 'sentry/views/detectors/utils/detectorTypeConfig';
 import {useCanEditDetectors} from 'sentry/views/detectors/utils/useCanEditDetector';
+import {useSeerSelectionContext} from 'sentry/views/seerExplorer/contexts/seerSelection';
 
 import {DetectorsTableActions, DetectorsTableActionsBanner} from './actions';
 import {DetectorListRow, DetectorListRowSkeleton} from './detectorListRow';
@@ -63,7 +56,7 @@ export function HeaderCell({
   sortKey,
   ...props
 }: {children?: React.ReactNode; divider?: boolean; sortKey?: string} & Omit<
-  ComponentProps<typeof SimpleTable.HeaderCell>,
+  ComponentProps<typeof Table.HeaderCell>,
   'sort'
 >) {
   const [sort, setSort] = useDetectorListSort();
@@ -77,13 +70,13 @@ export function HeaderCell({
   };
 
   return (
-    <SimpleTable.HeaderCell
+    <Table.HeaderCell
       {...props}
       sort={sort && sortKey === sort?.field ? sort.kind : undefined}
       handleSortClick={sortKey ? handleSort : undefined}
     >
       {children}
-    </SimpleTable.HeaderCell>
+    </Table.HeaderCell>
   );
 }
 
@@ -97,6 +90,15 @@ export function DetectorListTable({
 }: DetectorListTableProps) {
   const [selected, setSelectedIds] = useState(new Set<string>());
   const [allInQuerySelected, setAllInQuerySelected] = useState(false);
+  useSeerSelectionContext({
+    itemType: 'monitor',
+    rows: detectors,
+    selectedIds: selected,
+    allSelected: allInQuerySelected,
+    toSummary: detectorToSeerSummary,
+    // queryCount reads like "1234", or "100+" once capped, which makes 100 a floor.
+    total: Number.parseInt(queryCount, 10) || undefined,
+  });
   const [isVisualizationExpanded, setIsVisualizationExpanded] = useState(false);
 
   // Selecting every match only holds while something is selected, so emptying the
@@ -153,8 +155,7 @@ export function DetectorListTable({
     d => !detectorTypeIsUserCreateable(d.type)
   );
 
-  const elementRef = useRef<HTMLTableCellElement>(null);
-  const {width: containerWidth} = useDimensions({elementRef});
+  const {ref: elementRef, width: containerWidth} = useDimensions();
   const [timelineWidth] = useDebouncedValue(containerWidth, {wait: 1000});
   const {
     additionalColumns = [],
@@ -175,7 +176,7 @@ export function DetectorListTable({
         })}
         header={
           selected.size === 0 ? (
-            <SimpleTable.HeaderRow>
+            <Table.HeaderRow>
               <HeaderCell sortKey="name">
                 <Flex gap="md" align="center">
                   <SelectAllHeaderCheckbox
@@ -199,12 +200,12 @@ export function DetectorListTable({
                 <Fragment key={col.id}>{col.renderHeaderCell()}</Fragment>
               ))}
               {hasVisualization && detectors.length > 0 && (
-                <VisualizationHeaderCell ref={elementRef} scope="col">
+                <VisualizationHeaderCell ref={elementRef}>
                   <GridLineLabels timeWindowConfig={timeWindowConfig} />
                 </VisualizationHeaderCell>
               )}
               {hasVisualization && (
-                <VisualizationExpandButtonCell scope="col">
+                <VisualizationExpandButtonCell>
                   <Button
                     size="xs"
                     variant="transparent"
@@ -228,7 +229,7 @@ export function DetectorListTable({
                   />
                 </VisualizationExpandButtonCell>
               )}
-            </SimpleTable.HeaderRow>
+            </Table.HeaderRow>
           ) : (
             <DetectorsTableActions
               key="actions"
@@ -258,16 +259,16 @@ export function DetectorListTable({
             setAllInQuerySelected={setAllInQuerySelected}
           />
         )}
-        {isError && <SimpleTable.Empty>{t('Error loading monitors')}</SimpleTable.Empty>}
+        {isError && <Table.Empty>{t('Error loading monitors')}</Table.Empty>}
         {isPending && <LoadingSkeletons />}
         {isSuccess && detectors.length === 0 && (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <EmptyState
               title={t('No monitors found.')}
               description={t("Sorry, we couldn't find what you were looking for.")}
               illustration={<img src={NoAlertsImage} />}
             />
-          </SimpleTable.Empty>
+          </Table.Empty>
         )}
         {hasVisualization && detectors.length > 0 && (
           <GridLineOverlayRow>
@@ -359,11 +360,11 @@ function makeDetectorColumns({
   ];
 }
 
-const DetectorListSimpleTable = styled(SimpleTable)`
+const DetectorListSimpleTable = styled(Table)`
   overflow: clip;
 `;
 
-const GridLineOverlayRow = styled(SimpleTable.Row)`
+const GridLineOverlayRow = styled(Table.Row)`
   position: static;
   pointer-events: none;
   grid-row: 1;
@@ -373,7 +374,7 @@ const GridLineOverlayRow = styled(SimpleTable.Row)`
   }
 `;
 
-const GridLineOverlayCell = styled(SimpleTable.RowCell)`
+const GridLineOverlayCell = styled(Table.RowCell)`
   grid-column: -3 / -1;
   padding: 0;
 `;
@@ -389,14 +390,14 @@ const PositionedGridLineOverlay = styled(GridLineOverlay)`
   }
 `;
 
-const VisualizationHeaderCell = styled(Table.HeadCell)`
+const VisualizationHeaderCell = styled(Table.CustomHeaderCell)`
   grid-column: -3 / -1;
   border-left: 1px solid ${p => p.theme.tokens.border.secondary};
   min-height: 50px;
   min-width: 0;
 `;
 
-const VisualizationExpandButtonCell = styled(Table.HeadCell)`
+const VisualizationExpandButtonCell = styled(Table.CustomHeaderCell)`
   grid-row: 1;
   grid-column: -1;
   padding: ${p => p.theme.space.lg} ${p => p.theme.space.xl};
@@ -405,3 +406,13 @@ const VisualizationExpandButtonCell = styled(Table.HeadCell)`
   justify-content: center;
   z-index: 4;
 `;
+
+function detectorToSeerSummary(detector: Detector) {
+  return {
+    id: detector.id,
+    name: detector.name,
+    type: detector.type,
+    enabled: detector.enabled,
+    projectId: detector.projectId,
+  };
+}

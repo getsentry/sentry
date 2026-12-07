@@ -1,5 +1,6 @@
 import {Component} from 'react';
 import type {Range} from 'react-date-range';
+import {useMatches} from 'react-router';
 import type {Theme} from '@emotion/react';
 import {withTheme} from '@emotion/react';
 import styled from '@emotion/styled';
@@ -10,7 +11,6 @@ import {Checkbox} from '@sentry/scraps/checkbox';
 import {DateRangePicker} from 'sentry/components/calendar';
 import {MAX_PICKABLE_DAYS} from 'sentry/constants';
 import {t} from 'sentry/locale';
-import type {PlainRoute} from 'sentry/types/legacyReactRouter';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {
@@ -20,7 +20,6 @@ import {
   setDateToTime,
 } from 'sentry/utils/dates';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
-import {useRoutes} from 'sentry/utils/useRoutes';
 
 import {TimePicker} from './timePicker';
 
@@ -38,6 +37,8 @@ const defaultProps = {
 };
 
 type Props = {
+  analyticsRoutePath: string;
+
   /**
    * End date value for absolute date selector
    */
@@ -51,11 +52,6 @@ type Props = {
    * handle UTC checkbox change
    */
   onChangeUtc: () => void;
-
-  /**
-   * The matched routes, used to derive a parameterized path for analytics.
-   */
-  routes: PlainRoute[];
 
   /**
    * Start date value for absolute date selector
@@ -112,9 +108,9 @@ class BaseDateRange extends Component<Props, State> {
     // Time will be in 24hr e.g. "21:00"
     const start = this.props.start ?? '';
     const end = this.props.end ?? undefined;
-    const {onChange, organization, routes} = this.props;
+    const {analyticsRoutePath, onChange, organization} = this.props;
     const startTime = e.target.value;
-    const newStartTime = setDateToTime(start, startTime, {local: true});
+    const newStartTime = setDateToTime(start, startTime);
 
     if (!startTime || !isValidTime(startTime) || (end && newStartTime > end)) {
       this.setState({hasStartErrors: true});
@@ -126,7 +122,7 @@ class BaseDateRange extends Component<Props, State> {
       organization: organization ?? null,
       field_changed: 'start',
       time: startTime,
-      path: getRouteStringFromRoutes({routes}),
+      path: analyticsRoutePath,
     });
 
     onChange({start: newStartTime, end, hasDateRangeErrors: this.state.hasEndErrors});
@@ -137,9 +133,9 @@ class BaseDateRange extends Component<Props, State> {
   handleChangeEnd = (e: React.ChangeEvent<HTMLInputElement>) => {
     const start = this.props.start ?? undefined;
     const end = this.props.end ?? '';
-    const {organization, onChange, routes} = this.props;
+    const {analyticsRoutePath, onChange, organization} = this.props;
     const endTime = e.target.value;
-    const newEndTime = setDateToTime(end, endTime, {local: true});
+    const newEndTime = setDateToTime(end, endTime);
 
     if (!endTime || !isValidTime(endTime) || (start && start > newEndTime)) {
       this.setState({hasEndErrors: true});
@@ -151,7 +147,7 @@ class BaseDateRange extends Component<Props, State> {
       organization: organization ?? null,
       field_changed: 'end',
       time: endTime,
-      path: getRouteStringFromRoutes({routes}),
+      path: analyticsRoutePath,
     });
 
     onChange({start, end: newEndTime, hasDateRangeErrors: this.state.hasStartErrors});
@@ -225,12 +221,13 @@ class BaseDateRange extends Component<Props, State> {
   }
 }
 
-function WithRoutes(props: Omit<Props, 'routes'>) {
-  const routes = useRoutes();
-  return <BaseDateRange {...props} routes={routes} />;
+function DateRangeWithAnalyticsPath(props: Omit<Props, 'analyticsRoutePath'>) {
+  const matches = useMatches();
+  const analyticsRoutePath = getRouteStringFromRoutes({matches});
+  return <BaseDateRange {...props} analyticsRoutePath={analyticsRoutePath} />;
 }
 
-export const DateRange = styled(withTheme(WithRoutes))`
+export const DateRange = styled(withTheme(DateRangeWithAnalyticsPath))`
   display: flex;
   flex-direction: column;
   border-left: 1px solid ${p => p.theme.tokens.border.primary};

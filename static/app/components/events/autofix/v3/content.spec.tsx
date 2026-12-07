@@ -307,6 +307,95 @@ describe('SeerDrawerContent', () => {
         screen.queryByRole('button', {name: 'Chat with Seer about this step'})
       ).not.toBeInTheDocument();
     });
+
+    const stopArtifact = {
+      key: 'stop',
+      reason: 'stop',
+      data: {
+        reason: 'The error comes from a flaky upstream. It recovers on retry.',
+        suggestion: 'Ignore the issue until it escalates.',
+      },
+    };
+
+    it('shows why the run stopped beside the root cause, not inside it', () => {
+      render(
+        <SeerDrawerContent
+          aiConfig={makeAiConfig()}
+          autofix={makeAutofix({
+            runState: {
+              ...singleRun,
+              blocks: singleRun.blocks.map(block => ({
+                ...block,
+                artifacts: [...(block.artifacts ?? []), stopArtifact],
+              })),
+            },
+          })}
+          group={GroupFixture()}
+        />
+      );
+
+      const notice = screen.getByTestId('autofix-single-run-stop');
+      expect(screen.getByText('Divides by zero')).toBeInTheDocument();
+      expect(notice).toHaveTextContent('The error comes from a flaky upstream.');
+      expect(notice).toHaveTextContent('Ignore the issue until it escalates.');
+    });
+
+    it('shows only the stop when the run stopped before a root cause', () => {
+      render(
+        <SeerDrawerContent
+          aiConfig={makeAiConfig()}
+          autofix={makeAutofix({
+            runState: {
+              ...singleRun,
+              blocks: singleRun.blocks.map(block => ({
+                ...block,
+                artifacts: [stopArtifact],
+              })),
+            },
+          })}
+          group={GroupFixture()}
+        />
+      );
+
+      expect(screen.getByTestId('autofix-single-run-stop')).toBeInTheDocument();
+      expect(screen.queryByText('Root Cause')).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/Seer failed to generate a root cause/)
+      ).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['processing', undefined, /^done$/, 0],
+      ['error', undefined, /Seer failed to generate a root cause/, 1],
+      ['error', 'out_of_credits', /Seer stopped before finishing the root cause/, 1],
+    ] as const)(
+      'replaces an old stop when the run is %s (%s)',
+      (status, failure_reason, message, retryCount) => {
+        render(
+          <SeerDrawerContent
+            aiConfig={makeAiConfig()}
+            autofix={makeAutofix({
+              runState: {
+                ...singleRun,
+                status,
+                failure_reason,
+                blocks: singleRun.blocks.map(block => ({
+                  ...block,
+                  artifacts: [stopArtifact],
+                })),
+              },
+            })}
+            group={GroupFixture()}
+          />
+        );
+
+        expect(screen.getByText(message)).toBeInTheDocument();
+        expect(screen.queryAllByRole('button', {name: 'Re-run'})).toHaveLength(
+          retryCount
+        );
+        expect(screen.queryByTestId('autofix-single-run-stop')).not.toBeInTheDocument();
+      }
+    );
   });
 
   it('hides Add Context without autofix-single-run', () => {
@@ -535,6 +624,180 @@ describe('SeerDrawerContent', () => {
       expect(
         screen.getByRole('button', {name: 'Retry PR in org/repository'})
       ).toBeEnabled();
+    });
+
+    describe('single runs that stopped', () => {
+      // Seer adds a user block for every message it takes, starting with the
+      // request that began the run.
+      const requestBlock: ExplorerAutofixState['blocks'][number] = {
+        id: 'b0',
+        timestamp: '2026-01-01T00:00:00Z',
+        message: {role: 'user', content: 'Fix issue', metadata: {step: 'single_run'}},
+      };
+
+      const stoppedSingleRun: ExplorerAutofixState = {
+        run_id: 776,
+        feature_id: 'autofix_single_run',
+        status: 'error',
+        failure_reason: 'out_of_credits',
+        updated_at: '2026-01-01T00:00:00Z',
+        blocks: [
+          requestBlock,
+          {
+            id: 'b1',
+            timestamp: '2026-01-01T00:00:00Z',
+            message: {
+              role: 'assistant',
+              content: 'Reading the handler.',
+              metadata: {step: 'single_run'},
+            },
+          },
+        ],
+      };
+
+      const rootCauseBlock: ExplorerAutofixState['blocks'][number] = {
+        id: 'b1',
+        timestamp: '2026-01-01T00:00:00Z',
+        message: {
+          role: 'assistant',
+          content: 'Found the cause.',
+          metadata: {step: 'single_run'},
+        },
+        artifacts: [
+          {
+            key: 'single_run_root_cause',
+            reason: 'found',
+            data: {headline: 'Divides by zero', cause: 'Empty weights.'},
+          },
+        ],
+      };
+
+      it('shows the continue alert, checking credits for a new run', async () => {
+        mockCreditCheck('autofix_root_cause');
+        // SeerBillingFeature.AUTOFIX_AGENTIC_TRIAGE, which a new run isn't.
+        const stoppedRunCheck = mockCreditCheck('autofix_root_cause', true, 4);
+
+        render(
+          <SeerDrawerContent
+            aiConfig={makeAiConfig()}
+            autofix={makeAutofix({runState: {...stoppedSingleRun, billing_feature: 4}})}
+            group={GroupFixture()}
+          />,
+          {organization}
+        );
+
+        expect(await screen.findByTestId('seer-out-of-credits-cta')).toHaveTextContent(
+          'warning autofix-continue'
+        );
+        expect(stoppedRunCheck).not.toHaveBeenCalled();
+      });
+
+      it('shows the continue alert for a new run after a PR opened from it', async () => {
+        // Only a new run is mocked, so checking PR feedback shows no alert.
+        mockCreditCheck('autofix_root_cause');
+
+        render(
+          <SeerDrawerContent
+            aiConfig={makeAiConfig()}
+            autofix={makeAutofix({
+              runState: {
+                ...stoppedSingleRun,
+                blocks: [requestBlock, rootCauseBlock],
+                repo_pr_states: {'org/repository': AutofixRepoPRStateFixture()},
+              },
+            })}
+            group={GroupFixture()}
+          />,
+          {organization}
+        );
+
+        expect(await screen.findByTestId('seer-out-of-credits-cta')).toHaveTextContent(
+          'warning autofix-continue'
+        );
+      });
+
+      it('checks nothing for a reply that stopped, since the chat resends it', async () => {
+        const creditCheck = MockApiClient.addMockResponse({
+          url: creditCheckUrl,
+          body: {hasEnoughCredits: false},
+        });
+
+        render(
+          <SeerDrawerContent
+            aiConfig={makeAiConfig()}
+            autofix={makeAutofix({
+              runState: {
+                ...stoppedSingleRun,
+                // The reply is the run's second user block.
+                blocks: [
+                  requestBlock,
+                  rootCauseBlock,
+                  {
+                    id: 'b2',
+                    timestamp: '2026-01-01T00:01:00Z',
+                    message: {role: 'user', content: 'Also cover empty weights'},
+                  },
+                ],
+              },
+            })}
+            group={GroupFixture()}
+          />,
+          {organization}
+        );
+
+        expect(
+          await screen.findByText(
+            'Seer stopped before finishing the code changes because your organization does not have enough credits.'
+          )
+        ).toBeInTheDocument();
+        expect(screen.queryByTestId('seer-out-of-credits-cta')).not.toBeInTheDocument();
+        expect(creditCheck).not.toHaveBeenCalled();
+      });
+    });
+
+    it("checks a single run's PR feedback against the run's billing feature", async () => {
+      // SeerBillingFeature.AUTOFIX_AGENTIC_TRIAGE, which PR feedback is billed to.
+      mockCreditCheck('autofix_pr_iteration', false, 4);
+
+      render(
+        <SeerDrawerContent
+          aiConfig={makeAiConfig()}
+          autofix={makeAutofix({
+            runState: {
+              run_id: 777,
+              feature_id: 'autofix_single_run',
+              status: 'completed',
+              billing_feature: 4,
+              updated_at: '2026-01-01T00:00:00Z',
+              blocks: [
+                {
+                  id: 'b1',
+                  timestamp: '2026-01-01T00:00:00Z',
+                  message: {
+                    role: 'assistant',
+                    content: 'Opened a PR.',
+                    metadata: {step: 'single_run'},
+                  },
+                  artifacts: [
+                    {
+                      key: 'single_run_root_cause',
+                      reason: 'found',
+                      data: {headline: 'Divides by zero', cause: 'Empty weights.'},
+                    },
+                  ],
+                },
+              ],
+              repo_pr_states: {'org/repository': AutofixRepoPRStateFixture()},
+            },
+          })}
+          group={GroupFixture()}
+        />,
+        {organization}
+      );
+
+      expect(await screen.findByTestId('seer-out-of-credits-cta')).toHaveTextContent(
+        'warning autofix-continue'
+      );
     });
 
     it('does not check credits while a step is running', () => {

@@ -1,465 +1,440 @@
-import type * as React from 'react';
-import type {
-  ComponentProps,
-  HTMLAttributes,
-  ReactNode,
-  Ref,
-  RefObject,
-  TdHTMLAttributes,
-  ThHTMLAttributes,
-} from 'react';
-import {
-  createContext,
-  Fragment,
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import type {ComponentProps, HTMLAttributes, MouseEvent, ReactNode, Ref} from 'react';
+import {createContext, Fragment, useContext} from 'react';
+import {css} from '@emotion/react';
+import type {Theme} from '@emotion/react';
+import styled from '@emotion/styled';
 
-import {DragHandle} from '@sentry/scraps/dragHandle';
-import type {Responsive} from '@sentry/scraps/layout';
-import {useResponsivePropResolver} from '@sentry/scraps/layout/styles';
+import {Alert} from '@sentry/scraps/alert';
+import type {CSS} from '@sentry/scraps/cssTypes';
+import {Flex, type FlexProps} from '@sentry/scraps/layout';
 import type {LinkProps} from '@sentry/scraps/link';
-import {useStableMergeRef} from '@sentry/scraps/useStableMergeRef';
+import {PanelProvider} from '@sentry/scraps/panelProvider';
+import {Separator} from '@sentry/scraps/separator';
+import {Spinner} from '@sentry/scraps/spinner';
+import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 import {
-  COLUMN_ALIGN_JUSTIFY,
   type ColumnAlign,
-  getAriaSort,
-  SortableHeaderCell,
+  HeaderCellContent,
   type SortDirection,
 } from './sortableHeaderCell';
-import {
-  TableBody,
-  TableCell,
-  TableGrid,
-  TableHead,
-  TableHeadCell,
-  TableResizer,
-  TableRow,
-  TableStatusCell,
-} from './styles';
-import {useColumnResize} from './useColumnResize';
-import {useObservedColumnSize} from './useObservedColumnSize';
+import {emptyCellStyle, fullWidthCellStyle} from './styles';
+import {TableCore, type TableColumnConfig} from './tableCore';
 
-// Auto layout width.
-export const COL_WIDTH_UNDEFINED = -1;
+type TableDensity = 'compressed' | 'default' | 'comfortable';
 
-export const COL_WIDTH_MINIMUM = 90;
+export const TABLE_HEADER_ROW_HEIGHT = {
+  compressed: 26,
+  default: 40,
+  comfortable: 40,
+} as const satisfies Record<TableDensity, number>;
 
-export interface TableColumnConfig {
-  key: string;
-  resizable?: boolean;
-  /**
-   * Whether the column takes part in the layout, defaulting to `true`. A
-   * responsive value drops the column's track from the grid template and hides
-   * the cells in that position as the container crosses a breakpoint, and starts
-   * out hidden: `{'3xl': true}` is the same as `{zero: false, '3xl': true}`.
-   *
-   * Cells are matched to columns by position, so every column a row renders a
-   * cell for needs an entry here, in the order the cells are rendered.
-   */
-  visible?: Responsive<boolean>;
-  width?: Responsive<number | string>;
+const CELL_PADDING = {
+  compressed: 'xs md',
+  default: 'lg xl',
+  comfortable: 'xl',
+} as const satisfies Record<TableDensity, FlexProps<'td'>['padding']>;
+
+const DensityContext = createContext<TableDensity>('default');
+
+type TableSectionsProps =
+  | {
+      /**
+       * Render `children` as the table's sections, such as its `Head` and `Body`,
+       * instead of as the rows of a single body.
+       */
+      customSections: true;
+      header?: never;
+    }
+  | {
+      customSections?: false;
+      /** The header row, rendered into the table's `<thead>`. */
+      header?: ReactNode;
+    };
+
+type TableProps = Omit<HTMLAttributes<HTMLTableElement>, 'children'> &
+  TableSectionsProps & {
+    children?: ReactNode;
+    columns?: TableColumnConfig[];
+    density?: TableDensity;
+    flexibleLastColumn?: boolean;
+    maxHeight?: CSS['maxHeight'];
+    minimumColumnWidth?: number;
+    onColumnResize?: (index: number, width: number) => void;
+    prependColumnWidths?: string[];
+    ref?: Ref<HTMLTableElement>;
+    scrollable?: boolean;
+  };
+
+interface HeaderCellProps extends HTMLAttributes<HTMLTableCellElement> {
+  align?: ColumnAlign;
+  columnIndex?: number;
+  divider?: boolean;
+  handleSortClick?: (event: MouseEvent) => void;
+  replace?: boolean;
+  sort?: SortDirection;
+  to?: LinkProps['to'];
+  variant?: HeaderCellVariant;
 }
 
-interface ResolvedColumn extends Omit<TableColumnConfig, 'visible' | 'width'> {
-  hidden: boolean;
-  width?: number | string;
+interface RowProps extends HTMLAttributes<HTMLTableRowElement> {
+  ref?: Ref<HTMLTableRowElement>;
+  variant?: 'default' | 'faded';
 }
 
-type ResolvedWidth = number | string | undefined;
-
-function withHiddenBase(visible: Responsive<boolean> | undefined): Responsive<boolean> {
-  if (visible === undefined || typeof visible === 'boolean') {
-    return visible ?? true;
-  }
-
-  return {zero: false, ...visible};
-}
-
-function getDefaultColumnTrack(
-  width: ResolvedWidth,
-  {flexible, minimumColumnWidth}: {flexible: boolean; minimumColumnWidth: number}
-): string {
-  if (typeof width === 'string') {
-    return width;
-  }
-
-  if (width === undefined || width === COL_WIDTH_UNDEFINED) {
-    return `minmax(${minimumColumnWidth}px, auto)`;
-  }
-
-  if (width > minimumColumnWidth) {
-    return flexible ? `minmax(${width}px, auto)` : `${width}px`;
-  }
-
-  return flexible ? `minmax(${minimumColumnWidth}px, auto)` : `${minimumColumnWidth}px`;
-}
-
-function isFlexibleWidth(width: ResolvedWidth) {
-  // Content-sized minimums promise never to truncate, which a pinned width can't keep.
-  if (typeof width === 'string') {
-    return /\bauto\b|fr\b/.test(width) && !width.includes('content');
-  }
-
-  return width === undefined || width === COL_WIDTH_UNDEFINED;
-}
-
-interface TableContextValue {
-  lastColumnIndex: number;
-  minimumColumnWidth: number;
-  onResetColumnSize: (event: React.MouseEvent, index: number) => void;
-  onResizeEnd: () => void;
-  onResizeMove: (delta: number) => void;
-  onResizeStart: (index: number, cell: HTMLElement | null) => void;
-  resizableByIndex: boolean[];
-  tableRef: RefObject<HTMLTableElement | null>;
-}
-
-const TableContext = createContext<TableContextValue | null>(null);
-
-function useTableContext() {
-  return useContext(TableContext);
-}
-
-const DETACHED_TABLE_REF: RefObject<HTMLTableElement | null> = {current: null};
-
-export function useTableElement() {
-  return useTableContext()?.tableRef ?? DETACHED_TABLE_REF;
-}
-
-const EMPTY_COLUMNS: TableColumnConfig[] = [];
-
-export interface TableProps extends Omit<
-  HTMLAttributes<HTMLTableElement>,
-  'children' | 'onResize'
-> {
-  children: ReactNode;
-  columns?: TableColumnConfig[];
-  flexibleLastColumn?: boolean;
-  minimumColumnWidth?: number;
-  onColumnResize?: (index: number, width: number) => void;
-  prependColumnWidths?: string[];
-  ref?: RefObject<HTMLTableElement | null>;
-}
+type HeaderCellVariant = 'default' | 'first' | 'remaining' | 'full-width';
 
 export function Table({
   children,
-  columns = EMPTY_COLUMNS,
-  flexibleLastColumn = true,
-  minimumColumnWidth = COL_WIDTH_MINIMUM,
-  onColumnResize,
-  prependColumnWidths,
-  ref,
+  columns,
+  customSections,
+  density = 'default',
+  header,
   ...props
 }: TableProps) {
-  const internalRef = useRef<HTMLTableElement>(null);
-  const gridRef = ref ?? internalRef;
-
-  const [internalWidths, setInternalWidths] = useState<Record<string, number>>({});
-  const isControlled = !!onColumnResize;
-
-  const resolveResponsiveProp = useResponsivePropResolver();
-
-  // Responsive `width` and `visible` are resolved here rather than emitted as
-  // `@container` rules because the grid template is an inline style, which any
-  // stylesheet rule would lose to.
-  const resolvedColumns: ResolvedColumn[] = [];
-
-  for (const {visible, width, ...column} of columns) {
-    resolvedColumns.push({
-      ...column,
-      hidden: !resolveResponsiveProp(withHiddenBase(visible)),
-      width: resolveResponsiveProp(width),
-    });
-  }
-
-  const lastVisibleIndex = resolvedColumns.findLastIndex(column => !column.hidden);
-
-  const resolveWidth = (column: ResolvedColumn): ResolvedWidth =>
-    isControlled ? column.width : (internalWidths[column.key] ?? column.width);
-
-  const buildTemplate = (overrides?: ReadonlyMap<number, number>) => {
-    const tracks = resolvedColumns.flatMap((column, index) =>
-      column.hidden
-        ? []
-        : getDefaultColumnTrack(overrides?.get(index) ?? resolveWidth(column), {
-            flexible: flexibleLastColumn && index === lastVisibleIndex,
-            minimumColumnWidth,
-          })
-    );
-
-    if (!tracks.length) {
-      return '';
-    }
-
-    return [...(prependColumnWidths ?? []), ...tracks].join(' ');
-  };
-
-  const commitWidth = (index: number, width: number) => {
-    const key = resolvedColumns[index]?.key;
-
-    if (onColumnResize) {
-      onColumnResize(index, width);
-    } else if (key) {
-      setInternalWidths(current => ({...current, [key]: width}));
-    }
-  };
-
-  // A flexible column left of the dragged one would otherwise absorb the width
-  // change, leaving the handle in place while the columns before it move.
-  // Without a flexible last column, pinning could leave no column to absorb
-  // later container width changes, so those tables keep their flexible columns.
-  const measurePinnedWidths = (draggedIndex: number) => {
-    const pinned = new Map<number, number>();
-    const grid = gridRef.current;
-    if (!grid || !flexibleLastColumn) {
-      return pinned;
-    }
-
-    // Computed tracks are only usable once the browser has resolved them to pixels.
-    const tracks = getComputedStyle(grid).gridTemplateColumns.split(' ');
-    if (!tracks.every(track => track.endsWith('px'))) {
-      return pinned;
-    }
-
-    const columnTracks = tracks.slice(prependColumnWidths?.length ?? 0).values();
-
-    for (const [index, column] of resolvedColumns.slice(0, draggedIndex).entries()) {
-      if (column.hidden) {
-        continue;
-      }
-
-      const trackWidth = Math.round(parseFloat(columnTracks.next().value ?? ''));
-
-      // A column without a handle could never be reset to flexible again, and one
-      // narrower than the minimum would jump wider when pinned.
-      if (
-        column.resizable !== false &&
-        isFlexibleWidth(resolveWidth(column)) &&
-        trackWidth >= minimumColumnWidth
-      ) {
-        pinned.set(index, trackWidth);
-      }
-    }
-
-    return pinned;
-  };
-
-  const withResizedWidth = (
-    pinnedWidths: ReadonlyMap<number, number>,
-    index: number,
-    width: number
-  ) => new Map(pinnedWidths).set(index, Math.max(width, minimumColumnWidth));
-
-  const {applyTemplate, onResizeEnd, onResizeMove, onResizeStart} = useColumnResize({
-    gridRef,
-    getResizeTemplate: (index, newWidth, pinnedWidths) =>
-      buildTemplate(withResizedWidth(pinnedWidths, index, newWidth)),
-    onColumnResizeEnd: (index, newWidth, pinnedWidths) => {
-      for (const [columnIndex, width] of withResizedWidth(
-        pinnedWidths,
-        index,
-        newWidth
-      )) {
-        commitWidth(columnIndex, width);
-      }
-    },
-  });
-
-  const template = buildTemplate();
-
-  const redraw = useCallback(() => {
-    if (template) {
-      applyTemplate(template);
-    }
-  }, [applyTemplate, template]);
-
-  useLayoutEffect(() => {
-    redraw();
-  }, [redraw]);
-
-  useEffect(() => {
-    window.addEventListener('resize', redraw);
-    return () => window.removeEventListener('resize', redraw);
-  }, [redraw]);
-
-  const contextValue: TableContextValue = {
-    lastColumnIndex: lastVisibleIndex,
-    minimumColumnWidth,
-    onResetColumnSize: (event, index) => {
-      event.stopPropagation();
-
-      applyTemplate(buildTemplate(new Map([[index, COL_WIDTH_UNDEFINED]])));
-      commitWidth(index, COL_WIDTH_UNDEFINED);
-    },
-    onResizeEnd,
-    onResizeMove,
-    onResizeStart: (index, cell) =>
-      onResizeStart(index, cell, measurePinnedWidths(index)),
-    resizableByIndex: resolvedColumns.map(
-      column => !column.hidden && column.resizable !== false
-    ),
-    tableRef: gridRef,
-  };
+  // Most tables have fixed layouts, so their columns resize only when they opt in.
+  const resolvedColumns = (columns ?? []).map(column => ({resizable: false, ...column}));
 
   return (
-    <TableContext value={contextValue}>
-      <TableGrid
-        role="table"
-        {...props}
-        hiddenColumnIndexes={resolvedColumns.flatMap((column, index) =>
-          column.hidden ? [index] : []
-        )}
-        ref={gridRef}
-        style={template ? {...props.style, gridTemplateColumns: template} : props.style}
-      >
-        {children}
-      </TableGrid>
-    </TableContext>
+    <StyledTable columns={resolvedColumns} density={density} {...props}>
+      <DensityContext value={density}>
+        <PanelProvider>
+          {customSections ? (
+            children
+          ) : (
+            <Fragment>
+              {header ? <TableCore.Head>{header}</TableCore.Head> : null}
+              <TableCore.Body>{children}</TableCore.Body>
+            </Fragment>
+          )}
+        </PanelProvider>
+      </DensityContext>
+    </StyledTable>
   );
 }
 
-function Head(props: ComponentProps<typeof TableHead>) {
-  return <TableHead role="rowgroup" {...props} />;
-}
-
-function Body(props: ComponentProps<typeof TableBody>) {
-  return <TableBody role="rowgroup" {...props} />;
-}
-
-function Row(props: ComponentProps<typeof TableRow>) {
-  return <TableRow role="row" {...props} />;
-}
-
-function Cell(props: ComponentProps<typeof TableCell>) {
-  return <TableCell role="cell" {...props} />;
-}
-
-interface HeadCellProps extends Omit<ThHTMLAttributes<HTMLTableCellElement>, 'align'> {
-  align?: ColumnAlign;
-  /**
-   * The head cell's position in `columns`, which a resizable table passes so the
-   * handle knows which column it drags.
-   */
-  columnIndex?: number;
-  onSort?: (event: React.MouseEvent) => void;
-  overlays?: ReactNode;
-  ref?: Ref<HTMLTableCellElement>;
-  /**
-   * Whether `to` should replace the history entry rather than pushing a new one.
-   */
-  replace?: boolean;
-  sort?: SortDirection;
-  /**
-   * Sort destination to navigate to on sort.
-   */
-  to?: LinkProps['to'];
-}
-
-function HeadCell({
+function HeaderCell({
   align,
   children,
-  columnIndex,
-  onSort,
-  overlays,
-  ref,
-  replace,
   sort,
+  handleSortClick,
   to,
+  variant = 'default',
+  divider,
   ...props
-}: HeadCellProps) {
-  const context = useTableContext();
-  const index = columnIndex;
-
-  const showResizer =
-    context !== null &&
-    index !== undefined &&
-    index !== context.lastColumnIndex &&
-    context.resizableByIndex[index] === true;
-
-  const sortable = !!onSort || !!sort || !!overlays || !!to;
-
-  const cellRef = useRef<HTMLTableCellElement>(null);
-  const getMergedRef = useStableMergeRef(cellRef);
-  const {max, width} = useObservedColumnSize(cellRef);
-  const fallbackId = useId();
-  const cellId = props.id || fallbackId;
+}: HeaderCellProps) {
+  const density = useContext(DensityContext);
+  const showDivider = divider ?? (children !== undefined && children !== null);
 
   return (
-    <TableHeadCell
-      aria-sort={getAriaSort(sort)}
+    <ColumnHeaderCell
       {...props}
-      id={cellId}
-      justify={align && COLUMN_ALIGN_JUSTIFY[align]}
-      ref={getMergedRef(ref)}
-      role="columnheader"
-    >
-      {sortable ? (
-        <SortableHeaderCell
-          align={align}
-          direction={sort}
-          onSort={onSort}
-          overlays={overlays}
-          replace={replace}
-          to={to}
-        >
-          {children}
-        </SortableHeaderCell>
-      ) : (
+      align={align}
+      density={density}
+      interactive={!!(handleSortClick || to)}
+      onSort={handleSortClick}
+      // Always truthy, so HeadCell wraps the content even without a divider.
+      overlays={
         <Fragment>
-          {overlays}
-          {children}
+          {showDivider && <HeaderDivider orientation="vertical" aria-hidden />}
         </Fragment>
-      )}
-      {showResizer && (
-        <TableResizer onContextMenu={event => event.preventDefault()}>
-          <DragHandle
-            aria-labelledby={cellId}
-            isSizedFirst
-            max={Math.max(max, context.minimumColumnWidth)}
-            min={context.minimumColumnWidth}
-            orientation="horizontal"
-            value={Math.max(width, context.minimumColumnWidth)}
-            variant="ghost"
-            onDoubleClick={event => context.onResetColumnSize(event, index)}
-            onMove={context.onResizeMove}
-            onMoveEnd={context.onResizeEnd}
-            onMoveStart={() => context.onResizeStart(index, cellRef.current)}
-          />
-        </TableResizer>
-      )}
-    </TableHeadCell>
+      }
+      to={to}
+      scope="col"
+      sort={sort}
+      variant={variant}
+    >
+      {children}
+    </ColumnHeaderCell>
   );
 }
 
-function Status({children, ...props}: TdHTMLAttributes<HTMLTableCellElement>) {
+type CustomHeaderCellProps = Omit<
+  ComponentProps<typeof TableCore.HeadCell>,
+  'align' | 'onSort' | 'overlays' | 'replace' | 'sort' | 'to'
+>;
+
+function CustomHeaderCell(props: CustomHeaderCellProps) {
+  return <TableCore.HeadCell scope="col" {...props} />;
+}
+
+function HeaderRow(props: Omit<ComponentProps<typeof StyledHeaderRow>, 'density'>) {
+  const density = useContext(DensityContext);
+
+  return <StyledHeaderRow density={density} {...props} />;
+}
+
+function Row({children, variant = 'default', ref, ...props}: RowProps) {
+  const density = useContext(DensityContext);
+
   return (
-    <Row>
-      <TableStatusCell {...props} role="cell">
-        {children}
-      </TableStatusCell>
+    <StyledRow divider={density === 'default'} variant={variant} ref={ref} {...props}>
+      {children}
+    </StyledRow>
+  );
+}
+
+function RowCell({children, ...props}: FlexProps<'td'>) {
+  const density = useContext(DensityContext);
+
+  return (
+    <Flex
+      as="td"
+      role="cell"
+      align="center"
+      overflow="hidden"
+      padding={CELL_PADDING[density]}
+      {...props}
+    >
+      {children}
+    </Flex>
+  );
+}
+
+const StyledTable = styled(TableCore, {
+  shouldForwardProp: prop =>
+    prop !== 'density' && prop !== 'maxHeight' && prop !== 'scrollable',
+})<{density: TableDensity; maxHeight?: CSS['maxHeight']; scrollable?: boolean}>`
+  background: ${p => p.theme.tokens.background.primary};
+  border: 1px solid ${p => p.theme.tokens.border.primary};
+  border-radius: ${p => p.theme.radius.md};
+  position: relative;
+  margin: 0;
+  width: 100%;
+  overflow: ${p => (p.scrollable ? 'auto' : 'hidden')};
+
+  ${p =>
+    p.density === 'compressed' &&
+    css`
+      font-size: ${p.theme.font.size.sm};
+    `}
+
+  ${p =>
+    p.maxHeight &&
+    css`
+      max-height: ${p.maxHeight};
+      min-height: 0;
+    `}
+
+  /* Pin the header to a definite track in tables that can scroll; a content-based
+     header track lets Safari mis-size the <thead> on back/forward navigation. */
+  ${p =>
+    (p.scrollable || p.maxHeight) &&
+    css`
+      &:has(> thead + tbody) {
+        grid-template-rows: ${TABLE_HEADER_ROW_HEIGHT[p.density]}px auto;
+      }
+
+      &:has(> thead + tbody + tbody) {
+        grid-template-rows: ${TABLE_HEADER_ROW_HEIGHT[p.density]}px fit-content(100%) auto;
+      }
+    `}
+`;
+
+const StyledHeaderRow = styled(TableCore.Row, {
+  shouldForwardProp: prop => prop !== 'density',
+})<{density: TableDensity}>`
+  background: ${p => p.theme.tokens.background.secondary};
+  border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
+  border-radius: calc(${p => p.theme.radius.md} + 1px)
+    calc(${p => p.theme.radius.md} + 1px) 0 0;
+  text-transform: none;
+  justify-content: left;
+  padding: 0;
+  min-height: ${p => TABLE_HEADER_ROW_HEIGHT[p.density]}px;
+  align-items: center;
+`;
+
+const StyledRow = styled(TableCore.Row, {shouldForwardProp: prop => prop !== 'variant'})<{
+  variant?: 'default' | 'faded';
+}>`
+  align-items: center;
+
+  ${p =>
+    p.variant === 'faded' &&
+    css`
+      [role='cell'] {
+        opacity: 0.8;
+      }
+    `}
+`;
+
+const HeaderDivider = styled(Separator)`
+  position: absolute;
+  left: 0;
+  align-self: center;
+  height: 14px;
+`;
+
+const ColumnHeaderCell = styled(TableCore.HeadCell, {
+  shouldForwardProp: prop =>
+    prop !== 'density' && prop !== 'interactive' && prop !== 'variant',
+})<{
+  density: TableDensity;
+  interactive: boolean;
+  variant: HeaderCellVariant;
+  align?: ColumnAlign;
+}>`
+  outline: none;
+  padding: 0 ${p => (p.density === 'compressed' ? p.theme.space.md : p.theme.space.xl)};
+  font-weight: ${p => p.theme.font.weight.sans.medium};
+  font-size: ${p => (p.density === 'compressed' ? p.theme.font.size.sm : p.theme.font.size.md)};
+  color: ${p => p.theme.tokens.content.secondary};
+
+  display: flex;
+  align-items: center;
+  position: relative;
+  justify-content: space-between;
+  height: 100%;
+
+  ${HeaderCellContent} {
+    flex: 1;
+    height: 100%;
+    min-width: 0;
+
+    ${p =>
+      p.interactive &&
+      css`
+        &::after {
+          content: '';
+          inset: 0;
+          pointer-events: none;
+          position: absolute;
+        }
+
+        &:hover:where(:not(:focus-visible))::after {
+          background: ${p.theme.tokens.interactive.transparent.neutral.background.hover};
+        }
+
+        &:active::after {
+          background: ${p.theme.tokens.interactive.transparent.neutral.background.active};
+        }
+      `}
+  }
+
+  ${p =>
+    !p.align &&
+    css`
+      ${HeaderCellContent} {
+        justify-content: space-between;
+      }
+    `}
+
+  ${HeaderCellContent}:focus-visible {
+    box-shadow: inset 0 0 0 2px ${p => p.theme.tokens.focus.default};
+  }
+
+  &:first-child {
+    ${HeaderDivider} {
+      display: none;
+    }
+  }
+
+  &[aria-sort] {
+    color: ${p => p.theme.tokens.content.primary};
+  }
+
+  ${p =>
+    p.variant === 'first' &&
+    css`
+      grid-column: 1;
+    `}
+
+  ${p =>
+    p.variant === 'remaining' &&
+    css`
+      grid-column: 2 / -1;
+    `}
+
+  ${p =>
+    p.variant === 'full-width' &&
+    css`
+      grid-column: 1 / -1;
+      padding: 0;
+    `}
+`;
+
+const rowLinkStyle = (p: {theme: Theme}) => css`
+  /** Adjust margin/padding to account for StyledRowCell padding */
+  margin: -${p.theme.space.lg} -${p.theme.space.xl};
+  padding: ${p.theme.space.lg} ${p.theme.space.xl};
+
+  /** Ensure cursor is set in case this is applied to a div */
+  cursor: pointer;
+
+  &:before {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+`;
+
+const FullWidthCell = styled(RowCell)`
+  grid-column: 1 / -1;
+  ${fullWidthCellStyle}
+`;
+
+function FullWidthRow({children, ...props}: RowProps) {
+  return (
+    <Row {...props}>
+      <FullWidthCell>{children}</FullWidthCell>
     </Row>
   );
 }
 
-function StatusBody(props: TdHTMLAttributes<HTMLTableCellElement>) {
+const Empty = styled(TableCore.Status)`
+  ${emptyCellStyle}
+`;
+
+function Loading(props: ComponentProps<typeof Empty>) {
   return (
-    <Body>
-      <Status {...props} />
-    </Body>
+    <Empty {...props}>
+      <Spinner />
+    </Empty>
   );
 }
 
-Table.Body = Body;
-Table.Cell = Cell;
-Table.Head = Head;
-Table.HeadCell = HeadCell;
+interface ErrorStatusProps {
+  className?: string;
+  message?: ReactNode;
+  onRetry?: () => void;
+}
+
+function ErrorStatus({className, message, onRetry}: ErrorStatusProps) {
+  const {t} = useTranslation();
+
+  return (
+    <Empty>
+      <Alert.Container>
+        <Alert
+          variant="danger"
+          data-test-id="loading-error"
+          className={className}
+          trailingItems={
+            onRetry && (
+              <Alert.Button onClick={onRetry} variant="secondary">
+                {t('Retry')}
+              </Alert.Button>
+            )
+          }
+        >
+          {message ?? t('There was an error loading data.')}
+        </Alert>
+      </Alert.Container>
+    </Empty>
+  );
+}
+
+Table.Body = TableCore.Body;
+Table.Head = TableCore.Head;
+Table.HeaderRow = HeaderRow;
+Table.HeaderCell = HeaderCell;
+Table.CustomHeaderCell = CustomHeaderCell;
 Table.Row = Row;
-Table.Status = Status;
-Table.StatusBody = StatusBody;
+Table.RowCell = RowCell;
+Table.rowLinkStyle = rowLinkStyle;
+Table.Empty = Empty;
+Table.Error = ErrorStatus;
+Table.Loading = Loading;
+Table.FullWidthCell = FullWidthCell;
+Table.FullWidthRow = FullWidthRow;

@@ -91,7 +91,7 @@ _ACTIVITY_ONLY_PROPERTIES: dict[ActivityType, dict[str, dict[str, Any]]] = {
             "description": "Release the issue was resolved in before it regressed",
         },
     },
-    # issues/update_inbox.py
+    # Historical manual-review activity data.
     ActivityType.AUTO_SET_ONGOING: {
         "manually": {
             "type": "boolean",
@@ -195,6 +195,7 @@ def _data_overrides(resolve: Callable[[Any], dict[str, Any]]) -> dict[str, dict[
     from sentry.api.serializers.models.activity import ResolvedMention
     from sentry.api.serializers.models.commit import CommitSerializerResponseWithReleases
     from sentry.api.serializers.models.group import BaseGroupSerializerResponse
+    from sentry.api.serializers.models.groupactionlogentry import SuggestedActionResponse
     from sentry.api.serializers.models.pullrequest import PullRequestSerializerResponse
 
     commit = _nullable(resolve(CommitSerializerResponseWithReleases), "The commit")
@@ -202,6 +203,44 @@ def _data_overrides(resolve: Callable[[Any], dict[str, Any]]) -> dict[str, dict[
     commit_data = _object({"commit": commit})
     pull_request_data = _object({"pullRequest": pull_request})
     fingerprints = {"type": "array", "items": {"type": "string"}, "description": "Fingerprints"}
+    investigation = _object(
+        {
+            "id": {"type": "string", "description": "ID of the investigation"},
+            "title": {"type": "string", "description": "Investigation title"},
+            "status": {
+                "type": "string",
+                "enum": ["active", "archived"],
+                "description": "Whether the investigation is archived",
+            },
+            "runStatus": _nullable(
+                {"type": "string"},
+                "Current run status, such as pending, processing, or completed. Null without a run.",
+            ),
+            "runPhase": _nullable(
+                {"type": "string"},
+                "Current run phase, such as planning or investigating. Null without a run.",
+            ),
+            "summary": _nullable({"type": "string"}, "The investigation's one-line conclusion"),
+            "summaryDescription": _nullable(
+                {"type": "string"}, "A longer summary of the investigation, if available"
+            ),
+            "suggestedActions": {
+                "type": "array",
+                "items": resolve(SuggestedActionResponse),
+                "description": "Current suggestions, with the primary action first",
+            },
+        },
+        required=(
+            "id",
+            "title",
+            "status",
+            "runStatus",
+            "runPhase",
+            "summary",
+            "summaryDescription",
+            "suggestedActions",
+        ),
+    )
     return {
         "note": _object(
             {
@@ -299,24 +338,31 @@ def _data_overrides(resolve: Callable[[Any], dict[str, Any]]) -> dict[str, dict[
                     "type": "string",
                     "description": "ID of the event the assessment is based on",
                 },
+                "runUuid": {
+                    "type": "string",
+                    "nullable": True,
+                    "description": "UUID of the Seer run that produced the assessment",
+                },
+                "promptVersion": {
+                    "type": "string",
+                    "nullable": True,
+                    "description": "Version of the prompt that produced the assessment",
+                },
             },
-            required=("score", "level", "description", "citations", "sourceEventId"),
+            required=(
+                "score",
+                "level",
+                "description",
+                "citations",
+                "sourceEventId",
+                "runUuid",
+                "promptVersion",
+            ),
         ),
         "investigation_linked": _object(
             {
                 "investigation": _nullable(
-                    _object(
-                        {
-                            "id": {"type": "string", "description": "ID of the investigation"},
-                            "title": {"type": "string", "description": "Investigation title"},
-                            "status": {
-                                "type": "string",
-                                "enum": ["active", "archived"],
-                                "description": "Whether the investigation is archived",
-                            },
-                        },
-                        required=("id", "title", "status"),
-                    ),
+                    investigation,
                     "The investigation that linked the issue, or null once it's deleted",
                 ),
                 "hypothesisId": {"type": "string", "description": "ID of the hypothesis"},
@@ -331,6 +377,15 @@ def _data_overrides(resolve: Callable[[Any], dict[str, Any]]) -> dict[str, dict[
                 },
             },
             required=("investigation", "hypothesisId", "hypothesisStatement", "reason"),
+        ),
+        "investigation_started": _object(
+            {
+                "investigation": _nullable(
+                    investigation,
+                    "The investigation that started from the issue, or null once it's deleted",
+                ),
+            },
+            required=("investigation",),
         ),
     }
 

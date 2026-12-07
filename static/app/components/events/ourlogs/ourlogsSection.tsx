@@ -2,14 +2,21 @@ import {useCallback, useEffect, useMemo, useRef} from 'react';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 import {useQuery} from '@tanstack/react-query';
+import {
+  createLoader,
+  parseAsBoolean,
+  parseAsString,
+  useQueryState,
+  useQueryStates,
+} from 'nuqs';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {useDrawer} from '@sentry/scraps/drawer';
 import {Grid, Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
 import {ISSUE_DETAILS_LAZY_RENDER_OBSERVER_OPTIONS} from 'sentry/components/events/issueDetailsLazyRender';
 import {LazyRender} from 'sentry/components/lazyRender';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
@@ -20,7 +27,6 @@ import {getReplayIdFromEvent} from 'sentry/utils/replays/getReplayIdFromEvent';
 import {replayRecordApiOptions} from 'sentry/utils/replays/hooks/useReplayData';
 import {mapResponseToReplayRecord} from 'sentry/utils/replays/replayDataUtils';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {EXPLORE_FIVE_MIN_STALE_TIME} from 'sentry/views/explore/constants';
 import {
@@ -39,9 +45,17 @@ import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {OurlogsDrawer} from './ourlogsDrawer';
 import {useEventLogsUrl} from './useEventLogsUrl';
 
+const logsDrawerParser = parseAsBoolean.withDefault(false);
+const logsDrawerParsers = {
+  [LOGS_DRAWER_QUERY_PARAM]: logsDrawerParser,
+  expandedLogId: parseAsString,
+};
+const loadLogsDrawerParams = createLoader(logsDrawerParsers);
+
 export function OurlogsSection({event, group}: {event: Event; group: Group}) {
   const location = useLocation();
   const organization = useOrganization();
+  const [isDrawerInUrl] = useQueryState(LOGS_DRAWER_QUERY_PARAM, logsDrawerParser);
   const traceId = event.contexts?.trace?.trace_id;
 
   // Replay-generated issues (eg. rage clicks) may not carry a usable trace context,
@@ -91,10 +105,7 @@ export function OurlogsSection({event, group}: {event: Event; group: Group}) {
 
   return (
     <LazyRender
-      disabled={
-        location.query[LOGS_DRAWER_QUERY_PARAM] === 'true' ||
-        location.hash === `#${SectionKey.LOGS}`
-      }
+      disabled={isDrawerInUrl || location.hash === `#${SectionKey.LOGS}`}
       observerOptions={ISSUE_DETAILS_LAZY_RENDER_OBSERVER_OPTIONS}
       withoutContainer
     >
@@ -119,8 +130,9 @@ function OurlogsSectionContent({
   freeze: LogsFrozenContextProviderProps;
 }) {
   const organization = useOrganization();
-  const navigate = useNavigate();
-  const location = useLocation();
+  const [drawerQuery, setDrawerQuery] = useQueryStates(logsDrawerParsers);
+  const isDrawerInUrl = drawerQuery[LOGS_DRAWER_QUERY_PARAM];
+  const {expandedLogId} = drawerQuery;
   const feature = organization.features.includes('ourlogs-enabled');
   const tableData = useLogsPageDataQueryResult();
   const logsSearch = useQueryParamsSearch();
@@ -132,23 +144,16 @@ function OurlogsSectionContent({
   const logsUrl = useEventLogsUrl(event);
 
   const onOpenLogsDrawer = useCallback(
-    (e: React.MouseEvent, expandedLogId?: string) => {
+    (e: React.MouseEvent, logItemId?: string) => {
       e.stopPropagation();
       trackAnalytics('logs.issue_details.drawer_opened', {organization});
 
-      navigate(
-        {
-          ...location,
-          query: {
-            ...location.query,
-            [LOGS_DRAWER_QUERY_PARAM]: 'true',
-            ...(expandedLogId && {expandedLogId}),
-          },
-        },
-        {replace: true}
-      );
+      setDrawerQuery({
+        [LOGS_DRAWER_QUERY_PARAM]: true,
+        ...(logItemId && {expandedLogId: logItemId}),
+      });
     },
-    [navigate, location, organization]
+    [setDrawerQuery, organization]
   );
 
   const onEmbeddedRowClick = useCallback(
@@ -159,10 +164,7 @@ function OurlogsSectionContent({
   );
 
   useEffect(() => {
-    const shouldOpenDrawer = location.query[LOGS_DRAWER_QUERY_PARAM] === 'true';
-    if (shouldOpenDrawer) {
-      const expandedLogId = location.query.expandedLogId as string | undefined;
-
+    if (isDrawerInUrl) {
       openDrawer(
         () => (
           <LogsQueryParamsProvider
@@ -187,28 +189,19 @@ function OurlogsSectionContent({
         {
           ariaLabel: 'logs drawer',
           drawerKey: 'logs-issue-drawer',
+          shouldCloseOnLocationChange: nextLocation =>
+            !loadLogsDrawerParams(nextLocation.search ?? '')[LOGS_DRAWER_QUERY_PARAM],
           shouldCloseOnInteractOutside: element => {
             const viewAllButton = viewAllButtonRef.current;
             return !viewAllButton?.contains(element);
           },
           onClose: () => {
-            navigate(
-              {
-                ...location,
-                query: {
-                  ...location.query,
-                  [LOGS_DRAWER_QUERY_PARAM]: undefined,
-                  expandedLogId: undefined,
-                },
-              },
-              {replace: true}
-            );
+            setDrawerQuery(null);
           },
         }
       );
     }
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [location.query, freeze, event, openDrawer, navigate, location]);
+  }, [isDrawerInUrl, expandedLogId, freeze, event, openDrawer, setDrawerQuery]);
   if (!feature) {
     return null;
   }
@@ -237,7 +230,7 @@ function OurlogsSectionContent({
     >
       <Stack>
         <SmallTable>
-          <SimpleTable.Body>
+          <Table.Body>
             {abbreviatedTableData?.map((row, index) => (
               <LogRowContent
                 dataRow={row}
@@ -251,7 +244,7 @@ function OurlogsSectionContent({
                 onEmbeddedRowClick={onEmbeddedRowClick}
               />
             ))}
-          </SimpleTable.Body>
+          </Table.Body>
         </SmallTable>
         {tableData.data && tableData.data.length > 5 ? (
           <div>

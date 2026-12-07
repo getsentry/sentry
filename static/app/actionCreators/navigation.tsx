@@ -7,8 +7,8 @@ import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
 
 export function navigateTo(
   to: string | {pathname: string; query?: Query},

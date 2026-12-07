@@ -10,6 +10,8 @@ from sentry.db.models.fields.slug import SentrySlugField
 from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
 from sentry.deletions.tasks.hybrid_cloud import schedule_hybrid_cloud_foreign_key_jobs_control
 from sentry.grouping.grouptype import ErrorGroupType
+from sentry.hybridcloud.models.outbox import CellOutbox
+from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.integrations.models.external_issue import ExternalIssue
@@ -55,6 +57,7 @@ from sentry.workflow_engine.models import (
     Workflow,
     WorkflowDataConditionGroup,
 )
+from sentry.workflow_engine.types import WorkflowType
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 from sentry.workflow_engine.typings.notification_action import ActionTarget
 
@@ -552,7 +555,7 @@ class TestProjectTransfer(TestCase):
         ).exists()
 
     def test_transfer_invalidates_activity_workflows_for_both_organizations(self) -> None:
-        self.workflow.update(type=Workflow.Type.INBOX)
+        self.workflow.update(type=WorkflowType.INBOX)
         assert get_activity_workflows_by_organization(self.from_org.id, None) == {self.workflow}
         assert get_activity_workflows_by_organization(self.to_org.id, None) == set()
 
@@ -1153,7 +1156,7 @@ class CopyProjectSettingsTest(TestCase):
     def test_simple(self) -> None:
         project = self.create_project(fire_project_created=True)
 
-        assert project.copy_settings_from(self.other_project.id)
+        assert project.copy_settings_from(self.other_project.id, updated_by_id=None)
         self.assert_settings_copied(project)
         self.assert_other_project_settings_not_changed()
 
@@ -1163,7 +1166,7 @@ class CopyProjectSettingsTest(TestCase):
         ProjectTeam.objects.create(team=self.create_team(), project=project)
         self.create_environment(project=project)
 
-        assert project.copy_settings_from(self.other_project.id)
+        assert project.copy_settings_from(self.other_project.id, updated_by_id=None)
         self.assert_settings_copied(project)
         self.assert_other_project_settings_not_changed()
 
@@ -1171,7 +1174,7 @@ class CopyProjectSettingsTest(TestCase):
         self.other_project.update_option("sentry:releases", ["1.*"])
         project = self.create_project(fire_project_created=True)
 
-        assert project.copy_settings_from(self.other_project.id)
+        assert project.copy_settings_from(self.other_project.id, updated_by_id=None)
 
         assert project.get_option("sentry:releases") == ["1.*"]
         row = CustomInboundFilter.objects.get(project_id=project.id)
@@ -1191,7 +1194,7 @@ class CopyProjectSettingsTest(TestCase):
         )
         project = self.create_project(fire_project_created=True)
 
-        assert project.copy_settings_from(self.other_project.id)
+        assert project.copy_settings_from(self.other_project.id, updated_by_id=None)
 
         row = CustomInboundFilter.objects.get(project_id=project.id)
         assert row.name == "Old builds"
@@ -1330,3 +1333,17 @@ class ProjectDeletionTest(TestCase):
 
             # Ensure they are all now gone.
             assert not UserOption.objects.filter(project_id=proj_id).exists()
+
+    def test_option_leaves_outbox_pending(self) -> None:
+        pending = CellOutbox.objects.filter(category=OutboxCategory.PROJECT_UPDATE)
+        drained_project = self.create_project()
+        deferred_project = self.create_project()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            drained_project.delete()
+        assert not pending.exists()
+
+        option = "hybridcloud.outbox.project_delete_async.enabled"
+        with self.options({option: True}), self.captureOnCommitCallbacks(execute=True):
+            deferred_project.delete()
+        assert pending.exists()

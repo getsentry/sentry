@@ -6,9 +6,11 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {IconList} from '@sentry/icons/list';
 import {IconWarning} from '@sentry/icons/warning';
 import * as Sentry from '@sentry/react';
+import {parseAsString, useQueryStates} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import type {Client} from 'sentry/api';
@@ -19,7 +21,6 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {NotAvailable} from 'sentry/components/notAvailable';
 import {extractSelectionParameters} from 'sentry/components/pageFilters/parse';
 import {Panel} from 'sentry/components/panels/panel';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct, tn} from 'sentry/locale';
 import {
   SessionFieldWithOperation,
@@ -37,11 +38,10 @@ import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
-import {decodeList, decodeScalar} from 'sentry/utils/queryString';
 import {getCount, getCrashFreeRate, getSessionStatusRate} from 'sentry/utils/sessions';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   displaySessionStatusPercent,
@@ -84,6 +84,12 @@ function ChartDiff({
   );
 }
 
+const releaseComparisonChartParsers = {
+  chart: parseAsString,
+  environment: parseAsStringArray,
+  project: parseAsStringArray,
+};
+
 type Props = {
   allSessions: SessionApiResponse | null;
   api: Client;
@@ -121,7 +127,8 @@ export function ReleaseComparisonChart({
   const theme = useTheme();
   const organization = useOrganization();
   const location = useLocation();
-  const navigate = useNavigate();
+  const [{chart: chartParam, environment, project: projects}, setQueryParams] =
+    useQueryStates(releaseComparisonChartParsers);
   const [issuesTotals, setIssuesTotals] = useState<IssuesTotals>(null);
   const [eventsTotals, setEventsTotals] = useState<EventsTotals>(null);
   const [eventsLoading, setEventsLoading] = useState(false);
@@ -143,7 +150,7 @@ export function ReleaseComparisonChart({
   );
 
   useEffect(() => {
-    const chartInUrl = decodeScalar(location.query.chart) as ReleaseComparisonChartType;
+    const chartInUrl = (chartParam || undefined) as ReleaseComparisonChartType;
     if (
       [
         ReleaseComparisonChartType.HEALTHY_SESSIONS,
@@ -179,13 +186,13 @@ export function ReleaseComparisonChart({
     ) {
       setIsOtherExpanded(true);
     }
-  }, [location.query.chart]);
+  }, [chartParam]);
 
   const fetchEventsTotals = useCallback(async () => {
     const url = `/organizations/${organization.slug}/events/`;
     const commonQuery = {
-      environment: decodeList(location.query.environment),
-      project: decodeList(location.query.project),
+      environment,
+      project: projects,
       start,
       end,
       ...(period ? {statsPeriod: period} : {}),
@@ -257,8 +264,8 @@ export function ReleaseComparisonChart({
   }, [
     api,
     end,
-    location.query.environment,
-    location.query.project,
+    environment,
+    projects,
     organization.slug,
     period,
     release.version,
@@ -277,7 +284,7 @@ export function ReleaseComparisonChart({
         {
           query: {
             project: project.id,
-            environment: decodeList(location.query.environment),
+            environment,
             start,
             end,
             ...(period ? {statsPeriod: period} : {}),
@@ -297,7 +304,7 @@ export function ReleaseComparisonChart({
   }, [
     api,
     end,
-    location.query.environment,
+    environment,
     organization.slug,
     period,
     project.id,
@@ -950,7 +957,7 @@ export function ReleaseComparisonChart({
 
   function handleChartChange(chartType: ReleaseComparisonChartType) {
     trackAnalytics('releases.change_chart_type', {organization, chartType});
-    navigate({...location, query: {...location.query, chart: chartType}});
+    setQueryParams({chart: chartType}, {history: 'push'});
   }
 
   function handleExpanderToggle(chartType: ReleaseComparisonChartType) {
@@ -964,24 +971,24 @@ export function ReleaseComparisonChart({
 
   function getTableHeaders(withExpanders: boolean) {
     const headers = [
-      <SimpleTable.HeaderCell key="description">
+      <Table.HeaderCell key="description">
         <DescriptionCell>{t('Description')}</DescriptionCell>
-      </SimpleTable.HeaderCell>,
-      <SimpleTable.HeaderCell align="right" key="releases">
+      </Table.HeaderCell>,
+      <Table.HeaderCell align="right" key="releases">
         <Cell>{t('All Releases')}</Cell>
-      </SimpleTable.HeaderCell>,
-      <SimpleTable.HeaderCell align="right" key="release">
+      </Table.HeaderCell>,
+      <Table.HeaderCell align="right" key="release">
         <Cell>{t('This Release')}</Cell>
-      </SimpleTable.HeaderCell>,
-      <SimpleTable.HeaderCell align="right" key="change">
+      </Table.HeaderCell>,
+      <Table.HeaderCell align="right" key="change">
         <Cell>{t('Change')}</Cell>
-      </SimpleTable.HeaderCell>,
+      </Table.HeaderCell>,
     ];
     if (withExpanders) {
       headers.push(
-        <SimpleTable.HeaderCell align="right" key="expanders">
+        <Table.HeaderCell align="right" key="expanders">
           <Cell />
-        </SimpleTable.HeaderCell>
+        </Table.HeaderCell>
       );
     }
     return headers;
@@ -993,12 +1000,10 @@ export function ReleaseComparisonChart({
     additionalCharts.splice(0, additionalCharts.length);
   }
 
-  let activeChart = decodeScalar(
-    location.query.chart,
-    hasHealthData
+  let activeChart = (chartParam ||
+    (hasHealthData
       ? ReleaseComparisonChartType.CRASH_FREE_SESSIONS
-      : ReleaseComparisonChartType.FAILURE_RATE
-  ) as ReleaseComparisonChartType;
+      : ReleaseComparisonChartType.FAILURE_RATE)) as ReleaseComparisonChartType;
 
   let chart = [...charts, ...additionalCharts].find(ch => ch.type === activeChart);
 
@@ -1111,29 +1116,27 @@ export function ReleaseComparisonChart({
           {key: 'change', width: 'minmax(min-content, 1fr)'},
           ...(withExpanders ? [{key: 'expanders', width: '75px'}] : []),
         ]}
-        header={
-          <SimpleTable.HeaderRow>{getTableHeaders(withExpanders)}</SimpleTable.HeaderRow>
-        }
+        header={<Table.HeaderRow>{getTableHeaders(withExpanders)}</Table.HeaderRow>}
       >
         {chartRows}
         {additionalCharts.length > 0 && (
           <ShowMoreRow onClick={() => setIsOtherExpanded(!isOtherExpanded)}>
-            <SimpleTable.RowCell>
+            <Table.RowCell>
               <ShowMoreTitle>
                 <IconList size="xs" />
                 {isOtherExpanded
                   ? tn('Hide %s Other', 'Hide %s Others', additionalCharts.length)
                   : tn('Show %s Other', 'Show %s Others', additionalCharts.length)}
               </ShowMoreTitle>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end" column="2 / -1">
+            </Table.RowCell>
+            <Table.RowCell justify="end" column="2 / -1">
               <Button
                 variant="transparent"
                 size="zero"
                 icon={<IconChevron direction={isOtherExpanded ? 'up' : 'down'} />}
                 aria-label={t('Toggle additional charts')}
               />
-            </SimpleTable.RowCell>
+            </Table.RowCell>
           </ShowMoreRow>
         )}
       </ChartTable>
@@ -1167,7 +1170,7 @@ const Change = styled('div')<{color?: string}>`
   ${p => p.color && `color: ${p.color}`}
 `;
 
-const ChartTable = styled(SimpleTable)`
+const ChartTable = styled(Table)`
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 `;
@@ -1176,7 +1179,7 @@ const StyledNotAvailable = styled(NotAvailable)`
   display: inline-block;
 `;
 
-const ShowMoreRow = styled(SimpleTable.Row)`
+const ShowMoreRow = styled(Table.Row)`
   &:hover {
     cursor: pointer;
   }

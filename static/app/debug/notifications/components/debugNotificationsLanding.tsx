@@ -1,6 +1,6 @@
 import type {PropsWithChildren} from 'react';
 import {Fragment} from 'react';
-import {ThemeProvider, useTheme} from '@emotion/react';
+import {ThemeProvider} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import heroImg from 'sentry-images/debug/notifications/hero.png';
@@ -8,7 +8,7 @@ import heroImg from 'sentry-images/debug/notifications/hero.png';
 import {Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 // Mimicking useStoriesDarkMode -> Don't use these elsewhere please 🙏
-import {darkTheme} from '@sentry/scraps/theme';
+import {darkTheme, useResolvedTheme} from '@sentry/scraps/theme';
 
 function DarkModeProvider(props: PropsWithChildren) {
   return <ThemeProvider theme={darkTheme}>{props.children}</ThemeProvider>;
@@ -57,7 +57,7 @@ export function DebugNotificationsLanding() {
 }
 
 function Squiggle() {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   return (
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 480 13">

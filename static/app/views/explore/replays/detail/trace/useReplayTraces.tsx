@@ -137,6 +137,7 @@ export function useReplayTraces({
       } catch (indexError) {
         setState(prev => ({
           ...prev,
+          // oxlint-disable-next-line react/invariant
           indexError: indexError as Error,
           indexComplete: true,
         }));
@@ -147,7 +148,6 @@ export function useReplayTraces({
 
   useEffect(() => {
     if (!state.indexComplete) {
-      // oxlint-disable-next-line react/set-state-in-effect
       fetchTransactionData();
     }
   }, [fetchTransactionData, state.indexComplete]);

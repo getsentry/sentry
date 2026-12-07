@@ -11,6 +11,7 @@ import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 
 import type {Extraction} from './extractDomNodes';
 import {extractDomNodes} from './extractDomNodes';
+import {getFeedbackWidgetOpenedAtMs} from './getFeedbackWidgetOpenedAtMs';
 import {hydrateBreadcrumbs, replayInitBreadcrumb} from './hydrateBreadcrumbs';
 import {hydrateErrors} from './hydrateErrors';
 import {hydrateFrames} from './hydrateFrames';
@@ -41,9 +42,9 @@ import {
   isConsoleFrame,
   isDeadClick,
   isDeadRageClick,
+  isFeedbackFrame,
   isMetaFrame,
   isMemoryFrame,
-  isPaintFrame,
   isSlowClickFrame,
   isTouchEndFrame,
   isTouchMoveFrame,
@@ -207,6 +208,7 @@ function removeDuplicateNavCrumbs(
 
 const MISSING_META_ERROR = 'Missing Meta Frame';
 const MISSING_FULL_SNAPSHOT_ERROR = 'Missing Full Snapshot Frame';
+const STRINGIFIED_ARRAYS_ERROR = 'Recording Arrays Serialized As Strings';
 
 export class ReplayReader {
   static factory({
@@ -358,7 +360,15 @@ export class ReplayReader {
     this._duration = this._replayRecord.duration;
 
     if (clipWindow) {
-      this._applyClipWindow(clipWindow, eventTimestampMs);
+      this._applyClipWindow(
+        this._moveClipBeforeFeedbackWidget({
+          clipWindow,
+          eventTimestampMs,
+          feedbackEvents,
+          feedbackFrames,
+        }),
+        eventTimestampMs
+      );
     }
   }
 
@@ -380,6 +390,56 @@ export class ReplayReader {
   private _replayerQuery: ReturnType<
     typeof replayerDomQuery<ReplayFrame | RecordingFrame, Extraction>
   > | null = null;
+
+  /**
+   * When the clip ends at a feedback sent from the SDK's feedback widget, shift
+   * it earlier so it ends right before the widget opened, keeping its length.
+   * The clip then shows what happened before the user wrote feedback, instead
+   * of the writing.
+   */
+  private _moveClipBeforeFeedbackWidget = ({
+    clipWindow,
+    eventTimestampMs,
+    feedbackEvents,
+    feedbackFrames,
+  }: {
+    clipWindow: ClipWindow;
+    eventTimestampMs: number | undefined;
+    feedbackEvents: FeedbackEvent[] | undefined;
+    feedbackFrames: BreadcrumbFrame[];
+  }): ClipWindow => {
+    const submittedAtMs = clipWindow.endTimestampMs;
+    if (submittedAtMs !== eventTimestampMs) {
+      return clipWindow;
+    }
+
+    const feedbackFrame = feedbackFrames
+      .filter(isFeedbackFrame)
+      .find(frame => frame.timestampMs === submittedAtMs);
+    const feedbackEvent = feedbackEvents?.find(
+      event => event.id === feedbackFrame?.data.eventId
+    );
+    if (feedbackEvent?.contexts?.feedback?.source !== 'widget') {
+      return clipWindow;
+    }
+
+    const openedAtMs = getFeedbackWidgetOpenedAtMs({
+      rrwebFrames: this._sortedRRWebEvents,
+      submittedAtMs,
+    });
+    if (openedAtMs === undefined) {
+      return clipWindow;
+    }
+    // The widget's dialog renders in the same rrweb event that marks it open.
+    const endTimestampMs = openedAtMs - 1;
+    // Keep the clip when nothing was recorded before the widget opened.
+    if (endTimestampMs <= this._replayRecord.started_at.getTime()) {
+      return clipWindow;
+    }
+
+    const shiftMs = submittedAtMs - endTimestampMs;
+    return {startTimestampMs: clipWindow.startTimestampMs - shiftMs, endTimestampMs};
+  };
 
   private _applyClipWindow = (clipWindow: ClipWindow, eventTimestampMs?: number) => {
     let clipStartTimestampMs: number;
@@ -548,6 +608,7 @@ export class ReplayReader {
       this.getRRWebFrames().some(frame => frame.type === EventType.FullSnapshot)
         ? null
         : MISSING_FULL_SNAPSHOT_ERROR,
+      this.getRRWebFrames().some(hasStringifiedArrays) ? STRINGIFIED_ARRAYS_ERROR : null,
     ].filter(defined);
   });
   hasProcessingErrors = () => {
@@ -570,6 +631,9 @@ export class ReplayReader {
     this.processingErrors().includes(MISSING_FULL_SNAPSHOT_ERROR);
 
   isMissingMeta = () => this.processingErrors().includes(MISSING_META_ERROR);
+
+  isRecordingStringified = () =>
+    this.processingErrors().includes(STRINGIFIED_ARRAYS_ERROR);
 
   domQuery = () => {
     if (this._replayerQuery) {
@@ -778,26 +842,6 @@ export class ReplayReader {
     )
   );
 
-  getDOMFrames = memoize(() =>
-    [
-      ...removeDuplicateClicks(
-        this._sortedBreadcrumbFrames
-          .filter(frame => 'nodeId' in (frame.data ?? {}))
-          .filter(
-            frame =>
-              !(
-                (frame.category === 'ui.slowClickDetected' &&
-                  !(isSlowClickFrame(frame) && isDeadClick(frame))) ||
-                frame.category === 'ui.multiClick'
-              )
-          )
-      ),
-      ...this._sortedSpanFrames.filter(
-        frame => 'nodeId' in (frame.data ?? {}) || 'nodeIds' in (frame.data ?? {})
-      ),
-    ].sort(sortFrames)
-  );
-
   getMemoryFrames = memoize(() => this._sortedSpanFrames.filter(isMemoryFrame));
 
   getCustomFrames = memoize(() =>
@@ -893,8 +937,6 @@ export class ReplayReader {
 
   getVideoEvents = () => this._videoEvents;
 
-  getPaintFrames = memoize(() => this._sortedSpanFrames.filter(isPaintFrame));
-
   getSDKOptions = () => this._optionFrame;
 
   /**
@@ -943,8 +985,30 @@ function findCanvas(event: RecordingFrame) {
   return false;
 }
 
+/**
+ * Some recordings arrive with their nested rrweb arrays encoded as JSON strings,
+ * likely because a script on the recorded page changes how `JSON.stringify`
+ * serializes arrays.
+ */
+function hasStringifiedArrays(frame: RecordingFrame) {
+  if (frame.type === EventType.FullSnapshot) {
+    const {node} = frame.data;
+    return 'childNodes' in node && typeof node.childNodes === 'string';
+  }
+  if (
+    frame.type === EventType.IncrementalSnapshot &&
+    frame.data.source === IncrementalSource.Mutation
+  ) {
+    return typeof frame.data.adds === 'string' || typeof frame.data.removes === 'string';
+  }
+  return false;
+}
+
 function findCanvasInMutation(event: incrementalSnapshotEvent) {
-  if (event.data.source !== IncrementalSource.Mutation) {
+  if (
+    event.data.source !== IncrementalSource.Mutation ||
+    !Array.isArray(event.data.adds)
+  ) {
     return false;
   }
 
@@ -955,6 +1019,11 @@ function findCanvasInMutation(event: incrementalSnapshotEvent) {
 
 // @ts-expect-error TS(7023): 'findCanvasInChildNodes' implicitly has return typ... Remove this comment to see the full error message
 function findCanvasInChildNodes(nodes: serializedNodeWithId[]) {
+  // Malformed recordings can have a non-array `childNodes`, and this runs while
+  // segments are still loading, before processing errors hide the player.
+  if (!Array.isArray(nodes)) {
+    return false;
+  }
   return nodes.find(
     node =>
       node.type === 2 &&

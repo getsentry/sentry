@@ -31,33 +31,30 @@ function getReplayTabs({
   project?: Project | null;
   replayRecord?: ReplayRecord | null;
 }): Array<{key: TabKey; label: ReactNode}> {
-  const hasAiSummary =
-    organization.features.includes('replay-ai-summaries') && areAiFeaturesAllowed;
-  const hasMobileSummary = organization.features.includes('replay-ai-summaries-mobile');
+  const hasAiSummary = areAiFeaturesAllowed;
   const hasLogs = hasLogsOnReplays(organization, project, replayRecord);
 
   return [
     {
       key: TabKey.AI,
-      label:
-        hasAiSummary && (!isVideoReplay || hasMobileSummary) ? (
-          <Flex align="center" gap="sm">
-            <InfoText
-              variant="inherit"
-              title={tct(
-                'Powered by generative AI. Learn more about our [link:AI privacy principles].',
-                {
-                  link: (
-                    <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/ai-privacy-and-security/" />
-                  ),
-                }
-              )}
-            >
-              {t('AI Summary')}
-            </InfoText>
-            <FeatureBadge type="new" />
-          </Flex>
-        ) : null,
+      label: hasAiSummary ? (
+        <Flex align="center" gap="sm">
+          <InfoText
+            variant="inherit"
+            title={tct(
+              'Powered by generative AI. Learn more about our [link:AI privacy principles].',
+              {
+                link: (
+                  <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/ai-privacy-and-security/" />
+                ),
+              }
+            )}
+          >
+            {t('AI Summary')}
+          </InfoText>
+          <FeatureBadge type="new" />
+        </Flex>
+      ) : null,
     },
     {key: TabKey.BREADCRUMBS, label: t('Activity')},
     {key: TabKey.CONSOLE, label: t('Console')},
@@ -93,20 +90,17 @@ export function FocusTabs({isVideoReplay}: Props) {
   }).filter(({label}) => label !== null);
 
   useEffect(() => {
-    const hasAiSummary =
-      organization.features.includes('replay-ai-summaries') && areAiFeaturesAllowed;
-    const hasMobileSummary = organization.features.includes('replay-ai-summaries-mobile');
+    const hasAiSummary = areAiFeaturesAllowed;
 
-    const isAiTabAvailable = hasAiSummary && (!isVideoReplay || hasMobileSummary);
-
-    if (isAiTabAvailable) {
+    if (hasAiSummary) {
       trackAnalytics('replay.ai_tab_shown', {organization});
     }
-  }, [organization, areAiFeaturesAllowed, isVideoReplay]);
+  }, [organization, areAiFeaturesAllowed]);
 
   return (
     <Stack wrap="nowrap" minWidth="0">
       <Tabs
+        aria-label={t('Replay details')}
         size="xs"
         value={activeTab}
         onChange={tab => {

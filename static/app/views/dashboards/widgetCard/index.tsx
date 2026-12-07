@@ -1,6 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
-import type {LegendComponentOption} from 'echarts';
 import {parseAsString, useQueryStates} from 'nuqs';
 
 import {DateTime} from '@sentry/scraps/dateTime';
@@ -34,7 +33,6 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
-import {DASHBOARD_CHART_GROUP} from 'sentry/views/dashboards/constants';
 import {useDashboardQueryPriority} from 'sentry/views/dashboards/hooks/useDashboardQueryPriority';
 import type {DashboardFilters, Widget as TWidget} from 'sentry/views/dashboards/types';
 import {
@@ -98,14 +96,11 @@ type Props = {
   dashboardFilters?: DashboardFilters;
   disableFullscreen?: boolean;
   disableTableActions?: boolean;
-  disableZoom?: boolean;
   forceDescriptionTooltip?: boolean;
   hasEditAccess?: boolean;
   index?: string;
-  isMobile?: boolean;
   isPrebuiltDashboard?: boolean;
   isPreview?: boolean;
-  legendOptions?: LegendComponentOption;
   minTableColumnWidth?: number;
   /**
    * Called with the item key whenever a context menu item is selected.
@@ -119,7 +114,6 @@ type Props = {
   onWidgetTableResizeColumn?: (columns: TabularColumn[]) => void;
   onWidgetTableSort?: (sort: Sort) => void;
   selection?: PageFilters;
-  shouldResize?: boolean;
   showConfidenceWarning?: boolean;
   showContextMenu?: boolean;
   showLoadingText?: boolean;
@@ -199,18 +193,14 @@ function WidgetCard(props: Props) {
 
   const {
     widget,
-    isMobile,
     tableItemLimit,
     windowWidth,
     dashboardFilters,
-    shouldResize,
     onLegendSelectChanged,
-    legendOptions,
     widgetLegendState,
     disableFullscreen,
     showConfidenceWarning,
     minTableColumnWidth,
-    disableZoom,
     showLoadingText,
     onWidgetTableSort,
     onWidgetTableResizeColumn,
@@ -338,7 +328,6 @@ function WidgetCard(props: Props) {
       openWidgetViewerModal({
         organization,
         widget,
-        widgetLegendState,
         dashboardFilters,
         queryPriority: dashboardQueryPriority,
         widgetInterval,
@@ -468,6 +457,7 @@ function WidgetCard(props: Props) {
               legendSelection={legendSelectionForWidget}
               onLegendSelectionChange={handleLegendSelectionChange}
               showReleases={chartLayers.showReleases}
+              showConfidence={chartLayers.showConfidence}
               droppedData={chartLayers.droppedData.band}
               isDroppedDataLoading={chartLayers.droppedData.isLoading}
             />
@@ -505,19 +495,11 @@ function WidgetCard(props: Props) {
           <WidgetCardChartContainer
             selection={selection}
             widget={widget}
-            isMobile={isMobile}
             tableItemLimit={tableItemLimit}
             windowWidth={windowWidth}
             onDataFetched={handleDataFetched}
             dashboardFilters={dashboardFilters}
-            chartGroup={DASHBOARD_CHART_GROUP}
-            shouldResize={shouldResize}
-            onLegendSelectChanged={onLegendSelectChanged}
-            legendOptions={legendOptions}
-            widgetLegendState={widgetLegendState}
-            showConfidenceWarning={showConfidenceWarning}
             minTableColumnWidth={minTableColumnWidth}
-            disableZoom={disableZoom}
             onDataFetchStart={onDataFetchStart}
             showLoadingText={showLoadingText && isLoadingTextVisible}
             onWidgetTableSort={onWidgetTableSort}

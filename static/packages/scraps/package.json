@@ -1,6 +1,6 @@
 {
   "name": "@sentry/scraps",
-  "version": "0.6.0",
+  "version": "0.9.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/getsentry/sentry.git",
@@ -10,9 +10,15 @@
     "dist",
     "fonts.css",
     "fonts/*.woff2",
-    "fonts/OFL.txt"
+    "fonts/OFL.txt",
+    "reset.css",
+    "theme.css",
+    "variables.css"
   ],
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     "./fonts.css": "./fonts.css",
     "./fonts/*.woff2": "./fonts/*.woff2",
@@ -28,6 +34,9 @@
       "types": "./dist/theme/index.d.ts",
       "import": "./dist/theme/index.js"
     },
+    "./reset.css": "./reset.css",
+    "./theme.css": "./theme.css",
+    "./variables.css": "./variables.css",
     "./form": {
       "types": "./dist/form/index.d.ts",
       "import": "./dist/form/index.js"
@@ -67,6 +76,10 @@
     "./backdrop": {
       "types": "./dist/backdrop/index.d.ts",
       "import": "./dist/backdrop/index.js"
+    },
+    "./bottomSheet": {
+      "types": "./dist/bottomSheet/index.d.ts",
+      "import": "./dist/bottomSheet/index.js"
     },
     "./emptyState": {
       "types": "./dist/emptyState/index.d.ts",
@@ -135,6 +148,10 @@
     "./trackingContext": {
       "types": "./dist/trackingContext.d.ts",
       "import": "./dist/trackingContext.js"
+    },
+    "./diagnostics": {
+      "types": "./dist/diagnostics/index.d.ts",
+      "import": "./dist/diagnostics/index.js"
     },
     "./image": {
       "types": "./dist/image/index.d.ts",
@@ -304,6 +321,10 @@
       "types": "./dist/modal/index.d.ts",
       "import": "./dist/modal/index.js"
     },
+    "./provider": {
+      "types": "./dist/provider/index.d.ts",
+      "import": "./dist/provider/index.js"
+    },
     "./clipboard": {
       "types": "./dist/clipboard/index.d.ts",
       "import": "./dist/clipboard/index.js"
@@ -346,6 +367,8 @@
   },
   "scripts": {
     "build": "rslib build",
+    "build:registry": "rslib build && node scripts/buildRegistry.mjs",
+    "build:registry:hosted": "pnpm dlx shadcn@4.23.1 build --cwd ../../.. registry.json --output static/packages/scraps/public/r",
     "test": "NODE_ENV=test jest --config jest.config.mjs",
     "typecheck": "tsrs --build tsconfig.test.json",
     "prepack": "pnpm run build",
@@ -370,6 +393,7 @@
     "@react-aria/numberfield": "3.13.1",
     "@react-aria/overlays": "3.32.1",
     "@react-aria/radio": "3.13.1",
+    "@react-aria/selection": "3.28.1",
     "@react-aria/separator": "3.5.1",
     "@react-aria/slider": "3.9.1",
     "@react-aria/tabs": "3.12.1",
@@ -387,25 +411,23 @@
     "@react-stately/tree": "3.10.1",
     "@react-types/shared": "3.36.0",
     "@sentry/icons": "workspace:*",
-    "@sentry/react": "11.17.0",
     "@tanstack/react-hotkeys": "0.18.0",
     "@tanstack/react-pacer": "^0.22.1",
     "@tanstack/react-virtual": "3.14.6",
     "@types/react": "19.3.0",
-    "@types/react-select": "4.0.18",
     "classnames": "2.3.1",
     "focus-trap": "8.2.2",
     "framer-motion": "12.38.0",
     "input-otp": "^1.5.0",
     "prismjs": "^1.30.0",
     "react-error-boundary": "^6.1.6",
-    "react-select": "4.3.1",
     "react-textarea-autosize": "8.5.7",
     "sonner": "2.0.8",
     "type-fest": "^5.10.0",
     "zustand": "5.0.16"
   },
   "devDependencies": {
+    "@emotion/react": "^11.14.0",
     "@jest/environment": "30.5.1",
     "@jest/environment-jsdom-abstract": "30.5.1",
     "@rsbuild/plugin-react": "2.1.1",
@@ -415,7 +437,7 @@
     "@tanstack/react-form": "1.28.6",
     "@tanstack/react-query": "5.101.4",
     "@testing-library/dom": "10.4.1",
-    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.2",
     "@testing-library/user-event": "14.6.7",
     "@types/jest": "30.0.0",
@@ -426,7 +448,7 @@
     "jest": "30.5.1",
     "jsdom": "30.1.1",
     "moment-timezone": "0.6.2",
-    "oxlint": "1.94.0",
+    "oxlint": "1.96.0",
     "stylelint": "16.26.1",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "zod": "4.6.7"
@@ -438,5 +460,19 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "zod": "^4.6.7"
+  },
+  "peerDependenciesMeta": {
+    "@emotion/react": {
+      "optional": true
+    },
+    "@tanstack/react-form": {
+      "optional": true
+    },
+    "@tanstack/react-query": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
   }
 }

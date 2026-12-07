@@ -24,11 +24,8 @@ export type Field = {
   disabledReason?: string;
   help?: React.ReactNode;
   isSet?: boolean;
-  max?: number;
-  min?: number;
   placeholder?: string;
   required?: boolean;
-  step?: number;
 };
 
 // This are ordered based on their display order visually
@@ -180,7 +177,7 @@ const definitions: Field[] = [
 
 const definitionsMap = keyBy(definitions, def => def.key);
 
-const disabledReasons = {
+const disabledReasons: Record<string, string> = {
   diskPriority:
     'This setting is defined in config.yml and may not be changed via the web UI.',
   smtpDisabled: 'SMTP mail has been disabled, so this option is unavailable',
@@ -209,7 +206,6 @@ export function getOptionField(option: string, field: Field) {
       key={option}
       defaultValue={getOptionDefault(option)}
       required={meta.required && !meta.allowEmpty}
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       disabledReason={meta.disabledReason && disabledReasons[meta.disabledReason]}
     />
   );

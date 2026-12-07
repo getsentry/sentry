@@ -16,6 +16,7 @@ import {setWindowLocation} from 'sentry-test/utils';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {DocumentTitleManager} from 'sentry/components/sentryDocumentTitle/documentTitleManager';
+import {translateSentryRoute} from 'sentry/router/translateSentryRoute';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {GroupStore} from 'sentry/stores/groupStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
@@ -205,6 +206,20 @@ describe('groupDetails', () => {
     jest.restoreAllMocks();
   });
 
+  it('renders the active Events tab from the matched route pattern', async () => {
+    setWindowLocation(`http://localhost/?project=${group.project.id}`);
+    render(<GroupDetails />, {
+      organization: defaultInit.organization,
+      initialRouterConfig: {
+        ...initialRouterConfig,
+        location: {pathname: `${initialRouterConfig.location.pathname}events/`},
+        children: [translateSentryRoute({path: 'events/', component: MockComponent})],
+      },
+    });
+
+    expect(await screen.findByText('Group Details Mock')).toBeInTheDocument();
+  });
+
   it.each(['button', 'Escape'])(
     'keeps the Seer drawer closed after closing with %s',
     async close => {
@@ -264,6 +279,80 @@ describe('groupDetails', () => {
       });
     }
   );
+
+  it('opens the drawer named in the drawer query param and removes it on close', async () => {
+    jest
+      .spyOn(GroupDetailsLayoutModule, 'GroupDetailsLayout')
+      .mockImplementation(MockComponent);
+    const {router} = createWrapper({
+      ...initialRouterConfig,
+      location: LocationFixture({
+        ...initialRouterConfig.location,
+        query: {project: group.project.id, drawer: 'activity', filter: 'comments'},
+      }),
+    });
+
+    expect(
+      await screen.findByRole('complementary', {name: 'Issue Activity'})
+    ).toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Close Drawer'}));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('complementary', {name: 'Issue Activity'})
+      ).not.toBeInTheDocument();
+    });
+    expect(router.location.pathname).toBe(initialRouterConfig.location.pathname);
+    expect(router.location.query).toEqual({project: group.project.id});
+  });
+
+  it('reopens the drawer for the new issue when moving to another issue', async () => {
+    jest
+      .spyOn(GroupDetailsLayoutModule, 'GroupDetailsLayout')
+      .mockImplementation(MockComponent);
+    const otherGroup = GroupFixture({
+      id: '2',
+      issueCategory: IssueCategory.ERROR,
+      numComments: 3,
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${defaultInit.organization.slug}/issues/${otherGroup.id}/`,
+      body: otherGroup,
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${defaultInit.organization.slug}/issues/${otherGroup.id}/events/recommended/`,
+      body: event,
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${defaultInit.organization.slug}/issues/${otherGroup.id}/tags/`,
+      body: [],
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${defaultInit.organization.slug}/issues/${otherGroup.id}/autofix/setup/`,
+      body: AutofixSetupFixture({}),
+    });
+    const {router} = createWrapper({
+      ...initialRouterConfig,
+      location: LocationFixture({
+        ...initialRouterConfig.location,
+        query: {project: group.project.id, drawer: 'activity'},
+      }),
+    });
+
+    expect(
+      await screen.findByRole('complementary', {name: 'Issue Activity'})
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('3 comments')).not.toBeInTheDocument();
+
+    act(() =>
+      router.navigate(
+        `/organizations/org-slug/issues/${otherGroup.id}/?project=${group.project.id}&drawer=activity`
+      )
+    );
+
+    expect(await screen.findByLabelText('3 comments')).toBeInTheDocument();
+  });
 
   it('redirects legacy seerDrawer links to the autofix tab', async () => {
     jest

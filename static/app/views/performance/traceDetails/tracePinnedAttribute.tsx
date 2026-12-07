@@ -26,9 +26,9 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {formatTraceDuration} from 'sentry/utils/duration/formatTraceDuration';
 import {formatDollars} from 'sentry/utils/formatters';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {parseAsSingleScalar} from 'sentry/views/explore/queryParams/parsers';
 
 import type {TraceTree} from './traceModels/traceTree';
 import type {BaseNode} from './traceModels/traceTreeNode/baseNode';
@@ -95,8 +95,9 @@ export function useTracePinnedAttribute({
   // Query the full loaded trace independently of the selected span or error.
   // Round the time range outward to whole seconds so the events query includes
   // spans at both trace boundaries, including zero-duration spans.
-  const start = Math.floor(tree.root.space[0] / 1000) * 1000;
-  const end = (Math.floor((tree.root.space[0] + tree.root.space[1]) / 1000) + 1) * 1000;
+  const [recordedStart, recordedDuration] = tree.recorded_space;
+  const start = Math.floor(recordedStart / 1000) * 1000;
+  const end = (Math.floor((recordedStart + recordedDuration) / 1000) + 1) * 1000;
   const query = useInfiniteQuery({
     ...apiOptions.asInfinite<PinnedAttributeResponse>()(
       '/organizations/$organizationIdOrSlug/events/',
@@ -177,7 +178,7 @@ export function TracePinnedAttributeHeader() {
       align="center"
       gap="xs"
       padding="xs md"
-      borderBottom="primary"
+      borderBottomColor="primary"
       overflow="hidden"
     >
       <Text bold ellipsis size="sm" title={pin.attribute}>

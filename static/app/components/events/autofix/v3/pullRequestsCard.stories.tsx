@@ -22,7 +22,7 @@ const REPO = 'org/repo';
 
 // The three shapes `repo_pr_states` takes across a PR's life. `creating` covers
 // both the first push and a later iteration — `pr_number` is what tells them
-// apart, and is what switches the button between "Creating" and "Updating".
+// apart, and is what switches the row between "Creating" and "Updating".
 function creatingPR(repoName = REPO): RepoPRState {
   return {
     repo_name: repoName,
@@ -116,19 +116,18 @@ export default Storybook.story('PullRequestsCard', story => {
       <Stack gap="xl">
         <Text size="sm" variant="muted">
           The Pull Requests card as one PR moves through its life, each shown inside a
-          mock Seer drawer so the buttons sit at the real drawer width. Every state's
-          button should be sized to its own label and left-aligned — a button that
-          stretches to the full drawer width is the bug this comparison exists to catch.
+          mock Seer drawer so the rows sit at the real drawer width. Each row spans the
+          card, with its actions pinned to the right edge.
         </Text>
 
-        <DrawerExample label="1. Creating — the first push is in flight. No PR number yet, so the button reads “Creating”.">
+        <DrawerExample label="1. Creating — the first push is in flight. No PR number yet, so the row reads “Creating”.">
           <PullRequestsCard
             autofix={makeAutofix()}
             section={makeSection([creatingPR()])}
           />
         </DrawerExample>
 
-        <DrawerExample label="2. Created — the PR is open. The link button carries the repo and number, with a copy-URL button beside it.">
+        <DrawerExample label="2. Created — the PR is open. The row shows the PR title, repo#number and branch, links to the PR, and has a copy-URL button.">
           <PullRequestsCard
             autofix={makeAutofix()}
             section={makeSection([completedPR(4821)])}
@@ -142,10 +141,62 @@ export default Storybook.story('PullRequestsCard', story => {
           />
         </DrawerExample>
 
-        <DrawerExample label="4. Updated — the iteration landed and the card returns to the link button. Visually identical to step 2.">
+        <DrawerExample label="4. Updated — the iteration landed and the card returns to the PR row. Visually identical to step 2.">
           <PullRequestsCard
             autofix={makeAutofix()}
             section={makeSection([completedPR(4821)])}
+          />
+        </DrawerExample>
+
+        <DrawerExample label="5. Update failed — the iteration's push was rejected. The row keeps the existing PR's link and copy-URL button next to Retry.">
+          <PullRequestsCard
+            autofix={makeAutofix()}
+            section={makeSection([
+              {
+                ...updatingPR(4821),
+                pr_creation_status: 'error',
+                pr_creation_error: 'GitHub rejected the push: branch is protected.',
+              },
+            ])}
+          />
+        </DrawerExample>
+      </Stack>
+    );
+  });
+
+  story('Titles', () => {
+    return (
+      <Stack gap="xl">
+        <DrawerExample label="A long title is cut off on one line; the copy button stays visible.">
+          <PullRequestsCard
+            autofix={makeAutofix()}
+            section={makeSection([
+              {
+                ...completedPR(4821),
+                title:
+                  'Reject non-integer substatus values in the errors query builder instead of crashing with an assertion error',
+                branch_name: 'seer/fix-substatus-filter-crash-in-errors-query-builder',
+              },
+            ])}
+          />
+        </DrawerExample>
+
+        <DrawerExample label="No title or branch: the row falls back to repo#number.">
+          <PullRequestsCard
+            autofix={makeAutofix()}
+            section={makeSection([
+              {...completedPR(4821), title: null, branch_name: null},
+            ])}
+          />
+        </DrawerExample>
+
+        <DrawerExample label="Several repos: one row per PR, stacked.">
+          <PullRequestsCard
+            autofix={makeAutofix()}
+            section={makeSection([
+              completedPR(4821, 'org/frontend'),
+              completedPR(1290, 'org/worker'),
+            ])}
           />
         </DrawerExample>
       </Stack>
@@ -195,7 +246,8 @@ export default Storybook.story('PullRequestsCard', story => {
       <Stack gap="xl">
         <Text size="sm" variant="muted">
           One card holding a repo in each state. Stacked this way the widths are directly
-          comparable: all four buttons should hug their own label and share a left edge.
+          comparable: all four rows should share a left edge and keep their actions on the
+          right.
         </Text>
 
         <DrawerExample label="Four repos, four states — creating, updating, completed, and a failed create that offers a retry.">
@@ -222,7 +274,7 @@ export default Storybook.story('PullRequestsCard', story => {
 function FakeSeerDrawer({children}: {children: ReactNode}) {
   return (
     <Stack
-      border="primary"
+      borderColor="primary"
       radius="md"
       background="secondary"
       overflow="hidden"

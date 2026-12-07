@@ -10,13 +10,12 @@ import {EmptyState} from '@sentry/scraps/emptyState';
 import {InfoTip} from '@sentry/scraps/info';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {Duration} from 'sentry/components/duration';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {DetailSection} from 'sentry/components/workflowEngine/ui/detailSection';
 import {t} from 'sentry/locale';
 import type {GroupOpenPeriod} from 'sentry/types/group';
@@ -179,25 +178,25 @@ function RecentIssuesTable({
   }
 
   return (
-    <SimpleTable columns={RECENT_ISSUE_COLUMNS} header={<RecentIssuesTableHeader />}>
+    <Table columns={RECENT_ISSUE_COLUMNS} header={<RecentIssuesTableHeader />}>
       {recentIssues.map(issue => (
         <RecentIssue key={issue.groupId} issue={issue} onZoom={zoomToOpenPeriodRange} />
       ))}
-    </SimpleTable>
+    </Table>
   );
 }
 
 function RecentIssuesTableHeader() {
   return (
-    <SimpleTable.HeaderRow>
-      <SimpleTable.HeaderCell />
-      <SimpleTable.HeaderCell divider={false}>{t('Issue')}</SimpleTable.HeaderCell>
-      <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-      <SimpleTable.HeaderCell>{t('Last Opened')}</SimpleTable.HeaderCell>
-      <SimpleTable.HeaderCell>{t('Duration')}</SimpleTable.HeaderCell>
-      <SimpleTable.HeaderCell>{t('Open Periods')}</SimpleTable.HeaderCell>
-      <SimpleTable.HeaderCell />
-    </SimpleTable.HeaderRow>
+    <Table.HeaderRow>
+      <Table.HeaderCell />
+      <Table.HeaderCell divider={false}>{t('Issue')}</Table.HeaderCell>
+      <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+      <Table.HeaderCell>{t('Last Opened')}</Table.HeaderCell>
+      <Table.HeaderCell>{t('Duration')}</Table.HeaderCell>
+      <Table.HeaderCell>{t('Open Periods')}</Table.HeaderCell>
+      <Table.HeaderCell />
+    </Table.HeaderRow>
   );
 }
 
@@ -265,8 +264,8 @@ function RecentIssueRow({
   );
 
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell paddingRight="0">
+    <Table.Row>
+      <Table.RowCell paddingRight="0">
         <Button
           size="xs"
           variant="transparent"
@@ -275,37 +274,37 @@ function RecentIssueRow({
           aria-expanded={isExpanded}
           onClick={onToggleExpanded}
         />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Link to={`/organizations/${organization.slug}/issues/${issue.groupId}/`}>
           {issue.shortId ?? t('View Issue')}
         </Link>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         {latestOpenPeriod.isOpen ? (
           <Tag variant="warning">{t('Ongoing')}</Tag>
         ) : (
           <Tag variant="success">{t('Resolved')}</Tag>
         )}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <DateTime date={latestOpenPeriod.start} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Duration seconds={totalOpenDurationSeconds} abbreviation />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Text tabular>{issue.openPeriods.length}</Text>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         <Button
           size="xs"
           onClick={() => onZoom(earliestOpenPeriodStart, latestOpenPeriodEnd)}
         >
           {t('Zoom')}
         </Button>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 
@@ -323,15 +322,15 @@ function IssueOpenPeriodRow({openPeriod, now, onZoom}: IssueOpenPeriodRowProps) 
   const openPeriodDurationSeconds = getOpenPeriodDurationSeconds(openPeriod, now);
 
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell background="secondary" alignSelf="stretch" />
-      <SimpleTable.RowCell background="secondary" alignSelf="stretch">
+    <Table.Row>
+      <Table.RowCell background="secondary" alignSelf="stretch" />
+      <Table.RowCell background="secondary" alignSelf="stretch">
         <Text>
           {t('Opened')} <DateTime date={openPeriodStart} />
         </Text>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell background="secondary" alignSelf="stretch" />
-      <SimpleTable.RowCell background="secondary" alignSelf="stretch">
+      </Table.RowCell>
+      <Table.RowCell background="secondary" alignSelf="stretch" />
+      <Table.RowCell background="secondary" alignSelf="stretch">
         <Text>
           {openPeriodEnd ? (
             <Fragment>
@@ -341,58 +340,58 @@ function IssueOpenPeriodRow({openPeriod, now, onZoom}: IssueOpenPeriodRowProps) 
             t('Ongoing')
           )}
         </Text>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell background="secondary" alignSelf="stretch">
+      </Table.RowCell>
+      <Table.RowCell background="secondary" alignSelf="stretch">
         <Duration seconds={openPeriodDurationSeconds} abbreviation />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell background="secondary" alignSelf="stretch" />
-      <SimpleTable.RowCell background="secondary" alignSelf="stretch" justify="end">
+      </Table.RowCell>
+      <Table.RowCell background="secondary" alignSelf="stretch" />
+      <Table.RowCell background="secondary" alignSelf="stretch" justify="end">
         <Button size="xs" onClick={() => onZoom(openPeriodStart, openPeriodEnd)}>
           {t('Zoom')}
         </Button>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 
 function RecentIssuesTableSkeleton() {
   return (
-    <SimpleTable columns={RECENT_ISSUE_COLUMNS} header={<RecentIssuesTableHeader />}>
+    <Table columns={RECENT_ISSUE_COLUMNS} header={<RecentIssuesTableHeader />}>
       {[0, 1, 2].map(index => (
-        <SimpleTable.Row key={index}>
-          <SimpleTable.RowCell paddingRight="0">
+        <Table.Row key={index}>
+          <Table.RowCell paddingRight="0">
             <Placeholder height="28px" width="28px" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" width="80px" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" width="64px" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" width="60%" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" width="40px" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" width="24px" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell justify="end">
+          </Table.RowCell>
+          <Table.RowCell justify="end">
             <Placeholder height="28px" width="48px" />
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       ))}
-    </SimpleTable>
+    </Table>
   );
 }
 
 function RecentIssuesTableMessage({message}: {message: string}) {
   return (
-    <SimpleTable>
-      <SimpleTable.Empty>
+    <Table>
+      <Table.Empty>
         <EmptyState title={message} />
-      </SimpleTable.Empty>
-    </SimpleTable>
+      </Table.Empty>
+    </Table>
   );
 }

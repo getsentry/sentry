@@ -257,6 +257,58 @@ function makeRun(
 }
 
 /**
+ * A single run that found the root cause and was one file into the fix when
+ * the organization ran out of credits.
+ */
+const SINGLE_RUN_STOPPED_FOR_CREDITS = makeRun(
+  [
+    // Seer adds this for the request that began the run.
+    {
+      id: 'request',
+      timestamp: TIMESTAMP,
+      loading: false,
+      message: {role: 'user', content: 'Fix issue', metadata: {step: 'single_run'}},
+    },
+    {
+      id: 'single-run',
+      timestamp: TIMESTAMP,
+      loading: false,
+      message: {
+        role: 'assistant',
+        content:
+          'Seeding the reduction with `0` in `cartService.ts`. Next I was going to cover the empty cart in `cartService.test.ts`.',
+        metadata: {step: 'single_run'},
+      },
+      artifacts: [
+        {
+          key: 'single_run_root_cause',
+          reason: 'Found the root cause',
+          data: {
+            headline:
+              '`CartService.total()` reduces the line items without an initial accumulator, so an empty cart throws.',
+            cause:
+              '`items.reduce((sum, item) => sum + item.price)` is called without a second argument.',
+          },
+        },
+      ],
+      merged_file_patches: [PATCH],
+    },
+    // Seer appends this when it stops a run for credits.
+    {
+      id: 'error-1',
+      timestamp: TIMESTAMP,
+      loading: false,
+      message: {
+        role: 'assistant',
+        content:
+          "Your organization doesn't have enough Seer credits for this, so I stopped here.",
+      },
+    },
+  ],
+  {feature_id: 'autofix_single_run', status: 'error', failure_reason: 'out_of_credits'}
+);
+
+/**
  * Answers the credit check with the given balance, and the other requests the
  * drawer makes with empty results, so each story is the same on every load.
  */
@@ -320,7 +372,7 @@ function DrawerStory({
       >
         <QueryClientProvider client={queryClient}>
           <Stack
-            border="primary"
+            borderColor="primary"
             radius="md"
             background="secondary"
             overflow="hidden"
@@ -342,7 +394,66 @@ function DrawerStory({
   );
 }
 
+const SINGLE_RUN_STOP = {
+  key: 'stop',
+  reason: 'stop',
+  data: {
+    reason:
+      'The `TypeError` comes from the payments provider returning an empty body during its outage window. Retries already succeed, and the checkout code handles the error correctly, so a code change would not prevent it.',
+    suggestion:
+      'Resolve the issue in Sentry and set an alert on the payments provider status instead.',
+  },
+};
+
+function makeStoppedSingleRun(withRootCause: boolean): ExplorerAutofixState {
+  return makeRun(
+    [
+      stepBlock('single_run', {
+        id: 'single-run',
+        message: {
+          role: 'assistant',
+          content: 'Seer stopped before changing code.',
+          metadata: {step: 'single_run'},
+        },
+        artifacts: [
+          ...(withRootCause
+            ? [
+                {
+                  key: 'single_run_root_cause',
+                  reason: 'found',
+                  data: {
+                    headline: 'The payments provider returned an empty body',
+                    cause:
+                      '`parseCharge()` reads `response.json()` on a 502 with no body, which throws `TypeError`.',
+                  },
+                },
+              ]
+            : []),
+          SINGLE_RUN_STOP,
+        ],
+      }),
+    ],
+    {feature_id: 'autofix_single_run'}
+  );
+}
+
 export default Storybook.story('SeerDrawerContent', story => {
+  story('Single run: stopped early after the root cause', () => (
+    <DrawerStory
+      description="A single run wrote a root cause, then stopped before changing code. A “Seer stopped here” card below the root cause card shows the next step and why Seer stopped."
+      runState={makeStoppedSingleRun(true)}
+      hasEnoughCredits
+    />
+  ));
+
+  story('Single run: stopped before a root cause', () => (
+    <DrawerStory
+      description="A single run stopped without naming a root cause. The drawer shows only the notice, instead of an empty root cause card."
+      runState={makeStoppedSingleRun(false)}
+      hasEnoughCredits
+    />
+  ));
+
   story('Out of credits: before a run', () => (
     <DrawerStory
       description="No run yet. The autofix-start alert sits at the top; the start card stays below it with Start Analysis disabled (autofix_root_cause)."
@@ -463,6 +574,21 @@ export default Storybook.story('SeerDrawerContent', story => {
         status: 'error',
         failure_reason: 'out_of_credits',
       })}
+    />
+  ));
+
+  story('Out of credits: a single run that stopped', () => (
+    <DrawerStory
+      description="A single run found the root cause and stopped part way through the fix. The autofix-continue alert sits at the top. The code changes card keeps the partial diff and says why the run stopped; its Re-run would start a new single run, so it waits on autofix_root_cause and is disabled (hover it for why)."
+      runState={SINGLE_RUN_STOPPED_FOR_CREDITS}
+    />
+  ));
+
+  story('With credits: a single run that stopped', () => (
+    <DrawerStory
+      description="For comparison: the same run once the org can afford a new one. No alert, and Re-run is enabled."
+      runState={SINGLE_RUN_STOPPED_FOR_CREDITS}
+      hasEnoughCredits
     />
   ));
 
