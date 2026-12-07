@@ -1,3 +1,4 @@
+import {createMemoryRouter} from 'react-router';
 import * as Sentry from '@sentry/react';
 import fetchMock from 'jest-fetch-mock';
 
@@ -17,6 +18,11 @@ import {
 } from './api';
 
 jest.unmock('sentry/api');
+
+jest.mock('./constants', () => ({
+  ...jest.requireActual('./constants'),
+  EXPERIMENTAL_SPA: true,
+}));
 
 describe('api', () => {
   let api: Client;
@@ -228,6 +234,46 @@ describe('api', () => {
     expect(testableWindowLocation.assign).not.toHaveBeenCalled();
     unregister();
   });
+
+  it.each([
+    {detail: {code: 'not-authenticated'}, destination: '/auth/login/'},
+    {
+      detail: {
+        code: 'member-disabled-over-limit',
+        extra: {next: '/organizations/org-slug/disabled-member/'},
+      },
+      destination: '/organizations/org-slug/disabled-member/',
+    },
+  ])(
+    'replaces the current page when redirecting to $destination',
+    async ({detail, destination}) => {
+      await jest.isolateModulesAsync(async () => {
+        const spaApi = jest.requireActual<typeof import('./api')>('./api');
+        const {ConfigStore} =
+          jest.requireActual<typeof import('./stores/configStore')>(
+            './stores/configStore'
+          );
+        ConfigStore.set('features', new Set());
+        const router = createMemoryRouter([{path: '*'}], {
+          initialEntries: ['/previous/', '/current/'],
+        });
+        spaApi.setApiNavigate(router.navigate.bind(router));
+        const unregister = spaApi.initApiClientErrorHandling();
+
+        try {
+          fetchMock.mockResponseOnce(JSON.stringify({detail}), {status: 401});
+          new spaApi.Client().request('/test/');
+
+          await waitFor(() => expect(router.state.location.pathname).toBe(destination));
+          await router.navigate(-1);
+          expect(router.state.location.pathname).toBe('/previous/');
+        } finally {
+          unregister();
+          router.dispose();
+        }
+      });
+    }
+  );
 
   describe('sso-required', () => {
     it('redirects to the SSO login with the current page as next', async () => {
