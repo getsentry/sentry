@@ -5,7 +5,7 @@ from typing import Any, assert_never
 from django.db import router, transaction
 from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
 from django.db.models.query import QuerySet
-from drf_spectacular.utils import extend_schema, inline_serializer
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.request import Request
@@ -40,25 +40,35 @@ from sentry.apidocs.parameters import (
 )
 from sentry.apidocs.response_types import DetailResponse
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.auth.principal import RequestPrincipal
 from sentry.constants import ObjectStatus
+from sentry.db.models.manager.base_query_set import BaseQuerySet
 from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
 from sentry.exceptions import InvalidSearchQuery
+from sentry.incidents.logic import enable_disable_subscriptions
+from sentry.incidents.metric_detector_quota import (
+    can_enable_metric_detectors,
+    get_metric_detector_quota,
+    metric_detector_quota_message,
+)
+from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.issues.issue_search import convert_actor_or_none_value
 from sentry.models.group import GroupStatus
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.team import Team
 from sentry.monitors.models import get_cron_monitor
+from sentry.snuba.models import QuerySubscription
 from sentry.users.models.user import User
 from sentry.users.services.user import RpcUser
 from sentry.utils.audit import create_audit_entry
 from sentry.workflow_engine.endpoints.serializers.detector_serializer import (
     DetectorSerializerResponse,
 )
+from sentry.workflow_engine.endpoints.utils.detector_filters import get_excluded_detector_types
 from sentry.workflow_engine.endpoints.utils.filters import (
     apply_filter,
     exclude_disallowed_metric_detectors,
-    get_excluded_detector_types,
 )
 from sentry.workflow_engine.endpoints.validators.base import BaseDetectorTypeValidator
 from sentry.workflow_engine.endpoints.validators.detector_workflow_mutation import (
@@ -74,7 +84,7 @@ from sentry.workflow_engine.models import DataSourceDetector, Detector
 from sentry.workflow_engine.models.detector_group import DetectorGroup
 from sentry.workflow_engine.processors.detector import get_all_projects_detector
 from sentry.workflow_engine.registry import detector_settings_registry
-from sentry.workflow_engine.types import DetectorAPIOperation, DetectorType
+from sentry.workflow_engine.types import DetectorType, WorkflowEngineAPIOperation
 
 detector_search_config = SearchConfig.create_from(
     default_config,
@@ -86,13 +96,18 @@ detector_search_config = SearchConfig.create_from(
 parse_detector_query = partial(base_parse_search_query, config=detector_search_config)
 
 
-def convert_assignee_values(value: Iterable[str], projects: Sequence[Project], user: User) -> Q:
+def convert_assignee_values(
+    value: Iterable[str], projects: Sequence[Project], user: RequestPrincipal
+) -> Q:
     """
     Convert an assignee search value to a Django Q object for filtering detectors.
     """
     actors_or_none: list[RpcUser | Team | None] = convert_actor_or_none_value(
         value, projects, user, None
     )
+    if not actors_or_none:
+        # my_teams for a caller with no teams; Q() would match every detector
+        return Q(pk__in=[])
     assignee_query = Q()
     for actor in actors_or_none:
         if isinstance(actor, (User, RpcUser)):
@@ -168,6 +183,21 @@ def get_detector_validator(
         data=request.data if data is None else data,
         partial=partial,
     )
+
+
+def get_metric_detector_subscriptions(
+    detectors: Sequence[Detector],
+) -> BaseQuerySet[QuerySubscription]:
+    source_ids = DataSourceDetector.objects.filter(
+        detector__in=detectors,
+        data_source__type=DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION,
+    ).values_list("data_source__source_id", flat=True)
+    return QuerySubscription.objects.filter(id__in=[int(source_id) for source_id in source_ids])
+
+
+class BulkUpdateMonitorsSerializer(DetectorWorkflowMutationValidator):
+    # Redeclared for this endpoint's wording.
+    enabled = serializers.BooleanField(help_text="Whether to enable or disable the monitors")
 
 
 @cell_silo_endpoint
@@ -327,7 +357,7 @@ class OrganizationDetectorIndexEndpoint(OrganizationEndpoint):
         queryset = self.filter_detectors(request, organization)
         queryset = queryset.exclude(
             type__in=get_excluded_detector_types(
-                DetectorAPIOperation.LIST, organization, actor=request.user
+                WorkflowEngineAPIOperation.LIST, organization, actor=request.user
             )
         )
 
@@ -396,14 +426,7 @@ class OrganizationDetectorIndexEndpoint(OrganizationEndpoint):
             DetectorParams.QUERY,
             DetectorParams.ID,
         ],
-        request=inline_serializer(
-            name="BulkUpdateMonitors",
-            fields={
-                "enabled": serializers.BooleanField(
-                    help_text="Whether to enable or disable the monitors"
-                )
-            },
-        ),
+        request=BulkUpdateMonitorsSerializer,
         responses={
             200: inline_sentry_response_serializer(
                 "ListDetectorSerializerResponse", list[DetectorSerializerResponse]
@@ -437,14 +460,14 @@ class OrganizationDetectorIndexEndpoint(OrganizationEndpoint):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        validator = DetectorWorkflowMutationValidator(data=request.data)
+        validator = BulkUpdateMonitorsSerializer(data=request.data)
         validator.is_valid(raise_exception=True)
         enabled = validator.validated_data.get("enabled", True)
 
         queryset = self.filter_detectors(request, organization)
         queryset = queryset.exclude(
             type__in=get_excluded_detector_types(
-                DetectorAPIOperation.PUT, organization, actor=request.user
+                WorkflowEngineAPIOperation.PUT, organization, actor=request.user
             )
         )
         queryset = exclude_disallowed_metric_detectors(queryset, organization)
@@ -468,6 +491,19 @@ class OrganizationDetectorIndexEndpoint(OrganizationEndpoint):
         # Check if the user has edit permissions for all detectors
         if not can_edit_detectors(queryset, request):
             raise PermissionDenied
+
+        metric_detectors_to_change = [
+            detector
+            for detector in queryset
+            if detector.type == DetectorType.METRIC_ISSUE and detector.enabled != enabled
+        ]
+        if enabled and metric_detectors_to_change:
+            quota = get_metric_detector_quota(organization, actor=request.user)
+            if not can_enable_metric_detectors(quota, len(metric_detectors_to_change)):
+                return Response(
+                    {"detail": metric_detector_quota_message(quota)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
         seat_detectors = [
             detector
@@ -499,6 +535,10 @@ class OrganizationDetectorIndexEndpoint(OrganizationEndpoint):
             for detector in queryset:
                 if detector.type not in SEAT_DETECTOR_TYPES:
                     detector.update(enabled=enabled)
+            if metric_detectors_to_change:
+                enable_disable_subscriptions(
+                    get_metric_detector_subscriptions(metric_detectors_to_change), enabled
+                )
 
         # Seat detectors commit one at a time, so keep going past failures
         failed_detectors = []
@@ -577,7 +617,7 @@ class OrganizationDetectorIndexEndpoint(OrganizationEndpoint):
         queryset = self.filter_detectors(request, organization)
         queryset = queryset.exclude(
             type__in=get_excluded_detector_types(
-                DetectorAPIOperation.DELETE, organization, actor=request.user
+                WorkflowEngineAPIOperation.DELETE, organization, actor=request.user
             )
         )
 

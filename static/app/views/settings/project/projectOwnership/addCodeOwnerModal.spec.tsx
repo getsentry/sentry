@@ -13,7 +13,7 @@ import {
   ModalFooter,
 } from '@sentry/scraps/modal';
 
-import {AddCodeOwnerModal} from 'sentry/views/settings/project/projectOwnership/addCodeOwnerModal';
+import {AddCodeOwnerModal} from './addCodeOwnerModal';
 
 describe('AddCodeOwnerModal', () => {
   const org = OrganizationFixture({features: ['integrations-codeowners']});
@@ -83,9 +83,9 @@ describe('AddCodeOwnerModal', () => {
       />
     );
 
-    await userEvent.click(await screen.findByRole('textbox'));
+    await userEvent.click(await screen.findByRole('combobox'));
     await userEvent.click(
-      await screen.findByRole('menuitemradio', {
+      await screen.findByRole('option', {
         name: `Repo Name: ${codeMapping.repoName}, Stack Trace Root: ${codeMapping.stackRoot}, Source Code Root: ${codeMapping.sourceRoot}`,
       })
     );
@@ -117,9 +117,9 @@ describe('AddCodeOwnerModal', () => {
       />
     );
 
-    await userEvent.click(await screen.findByRole('textbox'));
+    await userEvent.click(await screen.findByRole('combobox'));
     await userEvent.click(
-      await screen.findByRole('menuitemradio', {
+      await screen.findByRole('option', {
         name: `Repo Name: ${codeMapping.repoName}, Stack Trace Root: ${codeMapping.stackRoot}, Source Code Root: ${codeMapping.sourceRoot}`,
       })
     );
@@ -154,9 +154,9 @@ describe('AddCodeOwnerModal', () => {
       />
     );
 
-    await userEvent.click(await screen.findByRole('textbox'));
+    await userEvent.click(await screen.findByRole('combobox'));
     await userEvent.click(
-      await screen.findByRole('menuitemradio', {
+      await screen.findByRole('option', {
         name: `Repo Name: ${codeMapping.repoName}, Stack Trace Root: ${codeMapping.stackRoot}, Source Code Root: ${codeMapping.sourceRoot}`,
       })
     );
@@ -169,9 +169,7 @@ describe('AddCodeOwnerModal', () => {
     await waitFor(() => {
       expect(addFileRequest).toHaveBeenCalledWith(
         `/projects/${org.slug}/${project.slug}/codeowners/`,
-        expect.objectContaining({
-          data: {codeMappingId: '2', raw: '* @MeredithAnya\n'},
-        })
+        expect.objectContaining({data: {codeMappingId: '2', raw: '* @MeredithAnya\n'}})
       );
     });
 

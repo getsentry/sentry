@@ -18,6 +18,7 @@ from sentry.auth.principal import (
     RequestPrincipal,
     acting_user,
     acting_user_id,
+    get_request_auth_kind,
     has_user,
     is_acting_user,
     is_owned_by_acting_user,
@@ -128,6 +129,41 @@ class OwnedByActingUserTest(TestCase):
         ) == [self.mine]
 
 
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "api_token",
+        "org_auth_token",
+        "api_key",
+        "project_key",
+        "system",
+        "agent_token",
+        "service_account",
+    ],
+)
+def test_get_request_auth_kind_token(kind: str) -> None:
+    request = Request(RequestFactory().get("/"))
+    set_request_principal(request, AnonymousUser(), AuthenticatedToken(kind=kind))
+    assert get_request_auth_kind(request) == kind
+
+
+class GetRequestAuthKindTest(TestCase):
+    def test_session(self) -> None:
+        request = RequestFactory().get("/")
+        set_request_principal(request, self.user, None)
+        assert get_request_auth_kind(request) == "session"
+
+    def test_anonymous(self) -> None:
+        request = RequestFactory().get("/")
+        request.user = AnonymousUser()
+        assert get_request_auth_kind(request) == "anonymous"
+
+    def test_unknown_auth(self) -> None:
+        request = RequestFactory().get("/")
+        set_request_principal(request, self.user, "rpc-signature")
+        assert get_request_auth_kind(request) == "unknown"
+
+
 class ResolveActorTest(TestCase):
     def test_user(self) -> None:
         assert resolve_actor(self.user, None) == Actor(type=ActorType.USER, actor_id=self.user.id)
@@ -234,7 +270,8 @@ class SetRequestPrincipalTest(TestCase):
         return Request(RequestFactory().get("/"), authenticators=[Authentication()])
 
 
-SRC = Path(__file__).parents[3] / "src" / "sentry"
+ROOT = Path(__file__).parents[3]
+SRC = ROOT / "src" / "sentry"
 
 
 def _is_request_user(node: ast.AST) -> bool:
@@ -274,8 +311,8 @@ def _is_request_user_type_check(node: ast.AST) -> bool:
 
 
 # Lower these as callers move off. Exact, so the baseline can't drift back up.
-REQUEST_USER_ID_BASELINE = 198
-REQUEST_USER_TYPE_CHECK_BASELINE = 31
+REQUEST_USER_ID_BASELINE = 121
+REQUEST_USER_TYPE_CHECK_BASELINE = 27
 
 
 def test_request_user_id_uses_only_go_down() -> None:

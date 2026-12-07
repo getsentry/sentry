@@ -1,3 +1,5 @@
+import {useEffect} from 'react';
+import {matchPath} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
@@ -11,26 +13,27 @@ import {GlobalCommandPaletteActions} from 'sentry/components/commandPalette/ui/c
 import {CommandPaletteSlot} from 'sentry/components/commandPalette/ui/commandPaletteSlot';
 import {CommandPaletteHotkeys} from 'sentry/components/commandPalette/ui/commandPaletteStateContext';
 import {t} from 'sentry/locale';
+import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useCaptureReturnPath} from 'sentry/utils/useReturnPath';
+import {removeStorageValue} from 'sentry/utils/useSessionStorage';
+
 import {
   SETTINGS_PATH_PREFIX,
+  getSettingsLastProjectKey,
   getSettingsReturnPathKey,
-} from 'sentry/views/navigation/constants';
-import {MobileNavigation} from 'sentry/views/navigation/mobileNavigation';
-import {Navigation as DesktopNavigation} from 'sentry/views/navigation/navigation';
-import {
-  NavigationTourProvider,
-  useNavigationTour,
-} from 'sentry/views/navigation/navigationTour';
-import {usePrimaryNavigation} from 'sentry/views/navigation/primaryNavigationContext';
+} from './constants';
+import {MobileNavigation} from './mobileNavigation';
+import {Navigation as DesktopNavigation} from './navigation';
+import {NavigationTourProvider, useNavigationTour} from './navigationTour';
+import {usePrimaryNavigation} from './primaryNavigationContext';
 import {
   MobileSecondaryNavigationContextProvider,
   useSecondaryNavigation,
-} from 'sentry/views/navigation/secondaryNavigationContext';
-import {SettingsNavigationTourProvider} from 'sentry/views/navigation/settingsNavigationTour';
-import {useResetActiveNavigationGroup} from 'sentry/views/navigation/useResetActiveNavigationGroup';
-import {useTopOffset} from 'sentry/views/navigation/useTopOffset';
+} from './secondaryNavigationContext';
+import {SettingsNavigationTourProvider} from './settingsNavigationTour';
+import {useResetActiveNavigationGroup} from './useResetActiveNavigationGroup';
+import {useTopOffset} from './useTopOffset';
 
 /**
  * Renders the CMDK slot outlet elements in task → page → global DOM order so
@@ -65,6 +68,19 @@ function UserAndOrganizationNavigation({pageBannerHeight}: NavigationProps) {
     key: organization ? getSettingsReturnPathKey(organization.slug) : null,
     excludePrefix: SETTINGS_PATH_PREFIX,
   });
+
+  // Each trip into settings starts without a remembered project, so the
+  // project rail item does not return to one from an earlier visit.
+  const {pathname} = useLocation();
+  const organizationSlug = organization?.slug;
+  useEffect(() => {
+    if (
+      organizationSlug &&
+      !matchPath({path: SETTINGS_PATH_PREFIX, end: false}, pathname)
+    ) {
+      removeStorageValue(getSettingsLastProjectKey(organizationSlug));
+    }
+  }, [organizationSlug, pathname]);
 
   useHotkeys(
     visible
@@ -157,7 +173,7 @@ function SkipLink() {
   return (
     <SkipLinkContainer
       padding="sm md"
-      border="primary"
+      borderColor="primary"
       background="primary"
       radius="md"
       position="absolute"

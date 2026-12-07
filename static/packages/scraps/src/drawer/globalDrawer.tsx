@@ -13,9 +13,11 @@ import {AnimatePresence} from 'framer-motion';
 
 import {Backdrop} from '@sentry/scraps/backdrop';
 import {useHotkeys} from '@sentry/scraps/hotkey';
-import {useOverlayContext, type DrawerLocation} from '@sentry/scraps/overlayContext';
+import {useOverlayContext, type OverlayLocation} from '@sentry/scraps/overlayContext';
 import {useOnClickOutside} from '@sentry/scraps/useOnClickOutside';
 import {useScrollLock} from '@sentry/scraps/useScrollLock';
+
+import {warnMissingOverlayHost} from '../overlayHosts';
 
 import {DrawerComponents} from './components';
 
@@ -65,7 +67,7 @@ export interface DrawerOptions {
    * Callback to determine whether the drawer should close when the location changes.
    * Defaults to closing in 'blocking' mode, staying open in 'passive' mode.
    */
-  shouldCloseOnLocationChange?: (nextLocation: DrawerLocation) => boolean;
+  shouldCloseOnLocationChange?: (nextLocation: OverlayLocation) => boolean;
 }
 
 interface DrawerRenderProps {
@@ -104,12 +106,28 @@ interface DrawerContextType {
 }
 
 const DrawerContext = createContext<DrawerContextType>({
-  openDrawer: () => {},
+  openDrawer: () => warnMissingOverlayHost('GlobalDrawer', 'useDrawer().openDrawer()'),
   activeDrawerId: null,
   closeDrawer: () => {},
   panelRef: {current: null},
   setPlacement: () => {},
 });
+
+/**
+ * Resolves an event target to the nearest Element. Mouse/touch event targets
+ * are not guaranteed to be Elements (e.g. text nodes or the Document), which
+ * lack DOM traversal methods like `closest`. Targets without an Element
+ * ancestor fall back to the document's root element.
+ */
+function getTargetElement(target: EventTarget | null): Element {
+  if (target instanceof Element) {
+    return target;
+  }
+  if (target instanceof Node && target.parentElement) {
+    return target.parentElement;
+  }
+  return document.documentElement;
+}
 
 function shouldCloseOnInteractOutsideByDefault(element: Element) {
   const overlay = element.closest('[data-overlay]');
@@ -125,13 +143,8 @@ function DrawerBoundary({children}: React.PropsWithChildren) {
 }
 
 export function GlobalDrawer({children}: GlobalDrawerProps) {
-  const {drawer} = useOverlayContext();
-  const {
-    location,
-    boundaryComponent: Boundary = DrawerBoundary,
-    shouldCloseOnInteractOutside:
-      defaultShouldCloseOnInteractOutside = shouldCloseOnInteractOutsideByDefault,
-  } = drawer ?? {};
+  const {drawer, location} = useOverlayContext();
+  const Boundary = drawer?.boundaryComponent ?? DrawerBoundary;
   const [currentDrawerConfig, overwriteDrawerConfig] = useState<
     StoredDrawerConfig | undefined
   >();
@@ -197,18 +210,10 @@ export function GlobalDrawer({children}: GlobalDrawerProps) {
       handleClose();
     }
   }, [currentDrawerConfig, handleClose]);
-  const {shouldCloseOnInteractOutside} = currentDrawerConfig?.options ?? {};
+  const {shouldCloseOnInteractOutside = shouldCloseOnInteractOutsideByDefault} =
+    currentDrawerConfig?.options ?? {};
   useOnClickOutside(panelRef, e => {
-    if (e.target === null) {
-      handleClickOutside();
-      return;
-    }
-
-    const shouldClose = shouldCloseOnInteractOutside
-      ? shouldCloseOnInteractOutside(e.target as Element)
-      : defaultShouldCloseOnInteractOutside(e.target as Element);
-
-    if (!shouldClose) {
+    if (!shouldCloseOnInteractOutside(getTargetElement(e.target))) {
       return;
     }
     handleClickOutside();
@@ -226,9 +231,7 @@ export function GlobalDrawer({children}: GlobalDrawerProps) {
   ]);
 
   const renderedChild = currentDrawerConfig?.renderer
-    ? currentDrawerConfig.renderer({
-        closeDrawer: handleClose,
-      })
+    ? currentDrawerConfig.renderer({closeDrawer: handleClose})
     : null;
 
   return (

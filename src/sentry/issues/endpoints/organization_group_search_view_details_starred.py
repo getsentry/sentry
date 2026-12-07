@@ -4,7 +4,7 @@ from rest_framework.response import Response
 
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
 from sentry.api.utils import to_valid_int_id
 from sentry.auth.principal import require_user
@@ -23,12 +23,11 @@ class StarViewSerializer(serializers.Serializer):
         return data
 
 
-class MemberPermission(OrganizationPermission):
+class StarredGroupSearchViewPermission(OrganizationPermission):
     scope_map = {
-        "POST": ["member:read", "member:write", "user_preference:write"],
+        "POST": ["user_preference:write"],
     }
 
-    # user_preference:write replaces member:read in orgs with granular scopes.
     rejects_deprecated_scopes = True
 
 
@@ -38,7 +37,8 @@ class OrganizationGroupSearchViewDetailsStarredEndpoint(OrganizationEndpoint):
         "POST": ApiPublishStatus.EXPERIMENTAL,
     }
     owner = ApiOwner.ISSUES
-    permission_classes = (MemberPermission,)
+    max_acceptable_duration = DEFAULT_DURATION_BUDGET
+    permission_classes = (StarredGroupSearchViewPermission,)
 
     def post(self, request: Request, organization: Organization, view_id: str) -> Response:
         """

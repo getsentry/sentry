@@ -5,12 +5,13 @@ import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {AnimatePresence} from 'framer-motion';
 
-import {defined} from '@sentry/scraps/defined';
 import {Container, Flex, Grid, type GridProps} from '@sentry/scraps/layout';
 import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
 import {Text} from '@sentry/scraps/text/text';
 import type {UseHoverOverlayProps} from '@sentry/scraps/useHoverOverlay';
 import {useHoverOverlay} from '@sentry/scraps/useHoverOverlay';
+
+import {ThemeScopePortalContents} from '../theme/themeScope';
 
 interface TooltipContextProps {
   /**
@@ -21,9 +22,7 @@ interface TooltipContextProps {
   container: Element | DocumentFragment | null;
 }
 
-export const TooltipContext = createContext<TooltipContextProps>({
-  container: null,
-});
+export const TooltipContext = createContext<TooltipContextProps>({container: null});
 
 export interface TooltipProps extends UseHoverOverlayProps {
   /**
@@ -83,35 +82,37 @@ function TooltipComponent({
           // in the delay-group opens while this one was closing, preventing a
           // fading-out trail beside the incoming tooltip.
           snapClosed ? null : (
-            <AnimatePresence>
-              {isOpen ? (
-                <PositionWrapper
-                  zIndex={theme.zIndex.tooltip}
-                  {...overlayProps}
-                  // The tooltip content is portaled to the document body, but
-                  // React events still bubble through the React tree — so a click
-                  // inside the tooltip would reach the trigger's interactive
-                  // ancestor (a Link, tab, menu item, ...) and fire its action.
-                  // Stop the interaction-initiating events here so interacting
-                  // with tooltip content (selecting text, clicking a copy button)
-                  // never triggers the element the tooltip is attached to.
-                  onClick={stopPropagation}
-                  onMouseDown={stopPropagation}
-                  onPointerDown={stopPropagation}
-                >
-                  <TooltipContent
-                    animated
-                    maxWidth={maxWidth}
-                    arrowProps={arrowProps}
-                    originPoint={arrowData}
-                    placement={placement}
-                    data-tooltip
+            <ThemeScopePortalContents>
+              <AnimatePresence>
+                {isOpen ? (
+                  <PositionWrapper
+                    zIndex={theme.zIndex.tooltip}
+                    {...overlayProps}
+                    // The tooltip content is portaled to the document body, but
+                    // React events still bubble through the React tree — so a click
+                    // inside the tooltip would reach the trigger's interactive
+                    // ancestor (a Link, tab, menu item, ...) and fire its action.
+                    // Stop the interaction-initiating events here so interacting
+                    // with tooltip content (selecting text, clicking a copy button)
+                    // never triggers the element the tooltip is attached to.
+                    onClick={stopPropagation}
+                    onMouseDown={stopPropagation}
+                    onPointerDown={stopPropagation}
                   >
-                    {title}
-                  </TooltipContent>
-                </PositionWrapper>
-              ) : null}
-            </AnimatePresence>
+                    <TooltipContent
+                      animated
+                      maxWidth={maxWidth}
+                      arrowProps={arrowProps}
+                      originPoint={arrowData}
+                      placement={placement}
+                      data-tooltip
+                    >
+                      {title}
+                    </TooltipContent>
+                  </PositionWrapper>
+                ) : null}
+              </AnimatePresence>
+            </ThemeScopePortalContents>
           ),
           container ?? document.body
         )}
@@ -192,7 +193,7 @@ function TooltipHeader({children, leadingItems, trailingItems}: TooltipHeaderPro
           {children}
         </Text>
       </Flex>
-      {defined(trailingItems) && (
+      {trailingItems != null && (
         <Text bold align="right" wrap="nowrap">
           {trailingItems}
         </Text>
@@ -306,7 +307,7 @@ function TooltipFooter({children, leadingItems, trailingItems}: TooltipFooterPro
           {children}
         </Text>
       </Flex>
-      {defined(trailingItems) && (
+      {trailingItems != null && (
         <Text variant="muted" align="right" wrap="nowrap">
           {trailingItems}
         </Text>

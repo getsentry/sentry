@@ -11,7 +11,6 @@ import classNames from 'classnames';
 import type {DistributedOmit} from 'type-fest';
 
 import {Button, type ButtonProps} from '@sentry/scraps/button';
-import {defined} from '@sentry/scraps/defined';
 import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
 import {Text} from '@sentry/scraps/text';
@@ -149,12 +148,6 @@ const StyledTrailingItems = styled(Grid)`
   }
 `;
 
-const StyledMessage = styled('div')`
-  line-height: ${p => p.theme.font.lineHeight.comfortable};
-  place-content: center;
-  padding-block: ${p => p.theme.space.xs};
-`;
-
 const StyledIconWrapper = styled('div')<{variant: AlertProps['variant']}>`
   position: absolute;
   top: ${p => p.theme.space.lg};
@@ -183,7 +176,7 @@ export function Alert({
   ...props
 }: AlertProps) {
   const {t} = useTranslation();
-  const showExpand = defined(expand);
+  const showExpand = expand != null;
   const [isExpanded, setIsExpanded] = useState(!!props.defaultExpanded);
 
   const expandRef = useRef<HTMLDivElement>(null);
@@ -221,7 +214,13 @@ export function Alert({
             {icon ?? <AlertIcon variant={variant} />}
           </StyledIconWrapper>
         )}
-        <StyledMessage>{children}</StyledMessage>
+        <Container alignSelf="center" padding="xs 0">
+          {containerProps => (
+            <Text {...containerProps} as="div" density="comfortable" variant="inherit">
+              {children}
+            </Text>
+          )}
+        </Container>
         {!!trailingItems && (
           <StyledTrailingItems
             flow="column"

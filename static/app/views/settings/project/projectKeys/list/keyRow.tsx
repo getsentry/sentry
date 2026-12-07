@@ -1,44 +1,41 @@
 import {Fragment} from 'react';
+import type {Path} from 'react-router';
 import styled from '@emotion/styled';
 import {IconDelete} from '@sentry/icons/delete';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
+import {Confirm} from '@sentry/scraps/confirm';
 import {FieldGroup} from '@sentry/scraps/form';
 import {Grid} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 
 import {ClippedBox} from 'sentry/components/clippedBox';
-import {Confirm} from 'sentry/components/confirm';
 import {t} from 'sentry/locale';
-import type {RouteComponentProps} from 'sentry/types/legacyReactRouter';
 import type {Project, ProjectKey} from 'sentry/types/project';
-import {recreateRoute} from 'sentry/utils/recreateRoute';
 import {ProjectKeyCredentials} from 'sentry/views/settings/project/projectKeys/credentials';
-import {LoaderScript} from 'sentry/views/settings/project/projectKeys/list/loaderScript';
+
+import {LoaderScript} from './loaderScript';
 
 type Props = {
   data: ProjectKey;
+  editTo: Path;
   hasWriteAccess: boolean;
   onRemove: (data: ProjectKey) => void;
   onToggle: (isActive: boolean, data: ProjectKey) => void;
   project: Project;
-  projectId: string;
-} & Pick<RouteComponentProps, 'routes' | 'location' | 'params'>;
+};
 
 export function KeyRow({
   data,
+  editTo,
   onRemove,
   onToggle,
   hasWriteAccess,
-  routes,
-  location,
-  params,
   project,
 }: Props) {
   const handleEnable = () => onToggle(true, data);
   const handleDisable = () => onToggle(false, data);
 
-  const editUrl = recreateRoute(`${data.id}/`, {routes, params, location});
   const platform = project.platform || 'other';
   const isBrowserJavaScript = platform === 'javascript';
   const isJsPlatform = platform.startsWith('javascript');
@@ -49,7 +46,7 @@ export function KeyRow({
       title={
         <Fragment>
           <Title disabled={!data.isActive}>
-            <PanelHeaderLink to={editUrl}>{data.label}</PanelHeaderLink>
+            <PanelHeaderLink to={editTo}>{data.label}</PanelHeaderLink>
             {!data.isActive && (
               <small>
                 {' \u2014  '}
@@ -58,7 +55,7 @@ export function KeyRow({
             )}
           </Title>
           <Grid align="center" gap="md" flow="column">
-            <LinkButton to={editUrl} size="xs">
+            <LinkButton to={editTo} size="xs">
               {t('Configure')}
             </LinkButton>
             <Confirm
@@ -101,14 +98,7 @@ export function KeyRow({
             showUnreal={!isJsPlatform}
             showSecurityEndpoint={!isJsPlatform}
           />
-          {isBrowserJavaScript && (
-            <LoaderScript
-              projectKey={data}
-              routes={routes}
-              location={location}
-              params={params}
-            />
-          )}
+          {isBrowserJavaScript && <LoaderScript projectKey={data} editTo={editTo} />}
         </StyledClippedBox>
       </DisabledContainer>
     </FieldGroup>

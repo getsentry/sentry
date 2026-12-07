@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {useQuery} from '@tanstack/react-query';
+import {useMutation, useQuery} from '@tanstack/react-query';
 
 import commitImage from 'sentry-images/spot/releases-tour-commits.svg';
 import emailImage from 'sentry-images/spot/releases-tour-email.svg';
@@ -17,8 +17,8 @@ import {
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Heading, Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage} from 'sentry/actionCreators/indicator';
 import {openCreateReleaseIntegration} from 'sentry/actionCreators/modal';
 import {sentryAppsApiOptions} from 'sentry/actionCreators/sentryApps';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -33,7 +33,8 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import type {NewInternalAppApiToken} from 'sentry/types/user';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useApi} from 'sentry/utils/useApi';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {fetchMutation} from 'sentry/utils/queryClient';
 
 const releasesSetupUrl = 'https://docs.sentry.io/product/releases/';
 
@@ -93,17 +94,22 @@ export const RELEASES_TOUR_STEPS: TourStep[] = [
   },
 ];
 
-type Props = {
-  organization: Organization;
-  project: Project;
-};
+type Props = {organization: Organization; project: Project};
 
 export function ReleasesPromo({organization, project}: Props) {
   const {data, isPending} = useQuery(
     sentryAppsApiOptions({orgSlug: organization.slug, status: 'internal'})
   );
 
-  const api = useApi();
+  const {mutateAsync: createToken} = useMutation({
+    mutationFn: (sentryAppSlug: string) =>
+      fetchMutation<NewInternalAppApiToken>({
+        url: getApiUrl('/sentry-apps/$sentryAppIdOrSlug/api-tokens/', {
+          path: {sentryAppIdOrSlug: sentryAppSlug},
+        }),
+        method: 'POST',
+      }),
+  });
   const containerRef = useRef<HTMLDivElement>(null);
   const [tokenForApp, setTokenForApp] = useState<{slug: string; token: string} | null>(
     null
@@ -117,16 +123,14 @@ export function ReleasesPromo({organization, project}: Props) {
 
   useEffect(() => {
     if (!isPending && data) {
+      // oxlint-disable-next-line react/set-state-in-effect
       setApps(data);
     }
   }, [isPending, data]);
 
   useEffect(() => {
-    trackAnalytics('releases.quickstart_viewed', {
-      organization,
-      project_id: project.id,
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    trackAnalytics('releases.quickstart_viewed', {organization, project_id: project.id});
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const getMarkdown = useCallback(() => {
@@ -141,10 +145,7 @@ export function ReleasesPromo({organization, project}: Props) {
   }, []);
 
   const trackQuickstartCopy = useCallback(() => {
-    trackAnalytics('releases.quickstart_copied', {
-      organization,
-      project_id: project.id,
-    });
+    trackAnalytics('releases.quickstart_copied', {organization, project_id: project.id});
   }, [organization, project]);
 
   const trackQuickstartCreatedIntegration = (integration: SentryApp) => {
@@ -175,7 +176,7 @@ export function ReleasesPromo({organization, project}: Props) {
         return;
       }
       const app = apps.find(a => a.slug === sentryAppSlug);
-      addErrorMessage(
+      toast.error(
         tct('Unable to generate token for [name].', {name: app?.name ?? sentryAppSlug})
       );
       setSelectedApp(null);
@@ -183,12 +184,7 @@ export function ReleasesPromo({organization, project}: Props) {
   };
 
   const generateToken = async (sentryAppSlug: string) => {
-    const newToken: NewInternalAppApiToken = await api.requestPromise(
-      `/sentry-apps/${sentryAppSlug}/api-tokens/`,
-      {
-        method: 'POST',
-      }
-    );
+    const newToken = await createToken(sentryAppSlug);
     return newToken.token;
   };
 
@@ -202,7 +198,7 @@ export function ReleasesPromo({organization, project}: Props) {
   };
 
   const setupExample = `# Install the cli
-curl -sL https://sentry.io/get-cli/ | bash
+curl -sL https://sentry.io/get-cli/ | sh
 
 # Setup configuration values
 export SENTRY_AUTH_TOKEN=${
@@ -214,12 +210,12 @@ export SENTRY_AUTH_TOKEN=${
   }
 export SENTRY_ORG=${organization.slug}
 export SENTRY_PROJECT=${project.slug}
-VERSION=\`sentry-cli releases propose-version\`
+VERSION=$(sentry release propose-version --json | jq -r .version)
 
 # Workflow to create releases
-sentry-cli releases new "$VERSION"
-sentry-cli releases set-commits "$VERSION" --auto
-sentry-cli releases finalize "$VERSION"`;
+sentry release create "$VERSION"
+sentry release set-commits "$VERSION" --auto
+sentry release finalize "$VERSION"`;
 
   if (isPending) {
     return <LoadingIndicator />;

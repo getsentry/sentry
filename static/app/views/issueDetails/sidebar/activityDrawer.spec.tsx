@@ -14,7 +14,8 @@ import {
 import {TeamStore} from 'sentry/stores/teamStore';
 import {GroupActivityType} from 'sentry/types/group';
 import {GroupIdProvider} from 'sentry/views/issueDetails/groupIdContext';
-import {ActivityDrawer} from 'sentry/views/issueDetails/sidebar/activityDrawer';
+
+import {ActivityDrawer} from './activityDrawer';
 
 describe('ActivityDrawer', () => {
   const project = ProjectFixture();
@@ -27,26 +28,45 @@ describe('ActivityDrawer', () => {
       url: '/organizations/org-slug/issues/1337/',
       body: group,
     });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/members/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/members/', body: []});
   });
 
   function renderDrawer() {
     return render(
       <GroupIdProvider groupId={group.id}>
-        <ActivityDrawer project={project} />
+        <ActivityDrawer />
       </GroupIdProvider>,
       {
         initialRouterConfig: {
           location: {
-            pathname: '/organizations/org-slug/issues/1337/activity/',
+            pathname: '/organizations/org-slug/issues/1337/',
+            query: {drawer: 'activity'},
           },
         },
       }
     );
   }
+
+  it('replaces the comments filter in the URL and removes it for all activity', async () => {
+    const {router} = renderDrawer();
+    router.navigate('/organizations/org-slug/issues/1337/?drawer=activity&project=1');
+
+    await userEvent.click(await screen.findByRole('radio', {name: 'Comments'}));
+    await waitFor(() =>
+      expect(router.location.query).toEqual({
+        drawer: 'activity',
+        project: '1',
+        filter: 'comments',
+      })
+    );
+    await userEvent.click(screen.getByRole('radio', {name: 'All activity'}));
+    await waitFor(() =>
+      expect(router.location.query).toEqual({drawer: 'activity', project: '1'})
+    );
+    router.navigate(-1);
+
+    await waitFor(() => expect(router.location.query).toEqual({drawer: 'activity'}));
+  });
 
   it('creates, edits, and deletes a comment by reference in the cached activity', async () => {
     const comment = 'A comment from the drawer';

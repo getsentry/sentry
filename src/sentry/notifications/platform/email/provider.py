@@ -1,3 +1,5 @@
+import mistune
+from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.core.mail.message import make_msgid
 from django.utils.html import escape
@@ -16,6 +18,7 @@ from sentry.notifications.platform.threading import ThreadContext
 from sentry.notifications.platform.tracking import NotificationLinkDecorator
 from sentry.notifications.platform.types import (
     LinkTextBlock,
+    MarkdownSection,
     NotificationData,
     NotificationProviderKey,
     NotificationRenderedTemplate,
@@ -29,6 +32,7 @@ from sentry.notifications.platform.types import (
 from sentry.organizations.services.organization.model import RpcOrganizationSummary
 from sentry.utils.email.address import get_from_email_domain
 from sentry.utils.email.message_builder import inline_css
+from sentry.utils.email.sanitize import strip_control_chars
 from sentry.utils.email.send import send_messages
 from sentry.web.helpers import render_to_string
 
@@ -55,7 +59,7 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
         if rendered_template.email_subject_prefix is not None:
             subject = f"{rendered_template.email_subject_prefix}{subject}"
         # Avoid BadHeaderError while preserving text from multi-line subjects.
-        subject = " ".join(subject.splitlines())
+        subject = strip_control_chars(" ".join(subject.splitlines()))
         footer_html = mark_safe(
             cls.render_text_blocks_to_html_string(rendered_template.footer_blocks)
         )
@@ -84,7 +88,7 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
         # Required by RFC 2822 (https://www.rfc-editor.org/rfc/rfc2822.html)
         headers = dict(rendered_template.email_headers or {})
         headers.setdefault("Message-Id", make_msgid(domain=get_from_email_domain()))
-        if options.get("mail.enable-replies") and "X-Sentry-Reply-To" in headers:
+        if settings.SENTRY_MAIL_ENABLE_REPLIES and "X-Sentry-Reply-To" in headers:
             headers["Reply-To"] = headers["X-Sentry-Reply-To"]
 
         email = EmailMultiAlternatives(
@@ -115,6 +119,11 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
             elif block.type == NotificationSectionType.BLOCK_QUOTE:
                 safe_content = cls.render_text_blocks_to_html_string(block.blocks)
                 body_blocks.append(f"<blockquote>{safe_content}</blockquote>")
+            elif block.type == NotificationSectionType.MARKDOWN:
+                # Escapes raw HTML and drops unsafe link schemes, such as javascript:.
+                html = mistune.markdown(MarkdownSection.render_blocks(block.blocks), escape=True)
+                assert isinstance(html, str)
+                body_blocks.append(html)
 
         return mark_safe("".join(body_blocks))
 
@@ -149,6 +158,8 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
                 body_blocks.append(f"\n```{cls.render_text_blocks_to_txt_string(block.blocks)}```")
             elif block.type == NotificationSectionType.BLOCK_QUOTE:
                 body_blocks.append(f"\n> {cls.render_text_blocks_to_txt_string(block.blocks)}")
+            elif block.type == NotificationSectionType.MARKDOWN:
+                body_blocks.append(f"\n{MarkdownSection.render_blocks(block.blocks)}")
         return " ".join(body_blocks)
 
     @classmethod

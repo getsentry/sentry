@@ -1,26 +1,25 @@
-import styled from '@emotion/styled';
+import {Stack} from '@sentry/scraps/layout';
 
-import type {ContentBlock} from 'sentry/components/onboarding/gettingStartedDoc/contentBlocks/types';
+import {TextCopyInput} from 'sentry/components/textCopyInput';
+import {t, tct} from 'sentry/locale';
+import {trackAnalytics} from 'sentry/utils/analytics';
+
+import type {ContentBlock} from './contentBlocks/types';
 import {
   docsFlowProjectIdParams,
   docsFlowVariantParams,
   DSN_COPIED_EVENT,
   resolveDocsFlowEvent,
-} from 'sentry/components/onboarding/gettingStartedDoc/docsFlowAnalytics';
-import type {DocsParams} from 'sentry/components/onboarding/gettingStartedDoc/types';
-import {TextCopyInput} from 'sentry/components/textCopyInput';
-import {t, tct} from 'sentry/locale';
-import {trackAnalytics} from 'sentry/utils/analytics';
+} from './docsFlowAnalytics';
+import type {DocsParams} from './types';
 
 function CopyDsnField({params}: {params: DocsParams<any>}) {
   return (
-    <Wrapper>
+    <Stack gap="md" paddingTop="xl" borderTopColor="primary">
       <p>
         {tct(
           "If you already have the configuration for Sentry in your application, and just need this project's ([projectSlug]) DSN, you can find it below:",
-          {
-            projectSlug: <code>{params.project.slug}</code>,
-          }
+          {projectSlug: <code>{params.project.slug}</code>}
         )}
       </p>
       <TextCopyInput
@@ -35,7 +34,7 @@ function CopyDsnField({params}: {params: DocsParams<any>}) {
       >
         {params.dsn.public}
       </TextCopyInput>
-    </Wrapper>
+    </Stack>
   );
 }
 
@@ -56,11 +55,3 @@ export function copyDsnFieldBlock(params: DocsParams<any>): ContentBlock {
     ].join('\n\n'),
   };
 }
-
-const Wrapper = styled('div')`
-  padding-top: ${p => p.theme.space.xl};
-  border-top: 1px solid ${p => p.theme.tokens.border.primary};
-  display: flex;
-  flex-direction: column;
-  gap: ${p => p.theme.space.md};
-`;

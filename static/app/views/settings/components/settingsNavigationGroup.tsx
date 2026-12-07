@@ -4,11 +4,15 @@ import {useParams} from 'sentry/utils/useParams';
 import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
-import {SettingsNavItem} from 'sentry/views/settings/components/settingsNavItem';
 import type {NavigationGroupProps, NavigationItem} from 'sentry/views/settings/types';
 import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
-function isItemVisible(item: NavigationItem, props: NavigationGroupProps): boolean {
+import {SettingsNavItem} from './settingsNavItem';
+
+export function isItemVisible(
+  item: NavigationItem,
+  props: NavigationGroupProps
+): boolean {
   if (typeof item.show === 'function') {
     return item.show(props);
   }

@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any, ClassVar, cast
 from uuid import uuid1
 
 from django.conf import settings
-from django.contrib.auth.models import AnonymousUser
 from django.db import IntegrityError, models, router, transaction
 from django.db.models import Count, Q, QuerySet, Subquery
 from django.db.models.signals import pre_delete
@@ -17,6 +16,7 @@ from django.utils.translation import gettext_lazy as _
 from sentry_sdk import traces
 
 from bitfield import TypedClassBitField
+from sentry import features, options
 from sentry.backup.dependencies import ImportKind, PrimaryKeyMap
 from sentry.backup.helpers import ImportFlags
 from sentry.backup.scopes import ImportScope, RelocationScope
@@ -54,6 +54,7 @@ from sentry.utils.snowflake import save_with_snowflake_id, snowflake_id_model
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from sentry.auth.principal import RequestPrincipal
     from sentry.models.options.project_option import ProjectOptionManager
     from sentry.models.organization import Organization
     from sentry.models.organizationmember import OrganizationMember
@@ -84,6 +85,7 @@ GETTING_STARTED_DOCS_PLATFORMS = [
     "dotnet-xamarin",
     "electron",
     "elixir",
+    "expo",
     "flutter",
     "go",
     "go-echo",
@@ -92,6 +94,7 @@ GETTING_STARTED_DOCS_PLATFORMS = [
     "go-gin",
     "go-http",
     "go-iris",
+    "go-laravel",
     "go-martini",
     "go-negroni",
     "godot",
@@ -140,6 +143,7 @@ GETTING_STARTED_DOCS_PLATFORMS = [
     "node-nestjs",
     "node-pi-durable",
     "php",
+    "php-bref",
     "php-laravel",
     "php-symfony",
     "playstation",
@@ -173,6 +177,7 @@ GETTING_STARTED_DOCS_PLATFORMS = [
     "ruby-rack",
     "ruby-rails",
     "rust",
+    "rust-laravel",
     "unity",
     "unreal",
     "xbox",
@@ -212,7 +217,7 @@ class ProjectManager(BaseManager["Project"]):
     def get_for_user(
         self,
         team: Team,
-        user: User | RpcUser | AnonymousUser,
+        user: RequestPrincipal,
         scope: str | None = None,
         _skip_team_check: bool = False,
     ) -> list[Project]:
@@ -257,7 +262,7 @@ class Project(Model):
     forced_color = models.CharField(max_length=6, null=True, blank=True)
     organization = FlexibleForeignKey("sentry.Organization")
     teams = models.ManyToManyField("sentry.Team", related_name="teams", through=ProjectTeam)
-    public = models.BooleanField(default=False)
+    public = models.BooleanField(default=False, db_default=False)
     date_added = models.DateTimeField(default=timezone.now)
     status = BoundedPositiveIntegerField(
         default=0,
@@ -511,6 +516,7 @@ class Project(Model):
     def transfer_to(self, organization: Organization) -> None:
         from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
         from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
+        from sentry.integrations.base import INTEGRATION_TYPE_TO_PROVIDER, IntegrationDomain
         from sentry.integrations.models.external_issue import ExternalIssue
         from sentry.integrations.models.repository_project_path_config import (
             RepositoryProjectPathConfig,
@@ -525,6 +531,7 @@ class Project(Model):
         from sentry.monitors.models import Monitor, MonitorEnvironment, MonitorStatus
         from sentry.service_accounts.models import ServiceAccountProjectReplica
         from sentry.snuba.models import QuerySubscriptionDataSourceHandler, SnubaQuery
+        from sentry.workflow_engine.caches.workflow import invalidate_activity_workflows
         from sentry.workflow_engine.models import (
             DataConditionGroup,
             DataSource,
@@ -625,12 +632,23 @@ class Project(Model):
             Detector.objects.filter(project_id=self.id).values_list("id", flat=True)
         )
         if detector_ids:
-            # grab the destination org's integrations outside of the transaction since it's an RPC call
+            # grab the destination org's integrations outside of the transaction since it's an RPC call.
+            # Actions without a usable destination integration get disabled, so leave out
+            # integrations the destination org can't send through: disabled org integrations,
+            # and messaging integrations when its plan doesn't include integration alert rules.
+            excluded_providers: Collection[str] = ()
+            if not features.has("organizations:integrations-alert-rule", organization):
+                excluded_providers = INTEGRATION_TYPE_TO_PROVIDER[IntegrationDomain.MESSAGING]
             destination_integration_ids_by_provider: dict[str, list[int]] = defaultdict(list)
             for integration in integration_service.get_integrations(
-                organization_id=organization.id, status=ObjectStatus.ACTIVE
+                organization_id=organization.id,
+                status=ObjectStatus.ACTIVE,
+                org_integration_status=ObjectStatus.ACTIVE,
             ):
-                destination_integration_ids_by_provider[integration.provider].append(integration.id)
+                if integration.provider not in excluded_providers:
+                    destination_integration_ids_by_provider[integration.provider].append(
+                        integration.id
+                    )
             with transaction.atomic(router.db_for_write(Workflow)):
                 # DataSources are 1:1 with their source (e.g. QuerySubscription, Monitor) and are
                 # detector-scoped, so they always transfer.
@@ -714,6 +732,19 @@ class Project(Model):
                 Workflow.objects.filter(id__in=exclusive_workflow_ids).exclude(
                     id__in=workflows_with_env.keys()
                 ).update(organization_id=organization.id)
+
+                if exclusive_workflow_ids:
+                    # QuerySet.update bypasses workflow receivers. Clear both sides
+                    # of the organization-scoped activity lookup after the move commits.
+                    transaction.on_commit(
+                        lambda: invalidate_activity_workflows(old_org_id),
+                        router.db_for_write(Workflow),
+                    )
+                    destination_org_id = organization.id
+                    transaction.on_commit(
+                        lambda: invalidate_activity_workflows(destination_org_id),
+                        router.db_for_write(Workflow),
+                    )
 
                 # DataConditionGroups attached to the moved workflows (the "if" filters, linked via
                 # WorkflowDataConditionGroup) move with them.
@@ -836,7 +867,7 @@ class Project(Model):
     def get_lock_key(self) -> str:
         return f"project_token:{self.id}"
 
-    def copy_settings_from(self, project_id: int) -> bool:
+    def copy_settings_from(self, project_id: int, *, updated_by_id: int | None) -> bool:
         """
         Copies project level settings of the inputted project
         - General Settings
@@ -844,7 +875,7 @@ class Project(Model):
         - Alerts Settings and Rules
         - EnvironmentProjects
         - ProjectOwnership Rules and settings
-        - Project Inbound Data Filters
+        - Project Inbound Data Filters, with the user ``updated_by_id`` as the editor of the copied filters
 
         Returns True if the settings have successfully been copied over
         Returns False otherwise
@@ -881,7 +912,7 @@ class Project(Model):
                 for key, value in options.items():
                     if key not in legacy_filter_lists.OPTION_KEYS:
                         self.update_option(key, value)
-                legacy_filter_lists.copy_lists(project, self)
+                legacy_filter_lists.copy_lists(project, self, updated_by_id=updated_by_id)
 
         except IntegrityError as e:
             logging.exception(
@@ -933,7 +964,12 @@ class Project(Model):
         except Exception:
             logger.warning("Failed to delete group hashes for project %s", self.id)
 
-        with outbox_context(transaction.atomic(router.db_for_write(Project))):
+        # None keeps the flag of an enclosing outbox_context, or drains on commit without one.
+        flush: bool | None = None
+        if options.get("hybridcloud.outbox.project_delete_async.enabled"):
+            flush = False
+
+        with outbox_context(transaction.atomic(router.db_for_write(Project)), flush=flush):
             Project.outbox_for_update(self.id, self.organization_id).save()
             return super().delete(*args, **kwargs)
 

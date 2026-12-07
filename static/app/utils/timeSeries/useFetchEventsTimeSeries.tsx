@@ -4,7 +4,7 @@ import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {PageFilters} from 'sentry/types/core';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {type QueryKeyEndpointOptions} from 'sentry/utils/api/apiQueryKey';
 import {defined} from 'sentry/utils/defined';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
@@ -73,6 +73,10 @@ interface UseFetchEventsTimeSeriesOptions<YAxis, Attribute> {
    */
   sampling?: SamplingMode;
   /**
+   * Bypass the backend timeseries cache. Debug-only, see `useShouldSkipTimeseriesCache`.
+   */
+  skipCache?: boolean;
+  /**
    * Sort order for the results, only applies if `groupBy` is provided.
    */
   sort?: Sort;
@@ -98,12 +102,14 @@ export function useFetchSpanTimeSeries<
   );
 }
 
-export function makeEventsTimeSeriesQueryKeyPrefix(organizationSlug: string) {
-  return [
-    getApiUrl('/organizations/$organizationIdOrSlug/events-timeseries/', {
-      path: {organizationIdOrSlug: organizationSlug},
-    }),
-  ] as const;
+export function makeEventsTimeSeriesFilter(
+  organizationSlug: string,
+  options?: QueryKeyEndpointOptions
+) {
+  return apiOptions.queryFilter(
+    '/organizations/$organizationIdOrSlug/events-timeseries/',
+    {path: {organizationIdOrSlug: organizationSlug}, ...options}
+  );
 }
 
 /**
@@ -123,6 +129,7 @@ export function useFetchEventsTimeSeries<YAxis extends string, Attribute extends
     sampling,
     caseInsensitive,
     pageFilters,
+    skipCache,
     sort,
     topEvents,
     logQuery,
@@ -187,6 +194,7 @@ export function useFetchEventsTimeSeries<YAxis extends string, Attribute extends
           logQuery: logQueryParams,
           metricQuery: metricQueryParams,
           spanQuery: spanQueryParams,
+          ...(skipCache ? {skipCache: '1' as const} : {}),
         },
         staleTime: Infinity,
       }

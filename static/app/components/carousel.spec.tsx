@@ -1,6 +1,6 @@
 import {act, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {Carousel} from 'sentry/components/carousel';
+import {Carousel} from './carousel';
 
 describe('Carousel', () => {
   let intersectionOnbserverCb: (
@@ -15,8 +15,20 @@ describe('Carousel', () => {
     takeRecords = jest.fn();
 
     constructor(cb: IntersectionObserverCallback) {
-      // @ts-expect-error The callback wants just way too much stuff for our simple mock
-      intersectionOnbserverCb = cb;
+      intersectionOnbserverCb = entries =>
+        cb(
+          entries.map(entry => ({
+            boundingClientRect: document.body.getBoundingClientRect(),
+            intersectionRatio: 0,
+            intersectionRect: document.body.getBoundingClientRect(),
+            isIntersecting: false,
+            rootBounds: null,
+            target: document.body,
+            time: 0,
+            ...entry,
+          })),
+          this
+        );
     }
     observe() {}
     unobserve() {}

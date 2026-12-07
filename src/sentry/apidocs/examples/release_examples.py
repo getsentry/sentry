@@ -72,6 +72,21 @@ COMMIT: CommitSerializerResponseWithReleases = {
     ],
 }
 
+PREVIOUS_RELEASE_WITH_COMMITS: ReleaseSerializerResponse = {
+    **RELEASE,
+    "id": 2,
+    "version": "frontend@0.9.0",
+    "shortVersion": "frontend@0.9.0",
+    "commitCount": 1,
+    "lastCommit": {
+        "id": COMMIT["id"],
+        "message": COMMIT["message"],
+        "dateCreated": COMMIT["dateCreated"],
+        "pullRequest": None,
+        "suspectCommitType": "",
+    },
+}
+
 RELEASE_TIMESERIES = {
     "version": "frontend@1.0.0",
     "date": datetime.fromisoformat("2024-01-01T00:00:00Z"),
@@ -92,6 +107,36 @@ class ReleaseExamples:
         OpenApiExample(
             "Return a list of releases for an organization",
             value=[RELEASE],
+            response_only=True,
+            status_codes=["200"],
+        )
+    ]
+
+    LIST_ORGANIZATION_DEPLOYS = [
+        OpenApiExample(
+            "Return a list of deploys for an organization",
+            value=[
+                {
+                    "id": "1234567",
+                    "environment": "production",
+                    "dateStarted": None,
+                    "dateFinished": "2024-01-02T12:00:00Z",
+                    "name": None,
+                    "url": None,
+                    "release": "frontend@1.0.0",
+                    "projects": [{"id": "1", "slug": "frontend"}],
+                },
+                {
+                    "id": "1234560",
+                    "environment": "production",
+                    "dateStarted": "2024-01-01T11:55:00Z",
+                    "dateFinished": "2024-01-01T12:00:00Z",
+                    "name": "Deploy 42",
+                    "url": "https://ci.example.com/deploys/42",
+                    "release": "frontend@0.9.0",
+                    "projects": [{"id": "1", "slug": "frontend"}],
+                },
+            ],
             response_only=True,
             status_codes=["200"],
         )
@@ -131,4 +176,19 @@ class ReleaseExamples:
             response_only=True,
             status_codes=["200"],
         )
+    ]
+
+    RETRIEVE_PREVIOUS_RELEASE_WITH_COMMITS = [
+        OpenApiExample(
+            "Retrieve the previous release with commits",
+            value=PREVIOUS_RELEASE_WITH_COMMITS,
+            response_only=True,
+            status_codes=["200"],
+        ),
+        OpenApiExample(
+            "No previous release with commits",
+            value={},
+            response_only=True,
+            status_codes=["200"],
+        ),
     ]

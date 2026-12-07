@@ -1,5 +1,8 @@
 import {useEffect} from 'react';
 import {useTheme} from '@emotion/react';
+import {parseAsInteger, useQueryState} from 'nuqs';
+import {useStore} from 'zustand';
+import {useShallow} from 'zustand/react/shallow';
 
 import waitingForEventImg from 'sentry-images/spot/waiting-for-event.svg';
 
@@ -8,35 +11,30 @@ import {Image} from '@sentry/scraps/image';
 import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {GuidedSteps} from 'sentry/components/guidedSteps/guidedSteps';
-import ProjectBadge from 'sentry/components/idBadge/projectBadge';
-import {AuthTokenGeneratorProvider} from 'sentry/components/onboarding/gettingStartedDoc/authTokenGenerator';
-import {ContentBlocksRenderer} from 'sentry/components/onboarding/gettingStartedDoc/contentBlocks/renderer';
-import {OnboardingCopyMarkdownButton} from 'sentry/components/onboarding/gettingStartedDoc/onboardingCopyMarkdownButton';
-import {
-  StepIndexProvider,
-  TabSelectionScope,
-} from 'sentry/components/onboarding/gettingStartedDoc/selectedCodeTabContext';
-import {StepTitles} from 'sentry/components/onboarding/gettingStartedDoc/step';
-import type {
-  DocsParams,
-  OnboardingStep,
-} from 'sentry/components/onboarding/gettingStartedDoc/types';
-import {useSourcePackageRegistries} from 'sentry/components/onboarding/gettingStartedDoc/useSourcePackageRegistries';
-import {useLoadGettingStarted} from 'sentry/components/onboarding/gettingStartedDoc/utils/useLoadGettingStarted';
 import {allPlatforms as platforms} from 'sentry/data/platforms';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
-import {useLegacyStore} from 'sentry/stores/useLegacyStore';
 import {pulsingIndicatorStyles} from 'sentry/styles/pulsingIndicator';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {decodeInteger} from 'sentry/utils/queryString';
 import {useApi} from 'sentry/utils/useApi';
 import {useEventWaiter} from 'sentry/utils/useEventWaiter';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
+
+import {GuidedSteps} from './guidedSteps/guidedSteps';
+import ProjectBadge from './idBadge/projectBadge';
+import {AuthTokenGeneratorProvider} from './onboarding/gettingStartedDoc/authTokenGenerator';
+import {ContentBlocksRenderer} from './onboarding/gettingStartedDoc/contentBlocks/renderer';
+import {OnboardingCopyMarkdownButton} from './onboarding/gettingStartedDoc/onboardingCopyMarkdownButton';
+import {
+  StepIndexProvider,
+  TabSelectionScope,
+} from './onboarding/gettingStartedDoc/selectedCodeTabContext';
+import {StepTitles} from './onboarding/gettingStartedDoc/step';
+import type {DocsParams, OnboardingStep} from './onboarding/gettingStartedDoc/types';
+import {useSourcePackageRegistries} from './onboarding/gettingStartedDoc/useSourcePackageRegistries';
+import {useLoadGettingStarted} from './onboarding/gettingStartedDoc/utils/useLoadGettingStarted';
+import {PeekingBug} from './peekingBug/peekingBug';
 
 export function SetupTitle({project}: {project: Project}) {
   return (
@@ -54,31 +52,29 @@ export function SetupTitle({project}: {project: Project}) {
 
 function WaitingIndicator({project}: {project: Project}) {
   const organization = useOrganization();
-  const firstIssue = useEventWaiter({
-    eventType: 'error',
-    organization,
-    project,
-  });
+  const firstIssue = useEventWaiter({eventType: 'error', organization, project});
 
   if (!firstIssue) {
     return <EventWaitingIndicator />;
   }
 
   return (
-    <LinkButton
-      onClick={() =>
-        trackAnalytics('growth.onboarding_take_to_error', {
-          organization,
-          platform: project.platform,
-        })
-      }
-      to={`/organizations/${organization.slug}/issues/${
-        firstIssue !== true && 'id' in firstIssue ? `${firstIssue.id}/` : ''
-      }?referrer=onboarding-first-event-indicator`}
-      variant="primary"
-    >
-      {t('Take me to my error')}
-    </LinkButton>
+    <PeekingBug>
+      <LinkButton
+        onClick={() =>
+          trackAnalytics('growth.onboarding_take_to_error', {
+            organization,
+            platform: project.platform,
+          })
+        }
+        to={`/organizations/${organization.slug}/issues/${
+          firstIssue !== true && 'id' in firstIssue ? `${firstIssue.id}/` : ''
+        }?referrer=onboarding-first-event-indicator`}
+        variant="primary"
+      >
+        {t('Take me to my error')}
+      </LinkButton>
+    </PeekingBug>
   );
 }
 
@@ -86,13 +82,15 @@ export default function UpdatedEmptyState({project}: {project?: Project}) {
   const theme = useTheme();
   const api = useApi();
   const organization = useOrganization();
-  const location = useLocation();
-  const navigate = useNavigate();
+  const [guidedStep, setGuidedStep] = useQueryState('guidedStep', parseAsInteger);
 
   const {isPending: isLoadingRegistry, data: registryData} =
     useSourcePackageRegistries(organization);
 
-  const {isSelfHosted, urlPrefix} = useLegacyStore(ConfigStore);
+  const {isSelfHosted, urlPrefix} = useStore(
+    ConfigStore,
+    useShallow(state => ({isSelfHosted: state.isSelfHosted, urlPrefix: state.urlPrefix}))
+  );
 
   const currentPlatformKey = project?.platform ?? 'other';
   const currentPlatform = platforms.find(p => p.id === currentPlatformKey)!;
@@ -135,10 +133,7 @@ export default function UpdatedEmptyState({project}: {project?: Project}) {
     isPerformanceSelected: false,
     isProfilingSelected: false,
     isReplaySelected: false,
-    sourcePackageRegistries: {
-      isLoading: isLoadingRegistry,
-      data: registryData,
-    },
+    sourcePackageRegistries: {isLoading: isLoadingRegistry, data: registryData},
     platformOptions: {installationMode: 'auto'},
     replayOptions: {block: true, mask: true},
     isSelfHosted,
@@ -146,10 +141,7 @@ export default function UpdatedEmptyState({project}: {project?: Project}) {
   };
 
   if (currentPlatformKey === 'java' || currentPlatformKey === 'java-spring-boot') {
-    docParams.platformOptions = {
-      ...docParams.platformOptions,
-      packageManager: 'gradle',
-    };
+    docParams.platformOptions = {...docParams.platformOptions, packageManager: 'gradle'};
   }
 
   if (currentPlatformKey === 'javascript') {
@@ -201,8 +193,8 @@ export default function UpdatedEmptyState({project}: {project?: Project}) {
             as="hr"
             height="0px"
             width="95%"
-            border="none"
-            borderTop="primary"
+            borderColor="none"
+            borderTopColor="primary"
             marginTop="0"
             marginBottom="0"
           />
@@ -210,15 +202,9 @@ export default function UpdatedEmptyState({project}: {project?: Project}) {
             <Container padding="3xl">
               <SetupTitle project={project} />
               <GuidedSteps
-                initialStep={decodeInteger(location.query.guidedStep)}
+                initialStep={guidedStep ?? undefined}
                 onStepChange={step => {
-                  navigate({
-                    pathname: location.pathname,
-                    query: {
-                      ...location.query,
-                      guidedStep: step,
-                    },
-                  });
+                  setGuidedStep(step, {history: 'push'});
                 }}
               >
                 {steps.map((step, index) => {
@@ -259,12 +245,12 @@ export default function UpdatedEmptyState({project}: {project?: Project}) {
                 right="50%"
                 top="19%"
                 height="78%"
-                borderRight="primary"
+                borderRightColor="primary"
                 display={{zero: 'none', xl: 'block'}}
               />
             </Container>
             <Container padding="0 3xl" display={{zero: 'block', xl: 'none'}}>
-              <Container as="hr" border="none" borderTop="primary" margin="0" />
+              <Container as="hr" borderColor="none" borderTopColor="primary" margin="0" />
             </Container>
             <Container padding="3xl">
               <BodyTitle>{t('Preview a Sentry Issue')}</BodyTitle>

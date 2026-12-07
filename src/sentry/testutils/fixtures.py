@@ -39,6 +39,7 @@ from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.models.project import Project
 from sentry.models.rule import Rule
 from sentry.models.team import Team
+from sentry.monitors.logic.checkin_config import get_checkin_config_id
 from sentry.monitors.models import (
     Monitor,
     MonitorCheckIn,
@@ -58,9 +59,10 @@ from sentry.preprod.models import (
     PreprodSnapshotMetrics,
 )
 from sentry.replays.models import ReplayDeletionJobModel
-from sentry.service_accounts.models import ServiceAccount
+from sentry.service_accounts.models import ServiceAccount, ServiceAccountToken
 from sentry.services.eventstore.models import Event
 from sentry.silo.base import SiloMode
+from sentry.telemetry_classifiers.models import TelemetryClassifier
 from sentry.tempest.models import TempestCredentials
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.datetime import before_now
@@ -116,7 +118,10 @@ if TYPE_CHECKING:
         InvestigationOrchestrationCommand,
         InvestigationOrchestrationEvent,
         InvestigationOrchestrationRun,
+        WorkflowNodeRun,
+        WorkflowRun,
     )
+    from sentry.issues.models.issuemergeoperation import IssueMergeOperation, IssueUnmergeOperation
     from sentry.models.apiapplication import ApiApplication
     from sentry.models.apidevicecode import ApiDeviceCode
     from sentry.models.apikey import ApiKey
@@ -162,6 +167,7 @@ if TYPE_CHECKING:
         NotebookFavoriteUser,
         NotebookProject,
         NotebookSeen,
+        NotebookWorkflowRun,
     )
     from sentry.notifications.models.inboxitem import InboxItem
     from sentry.notifications.models.inboxitemevent import InboxItemEvent
@@ -345,6 +351,15 @@ class Fixtures:
         self, *args: Any, **kwargs: Any
     ) -> InvestigationOrchestrationRun:
         return Factories.create_investigation_orchestration_run(*args, **kwargs)
+
+    def create_workflow_run(self, *args: Any, **kwargs: Any) -> WorkflowRun:
+        return Factories.create_workflow_run(*args, **kwargs)
+
+    def create_workflow_node_run(self, *args: Any, **kwargs: Any) -> WorkflowNodeRun:
+        return Factories.create_workflow_node_run(*args, **kwargs)
+
+    def create_notebook_workflow_run(self, *args: Any, **kwargs: Any) -> NotebookWorkflowRun:
+        return Factories.create_notebook_workflow_run(*args, **kwargs)
 
     def create_investigation_orchestration_event(
         self, *args: Any, **kwargs: Any
@@ -600,6 +615,34 @@ class Fixtures:
             project = self.project
         return Factories.create_group(project, *args, **kwargs)
 
+    def create_issue_merge_operation(
+        self,
+        source_group_ids: list[int],
+        destination_group_id: int,
+        *,
+        project: Project | None = None,
+        **kwargs: Any,
+    ) -> IssueMergeOperation:
+        if project is None:
+            project = self.project
+        return Factories.create_issue_merge_operation(
+            project, source_group_ids, destination_group_id, **kwargs
+        )
+
+    def create_issue_unmerge_operation(
+        self,
+        source_group_id: int,
+        group_hashes: list[str],
+        *,
+        project: Project | None = None,
+        **kwargs: Any,
+    ) -> IssueUnmergeOperation:
+        if project is None:
+            project = self.project
+        return Factories.create_issue_unmerge_operation(
+            project, source_group_id, group_hashes, **kwargs
+        )
+
     def create_group_activity(
         self, group: Group | None = None, *args: Any, **kwargs: Any
     ) -> Activity:
@@ -848,6 +891,9 @@ class Fixtures:
         return MonitorIncident.objects.create(**kwargs)
 
     def create_monitor_checkin(self, **kwargs: Any) -> MonitorCheckIn:
+        if "checkin_config" not in kwargs and "checkin_config_id" not in kwargs:
+            monitor = kwargs["monitor_environment"].monitor
+            kwargs["checkin_config_id"] = get_checkin_config_id(monitor.config)
         return MonitorCheckIn.objects.create(**kwargs)
 
     def create_external_user(
@@ -933,6 +979,9 @@ class Fixtures:
     def create_service_account(self, *args: Any, **kwargs: Any) -> ServiceAccount:
         return Factories.create_service_account(*args, **kwargs)
 
+    def create_service_account_token(self, *args: Any, **kwargs: Any) -> ServiceAccountToken:
+        return Factories.create_service_account_token(*args, **kwargs)
+
     def create_organization_contributor(
         self,
         organization: Organization,
@@ -1009,6 +1058,13 @@ class Fixtures:
 
     def create_dashboard(self, *args: Any, **kwargs: Any) -> Dashboard:
         return Factories.create_dashboard(*args, **kwargs)
+
+    def create_telemetry_classifier(
+        self, project: Project | None = None, **kwargs: Any
+    ) -> TelemetryClassifier:
+        if project is None:
+            project = self.project
+        return Factories.create_telemetry_classifier(project=project, **kwargs)
 
     def create_explore_saved_formula(
         self, organization: Organization | None = None, *args: Any, **kwargs: Any

@@ -5,12 +5,13 @@ import logging
 from collections.abc import Mapping, MutableMapping, Sequence
 from typing import Any, cast
 
+from django.conf import settings
 from django.utils.crypto import constant_time_compare
 from rest_framework import status as status_
 from rest_framework.request import Request
+from sentry_viewercontext import viewer_context_var
 from slack_sdk.signature import SignatureVerifier
 
-from sentry import options
 from sentry.constants import ObjectStatus
 from sentry.identity.services.identity import RpcIdentity, identity_service
 from sentry.identity.services.identity.model import RpcIdentityProvider
@@ -20,6 +21,12 @@ from sentry.integrations.types import IntegrationProviderSlug
 from sentry.users.services.user import RpcUser
 from sentry.users.services.user.service import user_service
 from sentry.utils.safe import get_path
+from sentry.viewer_context import (
+    Actor,
+    ActorType,
+    ViewerContext,
+    get_viewer_context,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -96,6 +103,23 @@ class SlackRequest:
         self.authorize()
         self._validate_data()
         self.validate_integration()
+        self._set_viewer_context_actor()
+
+    def _set_viewer_context_actor(self) -> None:
+        user = self.get_identity_user() if self.user_id and not self.is_bot() else None
+        current = get_viewer_context()
+        # Slack authenticates the webhook, not a Django user. Attribute work to
+        # the linked identity only after validating the webhook and integration.
+        # The workspace may span organizations; retain only scope already resolved.
+        viewer_context_var.set(
+            ViewerContext(
+                actor=Actor(type=ActorType.USER, actor_id=user.id)
+                if user is not None
+                else Actor(type=ActorType.UNKNOWN),
+                organization_id=current.organization_id if current is not None else None,
+                project_id=current.project_id if current is not None else None,
+            )
+        )
 
     def is_bot(self) -> bool:
         """
@@ -215,11 +239,11 @@ class SlackRequest:
         # but self-hosted could still have an older slack bot
         # app that just has the verification token.
         if self._is_staging_request():
-            signing_secret = options.get("slack-staging.signing-secret")
+            signing_secret = settings.SENTRY_SLACK_STAGING_SIGNING_SECRET
             verification_token = None
         else:
-            signing_secret = options.get("slack.signing-secret")
-            verification_token = options.get("slack.verification-token")
+            signing_secret = settings.SENTRY_SLACK_SIGNING_SECRET
+            verification_token = settings.SENTRY_SLACK_VERIFICATION_TOKEN
 
         if signing_secret:
             if self._check_signing_secret(signing_secret):

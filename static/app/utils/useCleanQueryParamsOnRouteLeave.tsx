@@ -1,8 +1,8 @@
 import {useEffect, useRef} from 'react';
 import type {Location} from 'history';
 
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {useLocation} from './useLocation';
+import {useNavigate} from './useNavigate';
 
 type Opts<Q> = {
   fieldsToClean: string[];
@@ -26,9 +26,8 @@ export function getCleanLocationIfNeeded<Q extends Record<PropertyKey, unknown>>
     return null;
   }
 
-  const query = fieldsToClean.reduce(
+  const query = fieldsToClean.reduce<Record<string, unknown>>(
     (newQuery, field) => {
-      // @ts-expect-error TS(2862): Type 'Q' is generic and can only be indexed for reading.
       newQuery[field] = undefined;
       return newQuery;
     },
@@ -103,10 +102,7 @@ export function useCleanQueryParamsOnRouteLeave<Q>({
       });
 
       if (cleanLocation) {
-        navigate(cleanLocation, {
-          replace: true,
-          preventScrollReset: true,
-        });
+        navigate(cleanLocation, {replace: true, preventScrollReset: true});
       }
     };
   }, [navigate]);

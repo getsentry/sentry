@@ -4,6 +4,14 @@ import type {inferParserType} from 'nuqs';
 import {defined} from 'sentry/utils/defined';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
+import {
+  applyQueryParamsUpdates,
+  loadQueryParamsFromLocation,
+  type QueryParamsUpdates,
+} from 'sentry/utils/url/queryParamsFromLocation';
 import {DEFAULT_VISUALIZATION} from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
 import type {AggregateField} from 'sentry/views/explore/queryParams/aggregateField';
 import {getAggregateFields} from 'sentry/views/explore/queryParams/aggregateField';
@@ -14,16 +22,7 @@ import {getFields} from 'sentry/views/explore/queryParams/field';
 import type {GroupBy} from 'sentry/views/explore/queryParams/groupBy';
 import {getGroupBys, isGroupBy} from 'sentry/views/explore/queryParams/groupBy';
 import {defaultMode} from 'sentry/views/explore/queryParams/mode';
-import {
-  applyQueryParamsUpdates,
-  loadQueryParamsFromLocation,
-  parseAsFieldList,
-  parseAsMode,
-  parseAsRawList,
-  parseAsScalar,
-  parseAsSingleScalar,
-  type QueryParamsUpdates,
-} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsFieldList, parseAsMode} from 'sentry/views/explore/queryParams/parsers';
 import {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
 import {ID_KEY, TITLE_KEY} from 'sentry/views/explore/queryParams/savedQuery';
 import {getSortBys} from 'sentry/views/explore/queryParams/sortBy';
@@ -35,8 +34,10 @@ import {
   VisualizeFunction,
 } from 'sentry/views/explore/queryParams/visualize';
 import type {WritableQueryParams} from 'sentry/views/explore/queryParams/writableQueryParams';
-import {canShareChart} from 'sentry/views/explore/spans/sharedChartAggregates';
+import {isHeatMapAggregate} from 'sentry/views/explore/utils/heatMapAggregate';
 import {SpanFields} from 'sentry/views/insights/types';
+
+import {canShareChart} from './sharedChartAggregates';
 
 const SPANS_MODE_KEY = 'mode';
 const SPANS_QUERY_KEY = 'query';
@@ -46,7 +47,7 @@ const SPANS_BREAKDOWN_QUERY_KEY = 'breakdownQuery';
 const SPANS_FIELD_KEY = 'field';
 const SPANS_SORT_KEY = 'sort';
 const SPANS_AGGREGATE_FIELD_KEY = 'aggregateField';
-export const SPANS_AGGREGATE_CURSOR = 'aggregateCursor';
+const SPANS_AGGREGATE_CURSOR = 'aggregateCursor';
 const SPANS_GROUP_BY_KEY = 'groupBy';
 const SPANS_VISUALIZATION_KEY = 'visualize';
 const SPANS_AGGREGATE_SORT_KEY = 'aggregateSort';
@@ -84,18 +85,9 @@ export function isDefaultSpansFields(values: SpansQueryValues): boolean {
   return getFields(values[SPANS_FIELD_KEY]) === null;
 }
 
-interface SpansQueryParamsOptions {
-  /**
-   * Plots the y axes listed together in one entry on the same chart when they
-   * can share it, instead of giving each its own chart.
-   */
-  multiAggregateCharts?: boolean;
-}
-
 export function getReadableSpansQueryParams(
   values: SpansQueryValues,
-  fieldsOverride?: string[],
-  options?: SpansQueryParamsOptions
+  fieldsOverride?: string[]
 ): ReadableQueryParams {
   const extrapolate = (values[SPANS_EXTRAPOLATE_KEY] ?? '1') === '1';
   const mode = values[SPANS_MODE_KEY] ?? defaultMode();
@@ -108,7 +100,7 @@ export function getReadableSpansQueryParams(
   const sortBys = getSortBys(values[SPANS_SORT_KEY], fields) ?? defaultSortBys(fields);
 
   const aggregateCursor = values[SPANS_AGGREGATE_CURSOR] ?? defaultCursor();
-  const aggregateFields = getSpansAggregateFields(values, options);
+  const aggregateFields = getSpansAggregateFields(values);
   const aggregateSortBys =
     getAggregateSortBys(values[SPANS_AGGREGATE_SORT_KEY], aggregateFields) ??
     defaultAggregateSortBys(aggregateFields);
@@ -143,13 +135,11 @@ export function getReadableSpansQueryParams(
 /** @internal used in tests */
 export function getReadableQueryParamsFromLocation(
   location: Location,
-  fieldsOverride?: string[],
-  options?: SpansQueryParamsOptions
+  fieldsOverride?: string[]
 ): ReadableQueryParams {
   return getReadableSpansQueryParams(
     loadQueryParamsFromLocation(SPANS_QUERY_PARSERS, location),
-    fieldsOverride,
-    options
+    fieldsOverride
   );
 }
 
@@ -221,21 +211,11 @@ function defaultFields(): string[] {
 
 function defaultSortBys(fields: string[]): Sort[] {
   if (fields.includes('timestamp')) {
-    return [
-      {
-        field: 'timestamp',
-        kind: 'desc' as const,
-      },
-    ];
+    return [{field: 'timestamp', kind: 'desc' as const}];
   }
 
   if (fields.length) {
-    return [
-      {
-        field: fields[0]!,
-        kind: 'desc' as const,
-      },
-    ];
+    return [{field: fields[0]!, kind: 'desc' as const}];
   }
 
   return [];
@@ -249,13 +229,8 @@ export function defaultVisualizes(): [Visualize] {
   return [new VisualizeFunction(DEFAULT_VISUALIZATION)];
 }
 
-function getSpansAggregateFields(
-  values: SpansQueryValues,
-  options?: SpansQueryParamsOptions
-): AggregateField[] {
-  const parseOptions = options?.multiAggregateCharts
-    ? {groupYAxes: canShareChart}
-    : undefined;
+function getSpansAggregateFields(values: SpansQueryValues): AggregateField[] {
+  const parseOptions = {groupYAxes: canShareChart};
   const aggregateFields = getAggregateFields(
     values[SPANS_AGGREGATE_FIELD_KEY],
     parseOptions
@@ -295,24 +270,14 @@ function getSpansAggregateFields(
 
 function defaultAggregateSortBys(aggregateFields: AggregateField[]): Sort[] {
   for (const aggregateField of aggregateFields) {
-    if (isVisualize(aggregateField)) {
-      return [
-        {
-          field: aggregateField.yAxis,
-          kind: 'desc' as const,
-        },
-      ];
+    if (isVisualize(aggregateField) && !isHeatMapAggregate(aggregateField.yAxis)) {
+      return [{field: aggregateField.yAxis, kind: 'desc' as const}];
     }
   }
 
   for (const aggregateField of aggregateFields) {
     if (isGroupBy(aggregateField)) {
-      return [
-        {
-          field: aggregateField.groupBy,
-          kind: 'desc' as const,
-        },
-      ];
+      return [{field: aggregateField.groupBy, kind: 'desc' as const}];
     }
   }
 

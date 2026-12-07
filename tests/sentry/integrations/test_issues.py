@@ -7,10 +7,15 @@ from django.utils import timezone
 
 from sentry.analytics.events.issue_resolved import IssueResolvedEvent
 from sentry.integrations.example.integration import AliasedIntegrationProvider, ExampleIntegration
+from sentry.integrations.jira.integration import JiraIntegration
+from sentry.integrations.jira_server.integration import JiraServerIntegration
+from sentry.integrations.mixins.issues import IssueBasicIntegration
 from sentry.integrations.mixins.issues import IssueSyncIntegration as IssueSyncIntegrationBase
 from sentry.integrations.models.external_issue import ExternalIssue
 from sentry.integrations.models.organization_integration import OrganizationIntegration
+from sentry.integrations.project_management.metrics import ProjectManagementEvent
 from sentry.integrations.services.integration import integration_service
+from sentry.integrations.types import EventLifecycleOutcome
 from sentry.integrations.utils.external_issues import GeneratedExternalIssueDetails
 from sentry.integrations.utils.issue_url import get_issue_url_path
 from sentry.models.activity import Activity
@@ -18,6 +23,7 @@ from sentry.models.group import Group, GroupStatus
 from sentry.models.grouplink import GroupLink
 from sentry.models.groupresolution import GroupResolution
 from sentry.models.release import Release
+from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.shared_integrations.exceptions import IntegrationFormError
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
@@ -27,6 +33,18 @@ from sentry.testutils.silo import assume_test_silo_mode
 from sentry.types.activity import ActivityType
 from sentry.utils import json
 from tests.sentry.sentry_apps.tasks.test_sentry_apps import MockResponseInstance
+
+
+@pytest.mark.parametrize(
+    "installation_type,expected",
+    [
+        (IssueBasicIntegration, "[Alert](https://sentry.example/alert)"),
+        (JiraIntegration, "[Alert|https://sentry.example/alert]"),
+        (JiraServerIntegration, "[Alert|https://sentry.example/alert]"),
+    ],
+)
+def test_format_link(installation_type: type[IssueBasicIntegration], expected: str) -> None:
+    assert installation_type.format_link("Alert", "https://sentry.example/alert") == expected
 
 
 @pytest.mark.parametrize(
@@ -72,7 +90,8 @@ def test_issue_url_path(url: str, base_url: str, expected: str) -> None:
 
 
 class IssueSyncIntegration(TestCase):
-    def test_status_sync_inbound_resolve(self) -> None:
+    @patch.object(ProjectManagementEvent, "record_outcome")
+    def test_status_sync_inbound_resolve(self, mock_record_outcome: MagicMock) -> None:
         group = self.group
         assert group.status == GroupStatus.UNRESOLVED
 
@@ -121,6 +140,15 @@ class IssueSyncIntegration(TestCase):
                 "provider": integration.get_provider().name,
                 "provider_key": integration.get_provider().key,
             }
+            log_context = {
+                "integration_id": integration.id,
+                "organization_id": group.organization.id,
+                "issue_key": external_issue.key,
+            }
+            assert mock_record_outcome.call_args_list == [
+                mock.call(EventLifecycleOutcome.STARTED, extra=log_context),
+                mock.call(EventLifecycleOutcome.SUCCESS, extra=log_context),
+            ]
 
     def test_sync_status_resolve_in_next_release_no_releases(self) -> None:
         group = self.group
@@ -730,6 +758,16 @@ class IssueDefaultTest(TestCase):
             "assignedTo": "userC",
             "reportedBy": "userB",
         }
+
+    def test_service_account_gets_project_defaults_only(self) -> None:
+        self.installation.store_issue_last_defaults(
+            self.project, self.user, {"project": "xyz", "assignedTo": "userA"}
+        )
+        service_account = ServiceAccountPrincipal(
+            service_account_id=1, organization_id=self.organization.id, name="seer-autofix"
+        )
+
+        assert self.installation.get_defaults(self.project, service_account) == {"project": "xyz"}
 
     def test_store_issue_last_defaults_multiple_projects(self) -> None:
         assert "project" in self.installation.get_persisted_default_config_fields()

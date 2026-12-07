@@ -7,7 +7,8 @@ import {t} from 'sentry/locale';
 import {getOverride} from 'sentry/overrideRegistry';
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
-import {useOrganization} from 'sentry/utils/useOrganization';
+
+import {useOrganization} from './useOrganization';
 
 /**
  * This returns the default max pickable days for the current organization.
@@ -35,6 +36,11 @@ export interface MaxPickableDaysOptions {
    */
   maxUpgradableDays: NonNullable<DatePageFilterProps['maxPickableDays']>;
   defaultPeriod?: DatePageFilterProps['defaultPeriod'];
+  /**
+   * True while the limits are still fallbacks, such as before the subscription loads.
+   * Wait for it before clamping a date selection, since the real limits may be higher.
+   */
+  isLoading?: boolean;
   /**
    * The maximum number of sequential days that can be selected on the date page filter
    */
@@ -135,21 +141,14 @@ export function getMaxPickableDays(
     case DataCategory.TRACE_METRICS:
     case DataCategory.LOG_BYTE:
     case DataCategory.LOG_ITEM:
-      return {
-        maxPickableDays: 30,
-        maxUpgradableDays: 30,
-        defaultPeriod: '24h',
-      };
+      return {maxPickableDays: 30, maxUpgradableDays: 30, defaultPeriod: '24h'};
     case DataCategory.PROFILE_CHUNKS:
     case DataCategory.PROFILE_CHUNKS_UI:
     case DataCategory.PROFILE_DURATION:
     case DataCategory.PROFILE_DURATION_UI:
     case DataCategory.TRANSACTIONS:
     case DataCategory.REPLAYS:
-      return {
-        maxPickableDays: MAX_PICKABLE_DAYS,
-        maxUpgradableDays: MAX_PICKABLE_DAYS,
-      };
+      return {maxPickableDays: MAX_PICKABLE_DAYS, maxUpgradableDays: MAX_PICKABLE_DAYS};
     default:
       throw new Error(
         `Unsupported data category: ${dataCategory} for getMaxPickableDays`

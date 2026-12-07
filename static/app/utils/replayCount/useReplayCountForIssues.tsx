@@ -1,8 +1,9 @@
 import {useMemo} from 'react';
 
 import {IssueCategory} from 'sentry/types/group';
-import {useReplayCount} from 'sentry/utils/replayCount/useReplayCount';
 import {useOrganization} from 'sentry/utils/useOrganization';
+
+import {useReplayCount} from './useReplayCount';
 
 interface Props {
   statsPeriod?: string;
@@ -20,7 +21,7 @@ export function useReplayCountForIssues({statsPeriod = '14d'}: Props = {}) {
     hasMany: hasManyError,
   } = useReplayCount({
     bufferLimit: 25,
-    dataSource: 'events',
+    dataSource: 'errors',
     fieldName: 'issue.id',
     organization,
     statsPeriod,

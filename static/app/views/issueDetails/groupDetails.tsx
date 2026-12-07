@@ -1,6 +1,5 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {Navigate, Outlet} from 'react-router';
-import styled from '@emotion/styled';
 import * as Sentry from '@sentry/react';
 import {useQueryClient} from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
@@ -24,7 +23,6 @@ import {MissingProjectMembership} from 'sentry/components/projects/missingProjec
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {TourContextProvider} from 'sentry/components/tours/components';
 import {useAssistant} from 'sentry/components/tours/useAssistant';
-import {featureFlagDrawerPlatforms} from 'sentry/data/platformCategories';
 import {t} from 'sentry/locale';
 import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';
 import {GroupStore} from 'sentry/stores/groupStore';
@@ -50,6 +48,7 @@ import {useDisableRouteAnalytics} from 'sentry/utils/routeAnalytics/useDisableRo
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useMemoWithPrevious} from 'sentry/utils/useMemoWithPrevious';
@@ -58,48 +57,44 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useUser} from 'sentry/utils/useUser';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
-import {hasAutofixPage, makeSeerLocation} from 'sentry/views/issueDetails/autofix/utils';
-import {ERROR_TYPES} from 'sentry/views/issueDetails/constants';
-import {GroupDataContextProvider} from 'sentry/views/issueDetails/groupDataContext';
-import {GroupDetailsLayout} from 'sentry/views/issueDetails/groupDetailsLayout';
-import {useGroupDistributionsDrawer} from 'sentry/views/issueDetails/groupDistributions/useGroupDistributionsDrawer';
-import GroupEventDetails from 'sentry/views/issueDetails/groupEventDetails/groupEventDetails';
-import {GroupIdProvider} from 'sentry/views/issueDetails/groupIdContext';
-import {useAiConfig} from 'sentry/views/issueDetails/hooks/useAiConfig';
-import {useIssueActivityDrawer} from 'sentry/views/issueDetails/hooks/useIssueActivityDrawer';
-import {useMergedIssuesDrawer} from 'sentry/views/issueDetails/hooks/useMergedIssuesDrawer';
-import {useSimilarIssuesDrawer} from 'sentry/views/issueDetails/hooks/useSimilarIssuesDrawer';
+import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
+import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
+
+import {hasAutofixPage, makeSeerLocation} from './autofix/utils';
+import {useDistributionsDrawerTagKey} from './groupDistributions/distributionsDrawerQuery';
+import GroupEventDetails from './groupEventDetails/groupEventDetails';
+import {useAiConfig} from './hooks/useAiConfig';
+import {useOpenSeerDrawer} from './sidebar/seerDrawer';
+import {ERROR_TYPES} from './constants';
+import {GroupDataContextProvider} from './groupDataContext';
+import {GroupDetailsLayout} from './groupDetailsLayout';
+import {GroupIdProvider, useGroupId} from './groupIdContext';
 import {
   ISSUE_DETAILS_TOUR_GUIDE_KEY,
   IssueDetailsTourModal,
   IssueDetailsTourContext,
   ORDERED_ISSUE_DETAILS_TOUR,
   type IssueDetailsTour,
-} from 'sentry/views/issueDetails/issueDetailsTour';
-import {useOpenSeerDrawer} from 'sentry/views/issueDetails/sidebar/seerDrawer';
-import {Tab} from 'sentry/views/issueDetails/types';
-import {useEngagedViewTracking} from 'sentry/views/issueDetails/useEngagedViewTracking';
-import {groupApiOptions, useGroup} from 'sentry/views/issueDetails/useGroup';
-import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
-import {RESERVED_EVENT_IDS, useGroupEvent} from 'sentry/views/issueDetails/useGroupEvent';
+} from './issueDetailsTour';
+import {makeIssueDrawerLocation} from './issueDrawer';
+import {IssueDrawer, Tab} from './types';
+import {useEngagedViewTracking} from './useEngagedViewTracking';
+import {groupApiOptions, shouldExpandDerivedData, useGroup} from './useGroup';
+import {useGroupDetailsRoute} from './useGroupDetailsRoute';
+import {RESERVED_EVENT_IDS, useGroupEvent} from './useGroupEvent';
+import {useIssueDrawersFromUrl} from './useIssueDrawersFromUrl';
 import {
   getGroupReprocessingStatus,
   markEventSeen,
   ReprocessingStatus,
   useDefaultIssueEvent,
   useEnvironmentsFromUrl,
-} from 'sentry/views/issueDetails/utils';
-import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
-import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
+} from './utils';
 
 type Error = (typeof ERROR_TYPES)[keyof typeof ERROR_TYPES] | null;
 
 // Issue list links add `_allp` ("all projects") when no project is selected, so this page doesn't pin the issue's project into the URL and Back returns to the unfiltered list (#14731).
-const allProjectsQueryParsers = {
-  _allp: parseAsString,
-  project: parseAsString,
-};
+const allProjectsQueryParsers = {_allp: parseAsString, project: parseAsString};
 
 const loadAllProjectsQuery = createLoader(allProjectsQueryParsers);
 
@@ -122,6 +117,7 @@ type FetchGroupDetailsState = {
   errorType: Error;
   event: Event | null;
   group: Group | null;
+  loadingEvent: boolean;
   loadingGroup: boolean;
   refetchData: () => void;
   refetchGroup: () => void;
@@ -131,6 +127,7 @@ interface GroupDetailsContentProps {
   children: React.ReactNode;
   event: Event | null;
   group: Group;
+  isContextLoading: boolean;
   project: Project;
 }
 
@@ -156,12 +153,12 @@ function getReprocessingNewRoute({
   currentTab,
   baseUrl,
   location,
-  currentParamGroupId,
+  currentGroupId,
 }: {
   /**
-   * The groupId from the URL params to compare against the group id that was loaded.
+   * The requested group ID to compare against the group ID that was loaded.
    */
-  currentParamGroupId: string;
+  currentGroupId: string;
   group: Group;
   location: ReturnType<typeof useLocation>;
   orgSlug: string;
@@ -169,17 +166,19 @@ function getReprocessingNewRoute({
   const {id: nextGroupId} = group;
 
   const reprocessingStatus = getGroupReprocessingStatus(group);
+  const isActivityDrawerOpen = location.query.drawer === IssueDrawer.ACTIVITY;
 
-  if (currentParamGroupId !== nextGroupId) {
-    // Redirects to the Activities tab
+  if (currentGroupId !== nextGroupId) {
+    // Redirects to the activity drawer
     if (
       reprocessingStatus === ReprocessingStatus.REPROCESSED_AND_HASNT_EVENT &&
-      currentTab !== Tab.ACTIVITY
+      !isActivityDrawerOpen
     ) {
-      return {
-        pathname: `${baseUrl}${Tab.ACTIVITY}/`,
-        query: {...location.query, groupId: nextGroupId},
-      };
+      return makeIssueDrawerLocation({
+        drawer: IssueDrawer.ACTIVITY,
+        location: {pathname: baseUrl, query: location.query},
+        query: {groupId: nextGroupId},
+      });
     }
 
     return normalizeUrl({
@@ -192,21 +191,18 @@ function getReprocessingNewRoute({
     reprocessingStatus === ReprocessingStatus.REPROCESSING &&
     currentTab !== Tab.DETAILS
   ) {
-    return {
-      pathname: baseUrl,
-      query: location.query,
-    };
+    return {pathname: baseUrl, query: location.query};
   }
 
   if (
     reprocessingStatus === ReprocessingStatus.REPROCESSED_AND_HASNT_EVENT &&
-    currentTab !== Tab.ACTIVITY &&
+    !isActivityDrawerOpen &&
     currentTab !== Tab.USER_FEEDBACK
   ) {
-    return {
-      pathname: `${baseUrl}${Tab.ACTIVITY}/`,
-      query: location.query,
-    };
+    return makeIssueDrawerLocation({
+      drawer: IssueDrawer.ACTIVITY,
+      location: {pathname: baseUrl, query: location.query},
+    });
   }
 
   return;
@@ -236,7 +232,7 @@ function useSyncGroupStore(groupId: string, incomingEnvs: string[]) {
 
   // It's possible the overview page is still unloading the store
   useEffect(() => {
-    return GroupStore.listen(() => {
+    return GroupStore.subscribe(() => {
       const [storeGroup] = GroupStore.getState();
       if (
         defined(storeGroup) &&
@@ -250,12 +246,12 @@ function useSyncGroupStore(groupId: string, incomingEnvs: string[]) {
             groupId: storeGroup.id,
             organizationSlug: organization.slug,
             environments: incomingEnvs,
-            expandDerivedData: organization.features.includes('issue-inbox'),
+            expandDerivedData: shouldExpandDerivedData(organization),
           }).queryKey,
           prev => (prev ? {...prev, json: storeGroup as Group} : prev)
         );
       }
-    }, undefined) as () => void;
+    });
   }, [groupId, incomingEnvs, organization, queryClient]);
 }
 
@@ -263,7 +259,8 @@ export function useFetchGroupDetails(): FetchGroupDetailsState {
   const api = useApi();
   const organization = useOrganization();
   const location = useLocation();
-  const params = useParams<{groupId: string; eventId?: string}>();
+  const {eventId} = useParams<{eventId?: string}>();
+  const groupId = useGroupId();
   const navigate = useNavigate();
   const {projects} = useProjects();
 
@@ -273,16 +270,11 @@ export function useFetchGroupDetails(): FetchGroupDetailsState {
   const {currentTab, baseUrl} = useGroupDetailsRoute();
   const environments = useEnvironmentsFromUrl();
 
-  const groupId = params.groupId;
-
   const {
     data: event,
     isPending: loadingEvent,
     refetch: refetchEvent,
-  } = useGroupEvent({
-    groupId,
-    eventId: params.eventId,
-  });
+  } = useGroupEvent({groupId, eventId});
 
   const {
     data: groupData,
@@ -293,8 +285,8 @@ export function useFetchGroupDetails(): FetchGroupDetailsState {
   } = useGroup({groupId});
 
   /**
-   * Allows the GroupEventHeader to display the previous event while the new event is loading.
-   * This is not closer to the GroupEventHeader because it is unmounted
+   * Allows issue details to keep displaying the previous event while the new event is loading.
+   * This lives here because the event components are unmounted
    * between route changes like latest event => eventId
    */
   const previousEvent = useMemoWithPrevious<{event: Event; groupId: string} | null>(
@@ -360,7 +352,7 @@ export function useFetchGroupDetails(): FetchGroupDetailsState {
         currentTab,
         location,
         baseUrl,
-        currentParamGroupId: params.groupId,
+        currentGroupId: groupId,
         orgSlug: organization.slug,
       });
 
@@ -368,16 +360,7 @@ export function useFetchGroupDetails(): FetchGroupDetailsState {
         navigate(reprocessingNewRoute, {replace: true});
       }
     }
-  }, [
-    group,
-    event,
-    location,
-    currentTab,
-    baseUrl,
-    navigate,
-    organization.slug,
-    params.groupId,
-  ]);
+  }, [group, event, location, currentTab, baseUrl, navigate, organization.slug, groupId]);
 
   useEffect(() => {
     const matchingProjectSlug = group?.project?.slug;
@@ -388,9 +371,9 @@ export function useFetchGroupDetails(): FetchGroupDetailsState {
 
     const project = projects.find(p => p.id === group?.project.id);
     if (!group.hasSeen && project?.isMember) {
-      markEventSeen(api, organization.slug, matchingProjectSlug, params.groupId);
+      markEventSeen(api, organization.slug, matchingProjectSlug, groupId);
     }
-  }, [api, group?.hasSeen, group?.project, organization.slug, params.groupId, projects]);
+  }, [api, group?.hasSeen, group?.project, organization.slug, groupId, projects]);
 
   useEffect(() => {
     const {_allp: allProjectsFlag, project: urlProject} = loadAllProjectsQuery(
@@ -467,6 +450,7 @@ export function useFetchGroupDetails(): FetchGroupDetailsState {
   }, []);
 
   return {
+    loadingEvent,
     loadingGroup,
     group,
     // Only retain an event while loading another event from the same issue.
@@ -500,9 +484,11 @@ function useTrackView({
   event,
   project,
   tab,
+  drawer,
   organization,
   hasAutofixQuota,
 }: {
+  drawer: IssueDrawer | null;
   event: Event | null;
   group: Group | null;
   hasAutofixQuota: boolean;
@@ -522,6 +508,7 @@ function useTrackView({
     ...getAnalyticsDataForEvent(event),
     ...getAnalyicsDataForProject(project),
     tab,
+    drawer: drawer ?? undefined,
     query: query ?? undefined,
     // Alert properties track if the user came from email/slack alerts
     alert_date: alert_date === null ? undefined : getUtcDateString(Number(alert_date)),
@@ -541,26 +528,26 @@ function useTrackView({
   useRouteAnalyticsParams({
     // Will be updated by StacktraceLink if there is a stacktrace link
     stacktrace_link_viewed: false,
-    // Will be updated by IssueQuickTrace if there is a trace
+    // Only updated by the replay trace view
     trace_status: 'none',
-    // Will be updated in GroupDetailsHeader if there are replays
+    // Will be updated in ReplayBadge if there are replays
     group_has_replay: false,
-    // Will be updated in ReplayPreview if there is a replay
+    // Will be updated by useLogEventReplayStatus if there is a replay
     event_replay_status: 'none',
     // Will be updated in SuspectCommits if there are suspect commits
     num_suspect_commits: 0,
     suspect_commit_calculation: 'no suspect commit',
-    // Will be updated in Autofix if enabled
+    // Not updated by any component
     autofix_status: 'none',
-    // Will be updated in GroupSummary if AI summary is available
+    // Not updated by any component
     has_summary: null,
-    // Will be updated in GroupSummaryWithAutofix if autofix root cause is available
+    // Will be updated in AutofixPreviews if autofix root cause is available
     has_root_cause: null,
-    // Will be updated in GroupSummaryWithAutofix if autofix solution is available
+    // Will be updated in AutofixPreviews if autofix solution is available
     has_solution: null,
-    // Will be updated in GroupSummaryWithAutofix if autofix code changes are available
+    // Will be updated in AutofixPreviews if autofix code changes are available
     has_coded_solution: null,
-    // Will be updated in GroupSummaryWithAutofix if autofix PR is available
+    // Will be updated in AutofixPreviews if autofix PR is available
     has_pr: null,
   });
   useDisableRouteAnalytics(!group || !event || !project);
@@ -582,9 +569,7 @@ function GroupDetailsContentError({
   switch (errorType) {
     case ERROR_TYPES.GROUP_NOT_FOUND:
       return (
-        <StyledLoadingError
-          message={t('The issue you were looking for was not found.')}
-        />
+        <GroupLoadingError message={t('The issue you were looking for was not found.')} />
       );
 
     case ERROR_TYPES.MISSING_MEMBERSHIP:
@@ -594,7 +579,7 @@ function GroupDetailsContentError({
         </Container>
       );
     default:
-      return <StyledLoadingError onRetry={onRetry} />;
+      return <GroupLoadingError onRetry={onRetry} />;
   }
 }
 
@@ -642,27 +627,26 @@ function GroupDetailsContentInner({
   group,
   project,
   event,
+  isContextLoading,
 }: GroupDetailsContentProps) {
   const organization = useOrganization();
-  const includeFlagDistributions = featureFlagDrawerPlatforms.includes(
-    project.platform ?? 'other'
-  );
-  const {openDistributionsDrawer} = useGroupDistributionsDrawer({
-    group,
-    includeFeatureFlagsTab: includeFlagDistributions,
-  });
-  const {openSimilarIssuesDrawer} = useSimilarIssuesDrawer({group, project});
-  const {openMergedIssuesDrawer} = useMergedIssuesDrawer({group, project});
-  const {openIssueActivityDrawer} = useIssueActivityDrawer({group, project});
+  const {currentTab} = useGroupDetailsRoute();
+  const location = useLocation();
   const {openSeerDrawer} = useOpenSeerDrawer({group, project});
   const {isAnyDrawerOpen} = useDrawer();
 
-  const {currentTab} = useGroupDetailsRoute();
-  const location = useLocation();
   const autofixPage = hasAutofixPage(organization);
   // nuqs flips this as soon as the drawer closes, before the URL catches up, so
   // closing the drawer doesn't reopen it.
   const [seerDrawer] = useQueryState('seerDrawer', parseAsBoolean.withDefault(false));
+  // The legacy Seer drawer takes priority over the drawer named in `drawer`.
+  const openSeerDrawerFromUrl = seerDrawer && !autofixPage;
+  const {drawer} = useIssueDrawersFromUrl({
+    group,
+    project,
+    enabled: !openSeerDrawerFromUrl,
+  });
+  const tagKey = useDistributionsDrawerTagKey();
   // Autofix has its own tab behind the flag, so legacy `?seerDrawer=true` links
   // are redirected there instead of opening the drawer. This reads the router
   // location, which updates with the redirect, so it renders only once.
@@ -675,55 +659,32 @@ function GroupDetailsContentInner({
   const {hasAutofixQuota} = useAiConfig(group, project);
 
   useEffect(() => {
-    if (isAnyDrawerOpen) {
-      return;
-    }
-
-    if (seerDrawer && !autofixPage) {
+    if (!isAnyDrawerOpen && openSeerDrawerFromUrl) {
       openSeerDrawer();
-      return;
     }
-
-    if (currentTab === Tab.DISTRIBUTIONS) {
-      // Tag and feature flag distributions.
-      openDistributionsDrawer();
-    } else if (currentTab === Tab.SIMILAR_ISSUES) {
-      openSimilarIssuesDrawer();
-    } else if (currentTab === Tab.MERGED) {
-      openMergedIssuesDrawer();
-    } else if (currentTab === Tab.ACTIVITY) {
-      openIssueActivityDrawer();
-    }
-  }, [
-    currentTab,
-    isAnyDrawerOpen,
-    autofixPage,
-    seerDrawer,
-    openDistributionsDrawer,
-    openSimilarIssuesDrawer,
-    openMergedIssuesDrawer,
-    openIssueActivityDrawer,
-    openSeerDrawer,
-  ]);
+  }, [isAnyDrawerOpen, openSeerDrawerFromUrl, openSeerDrawer]);
 
   useTrackView({
     group,
     event,
     project,
     tab: currentTab,
+    drawer,
     organization,
     hasAutofixQuota,
   });
 
   useEngagedViewTracking({group, project});
 
-  const {eventId: eventIdParam, tagKey} = useParams<{
-    eventId?: string;
-    tagKey?: string;
-  }>();
+  const {eventId: eventIdParam} = useParams<{eventId?: string}>();
+
+  const distributionsTagKey = drawer === IssueDrawer.DISTRIBUTIONS ? tagKey : undefined;
 
   let issueView: IssueView = 'issue-overview';
-  if (eventIdParam && !RESERVED_EVENT_IDS.has(eventIdParam)) {
+  if (drawer === IssueDrawer.DISTRIBUTIONS) {
+    // The drawer covers the page, so it is what the user is looking at.
+    issueView = distributionsTagKey ? 'distributions-tag-detail' : 'distributions';
+  } else if (eventIdParam && !RESERVED_EVENT_IDS.has(eventIdParam)) {
     issueView = 'specific-event';
   } else if (currentTab === Tab.EVENTS) {
     issueView = 'events-list';
@@ -733,38 +694,33 @@ function GroupDetailsContentInner({
     issueView = 'attachments';
   } else if (currentTab === Tab.AUTOFIX) {
     issueView = 'autofix';
-  } else if (currentTab === Tab.DISTRIBUTIONS) {
-    issueView = tagKey ? 'distributions-tag-detail' : 'distributions';
   }
 
-  useLLMContext({
-    contextHint: getIssueDetailContextHint(issueView),
-    shortId: group.shortId,
-    title: group.title,
-    level: group.level,
-    status: group.status,
-    substatus: group.substatus,
-    priority: group.priority,
-    issueType: group.issueType,
-    subtitle: group.metadata?.value,
-    culprit: group.culprit,
-    count: group.count,
-    userCount: group.userCount,
-    firstSeen: group.firstSeen,
-    lastSeen: group.lastSeen,
-    projectSlug: project.slug,
-    eventId: event?.id,
-    currentTab,
-    ...(tagKey ? {tagKey} : {}),
-  });
+  useLLMContext(
+    {
+      contextHint: getIssueDetailContextHint(issueView),
+      shortId: group.shortId,
+      title: group.title,
+      level: group.level,
+      status: group.status,
+      substatus: group.substatus,
+      priority: group.priority,
+      issueType: group.issueType,
+      subtitle: group.metadata?.value,
+      culprit: group.culprit,
+      count: group.count,
+      userCount: group.userCount,
+      firstSeen: group.firstSeen,
+      lastSeen: group.lastSeen,
+      projectSlug: project.slug,
+      eventId: event?.id,
+      currentTab,
+      ...(distributionsTagKey ? {tagKey: distributionsTagKey} : {}),
+    },
+    {isLoading: isContextLoading}
+  );
 
-  const isDisplayingEventDetails = [
-    Tab.DETAILS,
-    Tab.DISTRIBUTIONS,
-    Tab.SIMILAR_ISSUES,
-    Tab.MERGED,
-    Tab.ACTIVITY,
-  ].includes(currentTab);
+  const isDisplayingEventDetails = currentTab === Tab.DETAILS;
 
   if (redirectToAutofixTab) {
     return (
@@ -812,10 +768,7 @@ function GroupDetailsPageContent(props: GroupDetailsPageContentProps) {
 
   // Preload detailed project data for highlighted data section
   useDetailedProject(
-    {
-      orgSlug: organization.slug,
-      projectSlug: projectSlug ?? '',
-    },
+    {orgSlug: organization.slug, projectSlug: projectSlug ?? ''},
     {enabled: !!projectSlug}
   );
 
@@ -853,12 +806,12 @@ function GroupDetailsPageContent(props: GroupDetailsPageContentProps) {
   }
 
   if (errorFetchingProjects) {
-    return <StyledLoadingError message={t('Error loading the specified project')} />;
+    return <GroupLoadingError message={t('Error loading the specified project')} />;
   }
 
   if (projectSlug && !errorFetchingProjects && projectsLoaded && !projectWithFallback) {
     return (
-      <StyledLoadingError message={t('The project %s does not exist', projectSlug)} />
+      <GroupLoadingError message={t('The project %s does not exist', projectSlug)} />
     );
   }
 
@@ -876,9 +829,11 @@ function GroupDetailsPageContent(props: GroupDetailsPageContentProps) {
       >
         <IssueDetailsTourModal />
         <GroupDetailsContent
+          key={props.group.id}
           project={projectWithFallback}
           group={props.group}
           event={props.event}
+          isContextLoading={props.loadingGroup || props.loadingEvent}
         >
           {props.children}
         </GroupDetailsContent>
@@ -940,6 +895,10 @@ function GroupDetailsContainer() {
 
 export default Sentry.withProfiler(GroupDetailsContainer);
 
-const StyledLoadingError = styled(LoadingError)`
-  margin: ${p => p.theme.space.xl};
-`;
+function GroupLoadingError(props: React.ComponentProps<typeof LoadingError>) {
+  return (
+    <Container padding="xl">
+      <LoadingError {...props} />
+    </Container>
+  );
+}

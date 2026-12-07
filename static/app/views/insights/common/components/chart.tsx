@@ -12,6 +12,8 @@ import type {
 import max from 'lodash/max';
 import min from 'lodash/min';
 
+import {useResolvedTheme} from '@sentry/scraps/theme';
+
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
 import {BarChart} from 'sentry/components/charts/barChart';
@@ -39,7 +41,8 @@ import {
 } from 'sentry/utils/discover/charts';
 import type {AggregationOutputType} from 'sentry/utils/discover/fields';
 import {aggregateOutputType} from 'sentry/utils/discover/fields';
-import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
+
+import {ChartType} from './chartTypes';
 
 export {ChartType, isChartType} from 'sentry/views/insights/common/components/chartTypes';
 
@@ -226,7 +229,7 @@ export function Chart({
   tooltipFormatterOptions = {},
   error,
 }: Props) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const pageFilters = usePageFilters();
   const {start, end, period, utc} = pageFilters.selection.datetime;
   const {projects, environments} = pageFilters.selection;
@@ -350,11 +353,7 @@ export function Chart({
   ];
 
   const xAxis: XAXisOption = disableXAxis
-    ? {
-        show: false,
-        axisLabel: {show: true, margin: 0},
-        axisLine: {show: false},
-      }
+    ? {show: false, axisLabel: {show: true, margin: 0}, axisLine: {show: false}}
     : {};
 
   const formatter: TooltipFormatterCallback<TopLevelFormatterParams> = (
@@ -401,18 +400,10 @@ export function Chart({
     })(deDupedParams, asyncTicket);
   };
 
-  const legend = isLegendVisible
-    ? {
-        top: 0,
-        right: 10,
-        truncate: true,
-      }
-    : undefined;
+  const legend = isLegendVisible ? {top: 0, right: 10, truncate: true} : undefined;
 
   const areaChartProps = {
-    seriesOptions: {
-      showSymbol: false,
-    },
+    seriesOptions: {showSymbol: false},
     grid,
     yAxes,
     utc,
@@ -422,10 +413,7 @@ export function Chart({
     tooltip: {
       formatter,
       trigger: 'axis',
-      axisPointer: {
-        type: 'cross',
-        label: {show: false},
-      },
+      axisPointer: {type: 'cross', label: {show: false}},
       valueFormatter: (value, seriesName) => {
         return tooltipFormatter(
           value,

@@ -5,12 +5,9 @@ import {t} from 'sentry/locale';
 import type {Level} from 'sentry/types/event';
 import {TraceIcons} from 'sentry/views/performance/traceDetails/traceIcons';
 import type {ErrorNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/errorNode';
-import {InvisibleTraceBar} from 'sentry/views/performance/traceDetails/traceRow/traceBar';
-import {
-  maybeFocusTraceRow,
-  TraceRowConnectors,
-  type TraceRowProps,
-} from 'sentry/views/performance/traceDetails/traceRow/traceRow';
+
+import {InvisibleTraceBar} from './traceBar';
+import {maybeFocusTraceRow, TraceRowConnectors, type TraceRowProps} from './traceRow';
 
 const ERROR_LEVEL_LABELS: Record<Level | 'default', string> = {
   sample: t('Sample'),
@@ -43,7 +40,6 @@ export function TraceErrorRow(props: TraceRowProps<ErrorNode>) {
       <div
         className="TraceLeftColumn"
         ref={props.registerListColumnRef}
-        // oxlint-disable-next-line react/refs
         onDoubleClick={props.onRowDoubleClick}
       >
         <div className="TraceLeftColumnInner" style={props.listColumnStyle}>

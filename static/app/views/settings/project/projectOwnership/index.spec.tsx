@@ -50,10 +50,7 @@ describe('Project Ownership', () => {
 
   describe('without codeowners', () => {
     it('renders', async () => {
-      render(<ProjectOwnership />, {
-        organization,
-        outletContext: {project},
-      });
+      render(<ProjectOwnership />, {organization, outletContext: {project}});
       expect(await screen.findByText('No ownership rules found')).toBeInTheDocument();
       // Does not render codeowners for orgs without 'integrations-codeowners' feature
       expect(
@@ -80,10 +77,7 @@ describe('Project Ownership', () => {
         features: ['integrations-codeowners'],
         access: ['org:integrations'],
       });
-      render(<ProjectOwnership />, {
-        organization: org,
-        outletContext: {project},
-      });
+      render(<ProjectOwnership />, {organization: org, outletContext: {project}});
 
       // Renders button
       expect(
@@ -112,10 +106,7 @@ describe('Project Ownership', () => {
 
   describe('issue owners settings', () => {
     it('renders autoAssignment select field with correct initial value', async () => {
-      render(<ProjectOwnership />, {
-        organization,
-        outletContext: {project},
-      });
+      render(<ProjectOwnership />, {organization, outletContext: {project}});
 
       expect(
         await screen.findByText('Auto-assign to suspect commits')
@@ -123,10 +114,7 @@ describe('Project Ownership', () => {
     });
 
     it('renders Sync changes from CODEOWNERS field', async () => {
-      render(<ProjectOwnership />, {
-        organization,
-        outletContext: {project},
-      });
+      render(<ProjectOwnership />, {organization, outletContext: {project}});
 
       expect(await screen.findByText('Sync changes from CODEOWNERS')).toBeInTheDocument();
     });
@@ -142,10 +130,7 @@ describe('Project Ownership', () => {
         },
       });
 
-      render(<ProjectOwnership />, {
-        organization,
-        outletContext: {project},
-      });
+      render(<ProjectOwnership />, {organization, outletContext: {project}});
 
       // Switch to Assign To Issue Owner
       await userEvent.click(await screen.findByText('Auto-assign to suspect commits'));
@@ -154,11 +139,7 @@ describe('Project Ownership', () => {
       await waitFor(() => {
         expect(updateOwnership).toHaveBeenCalledWith(
           expect.anything(),
-          expect.objectContaining({
-            data: {
-              autoAssignment: 'Auto Assign to Issue Owner',
-            },
-          })
+          expect.objectContaining({data: {autoAssignment: 'Auto Assign to Issue Owner'}})
         );
       });
     });
@@ -177,7 +158,7 @@ describe('Project Ownership', () => {
 
       render(<ProjectOwnership />, {organization, outletContext: {project}});
 
-      const select = await screen.findByRole('textbox', {
+      const select = await screen.findByRole('combobox', {
         name: 'Prioritize Auto Assignment',
       });
       const refresh = Promise.withResolvers<void>();
@@ -189,7 +170,7 @@ describe('Project Ownership', () => {
       });
       await userEvent.click(select);
       await userEvent.click(
-        screen.getByRole('menuitemradio', {name: 'Turn off auto-assignment'})
+        screen.getByRole('option', {name: 'Turn off auto-assignment'})
       );
 
       await waitFor(() => expect(refetchOwnership).toHaveBeenCalled());
@@ -214,18 +195,13 @@ describe('Project Ownership', () => {
       const autoAssignText = await screen.findByText('Auto-assign to suspect commits');
       expect(autoAssignText).toBeInTheDocument();
 
-      // The select input should be disabled - find the textbox closest to the label
-      const selectInput = autoAssignText
-        .closest('[class*="container"]')
-        ?.querySelector('input');
-      expect(selectInput).toBeDisabled();
+      expect(
+        screen.getByRole('combobox', {name: 'Prioritize Auto Assignment'})
+      ).toBeDisabled();
     });
 
     it('disables codeownersAutoSync when no codeowners exist', async () => {
-      render(<ProjectOwnership />, {
-        organization,
-        outletContext: {project},
-      });
+      render(<ProjectOwnership />, {organization, outletContext: {project}});
 
       // Wait for the page to load
       expect(await screen.findByText('Sync changes from CODEOWNERS')).toBeInTheDocument();

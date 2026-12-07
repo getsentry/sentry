@@ -4,6 +4,7 @@ from unittest.mock import ANY, MagicMock, patch
 
 import orjson
 import pytest
+from rest_framework.response import Response
 from slack_sdk.web import SlackResponse
 
 from sentry.incidents.grouptype import MetricIssue
@@ -16,21 +17,37 @@ from sentry.integrations.slack.webhooks.actions.investigation import (
     MissingInvestigationAction,
     _get_investigation_source,
 )
+from sentry.investigations.models import InvestigationOrchestrationRun
+from sentry.investigations.services.workflow_runtime import workflow_launch_request_id
+from sentry.issues.action_log.types import (
+    ActionSource,
+    GroupActionActor,
+    InvestigationStartedAction,
+)
 from sentry.models.group import Group
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.notebooks.models import Notebook
+from sentry.notifications.models.notificationthread import (
+    NotificationThread,
+    NotificationThreadObjectType,
+)
 from sentry.notifications.platform.tracking import NotificationLink
 from sentry.notifications.platform.types import NotificationSource
 from sentry.seer.entrypoints.cache import SeerOperatorInvestigationCache
 from sentry.seer.entrypoints.operator import process_investigation_updates
-from sentry.seer.entrypoints.slack.entrypoint import (
+from sentry.seer.entrypoints.slack.investigation import (
     SlackInvestigationCachePayload,
+    SlackInvestigationThreadState,
 )
+from sentry.seer.models import SeerApiError
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQuery
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
+from sentry.tasks.seer.investigation import dispatch_metric_workflow
+from sentry.testutils.helpers.action_log import capture_action_log
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
+from sentry.viewer_context import ActorType, get_viewer_context
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import DetectorPriorityLevel
 
@@ -108,7 +125,7 @@ class SeerInvestigationStartActionTest(BaseEventTest):
         detector = self.create_detector(
             project=self.project,
             type=MetricIssue.slug,
-            config={"detection_type": "static", "comparison_delta": None},
+            config={"detection_type": "static"},
             workflow_condition_group=condition_group,
             name="Checkout errors",
         )
@@ -163,6 +180,11 @@ class SeerInvestigationStartActionTest(BaseEventTest):
 
     def investigations(self) -> list[Notebook]:
         return list(Notebook.objects.filter(organization=self.organization))
+
+    def investigation_state(self, investigation: Notebook) -> SlackInvestigationThreadState:
+        return NotificationThread.objects.get(
+            object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation.id
+        ).provider_data
 
     def test_unlinked_user_gets_link_prompt(self) -> None:
         response = self.click(slack_user={"id": "slack:unlinked", "team_id": "TXXXXXXX1"})
@@ -279,6 +301,7 @@ class SeerInvestigationStartActionTest(BaseEventTest):
         update_kwargs = self.mock_update.call_args.kwargs
         assert update_kwargs["channel"] == CHANNEL_ID
         assert update_kwargs["ts"] == MESSAGE_TS
+        assert update_kwargs["blocks"] is None
         (button,) = update_kwargs["attachments"][0]["blocks"][1]["elements"]
         assert button["text"]["text"] == "Open investigation"
         assert button["url"].startswith(f"{link}?referrer=seer-investigation-started-slack")
@@ -305,11 +328,80 @@ class SeerInvestigationStartActionTest(BaseEventTest):
             channel_id=CHANNEL_ID,
             thread_ts=MESSAGE_TS,
             alert_message_ts=MESSAGE_TS,
-            status_message_ts="1702424399.000100",
             slack_user_id=self.external_id,
-            last_sent_state=ANY,
-            final_sent=False,
         )
+        assert self.investigation_state(investigation) == {
+            "started_sent": True,
+            "status_message_ts": "1702424399.000100",
+            "last_sent_state": ANY,
+        }
+
+    @with_feature(FEATURES)
+    def test_workflow_launch_retries_as_the_slack_user_and_stops_on_rejection(self) -> None:
+        with (
+            patch.object(dispatch_metric_workflow, "delay") as enqueue,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.click()
+            self.click()
+        (notebook,) = self.investigations()
+        assert notebook.workflow_launch is not None
+        enqueue.assert_called_once_with(notebook.id, notebook.workflow_launch["attempt"])
+        assert not InvestigationOrchestrationRun.objects.filter(investigation=notebook).exists()
+
+        def reject(*args: Any, **kwargs: Any) -> Response:
+            viewer = get_viewer_context()
+            assert (
+                viewer
+                and viewer.actor.actor_id == self.user.id
+                and viewer.actor.type == ActorType.USER
+            )
+            return Response({"detail": "Monitor is unavailable"}, status=422)
+
+        with patch(
+            "sentry.tasks.seer.investigation.forward_workflow_request",
+            return_value=Response(status=502),
+        ) as submit:
+            with pytest.raises(SeerApiError):
+                dispatch_metric_workflow(*enqueue.call_args.args)
+            submit.side_effect = reject
+            dispatch_metric_workflow(*enqueue.call_args.args)
+            dispatch_metric_workflow(*enqueue.call_args.args)
+        assert submit.call_count == 2
+        data = submit.call_args.kwargs["data"]
+        assert data["workflow"] == "breached_metrics"
+        assert data["requestId"] == str(workflow_launch_request_id(notebook.id))
+        assert data["input"]["notebookId"] == str(notebook.id)
+        assert data["input"]["projectIds"] == [self.metric_group.project_id]
+        notebook.refresh_from_db()
+        assert notebook.workflow_launch["status"] == "failed"
+        assert notebook.workflow_launch["detail"] == "Monitor is unavailable"
+
+    @with_feature(FEATURES)
+    def test_org_wide_workflow_text_is_never_posted_to_metric_thread(self) -> None:
+        self.click()
+        (notebook,) = self.investigations()
+        notebook.projects.clear()
+        self.mock_post_message.reset_mock()
+        self.mock_update.reset_mock()
+
+        process_investigation_updates(investigation_id=notebook.id)
+
+        self.mock_post_message.assert_not_called()
+        self.mock_update.assert_not_called()
+
+    @with_feature(FEATURES)
+    @patch("sentry.seer.entrypoints.slack.messaging.record_sent")
+    def test_alert_without_start_button_skips_update(self, mock_record_sent: MagicMock) -> None:
+        message = self.get_original_message()
+        del message["attachments"][0]["blocks"][1]
+        with patch.object(self, "get_original_message", return_value=message):
+            response = self.click()
+
+        assert response.status_code == 200
+        self.mock_update.assert_not_called()
+        self.mock_post_message.assert_called_once()
+        mock_record_sent.assert_called_once_with(ANY, links=set())
 
     @with_feature(FEATURES)
     @patch("sentry.notebooks.telemetry.sentry_sdk.metrics.count")
@@ -329,6 +421,21 @@ class SeerInvestigationStartActionTest(BaseEventTest):
         assert len(started_calls) == 1
         assert self.mock_update.call_count == 1
         assert self.mock_post_message.call_count == 1
+
+    @with_feature([*FEATURES, "organizations:investigations-issue-links"])
+    def test_records_the_start_on_the_metric_issue(self) -> None:
+        with capture_action_log() as action_log:
+            self.click()
+            self.click()
+
+        (investigation,) = self.investigations()
+        action_log.assert_logged(
+            InvestigationStartedAction,
+            group_id=self.metric_group.id,
+            source=ActionSource.SLACK,
+            actor=GroupActionActor.user(self.user.id),
+            notebook_id=investigation.id,
+        )
 
     @with_feature(FEATURES)
     def test_slack_error_during_update_still_creates_investigation(self) -> None:
@@ -365,6 +472,7 @@ class SeerInvestigationStartActionTest(BaseEventTest):
             entrypoint_key="slack", investigation_id=investigation.id
         )
         assert cache_payload is not None
+        assert not self.investigation_state(investigation).get("started_sent")
 
     @with_feature(FEATURES)
     def test_slack_timeout_during_update_still_posts_status(self) -> None:
@@ -375,14 +483,17 @@ class SeerInvestigationStartActionTest(BaseEventTest):
         assert response.status_code == 200
         (investigation,) = self.investigations()
         process_investigation_updates(investigation_id=investigation.id)
-        # The started message is skipped, but the update task still posts the status.
-        (status_call,) = self.mock_post_message.call_args_list
+        started_call, status_call = self.mock_post_message.call_args_list
+        assert started_call.kwargs["text"] == (
+            f"<@{self.external_id}> started a Seer investigation for this alert."
+        )
         assert status_call.kwargs["text"] == "Investigating Checkout errors"
         cache_payload = SeerOperatorInvestigationCache[SlackInvestigationCachePayload].get(
             entrypoint_key="slack", investigation_id=investigation.id
         )
         assert cache_payload is not None
-        assert cache_payload["status_message_ts"] == "1702424399.000100"
+        assert self.investigation_state(investigation)["started_sent"] is True
+        assert self.investigation_state(investigation)["status_message_ts"] == "1702424399.000100"
 
     @with_feature(FEATURES)
     def test_slack_timeout_during_thread_post_still_caches(self) -> None:
@@ -396,7 +507,7 @@ class SeerInvestigationStartActionTest(BaseEventTest):
             entrypoint_key="slack", investigation_id=investigation.id
         )
         assert cache_payload is not None
-        assert cache_payload["status_message_ts"] is None
+        assert self.investigation_state(investigation) == {}
 
     @with_feature(FEATURES)
     @patch(

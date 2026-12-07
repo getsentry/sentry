@@ -12,18 +12,27 @@ import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
+import {useShowAutomationSteps} from 'sentry/utils/seer/automationSteps';
 import {useCanWriteSettings} from 'sentry/utils/seer/useCanWriteSettings';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
+import {InvestigationSlackChannelField} from 'getsentry/views/seerAutomation/components/investigationSlackChannelField';
 import {SeerSettingsPageBanners} from 'getsentry/views/seerAutomation/components/seerSettingsPageBanners';
 
-const schema = z.object({
-  enableSeerCoding: z.boolean(),
-});
+const schema = z.object({enableSeerCoding: z.boolean()});
 
 export default function SeerAutomationAdvancedSettings() {
   const organization = useOrganization();
+  const showAutomationSteps = useShowAutomationSteps();
+  const subtitleLinks = {
+    autofix: (
+      <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/seer/autofix/" />
+    ),
+    docs: (
+      <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/seer/#seer-capabilities" />
+    ),
+  };
   const canWrite = useCanWriteSettings();
 
   const orgEndpoint = getApiUrl('/organizations/$organizationIdOrSlug/', {
@@ -40,20 +49,17 @@ export default function SeerAutomationAdvancedSettings() {
       <SentryDocumentTitle title={t('Advanced Settings')} />
       <SettingsPageHeader
         title={t('Advanced Settings')}
-        subtitle={tct(
-          'Configure how Seer works with your codebase. Seer includes [autofix:Autofix] and [code_review:Code Review]. Autofix will triage your Issues as they are created, and can automatically send them to a coding agent for Root Cause Analysis, Solution generation, and PR creation. Code Review will review your pull requests to detect issues before they happen. [docs:Read the docs] to learn what Seer can do.',
-          {
-            autofix: (
-              <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/seer/autofix/" />
-            ),
-            code_review: (
-              <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/seer/code-review/" />
-            ),
-            docs: (
-              <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/seer/#seer-capabilities" />
-            ),
-          }
-        )}
+        subtitle={
+          showAutomationSteps
+            ? tct(
+                'Configure how Seer works with your codebase. [autofix:Autofix] will triage your Issues as they are created, and can automatically send them to a coding agent for Root Cause Analysis, Solution generation, and PR creation. [docs:Read the docs] to learn what Seer can do.',
+                subtitleLinks
+              )
+            : tct(
+                'Configure how Seer works with your codebase. [autofix:Autofix] uses your code to find the Root Cause of an issue, generate a Solution, and open a PR. [docs:Read the docs] to learn what Seer can do.',
+                subtitleLinks
+              )
+        }
       />
       <Stack gap="lg" flex="1" minHeight="0">
         <SeerSettingsPageBanners />
@@ -84,6 +90,9 @@ export default function SeerAutomationAdvancedSettings() {
               </field.Layout.Row>
             )}
           </AutoSaveForm>
+          {organization.features.includes('investigations-first-class-slack') ? (
+            <InvestigationSlackChannelField />
+          ) : null}
         </FieldGroup>
       </Stack>
     </AnalyticsArea>

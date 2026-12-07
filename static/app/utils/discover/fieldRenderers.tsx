@@ -32,22 +32,9 @@ import type {IssueAttachment} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import type {AvatarProject, Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import {toArray} from 'sentry/utils/array/toArray';
 import {defined} from 'sentry/utils/defined';
-import type {EventData, EventView, MetaType} from 'sentry/utils/discover/eventView';
-import type {RateUnit} from 'sentry/utils/discover/fields';
-import {
-  ABYTE_UNITS,
-  getAggregateAlias,
-  getSpanOperationName,
-  isEquation,
-  isRelativeSpanOperationBreakdownField,
-  parseFunction,
-  SPAN_OP_BREAKDOWN_FIELDS,
-  SPAN_OP_RELATIVE_BREAKDOWN_FIELD,
-  stripEquationPrefix,
-} from 'sentry/utils/discover/fields';
-import {ViewReplayLink} from 'sentry/utils/discover/viewReplayLink';
 import {getShortEventId} from 'sentry/utils/events';
 import {formatRate} from 'sentry/utils/formatters';
 import {getDynamicText} from 'sentry/utils/getDynamicText';
@@ -91,6 +78,19 @@ import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {ArrayValue} from './arrayValue';
 import {emptyStringValue, emptyValue, nullableValue} from './emptyFieldValues';
+import type {EventData, EventView, MetaType} from './eventView';
+import type {RateUnit} from './fields';
+import {
+  ABYTE_UNITS,
+  getAggregateAlias,
+  getSpanOperationName,
+  isEquation,
+  isRelativeSpanOperationBreakdownField,
+  parseFunction,
+  SPAN_OP_BREAKDOWN_FIELDS,
+  SPAN_OP_RELATIVE_BREAKDOWN_FIELD,
+  stripEquationPrefix,
+} from './fields';
 import {DURATION_UNITS, SIZE_UNITS} from './fieldUnits';
 import type {FieldFormatterType, SpecialFieldKey} from './getSortField';
 import {
@@ -107,6 +107,7 @@ import {
   VersionContainer,
 } from './styles';
 import {TeamKeyTransactionFieldWrapper as TeamKeyTransactionField} from './teamKeyTransactionField';
+import {ViewReplayLink} from './viewReplayLink';
 
 /**
  * Types, functions and definitions for rendering fields in discover results.
@@ -134,9 +135,7 @@ export type RenderFunctionBaggage = {
   unit?: string;
 };
 
-type RenderFunctionOptions = {
-  enableOnClick?: boolean;
-};
+type RenderFunctionOptions = {enableOnClick?: boolean};
 
 type FieldFormatterRenderFunction = (
   field: string,
@@ -149,9 +148,7 @@ export type FieldFormatterRenderFunctionPartial = (
   baggage: RenderFunctionBaggage
 ) => React.ReactNode;
 
-type FieldFormatter = {
-  renderFunc: FieldFormatterRenderFunction;
-};
+type FieldFormatter = {renderFunc: FieldFormatterRenderFunction};
 
 type FieldFormatters = Record<FieldFormatterType, FieldFormatter>;
 
@@ -214,10 +211,14 @@ export const FIELD_FORMATTERS: FieldFormatters = {
               value: (
                 <FieldDateTime
                   date={data[field]}
-                  year
-                  seconds
-                  timeZone
-                  utc={decodeScalar(baggage?.location?.query?.utc) === 'true'}
+                  year="always"
+                  precision="second"
+                  showTimezone
+                  timezone={
+                    decodeScalar(baggage?.location?.query?.utc) === 'true'
+                      ? 'UTC'
+                      : undefined
+                  }
                 />
               ),
               fixed: 'timestamp',
@@ -233,8 +234,7 @@ export const FIELD_FORMATTERS: FieldFormatters = {
         <NumberContainer>
           {typeof data[field] === 'number' ? (
             <Duration
-              // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-              seconds={(data[field] * ((unit && DURATION_UNITS[unit]) ?? 1)) / 1000}
+              seconds={(data[field] * Number((unit && DURATION_UNITS[unit]) ?? 1)) / 1000}
               fixedDigits={2}
               abbreviation
             />
@@ -295,11 +295,9 @@ export const FIELD_FORMATTERS: FieldFormatters = {
       const {unit} = baggage ?? {};
       return (
         <NumberContainer>
-          {unit &&
-          SIZE_UNITS[unit as keyof typeof SIZE_UNITS] &&
-          typeof data[field] === 'number' ? (
+          {unit && SIZE_UNITS[unit] && typeof data[field] === 'number' ? (
             <FileSize
-              bytes={data[field] * SIZE_UNITS[unit as keyof typeof SIZE_UNITS]}
+              bytes={data[field] * SIZE_UNITS[unit]}
               base={ABYTE_UNITS.includes(unit) ? 10 : 2}
             />
           ) : (
@@ -358,9 +356,7 @@ type SpecialFieldRenderFunc = (
   baggage: RenderFunctionBaggage
 ) => React.ReactNode;
 
-type SpecialField = {
-  renderFunc: SpecialFieldRenderFunc;
-};
+type SpecialField = {renderFunc: SpecialFieldRenderFunc};
 
 const RightAlignedContainer = styled('span')`
   margin-left: auto;
@@ -394,6 +390,36 @@ function renderAIOutputMessages(rawOutputMessages: unknown) {
  * "Special fields" either do not map 1:1 to an single column in the event database,
  * or they require custom UI formatting that can't be handled by the datatype formatters.
  */
+function performanceScoreRenderer(field: string): SpecialField {
+  return {
+    renderFunc: data => {
+      const score = data[field];
+      if (typeof score !== 'number') {
+        return <RightAlignedContainer>{emptyValue}</RightAlignedContainer>;
+      }
+      return (
+        <RightAlignedContainer>
+          <PerformanceBadge score={Math.round(score * 100)} />
+        </RightAlignedContainer>
+      );
+    },
+  };
+}
+
+function opportunityScoreRenderer(field: string): SpecialField {
+  return {
+    renderFunc: data => {
+      const score = data[field];
+      if (typeof score !== 'number') {
+        return <Container>{emptyValue}</Container>;
+      }
+      return (
+        <RightAlignedContainer>{Math.round(score * 10000) / 100}</RightAlignedContainer>
+      );
+    },
+  };
+}
+
 const SPECIAL_FIELDS: Record<string, SpecialField> = {
   // This is a custom renderer for a field outside discover
   // TODO - refactor code and remove from this file or add ability to query for attachments in Discover
@@ -419,7 +445,9 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
           label: attachment.name,
           onAction: () =>
             window.open(
-              `/api/0/projects/${organization.slug}/${projectSlug}/events/${attachment.event_id}/attachments/${attachment.id}/?download=1`
+              resolveHostname(
+                `/api/0/projects/${organization.slug}/${projectSlug}/events/${attachment.event_id}/attachments/${attachment.id}/?download=1`
+              )
             ),
         }));
 
@@ -465,7 +493,9 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
               minidump
                 ? () => {
                     window.open(
-                      `/api/0/projects/${organization.slug}/${projectSlug}/events/${minidump.event_id}/attachments/${minidump.id}/?download=1`
+                      resolveHostname(
+                        `/api/0/projects/${organization.slug}/${projectSlug}/events/${minidump.event_id}/attachments/${minidump.id}/?download=1`
+                      )
                     );
                   }
                 : undefined
@@ -616,9 +646,7 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
         );
       }
 
-      const target = {
-        pathname: `/organizations/${organization.slug}/issues/${issueID}/`,
-      };
+      const target = {pathname: `/organizations/${organization.slug}/issues/${issueID}/`};
 
       return (
         <QuickContextHoverWrapper
@@ -692,9 +720,8 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
           email: '',
           username: '',
           ip_address: '',
+          [key]: value,
         };
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        userObj[key] = value;
 
         const badge = <UserBadge user={userObj} hideEmail avatarSize={16} />;
         return <Container>{badge}</Container>;
@@ -829,7 +856,7 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
       return (
         <Container>
           <Tooltip title={timestamp}>
-            <FieldDateTime date={date} seconds year timeZone />
+            <FieldDateTime date={date} year="always" precision="second" showTimezone />
           </Tooltip>
         </Container>
       );
@@ -839,7 +866,9 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
     renderFunc: data => (
       <Container>
         {getDynamicText({
-          value: <FieldDateTime date={data['timestamp.to_hour']} year timeZone />,
+          value: (
+            <FieldDateTime date={data['timestamp.to_hour']} year="always" showTimezone />
+          ),
           fixed: 'timestamp.to_hour',
         })}
       </Container>
@@ -849,7 +878,15 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
     renderFunc: data => (
       <Container>
         {getDynamicText({
-          value: <FieldDateTime date={data['timestamp.to_day']} dateOnly year utc />,
+          value: (
+            <FieldDateTime
+              date={data['timestamp.to_day']}
+              showTimezone={false}
+              year="always"
+              mode="date"
+              timezone="UTC"
+            />
+          ),
           fixed: 'timestamp.to_day',
         })}
       </Container>
@@ -866,30 +903,15 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
       </Container>
     ),
   },
-  'performance_score(measurements.score.total)': {
-    renderFunc: data => {
-      const score = data['performance_score(measurements.score.total)'];
-      if (typeof score !== 'number') {
-        return <RightAlignedContainer>{emptyValue}</RightAlignedContainer>;
-      }
-      return (
-        <RightAlignedContainer>
-          <PerformanceBadge score={Math.round(score * 100)} />
-        </RightAlignedContainer>
-      );
-    },
-  },
-  'opportunity_score(measurements.score.total)': {
-    renderFunc: data => {
-      const score = data['opportunity_score(measurements.score.total)'];
-      if (typeof score !== 'number') {
-        return <Container>{emptyValue}</Container>;
-      }
-      return (
-        <RightAlignedContainer>{Math.round(score * 10000) / 100}</RightAlignedContainer>
-      );
-    },
-  },
+  // The spans form takes the total score measurement, the trace metrics form no argument
+  'performance_score(measurements.score.total)': performanceScoreRenderer(
+    'performance_score(measurements.score.total)'
+  ),
+  'performance_score()': performanceScoreRenderer('performance_score()'),
+  'opportunity_score(measurements.score.total)': opportunityScoreRenderer(
+    'opportunity_score(measurements.score.total)'
+  ),
+  'opportunity_score()': opportunityScoreRenderer('opportunity_score()'),
   'browser.name': {
     renderFunc: data => {
       const browserName = data['browser.name'];
@@ -1225,10 +1247,7 @@ export const spanOperationRelativeBreakdownRenderer = (
                   });
                   navigate({
                     pathname: location.pathname,
-                    query: {
-                      ...location.query,
-                      ...filterToLocationQuery(filter),
-                    },
+                    query: {...location.query, ...filterToLocationQuery(filter)},
                   });
                 }}
               />
@@ -1273,10 +1292,7 @@ const StyledTooltip = styled(Tooltip)`
 `;
 
 function renderReplayIdAsLink(replayId: string, {organization}: RenderFunctionBaggage) {
-  const target = makeReplaysPathname({
-    path: `/${replayId}/`,
-    organization,
-  });
+  const target = makeReplaysPathname({path: `/${replayId}/`, organization});
 
   return (
     <Container>
@@ -1298,6 +1314,10 @@ export function getFieldRenderer(
   return wrapFieldRendererInDashboardLink(baseRenderer, field, widget, dashboardFilters);
 }
 
+function isFieldFormatterType(type: string): type is FieldFormatterType {
+  return Object.hasOwn(FIELD_FORMATTERS, type);
+}
+
 /**
  * Get the field renderer for the named field and metadata
  *
@@ -1312,15 +1332,13 @@ function getFieldRendererBase(
   isAlias = true
 ): FieldFormatterRenderFunctionPartial {
   if (Object.hasOwn(SPECIAL_FIELDS, field)) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    return SPECIAL_FIELDS[field].renderFunc;
+    return SPECIAL_FIELDS[field]!.renderFunc;
   }
 
   if (isEquation(field)) {
     const strippedField = stripEquationPrefix(field);
     if (Object.hasOwn(SPECIAL_FIELDS, strippedField)) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      const specialRenderer = SPECIAL_FIELDS[strippedField].renderFunc;
+      const specialRenderer = SPECIAL_FIELDS[strippedField]!.renderFunc;
       return (data: EventData, baggage: RenderFunctionBaggage) =>
         specialRenderer({...data, [strippedField]: data[field]}, baggage);
     }
@@ -1333,15 +1351,13 @@ function getFieldRendererBase(
   const fieldName = isAlias ? getAggregateAlias(field) : field;
   const fieldType = meta[fieldName] || meta.fields?.[fieldName];
 
-  for (const alias in SPECIAL_FUNCTIONS) {
+  for (const [alias, specialFunction] of Object.entries(SPECIAL_FUNCTIONS)) {
     if (fieldName.startsWith(alias)) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      return SPECIAL_FUNCTIONS[alias](fieldName);
+      return specialFunction(fieldName);
     }
   }
 
-  if (Object.hasOwn(FIELD_FORMATTERS, fieldType)) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+  if (isFieldFormatterType(fieldType)) {
     return partial(FIELD_FORMATTERS[fieldType].renderFunc, fieldName);
   }
   return partial(FIELD_FORMATTERS.string.renderFunc, fieldName);

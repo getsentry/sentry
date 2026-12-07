@@ -10,7 +10,16 @@ const SCRAPS_PROCESS_MESSAGE =
   'Scraps runs in browsers without `process`. Only `process.env.NODE_ENV` is allowed; let the app pass other configuration in.';
 
 export default createPackageConfig(import.meta.dirname, {
+  rules: {
+    eqeqeq: ['error', 'always', {null: 'ignore'}],
+    'import/no-relative-parent-imports': 'off',
+  },
   overrides: [
+    {
+      files: ['scripts/**/*.mjs'],
+      env: {node: true},
+      rules: {'import/no-nodejs-modules': 'off'},
+    },
     {
       files: ['src/**/*.{ts,tsx}'],
       // Retain the existing exception during the config migration.
@@ -51,10 +60,6 @@ export default createPackageConfig(import.meta.dirname, {
           },
         ],
       },
-    },
-    {
-      files: ['src/**/*.spec.{ts,tsx}', 'test/**/*.{ts,tsx,mjs}'],
-      rules: {'import/no-relative-parent-imports': 'off'},
     },
   ],
 });

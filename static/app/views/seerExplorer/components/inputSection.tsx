@@ -7,13 +7,14 @@ import {motion} from 'framer-motion';
 import {Button} from '@sentry/scraps/button';
 import {Composer, type ComposerValue} from '@sentry/scraps/composer';
 import {InputGroup} from '@sentry/scraps/input';
-import {Container, Flex, Grid} from '@sentry/scraps/layout';
+import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {PRLinksBar} from 'sentry/views/seerExplorer/components/prLinksBar';
 import type {RepoPRState, SeerExplorerRunId} from 'sentry/views/seerExplorer/types';
+
+import {PRLinksBar} from './prLinksBar';
 
 interface FileApprovalActions {
   currentIndex: number;
@@ -47,6 +48,8 @@ interface InputSectionProps {
   disabledPlaceholder?: string;
   fileApprovalActions?: FileApprovalActions;
   interruptState?: 'can-interrupt' | 'requested' | 'completed' | 'disabled';
+  isSingleRun?: boolean;
+  leadingToolbarItems?: React.ReactNode;
   questionActions?: QuestionActions;
   runId?: SeerExplorerRunId | null;
 }
@@ -67,10 +70,13 @@ export function InputSection({
   fileApprovalActions,
   questionActions,
   runId,
+  isSingleRun,
+  leadingToolbarItems,
 }: InputSectionProps) {
   const organization = useOrganization({allowNull: true});
-  // With ask-seer-create-pr the agent opens PRs, so show links to them.
-  const agentCreatesPRs = organization?.features.includes('ask-seer-create-pr');
+  // Autofix single runs and ask-seer-create-pr runs open PRs, so show links to them.
+  const agentCreatesPRs =
+    isSingleRun || organization?.features.includes('ask-seer-create-pr');
   // Keyed by run so collapse state resets when switching conversations.
   const prLinksBar = agentCreatesPRs ? (
     <PRLinksBar key={runId ?? undefined} repoPRStates={repoPRStates} />
@@ -179,7 +185,7 @@ export function InputSection({
         exit={{opacity: 0, y: 10}}
         transition={{duration: 0.12, delay: 0.1, ease: 'easeOut'}}
       >
-        <Container borderTop="primary" padding="md" background="secondary">
+        <Container borderTopColor="primary" padding="md" background="secondary">
           <Flex justify="between" align="center">
             <Flex align="center" gap="md" paddingLeft="md">
               <Text size="md" bold>
@@ -224,7 +230,7 @@ export function InputSection({
         exit={{opacity: 0, y: 10}}
         transition={{duration: 0.12, delay: 0.1, ease: 'easeOut'}}
       >
-        <Container borderTop="primary" padding="md" background="secondary">
+        <Container borderTopColor="primary" padding="md" background="secondary">
           <Flex justify="between" align="center">
             <Flex align="center" gap="md" paddingLeft="md">
               <Text size="md" bold>
@@ -260,49 +266,72 @@ export function InputSection({
   return (
     <Container background="primary" width="100%" position="sticky" bottom="0">
       {prLinksBar}
-      <Flex align="end" margin="lg xl" gap="sm">
-        <StyledComposer
-          isWarningPlaceholder={interruptState === 'completed'}
-          ref={composerRef}
-          aria-label={t('Ask Seer a question')}
-          plugins={[]}
-          value={inputValue}
-          onChange={onInputChange}
-          onKeyDown={onKeyDown}
-          onClick={onInputClick}
-          placeholder={
-            interruptState === 'completed'
-              ? t('Interrupted. What should Seer do instead?')
-              : t('Ask Seer a question, or press / for commands.')
-          }
-          minHeight={20}
-          size="md"
-          data-test-id="seer-explorer-input"
-        />
-        {interruptState === 'can-interrupt' || interruptState === 'requested' ? (
-          <Button
-            icon={<IconPause />}
-            onClick={onInterrupt}
+      <Stack gap="lg" padding="lg xl">
+        <ComposerFrame borderColor="primary" radius="lg">
+          <StyledComposer
+            isWarningPlaceholder={interruptState === 'completed'}
+            ref={composerRef}
+            aria-label={t('Ask Seer a question')}
+            plugins={[]}
+            value={inputValue}
+            onChange={onInputChange}
+            onKeyDown={onKeyDown}
+            onClick={onInputClick}
+            placeholder={
+              interruptState === 'completed'
+                ? t('Interrupted. What should Seer do instead?')
+                : t('Ask Seer a question, or press / for commands.')
+            }
+            minHeight={60}
             size="md"
-            variant="primary"
-            disabled={interruptState === 'requested'}
-            aria-label={t('Interrupt button')}
-            tooltipProps={{
-              title:
-                interruptState === 'requested' ? t('Winding down...') : t('Interrupt'),
+            data-test-id="seer-explorer-input"
+            data-seer-composer-editor=""
+          />
+          <Flex
+            justify="end"
+            align="center"
+            gap="xs"
+            padding="xs"
+            borderTopColor="primary"
+            background="primary"
+            radius="0 0 lg lg"
+            data-test-id="seer-composer-toolbar"
+            onClick={event => {
+              if (event.target === event.currentTarget) {
+                onInputClick();
+              }
             }}
-          />
-        ) : (
-          <Button
-            icon={<IconArrow direction="right" />}
-            onClick={onSend}
-            size="md"
-            variant="secondary"
-            disabled={!canSendMessage}
-            aria-label={t('Send message')}
-          />
-        )}
-      </Flex>
+          >
+            {leadingToolbarItems}
+            <Container flex="1" pointerEvents="none" />
+            {interruptState === 'can-interrupt' || interruptState === 'requested' ? (
+              <Button
+                icon={<IconPause />}
+                onClick={onInterrupt}
+                size="zero"
+                variant="primary"
+                disabled={interruptState === 'requested'}
+                aria-label={t('Interrupt button')}
+                tooltipProps={{
+                  title:
+                    interruptState === 'requested'
+                      ? t('Winding down...')
+                      : t('Interrupt'),
+                }}
+              />
+            ) : (
+              <Button
+                icon={<IconArrow />}
+                onClick={onSend}
+                size="zero"
+                variant={canSendMessage ? 'primary' : 'secondary'}
+                disabled={!canSendMessage}
+                aria-label={t('Send message')}
+              />
+            )}
+          </Flex>
+        </ComposerFrame>
+      </Stack>
     </Container>
   );
 }
@@ -310,14 +339,33 @@ export function InputSection({
 const StyledComposer = styled(Composer, {
   shouldForwardProp: prop => prop !== 'isWarningPlaceholder',
 })<{isWarningPlaceholder: boolean}>`
-  flex: 1;
   max-height: 120px;
+  /* Overlap the frame's border so the editor keeps its native inset corners. */
+  margin: -1px -1px 0;
+  width: calc(100% + 2px);
+  border-bottom: 0;
+  border-radius: ${p => p.theme.radius.lg} ${p => p.theme.radius.lg} 0 0;
+
+  /* ComposerFrame draws the focus ring around the editor and the toolbar together. */
+  &:focus,
+  &:focus-visible {
+    box-shadow: 0 1px 0 0 ${p => p.theme.tokens.interactive.chonky.debossed.neutral.chonk}
+      inset;
+  }
 
   &:empty::before {
     color: ${p =>
       p.isWarningPlaceholder
         ? p.theme.tokens.content.warning
         : p.theme.tokens.content.secondary};
+  }
+`;
+
+// Keyed to the editor rather than `:focus-within`, so focusing a toolbar button
+// shows only that button's own ring.
+const ComposerFrame = styled(Stack)`
+  &:has([data-seer-composer-editor]:focus-visible) {
+    ${p => p.theme.focusRing()};
   }
 `;
 

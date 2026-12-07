@@ -4,7 +4,6 @@ import {IconAdd} from '@sentry/icons/add';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {parseAsString, parseAsStringEnum, useQueryStates} from 'nuqs';
 
-import {Alert} from '@sentry/scraps/alert';
 import {FeatureBadge} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -14,10 +13,9 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
 
 import {openImportDashboardFromFileModal} from 'sentry/actionCreators/modal';
-import Feature from 'sentry/components/acl/feature';
+import {Feature} from 'sentry/components/acl/feature';
 import {DocumentationHint} from 'sentry/components/documentationHint';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {NoProjectMessage} from 'sentry/components/noProjectMessage';
 import {SearchBar} from 'sentry/components/searchBar';
@@ -26,6 +24,7 @@ import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {dashboardsApiOptions} from 'sentry/utils/dashboards/dashboardsApiOptions';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useApi} from 'sentry/utils/useApi';
@@ -34,8 +33,6 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {DashboardCreateLimitWrapper} from 'sentry/views/dashboards/createLimitWrapper';
-import DashboardTable from 'sentry/views/dashboards/manage/dashboardTable';
-import {getIsOnlyPrebuilt} from 'sentry/views/dashboards/manage/utils/getIsOnlyPrebuilt';
 import {
   CUSTOM_DASHBOARD_LABEL,
   DashboardFilter,
@@ -47,16 +44,13 @@ import {
 } from 'sentry/views/dashboards/utils/prebuiltConfigs';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {RouteError} from 'sentry/views/routeError';
+import {useAutoOpenSeerExplorer} from 'sentry/views/seerExplorer/hooks/useAutoOpenSeerExplorer';
 
-import {DASHBOARD_TABLE_NUM_ROWS, DEFAULT_PREBUILT_SORT} from './settings';
+import {getIsOnlyPrebuilt} from './utils/getIsOnlyPrebuilt';
+import {DashboardTable} from './dashboardTable';
+import {DASHBOARD_TABLE_NUM_ROWS, DEFAULT_SORT} from './settings';
 
-function getSortOptions({
-  isOnlyPrebuilt,
-  hasUserLastVisited,
-}: {
-  hasUserLastVisited: boolean;
-  isOnlyPrebuilt: boolean;
-}) {
+function getSortOptions({isOnlyPrebuilt}: {isOnlyPrebuilt: boolean}) {
   const options = [];
 
   if (!isOnlyPrebuilt) {
@@ -66,7 +60,7 @@ function getSortOptions({
     {label: t('Dashboard Name (A-Z)'), value: 'title'},
     {label: t('Dashboard Name (Z-A)'), value: '-title'}
   );
-  if (!hasUserLastVisited || !isOnlyPrebuilt) {
+  if (!isOnlyPrebuilt) {
     options.push(
       {label: t('Date Created (Newest)'), value: '-dateCreated'},
       {label: t('Date Created (Oldest)'), value: 'dateCreated'}
@@ -80,22 +74,9 @@ function getSortOptions({
   return options;
 }
 
-function getDefaultSort({
-  isOnlyPrebuilt,
-  hasUserLastVisited,
-}: {
-  hasUserLastVisited: boolean;
-  isOnlyPrebuilt: boolean;
-}) {
-  if (isOnlyPrebuilt && !hasUserLastVisited) {
-    return DEFAULT_PREBUILT_SORT;
-  }
-
-  return hasUserLastVisited ? 'recentlyViewed' : 'mydashboards';
-}
-
 function ManageDashboards() {
   const organization = useOrganization();
+  useAutoOpenSeerExplorer();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -126,10 +107,7 @@ function ManageDashboards() {
 
   const {hasProjectAccess, projectsLoaded} = useHasProjectAccess();
 
-  const hasUserLastVisited = organization.features.includes(
-    'dashboards-user-last-visited'
-  );
-  const sortOptions = getSortOptions({isOnlyPrebuilt, hasUserLastVisited});
+  const sortOptions = getSortOptions({isOnlyPrebuilt});
 
   const {
     data: dashboardsResponse,
@@ -184,66 +162,45 @@ function ManageDashboards() {
   const dashboardsPageLinks = dashboardsResponse?.headers.Link ?? '';
 
   useEffect(() => {
-    const defaultSort = getDefaultSort({isOnlyPrebuilt, hasUserLastVisited});
     if (urlSort && !sortOptions.some(option => option.value === urlSort)) {
       // The sort option is not valid, so we need to set the default sort
       // in the URL
-      setQueryParams({sort: defaultSort});
+      setQueryParams({sort: DEFAULT_SORT});
     }
-  }, [
-    isOnlyPrebuilt,
-    urlSort,
-    setQueryParams,
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-    organization,
-    sortOptions,
-    hasUserLastVisited,
-  ]);
+  }, [urlSort, setQueryParams, sortOptions]);
 
   function getActiveSort() {
-    const defaultSort = getDefaultSort({isOnlyPrebuilt, hasUserLastVisited});
-    const activeUrlSort = urlSort || defaultSort;
+    const activeUrlSort = urlSort || DEFAULT_SORT;
 
-    if (activeUrlSort) {
-      // Check if the URL sort is valid
-      const foundSort = sortOptions.find(item => item.value === activeUrlSort);
-      if (foundSort) {
-        return foundSort;
-      }
+    // Check if the URL sort is valid
+    const foundSort = sortOptions.find(item => item.value === activeUrlSort);
+    if (foundSort) {
+      return foundSort;
     }
 
     // If it is not valid, try the default sort, and only if that is not valid, use the first option
-    return sortOptions.find(item => item.value === defaultSort) || sortOptions[0];
+    return sortOptions.find(item => item.value === DEFAULT_SORT) || sortOptions[0];
   }
 
   function handleSearch(query: string) {
-    trackAnalytics('dashboards_manage.search', {
-      organization,
-    });
+    trackAnalytics('dashboards_manage.search', {organization});
 
     setQueryParams({cursor: null, query});
   }
 
   const handleSortChange = (value: string) => {
-    trackAnalytics('dashboards_manage.change_sort', {
-      organization,
-      sort: value,
-    });
+    trackAnalytics('dashboards_manage.change_sort', {organization, sort: value});
     setQueryParams({cursor: null, sort: value});
   };
 
   function onCreate() {
-    trackAnalytics('dashboards_manage.create.start', {
-      organization,
-    });
+    trackAnalytics('dashboards_manage.create.start', {organization});
 
     navigate(normalizeUrl(`/organizations/${organization.slug}/dashboards/new/`));
   }
 
   function onGenerateDashboard() {
-    trackAnalytics('dashboards_manage.generate.start', {
-      organization,
-    });
+    trackAnalytics('dashboards_manage.generate.start', {organization});
     navigate(
       normalizeUrl({
         pathname: `/organizations/${organization.slug}/dashboards/new/from-seer/`,
@@ -333,9 +290,7 @@ function ManageDashboards() {
               variant="primary"
               icon={<IconAdd />}
               disabled={hasReachedDashboardLimit || isLoadingDashboardsLimit}
-              tooltipProps={{
-                title: limitMessage,
-              }}
+              tooltipProps={{title: limitMessage}}
             >
               {t('Create Dashboard')}
             </Button>
@@ -345,21 +300,8 @@ function ManageDashboards() {
     </Grid>
   );
 
-  function renderNoAccess() {
-    return (
-      <Stack flex={1}>
-        <Alert.Container>
-          <Alert variant="warning" showIcon={false}>
-            {t("You don't have access to this feature")}
-          </Alert>
-        </Alert.Container>
-      </Stack>
-    );
-  }
-
   const dashboardsView = (
     <DashboardTable
-      api={api}
       dashboards={dashboards}
       organization={organization}
       location={location}
@@ -371,8 +313,8 @@ function ManageDashboards() {
 
   const pagination = (
     <PaginationRow
-      pageLinks={dashboardsPageLinks}
-      onCursor={(cursor, _path, _query, direction) => {
+      {...getPaginationProps(dashboardsPageLinks)}
+      onCursor={(cursor, direction) => {
         const offset = Number(cursor?.split?.(':')?.[1] ?? 0);
         const isPrevious = direction === -1;
 
@@ -384,78 +326,60 @@ function ManageDashboards() {
   );
 
   return (
-    <Feature
-      organization={organization}
-      features="dashboards-edit"
-      renderDisabled={renderNoAccess}
-    >
-      <SentryDocumentTitle title={pageTitle} orgSlug={organization.slug}>
-        <ErrorBoundary>
-          {isError ? (
-            <Stack flex={1} padding="2xl 3xl">
-              <RouteError error={error} />
-            </Stack>
-          ) : (
-            <Stack flex={1}>
-              <NoProjectMessage organization={organization}>
-                <TopBar.Slot
-                  name="breadcrumbs"
-                  title={{
-                    type: 'page-title',
-                    label: pageTitle,
-                    labelTooltip: (
-                      <DocumentationHint docsUrl="https://docs.sentry.io/product/dashboards/">
-                        {isOnlyPrebuilt
-                          ? t(
-                              'Dashboards built by Sentry to help monitor your application out of the box.'
-                            )
-                          : isOnlyCustom
-                            ? t('Dashboards created by you and your team.')
-                            : t(
-                                "A broad overview of your application's health where you can navigate through error and performance data across multiple projects."
-                              )}
-                      </DocumentationHint>
-                    ),
-                  }}
-                />
-                <TopBar.Slot name="actions">
-                  <Feature features="dashboards-import">
-                    <Button
-                      onClick={() => {
-                        openImportDashboardFromFileModal({
-                          organization,
-                          api,
-                          location,
-                        });
-                      }}
-                      variant="primary"
-                      icon={<IconAdd />}
-                    >
-                      {t('Import Dashboard from JSON')}
-                    </Button>
-                  </Feature>
-                </TopBar.Slot>
-                <TopBar.Slot name="feedback">
-                  <FeedbackButton
-                    aria-label={t('Give Feedback')}
-                    tooltipProps={{title: t('Give Feedback')}}
+    <SentryDocumentTitle title={pageTitle} orgSlug={organization.slug}>
+      <ErrorBoundary>
+        {isError ? (
+          <Stack flex={1} padding="2xl 3xl">
+            <RouteError error={error} />
+          </Stack>
+        ) : (
+          <Stack flex={1}>
+            <NoProjectMessage organization={organization}>
+              <TopBar.Slot
+                name="breadcrumbs"
+                title={{
+                  type: 'page-title',
+                  label: pageTitle,
+                  labelTooltip: (
+                    <DocumentationHint docsUrl="https://docs.sentry.io/product/dashboards/">
+                      {isOnlyPrebuilt
+                        ? t(
+                            'Dashboards built by Sentry to help monitor your application out of the box.'
+                          )
+                        : isOnlyCustom
+                          ? t('Dashboards created by you and your team.')
+                          : t(
+                              "A broad overview of your application's health where you can navigate through error and performance data across multiple projects."
+                            )}
+                    </DocumentationHint>
+                  ),
+                }}
+              />
+              <TopBar.Slot name="actions">
+                <Feature features="dashboards-import">
+                  <Button
+                    onClick={() => {
+                      openImportDashboardFromFileModal({organization, api, location});
+                    }}
+                    variant="primary"
+                    icon={<IconAdd />}
                   >
-                    {null}
-                  </FeedbackButton>
-                </TopBar.Slot>
-                <Layout.Body>
-                  <Layout.Main width="full">
-                    {actions}
-                    <div id="dashboard-list-container">{dashboardsView}</div>
-                    {pagination}
-                  </Layout.Main>
-                </Layout.Body>
-              </NoProjectMessage>
-            </Stack>
-          )}
-        </ErrorBoundary>
-      </SentryDocumentTitle>
-    </Feature>
+                    {t('Import Dashboard from JSON')}
+                  </Button>
+                </Feature>
+              </TopBar.Slot>
+              <Layout.Body>
+                <Layout.Main width="full">
+                  {actions}
+                  <div id="dashboard-list-container">{dashboardsView}</div>
+                  {pagination}
+                </Layout.Main>
+              </Layout.Body>
+            </NoProjectMessage>
+          </Stack>
+        )}
+      </ErrorBoundary>
+    </SentryDocumentTitle>
   );
 }
 

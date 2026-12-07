@@ -12,7 +12,8 @@ import {
 
 import {EventView} from 'sentry/utils/discover/eventView';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {Tags} from 'sentry/views/discover/results/tags';
+
+import {Tags} from './tags';
 
 // There seem to be no types for this, but it's essentially what is passed to the
 // EventView constructor
@@ -45,19 +46,14 @@ describe('Tags', () => {
   });
 
   const initialRouterConfig = {
-    location: {
-      pathname: '/organizations/org-slug/discover/results/',
-    },
+    location: {pathname: '/organizations/org-slug/discover/results/'},
   };
 
   beforeEach(() => {
     MockApiClient.addMockResponse({
       url: `/organizations/${org.slug}/events-facets/`,
       body: [
-        {
-          key: 'release',
-          topValues: [{count: 30, value: '123abcd', name: '123abcd'}],
-        },
+        {key: 'release', topValues: [{count: 30, value: '123abcd', name: '123abcd'}]},
         {
           key: 'environment',
           topValues: [
@@ -100,9 +96,7 @@ describe('Tags', () => {
         generateUrl={generateUrl}
         confirmedQuery={false}
       />,
-      {
-        initialRouterConfig,
-      }
+      {initialRouterConfig}
     );
 
     // component is in loading state
@@ -139,9 +133,7 @@ describe('Tags', () => {
         generateUrl={generateUrl}
         confirmedQuery={false}
       />,
-      {
-        initialRouterConfig,
-      }
+      {initialRouterConfig}
     );
 
     expect(await screen.findByText('No tags found')).toBeInTheDocument();
@@ -176,9 +168,7 @@ describe('Tags', () => {
         generateUrl={generateUrl}
         confirmedQuery={false}
       />,
-      {
-        initialRouterConfig,
-      }
+      {initialRouterConfig}
     );
 
     // component has loaded
@@ -213,9 +203,7 @@ describe('Tags', () => {
         generateUrl={generateUrl}
         confirmedQuery={false}
       />,
-      {
-        initialRouterConfig,
-      }
+      {initialRouterConfig}
     );
 
     await waitForElementToBeRemoved(
@@ -249,9 +237,7 @@ describe('Tags', () => {
       />,
       {
         initialRouterConfig: {
-          location: {
-            pathname: '/organizations/org-slug/discover/homepage/',
-          },
+          location: {pathname: '/organizations/org-slug/discover/homepage/'},
         },
       }
     );
@@ -268,7 +254,51 @@ describe('Tags', () => {
       })
     ).toHaveAttribute(
       'href',
-      '/organizations/org-slug/discover/homepage/?query=%21color%3A%5Bred%2C%20blue%2C%20green%2C%20yellow%5D'
+      '/organizations/org-slug/discover/homepage/?query=!color:[red,+blue,+green,+yellow]'
+    );
+  });
+
+  it('keeps other params when excluding top tag values from an existing query', async () => {
+    const view = new EventView({
+      fields: [],
+      sorts: [],
+      query: 'event.type:csp',
+      ...commonQueryConditions,
+    });
+
+    render(
+      <Tags
+        eventView={view}
+        totalValues={30}
+        organization={org}
+        location={defaultLocation}
+        generateUrl={generateUrl}
+        confirmedQuery={false}
+      />,
+      {
+        initialRouterConfig: {
+          location: {
+            pathname: '/organizations/org-slug/discover/homepage/',
+            query: {project: ['1', '2'], query: 'event.type:csp'},
+          },
+        },
+      }
+    );
+
+    await waitForElementToBeRemoved(
+      () => screen.queryAllByTestId('loading-placeholder')[0]
+    );
+    await userEvent.click(
+      screen.getByRole('button', {name: 'Expand color tag distribution'})
+    );
+
+    expect(
+      screen.getByRole('link', {
+        name: 'Other color tag values, 16% of all events. View other tags.',
+      })
+    ).toHaveAttribute(
+      'href',
+      '/organizations/org-slug/discover/homepage/?project=1&project=2&query=event.type:csp+!color:[red,+blue,+green,+yellow]'
     );
   });
 
@@ -282,10 +312,7 @@ describe('Tags', () => {
           '<http://localhost/api/0new /organizations()/org-slug/events-facets/?cursor=0:10:0>; rel="next"; results="true"; cursor="0:10:0"',
       },
       body: [
-        {
-          key: 'release',
-          topValues: [{count: 30, value: '123abcd', name: '123abcd'}],
-        },
+        {key: 'release', topValues: [{count: 30, value: '123abcd', name: '123abcd'}]},
       ],
     });
 
@@ -316,9 +343,7 @@ describe('Tags', () => {
         generateUrl={generateUrl}
         confirmedQuery={false}
       />,
-      {
-        initialRouterConfig,
-      }
+      {initialRouterConfig}
     );
 
     await waitForElementToBeRemoved(

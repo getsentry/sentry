@@ -1,9 +1,9 @@
 import {QueryClientProvider} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {UserFixture} from 'sentry-fixture/user';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {
-  act,
   render,
   renderGlobalModal,
   screen,
@@ -11,18 +11,19 @@ import {
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
 
-import * as indicators from 'sentry/actionCreators/indicator';
+import {toast} from '@sentry/scraps/toast';
+
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Organization} from 'sentry/types/organization';
 import InvestigationsView from 'sentry/views/investigations';
+import {getPaginationPageLink} from 'sentry/views/organizationStats/utils';
+
 import {
   investigationCandidatesQueryOptions,
   getInvestigationDetailQueryOptions,
-  investigationListQueryOptions,
-} from 'sentry/views/investigations/api';
-import {InvestigationListItemFixture as InvestigationFixture} from 'sentry/views/investigations/fixtures';
-import type {InvestigationDetail} from 'sentry/views/investigations/types';
-import {getPaginationPageLink} from 'sentry/views/organizationStats/utils';
+} from './api';
+import {InvestigationListItemFixture as InvestigationFixture} from './fixtures';
+import type {InvestigationDetail} from './types';
 
 const organization = OrganizationFixture({
   features: ['investigations'],
@@ -41,10 +42,7 @@ function renderView({
     ),
     organization: renderOrganization,
     initialRouterConfig: {
-      location: {
-        pathname: '/organizations/org-slug/seer/investigations/',
-        query,
-      },
+      location: {pathname: '/organizations/org-slug/seer/investigations/', query},
     },
   });
 
@@ -53,15 +51,13 @@ function renderView({
 
 describe('Explore Investigations', () => {
   beforeEach(() => {
-    jest.spyOn(indicators, 'addSuccessMessage').mockImplementation();
-    jest.spyOn(indicators, 'addErrorMessage').mockImplementation();
+    jest.spyOn(toast, 'success').mockImplementation();
+    jest.spyOn(toast, 'error').mockImplementation();
     ConfigStore.set('customerDomain', null);
   });
 
   it('shows the standard feature-disabled state without the feature', () => {
-    renderView({
-      renderOrganization: OrganizationFixture({features: []}),
-    });
+    renderView({renderOrganization: OrganizationFixture({features: []})});
 
     expect(
       screen.getByText('This feature is not enabled on your Sentry installation.')
@@ -95,10 +91,7 @@ describe('Explore Investigations', () => {
       organizationUrl: 'https://org-slug.sentry.io',
       sentryUrl: 'https://sentry.io',
     });
-    MockApiClient.addMockResponse({
-      url: listUrl,
-      body: [InvestigationFixture()],
-    });
+    MockApiClient.addMockResponse({url: listUrl, body: [InvestigationFixture()]});
 
     renderView();
 
@@ -106,6 +99,123 @@ describe('Explore Investigations', () => {
     expect(
       await screen.findByRole('link', {name: 'Database latency investigation'})
     ).toHaveAttribute('href', '/seer/investigations/1/');
+  });
+
+  it('shows who or which automation triggered each investigation', async () => {
+    MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [
+        InvestigationFixture({
+          id: '1',
+          trigger: {type: 'user', user: UserFixture({name: 'Ivy Sanders Schneider'})},
+        }),
+        InvestigationFixture({
+          id: '2',
+          trigger: {
+            type: 'automation',
+            automation: {id: '7', name: null, strategy: 'breached_metric_investigation'},
+            runId: '42',
+          },
+        }),
+        InvestigationFixture({
+          id: '3',
+          trigger: {
+            type: 'automation',
+            automation: {
+              id: '8',
+              name: 'Telemetry audit',
+              strategy: 'scheduled_investigation',
+            },
+            runId: '43',
+          },
+        }),
+      ],
+    });
+
+    renderView({
+      renderOrganization: OrganizationFixture({
+        features: ['investigations', 'seer-automations'],
+        openMembership: true,
+      }),
+    });
+
+    expect(await screen.findByText('Ivy Sanders Schneider')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Breached Metrics · Run 42'})).toHaveAttribute(
+      'href',
+      '/organizations/org-slug/seer/automations/7/runs/'
+    );
+    expect(screen.getByRole('link', {name: 'Telemetry audit · Run 43'})).toHaveAttribute(
+      'href',
+      '/organizations/org-slug/seer/automations/8/runs/'
+    );
+  });
+
+  it('does not link automations the organization cannot open', async () => {
+    MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [
+        InvestigationFixture({
+          trigger: {
+            type: 'automation',
+            automation: {id: '7', name: null, strategy: 'breached_metric_investigation'},
+            runId: '42',
+          },
+        }),
+      ],
+    });
+
+    renderView();
+
+    expect(await screen.findByText('Breached Metrics · Run 42')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', {name: 'Breached Metrics · Run 42'})
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows the state of each investigation run', async () => {
+    const statuses: Array<[string, string]> = [
+      ['pending', 'Queued'],
+      ['processing', 'Running'],
+      ['awaiting_input', 'Needs input'],
+      ['completed', 'Completed'],
+      ['failed', 'Failed'],
+      ['cancelled', 'Cancelled'],
+    ];
+    MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [
+        InvestigationFixture({id: 'manual', title: 'manual'}),
+        InvestigationFixture({
+          id: 'workflow',
+          title: 'Workflow checkout',
+          workflowStatus: 'running',
+        }),
+        ...statuses.map(([status]) =>
+          InvestigationFixture({
+            id: status,
+            title: status,
+            orchestration: {
+              heartbeatAt: null,
+              notebookRevision: 1,
+              phase: 'investigating',
+              status,
+            },
+          })
+        ),
+      ],
+    });
+
+    renderView();
+
+    await screen.findByRole('link', {name: 'manual'});
+    const rows = screen.getAllByRole('row').map(row => row.textContent);
+    expect(rows).toEqual(
+      expect.arrayContaining(
+        [['manual', 'Active'], ['Workflow checkout', 'Running'], ...statuses].map(
+          ([title, label]) => expect.stringMatching(new RegExp(`${title}.*${label}`))
+        )
+      )
+    );
   });
 
   it('renders the dashboard-style empty state', async () => {
@@ -155,9 +265,7 @@ describe('Explore Investigations', () => {
     MockApiClient.addMockResponse({
       url: listUrl,
       body: [InvestigationFixture()],
-      headers: {
-        Link: getPaginationPageLink({numRows: 20, pageSize: 10, offset: 0}),
-      },
+      headers: {Link: getPaginationPageLink({numRows: 20, pageSize: 10, offset: 0})},
     });
 
     const {router} = renderView();
@@ -167,10 +275,7 @@ describe('Explore Investigations', () => {
   });
 
   it('prefetches the investigation when opening it', async () => {
-    MockApiClient.addMockResponse({
-      url: listUrl,
-      body: [InvestigationFixture()],
-    });
+    MockApiClient.addMockResponse({url: listUrl, body: [InvestigationFixture()]});
     const detailRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/notebooks/1/',
       body: {
@@ -180,7 +285,6 @@ describe('Explore Investigations', () => {
         parameters: [],
         projectIds: [],
         source: {type: 'manual', ref: {}, revision: null},
-        titleGeneration: {status: null},
       },
     });
 
@@ -192,65 +296,8 @@ describe('Explore Investigations', () => {
     await waitFor(() => expect(detailRequest).toHaveBeenCalledTimes(1));
   });
 
-  describe('refreshes running title and summary generation in the list with fake timers', () => {
-    beforeEach(() => {
-      jest.useFakeTimers();
-    });
-
-    afterEach(async () => {
-      try {
-        await act(() => jest.runOnlyPendingTimersAsync());
-      } finally {
-        jest.useRealTimers();
-      }
-    });
-
-    it('refreshes running title and summary generation in the list', async () => {
-      MockApiClient.addMockResponse({
-        url: listUrl,
-        body: [
-          InvestigationFixture({
-            title: 'Untitled investigation',
-            titleGeneration: {status: 'running'},
-          }),
-        ],
-      });
-
-      const {queryClient} = renderView();
-      await screen.findByText('Untitled investigation');
-      const completedRequest = MockApiClient.addMockResponse({
-        url: listUrl,
-        body: [
-          InvestigationFixture({
-            title: 'Checkout errors across releases',
-            summary: 'Errors rose across releases',
-            summaryDescription: 'All active releases increased together.',
-            titleGeneration: {status: 'completed'},
-          }),
-        ],
-      });
-
-      await act(() => jest.advanceTimersByTimeAsync(2000));
-      expect(screen.getByText('Checkout errors across releases')).toBeInTheDocument();
-      expect(completedRequest).toHaveBeenCalled();
-      expect(
-        queryClient.getQueryData(
-          investigationListQueryOptions({organizationSlug: 'org-slug'}).queryKey
-        )?.json[0]
-      ).toEqual(
-        expect.objectContaining({
-          summary: 'Errors rose across releases',
-          summaryDescription: 'All active releases increased together.',
-        })
-      );
-    });
-  });
-
   it('toggles an investigation favorite and refreshes the list', async () => {
-    MockApiClient.addMockResponse({
-      url: listUrl,
-      body: [InvestigationFixture()],
-    });
+    MockApiClient.addMockResponse({url: listUrl, body: [InvestigationFixture()]});
     const favoriteRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/notebooks/1/favorite/',
       method: 'PUT',
@@ -321,10 +368,7 @@ describe('Explore Investigations', () => {
   });
 
   it('duplicates from the overflow menu', async () => {
-    MockApiClient.addMockResponse({
-      url: listUrl,
-      body: [InvestigationFixture()],
-    });
+    MockApiClient.addMockResponse({url: listUrl, body: [InvestigationFixture()]});
     const duplicateRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/notebooks/1/duplicate/',
       method: 'POST',
@@ -366,10 +410,7 @@ describe('Explore Investigations', () => {
       value: {writeText},
       writable: true,
     });
-    MockApiClient.addMockResponse({
-      url: listUrl,
-      body: [InvestigationFixture()],
-    });
+    MockApiClient.addMockResponse({url: listUrl, body: [InvestigationFixture()]});
 
     renderView();
     await userEvent.click(
@@ -382,16 +423,11 @@ describe('Explore Investigations', () => {
         `${window.location.origin}/organizations/org-slug/seer/investigations/1/`
       )
     );
-    expect(indicators.addSuccessMessage).toHaveBeenCalledWith(
-      'Investigation link copied.'
-    );
+    expect(toast.success).toHaveBeenCalledWith('Investigation link copied.');
   });
 
   it('deletes only after confirmation and sends the current version', async () => {
-    MockApiClient.addMockResponse({
-      url: listUrl,
-      body: [InvestigationFixture()],
-    });
+    MockApiClient.addMockResponse({url: listUrl, body: [InvestigationFixture()]});
     const deleteRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/notebooks/1/',
       method: 'DELETE',
@@ -411,7 +447,7 @@ describe('Explore Investigations', () => {
     await waitFor(() =>
       expect(deleteRequest).toHaveBeenCalledWith(
         '/organizations/org-slug/notebooks/1/',
-        expect.objectContaining({data: {investigationVersion: 3}})
+        expect.objectContaining({data: {notebookVersion: 3}})
       )
     );
     await waitFor(() =>
@@ -456,12 +492,7 @@ describe('Explore Investigations', () => {
     const {queryClient} = renderView();
     const candidateOptions = investigationCandidatesQueryOptions({
       organizationSlug: 'org-slug',
-      sources: [
-        {
-          type: 'metric_open_period',
-          ref: {groupId: '123', openPeriodId: '456'},
-        },
-      ],
+      sources: [{type: 'metric_open_period', ref: {groupId: '123', openPeriodId: '456'}}],
     });
     queryClient.setQueryData(candidateOptions.queryKey, {
       json: {items: [{status: 'view', investigationId: '1'}]},
@@ -482,10 +513,7 @@ describe('Explore Investigations', () => {
   });
 
   it('reports a favorite failure', async () => {
-    MockApiClient.addMockResponse({
-      url: listUrl,
-      body: [InvestigationFixture()],
-    });
+    MockApiClient.addMockResponse({url: listUrl, body: [InvestigationFixture()]});
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/notebooks/1/favorite/',
       method: 'PUT',
@@ -498,17 +526,12 @@ describe('Explore Investigations', () => {
     );
 
     await waitFor(() =>
-      expect(indicators.addErrorMessage).toHaveBeenCalledWith(
-        'Unable to update investigation favorite.'
-      )
+      expect(toast.error).toHaveBeenCalledWith('Unable to update investigation favorite.')
     );
   });
 
   it('reports a duplicate failure', async () => {
-    MockApiClient.addMockResponse({
-      url: listUrl,
-      body: [InvestigationFixture()],
-    });
+    MockApiClient.addMockResponse({url: listUrl, body: [InvestigationFixture()]});
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/notebooks/1/duplicate/',
       method: 'POST',
@@ -522,17 +545,12 @@ describe('Explore Investigations', () => {
     await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Duplicate'}));
 
     await waitFor(() =>
-      expect(indicators.addErrorMessage).toHaveBeenCalledWith(
-        'Unable to duplicate investigation.'
-      )
+      expect(toast.error).toHaveBeenCalledWith('Unable to duplicate investigation.')
     );
   });
 
   it('reports a delete failure', async () => {
-    MockApiClient.addMockResponse({
-      url: listUrl,
-      body: [InvestigationFixture()],
-    });
+    MockApiClient.addMockResponse({url: listUrl, body: [InvestigationFixture()]});
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/notebooks/1/',
       method: 'DELETE',
@@ -548,9 +566,7 @@ describe('Explore Investigations', () => {
     await userEvent.click(await screen.findByTestId('confirm-button'));
 
     await waitFor(() =>
-      expect(indicators.addErrorMessage).toHaveBeenCalledWith(
-        'Unable to delete investigation.'
-      )
+      expect(toast.error).toHaveBeenCalledWith('Unable to delete investigation.')
     );
   });
 });

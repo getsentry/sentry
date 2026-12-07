@@ -1,6 +1,6 @@
 from datetime import datetime
 from functools import partial
-from typing import Any
+from typing import Any, Collection, Sequence
 
 from django.db import router, transaction
 from django.db.models import (
@@ -16,7 +16,7 @@ from django.db.models import (
     When,
 )
 from django.db.models.functions import Coalesce
-from drf_spectacular.utils import extend_schema, inline_serializer
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
@@ -66,6 +66,7 @@ from sentry.workflow_engine.endpoints.serializers.workflow_serializer import (
 from sentry.workflow_engine.endpoints.utils.filters import apply_filter
 from sentry.workflow_engine.endpoints.utils.permissions import enforce_workflow_creation_permissions
 from sentry.workflow_engine.endpoints.utils.sortby import SortByParam
+from sentry.workflow_engine.endpoints.utils.workflow_filters import get_excluded_workflow_types
 from sentry.workflow_engine.endpoints.validators.base.workflow import WorkflowValidator
 from sentry.workflow_engine.endpoints.validators.detector_workflow_mutation import (
     DetectorWorkflowMutationValidator,
@@ -79,7 +80,7 @@ from sentry.workflow_engine.endpoints.validators.utils import (
 from sentry.workflow_engine.models import DetectorWorkflow, Workflow
 from sentry.workflow_engine.models.workflow_fire_history import WorkflowFireHistory
 from sentry.workflow_engine.processors.detector import get_all_projects_detector
-from sentry.workflow_engine.types import DetectorId
+from sentry.workflow_engine.types import DetectorId, WorkflowEngineAPIOperation, WorkflowType
 
 # Maps API field name to database field name, with synthetic aggregate fields keeping
 # to our field naming scheme for consistency.
@@ -103,6 +104,28 @@ workflow_search_config = SearchConfig.create_from(
 parse_workflow_query = partial(base_parse_search_query, config=workflow_search_config)
 
 
+def parse_requested_workflow_types(
+    raw_types: Sequence[str], excluded_types: Collection[str]
+) -> frozenset[WorkflowType]:
+    """
+    Handle the requested `type` value
+    - If not specified, every type available for the operation is returned
+    - Reject any value that is not a workflow type available for the operation
+    """
+    invalid_types = [
+        raw_type
+        for raw_type in raw_types
+        if raw_type not in WorkflowType or raw_type in excluded_types
+    ]
+
+    if invalid_types:
+        raise serializers.ValidationError(
+            {"type": [f"Invalid workflow type(s): {', '.join(invalid_types)}"]}
+        )
+
+    return frozenset(WorkflowType(raw_type) for raw_type in raw_types)
+
+
 class OrganizationWorkflowPermission(OrganizationPermission):
     scope_map = {
         "GET": ["org:read", "org:write", "org:admin", "alerts:read"],
@@ -119,17 +142,28 @@ class OrganizationWorkflowEndpoint(OrganizationEndpoint):
         self, request: Request, workflow_id: str, *args: Any, **kwargs: Any
     ) -> tuple[tuple[Any, ...], dict[str, Organization | Workflow]]:
         args, kwargs = super().convert_args(request, *args, **kwargs)
+
+        organization = kwargs["organization"]
+
         validated_workflow_id = to_valid_int_id("workflow_id", workflow_id, raise_404=True)
+
         try:
-            kwargs["workflow"] = Workflow.objects.get(
-                organization=kwargs["organization"], id=validated_workflow_id
-            )
+            kwargs["workflow"] = Workflow.objects.exclude(
+                type__in=get_excluded_workflow_types(
+                    request.method, organization, actor=request.user
+                )
+            ).get(organization=organization, id=validated_workflow_id)
         except Workflow.DoesNotExist:
             raise ResourceDoesNotExist
 
         enforce_workflow_access(kwargs["workflow"], kwargs["organization"], request)
 
         return args, kwargs
+
+
+class BulkUpdateAlertsSerializer(DetectorWorkflowMutationValidator):
+    # Redeclared for this endpoint's wording.
+    enabled = serializers.BooleanField(help_text="Whether to enable or disable the alerts")
 
 
 @cell_silo_endpoint
@@ -145,13 +179,30 @@ class OrganizationWorkflowIndexEndpoint(OrganizationEndpoint):
     owner = ApiOwner.ISSUES
     permission_classes = (OrganizationWorkflowPermission,)
 
-    def filter_workflows(self, request: Request, organization: Organization) -> QuerySet[Workflow]:
+    def filter_workflows(
+        self,
+        request: Request,
+        organization: Organization,
+        operation: WorkflowEngineAPIOperation,
+    ) -> QuerySet[Workflow]:
         """
         Helper function to filter workflows based on request parameters.
         Project filtering is ALWAYS applied to ensure users can only
         access workflows connected to projects they have access to.
+        Workflow types that do not allow the operation are never returned.
         """
-        queryset: QuerySet[Workflow] = Workflow.objects.filter(organization_id=organization.id)
+        excluded_types = get_excluded_workflow_types(operation, organization, actor=request.user)
+
+        requested_types = parse_requested_workflow_types(
+            request.GET.getlist("type"), excluded_types
+        )
+
+        queryset: QuerySet[Workflow] = Workflow.objects.filter(
+            organization_id=organization.id
+        ).exclude(type__in=excluded_types)
+
+        if requested_types:
+            queryset = queryset.filter(type__in=requested_types)
 
         if raw_idlist := request.GET.getlist("id"):
             ids = to_valid_int_id_list("id", raw_idlist)
@@ -221,15 +272,10 @@ class OrganizationWorkflowIndexEndpoint(OrganizationEndpoint):
             request, organization, include_all_accessible=include_all_accessible
         )
         accessible_workflows = Q(detectorworkflow__detector__project__in=projects)
-        # Detached workflows are organization-level and do not match a specific
-        # project filter. ID filters take precedence over project filters, and the
-        # all-project sentinels are equivalent to no project filter.
-        has_specific_project_filter = (
-            not request.GET.getlist("id")
-            and requested_projects.has_values
-            and not requested_projects.has_all_projects_sentinel
-        )
-        if not has_specific_project_filter:
+        # Detached workflows aren't connected to any project, so they only match
+        # requests that aren't scoped to projects: ID lookups and the all-projects
+        # sentinels. A request without project params is scoped to member projects.
+        if request.GET.getlist("id") or requested_projects.has_all_projects_sentinel:
             accessible_workflows |= Q(detectorworkflow__isnull=True)
         all_projects_detector = get_all_projects_detector(organization.id)
         if all_projects_detector:
@@ -243,10 +289,14 @@ class OrganizationWorkflowIndexEndpoint(OrganizationEndpoint):
         return queryset
 
     def _get_workflows_for_mutation(
-        self, request: Request, organization: Organization
+        self,
+        request: Request,
+        organization: Organization,
+        operation: WorkflowEngineAPIOperation,
     ) -> tuple[QuerySet[Workflow], list[Workflow]]:
         """Return the complete set of workflows that the request is allowed to mutate."""
-        queryset = self.filter_workflows(request, organization)
+        queryset = self.filter_workflows(request, organization, operation)
+
         workflows = list(queryset)
 
         if raw_idlist := request.GET.getlist("id"):
@@ -282,6 +332,7 @@ class OrganizationWorkflowIndexEndpoint(OrganizationEndpoint):
             WorkflowParams.QUERY,
             WorkflowParams.ID,
             WorkflowParams.DETECTOR,
+            WorkflowParams.TYPE,
             OrganizationParams.PROJECT,
             VisibilityParams.PER_PAGE,
             CursorQueryParam,
@@ -305,7 +356,7 @@ class OrganizationWorkflowIndexEndpoint(OrganizationEndpoint):
         """
         sort_by = SortByParam.parse(request.GET.get("sortBy", "id"), SORT_COL_MAP)
 
-        queryset = self.filter_workflows(request, organization)
+        queryset = self.filter_workflows(request, organization, WorkflowEngineAPIOperation.LIST)
 
         # When the `priorityDetector` query param is provided, workflows connected to this detector are sorted first
         priority_detector_id: DetectorId | None = None
@@ -421,14 +472,7 @@ class OrganizationWorkflowIndexEndpoint(OrganizationEndpoint):
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
         },
-        request=inline_serializer(
-            name="BulkUpdateAlerts",
-            fields={
-                "enabled": serializers.BooleanField(
-                    help_text="Whether to enable or disable the alerts"
-                )
-            },
-        ),
+        request=BulkUpdateAlertsSerializer,
         examples=WorkflowEngineExamples.LIST_WORKFLOWS,
     )
     def put(
@@ -451,11 +495,13 @@ class OrganizationWorkflowIndexEndpoint(OrganizationEndpoint):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        validator = DetectorWorkflowMutationValidator(data=request.data)
+        validator = BulkUpdateAlertsSerializer(data=request.data)
         validator.is_valid(raise_exception=True)
         enabled = validator.validated_data["enabled"]
 
-        queryset, workflows = self._get_workflows_for_mutation(request, organization)
+        queryset, workflows = self._get_workflows_for_mutation(
+            request, organization, WorkflowEngineAPIOperation.PUT
+        )
 
         if not workflows:
             return Response(
@@ -514,7 +560,9 @@ class OrganizationWorkflowIndexEndpoint(OrganizationEndpoint):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        _, workflows = self._get_workflows_for_mutation(request, organization)
+        _, workflows = self._get_workflows_for_mutation(
+            request, organization, WorkflowEngineAPIOperation.DELETE
+        )
 
         if not workflows:
             return Response(

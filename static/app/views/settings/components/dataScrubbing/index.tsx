@@ -1,12 +1,12 @@
 import {useCallback, useEffect, useState} from 'react';
-import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
+import {Grid} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage, addSuccessMessage} from 'sentry/actionCreators/indicator';
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelAlert} from 'sentry/components/panels/panelAlert';
@@ -60,7 +60,7 @@ export function DataScrubbing({
   const successfullySaved = useCallback(
     (response: {relayPiiConfig: string}, successMessage: string) => {
       setRules(convertRelayPiiConfig(response.relayPiiConfig));
-      addSuccessMessage(successMessage);
+      toast.success(successMessage);
       onSubmitSuccess?.(response);
     },
     [onSubmitSuccess]
@@ -75,10 +75,10 @@ export function DataScrubbing({
   }, [navigate, organization.slug, project]);
 
   useEffect(() => {
-    if (
-      !defined(params.scrubbingId) ||
-      !rules.some(rule => String(rule.id) === params.scrubbingId)
-    ) {
+    const rule = defined(params.scrubbingId)
+      ? rules.find(({id}) => String(id) === params.scrubbingId)
+      : undefined;
+    if (!rule) {
       return;
     }
 
@@ -86,8 +86,7 @@ export function DataScrubbing({
       modalProps => (
         <Edit
           {...modalProps}
-          // @ts-expect-error TS(7015): Element implicitly has an 'any' type because index... Remove this comment to see the full error message
-          rule={rules[params.scrubbingId!]}
+          rule={rule}
           projectId={project?.id}
           savedRules={rules}
           api={api}
@@ -120,7 +119,7 @@ export function DataScrubbing({
       try {
         setRules(convertRelayPiiConfig(relayPiiConfig));
       } catch {
-        addErrorMessage(t('Unable to load data scrubbing rules'));
+        toast.error(t('Unable to load data scrubbing rules'));
       }
     }
 
@@ -157,10 +156,10 @@ export function DataScrubbing({
       const data = await submitRules(api, endpoint, filteredRules);
       if (data?.relayPiiConfig) {
         setRules(convertRelayPiiConfig(data.relayPiiConfig));
-        addSuccessMessage(t('Successfully deleted data scrubbing rule'));
+        toast.success(t('Successfully deleted data scrubbing rule'));
       }
     } catch {
-      addErrorMessage(t('An unknown error occurred while deleting data scrubbing rule'));
+      toast.error(t('An unknown error occurred while deleting data scrubbing rule'));
     }
   }
 
@@ -196,25 +195,22 @@ export function DataScrubbing({
             {t('You have no data scrubbing rules')}
           </EmptyMessage>
         )}
-        <PanelAction>
+        <Grid
+          columns="auto auto"
+          gap="md"
+          justify="end"
+          padding="md xl"
+          position="relative"
+          borderTopColor="primary"
+        >
           <LinkButton href={ADVANCED_DATASCRUBBING_LINK} external>
             {t('Read Docs')}
           </LinkButton>
           <Button disabled={disabled} onClick={handleAdd} variant="primary">
             {t('Add Rule')}
           </Button>
-        </PanelAction>
+        </Grid>
       </PanelBody>
     </Panel>
   );
 }
-
-const PanelAction = styled('div')`
-  padding: ${p => p.theme.space.md} ${p => p.theme.space.xl};
-  position: relative;
-  display: grid;
-  gap: ${p => p.theme.space.md};
-  grid-template-columns: auto auto;
-  justify-content: flex-end;
-  border-top: 1px solid ${p => p.theme.tokens.border.primary};
-`;

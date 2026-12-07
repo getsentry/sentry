@@ -7,7 +7,8 @@ import {
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
 
-import {closeModal, openModal} from 'sentry/actionCreators/modal';
+import {closeModal, openModal} from '@sentry/scraps/modal';
+
 import {mockElementSize} from 'sentry/utils/fixtures/virtualization';
 import type {
   SidebarItem,
@@ -35,8 +36,9 @@ jest.mock('./imageDisplay/useD3Zoom', () => ({
   useSyncedD3Zoom: () => [mockZoom, mockZoom],
 }));
 
+const mockCopy = jest.fn();
 jest.mock('sentry/utils/useCopyToClipboard', () => ({
-  useCopyToClipboard: () => ({copy: jest.fn()}),
+  useCopyToClipboard: () => ({copy: mockCopy}),
 }));
 
 function image(overrides: Partial<SnapshotImage> = {}): SnapshotImage {
@@ -92,11 +94,13 @@ describe('SnapshotListView', () => {
     mockElementSize({width: 900, height: 600});
     // jsdom returns empty padding strings; parseFloat('') is NaN, which would
     // propagate into the virtualizer's height math. Force numeric padding.
-    jest.spyOn(window, 'getComputedStyle').mockReturnValue({
-      paddingLeft: '0px',
-      paddingRight: '0px',
-      getPropertyValue: () => '',
-    } as unknown as CSSStyleDeclaration);
+    jest
+      .spyOn(window, 'getComputedStyle')
+      .mockReturnValue({
+        paddingLeft: '0px',
+        paddingRight: '0px',
+        getPropertyValue: () => '',
+      } as unknown as CSSStyleDeclaration);
     HTMLElement.prototype.scrollIntoView = jest.fn();
     localStorage.clear();
   });
@@ -105,6 +109,29 @@ describe('SnapshotListView', () => {
     render(<ExampleSnapshotListView items={[erroredItem]} />);
 
     expect(screen.getByText('Failed to compare')).toBeInTheDocument();
+  });
+
+  it('copies a snapshot link built from the current URL when the URL changes after mount', async () => {
+    const {router} = render(<ExampleSnapshotListView items={[erroredItem]} />, {
+      initialRouterConfig: {
+        location: {
+          pathname: '/organizations/org-slug/preprod/snapshots/1/',
+          query: {query: 'old'},
+        },
+      },
+    });
+    act(() =>
+      router.navigate('/organizations/org-slug/preprod/snapshots/1/?query=new&sort=name')
+    );
+
+    await userEvent.click(
+      screen.getAllByRole('button', {name: 'Copy link to this snapshot'})[0]!
+    );
+
+    expect(mockCopy).toHaveBeenCalledWith(
+      `${window.location.origin}/organizations/org-slug/preprod/snapshots/1/?query=new&sort=name&selectedSnapshot=login.png`,
+      {successMessage: 'Copied link to this snapshot'}
+    );
   });
 
   it('renders errored pairs side-by-side even when the diff mode is onion', () => {
@@ -333,13 +360,15 @@ describe('SnapshotListView', () => {
     const originalScrollTo = HTMLElement.prototype.scrollTo;
 
     beforeEach(() => {
-      jest.spyOn(window, 'getComputedStyle').mockReturnValue({
-        paddingLeft: '0px',
-        paddingRight: '0px',
-        paddingTop: '16px',
-        paddingBottom: '16px',
-        getPropertyValue: () => '',
-      } as unknown as CSSStyleDeclaration);
+      jest
+        .spyOn(window, 'getComputedStyle')
+        .mockReturnValue({
+          paddingLeft: '0px',
+          paddingRight: '0px',
+          paddingTop: '16px',
+          paddingBottom: '16px',
+          getPropertyValue: () => '',
+        } as unknown as CSSStyleDeclaration);
       jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
       jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900);
       jest

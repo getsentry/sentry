@@ -6,6 +6,7 @@ from typing import Any, cast
 
 from django.urls import reverse
 
+from sentry.auth.principal import RequestPrincipal
 from sentry.integrations.mixins.issues import IssuePayload
 from sentry.integrations.models.external_issue import ExternalIssue
 from sentry.integrations.source_code_management.issues import SourceCodeIssueIntegration
@@ -15,15 +16,20 @@ from sentry.models.group import Group
 from sentry.shared_integrations.exceptions import (
     ApiError,
     ApiUnauthorized,
+    IntegrationConfigurationError,
     IntegrationError,
     IntegrationFormError,
 )
 from sentry.silo.base import all_silo_function
-from sentry.users.models.user import User
-from sentry.users.services.user import RpcUser
 from sentry.utils.http import absolute_uri
 
 ISSUE_EXTERNAL_KEY_FORMAT = re.compile(r".+:(.+)#(.+)")
+
+ERR_ISSUE_ID_FORMAT = "Use the issue URL, or the format group/project#123."
+ERR_HTML_RESPONSE = (
+    "GitLab returned a web page instead of an API response. Check that Sentry can reach "
+    "your GitLab instance without signing in."
+)
 
 GITLAB_ISSUE_TITLE_MAX_LENGTH = 255
 
@@ -70,7 +76,7 @@ class GitlabIssuesSpec(SourceCodeIssueIntegration):
 
     @all_silo_function
     def get_create_issue_config(
-        self, group: Group | None, user: User | RpcUser, **kwargs: object
+        self, group: Group | None, user: RequestPrincipal, **kwargs: object
     ) -> list[IntegrationIssueConfigField]:
         kwargs["link_referrer"] = "gitlab_integration"
         fields = super().get_create_issue_config(group, user, **kwargs)
@@ -203,7 +209,10 @@ class GitlabIssuesSpec(SourceCodeIssueIntegration):
 
     def get_issue(self, issue_id: str | int, **kwargs: object) -> IssuePayload:
         issue_id = cast(str, issue_id)
-        project_id, issue_num = issue_id.split("#")
+        project_id, separator, issue_num = issue_id.partition("#")
+        if not separator:
+            raise IntegrationFormError({"externalIssue": ERR_ISSUE_ID_FORMAT})
+
         client = self.get_client()
 
         if not project_id:
@@ -215,8 +224,15 @@ class GitlabIssuesSpec(SourceCodeIssueIntegration):
         try:
             issue = client.get_issue(project_id, issue_num)
             project = client.get_project(project_id)
-        except ApiError as e:
-            raise IntegrationError(self.message_from_error(e))
+        except (ApiError, ValueError) as e:
+            # Errors the integration's owner has to fix halt instead of failing. That includes
+            # the ValueError the response parser raises when GitLab answers with a web page.
+            if self.is_broken_integration_error(e):
+                message = (
+                    ERR_HTML_RESPONSE if isinstance(e, ValueError) else self.message_from_error(e)
+                )
+                raise IntegrationConfigurationError(message) from e
+            raise IntegrationError(self.message_from_error(e)) from e
 
         project_and_issue_iid = "{}#{}".format(project["path_with_namespace"], issue["iid"])
         return {

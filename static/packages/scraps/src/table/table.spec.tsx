@@ -2,6 +2,7 @@ import type * as React from 'react';
 import {ThemeProvider} from '@emotion/react';
 import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent, {PointerEventsCheckLevel} from '@testing-library/user-event';
+import {expectTypeOf} from 'expect-type';
 
 import {Container} from '@sentry/scraps/layout';
 import {COL_WIDTH_UNDEFINED, Table, type TableColumnConfig} from '@sentry/scraps/table';
@@ -46,10 +47,16 @@ const gridTemplate = () => screen.getByRole('table').style.gridTemplateColumns;
 const resizers = () => screen.getAllByRole('separator');
 
 describe('Table', () => {
+  it('requires columns', () => {
+    expectTypeOf<React.ComponentProps<typeof Table>>()
+      .toHaveProperty('columns')
+      .toEqualTypeOf<TableColumnConfig[]>();
+  });
+
   it('sorts from an accessible header button', async () => {
     const onSort = jest.fn();
     renderWithTheme(
-      <Table>
+      <Table columns={[{key: 'duration'}]}>
         <Table.Head>
           <Table.Row>
             <Table.HeadCell sort="desc" onSort={onSort}>
@@ -66,7 +73,7 @@ describe('Table', () => {
 
   it('links to the sort destination outside the app router', () => {
     renderWithTheme(
-      <Table>
+      <Table columns={[{key: 'duration'}]}>
         <Table.Head>
           <Table.Row>
             <Table.HeadCell to="/sorted/">Duration</Table.HeadCell>
@@ -186,6 +193,165 @@ describe('Table', () => {
     dragHandle(resizers()[1]!, {from: 100, to: 350});
 
     expect(onColumnResize).toHaveBeenCalledWith(1, 250);
+  });
+
+  describe('with a flexible column before the dragged one', () => {
+    const flexibleFirstColumns: TableColumnConfig[] = [
+      {key: 'name'},
+      {key: 'count', width: 150},
+      {key: 'age'},
+    ];
+
+    beforeEach(() => {
+      const getComputedStyle = window.getComputedStyle;
+
+      jest.spyOn(window, 'getComputedStyle').mockImplementation(element => {
+        if (element.getAttribute('role') !== 'table') {
+          return getComputedStyle(element);
+        }
+
+        const style = document.createElement('div').style;
+        style.gridTemplateColumns = '500px 150px 300px';
+        return style;
+      });
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('keeps the flexible column at its rendered width when a later column is resized', async () => {
+      renderWithTheme(<TestTable columns={flexibleFirstColumns} />);
+
+      dragHandle(resizers()[1]!, {from: 100, to: 350});
+
+      await waitFor(() => expect(gridTemplate()).toBe('500px 250px minmax(90px, auto)'));
+    });
+
+    it('reports the pinned width before the dragged width when the drag ends', () => {
+      const onColumnResize = jest.fn();
+      renderWithTheme(
+        <TestTable columns={flexibleFirstColumns} onColumnResize={onColumnResize} />
+      );
+
+      dragHandle(resizers()[1]!, {from: 100, to: 350});
+
+      expect(onColumnResize.mock.calls).toEqual([
+        [0, 500],
+        [1, 250],
+      ]);
+    });
+
+    it('keeps the flexible column flexible when the last column is not flexible', () => {
+      const onColumnResize = jest.fn();
+      renderWithTheme(
+        <TestTable
+          columns={flexibleFirstColumns}
+          flexibleLastColumn={false}
+          onColumnResize={onColumnResize}
+        />
+      );
+
+      dragHandle(resizers()[1]!, {from: 100, to: 350});
+
+      expect(onColumnResize.mock.calls).toEqual([[1, 250]]);
+    });
+
+    it('pins the flexible column when a later handle is arrowed', async () => {
+      const onColumnResize = jest.fn();
+      renderWithTheme(
+        <TestTable columns={flexibleFirstColumns} onColumnResize={onColumnResize} />
+      );
+
+      await userEvent.tab();
+      await userEvent.tab();
+      await userEvent.keyboard('{ArrowRight}');
+
+      expect(onColumnResize.mock.calls).toEqual([
+        [0, 500],
+        [1, 90],
+      ]);
+    });
+
+    it.each(['max-content', 'minmax(max-content, auto)'])(
+      'does not pin a %s column when a later column is resized',
+      width => {
+        const onColumnResize = jest.fn();
+        renderWithTheme(
+          <TestTable
+            columns={[{key: 'star', width}, ...flexibleFirstColumns.slice(1)]}
+            onColumnResize={onColumnResize}
+          />
+        );
+
+        dragHandle(resizers()[1]!, {from: 100, to: 350});
+
+        expect(onColumnResize.mock.calls).toEqual([[1, 250]]);
+      }
+    );
+
+    it('does not pin a flexible column narrower than the minimum width', () => {
+      const onColumnResize = jest.fn();
+      renderWithTheme(
+        <TestTable
+          columns={flexibleFirstColumns}
+          minimumColumnWidth={600}
+          onColumnResize={onColumnResize}
+        />
+      );
+
+      dragHandle(resizers()[1]!, {from: 100, to: 350});
+
+      expect(onColumnResize.mock.calls).toEqual([[1, 600]]);
+    });
+
+    it('does not pin a column that cannot be resized', () => {
+      const onColumnResize = jest.fn();
+      renderWithTheme(
+        <TestTable
+          columns={[{key: 'name', resizable: false}, ...flexibleFirstColumns.slice(1)]}
+          onColumnResize={onColumnResize}
+        />
+      );
+
+      dragHandle(resizers()[0]!, {from: 100, to: 350});
+
+      expect(onColumnResize.mock.calls).toEqual([[1, 250]]);
+    });
+
+    it('does not pin anything when a handle is pressed without moving', () => {
+      const onColumnResize = jest.fn();
+      renderWithTheme(
+        <TestTable columns={flexibleFirstColumns} onColumnResize={onColumnResize} />
+      );
+
+      dragHandle(resizers()[1]!, {from: 100, to: 100});
+
+      expect(onColumnResize).not.toHaveBeenCalled();
+    });
+
+    it('maps pinned widths past prepended and hidden columns', () => {
+      const onColumnResize = jest.fn();
+      renderWithTheme(
+        <TestTable
+          columns={[
+            {key: 'hidden', visible: false},
+            {key: 'name'},
+            {key: 'count', width: 150},
+            {key: 'age'},
+          ]}
+          onColumnResize={onColumnResize}
+          prependColumnWidths={['40px']}
+        />
+      );
+
+      dragHandle(resizers()[1]!, {from: 100, to: 350});
+
+      expect(onColumnResize.mock.calls).toEqual([
+        [1, 150],
+        [2, 250],
+      ]);
+    });
   });
 
   it('retains the resized width when no onColumnResize is provided', async () => {
@@ -400,7 +566,7 @@ describe('Table', () => {
 
   it('leaves consumer-provided tracks alone when no columns are described', () => {
     renderWithTheme(
-      <Table style={{gridTemplateColumns: '1fr 2fr'}}>
+      <Table columns={[]} style={{gridTemplateColumns: '1fr 2fr'}}>
         <Table.Body>
           <Table.Status>No results</Table.Status>
         </Table.Body>

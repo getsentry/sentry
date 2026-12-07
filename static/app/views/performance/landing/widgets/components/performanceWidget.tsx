@@ -10,10 +10,6 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {MEPDataProvider} from 'sentry/utils/performance/contexts/metricsEnhancedPerformanceDataContext';
 import {useApi} from 'sentry/utils/useApi';
-import {
-  PERFORMANCE_WIDGET_CONTAINERS,
-  type PerformanceWidgetContainerTypes,
-} from 'sentry/views/performance/landing/widgets/components/performanceWidgetContainer';
 import type {
   GenericPerformanceWidgetProps,
   WidgetDataConstraint,
@@ -24,6 +20,10 @@ import type {
 import type {PerformanceWidgetSetting} from 'sentry/views/performance/landing/widgets/widgetDefinitions';
 
 import {DataStateSwitch} from './dataStateSwitch';
+import {
+  PERFORMANCE_WIDGET_CONTAINERS,
+  type PerformanceWidgetContainerTypes,
+} from './performanceWidgetContainer';
 import {QueryHandler} from './queryHandler';
 import {WidgetHeader} from './widgetHeader';
 
@@ -41,6 +41,7 @@ export function GenericPerformanceWidget<T extends WidgetDataConstraint>(
       const _widgetData = widgetDataRef.current;
       const newWidgetData = {..._widgetData, [dataKey]: result};
       widgetDataRef.current = newWidgetData;
+      // oxlint-disable-next-line react/memo-dependencies
       setWidgetData({[props.chartSetting]: newWidgetData});
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -52,6 +53,7 @@ export function GenericPerformanceWidget<T extends WidgetDataConstraint>(
       const newWidgetData = {..._widgetData};
       delete newWidgetData[dataKey];
       widgetDataRef.current = newWidgetData;
+      // oxlint-disable-next-line react/memo-dependencies
       setWidgetData({[props.chartSetting]: newWidgetData});
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -182,12 +184,7 @@ function DefaultErrorComponent(props: {height: number}) {
   );
 }
 
-const defaultGrid = {
-  left: 0,
-  right: 0,
-  top: '16px',
-  bottom: '8px',
-};
+const defaultGrid = {left: 0, right: 0, top: '16px', bottom: '8px'};
 
 const ErrorPanelWithMinHeight = styled(ErrorPanel)<{minHeight: string}>`
   min-height: ${p => p.minHeight};

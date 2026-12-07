@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections import defaultdict
+import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import datetime
 from functools import reduce
@@ -9,14 +9,21 @@ from typing import Any
 
 from django.db import router, transaction
 from django.db.models.base import Model
+from sentry_sdk import traces
 from taskbroker_client.state import current_task
 
-from sentry import features, similarity, tsdb
+from sentry import features, similarity
 from sentry.constants import DEFAULT_LOGGER_NAME, parse_log_level
 from sentry.culprit import generate_culprit
 from sentry.issues.action_log import SYSTEM_ACTOR, ActionSource, action_context_scope
 from sentry.issues.action_log.backfill import BackfillEntry, backfill_actions
 from sentry.issues.action_log.types import FirstSeenAction, first_seen_idempotency_key
+from sentry.issues.merge_tracking import (
+    operation_kwargs,
+    record_local_move_completion,
+    record_progress,
+)
+from sentry.issues.models.issuemergeoperation import IssueUnmergeOperation, OperationStatus
 from sentry.killswitches import killswitch_matches_context
 from sentry.models.activity import Activity
 from sentry.models.environment import Environment
@@ -29,17 +36,22 @@ from sentry.models.project import Project
 from sentry.models.release import Release
 from sentry.models.userreport import UserReport
 from sentry.search.eap.occurrences.query_utils import build_group_id_in_filter
+from sentry.seer.similarity.utils import project_uses_seer_similarity
 from sentry.services import eventstore
 from sentry.services.eventstore.models import GroupEvent
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import issues_merge_tasks
 from sentry.taskworker.selfchain_idempotency import already_spawned, mark_spawned
-from sentry.tsdb.base import TSDBModel
 from sentry.types.activity import ActivityType
-from sentry.unmerge import InitialUnmergeArgs, SuccessiveUnmergeArgs, UnmergeArgs, UnmergeArgsBase
+from sentry.unmerge import (
+    InitialUnmergeArgs,
+    SuccessiveUnmergeArgs,
+    UnmergeArgs,
+    UnmergeArgsBase,
+    UnmergeReplacement,
+)
 from sentry.utils import metrics
-from sentry.utils.eventuser import EventUser
 from sentry.utils.query import task_run_batch_query
 
 logger = logging.getLogger(__name__)
@@ -83,7 +95,8 @@ def get_caches() -> dict[str, Callable[..., Any]]:
         ),
         "Project": cache(lambda id: Project.objects.get(id=id)),
         "Release": cache(
-            lambda organization_id, version: Release.objects.get(
+            # A retained event can still name a release that has been deleted.
+            lambda organization_id, version: Release.objects.get_or_none(
                 organization_id=organization_id, version=version
             )
         ),
@@ -97,25 +110,28 @@ def merge_mappings(values: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def _initial_level(event: GroupEvent, group: Group) -> int:
+def get_group_event_fields(event: GroupEvent) -> dict[str, Any]:
     level = parse_log_level(event.get_tag("level"))
-    return logging.ERROR if level is None else level
+    return {
+        "culprit": generate_culprit(event.data),
+        "data": {
+            "last_received": event.data.get("received") or float(event.datetime.strftime("%s")),
+            "type": event.data["type"],
+            "metadata": event.data["metadata"],
+        },
+        "level": logging.ERROR if level is None else level,
+        "message": event.search_message,
+    }
 
 
-initial_fields: dict[str, Callable[[GroupEvent, Group], Any]] = {
-    "culprit": lambda event, group: generate_culprit(event.data),
-    "data": lambda event, group: {
-        "last_received": event.data.get("received") or float(event.datetime.strftime("%s")),
-        "type": event.data["type"],
-        "metadata": event.data["metadata"],
-    },
-    "last_seen": lambda event, group: event.datetime,
-    "level": _initial_level,
-    "message": lambda event, group: event.search_message,
-    "times_seen": lambda event, group: 0,
-    "status": lambda event, group: group.status,
-    "substatus": lambda event, group: group.substatus,
-}
+def get_first_release(
+    caches: Mapping[str, Any], data: dict[str, Any], event: GroupEvent
+) -> Release | None:
+    if version := event.get_tag("sentry:release"):
+        release = caches["Release"](caches["Project"](event.project_id).organization_id, version)
+        if release is not None:
+            return release
+    return data.get("first_release")
 
 
 backfill_fields: dict[str, Callable[[Mapping[str, Any], dict[str, Any], GroupEvent], Any]] = {
@@ -123,13 +139,7 @@ backfill_fields: dict[str, Callable[[Mapping[str, Any], dict[str, Any], GroupEve
     "logger": lambda caches, data, event: event.get_tag("logger") or DEFAULT_LOGGER_NAME,
     "first_seen": lambda caches, data, event: event.datetime,
     "active_at": lambda caches, data, event: event.datetime,
-    "first_release": lambda caches, data, event: (
-        caches["Release"](
-            caches["Project"](event.project_id).organization_id, event.get_tag("sentry:release")
-        )
-        if event.get_tag("sentry:release")
-        else data.get("first_release", None)
-    ),
+    "first_release": get_first_release,
     "times_seen": lambda caches, data, event: data["times_seen"] + 1,
 }
 
@@ -145,7 +155,13 @@ def get_group_creation_attributes(
             [data, {name: f(caches, data, event) for name, f in backfill_fields.items()}]
         ),
         events,
-        {name: f(latest_event, group) for name, f in initial_fields.items()},
+        {
+            **get_group_event_fields(latest_event),
+            "last_seen": latest_event.datetime,
+            "times_seen": 0,
+            "status": group.status,
+            "substatus": group.substatus,
+        },
     )
 
 
@@ -159,10 +175,7 @@ def get_group_backfill_attributes(
                 [data, {name: f(caches, data, event) for name, f in backfill_fields.items()}]
             ),
             events,
-            {
-                name: getattr(group, name)
-                for name in set(initial_fields.keys()) | set(backfill_fields.keys())
-            },
+            {name: getattr(group, name) for name in backfill_fields},
         ).items()
         if k in backfill_fields
     }
@@ -182,6 +195,7 @@ def migrate_events(
     locked_primary_hashes: Sequence[str],
     opt_destination_id: int | None,
     opt_eventstream_state: Mapping[str, Any] | None,
+    operation_id: int | None = None,
 ) -> tuple[int, Mapping[str, Any]]:
     extra = {"source_id": args.source_id, "project_id": project.id}
     logger.info(
@@ -211,6 +225,9 @@ def migrate_events(
         )
 
         destination_id = destination.id
+        record_progress(
+            IssueUnmergeOperation, project.id, operation_id, destination_group_id=destination_id
+        )
     else:
         # Update the existing destination group.
         destination_id = opt_destination_id
@@ -223,43 +240,55 @@ def migrate_events(
         eventstream_state = args.replacement.start_snuba_replacement(
             project, args.source_id, destination_id
         )
-
-        args.replacement.run_postgres_replacement(project, destination_id, locked_primary_hashes)
-
-        # Create activity records for the source and destination group.
-        Activity.objects.create(
-            project_id=project.id,
-            group_id=destination_id,
-            type=ActivityType.UNMERGE_DESTINATION.value,
-            user_id=args.actor_id,
-            data={"source_id": args.source_id, **args.replacement.get_activity_args()},
-        )
-
-        Activity.objects.create(
-            project_id=project.id,
-            group_id=args.source_id,
-            type=ActivityType.UNMERGE_SOURCE.value,
-            user_id=args.actor_id,
-            data={"destination_id": destination_id, **args.replacement.get_activity_args()},
+        move_hashes_and_record_activity(
+            project,
+            args.source_id,
+            destination_id,
+            args.actor_id,
+            args.replacement,
+            locked_primary_hashes,
         )
     else:
         eventstream_state = opt_eventstream_state
 
-    event_id_set = {event.event_id for event in events}
-
     for event in events:
         event.group = destination
-
-    event_id_set = {event.event_id for event in events}
-
-    UserReport.objects.filter(project_id=project.id, event_id__in=event_id_set).update(
-        group_id=destination_id
-    )
-    EventAttachment.objects.filter(project_id=project.id, event_id__in=event_id_set).update(
-        group_id=destination_id
-    )
-
+    move_event_records(project.id, destination_id, [event.event_id for event in events])
     return (destination.id, eventstream_state)
+
+
+def move_hashes_and_record_activity(
+    project: Project,
+    source_id: int,
+    destination_id: int,
+    actor_id: int | None,
+    replacement: UnmergeReplacement,
+    locked_hashes: Sequence[str],
+) -> None:
+    replacement.run_postgres_replacement(project, destination_id, locked_hashes)
+    Activity.objects.create(
+        project_id=project.id,
+        group_id=destination_id,
+        type=ActivityType.UNMERGE_DESTINATION.value,
+        user_id=actor_id,
+        data={"source_id": source_id, **replacement.get_activity_args()},
+    )
+    Activity.objects.create(
+        project_id=project.id,
+        group_id=source_id,
+        type=ActivityType.UNMERGE_SOURCE.value,
+        user_id=actor_id,
+        data={"destination_id": destination_id, **replacement.get_activity_args()},
+    )
+
+
+def move_event_records(project_id: int, destination_id: int, event_ids: Sequence[str]) -> None:
+    UserReport.objects.filter(project_id=project_id, event_id__in=event_ids).update(
+        group_id=destination_id
+    )
+    EventAttachment.objects.filter(project_id=project_id, event_id__in=event_ids).update(
+        group_id=destination_id
+    )
 
 
 def truncate_denormalizations(project: Project, group: Group) -> None:
@@ -272,18 +301,8 @@ def truncate_denormalizations(project: Project, group: Group) -> None:
     for instance in GroupEnvironment.objects.filter(group_id=group.id):
         instance.delete()
 
-    environment_ids = list(
-        Environment.objects.filter(projects=group.project).values_list("id", flat=True)
-    )
-
-    tsdb.backend.delete([TSDBModel.group], [group.id], environment_ids=environment_ids)
-
-    tsdb.backend.delete_distinct_counts(
-        [TSDBModel.users_affected_by_group], [group.id], environment_ids=environment_ids
-    )
-
     # Don't do MinHash work if we use embeddings-based similarity.
-    if not project.get_option("sentry:similarity_backfill_completed"):
+    if not project_uses_seer_similarity(project):
         similarity.delete(project, group)
 
 
@@ -310,8 +329,8 @@ def repair_group_environment_data(
         events
     ).items():
         fields: dict[str, Any] = {"first_seen": first_seen}
-        if first_release:
-            fields["first_release"] = caches["Release"](project.organization_id, first_release)
+        if first_release and (release := caches["Release"](project.organization_id, first_release)):
+            fields["first_release"] = release
 
         GroupEnvironment.objects.update_or_create(
             environment_id=caches["Environment"](project.organization_id, env_name).id,
@@ -326,20 +345,15 @@ def get_environment_name(event: GroupEvent) -> str:
 
 def collect_release_data(
     caches: Mapping[str, Any], project: Project, events: Sequence[GroupEvent]
-) -> dict[tuple[int, str, Release], tuple[datetime, datetime]]:
-    results: dict[tuple[int, str, Release], tuple[datetime, datetime]] = {}
+) -> dict[tuple[int, str, int], tuple[datetime, datetime]]:
+    results: dict[tuple[int, str, int], tuple[datetime, datetime]] = {}
 
     for event in events:
-        release = event.get_tag("sentry:release")
-
-        if not release:
+        version = event.get_tag("sentry:release")
+        if not version or (release := caches["Release"](project.organization_id, version)) is None:
             continue
 
-        key = (
-            event.group_id,
-            get_environment_name(event),
-            caches["Release"](project.organization_id, release).id,
-        )
+        key = (event.group_id, get_environment_name(event), release.id)
 
         if key in results:
             _, last_seen = results[key]
@@ -367,75 +381,14 @@ def repair_group_release_data(
             instance.update(first_seen=first_seen)
 
 
-def get_event_user_from_interface(value: dict[str, Any], project: Project) -> EventUser:
-    return EventUser(
-        user_ident=value.get("id"),
-        email=value.get("email"),
-        username=value.get("valuename"),
-        ip_address=value.get("ip_address"),
-        project_id=project.id,
-        name=None,
-    )
-
-
-def collect_tsdb_data(
-    caches: Mapping[str, Any], project: Project, events: Sequence[GroupEvent]
-) -> tuple[
-    dict[datetime, dict[TSDBModel, dict[tuple[int, int], int]]],
-    dict[datetime, dict[TSDBModel, dict[tuple[int, int], set[str]]]],
-]:
-    counters: dict[datetime, dict[TSDBModel, dict[tuple[int, int], int]]] = defaultdict(
-        lambda: defaultdict(lambda: defaultdict(int))
-    )
-
-    sets: dict[datetime, dict[TSDBModel, dict[tuple[int, int], set[str]]]] = defaultdict(
-        lambda: defaultdict(lambda: defaultdict(set))
-    )
-
-    for event in events:
-        environment = caches["Environment"](project.organization_id, get_environment_name(event))
-
-        counters[event.datetime][TSDBModel.group][(event.group_id, environment.id)] += 1
-
-        user = event.data.get("user")
-        if user:
-            tag_value = get_event_user_from_interface(user, project).tag_value
-            if tag_value is not None:
-                sets[event.datetime][TSDBModel.users_affected_by_group][
-                    (event.group_id, environment.id)
-                ].add(tag_value)
-
-    return counters, sets
-
-
-def repair_tsdb_data(
-    caches: Mapping[str, Any], project: Project, events: Sequence[GroupEvent]
-) -> None:
-    counters, sets = collect_tsdb_data(caches, project, events)
-
-    for timestamp, data in counters.items():
-        for model, keys in data.items():
-            for (key, environment_id), value in keys.items():
-                tsdb.backend.incr(model, key, timestamp, value, environment_id=environment_id)
-
-    for timestamp, sets_data in sets.items():
-        for model, sets_keys in sets_data.items():
-            for (key, environment_id), sets_values in sets_keys.items():
-                # TODO: This should use `record_multi` rather than `record`.
-                tsdb.backend.record(
-                    model, key, list(sets_values), timestamp, environment_id=environment_id
-                )
-
-
 def repair_denormalizations(
     caches: Mapping[str, Any], project: Project, events: Sequence[GroupEvent]
 ) -> None:
     repair_group_environment_data(caches, project, events)
     repair_group_release_data(caches, project, events)
-    repair_tsdb_data(caches, project, events)
 
     # Don't do MinHash work if we use embeddings-based similarity.
-    if not project.get_option("sentry:similarity_backfill_completed"):
+    if not project_uses_seer_similarity(project):
         for event in events:
             similarity.record(project, [event])
 
@@ -468,7 +421,9 @@ def publish_destination_first_seen(project: Project, destination_ids: Collection
         )
 
 
-def lock_hashes(project_id: int, source_id: int, fingerprints: Sequence[str]) -> list[str]:
+def lock_hashes(
+    project_id: int, source_id: int, fingerprints: Sequence[str], *, require_all: bool = False
+) -> list[str]:
     with transaction.atomic(router.db_for_write(GroupHash)):
         eligible_hashes = list(
             GroupHash.objects.filter(
@@ -477,6 +432,8 @@ def lock_hashes(project_id: int, source_id: int, fingerprints: Sequence[str]) ->
             .exclude(state=GroupHash.State.LOCKED_IN_MIGRATION)
             .select_for_update()
         )
+        if require_all and len(eligible_hashes) != len(fingerprints):
+            return []
 
         GroupHash.objects.filter(id__in=[h.id for h in eligible_hashes]).update(
             state=GroupHash.State.LOCKED_IN_MIGRATION
@@ -509,6 +466,7 @@ def start_unmerge(
     fingerprints: Sequence[str],
     actor_id: int | None,
     batch_size: int = 500,
+    operation_id: int | None = None,
 ) -> None:
     task_state = current_task()
     activation_id = task_state.id if task_state else None
@@ -536,7 +494,13 @@ def start_unmerge(
     metrics.incr("unmerge.started")
 
     unmerge.delay(
-        project_id, source_id, destination_id, fingerprints, actor_id, batch_size=batch_size
+        project_id,
+        source_id,
+        destination_id,
+        fingerprints,
+        actor_id,
+        batch_size=batch_size,
+        **operation_kwargs(operation_id),
     )
     if activation_id:
         mark_spawned(_START_TASK_KEY, activation_id)
@@ -548,20 +512,25 @@ def start_unmerge(
     processing_deadline_duration=300,
     silo_mode=SiloMode.CELL,
 )
-def unmerge(*posargs: Any, **kwargs: Any) -> None:
+def unmerge(*posargs: Any, operation_id: int | None = None, **kwargs: Any) -> None:
     with action_context_scope(ActionSource.SYSTEM):
         args = UnmergeArgsBase.parse_arguments(*posargs, **kwargs)
-        extra = {"source_id": args.source_id, "project_id": args.project_id}
+        batch_started_at = time.monotonic()
 
         # Self-chain idempotency guard. If this activation already produced its continuation in a
         # prior delivery, this execution is a broker re-pend: no-op so we don't fork the chain (and
         # skip the redundant re-processing). Only effective inside a worker (current_task() set).
         task_state = current_task()
         activation_id = task_state.id if task_state else None
+        extra = {
+            "source_id": args.source_id,
+            "project_id": args.project_id,
+            "activation_id": activation_id,
+        }
         if activation_id and already_spawned(_TASK_KEY, activation_id):
             logger.info(
                 "unmerge.duplicate_redelivery.skipped",
-                extra={**extra, "activation_id": activation_id},
+                extra=extra,
             )
             metrics.incr("taskworker.selfchain.duplicate_skipped", tags={"task": _TASK_KEY})
             return
@@ -572,14 +541,31 @@ def unmerge(*posargs: Any, **kwargs: Any) -> None:
             "unmerge.killswitch-projects", {"project_id": args.project_id}
         ):
             logger.warning("unmerge.halted_by_killswitch", extra=extra)
+            cutoff = None
             if isinstance(args, SuccessiveUnmergeArgs):
                 unlock_hashes(args.project_id, list(args.locked_primary_hashes))
                 for _unmerge_key, (_destination_id, eventstream_state) in args.destinations.items():
                     if eventstream_state:
-                        args.replacement.stop_snuba_replacement(eventstream_state)
+                        cutoff = args.replacement.stop_snuba_replacement(eventstream_state)
+            record_progress(
+                IssueUnmergeOperation,
+                args.project_id,
+                operation_id,
+                status=OperationStatus.NEEDS_ATTENTION,
+                historical_cutoff=cutoff,
+            )
             return
 
-        source = Group.objects.get(project_id=args.project_id, id=args.source_id)
+        try:
+            source = Group.objects.get(project_id=args.project_id, id=args.source_id)
+        except Group.DoesNotExist:
+            record_progress(
+                IssueUnmergeOperation,
+                args.project_id,
+                operation_id,
+                status=OperationStatus.NEEDS_ATTENTION,
+            )
+            raise
 
         caches: Mapping[str, Any] = get_caches()
 
@@ -589,6 +575,7 @@ def unmerge(*posargs: Any, **kwargs: Any) -> None:
         # denormalizations from the source group so that we can have a clean slate
         # for the new, repaired data.
         if isinstance(args, InitialUnmergeArgs):
+            record_progress(IssueUnmergeOperation, args.project_id, operation_id)
             locked_primary_hashes = lock_hashes(
                 args.project_id, args.source_id, list(args.replacement.primary_hashes_to_lock)
             )
@@ -598,18 +585,30 @@ def unmerge(*posargs: Any, **kwargs: Any) -> None:
             last_event = args.last_event
             locked_primary_hashes = list(args.locked_primary_hashes)
 
-        last_event, raw_events = task_run_batch_query(
-            filter=eventstore.Filter(project_ids=[args.project_id], group_ids=[source.id]),
-            batch_size=args.batch_size,
-            state=last_event,
-            referrer="unmerge",
-            tenant_ids={"organization_id": source.project.organization_id},
-            eap_conditions=build_group_id_in_filter([source.id]),
-        )
-        # Convert Event objects to GroupEvent objects
-        events: list[GroupEvent] = [event.for_group(source) for event in raw_events]
-        # Log info related to this unmerge
-        logger.info("unmerge.check", extra={**extra, "num_events": len(events)})
+        fetch_started_at = time.monotonic()
+        with traces.start_span(name="unmerge.fetch_events"):
+            last_event, raw_events = task_run_batch_query(
+                filter=eventstore.Filter(project_ids=[args.project_id], group_ids=[source.id]),
+                batch_size=args.batch_size,
+                state=last_event,
+                referrer="unmerge",
+                tenant_ids={"organization_id": source.project.organization_id},
+                eap_conditions=build_group_id_in_filter([source.id]),
+            )
+        copy_started_at = time.monotonic()
+        with traces.start_span(name="unmerge.copy_events"):
+            events: list[GroupEvent] = [event.for_group(source) for event in raw_events]
+        processing_started_at = time.monotonic()
+        batch_extra = {
+            **extra,
+            "num_events": len(events),
+            "batch_size": args.batch_size,
+            "cursor_timestamp": last_event["timestamp"] if last_event else None,
+            "setup_seconds": fetch_started_at - batch_started_at,
+            "fetch_seconds": copy_started_at - fetch_started_at,
+            "copy_seconds": processing_started_at - copy_started_at,
+        }
+        logger.info("unmerge.check", extra=batch_extra)
 
         # If there are no more events to process, we're done with the migration.
         if not events:
@@ -617,12 +616,23 @@ def unmerge(*posargs: Any, **kwargs: Any) -> None:
                 project, [destination_id for destination_id, _ in args.destinations.values()]
             )
             unlock_hashes(args.project_id, locked_primary_hashes)
+            cutoff = None
             for unmerge_key, (_, eventstream_state) in args.destinations.items():
                 logger.warning(
                     "Unmerge complete (eventstream state: %s)", eventstream_state, extra=extra
                 )
                 if eventstream_state:
-                    args.replacement.stop_snuba_replacement(eventstream_state)
+                    cutoff = args.replacement.stop_snuba_replacement(eventstream_state)
+            record_local_move_completion(
+                IssueUnmergeOperation, args.project_id, operation_id, cutoff
+            )
+            logger.info(
+                "unmerge.batch_complete",
+                extra={
+                    **batch_extra,
+                    "processing_seconds": time.monotonic() - processing_started_at,
+                },
+            )
             return
 
         source_events = []
@@ -673,6 +683,7 @@ def unmerge(*posargs: Any, **kwargs: Any) -> None:
                 locked_primary_hashes,
                 destination_id,
                 eventstream_state,
+                operation_id,
             )
             destinations[unmerge_key] = destination_id, eventstream_state
 
@@ -690,8 +701,18 @@ def unmerge(*posargs: Any, **kwargs: Any) -> None:
             source_fields_reset=source_fields_reset,
         )
 
-        unmerge.delay(**new_args.dump_arguments())
+        record_progress(
+            IssueUnmergeOperation, args.project_id, operation_id, batch_cursor=last_event
+        )
+        unmerge.delay(**new_args.dump_arguments(), **operation_kwargs(operation_id))
         # Record that this activation has spawned its continuation. A subsequent re-pend of this same
         # activation will short-circuit at the guard above instead of spawning again.
         if activation_id:
             mark_spawned(_TASK_KEY, activation_id)
+        logger.info(
+            "unmerge.batch_complete",
+            extra={
+                **batch_extra,
+                "processing_seconds": time.monotonic() - processing_started_at,
+            },
+        )

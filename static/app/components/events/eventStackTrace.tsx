@@ -1,22 +1,20 @@
 import {Fragment, useMemo} from 'react';
 
-import {EntryErrorBoundary} from 'sentry/components/events/entryErrorBoundary';
-import {Exception} from 'sentry/components/events/interfaces/exception';
-import {StackTrace} from 'sentry/components/events/interfaces/stackTrace';
-import {Threads} from 'sentry/components/events/interfaces/threads';
 import {IssueStackTrace} from 'sentry/components/stackTrace/issueStackTrace';
 import {getOrderedExceptions} from 'sentry/components/stackTrace/issueStackTrace/utils';
+import {IssueThreadStackTrace} from 'sentry/components/stackTrace/issueThreadStackTrace';
 import type {Event} from 'sentry/types/event';
 import {EntryType} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {defined} from 'sentry/utils/defined';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
-import {isNativePlatform} from 'sentry/utils/platform';
 import {
   getHangProfileData,
   MetricKitHangProfileSection,
 } from 'sentry/views/issueDetails/metricKitHangProfileSection';
+
+import {EntryErrorBoundary} from './entryErrorBoundary';
 
 interface EventStackTraceProps {
   event: Event;
@@ -27,7 +25,6 @@ interface EventStackTraceProps {
 }
 
 function getEventStackTraceData(event: Event, group: Group) {
-  const shouldUseNewStackTrace = !isNativePlatform(event.platform);
   const issueTypeConfig = getConfigForIssueType(group, group.project);
   const threads = event.entries.findLast(entry => entry.type === EntryType.THREADS);
   let exception = event.entries.findLast(entry => entry.type === EntryType.EXCEPTION);
@@ -37,20 +34,16 @@ function getEventStackTraceData(event: Event, group: Group) {
     mechanism === 'mx_hang_diagnostic' ? getHangProfileData(event) : null;
 
   if (
-    shouldUseNewStackTrace &&
     exception &&
     !getOrderedExceptions(exception.data.values ?? [], false, 'app').length
   ) {
     exception = undefined;
   }
-  if (
-    !issueTypeConfig.stacktrace.enabled ||
-    (shouldUseNewStackTrace && !stacktrace?.data.frames?.length)
-  ) {
+  if (!issueTypeConfig.stacktrace.enabled || !stacktrace?.data.frames?.length) {
     stacktrace = undefined;
   }
 
-  return {exception, stacktrace, threads, hangProfileData, shouldUseNewStackTrace};
+  return {exception, stacktrace, threads, hangProfileData};
 }
 
 export function hasEventStackTrace(event: Event, group: Group): boolean {
@@ -67,9 +60,10 @@ export function EventStackTrace({
   projectSlug,
   initialCollapse,
 }: EventStackTraceProps) {
-  const {exception, stacktrace, threads, hangProfileData, shouldUseNewStackTrace} =
-    useMemo(() => getEventStackTraceData(event, group), [event, group]);
-  const groupingCurrentLevel = group?.metadata?.current_level;
+  const {exception, stacktrace, threads, hangProfileData} = useMemo(
+    () => getEventStackTraceData(event, group),
+    [event, group]
+  );
 
   if (hangProfileData) {
     return (
@@ -84,55 +78,33 @@ export function EventStackTrace({
     <Fragment>
       {defined(exception) && (
         <EntryErrorBoundary type={EntryType.EXCEPTION}>
-          {shouldUseNewStackTrace ? (
-            <IssueStackTrace
-              initialCollapse={initialCollapse}
-              event={event}
-              values={exception.data.values ?? []}
-              projectSlug={projectSlug}
-              group={group}
-            />
-          ) : (
-            <Exception
-              initialCollapse={initialCollapse}
-              event={event}
-              data={exception.data}
-              projectSlug={projectSlug}
-              group={group}
-              groupingCurrentLevel={groupingCurrentLevel}
-            />
-          )}
+          <IssueStackTrace
+            initialCollapse={initialCollapse}
+            event={event}
+            values={exception.data.values ?? []}
+            projectSlug={projectSlug}
+            group={group}
+          />
         </EntryErrorBoundary>
       )}
       {defined(stacktrace) && (
         <EntryErrorBoundary type={EntryType.STACKTRACE}>
-          {shouldUseNewStackTrace ? (
-            <IssueStackTrace
-              initialCollapse={initialCollapse}
-              event={event}
-              stacktrace={stacktrace.data}
-              projectSlug={projectSlug}
-              group={group}
-            />
-          ) : (
-            <StackTrace
-              initialCollapse={initialCollapse}
-              event={event}
-              data={stacktrace.data}
-              projectSlug={projectSlug}
-              groupingCurrentLevel={groupingCurrentLevel}
-            />
-          )}
+          <IssueStackTrace
+            initialCollapse={initialCollapse}
+            event={event}
+            stacktrace={stacktrace.data}
+            projectSlug={projectSlug}
+            group={group}
+          />
         </EntryErrorBoundary>
       )}
       {defined(threads) && (
         <EntryErrorBoundary type={EntryType.THREADS}>
-          <Threads
+          <IssueThreadStackTrace
             initialCollapse={initialCollapse}
             event={event}
             data={threads.data}
             projectSlug={projectSlug}
-            groupingCurrentLevel={groupingCurrentLevel}
             group={group}
           />
         </EntryErrorBoundary>

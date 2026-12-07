@@ -8,12 +8,13 @@ import {t} from 'sentry/locale';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
+
 import {
   providerDetails,
   type IntegrationChannel,
   type IssueAlertNotificationProps,
-} from 'sentry/views/projectInstall/messagingIntegrationTypes';
-import {useMessagingChannel} from 'sentry/views/projectInstall/useMessagingChannel';
+} from './messagingIntegrationTypes';
+import {useMessagingChannel} from './useMessagingChannel';
 
 /**
  * Shared data + handlers for the messaging-integration alert rule. Owns the
@@ -74,10 +75,7 @@ export function useMessagingIntegrationAlertRule(
   const integrationOptions = useMemo(
     () =>
       provider && providersToIntegrations[provider]
-        ? providersToIntegrations[provider]?.map(i => ({
-            value: i,
-            label: i.name,
-          }))
+        ? providersToIntegrations[provider]?.map(i => ({value: i, label: i.name}))
         : [],
     [providersToIntegrations, provider]
   );
@@ -175,8 +173,11 @@ export function ChannelSelect({
       isLoading={isLoading}
       disabled={disabled}
       value={value?.value ?? null}
-      onChange={onChange}
+      onChange={option =>
+        onChange(optionsWithSelectedValue?.find(channel => channel === option) ?? null)
+      }
       onCreateOption={onCreateOption}
+      blurInputOnSelect={false}
       clearable
       creatable
       formatCreateLabel={(inputValue: string) => inputValue}

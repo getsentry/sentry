@@ -2,19 +2,12 @@ import {act, render, screen} from 'sentry-test/reactTestingLibrary';
 import {triggerResizeObservers} from 'sentry-test/resizeObserver';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
-import {
-  FormattedQuery,
-  type FormattedQueryProps,
-} from 'sentry/components/searchQueryBuilder/formattedQuery';
 import type {TagCollection} from 'sentry/types/group';
 import {getFieldDefinition} from 'sentry/utils/fields';
 
-const FILTER_KEYS: TagCollection = {
-  lastSeen: {
-    key: 'lastSeen',
-    name: 'Last Seen',
-  },
-};
+import {FormattedQuery, type FormattedQueryProps} from './formattedQuery';
+
+const FILTER_KEYS: TagCollection = {lastSeen: {key: 'lastSeen', name: 'Last Seen'}};
 
 let mockAllowRegexOperators = false;
 
@@ -24,15 +17,11 @@ jest.mock('sentry/components/searchQueryBuilder/context', () => ({
     filterKeys: {},
     getFieldDefinition: () => null,
   }),
-  useSearchQueryBuilderLayout: () => ({
-    size: 'normal',
-  }),
+  useSearchQueryBuilderLayout: () => ({size: 'normal'}),
 }));
 
 describe('FormattedQuery', () => {
-  const defaultProps: Partial<FormattedQueryProps> = {
-    filterKeys: FILTER_KEYS,
-  };
+  const defaultProps: Partial<FormattedQueryProps> = {filterKeys: FILTER_KEYS};
 
   beforeEach(() => {
     mockAllowRegexOperators = false;
@@ -123,6 +112,15 @@ describe('FormattedQuery', () => {
     ).toBeInTheDocument();
   });
 
+  it('interprets offset-free search timestamps as UTC', () => {
+    render(<FormattedQuery {...defaultProps} query="lastSeen:>2024-01-01T12:30:00" />);
+    expect(
+      screen.getByText(
+        textWithMarkupMatcher('lastSeen is after Jan 1, 2024 12:30 PM UTC')
+      )
+    ).toBeInTheDocument();
+  });
+
   it('renders boolean logic correctly', () => {
     render(<FormattedQuery {...defaultProps} query="(a OR b)" />);
 
@@ -156,7 +154,6 @@ describe('FormattedQuery', () => {
   });
 
   it('renders an escaped asterisk with the escape visible', () => {
-    // oxlint-disable-next-line react/jsx-curly-brace-presence -- Preserve the escaped string exactly.
     render(<FormattedQuery {...defaultProps} query={'message:foo\\*bar'} />);
 
     expect(screen.getByText('foo\\*bar')).toBeInTheDocument();

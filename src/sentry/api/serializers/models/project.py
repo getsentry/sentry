@@ -4,7 +4,7 @@ from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, MutableMapping, Sequence
 from datetime import datetime, timedelta
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, Final, NotRequired, Protocol, TypedDict, cast
+from typing import TYPE_CHECKING, Annotated, Any, Final, NotRequired, Protocol, TypedDict, cast
 
 import orjson
 from django.conf import settings
@@ -15,21 +15,19 @@ from django.utils import timezone
 from sentry_sdk import traces
 from sentry_sdk.traces import StreamedSpan
 
-from sentry import features, options, projectoptions, quotas, release_health, roles
+from sentry import features, projectoptions, quotas, release_health, roles
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.api.serializers.models.team import get_org_roles
+from sentry.apidocs.descriptions import ApiDescription
+from sentry.apidocs.formats import NumericId, Slug, numeric_id, slug
 from sentry.app import env
-from sentry.auth.access import Access
+from sentry.auth.access import Access, ServiceAccountAccess
 from sentry.auth.principal import has_user
 from sentry.auth.superuser import is_active_superuser
 from sentry.conf.types.sentry_config import SentryMode
-from sentry.constants import TARGET_SAMPLE_RATE_DEFAULT, ObjectStatus, StatsPeriod
+from sentry.constants import ObjectStatus, StatsPeriod
 from sentry.digests import backend as digests
-from sentry.dynamic_sampling.utils import (
-    has_custom_dynamic_sampling,
-    has_dynamic_sampling,
-    is_project_mode_sampling,
-)
+from sentry.dynamic_sampling.utils import has_dynamic_sampling
 from sentry.features.base import ProjectFeature
 from sentry.ingest import legacy_filter_lists
 from sentry.ingest.inbound_filters import FilterTypes
@@ -37,7 +35,7 @@ from sentry.issues.highlights import HighlightPreset, get_highlight_preset_for_p
 from sentry.lang.native.sources import parse_sources, redact_source_secrets
 from sentry.lang.native.utils import convert_crashreport_count
 from sentry.models.environment import Environment, EnvironmentProject
-from sentry.models.options.project_option import OPTION_KEYS, ProjectOption
+from sentry.models.options.project_option import EXPOSED_OPTION_KEYS, OPTION_KEYS, ProjectOption
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.models.project import Project
 from sentry.models.projectbookmark import ProjectBookmark
@@ -49,6 +47,7 @@ from sentry.release_health.base import CurrentAndPreviousCrashFreeRate
 from sentry.roles import organization_roles
 from sentry.search.eap.types import SearchResolverConfig
 from sentry.search.events.types import SnubaParams
+from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.services.eventstore.models import DEFAULT_SUBJECT_TEMPLATE
 from sentry.snuba import discover
 from sentry.snuba.spans_rpc import Spans
@@ -100,7 +99,9 @@ PROJECT_FEATURES_NOT_USED_ON_FRONTEND = {
 
 
 class CrashFreeRatesWithHealthData(CurrentAndPreviousCrashFreeRate):
-    hasHealthData: bool
+    hasHealthData: Annotated[
+        bool, ApiDescription("Whether the project has release health (session) data")
+    ]
 
 
 def _get_team_memberships(
@@ -117,9 +118,29 @@ def _get_team_memberships(
     )
 
 
-def get_access_by_project(
-    projects: Sequence[Project], user: User | RpcUser | AnonymousUser
+def _get_service_account_access_by_project(
+    projects: Sequence[Project], access: Access | None
 ) -> dict[Project, dict[str, object]]:
+    # A service account has no team memberships and open membership doesn't apply to it,
+    # so its access comes only from its own project links. Without its access to check,
+    # report no access rather than fall back to the rules for people.
+    result: dict[Project, dict[str, object]] = {}
+    for project in projects:
+        if isinstance(access, ServiceAccountAccess) and access.has_project_access(project):
+            result[project] = {"is_member": False, "has_access": True, "access": set(access.scopes)}
+        else:
+            result[project] = {"is_member": False, "has_access": False, "access": set()}
+    return result
+
+
+def get_access_by_project(
+    projects: Sequence[Project],
+    user: User | RpcUser | AnonymousUser,
+    access: Access | None = None,
+) -> dict[Project, dict[str, object]]:
+    if isinstance(user, ServiceAccountPrincipal):
+        return _get_service_account_access_by_project(projects, access)
+
     request = env.request
 
     project_teams = ProjectTeam.objects.filter(project__in=projects).values_list(
@@ -285,52 +306,126 @@ def get_has_trace_metrics(project: Project) -> bool:
 
 
 class _ProjectSerializerOptionalBaseResponse(TypedDict, total=False):
-    stats: list[tuple[int, int]] | dict[str, int]
-    transactionStats: list[tuple[int, int]]
-    sessionStats: CrashFreeRatesWithHealthData
+    stats: Annotated[
+        list[tuple[int, int]] | dict[str, int],
+        ApiDescription(
+            "Counts of non-transaction events per interval over the requested stats period, as [timestamp, count] pairs. Only included when a stats period is requested"
+        ),
+    ]
+    transactionStats: Annotated[
+        list[tuple[int, int]],
+        ApiDescription(
+            "Counts of transactions per interval over the requested stats period, as [timestamp, count] pairs. Only included when transaction stats are requested"
+        ),
+    ]
+    sessionStats: Annotated[
+        CrashFreeRatesWithHealthData,
+        ApiDescription(
+            "Crash-free session rates for the current and previous stats period. Only included when session stats are requested"
+        ),
+    ]
 
 
 class ProjectSerializerBaseResponse(_ProjectSerializerOptionalBaseResponse):
-    id: str
-    slug: str
-    name: str  # TODO: add deprecation about this field (not used in app)
-    platform: str | None
-    dateCreated: datetime
-    isBookmarked: bool
-    isMember: bool
-    features: list[str]
-    firstEvent: datetime | None
-    firstTransactionEvent: bool
-    access: list[str]
-    hasAccess: bool
-    hasFeedbacks: bool
-    hasFlags: bool
-    hasMinifiedStackTrace: bool
-    hasMonitors: bool
-    hasNewFeedbacks: bool
-    hasProfiles: bool
-    hasReplays: bool
-    hasSessions: bool
-    hasInsightsHttp: bool
-    hasInsightsDb: bool
-    hasInsightsAssets: bool
-    hasInsightsAppStart: bool
-    hasInsightsScreenLoad: bool
-    hasInsightsVitals: bool
-    hasInsightsCaches: bool
-    hasInsightsQueues: bool
-    hasInsightsAgentMonitoring: bool
-    hasInsightsMCP: bool
-    hasLogs: bool
-    hasTraceMetrics: bool
+    id: Annotated[NumericId, ApiDescription("ID of the project")]
+    slug: Annotated[Slug, ApiDescription("Slug of the project")]
+    # TODO: add deprecation about this field (not used in app)
+    name: Annotated[str, ApiDescription("Name of the project")]
+    platform: Annotated[str | None, ApiDescription("Platform of the project")]
+    dateCreated: Annotated[datetime, ApiDescription("When the project was created (ISO 8601)")]
+    isBookmarked: Annotated[
+        bool, ApiDescription("Whether the requesting user bookmarked the project")
+    ]
+    isMember: Annotated[
+        bool,
+        ApiDescription(
+            "Whether the requesting user is a member of a team with access to the project"
+        ),
+    ]
+    features: Annotated[list[str], ApiDescription("Features enabled for the project")]
+    firstEvent: Annotated[
+        datetime | None, ApiDescription("When the project received its first event (ISO 8601)")
+    ]
+    firstTransactionEvent: Annotated[
+        bool, ApiDescription("Whether the project has sent transactions")
+    ]
+    access: Annotated[
+        list[str],
+        ApiDescription(
+            "Scopes the requesting user has on the project through team membership and organization role"
+        ),
+    ]
+    hasAccess: Annotated[
+        bool, ApiDescription("Whether the requesting user has access to the project")
+    ]
+    hasFeedbacks: Annotated[bool, ApiDescription("Whether the project has sent user feedback")]
+    hasFlags: Annotated[bool, ApiDescription("Whether the project has sent feature flags")]
+    hasMinifiedStackTrace: Annotated[
+        bool, ApiDescription("Whether the project has sent an event with a minified stack trace")
+    ]
+    hasMonitors: Annotated[bool, ApiDescription("Whether the project has cron monitors")]
+    hasNewFeedbacks: Annotated[
+        bool,
+        ApiDescription("Whether the project has sent user feedback from the user feedback widget"),
+    ]
+    hasProfiles: Annotated[bool, ApiDescription("Whether the project has sent profiles")]
+    hasReplays: Annotated[bool, ApiDescription("Whether the project has sent replays")]
+    hasSessions: Annotated[bool, ApiDescription("Whether the project has sent sessions")]
+    hasInsightsHttp: Annotated[
+        bool, ApiDescription("Whether the project has sent HTTP request spans used by Insights")
+    ]
+    hasInsightsDb: Annotated[
+        bool, ApiDescription("Whether the project has sent database spans used by Insights")
+    ]
+    hasInsightsAssets: Annotated[
+        bool, ApiDescription("Whether the project has sent asset spans used by Insights")
+    ]
+    hasInsightsAppStart: Annotated[
+        bool, ApiDescription("Whether the project has sent app start spans used by Insights")
+    ]
+    hasInsightsScreenLoad: Annotated[
+        bool, ApiDescription("Whether the project has sent screen load spans used by Insights")
+    ]
+    hasInsightsVitals: Annotated[
+        bool, ApiDescription("Whether the project has sent web vitals spans used by Insights")
+    ]
+    hasInsightsCaches: Annotated[
+        bool, ApiDescription("Whether the project has sent cache spans used by Insights")
+    ]
+    hasInsightsQueues: Annotated[
+        bool, ApiDescription("Whether the project has sent queue spans used by Insights")
+    ]
+    hasInsightsAgentMonitoring: Annotated[
+        bool, ApiDescription("Whether the project has sent AI agent spans used by Insights")
+    ]
+    hasInsightsMCP: Annotated[
+        bool, ApiDescription("Whether the project has sent MCP spans used by Insights")
+    ]
+    hasLogs: Annotated[
+        bool, ApiDescription("Whether the project has sent logs. Always true outside sentry.io")
+    ]
+    hasTraceMetrics: Annotated[
+        bool,
+        ApiDescription("Whether the project has sent trace metrics. Always true outside sentry.io"),
+    ]
 
 
 class ProjectSerializerResponse(ProjectSerializerBaseResponse):
-    isInternal: bool
-    isPublic: bool
-    avatar: SerializedAvatarFields
-    color: str
-    status: str  # TODO: enum/literal
+    isInternal: Annotated[
+        bool, ApiDescription("Whether this is the Sentry install's own internal project")
+    ]
+    isPublic: Annotated[bool, ApiDescription("Whether the project is public")]
+    avatar: Annotated[
+        SerializedAvatarFields, ApiDescription("Avatar of the project. Always a letter avatar")
+    ]
+    color: Annotated[
+        str,
+        ApiDescription(
+            "Hex color code for the project, derived from its slug unless set explicitly"
+        ),
+    ]
+    # TODO: enum/literal
+    status: Annotated[str, ApiDescription("Status of the project: active, deleted, or unknown")]
 
 
 @register(Project)
@@ -344,12 +439,13 @@ class ProjectSerializer(Serializer):
 
     def __init__(
         self,
-        environment_id: str | None = None,
+        environment_id: int | None = None,
         stats_period: str | None = None,
         expand: Iterable[str] | None = None,
         expand_context: Mapping[str, Any] | None = None,
         collapse: Iterable[str] | None = None,
         dataset: Any | None = None,
+        access: Access | None = None,
     ) -> None:
         if stats_period is not None:
             assert stats_period in STATS_PERIOD_CHOICES
@@ -364,6 +460,7 @@ class ProjectSerializer(Serializer):
         self.expand = expand
         self.expand_context = expand_context or {}
         self.collapse = collapse
+        self.access = access
 
     def _expand(self, key: str) -> bool:
         if self.expand is None:
@@ -427,7 +524,9 @@ class ProjectSerializer(Serializer):
             platforms_by_project[project_id].append(platform)
 
         with measure_span("access"):
-            result = get_access_by_project(item_list, user)
+            serialize_access = kwargs.get("access")
+            access = serialize_access if isinstance(serialize_access, Access) else self.access
+            result = get_access_by_project(item_list, user, access)
 
         with measure_span("features"):
             features_by_project = get_features_for_projects(
@@ -598,10 +697,10 @@ class ProjectSerializer(Serializer):
         # no options specified
         option_list: list[str] = []
 
-        # must be a safe key
+        # Internal option keys are not all safe to expose.
         if self.expand_context.get("options"):
             option_list = [
-                option for option in self.expand_context["options"] if option in OPTION_KEYS
+                option for option in self.expand_context["options"] if option in EXPOSED_OPTION_KEYS
             ]
 
         queryset = ProjectOption.objects.filter(project__in=projects, key__in=option_list)
@@ -622,8 +721,8 @@ class ProjectSerializer(Serializer):
         status_label = STATUS_LABELS.get(obj.status, "unknown")
 
         context: ProjectSerializerResponse = {
-            "id": str(obj.id),
-            "slug": obj.slug,
+            "id": numeric_id(obj.id),
+            "slug": slug(obj.slug),
             "name": obj.name,  # Deprecated
             "platform": obj.platform,
             "dateCreated": obj.date_added,
@@ -680,7 +779,7 @@ class ProjectWithOrganizationSerializer(ProjectSerializer):
     def get_attrs(
         self, item_list: Sequence[Project], user: User | RpcUser | AnonymousUser, **kwargs: object
     ) -> dict[Project, dict[str, object]]:
-        attrs = super().get_attrs(item_list, user)
+        attrs = super().get_attrs(item_list, user, **kwargs)
 
         orgs = {d["id"]: d for d in serialize(list({i.organization for i in item_list}), user)}
         for item in item_list:
@@ -700,24 +799,26 @@ class ProjectWithOrganizationSerializer(ProjectSerializer):
 
 
 class TeamResponseDict(TypedDict):
-    id: str
-    name: str
-    slug: str
+    id: Annotated[NumericId, ApiDescription("ID of the team")]
+    name: Annotated[str, ApiDescription("Name of the team")]
+    slug: Annotated[Slug, ApiDescription("Slug of the team")]
 
 
 class _MaybeTeam(TypedDict, total=False):
-    team: TeamResponseDict
+    team: Annotated[
+        TeamResponseDict, ApiDescription("First team with access to the project; use teams instead")
+    ]
 
 
 class ProjectWithTeamResponseDict(ProjectSerializerResponse, _MaybeTeam):
-    teams: list[TeamResponseDict]
+    teams: Annotated[list[TeamResponseDict], ApiDescription("Teams with access to the project")]
 
 
 class ProjectWithTeamSerializer(ProjectSerializer):
     def get_attrs(
         self, item_list: Sequence[Project], user: User | RpcUser | AnonymousUser, **kwargs: object
     ) -> dict[Project, dict[str, object]]:
-        attrs = super().get_attrs(item_list, user)
+        attrs = super().get_attrs(item_list, user, **kwargs)
 
         project_teams = list(
             ProjectTeam.objects.filter(project__in=item_list).select_related("team")
@@ -725,8 +826,8 @@ class ProjectWithTeamSerializer(ProjectSerializer):
 
         teams = {
             pt.team_id: {
-                "id": str(pt.team.id),
-                "slug": pt.team.slug,
+                "id": numeric_id(pt.team.id),
+                "slug": slug(pt.team.slug),
                 "name": pt.team.name,
             }
             for pt in project_teams
@@ -757,23 +858,38 @@ class ProjectWithTeamSerializer(ProjectSerializer):
 
 
 class LatestReleaseDict(TypedDict):
-    version: str
+    version: Annotated[str, ApiDescription("Version of the release")]
 
 
 class _OrganizationProjectOptionalResponse(TypedDict, total=False):
-    latestDeploys: dict[str, dict[str, str]] | None
-    options: dict[str, object]
+    latestDeploys: Annotated[
+        dict[str, dict[str, str]] | None,
+        ApiDescription(
+            "Latest deploy for each environment, keyed by environment name, with its release version and finish time. Omitted when collapsed"
+        ),
+    ]
+    options: Annotated[
+        dict[str, object],
+        ApiDescription(
+            "Requested project options, keyed by option name. Only included when options are requested"
+        ),
+    ]
 
 
 class OrganizationProjectResponse(
     _OrganizationProjectOptionalResponse, ProjectSerializerBaseResponse
 ):
-    team: TeamResponseDict | None
-    teams: list[TeamResponseDict]
-    platforms: list[str]
-    hasUserReports: bool
-    environments: list[str]
-    latestRelease: LatestReleaseDict | None
+    team: Annotated[
+        TeamResponseDict | None,
+        ApiDescription("First team with access to the project; use teams instead"),
+    ]
+    teams: Annotated[list[TeamResponseDict], ApiDescription("Teams with access to the project")]
+    platforms: Annotated[list[str], ApiDescription("Platforms seen in the project's events")]
+    hasUserReports: Annotated[bool, ApiDescription("Whether the project has received user reports")]
+    environments: Annotated[list[str], ApiDescription("Environments seen in the project's events")]
+    latestRelease: Annotated[
+        LatestReleaseDict | None, ApiDescription("Latest release of the project")
+    ]
 
 
 class _DeployDict(TypedDict):
@@ -782,10 +898,6 @@ class _DeployDict(TypedDict):
 
 
 class ProjectSummarySerializer(ProjectWithTeamSerializer):
-    def __init__(self, access: Access | None = None, **kwargs: Any) -> None:
-        self.access = access
-        super().__init__(**kwargs)
-
     def get_deploys_by_project(
         self, item_list: Sequence[Project]
     ) -> dict[int, dict[str, _DeployDict]]:
@@ -836,7 +948,7 @@ class ProjectSummarySerializer(ProjectWithTeamSerializer):
     def get_attrs(
         self, item_list: Sequence[Project], user: User | RpcUser | AnonymousUser, **kwargs: object
     ) -> dict[Project, dict[str, object]]:
-        attrs = super().get_attrs(item_list, user)
+        attrs = super().get_attrs(item_list, user, **kwargs)
 
         projects_with_user_reports = set(
             UserReport.objects.filter(project_id__in=[item.id for item in item_list]).values_list(
@@ -873,9 +985,9 @@ class ProjectSummarySerializer(ProjectWithTeamSerializer):
         context = OrganizationProjectResponse(
             team=attrs["teams"][0] if attrs["teams"] else None,
             teams=attrs["teams"],
-            id=str(obj.id),
+            id=numeric_id(obj.id),
             name=obj.name,
-            slug=obj.slug,
+            slug=slug(obj.slug),
             isBookmarked=attrs["is_bookmarked"],
             isMember=attrs["is_member"],
             access=sorted(attrs["access"]),
@@ -1028,57 +1140,218 @@ class Plugin(TypedDict):
 
 
 class DetailedProjectResponse(ProjectWithTeamResponseDict):
-    latestRelease: LatestReleaseDict | None
-    options: dict[str, object]
-    digestsMinDelay: int
-    digestsMaxDelay: int
-    subjectPrefix: str
-    allowedDomains: list[str]
-    resolveAge: int
-    dataScrubber: bool
-    dataScrubberDefaults: bool
-    safeFields: list[str]
-    storeCrashReports: int | None
-    sensitiveFields: list[str]
-    subjectTemplate: str
-    securityToken: str
-    securityTokenHeader: str | None
-    verifySSL: bool
-    scrubIPAddresses: bool
-    scrapeJavaScript: bool
-    enableAutoReleaseCreation: bool
-    highlightTags: list[str]
-    highlightContext: dict[str, object]
-    highlightPreset: HighlightPreset
-    groupingConfig: str
-    derivedGroupingEnhancements: str
-    groupingEnhancements: str
-    secondaryGroupingExpiry: int
-    secondaryGroupingConfig: str | None
-    fingerprintingRules: str
-    organization: OrganizationSummarySerializerResponse
-    platforms: list[str]
-    processingIssues: int
-    defaultEnvironment: str | None
-    relayPiiConfig: str | None
-    builtinSymbolSources: list[str]
-    enableNativeSourceServerMapping: bool
-    dynamicSamplingBiases: list[dict[str, str | bool]] | None
-    symbolSources: str
-    isDynamicallySampled: bool
-    tempestFetchScreenshots: NotRequired[bool]
-    autofixAutomationTuning: NotRequired[str]
-    seerScannerAutomation: NotRequired[bool]
-    seerNightshiftTweaks: NotRequired[Any]
-    scmSourceContextEnabled: NotRequired[bool]
-    debugFilesRole: NotRequired[str | None]
+    latestRelease: Annotated[
+        LatestReleaseDict | None, ApiDescription("Latest release of the project")
+    ]
+    options: Annotated[
+        dict[str, object],
+        ApiDescription(
+            "Additional project settings keyed by option name, such as inbound filters and preprod settings"
+        ),
+    ]
+    digestsMinDelay: Annotated[
+        int, ApiDescription("Minimum time in seconds to wait before sending an issue digest email")
+    ]
+    digestsMaxDelay: Annotated[
+        int, ApiDescription("Maximum time in seconds to wait before sending an issue digest email")
+    ]
+    subjectPrefix: Annotated[str, ApiDescription("Custom prefix for emails from this project")]
+    allowedDomains: Annotated[
+        list[str],
+        ApiDescription("Origins permitted to send events to this project. `*` allows any"),
+    ]
+    resolveAge: Annotated[
+        int,
+        ApiDescription(
+            "Hours after which an issue that hasn't been seen is automatically resolved. 0 disables auto-resolve"
+        ),
+    ]
+    dataScrubber: Annotated[
+        bool,
+        ApiDescription(
+            "Whether known sensitive values are removed from events before they are stored"
+        ),
+    ]
+    dataScrubberDefaults: Annotated[
+        bool,
+        ApiDescription("Whether Sentry's built-in list of sensitive field names is also scrubbed"),
+    ]
+    safeFields: Annotated[list[str], ApiDescription("Field names exempt from scrubbing")]
+    storeCrashReports: Annotated[
+        int | None,
+        ApiDescription(
+            "Number of native crash report files stored per issue. -1 means unlimited, 0 stores none, and null inherits the organization setting"
+        ),
+    ]
+    sensitiveFields: Annotated[
+        list[str],
+        ApiDescription("Additional field names scrubbed from events, beyond the defaults"),
+    ]
+    subjectTemplate: Annotated[
+        str, ApiDescription("Email subject used for individual alerts, excluding the prefix")
+    ]
+    securityToken: Annotated[
+        str,
+        ApiDescription(
+            "Token sent with outbound source-scraping requests. Returns an empty string without project:write or project:admin access"
+        ),
+    ]
+    securityTokenHeader: Annotated[
+        str | None,
+        ApiDescription(
+            "Name of the header carrying the outbound source-scraping token. Defaults to X-Sentry-Token"
+        ),
+    ]
+    verifySSL: Annotated[
+        bool,
+        ApiDescription(
+            "Whether SSL certificates are verified when delivering outbound webhooks and service hooks"
+        ),
+    ]
+    scrubIPAddresses: Annotated[
+        bool,
+        ApiDescription("Whether client IP addresses are discarded rather than stored on events"),
+    ]
+    scrapeJavaScript: Annotated[
+        bool,
+        ApiDescription("Whether Sentry may fetch source files and source maps from your servers"),
+    ]
+    enableAutoReleaseCreation: Annotated[
+        bool, ApiDescription("Whether releases are created automatically from ingested events")
+    ]
+    highlightTags: Annotated[
+        list[str], ApiDescription("Tag keys highlighted on the project's issues")
+    ]
+    highlightContext: Annotated[
+        dict[str, list[str]],
+        ApiDescription(
+            "Context keys highlighted on the project's issues, as a mapping of context types to lists of keys"
+        ),
+    ]
+    highlightPreset: Annotated[
+        HighlightPreset,
+        ApiDescription("Default highlighted tags and context for the project's platform"),
+    ]
+    groupingConfig: Annotated[
+        str, ApiDescription("Identifier of the grouping algorithm used to assign events to issues")
+    ]
+    derivedGroupingEnhancements: Annotated[
+        str,
+        ApiDescription(
+            "Stack trace rules that Sentry derives from the project's code mappings, as a newline-delimited config string"
+        ),
+    ]
+    groupingEnhancements: Annotated[
+        str,
+        ApiDescription(
+            "Grouping enhancement rules, as a newline-delimited config string, adjusting which stack frames contribute to an issue"
+        ),
+    ]
+    secondaryGroupingExpiry: Annotated[
+        int,
+        ApiDescription("Unix timestamp after which the secondary grouping algorithm stops running"),
+    ]
+    secondaryGroupingConfig: Annotated[
+        str | None,
+        ApiDescription(
+            "Grouping algorithm run alongside the primary one during a grouping migration"
+        ),
+    ]
+    fingerprintingRules: Annotated[
+        str,
+        ApiDescription(
+            "Fingerprinting rules, as a newline-delimited config string, controlling how events are grouped into issues"
+        ),
+    ]
+    organization: Annotated[
+        OrganizationSummarySerializerResponse, ApiDescription("Organization that owns the project")
+    ]
+    platforms: Annotated[list[str], ApiDescription("Platforms seen in the project's events")]
+    processingIssues: Annotated[int, ApiDescription("Always 0")]
+    defaultEnvironment: Annotated[
+        str | None, ApiDescription("Environment selected by default when viewing this project")
+    ]
+    relayPiiConfig: Annotated[
+        str | None,
+        ApiDescription(
+            "Advanced data scrubbing rules, as a JSON string, applied before events are stored"
+        ),
+    ]
+    builtinSymbolSources: Annotated[
+        list[str],
+        ApiDescription(
+            "Identifiers of Sentry-hosted symbol sources used when symbolicating events"
+        ),
+    ]
+    enableNativeSourceServerMapping: Annotated[
+        bool,
+        ApiDescription(
+            "Whether source server (srcsrv) information from native debug files is applied to symbolicated frames"
+        ),
+    ]
+    dynamicSamplingBiases: Annotated[
+        list[dict[str, str | bool]] | None,
+        ApiDescription(
+            "Per-bias toggles adjusting which transactions dynamic sampling favors retaining"
+        ),
+    ]
+    symbolSources: Annotated[
+        str, ApiDescription("Custom symbol sources as a JSON string, with secrets redacted")
+    ]
+    isDynamicallySampled: Annotated[
+        bool,
+        ApiDescription(
+            "Whether dynamic sampling retains less than 100% of the project's transactions"
+        ),
+    ]
+    tempestFetchScreenshots: NotRequired[
+        Annotated[
+            bool,
+            ApiDescription(
+                "Whether screenshots attached to console crash reports are fetched. Only included when the organization has Tempest access"
+            ),
+        ]
+    ]
+    autofixAutomationTuning: NotRequired[
+        Annotated[str, ApiDescription("How aggressively Seer runs Autofix on new issues")]
+    ]
+    seerScannerAutomation: NotRequired[
+        Annotated[bool, ApiDescription("Whether Seer scans new issues automatically")]
+    ]
+    seerNightshiftTweaks: NotRequired[
+        Annotated[Any, ApiDescription("Experimental Seer settings with no stable shape")]
+    ]
+    scmSourceContextEnabled: NotRequired[
+        Annotated[
+            bool,
+            ApiDescription(
+                "Whether source context is fetched on demand from SCM integrations for stack traces"
+            ),
+        ]
+    ]
+    debugFilesRole: NotRequired[
+        Annotated[
+            str | None,
+            ApiDescription(
+                "Role required to download debug information files, ProGuard mappings and source maps. Null inherits the organization setting"
+            ),
+        ]
+    ]
+    impactAssessmentProjectContext: NotRequired[
+        Annotated[
+            str | None,
+            ApiDescription(
+                "Customer-provided guidance about the project's user-facing purpose. Only included when the organization has Impact Assessment access"
+            ),
+        ]
+    ]
 
 
 class DetailedProjectSerializer(ProjectWithTeamSerializer):
     def get_attrs(
         self, item_list: Sequence[Project], user: User | RpcUser | AnonymousUser, **kwargs: object
     ) -> dict[Project, dict[str, object]]:
-        attrs = super().get_attrs(item_list, user)
+        attrs = super().get_attrs(item_list, user, **kwargs)
 
         queryset = ProjectOption.objects.filter(project__in=item_list, key__in=OPTION_KEYS)
         options_by_project: dict[int, dict[str, object]] = defaultdict(dict)
@@ -1140,14 +1413,7 @@ class DetailedProjectSerializer(ProjectWithTeamSerializer):
 
         sample_rate = None
 
-        if has_custom_dynamic_sampling(obj.organization):
-            if is_project_mode_sampling(obj.organization):
-                sample_rate = obj.get_option("sentry:target_sample_rate")
-            else:
-                sample_rate = obj.organization.get_option(
-                    "sentry:target_sample_rate", TARGET_SAMPLE_RATE_DEFAULT
-                )
-        elif has_dynamic_sampling(obj.organization):
+        if has_dynamic_sampling(obj.organization):
             sample_rate = quotas.backend.get_blended_sample_rate(
                 organization_id=obj.organization.id
             )
@@ -1164,7 +1430,7 @@ class DetailedProjectSerializer(ProjectWithTeamSerializer):
                     "digests:mail:maximum_delay", digests.maximum_delay
                 ),
                 "subjectPrefix": attrs["options"].get(
-                    "mail:subject_prefix", options.get("mail.subject-prefix")
+                    "mail:subject_prefix", settings.EMAIL_SUBJECT_PREFIX
                 ),
                 "allowedDomains": attrs["options"].get("sentry:origins", ["*"]),
                 "resolveAge": int(attrs["options"].get("sentry:resolve_age", 0)),
@@ -1177,7 +1443,7 @@ class DetailedProjectSerializer(ProjectWithTeamSerializer):
                 "sensitiveFields": attrs["options"].get("sentry:sensitive_fields", []),
                 "subjectTemplate": attrs["options"].get("mail:subject_template")
                 or DEFAULT_SUBJECT_TEMPLATE.template,
-                "securityToken": attrs["options"].get("sentry:token") or obj.get_security_token(),
+                "securityToken": "",
                 "securityTokenHeader": attrs["options"].get("sentry:token_header"),
                 "verifySSL": bool(attrs["options"].get("sentry:verify_ssl", False)),
                 "scrubIPAddresses": bool(attrs["options"].get("sentry:scrub_ip_address", False)),
@@ -1242,9 +1508,18 @@ class DetailedProjectSerializer(ProjectWithTeamSerializer):
             },
         )
 
+        access: Access | None = kwargs.get("access")
+        if access and access.has_any_project_scope(obj, ["project:write", "project:admin"]):
+            data["securityToken"] = attrs["options"].get("sentry:token") or obj.get_security_token()
+
         if has_tempest_access(obj.organization):
             data["tempestFetchScreenshots"] = attrs["options"].get(
                 "sentry:tempest_fetch_screenshots", False
+            )
+
+        if features.has("organizations:seer-impact-assessment", obj.organization):
+            data["impactAssessmentProjectContext"] = attrs["options"].get(
+                "sentry:impact_assessment_project_context"
             )
 
         return data
@@ -1364,6 +1639,22 @@ class DetailedProjectSerializer(ProjectWithTeamSerializer):
         )
 
 
+class SharedProjectOrganizationResponse(TypedDict):
+    slug: Annotated[str, ApiDescription("Slug of the organization")]
+    name: Annotated[str, ApiDescription("Name of the organization")]
+
+
+class SharedProjectSerializerResponse(TypedDict):
+    slug: Annotated[str, ApiDescription("Slug of the project")]
+    name: Annotated[str, ApiDescription("Name of the project")]
+    color: Annotated[str, ApiDescription("Color of the project, as a hex code such as `#bf6e3f`")]
+    features: Annotated[list[str], ApiDescription("Always empty for a shared issue's project")]
+    organization: Annotated[
+        SharedProjectOrganizationResponse,
+        ApiDescription("Organization the project belongs to"),
+    ]
+
+
 class SharedProjectSerializer(Serializer):
     def serialize(
         self,
@@ -1371,7 +1662,7 @@ class SharedProjectSerializer(Serializer):
         attrs: Mapping[str, object],
         user: User | RpcUser | AnonymousUser | None,
         **kwargs: object,
-    ) -> dict[str, object]:
+    ) -> SharedProjectSerializerResponse:
         return {
             "slug": obj.slug,
             "name": obj.name,

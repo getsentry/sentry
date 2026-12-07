@@ -6,16 +6,20 @@ from functools import cached_property
 import pytest
 import responses
 from requests import PreparedRequest
+from responses import matchers
 
 from fixtures.bitbucket import COMMIT_DIFF_PATCH, COMPARE_COMMITS_EXAMPLE, REPO
 from sentry.constants import ObjectStatus
+from sentry.exceptions import InvalidIdentity
 from sentry.integrations.bitbucket.repository import BitbucketRepositoryProvider
 from sentry.integrations.services.repository.serial import serialize_repository
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization.serial import serialize_rpc_organization
+from sentry.shared_integrations.constants import ERR_UNAUTHORIZED
 from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import IntegrationRepositoryTestCase, TestCase
+from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode
 
 
@@ -213,6 +217,153 @@ class BitbucketRepositoryProviderTest(TestCase):
         with pytest.raises(IntegrationError) as e:
             self.provider.get_repository_data(self.organization, {})
         assert "requires an integration id" in str(e.value)
+
+    def add_commits_response(self, sha: str, commits: list[str], pagelen: int | None) -> None:
+        params = {} if pagelen is None else {"pagelen": str(pagelen)}
+        responses.add(
+            responses.GET,
+            f"{self.api_url}/commits/{sha}",
+            match=[matchers.query_param_matcher(params)],
+            json={
+                "values": [
+                    {
+                        "hash": commit,
+                        "author": {"raw": "Sentry User <sentryuser@getsentry.com>"},
+                        "date": "2017-05-16T23:21:40+00:00",
+                        "message": f"Commit {commit}",
+                    }
+                    for commit in commits
+                ]
+            },
+        )
+
+    def add_changes_responses(self, sha: str, files: list[dict[str, object]]) -> None:
+        responses.add(responses.GET, f"{self.api_url}/diffstat/{sha}", json={"values": files})
+        responses.add(responses.GET, f"{self.api_url}/diff/{sha}", body=COMMIT_DIFF_PATCH)
+
+    def commit_data(self, sha: str, patch_set: list[dict[str, str]]) -> dict[str, object]:
+        return {
+            "id": sha,
+            "repository": "sentryuser/newsdiffs",
+            "author_email": "sentryuser@getsentry.com",
+            "author_name": "Sentry User",
+            "message": f"Commit {sha}",
+            "timestamp": datetime.datetime(2017, 5, 16, 23, 21, 40, tzinfo=timezone.utc),
+            "patch_set": patch_set,
+        }
+
+    @cached_property
+    def api_url(self) -> str:
+        return f"{self.base_url}/2.0/repositories/sentryuser/newsdiffs"
+
+    @responses.activate
+    def test_compare_commits_range(self) -> None:
+        self.add_commits_response("c3", ["c3", "c2", "c1"], pagelen=None)
+        responses.add(responses.GET, f"{self.api_url}/diff/c3", body=COMMIT_DIFF_PATCH)
+
+        res = self.provider.compare_commits(self.repo, "c2", "c3")
+
+        assert res == [self.commit_data("c3", [{"path": "README.md", "type": "M"}])]
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_compare_commits_with_scm_recent(self) -> None:
+        self.add_commits_response("c2", ["c2", "c1"], pagelen=10)
+        self.add_changes_responses(
+            "c2",
+            [
+                {
+                    "status": "modified",
+                    "old": {"path": "README.md"},
+                    "new": {"path": "README.md"},
+                    "lines_added": 1,
+                    "lines_removed": 1,
+                },
+                {
+                    "status": "renamed",
+                    "old": {"path": "a.py"},
+                    "new": {"path": "b.py"},
+                    "lines_added": 0,
+                    "lines_removed": 0,
+                },
+            ],
+        )
+        self.add_changes_responses(
+            "c1",
+            [
+                {
+                    "status": "added",
+                    "old": None,
+                    "new": {"path": "new.py"},
+                    "lines_added": 3,
+                    "lines_removed": 0,
+                },
+                {
+                    "status": "removed",
+                    "old": {"path": "old.py"},
+                    "new": None,
+                    "lines_added": 0,
+                    "lines_removed": 3,
+                },
+            ],
+        )
+
+        res = self.provider.compare_commits(self.repo, None, "c2")
+
+        assert res == [
+            self.commit_data(
+                "c2", [{"path": "README.md", "type": "M"}, {"path": "b.py", "type": "M"}]
+            ),
+            self.commit_data(
+                "c1", [{"path": "new.py", "type": "A"}, {"path": "old.py", "type": "D"}]
+            ),
+        ]
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_compare_commits_with_scm_range(self) -> None:
+        self.add_commits_response("c3", ["c3", "c2", "c1"], pagelen=90)
+        self.add_changes_responses("c3", [])
+
+        res = self.provider.compare_commits(self.repo, "c2", "c3")
+
+        assert res == [self.commit_data("c3", [])]
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_compare_commits_with_scm_unauthorized(self) -> None:
+        responses.add(responses.GET, f"{self.api_url}/commits/c3", status=401, json={})
+
+        with pytest.raises(InvalidIdentity, match=ERR_UNAUTHORIZED):
+            self.provider.compare_commits(self.repo, "c2", "c3")
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_compare_commits_with_scm_rate_limited(self) -> None:
+        responses.add(
+            responses.GET,
+            f"{self.api_url}/commits/c3",
+            status=429,
+            json={"error": {"message": "Rate limit exceeded"}},
+        )
+
+        with pytest.raises(IntegrationError) as e:
+            self.provider.compare_commits(self.repo, "c2", "c3")
+        assert str(e.value) == "Error Communicating with Bitbucket (HTTP 429): Rate limit exceeded"
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_compare_commits_with_scm_not_found(self) -> None:
+        responses.add(
+            responses.GET,
+            f"{self.api_url}/commits/c3",
+            status=404,
+            json={"error": {"message": "Commit not found"}},
+        )
+
+        with pytest.raises(IntegrationError) as e:
+            self.provider.compare_commits(self.repo, "c2", "c3")
+        assert str(e.value) == "Error Communicating with Bitbucket (HTTP 404): Commit not found"
 
 
 class BitbucketCreateRepositoryTestCase(IntegrationRepositoryTestCase):

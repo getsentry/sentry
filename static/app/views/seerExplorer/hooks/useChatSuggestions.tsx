@@ -1,6 +1,6 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
-import {useMatches} from 'react-router';
-import {useQuery} from '@tanstack/react-query';
+import {useLocation, useMatches} from 'react-router';
+import {hashKey, useQuery} from '@tanstack/react-query';
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
@@ -12,11 +12,9 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
-import {
-  usePageContextCapture,
-  usePageContextReady,
-} from 'sentry/views/seerExplorer/hooks/usePageContextCapture';
 import type {ChatSuggestion} from 'sentry/views/seerExplorer/types';
+
+import {usePageContextCapture, usePublishedPageContext} from './usePageContextCapture';
 
 // How long the placeholders show before the fixed suggestions replace them.
 // Covers both the page loading its context and the request itself.
@@ -105,6 +103,7 @@ export function useChatSuggestions({
     'seer-chat-suggestions'
   );
   const route = getRouteStringFromRoutes({matches: useMatches()});
+  const {search} = useLocation();
   const params = useParams();
   const {selection} = usePageFilters();
   const {projects} = useProjects();
@@ -115,29 +114,36 @@ export function useChatSuggestions({
     organization?.slug,
     route,
     params,
-    selection.projects,
+    search,
+    selection,
     allowStructuredContext,
   ];
-  const serializedQueryKey = JSON.stringify(queryKey);
-  const isPageReady = usePageContextReady(route, serializedQueryKey);
+  const queryHash = hashKey(queryKey);
+  const {isPageReady, readSnapshot} = usePublishedPageContext(route);
 
   // Latched so a late response doesn't swap out suggestions the user is reading.
   const [timeoutReason, setTimeoutReason] = useState<TimeoutReason | null>(null);
   const hasTimedOut = timeoutReason !== null;
 
   // Clear the timeout when the query changes, e.g. navigating with the panel open.
-  const [prevQueryKey, setPrevQueryKey] = useState(serializedQueryKey);
-  if (serializedQueryKey !== prevQueryKey) {
-    setPrevQueryKey(serializedQueryKey);
+  const [prevQueryKey, setPrevQueryKey] = useState(queryHash);
+  if (queryHash !== prevQueryKey) {
+    setPrevQueryKey(queryHash);
     setTimeoutReason(null);
   }
 
   const query = useQuery({
     queryKey,
     queryFn: () => {
+      const publishedSnapshot = readSnapshot();
+      if (publishedSnapshot === null) {
+        throw new Error('Page context is unavailable for suggestions');
+      }
+
       const {screenshot: pageContext} = capturePageContext({
         route,
         allowStructured: allowStructuredContext,
+        publishedSnapshot,
       });
       return fetchMutation<{suggestions: ChatSuggestion[]}>({
         method: 'POST',
@@ -158,7 +164,7 @@ export function useChatSuggestions({
   });
 
   useSuggestionsTimeout({
-    queryKey: serializedQueryKey,
+    queryKey: queryHash,
     isWaiting: enabled && hasLlmChatSuggestions && query.isPending && !hasTimedOut,
     isPageReady,
     onTimeout: setTimeoutReason,

@@ -16,34 +16,34 @@ import {getDateFromTimestampAssumeUtc} from 'sentry/utils/dates';
 import {useIsSeerExplorerSidebarEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {serializeChatPromptContext} from 'sentry/views/seerExplorer/chatPrompt';
-import {ExplorerDrawerContent} from 'sentry/views/seerExplorer/components/drawer/explorerDrawerContent';
+import {useSessionStorage} from 'sentry/utils/useSessionStorage';
+
+import {ExplorerDrawerContent} from './components/drawer/explorerDrawerContent';
 import {
   type OpenSeerExplorerDrawerOptions,
   useSeerExplorerDrawer,
-} from 'sentry/views/seerExplorer/components/drawer/useSeerExplorerDrawer';
-import {SeerExplorerContent} from 'sentry/views/seerExplorer/components/seerExplorerContent';
-import {SeerExplorerErrorBoundary} from 'sentry/views/seerExplorer/components/seerExplorerErrorBoundary';
-import {useSeerExplorerPolling} from 'sentry/views/seerExplorer/hooks/useSeerExplorerPolling';
+} from './components/drawer/useSeerExplorerDrawer';
+import {SeerExplorerContent} from './components/seerExplorerContent';
+import {SeerExplorerErrorBoundary} from './components/seerExplorerErrorBoundary';
+import {setSeerExplorerAutoOpenDismissed} from './hooks/useAutoOpenSeerExplorer';
+import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';
+import {serializeChatPromptContext} from './chatPrompt';
 import {
   useSeerExplorerChatDispatch,
   useSeerExplorerChatState,
-} from 'sentry/views/seerExplorer/seerExplorerChatStateContext';
-import type {
-  SeerExplorerRunId,
-  SeerExplorerSidebarPosition,
-} from 'sentry/views/seerExplorer/types';
+} from './seerExplorerChatStateContext';
+import type {SeerExplorerRunId, SeerExplorerSidebarPosition} from './types';
 import {
   SeerExplorerContext,
   type SeerExplorerContextValue,
-} from 'sentry/views/seerExplorer/useSeerExplorerContext';
+} from './useSeerExplorerContext';
 import {
   getSeerExplorerAnalyticsBrowserSize,
   usePageReferrer,
   useRemoveSeerExplorerRunIdParam,
   useSeerExplorerDeepLink,
   useSyncSeerExplorerRunIdToUrl,
-} from 'sentry/views/seerExplorer/utils';
+} from './utils';
 
 export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const {runId, chatStates} = useSeerExplorerChatState();
@@ -57,13 +57,14 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     closeSeerExplorerDrawer,
     toggleSeerExplorerDrawer,
     isOpen: isDrawerOpen,
-  } = useSeerExplorerDrawer({
-    onClose: () => setLastViewedAt(Date.now()),
-  });
+  } = useSeerExplorerDrawer({onClose: () => setLastViewedAt(Date.now())});
 
-  // Sidebar (split-panel) state. Open state is ephemeral — resets on reload,
-  // like the drawer; only the dock preference persists.
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  // Sidebar (split-panel) state. Open state lives in sessionStorage, like the
+  // run id, so a reload keeps the same chat open while new tabs start closed.
+  const [isSidebarOpen, setIsSidebarOpen] = useSessionStorage(
+    'seer-explorer-sidebar-open',
+    false
+  );
   const isSidebarOpenRef = useRef(isSidebarOpen);
   useEffect(() => {
     isSidebarOpenRef.current = isSidebarOpen;
@@ -77,6 +78,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     undefined
   );
   const [sidebarKey, setSidebarKey] = useState(0);
+  const [sidebarAutoFocus, setSidebarAutoFocus] = useState(true);
   const [sidebarPosition, setSidebarPositionState] =
     useLocalStorageState<SeerExplorerSidebarPosition>(
       'seer-explorer-sidebar-position',
@@ -106,14 +108,19 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const {pipWindow, closePipWindow} = usePictureInPicture();
   const isPoppedOut = pipWindow !== null;
 
-  const openSidebar = useCallback(() => {
-    setIsSidebarOpen(true);
-    trackAnalytics('seer.explorer.global_panel.opened', {
-      referrer: getPageReferrer(),
-      organization,
-      isDrawer: false,
-    });
-  }, [getPageReferrer, organization]);
+  const openSidebar = useCallback(
+    ({autoFocus = true, referrer}: {autoFocus?: boolean; referrer?: string} = {}) => {
+      setIsSidebarOpen(true);
+      setSidebarAutoFocus(autoFocus);
+      setSeerExplorerAutoOpenDismissed(false);
+      trackAnalytics('seer.explorer.global_panel.opened', {
+        referrer: referrer ?? getPageReferrer(),
+        organization,
+        isDrawer: false,
+      });
+    },
+    [getPageReferrer, organization, setIsSidebarOpen]
+  );
 
   // Re-open the active surface (sidebar or drawer) whenever the PiP window closes
   // (native controls, dock button, or programmatically) — unless a full close
@@ -143,6 +150,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       }
       isRedockingRef.current = true;
       if (isSidebarMode) {
+        // Redocking reacts to the PiP window closing, an external event.
         // oxlint-disable-next-line react/set-state-in-effect
         openSidebar();
       } else {
@@ -176,6 +184,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       removeRunIdParam();
       // An unanswered "Ask Seer" question doesn't outlive the panel it was shown in.
       dispatch({type: 'set chat prompt', payload: null});
+      dispatch({type: 'set pending restart', payload: null});
     }
   }, [isOpen, isPoppedOut, removeRunIdParam, dispatch]);
 
@@ -229,6 +238,18 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     ]
   );
 
+  const autoOpenSeerExplorer = useCallback(
+    ({referrer}: {referrer: string}) => {
+      if (!isSidebarMode || isSidebarOpenRef.current || pipWindow) {
+        return;
+      }
+      // The page's own effects run before the provider's referrer ref catches up
+      // with a client-side navigation, so the page passes its route explicitly.
+      openSidebar({autoFocus: false, referrer});
+    },
+    [isSidebarMode, pipWindow, openSidebar]
+  );
+
   const openChatPrompt = useCallback(
     ({prompt, context}: {prompt: string; context?: unknown}) => {
       openSeerExplorer({
@@ -250,6 +271,15 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     [openSeerExplorer]
   );
 
+  const hideSidebar = useCallback(() => {
+    setIsSidebarOpen(false);
+    // Tie the forwarded query to a single open lifecycle so a remount on
+    // reopen (toggle / re-dock) doesn't auto-submit it again.
+    setSidebarInitialQuery(undefined);
+    setSidebarAppendInitialQuery(false);
+    setLastViewedAt(Date.now());
+  }, [setIsSidebarOpen]);
+
   const closeSeerExplorer = useCallback(() => {
     if (pipWindow) {
       suppressRedockRef.current = true;
@@ -257,16 +287,12 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       return;
     }
     if (isSidebarMode) {
-      setIsSidebarOpen(false);
-      // Tie the forwarded query to a single open lifecycle so a remount on
-      // reopen (toggle / re-dock) doesn't auto-submit it again.
-      setSidebarInitialQuery(undefined);
-      setSidebarAppendInitialQuery(false);
-      setLastViewedAt(Date.now());
+      hideSidebar();
+      setSeerExplorerAutoOpenDismissed(true);
       return;
     }
     closeSeerExplorerDrawer();
-  }, [pipWindow, isSidebarMode, closePipWindow, closeSeerExplorerDrawer]);
+  }, [pipWindow, isSidebarMode, closePipWindow, hideSidebar, closeSeerExplorerDrawer]);
 
   const toggleSeerExplorer = useCallback(() => {
     if (pipWindow) {
@@ -282,6 +308,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
         setSidebarInitialQuery(undefined);
         setSidebarAppendInitialQuery(false);
         setIsSidebarOpen(false);
+        setSeerExplorerAutoOpenDismissed(true);
       } else {
         openSidebar();
       }
@@ -293,6 +320,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     isSidebarMode,
     isSidebarOpen,
     closePipWindow,
+    setIsSidebarOpen,
     openSidebar,
     toggleSeerExplorerDrawer,
   ]);
@@ -390,14 +418,17 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
 
   const contextValue = useMemo<SeerExplorerContextValue>(
     () => ({
+      autoOpenSeerExplorer,
       isOpen,
       openChatPrompt,
       openSeerExplorer,
       closeSeerExplorer,
+      hideSidebar,
       toggleSeerExplorer,
       sessionState,
       sidebarContainerRef,
       sidebarAppendInitialQuery,
+      sidebarAutoFocus,
       sidebarInitialQuery,
       sidebarKey,
       sidebarPosition,
@@ -405,13 +436,16 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       unreadCount,
     }),
     [
+      autoOpenSeerExplorer,
       isOpen,
       openChatPrompt,
       openSeerExplorer,
       closeSeerExplorer,
+      hideSidebar,
       toggleSeerExplorer,
       sessionState,
       sidebarAppendInitialQuery,
+      sidebarAutoFocus,
       sidebarInitialQuery,
       sidebarKey,
       sidebarPosition,
@@ -429,10 +463,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     [openSeerExplorer]
   );
 
-  useSeerExplorerDeepLink({
-    callback: deepLinkCallback,
-    enabled: !isOpen && !isPoppedOut,
-  });
+  useSeerExplorerDeepLink({callback: deepLinkCallback, enabled: !isOpen && !isPoppedOut});
 
   // Links opened with `explorerRunId` keep it in the URL and follow session switches.
   useSyncSeerExplorerRunIdToUrl(runId);

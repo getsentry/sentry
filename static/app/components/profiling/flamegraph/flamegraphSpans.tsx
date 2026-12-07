@@ -1,14 +1,13 @@
 import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 import {vec2} from 'gl-matrix';
-import * as qs from 'query-string';
+import {useQueryState} from 'nuqs';
 
 import type {CSS} from '@sentry/scraps/cssTypes';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage, addSuccessMessage} from 'sentry/actionCreators/indicator';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {SpansContextMenu} from 'sentry/components/profiling/flamegraph/flamegraphSpansContextMenu';
 import {t} from 'sentry/locale';
 import type {CanvasPoolManager} from 'sentry/utils/profiling/canvasScheduler';
 import {useCanvasScheduler} from 'sentry/utils/profiling/canvasScheduler';
@@ -26,6 +25,7 @@ import {SpanChartRenderer2D} from 'sentry/utils/profiling/renderers/spansRendere
 import {SpansTextRenderer} from 'sentry/utils/profiling/renderers/spansTextRenderer';
 import type {SpanChart, SpanChartNode} from 'sentry/utils/profiling/spanChart';
 import {Rect} from 'sentry/utils/profiling/speedscope';
+import * as qs from 'sentry/utils/url/qs';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SpanFields} from 'sentry/views/insights/types';
@@ -42,6 +42,7 @@ import {
   CollapsibleTimelineLoadingIndicator,
   CollapsibleTimelineMessage,
 } from './collapsibleTimeline';
+import {SpansContextMenu} from './flamegraphSpansContextMenu';
 import {FlamegraphSpanTooltip} from './flamegraphSpanTooltip';
 
 interface FlamegraphSpansProps {
@@ -64,6 +65,7 @@ export function FlamegraphSpans({
   spansRequestState,
 }: FlamegraphSpansProps) {
   const location = useLocation();
+  const [spanId] = useQueryState('spanId');
   const organization = useOrganization();
   const flamegraphTheme = useFlamegraphTheme();
   const flamegraphSearch = useFlamegraphSearch();
@@ -186,7 +188,7 @@ export function FlamegraphSpans({
     spansRequestState.isError,
   ]);
 
-  // When spans render, check for span_id presence in qs.
+  // When spans render, check for spanId presence in the URL.
   // If it is present, highlight the span and zoom to it. This allows
   // us to link to specific spans via id without knowing their exact
   // without knowing their exact position in the view.
@@ -195,16 +197,15 @@ export function FlamegraphSpans({
       return;
     }
 
-    const span_id = qs.parse(window.location.search).spanId;
-    if (!span_id) {
+    if (!spanId) {
       return;
     }
 
     const span = spanChart.spans.find(s => {
-      if (s.node.span[SpanFields.SPAN_ID] === span_id) {
+      if (s.node.span[SpanFields.SPAN_ID] === spanId) {
         return true;
       }
-      if (s.node.span[SpanFields.TRANSACTION_EVENT_ID] === span_id) {
+      if (s.node.span[SpanFields.TRANSACTION_EVENT_ID] === spanId) {
         return true;
       }
       return false;
@@ -217,7 +218,7 @@ export function FlamegraphSpans({
     selectedSpansRef.current = [span];
     canvasPoolManager.dispatch('highlight span', [span ? [span] : null, 'selected']);
     canvasPoolManager.dispatch('zoom at span', [span, 'exact']);
-  }, [canvasPoolManager, spansView, spanChart]);
+  }, [canvasPoolManager, spansView, spanChart, spanId]);
 
   const onMouseDrag = useCallback(
     (evt: React.MouseEvent<HTMLCanvasElement>) => {
@@ -306,10 +307,7 @@ export function FlamegraphSpans({
     renderer: selectedSpanRenderer,
   });
 
-  useInteractionViewCheckPoint({
-    view: spansView,
-    lastInteraction,
-  });
+  useInteractionViewCheckPoint({view: spansView, lastInteraction});
 
   useEffect(() => {
     window.addEventListener('mouseup', onMinimapCanvasMouseUp);
@@ -396,17 +394,17 @@ export function FlamegraphSpans({
     const value =
       hoveredNodeOnContextMenuOpen.current?.node.span[SpanFields.SPAN_DESCRIPTION] ?? '';
     if (!value) {
-      addErrorMessage(t('Event description value is empty.'));
+      toast.error(t('Event description value is empty.'));
       return;
     }
 
     navigator.clipboard
       .writeText(value)
       .then(() => {
-        addSuccessMessage(t('Description copied to clipboard'));
+        toast.success(t('Description copied to clipboard'));
       })
       .catch(() => {
-        addErrorMessage(t('Failed to copy description to clipboard'));
+        toast.error(t('Failed to copy description to clipboard'));
       });
   }, [hoveredNodeOnContextMenuOpen]);
 
@@ -414,17 +412,17 @@ export function FlamegraphSpans({
     const value =
       hoveredNodeOnContextMenuOpen.current?.node.span[SpanFields.SPAN_OP] ?? '';
     if (!value) {
-      addErrorMessage(t('Event operation value is empty.'));
+      toast.error(t('Event operation value is empty.'));
       return;
     }
 
     navigator.clipboard
       .writeText(value)
       .then(() => {
-        addSuccessMessage(t('Operation copied to clipboard'));
+        toast.success(t('Operation copied to clipboard'));
       })
       .catch(() => {
-        addErrorMessage(t('Failed to copy operation to clipboard'));
+        toast.error(t('Failed to copy operation to clipboard'));
       });
   }, [hoveredNodeOnContextMenuOpen]);
 
@@ -434,24 +432,24 @@ export function FlamegraphSpans({
       hoveredNodeOnContextMenuOpen.current?.node.span[SpanFields.SPAN_ID] ??
       '';
     if (!value) {
-      addErrorMessage(t('Event ID value is empty.'));
+      toast.error(t('Event ID value is empty.'));
       return;
     }
 
     navigator.clipboard
       .writeText(value)
       .then(() => {
-        addSuccessMessage(t('Event ID copied to clipboard'));
+        toast.success(t('Event ID copied to clipboard'));
       })
       .catch(() => {
-        addErrorMessage(t('Failed to copy event ID to clipboard'));
+        toast.error(t('Failed to copy event ID to clipboard'));
       });
   }, [hoveredNodeOnContextMenuOpen]);
 
   const onOpenInTraceView = useCallback(() => {
     const node = hoveredNodeOnContextMenuOpen.current?.node;
     if (!node) {
-      addErrorMessage(t('No event ID or span ID found'));
+      toast.error(t('No event ID or span ID found'));
       return;
     }
 

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable
 from typing import Protocol, TypedDict, cast
 
 import sentry_sdk
+from django.db import router, transaction
 from django.db.models.signals import post_save
 
 from sentry import analytics
@@ -31,7 +33,6 @@ from sentry.analytics.events.issue_assigned import IssueAssignedEvent
 from sentry.analytics.events.issue_deleted import IssueDeletedEvent
 from sentry.analytics.events.issue_escalating import IssueEscalatingEvent
 from sentry.analytics.events.issue_ignored import IssueIgnoredEvent
-from sentry.analytics.events.issue_mark_reviewed import IssueMarkReviewedEvent
 from sentry.analytics.events.issue_priority import IssuePriorityUpdatedEvent
 from sentry.analytics.events.issue_resolved import IssueResolvedEvent
 from sentry.analytics.events.issue_unignored import IssueUnignoredEvent
@@ -80,7 +81,6 @@ from sentry.signals import (
     issue_deleted,
     issue_escalating,
     issue_ignored,
-    issue_mark_reviewed,
     issue_resolved,
     issue_unignored,
     issue_unresolved,
@@ -102,6 +102,8 @@ from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
 from sentry.utils import metrics
 from sentry.utils.javascript import has_sourcemap
+
+logger = logging.getLogger(__name__)
 
 UNKNOWN_DEFAULT_USER_ID = "unknown"
 
@@ -192,7 +194,7 @@ def record_generic_event_processed(
     # Check to make sure more the ip address is being sent.
     # testing for this in test_no_user_tracking_for_ip_address_only
     # list(d.keys()) pattern is to make this python3 safe
-    if user_keys and len(set(user_keys) - {"ip_address", "sentry_user"}) > 0:
+    if user_keys and len(set(user_keys) - {"ip_address"}) > 0:
         feature_slugs.append("user_tracking")
 
     # Custom Tags
@@ -226,9 +228,21 @@ def record_user_feedback(project: Project, **kwargs: object) -> None:
 
 @project_created.connect(weak=False)
 def record_project_created(project: Project, **kwargs: object) -> None:
-    FeatureAdoption.objects.record(
-        organization_id=project.organization_id, feature_slug="first_project", complete=True
-    )
+    organization_id = project.organization_id
+
+    # Record after commit so we are guaranteed not to call Redis inside a transaction
+    def on_commit() -> None:
+        try:
+            FeatureAdoption.objects.record(
+                organization_id=organization_id, feature_slug="first_project", complete=True
+            )
+        except Exception:
+            logger.exception(
+                "feature_adoption.first_project_failed",
+                extra={"organization_id": organization_id},
+            )
+
+    transaction.on_commit(on_commit, router.db_for_write(FeatureAdoption))
 
 
 @member_joined.connect(weak=False)
@@ -414,9 +428,21 @@ def record_save_search_created(
 
 @inbound_filter_toggled.connect(weak=False)
 def record_inbound_filter_toggled(project: Project, **kwargs: object) -> None:
-    FeatureAdoption.objects.record(
-        organization_id=project.organization_id, feature_slug="inbound_filters", complete=True
-    )
+    organization_id = project.organization_id
+
+    # Record after commit so we are guaranteed not to call Redis inside a transaction
+    def on_commit() -> None:
+        try:
+            FeatureAdoption.objects.record(
+                organization_id=organization_id, feature_slug="inbound_filters", complete=True
+            )
+        except Exception:
+            logger.exception(
+                "feature_adoption.inbound_filters_failed",
+                extra={"organization_id": organization_id},
+            )
+
+    transaction.on_commit(on_commit, router.db_for_write(FeatureAdoption))
 
 
 @alert_rule_created.connect(weak=False)
@@ -534,11 +560,27 @@ def record_data_scrubber_enabled(organization: Organization, **kwargs: object) -
     )
 
 
-def deleted_and_discarded_issue(instance: GroupTombstone, created: bool, **kwargs: object) -> None:
-    if created:
-        FeatureAdoption.objects.record(
-            organization_id=instance.project.organization_id, feature_slug="delete_and_discard"
-        )
+def deleted_and_discarded_issue(
+    instance: GroupTombstone, created: bool, using: str, **kwargs: object
+) -> None:
+    if not created:
+        return
+
+    organization_id = instance.project.organization_id
+
+    # Record after commit so we are guaranteed not to call Redis inside a transaction
+    def on_commit() -> None:
+        try:
+            FeatureAdoption.objects.record(
+                organization_id=organization_id, feature_slug="delete_and_discard"
+            )
+        except Exception:
+            logger.exception(
+                "feature_adoption.delete_and_discard_failed",
+                extra={"organization_id": organization_id},
+            )
+
+    transaction.on_commit(on_commit, using)
 
 
 @repo_linked.connect(weak=False)
@@ -727,29 +769,6 @@ def record_issue_unignored(
                 organization_id=project.organization_id,
                 group_id=group.id,
                 transition_type=transition_type,
-            )
-        )
-    except Exception as e:
-        sentry_sdk.capture_exception(e)
-
-
-@issue_mark_reviewed.connect(weak=False)
-def record_issue_reviewed(
-    project: Project, user: RpcUser | User | None, group: Group, **kwargs: object
-) -> None:
-    if user and user.is_authenticated:
-        user_id = default_user_id = user.id
-    else:
-        user_id = None
-        default_user_id = project.organization.get_default_owner().id
-
-    try:
-        analytics.record(
-            IssueMarkReviewedEvent(
-                user_id=user_id,
-                default_user_id=default_user_id,
-                organization_id=project.organization_id,
-                group_id=group.id,
             )
         )
     except Exception as e:

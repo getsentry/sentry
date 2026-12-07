@@ -4,14 +4,6 @@ import styled from '@emotion/styled';
 import {type SelectOption} from '@sentry/scraps/compactSelect';
 import {Flex} from '@sentry/scraps/layout';
 
-import {FilterKeyDetailsTooltip} from 'sentry/components/searchQueryBuilder/tokens/filter/filterKeyDetailsTooltip';
-import {
-  DATE_OP_LABELS,
-  DATE_OPTIONS,
-  getLabelAndOperatorFromToken,
-  getValidOpsForFilter,
-  OP_LABELS,
-} from 'sentry/components/searchQueryBuilder/tokens/filter/utils';
 import {isDateToken} from 'sentry/components/searchQueryBuilder/utils';
 import {
   FilterType,
@@ -22,6 +14,15 @@ import {
 } from 'sentry/components/searchSyntax/parser';
 import {isRegexOperator} from 'sentry/components/searchSyntax/utils';
 import {type FieldDefinition} from 'sentry/utils/fields';
+
+import {FilterKeyDetailsTooltip} from './filterKeyDetailsTooltip';
+import {
+  DATE_OP_LABELS,
+  DATE_OPTIONS,
+  getOperatorFromToken,
+  getValidOpsForFilter,
+  OP_LABELS,
+} from './utils';
 
 function getOperatorFromDateToken(token: TokenResult<Token.FILTER>) {
   switch (token.filter) {
@@ -41,17 +42,11 @@ function FilterKeyOperatorLabel({
   keyValue,
   keyLabel,
   opLabel,
-  includeKeyLabel,
 }: {
   keyLabel: string;
   keyValue: string;
-  includeKeyLabel?: boolean;
   opLabel?: string;
 }) {
-  if (!includeKeyLabel) {
-    return <OpLabel>{opLabel}</OpLabel>;
-  }
-
   return (
     <Flex align="center" gap="sm">
       <FilterKeyDetailsTooltip keyName={keyValue}>
@@ -106,7 +101,7 @@ export function getOperatorInfo({
     };
   }
 
-  const {operator} = getLabelAndOperatorFromToken(filterToken);
+  const operator = getOperatorFromToken(filterToken);
 
   if (filterToken.filter === FilterType.IS) {
     return {
@@ -116,7 +111,6 @@ export function getOperatorInfo({
           keyValue={filterToken.key.value}
           keyLabel={filterToken.key.text}
           opLabel={operator === TermOperator.NOT_EQUAL ? 'not' : undefined}
-          includeKeyLabel
         />
       ),
       options: [
@@ -126,7 +120,6 @@ export function getOperatorInfo({
             <FilterKeyOperatorLabel
               keyLabel={filterToken.key.text}
               keyValue={filterToken.key.value}
-              includeKeyLabel
             />
           ),
           textValue: 'is',
@@ -141,7 +134,6 @@ export function getOperatorInfo({
                     keyLabel={filterToken.key.text}
                     keyValue={filterToken.key.value}
                     opLabel="not"
-                    includeKeyLabel
                   />
                 ),
                 textValue: 'is not',
@@ -158,18 +150,13 @@ export function getOperatorInfo({
         <FilterKeyOperatorLabel
           keyValue={filterToken.key.value}
           keyLabel={operator === TermOperator.NOT_EQUAL ? 'does not have' : 'has'}
-          includeKeyLabel
         />
       ),
       options: [
         {
           value: TermOperator.DEFAULT,
           label: (
-            <FilterKeyOperatorLabel
-              keyLabel="has"
-              keyValue={filterToken.key.value}
-              includeKeyLabel
-            />
+            <FilterKeyOperatorLabel keyLabel="has" keyValue={filterToken.key.value} />
           ),
           textValue: 'has',
         },
@@ -182,7 +169,6 @@ export function getOperatorInfo({
                   <FilterKeyOperatorLabel
                     keyLabel="does not have"
                     keyValue={filterToken.key.value}
-                    includeKeyLabel
                   />
                 ),
                 textValue: 'does not have',

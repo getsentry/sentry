@@ -13,20 +13,21 @@ import {useTheme} from '@emotion/react';
 import {useMedia} from '@sentry/scraps/useMedia';
 
 import type {UseFeedbackOptions} from 'sentry/components/feedbackButton/useFeedbackSDKIntegration';
-import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 import {isUUID} from 'sentry/utils/string/isUUID';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {getConversationsUrlForExternalUse} from 'sentry/views/explore/conversations/utils/urlParams';
+
 import type {
   Artifact,
   Block,
   SeerExplorerRunId,
+  SeerExplorerResponse,
   SeerExplorerSidebarPosition,
   ToolLink,
-} from 'sentry/views/seerExplorer/types';
+} from './types';
 
 /**
  * Tool formatter function type.
@@ -39,20 +40,24 @@ type ToolFormatter = (
   toolLinkParams?: Record<string, any> | null
 ) => string;
 
+export const seerExplorerApiOptions = (
+  orgSlug: string,
+  runId: SeerExplorerRunId | null
+) =>
+  runId
+    ? apiOptions.as<SeerExplorerResponse>()(
+        '/organizations/$organizationIdOrSlug/seer/explorer-chat/$runId/',
+        {path: {organizationIdOrSlug: orgSlug, runId: String(runId)}, staleTime: 0}
+      )
+    : apiOptions.as<SeerExplorerResponse>()(
+        '/organizations/$organizationIdOrSlug/seer/explorer-chat/',
+        {path: {organizationIdOrSlug: orgSlug}, staleTime: 0}
+      );
+
 export const makeSeerExplorerQueryKey = (
   orgSlug: string,
   runId: SeerExplorerRunId | null
-): ApiQueryKey => [
-  runId
-    ? getApiUrl('/organizations/$organizationIdOrSlug/seer/explorer-chat/$runId/', {
-        path: {organizationIdOrSlug: orgSlug, runId},
-      })
-    : getApiUrl('/organizations/$organizationIdOrSlug/seer/explorer-chat/', {
-        path: {organizationIdOrSlug: orgSlug},
-      }),
-
-  {},
-];
+) => seerExplorerApiOptions(orgSlug, runId).queryKey;
 
 /**
  * Registry of custom tool formatters.
@@ -449,13 +454,21 @@ export function getToolsStringFromBlock(block: Block): string[] {
 }
 
 /**
+ * The route string (normalized path) of the current page, e.g. /issues/:groupId/.
+ * Use usePageReferrer for a stable getter, e.g. in effects and callbacks.
+ */
+export function usePageRouteString(): string {
+  const matches = useMatches();
+  return getRouteStringFromRoutes({matches});
+}
+
+/**
  * Returns a callback to get the route string (normalized path) of the current page for analytics, e.g. /issues/:groupId/.
  * This callback is stable to avoid triggering analytics and re-renders when the location changes.
  */
 export function usePageReferrer(): {getPageReferrer: () => string} {
   // Track the normalized path of the current page (e.g. /issues/:groupId/) for analytics.
-  const matches = useMatches();
-  const routeString = getRouteStringFromRoutes({matches});
+  const routeString = usePageRouteString();
   const routeStringRef = useRef(routeString);
 
   useEffect(() => {

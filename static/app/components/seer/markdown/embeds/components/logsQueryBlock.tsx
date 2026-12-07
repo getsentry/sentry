@@ -1,20 +1,5 @@
 import {IconList} from '@sentry/icons/list';
 
-import {QueryEmbedCard} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedCard';
-import {
-  chartUnitFromTimeSeries,
-  QueryEmbedChart,
-  seriesFromTimeSeries,
-} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedChart';
-import {QUERY_EMBED_ROW_LIMIT} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedConstants';
-import {useQueryEmbedEventsTable} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedQueries';
-import {
-  eventColumns,
-  eventRowKey,
-  QueryEmbedTable,
-  type QueryEmbedColumn,
-} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedTable';
-import {toPageFilters} from 'sentry/components/seer/markdown/embeds/components/queryEmbedParams';
 import {t} from 'sentry/locale';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import type {Sort} from 'sentry/utils/discover/fields';
@@ -24,6 +9,23 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {OurLogKnownFieldKey} from 'sentry/views/explore/logs/types';
 
 import {LogSeverityDot, LogTimestamp} from './log/logRowParts';
+import {QueryEmbedCard} from './queryEmbed/queryEmbedCard';
+import {
+  chartUnitFromTimeSeries,
+  QueryEmbedChart,
+  seriesFromTimeSeries,
+} from './queryEmbed/queryEmbedChart';
+import {QUERY_EMBED_ROW_LIMIT} from './queryEmbed/queryEmbedConstants';
+import {
+  useHasUnsupportedQueryTransformations,
+  useQueryEmbedEventsTable,
+} from './queryEmbed/queryEmbedQueries';
+import {
+  eventColumns,
+  eventRowKey,
+  QueryEmbedTable,
+  type QueryEmbedColumn,
+} from './queryEmbed/queryEmbedTable';
 import {getLogsQueryTitle} from './logsQueryLink';
 import {
   buildLogsEventView,
@@ -34,6 +36,7 @@ import {
   resolveLogsYAxes,
   type LogsQueryData,
 } from './logsQueryUtils';
+import {toPageFilters} from './queryEmbedParams';
 
 type LogRow = Record<string, unknown>;
 
@@ -91,13 +94,19 @@ function LogsQueryChart({
   sort: Sort | undefined;
 }) {
   const groupBy = getLogsGroupBy(data);
+  const unsupportedTransformations = useHasUnsupportedQueryTransformations(
+    data.transformations
+  );
 
   // Logs charts through `/events-timeseries/` like the Logs page itself, not
   // the `/events-stats/` endpoint the Discover-backed embeds use.
   const query = useFetchEventsTimeSeries(
     DiscoverDatasets.OURLOGS,
     {
+      enabled: !unsupportedTransformations,
       yAxis: resolveLogsYAxes(data),
+      transformations: data.transformations,
+      interval: data.interval,
       query: data.query,
       groupBy: groupBy.length > 0 ? groupBy : undefined,
       topEvents: groupBy.length > 0 ? QUERY_EMBED_ROW_LIMIT : undefined,
@@ -118,9 +127,10 @@ function LogsQueryChart({
       hasTable={hasTable}
       isError={query.isError}
       isPending={query.isPending}
-      series={seriesFromTimeSeries(timeSeries)}
+      series={seriesFromTimeSeries(timeSeries, data)}
       title={data.title ?? t('Logs over time')}
       unit={chartUnitFromTimeSeries(timeSeries)}
+      unsupportedTransformations={unsupportedTransformations}
     />
   );
 }

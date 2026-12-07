@@ -6,9 +6,9 @@ import {
   SPECIAL_SENTRY_APP_PERMISSIONS,
   type SpecialPermissionObj,
 } from 'sentry/constants';
-import type {Permissions} from 'sentry/types/integrations';
+import type {Permissions, PermissionValue} from 'sentry/types/integrations';
 
-const PERMISSION_LEVELS = {
+const PERMISSION_LEVELS: Record<string, number> = {
   'no-access': 0,
   read: 1,
   write: 2,
@@ -44,26 +44,24 @@ const SPECIAL_PERMISSION_SCOPES = new Set<string>(
   SPECIAL_SENTRY_APP_PERMISSIONS.map(permission => permission.scope)
 );
 
-type PermissionLevelResources = {
-  admin: string[];
-  read: string[];
-  write: string[];
-};
+type PermissionLevelResources = {admin: string[]; read: string[]; write: string[]};
+
+const getPermissionLevel = (permission = ''): number =>
+  PERMISSION_LEVELS[permission] ?? NaN;
+
 /**
  * Numerical value of the scope where Admin is higher than Write,
  * which is higher than Read. Used to sort scopes by access.
  */
-const permissionLevel = (scope: string): number => {
-  const permission = scope.split(':')[1]!;
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-  return PERMISSION_LEVELS[permission];
-};
+const permissionLevel = (scope: string): number =>
+  getPermissionLevel(scope.split(':')[1]);
 
 const compareScopes = (a: string, b: string) => permissionLevel(a) - permissionLevel(b);
 
-const comparePermissionLevels = (a: string, b: string) =>
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-  PERMISSION_LEVELS[a] - PERMISSION_LEVELS[b];
+const comparePermissionLevels = (
+  a: PermissionValue | undefined,
+  b: PermissionValue | undefined
+) => getPermissionLevel(a) - getPermissionLevel(b);
 
 /**
  * Return the most permissive scope for each resource.

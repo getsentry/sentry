@@ -1,7 +1,11 @@
 from datetime import timedelta
 from unittest import mock
 
+from django.db import connections, router
+from django.test.utils import CaptureQueriesContext
+
 from sentry.api.serializers import serialize
+from sentry.grouping.grouptype import ErrorGroupType
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.utils.constants import INCIDENTS_SNUBA_SUBSCRIPTION_TYPE
 from sentry.models.group import GroupStatus
@@ -13,11 +17,23 @@ from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.skips import requires_snuba
 from sentry.types.group import GroupSubStatus
-from sentry.workflow_engine.models import Action, DataConditionGroup
+from sentry.workflow_engine.endpoints.serializers.detector_serializer import DetectorSerializer
+from sentry.workflow_engine.models import Action, DataConditionGroup, Detector
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.models.detector_group import DetectorGroup
 from sentry.workflow_engine.registry import data_source_type_registry
-from sentry.workflow_engine.types import DetectorPriorityLevel
+from sentry.workflow_engine.types import (
+    DetectorPriorityLevel,
+    FeatureGate,
+    WorkflowEngineAPIOperation,
+    WorkflowSettings,
+    WorkflowType,
+)
+from tests.sentry.workflow_engine.endpoints.test_helpers import (
+    GATE_FEATURE,
+    GET_AND_PUT_ONLY_AVAILABILITY,
+    override_workflow_api_availability,
+)
 
 pytestmark = [requires_snuba]
 
@@ -41,10 +57,7 @@ class TestDetectorSerializer(TestCase):
             "dataSources": None,
             "conditionGroup": None,
             "workflowIds": [],
-            "config": {
-                "thresholdPeriod": 1,
-                "detectionType": "static",
-            },
+            "config": {"detectionType": "static"},
             "owner": None,
             "enabled": detector.enabled,
             "alertRuleId": None,
@@ -168,10 +181,7 @@ class TestDetectorSerializer(TestCase):
                 ],
             },
             "workflowIds": [str(workflow.id)],
-            "config": {
-                "thresholdPeriod": 1,
-                "detectionType": "static",
-            },
+            "config": {"detectionType": "static"},
             "owner": {
                 "email": self.user.email,
                 "id": str(self.user.id),
@@ -183,6 +193,59 @@ class TestDetectorSerializer(TestCase):
             "ruleId": None,
             "latestGroup": mock.ANY,
         }
+
+    def test_serialize_includes_workflow_types_open_for_list(self) -> None:
+        detector = self.create_detector(
+            project_id=self.project.id, name="Test Detector", type=MetricIssue.slug
+        )
+
+        inbox_workflow = self.create_workflow(
+            organization_id=self.organization.id, type=WorkflowType.INBOX
+        )
+
+        self.create_detector_workflow(detector=detector, workflow=inbox_workflow)
+
+        with override_workflow_api_availability(
+            WorkflowType.INBOX, WorkflowSettings.DEFAULT_API_AVAILABILITY
+        ):
+            result = serialize(detector)
+
+        assert result["workflowIds"] == [str(inbox_workflow.id)]
+
+    def test_serialize_hides_readable_workflow_types_closed_for_list(self) -> None:
+        detector = self.create_detector(
+            project_id=self.project.id, name="Test Detector", type=MetricIssue.slug
+        )
+
+        inbox_workflow = self.create_workflow(
+            organization_id=self.organization.id, type=WorkflowType.INBOX
+        )
+
+        self.create_detector_workflow(detector=detector, workflow=inbox_workflow)
+
+        with override_workflow_api_availability(WorkflowType.INBOX, GET_AND_PUT_ONLY_AVAILABILITY):
+            result = serialize(detector)
+
+        assert result["workflowIds"] == []
+
+    def test_serialize_resolves_list_feature_gates_for_the_detector_organization(self) -> None:
+        detector = self.create_detector(
+            project_id=self.project.id, name="Test Detector", type=MetricIssue.slug
+        )
+
+        alert_workflow = self.create_workflow(organization_id=self.organization.id)
+
+        self.create_detector_workflow(detector=detector, workflow=alert_workflow)
+
+        with (
+            self.feature({GATE_FEATURE: [self.organization.slug]}),
+            override_workflow_api_availability(
+                WorkflowType.ALERT, {WorkflowEngineAPIOperation.LIST: FeatureGate(GATE_FEATURE)}
+            ),
+        ):
+            result = serialize(detector, self.user)
+
+        assert result["workflowIds"] == [str(alert_workflow.id)]
 
     def test_serialize_latest_group(self) -> None:
         detector = self.create_detector(
@@ -204,29 +267,28 @@ class TestDetectorSerializer(TestCase):
 
         assert result["latestGroup"]["id"] == str(group2.id)
 
-    def test_serialize_normalizes_migrated_detection_type(self) -> None:
-        detector = self.create_detector(
-            project_id=self.project.id,
-            name="Migrated Detector",
-            type=MetricIssue.slug,
-            config={
-                "threshold_period": 1,
-                "detection_type": "static",
-                "comparison_delta": 3600,
-            },
-        )
-        result = serialize(detector)
-        assert result["config"]["detectionType"] == "percent"
-        assert result["config"]["comparisonDelta"] == 3600
+    def test_serialize_error_detector_project_options(self) -> None:
+        # Shift the detector ids so they can't match the project ids by accident.
+        self.create_detector(project=self.project, type=MetricIssue.slug)
+        projects = [self.create_project(), self.create_project()]
+        detectors = [
+            self.create_detector(project=project, type=ErrorGroupType.slug) for project in projects
+        ]
+        assert all(detector.id != project.id for detector, project in zip(detectors, projects))
+        projects[0].update_option("sentry:resolve_age", 24)
+        projects[1].update_option("sentry:resolve_age", 48)
+        projects[1].update_option("sentry:fingerprinting_rules", "message:foo -> bar")
+        # A detector of another type in the same project keeps its own config.
+        metric_detector = self.create_detector(project=projects[0], type=MetricIssue.slug)
 
-    def test_serialize_does_not_normalize_static_without_comparison_delta(self) -> None:
-        detector = self.create_detector(
-            project_id=self.project.id,
-            name="Static Detector",
-            type=MetricIssue.slug,
-        )
-        result = serialize(detector)
-        assert result["config"]["detectionType"] == "static"
+        result = serialize([*detectors, metric_detector])
+
+        assert result[0]["config"] == {"sentry:resolveAge": 24}
+        assert result[1]["config"] == {
+            "sentry:resolveAge": 48,
+            "sentry:fingerprintingRules": "message:foo -> bar",
+        }
+        assert result[2]["config"] == {"detectionType": "static"}
 
     def test_serialize_bulk(self) -> None:
         detectors = [
@@ -242,3 +304,79 @@ class TestDetectorSerializer(TestCase):
 
         assert len(result) == 2
         assert all(d["name"] in ["Test Detector 0", "Test Detector 1"] for d in result)
+
+    def test_serialize_bulk_nested_actions_one(self) -> None:
+        self._assert_serialize_bulk_nested_actions(1)
+
+    def test_serialize_bulk_nested_actions_three(self) -> None:
+        self._assert_serialize_bulk_nested_actions(3)
+
+    def _assert_serialize_bulk_nested_actions(self, detector_count: int) -> None:
+        action = self.create_action(
+            type=Action.Type.EMAIL,
+            data={},
+            config={"target_identifier": "123", "target_type": ActionTarget.USER.value},
+        )
+        detectors = []
+        expected: list[dict[str, object]] = []
+        for _ in range(detector_count):
+            group = self.create_data_condition_group(organization=self.organization)
+            self.create_data_condition_group_action(condition_group=group, action=action)
+            detector = self.create_detector(
+                project=self.project,
+                type=MetricIssue.slug,
+                workflow_condition_group=group,
+            )
+            detectors.append(detector)
+            expected.append(
+                {
+                    "id": str(detector.id),
+                    "projectId": str(self.project.id),
+                    "name": detector.name,
+                    "description": None,
+                    "type": MetricIssue.slug,
+                    "createdBy": None,
+                    "dateCreated": detector.date_added,
+                    "dateUpdated": detector.date_updated,
+                    "dataSources": None,
+                    "conditionGroup": {
+                        "id": str(group.id),
+                        "organizationId": str(self.organization.id),
+                        "logicType": group.logic_type,
+                        "conditions": [],
+                        "actions": [
+                            {
+                                "id": str(action.id),
+                                "type": "email",
+                                "data": {},
+                                "integrationId": None,
+                                "config": {"targetType": "user", "targetIdentifier": "123"},
+                                "status": "active",
+                            }
+                        ],
+                    },
+                    "workflowIds": [],
+                    "config": {"detectionType": "static"},
+                    "owner": None,
+                    "enabled": True,
+                    "alertRuleId": None,
+                    "ruleId": None,
+                    "latestGroup": None,
+                }
+            )
+
+        detectors = list(
+            Detector.objects.filter(id__in=[detector.id for detector in detectors]).order_by("id")
+        )
+        serializer = DetectorSerializer()
+        connection = connections[router.db_for_read(Detector)]
+        with CaptureQueriesContext(connection) as queries:
+            attrs = serializer.get_attrs(detectors, self.user)
+        assert len(queries) == 7
+
+        with CaptureQueriesContext(connection) as queries:
+            result = [
+                serializer.serialize(detector, attrs[detector], self.user) for detector in detectors
+            ]
+        assert len(queries) == 0
+        assert result == expected

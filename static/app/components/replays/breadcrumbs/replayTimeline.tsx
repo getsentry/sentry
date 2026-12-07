@@ -1,14 +1,7 @@
-import {useRef} from 'react';
 import styled from '@emotion/styled';
 
 import {Stacked} from 'sentry/components/container/stacked';
 import {Placeholder} from 'sentry/components/placeholder';
-import {
-  MajorGridlines,
-  MinorGridlines,
-} from 'sentry/components/replays/breadcrumbs/gridlines';
-import {ReplayTimelineEvents} from 'sentry/components/replays/breadcrumbs/replayTimelineEvents';
-import {TimelineGaps} from 'sentry/components/replays/breadcrumbs/timelineGaps';
 import {TimelineScrubber} from 'sentry/components/replays/player/scrubber';
 import {useReplayContext} from 'sentry/components/replays/replayContext';
 import {divide} from 'sentry/utils/number/divide';
@@ -17,13 +10,16 @@ import {useTimelineScale} from 'sentry/utils/replays/hooks/useTimelineScale';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 import {useDimensions} from 'sentry/utils/useDimensions';
 
+import {MajorGridlines, MinorGridlines} from './gridlines';
+import {ReplayTimelineEvents} from './replayTimelineEvents';
+import {TimelineGaps} from './timelineGaps';
+
 export function ReplayTimeline() {
   const replay = useReplayReader();
   const {currentTime} = useReplayContext();
   const [timelineScale] = useTimelineScale();
 
-  const stackedRef = useRef<HTMLDivElement>(null);
-  const {width} = useDimensions({elementRef: stackedRef});
+  const {ref: stackedRef, width} = useDimensions();
 
   if (!replay) {
     return <Placeholder height="20px" />;
@@ -53,10 +49,7 @@ export function ReplayTimeline() {
 
   return (
     <CenteredStack
-      style={{
-        width: toPercent(timelineScale),
-        translate: `${toPercent(translate())} 0%`,
-      }}
+      style={{width: toPercent(timelineScale), translate: `${toPercent(translate())} 0%`}}
       ref={stackedRef}
     >
       <VisibleStack>

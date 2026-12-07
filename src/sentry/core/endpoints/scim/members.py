@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, cast
+from typing import Annotated, Any, cast
 
 import sentry_sdk
 from django.conf import settings
@@ -36,6 +36,7 @@ from sentry.apidocs.constants import (
     RESPONSE_SUCCESS,
     RESPONSE_UNAUTHORIZED,
 )
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.examples.scim_examples import SCIMExamples
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.response_types import DetailResponse
@@ -412,9 +413,11 @@ class OrganizationSCIMMemberDetails(SCIMEndpoint, OrganizationMemberEndpoint):
         """
         # Do not allow modifications on members with the highest priority role
         if member.role == organization_roles.get_top_dog().id:
-            member.flags["idp:role-restricted"] = False
-            member.flags["idp:provisioned"] = True
-            member.save()
+            # IdPs re-send unchanged users, so only save when something changes.
+            if member.flags["idp:role-restricted"] or not member.flags["idp:provisioned"]:
+                member.flags["idp:role-restricted"] = False
+                member.flags["idp:provisioned"] = True
+                member.save()
 
             context = serialize(
                 member, serializer=_scim_member_serializer_with_expansion(organization)
@@ -465,11 +468,17 @@ class OrganizationSCIMMemberDetails(SCIMEndpoint, OrganizationMemberEndpoint):
 
         previous_role = member.role
         previous_restriction = member.flags["idp:role-restricted"]
+        previous_provisioned = member.flags["idp:provisioned"]
         if member.role != organization_roles.get_top_dog().id:
             member.role = requested_role
         member.flags["idp:role-restricted"] = idp_role_restricted
         member.flags["idp:provisioned"] = True
-        member.save()
+        if (
+            member.role != previous_role
+            or idp_role_restricted != previous_restriction
+            or not previous_provisioned
+        ):
+            member.save()
 
         if previous_role != member.role:
             self.create_audit_entry(
@@ -496,7 +505,10 @@ class OrganizationSCIMMemberDetails(SCIMEndpoint, OrganizationMemberEndpoint):
 
 
 class SCIMListMembersResponse(SCIMListBaseResponse):
-    Resources: list[OrganizationMemberSCIMSerializerResponse]
+    Resources: Annotated[
+        list[OrganizationMemberSCIMSerializerResponse],
+        ApiDescription("Organization members in this page, as SCIM users"),
+    ]
 
 
 @cell_silo_endpoint

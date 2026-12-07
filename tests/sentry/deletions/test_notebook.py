@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from sentry.deletions.tasks.scheduled import run_scheduled_deletions
 from sentry.investigations.models import InvestigationOrchestrationRun
 from sentry.models.organization import Organization, OrganizationStatus
@@ -9,21 +11,52 @@ from sentry.notebooks.models import (
     NotebookBlockExecution,
     NotebookBlockExecutionProject,
     NotebookComment,
+    NotebookEvidenceProject,
     NotebookFavoriteUser,
     NotebookProject,
     NotebookSeen,
+    NotebookWorkflowRun,
 )
+from sentry.notifications.models.inboxitem import InboxItem
+from sentry.notifications.models.inboxitemevent import InboxItemEvent
 from sentry.testutils.cases import TransactionTestCase
 from sentry.testutils.hybrid_cloud import HybridCloudTestMixin
 
 
 class DeleteNotebookTest(TransactionTestCase, HybridCloudTestMixin):
+    def test_deletes_matching_notebook_inbox_items(self) -> None:
+        item = self.create_inbox_item(subject_type="notebook", subject_id=str(self.notebook.id))
+        event = self.create_inbox_item_event(item)
+        other_type = self.create_inbox_item(subject_type="issue", subject_id=str(self.notebook.id))
+        other_org = self.create_inbox_item(
+            organization=self.create_organization(),
+            subject_type="notebook",
+            subject_id=str(self.notebook.id),
+        )
+        other_events = [self.create_inbox_item_event(item) for item in [other_type, other_org]]
+
+        self.ScheduledDeletion.schedule(instance=self.notebook, days=0)
+        with self.tasks():
+            run_scheduled_deletions()
+
+        assert not InboxItem.objects.filter(id=item.id).exists()
+        assert not InboxItemEvent.objects.filter(id=event.id).exists()
+        assert (
+            InboxItemEvent.objects.filter(id__in=[event.id for event in other_events]).count() == 2
+        )
+
     def setUp(self) -> None:
         super().setUp()
         self.notebook = self.create_notebook(
             organization=self.organization, created_by=self.user, title="Notebook"
         )
         self.notebook_project = self.create_notebook_project(
+            notebook=self.notebook, project=self.project
+        )
+        self.binding = NotebookWorkflowRun.objects.create(
+            organization=self.organization, run_id=uuid4(), notebook=self.notebook
+        )
+        self.evidence = NotebookEvidenceProject.objects.create(
             notebook=self.notebook, project=self.project
         )
         self.favorite = self.create_notebook_favorite(notebook=self.notebook, user=self.user)
@@ -58,6 +91,8 @@ class DeleteNotebookTest(TransactionTestCase, HybridCloudTestMixin):
     def assert_notebook_deleted(self) -> None:
         assert not Notebook.objects.filter(id=self.notebook.id).exists()
         assert not NotebookProject.objects.filter(id=self.notebook_project.id).exists()
+        assert not NotebookWorkflowRun.objects.filter(id=self.binding.id).exists()
+        assert not NotebookEvidenceProject.objects.filter(id=self.evidence.id).exists()
         assert not NotebookFavoriteUser.objects.filter(id=self.favorite.id).exists()
         assert not NotebookSeen.objects.filter(id=self.seen.id).exists()
         assert not NotebookComment.objects.filter(
@@ -129,6 +164,9 @@ class DeleteNotebookTest(TransactionTestCase, HybridCloudTestMixin):
         assert not NotebookBlockExecutionProject.objects.filter(
             id=self.execution_project.id
         ).exists()
+
+        self.evidence.refresh_from_db()
+        assert self.evidence.project_id is None
 
         # The notebook itself is org-scoped and outlives any one project.
         assert Notebook.objects.filter(id=self.notebook.id).exists()

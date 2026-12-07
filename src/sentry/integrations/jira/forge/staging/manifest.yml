@@ -1,0 +1,95 @@
+# Forge-native staging app for testing the Forge migration against production
+# sentry.io. Register it with `forge register` (which fills in app.id), and add that ID
+# to both the `jira.forge.app-ids` and `jira.forge.native-app-ids` options (it has
+# no Connect predecessor). This file is the reference copy: the config page bundle
+# isn't in this repo, so deploy from a folder that has this manifest and the built
+# `config-page/build`, then `forge install` it on a test site that doesn't also have
+# the production Connect app.
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs22.x
+remotes:
+  - key: sentry
+    baseUrl: https://sentry.io
+modules:
+  trigger:
+    - key: installation
+      endpoint: installation-endpoint
+      events:
+        - avi:forge:installed:app
+        - avi:forge:upgraded:app
+    # Sentry only accepts issue events from the trigger with this key.
+    - key: issue-updated
+      endpoint: issue-updated-endpoint
+      events:
+        - avi:jira:updated:issue
+  preUninstall:
+    # Lets Sentry drop the site's token and disable its integration. Forge calls it
+    # once, as the app is uninstalled, and doesn't promise it for every uninstall.
+    - key: pre-uninstall
+      endpoint: installation-endpoint
+  scheduledTrigger:
+    # Forge only sends tokens when it calls us, and each one is valid for at least
+    # 2 hours, so this keeps a usable token stored for background API calls.
+    - key: token-refresh
+      endpoint: installation-endpoint
+      interval: hour
+  endpoint:
+    - key: installation-endpoint
+      remote: sentry
+      route:
+        path: /extensions/jira/forge/installation/
+      auth:
+        appSystemToken:
+          enabled: true
+    - key: issue-updated-endpoint
+      remote: sentry
+      route:
+        path: /extensions/jira/forge/issue-updated/
+    # The config page's invokeRemote calls. It has no route: each call passes its own path
+    # (/extensions/jira/forge/configure-link/). Sentry checks the user's own token to
+    # confirm they're a Jira admin before handing out a configure link.
+    - key: configure-endpoint
+      remote: sentry
+      auth:
+        appUserToken:
+          enabled: true
+  jira:adminPage:
+    - key: sentry-configure
+      title: Sentry
+      resource: config-page
+      resolver:
+        endpoint: configure-endpoint
+      useAsConfig: true
+resources:
+  # The config page bundle isn't in this repo; it lives with the staging app's
+  # deploy folder and is built with `npm run build` before `forge deploy`.
+  - key: config-page
+    path: config-page/build
+permissions:
+  scopes:
+    - read:app-system-token
+    - read:app-user-token
+    - read:jira-work
+    - read:jira-user
+    - read:email-address:jira
+    # Granular write scopes instead of write:jira-work, which maps to the Connect
+    # DELETE scope the Connect app never had, so every site admin would have to approve
+    # the update. Each write call needs its whole granular set, reads included.
+    - write:issue:jira
+    - write:issue.property:jira
+    - write:comment:jira
+    - write:comment.property:jira
+    - write:attachment:jira
+    - read:issue:jira
+    - read:comment:jira
+    - read:comment.property:jira
+    - read:project:jira
+    - read:project-role:jira
+    - read:user:jira
+    - read:group:jira
+    - read:avatar:jira
+    # Project status lookups for the status-sync settings. The classic scope for them
+    # (manage:jira-configuration) maps to Connect ADMIN; this one maps to READ.
+    - read:workflow:jira

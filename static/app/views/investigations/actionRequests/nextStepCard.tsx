@@ -4,10 +4,6 @@ import {Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
-import {
-  ActionRequestCard,
-  isStaleActionRequest,
-} from 'sentry/views/investigations/actionRequests/actionRequestCard';
 import {PlaceholderBar} from 'sentry/views/investigations/hypotheses/hypothesisPlaceholder';
 import {isWritingMetadata} from 'sentry/views/investigations/runState';
 import type {
@@ -15,6 +11,8 @@ import type {
   InvestigationDetail,
   InvestigationOrchestration,
 } from 'sentry/views/investigations/types';
+
+import {ActionRequestCard, isStaleActionRequest} from './actionRequestCard';
 
 type NextStepCardProps = {
   actionRequests: InvestigationActionRequest[] | undefined;
@@ -25,6 +23,7 @@ type NextStepCardProps = {
   orchestrationLoading?: boolean;
   source?: InvestigationDetail['source'];
   waitingOnRun?: boolean;
+  workflowNextStepStatus?: string | null;
 };
 
 export function NextStepCard({
@@ -35,6 +34,7 @@ export function NextStepCard({
   orchestrationLoading = false,
   source,
   waitingOnRun = false,
+  workflowNextStepStatus,
 }: NextStepCardProps) {
   const heading = t('Recommended action');
 
@@ -51,7 +51,10 @@ export function NextStepCard({
     return (
       <ActionRequestCard
         actionRequest={actionRequest}
-        finishing={orchestration?.report.nextStep?.status === 'generating'}
+        finishing={
+          workflowNextStepStatus === 'running' ||
+          orchestration?.report.nextStep?.status === 'generating'
+        }
         heading={heading}
         investigationId={investigationId}
         runProcessing={isRunWorking(orchestration) || waitingOnRun}
@@ -60,11 +63,17 @@ export function NextStepCard({
     );
   }
 
-  if (isNextStepPending(orchestration, actionRequestsStale)) {
+  if (
+    ['ready', 'pending', 'running'].includes(workflowNextStepStatus ?? '') ||
+    isNextStepPending(orchestration, actionRequestsStale)
+  ) {
     return <NextStepPlaceholder heading={heading} />;
   }
 
-  if (orchestration?.report.nextStep?.status === 'failed') {
+  if (
+    workflowNextStepStatus === 'failed' ||
+    orchestration?.report.nextStep?.status === 'failed'
+  ) {
     return <NextStepFailed heading={heading} />;
   }
 

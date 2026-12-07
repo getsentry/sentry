@@ -2,103 +2,133 @@ import {
   Fragment,
   type PropsWithChildren,
   type RefObject,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
+  useState,
 } from 'react';
+import {getFocusableTreeWalker} from '@react-aria/focus';
+import {useFocusWithin, useHover} from '@react-aria/interactions';
 import {mergeProps} from '@react-aria/utils';
 import {IconArrow} from '@sentry/icons/arrow';
-import {IconBuilding} from '@sentry/icons/building';
 import {IconCompass} from '@sentry/icons/compass';
 import {IconDashboard} from '@sentry/icons/dashboard';
 import {IconGraph} from '@sentry/icons/graph';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconMail} from '@sentry/icons/mail';
-import {IconProject} from '@sentry/icons/project';
 import {IconSeer} from '@sentry/icons/seer';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconSiren} from '@sentry/icons/siren';
-import {IconUser} from '@sentry/icons/user';
+import {useQuery} from '@tanstack/react-query';
 import {motion, type MotionProps} from 'framer-motion';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Stack, Flex} from '@sentry/scraps/layout';
 import {SizeProvider} from '@sentry/scraps/sizeContext';
 
-import Feature from 'sentry/components/acl/feature';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {Override} from 'sentry/components/override';
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
-import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
+import {sortProjectsByBookmarkAndMembership} from 'sentry/utils/project/sortProjects';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {getReturnPath} from 'sentry/utils/useReturnPath';
+import {useSessionStorage} from 'sentry/utils/useSessionStorage';
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
+import {getClassifiersPath, useClassifiersEnabled} from 'sentry/views/classifiers/utils';
 import {getDefaultExploreRoute} from 'sentry/views/explore/utils';
+import {inboxUnreadCountApiOptions} from 'sentry/views/inbox/inboxApiOptions';
 import {
   getInvestigationsPath,
   useInvestigationsEnabled,
 } from 'sentry/views/investigations/utils';
-import {
-  NAVIGATION_SIDEBAR_SECONDARY_WIDTH_LOCAL_STORAGE_KEY,
-  PRIMARY_SIDEBAR_WIDTH,
-  SECONDARY_SIDEBAR_WIDTH,
-  getSettingsLastProjectKey,
-  getSettingsReturnPathKey,
-} from 'sentry/views/navigation/constants';
-import {
-  NavigationTour,
-  NavigationTourElement,
-  useNavigationTour,
-  useNavigationTourModal,
-} from 'sentry/views/navigation/navigationTour';
-import {PrimaryNavigation} from 'sentry/views/navigation/primary/components';
-import {PrimaryNavigationHelpMenu} from 'sentry/views/navigation/primary/helpMenu';
-import {PrimaryNavigationOnboarding} from 'sentry/views/navigation/primary/onboarding';
-import {OrganizationDropdown} from 'sentry/views/navigation/primary/organizationDropdown';
-import {PrimaryNavigationServiceIncidents} from 'sentry/views/navigation/primary/serviceIncidents';
-import {useActivateNavigationGroupOnHover} from 'sentry/views/navigation/primary/useActivateNavigationGroupOnHover';
-import {UserDropdown} from 'sentry/views/navigation/primary/userDropdown';
-import {PrimaryNavigationWhatsNew} from 'sentry/views/navigation/primary/whatsNew';
-import {usePrimaryNavigation} from 'sentry/views/navigation/primaryNavigationContext';
-import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
-import {SecondaryNavigationContent} from 'sentry/views/navigation/secondary/content';
-import {useSecondaryNavigation} from 'sentry/views/navigation/secondaryNavigationContext';
-import {useCollapsedNavigation} from 'sentry/views/navigation/useCollapsedNavigation';
-import {useSettingsNavigation} from 'sentry/views/navigation/useSettingsNavigation';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 import {
   getAutomationsPath,
   useAutomationsEnabled,
 } from 'sentry/views/seerWorkflows/utils';
+import {
+  getSettingsScopeIcon,
+  type SettingsScope,
+} from 'sentry/views/settings/settingsScope';
 import {useSettingsScope} from 'sentry/views/settings/useSettingsScope';
 import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
+
+import {PrimaryNavigationCommandPalette} from './primary/commandPalette';
+import {PrimaryNavigation} from './primary/components';
+import {PrimaryNavigationHelpMenu} from './primary/helpMenu';
+import {PrimaryNavigationOnboarding} from './primary/onboarding';
+import {OrganizationDropdown} from './primary/organizationDropdown';
+import {PrimaryNavigationServiceIncidents} from './primary/serviceIncidents';
+import {useActivateNavigationGroupOnHover} from './primary/useActivateNavigationGroupOnHover';
+import {usePrimaryNavigationPreview} from './primary/usePrimaryNavigationPreview';
+import {UserDropdown} from './primary/userDropdown';
+import {PrimaryNavigationWhatsNew} from './primary/whatsNew';
+import {SecondaryNavigation} from './secondary/components';
+import {SecondaryNavigationContent} from './secondary/content';
+import {
+  NAVIGATION_SIDEBAR_SECONDARY_WIDTH_LOCAL_STORAGE_KEY,
+  PRIMARY_SIDEBAR_WIDTH,
+  SECONDARY_SIDEBAR_WIDTH,
+  getSettingsLastProjectKey,
+  getSettingsReturnPathKey,
+} from './constants';
+import {
+  NavigationTour,
+  NavigationTourElement,
+  useNavigationTour,
+  useNavigationTourModal,
+} from './navigationTour';
+import {hasSecondaryNavigation, usePrimaryNavigation} from './primaryNavigationContext';
+import {useSecondaryNavigation} from './secondaryNavigationContext';
+import {useCollapsedNavigation} from './useCollapsedNavigation';
+import {useSettingsNavigation} from './useSettingsNavigation';
 
 function NavigationImpl() {
   const organization = useOrganization({allowNull: true});
   const isSettingsNavigation = useSettingsNavigation();
-  const collapsedNavigation = useCollapsedNavigation();
-  const {view} = useSecondaryNavigation();
+  const settingsV3 = useSettingsV3();
+  const {layout, activeGroup, hoverBehavior} = usePrimaryNavigation();
+  const {view} = useCollapsedNavigation({enabled: hoverBehavior === 'activate'});
 
   const ref = useRef<HTMLUListElement | null>(null);
-
-  const {layout, activeGroup} = usePrimaryNavigation();
+  const expandTabRef = useRef<HTMLButtonElement | null>(null);
 
   useNavigationTourModal();
 
   const {currentStepId} = useNavigationTour();
   // The tour forces the sidebar open regardless of `view`, so this — not
   // `view !== 'expanded'` alone — is the actual collapsed state on screen.
-  const isCollapsed = currentStepId === null ? view !== 'expanded' : false;
+  const isCollapsed = currentStepId === null && view !== 'expanded';
+  // Previews replace the collapsed peek, so collapsing hides the sidebar fully.
+  const hideCollapsedSidebar = isCollapsed && hoverBehavior === 'preview';
+  const canExpandSidebar = hideCollapsedSidebar && hasSecondaryNavigation(activeGroup);
+  const {hoverProps, isHovered} = useHover({isDisabled: !canExpandSidebar});
+  const [isHeaderFocused, setHeaderFocused] = useState(false);
+  const {focusWithinProps} = useFocusWithin({onFocusWithinChange: setHeaderFocused});
+  // Expanding unmounts the Expand tab, so focus would otherwise fall to the body.
+  const focusSidebarOnExpandRef = useRef(false);
+  const focusSidebarOnExpand = useCallback((sidebar: HTMLDivElement | null) => {
+    if (sidebar && focusSidebarOnExpandRef.current) {
+      focusSidebarOnExpandRef.current = false;
+      (getFocusableTreeWalker(sidebar).firstChild() as HTMLElement | null)?.focus();
+    }
+  }, []);
 
   useLLMContext({
-    contextHint:
-      "The org's left-hand navigation sidebar — a primary icon rail (Issues, " +
-      'Explore, Dashboards, Insights, Monitors, Settings, ...) plus a secondary ' +
-      'panel for whichever group is active. Child nodes carry each active ' +
-      "secondary panel's own detail (starred views/queries/dashboards, issue " +
-      'counts, settings categories, etc).',
+    contextHint: isSettingsNavigation
+      ? "The settings navigation sidebar — a primary icon rail with a 'Back to app' " +
+        'button and the Org, Project and Account settings scopes, plus a secondary ' +
+        'panel listing the settings pages of the active scope. Child nodes carry ' +
+        "the secondary panel's own detail."
+      : "The org's left-hand navigation sidebar — a primary icon rail (Issues, " +
+        `Explore, Dashboards, Insights, Monitors${settingsV3 ? '' : ', Settings'}, ...) ` +
+        'plus a secondary panel for whichever group is active. Child nodes carry ' +
+        "each active secondary panel's own detail (starred views/queries/dashboards, " +
+        'issue counts, settings categories, etc).',
     activeGroup,
     isCollapsed,
   });
@@ -110,17 +140,20 @@ function NavigationImpl() {
 
   const sidebarAnimationProps = useMemo(
     () =>
-      makeCollapsedSecondaryWrapperAnimationProps(
-        collapsedNavigation.view === 'peek',
-        secondarySidebarWidth
-      ),
-    [collapsedNavigation.view, secondarySidebarWidth]
+      makeCollapsedSecondaryWrapperAnimationProps(view === 'peek', secondarySidebarWidth),
+    [view, secondarySidebarWidth]
+  );
+
+  const secondarySidebar = (
+    <SecondaryNavigation.Sidebar ref={focusSidebarOnExpand}>
+      <SecondaryNavigationContent group={activeGroup} />
+    </SecondaryNavigation.Sidebar>
   );
 
   return (
     <Fragment>
       <PrimaryNavigation.Sidebar>
-        <PrimaryNavigation.SidebarHeader>
+        <PrimaryNavigation.SidebarHeader {...hoverProps} {...focusWithinProps}>
           {isSettingsNavigation && organization ? (
             <SettingsNavigationBackButton organizationSlug={organization.slug} />
           ) : organization ? (
@@ -128,12 +161,20 @@ function NavigationImpl() {
           ) : (
             <UserDropdown />
           )}
+          {canExpandSidebar && (isHovered || isHeaderFocused) && (
+            <PrimaryNavigation.ExpandTab
+              ref={expandTabRef}
+              onExpand={() => {
+                focusSidebarOnExpandRef.current = true;
+              }}
+            />
+          )}
         </PrimaryNavigation.SidebarHeader>
         <PrimaryNavigation.List ref={ref}>
           {isSettingsNavigation && organization ? (
             <SettingsPrimaryNavigationItems organizationSlug={organization.slug} />
           ) : (
-            <PrimaryNavigationItems listRef={ref} />
+            <PrimaryNavigationItems listRef={ref} expandTabRef={expandTabRef} />
           )}
         </PrimaryNavigation.List>
 
@@ -145,6 +186,7 @@ function NavigationImpl() {
               paddingBottom="md"
             >
               <PrimaryNavigation.FooterItems>
+                <PrimaryNavigationCommandPalette />
                 <PrimaryNavigationFooterItems>
                   <ErrorBoundary customComponent={null}>
                     <PrimaryNavigationWhatsNew />
@@ -160,26 +202,24 @@ function NavigationImpl() {
         )}
       </PrimaryNavigation.Sidebar>
 
-      {isCollapsed ? (
-        <CollapsedSecondaryWrapper
-          data-visible={collapsedNavigation.view === 'peek'}
-          data-test-id="collapsed-secondary-sidebar"
-          height="100%"
-          left={`${PRIMARY_SIDEBAR_WIDTH}px`}
-          top={0}
-          position="absolute"
-          background="primary"
-          {...sidebarAnimationProps}
-        >
-          <SecondaryNavigation.Sidebar>
-            <SecondaryNavigationContent />
-          </SecondaryNavigation.Sidebar>
-        </CollapsedSecondaryWrapper>
-      ) : (
-        <SecondaryNavigation.Sidebar>
-          <SecondaryNavigationContent />
-        </SecondaryNavigation.Sidebar>
-      )}
+      {hasSecondaryNavigation(activeGroup) &&
+        !hideCollapsedSidebar &&
+        (isCollapsed ? (
+          <CollapsedSecondaryWrapper
+            data-visible={view === 'peek'}
+            data-test-id="collapsed-secondary-sidebar"
+            height="100%"
+            left={`${PRIMARY_SIDEBAR_WIDTH}px`}
+            top={0}
+            position="absolute"
+            background="primary"
+            {...sidebarAnimationProps}
+          >
+            {secondarySidebar}
+          </CollapsedSecondaryWrapper>
+        ) : (
+          secondarySidebar
+        ))}
     </Fragment>
   );
 }
@@ -191,18 +231,26 @@ export function SettingsNavigationBackButton({
 }: {
   organizationSlug: string;
 }) {
-  const {setActiveGroup} = usePrimaryNavigation();
+  const {setActiveGroup, layout} = usePrimaryNavigation();
+  const {setView} = useSecondaryNavigation();
   return (
     <LinkButton
       size="sm"
       icon={<IconArrow direction="left" />}
       aria-label={t('Back to app')}
+      analyticsEventKey="settings.back_to_app_clicked"
+      analyticsEventName="Settings: Back to App Clicked"
       tooltipProps={{title: t('Back to app')}}
       to={getReturnPath(
         getSettingsReturnPathKey(organizationSlug),
         `/organizations/${organizationSlug}/issues/`
       )}
-      onClick={() => setActiveGroup(null)}
+      onClick={() => {
+        setActiveGroup(null);
+        if (layout === 'mobile') {
+          setView('collapsed');
+        }
+      }}
     />
   );
 }
@@ -213,9 +261,10 @@ export function SettingsPrimaryNavigationItems({
   organizationSlug: string;
 }) {
   const {projects} = useProjects();
+  const {selection} = usePageFilters();
   const {scope: activeScope, projectSlug: activeProjectSlug} = useSettingsScope();
   // Stored by ID, not slug, so renaming the project does not lose it.
-  const [lastProjectId, setLastProjectId] = useLocalStorageState<string | null>(
+  const [lastProjectId, setLastProjectId] = useSessionStorage<string | null>(
     getSettingsLastProjectKey(organizationSlug),
     null
   );
@@ -228,26 +277,30 @@ export function SettingsPrimaryNavigationItems({
   }, [activeProjectId, lastProjectId, setLastProjectId]);
 
   // The remembered project can be deleted or lose access since it was stored.
-  const rememberedProjectSlug = projects.find(({id}) => id === lastProjectId)?.slug;
-  const projectSlug = activeProjectSlug ?? rememberedProjectSlug ?? projects[0]?.slug;
+  const rememberedProject = projects.find(({id}) => id === lastProjectId);
+  const filteredProject =
+    selection.projects.length === 1
+      ? projects.find(({id}) => id === String(selection.projects[0]))
+      : undefined;
+  const projectSlug =
+    activeProjectSlug ??
+    (
+      rememberedProject ??
+      filteredProject ??
+      sortProjectsByBookmarkAndMembership(projects)[0]
+    )?.slug;
   const projectSettingsPath = `/settings/${organizationSlug}/projects/`;
-  const items = [
-    {
-      key: 'org',
-      label: t('Org'),
-      to: `/settings/${organizationSlug}/`,
-      icon: <IconBuilding />,
-    },
+  const items: Array<{key: SettingsScope; label: string; to: string}> = [
+    {key: 'org', label: t('Org'), to: `/settings/${organizationSlug}/`},
     {
       key: 'project',
       label: t('Project'),
       to: projectSlug ? `${projectSettingsPath}${projectSlug}/` : projectSettingsPath,
-      icon: <IconProject />,
     },
-    {key: 'account', label: t('Account'), to: '/settings/account/', icon: <IconUser />},
+    {key: 'account', label: t('Account'), to: '/settings/account/'},
   ];
 
-  return items.map(({key, label, to, icon}) => (
+  return items.map(({key, label, to}) => (
     <PrimaryNavigation.ListItem key={to}>
       <PrimaryNavigation.Link
         to={to}
@@ -255,27 +308,44 @@ export function SettingsPrimaryNavigationItems({
         label={label}
         aria-current={key === activeScope ? 'location' : undefined}
       >
-        {icon}
+        {getSettingsScopeIcon(key)}
       </PrimaryNavigation.Link>
     </PrimaryNavigation.ListItem>
   ));
 }
 
 interface PrimaryNavigationItemsProps {
+  /** Interacting with the Expand tab keeps an open preview open. */
+  expandTabRef?: RefObject<HTMLButtonElement | null>;
   listRef?: RefObject<HTMLUListElement | null>;
 }
 
-export function PrimaryNavigationItems({listRef}: PrimaryNavigationItemsProps) {
+export function PrimaryNavigationItems({
+  expandTabRef,
+  listRef,
+}: PrimaryNavigationItemsProps) {
   const organization = useOrganization({allowNull: true});
+  const {data: inboxUnreadCount} = useQuery(inboxUnreadCountApiOptions(organization));
   const investigationsEnabled = useInvestigationsEnabled();
   const automationsEnabled = useAutomationsEnabled();
+  const classifiersEnabled = useClassifiersEnabled();
   const settingsV3 = useSettingsV3();
 
   const fallbackRef = useRef<HTMLUListElement>(null);
 
-  const makeNavigationItemProps = useActivateNavigationGroupOnHover({
+  const makeActivateProps = useActivateNavigationGroupOnHover({
     ref: listRef ?? fallbackRef,
   });
+
+  const {hoverBehavior} = usePrimaryNavigation();
+  const {currentStepId} = useNavigationTour();
+  const {makePreviewProps, previewCard} = usePrimaryNavigationPreview({
+    enabled: hoverBehavior === 'preview' && currentStepId === null,
+    ignoreInteractOutsideRef: expandTabRef,
+  });
+
+  const makeNavigationItemProps =
+    hoverBehavior === 'preview' ? makePreviewProps : makeActivateProps;
 
   const settingsPath = organization
     ? `/settings/${organization.slug}/`
@@ -306,7 +376,9 @@ export function PrimaryNavigationItems({listRef}: PrimaryNavigationItemsProps) {
 
   const seerPath = automationsEnabled
     ? getAutomationsPath(organization.slug)
-    : getInvestigationsPath(organization.slug);
+    : investigationsEnabled
+      ? getInvestigationsPath(organization.slug)
+      : getClassifiersPath(organization.slug);
 
   const prefix = `organizations/${organization.slug}`;
 
@@ -318,6 +390,7 @@ export function PrimaryNavigationItems({listRef}: PrimaryNavigationItemsProps) {
             to={`/${prefix}/inbox/`}
             analyticsKey="inbox"
             label={t('Inbox')}
+            unreadCount={inboxUnreadCount?.count}
             {...makeNavigationItemProps('inbox', `/${prefix}/inbox/`)}
           >
             <IconMail />
@@ -343,7 +416,7 @@ export function PrimaryNavigationItems({listRef}: PrimaryNavigationItemsProps) {
       </NavigationTourElement>
 
       {organization.features.includes('seer-primary-nav') &&
-        (investigationsEnabled || automationsEnabled) && (
+        (investigationsEnabled || automationsEnabled || classifiersEnabled) && (
           <PrimaryNavigation.ListItem>
             <PrimaryNavigation.Link
               to={seerPath}
@@ -378,66 +451,58 @@ export function PrimaryNavigationItems({listRef}: PrimaryNavigationItemsProps) {
         )}
       </NavigationTourElement>
 
-      <Feature
-        features={['discover', 'discover-query', 'dashboards-basic', 'dashboards-edit']}
-        overrideName="feature-disabled:dashboards-sidebar-item"
-        requireAll={false}
+      <NavigationTourElement
+        id={NavigationTour.DASHBOARDS}
+        title={null}
+        description={null}
       >
+        {tourProps => (
+          <PrimaryNavigation.ListItem>
+            <PrimaryNavigation.Link
+              to={`/${prefix}/dashboards/`}
+              analyticsKey="dashboards"
+              label={t('Dashboards')}
+              {...mergeProps(
+                makeNavigationItemProps(
+                  'dashboards',
+                  `/${prefix}/dashboards/`,
+                  `/${prefix}/dashboard`
+                ),
+                tourProps
+              )}
+            >
+              <IconDashboard />
+            </PrimaryNavigation.Link>
+          </PrimaryNavigation.ListItem>
+        )}
+      </NavigationTourElement>
+
+      {!organization.features.includes('insights-to-dashboards-ui-rollout') && (
         <NavigationTourElement
-          id={NavigationTour.DASHBOARDS}
+          id={NavigationTour.INSIGHTS}
           title={null}
           description={null}
         >
           {tourProps => (
             <PrimaryNavigation.ListItem>
               <PrimaryNavigation.Link
-                to={`/${prefix}/dashboards/`}
-                analyticsKey="dashboards"
-                label={t('Dashboards')}
+                to={`/${prefix}/insights/`}
+                analyticsKey="insights"
+                label={t('Insights')}
                 {...mergeProps(
                   makeNavigationItemProps(
-                    'dashboards',
-                    `/${prefix}/dashboards/`,
-                    `/${prefix}/dashboard`
+                    'insights',
+                    `/${prefix}/insights/`,
+                    `/${prefix}/insights`
                   ),
                   tourProps
                 )}
               >
-                <IconDashboard />
+                <IconGraph type="area" />
               </PrimaryNavigation.Link>
             </PrimaryNavigation.ListItem>
           )}
         </NavigationTourElement>
-      </Feature>
-
-      {!organization.features.includes('insights-to-dashboards-ui-rollout') && (
-        <Feature features={['performance-view']}>
-          <NavigationTourElement
-            id={NavigationTour.INSIGHTS}
-            title={null}
-            description={null}
-          >
-            {tourProps => (
-              <PrimaryNavigation.ListItem>
-                <PrimaryNavigation.Link
-                  to={`/${prefix}/insights/`}
-                  analyticsKey="insights"
-                  label={t('Insights')}
-                  {...mergeProps(
-                    makeNavigationItemProps(
-                      'insights',
-                      `/${prefix}/insights/`,
-                      `/${prefix}/insights`
-                    ),
-                    tourProps
-                  )}
-                >
-                  <IconGraph type="area" />
-                </PrimaryNavigation.Link>
-              </PrimaryNavigation.ListItem>
-            )}
-          </NavigationTourElement>
-        </Feature>
       )}
 
       <PrimaryNavigation.ListItem>
@@ -452,6 +517,7 @@ export function PrimaryNavigationItems({listRef}: PrimaryNavigationItemsProps) {
       </PrimaryNavigation.ListItem>
 
       {settingsV3 ? null : settingsItem}
+      {previewCard}
     </Fragment>
   );
 }
@@ -503,10 +569,7 @@ const makeCollapsedSecondaryWrapperAnimationProps = (
   return {
     initial: 'hidden',
     animate: open ? 'visible' : 'hidden',
-    variants: {
-      visible: {x: 0},
-      hidden: {x: -left - 10},
-    },
+    variants: {visible: {x: 0}, hidden: {x: -left - 10}},
     transition: {
       type: 'spring',
       damping: 50,

@@ -12,10 +12,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {ConfigStore} from 'sentry/stores/configStore';
-import {
-  getPrimaryActionRequest,
-  NextStepCard,
-} from 'sentry/views/investigations/actionRequests/nextStepCard';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {
   getInvestigationDetailQueryOptions,
   type ActionRequestFollowUp,
@@ -36,6 +33,10 @@ import {
   SeerExplorerContext,
   useSeerExplorerContext,
 } from 'sentry/views/seerExplorer/useSeerExplorerContext';
+
+import {getPrimaryActionRequest, NextStepCard} from './nextStepCard';
+
+jest.mock('sentry/utils/analytics');
 
 const latencyMonitor = {
   id: '789',
@@ -901,6 +902,85 @@ describe('NextStepCard', () => {
     expect(cached?.version).toBe(4);
   });
 
+  it('tracks when a request is shown and applied', async () => {
+    jest.mocked(trackAnalytics).mockClear();
+    mockApply({body: {actionRequest: InvestigationActionRequestFixture()}});
+    render(
+      <NextStepCard
+        investigationId="investigation-1"
+        orchestration={completedRun}
+        actionRequests={[InvestigationActionRequestFixture()]}
+      />
+    );
+    const tracked = {
+      action_kind: 'update_detector',
+      action_request_id: '312',
+      investigation_id: 'investigation-1',
+      state: 'suggested',
+    };
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'seer.investigation.action_request.shown',
+      expect.objectContaining(tracked)
+    );
+
+    await userEvent.click(await findApplyButton());
+
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'seer.investigation.action_request.applied',
+      expect.objectContaining(tracked)
+    );
+  });
+
+  it('tracks a request as shown once when it is applied', () => {
+    jest.mocked(trackAnalytics).mockClear();
+    const actionRequest = InvestigationActionRequestFixture();
+    const queryClient = makeTestQueryClient();
+    const detailKey = getInvestigationDetailQueryOptions(
+      'org-slug',
+      'investigation-1'
+    ).queryKey;
+    queryClient.setQueryData(detailKey, {
+      headers: {},
+      json: InvestigationDetailFixture({
+        id: 'investigation-1',
+        actionRequests: [actionRequest],
+      }),
+    });
+    const {rerender} = render(
+      <NextStepCard
+        investigationId="investigation-1"
+        orchestration={completedRun}
+        actionRequests={[actionRequest]}
+      />,
+      {
+        additionalWrapper: ({children}) => (
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        ),
+      }
+    );
+
+    rerender(
+      <NextStepCard
+        investigationId="investigation-1"
+        orchestration={completedRun}
+        actionRequests={[
+          InvestigationActionRequestFixture({
+            state: 'applied',
+            canApply: false,
+            cannotApplyReason: 'not_suggested',
+          }),
+        ]}
+      />
+    );
+
+    const shown = jest
+      .mocked(trackAnalytics)
+      .mock.calls.filter(
+        ([event]) => event === 'seer.investigation.action_request.shown'
+      );
+    expect(shown).toHaveLength(1);
+  });
+
   it('shows the updating state while the change is applied', async () => {
     mockApply({
       body: {actionRequest: InvestigationActionRequestFixture({state: 'applied'})},
@@ -1350,6 +1430,32 @@ describe('NextStepCard', () => {
     expect(connect).toHaveAttribute('target', '_blank');
   });
 
+  it('tracks a click on the link to connect a provider', async () => {
+    jest.mocked(trackAnalytics).mockClear();
+    mockDryRun({statusCode: 400, body: notConnectedBody});
+    render(
+      <NextStepCard
+        investigationId="investigation-1"
+        orchestration={completedRun}
+        actionRequests={[connectRequest()]}
+      />
+    );
+
+    await userEvent.click(
+      await within(getCard()).findByRole('button', {
+        name: 'Connect Datadog (opens in a new tab)',
+      })
+    );
+
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'seer.investigation.action_request.link_clicked',
+      expect.objectContaining({
+        action_kind: 'connect_telemetry',
+        link: 'connect_integration',
+      })
+    );
+  });
+
   it.each([
     ['permission_denied', 'You need permission to install integrations.'],
     ['investigation_archived', 'Archived investigations are read-only.'],
@@ -1646,7 +1752,9 @@ describe('NextStepCard', () => {
       />
     );
 
-    await userEvent.click(within(getCard()).getByRole('button', {name: 'Try again'}));
+    await userEvent.click(
+      within(getCard()).getByRole('button', {name: 'Retry follow-up'})
+    );
 
     expect(retry).toHaveBeenCalledWith(
       retryFollowUpUrl,
@@ -1676,14 +1784,16 @@ describe('NextStepCard', () => {
       />
     );
 
-    await userEvent.click(within(getCard()).getByRole('button', {name: 'Try again'}));
+    await userEvent.click(
+      within(getCard()).getByRole('button', {name: 'Retry follow-up'})
+    );
 
     expect(
       await screen.findByText("This can't be sent to Seer again.")
     ).toBeInTheDocument();
   });
 
-  it('sends a retry once when Try again is clicked twice', async () => {
+  it('sends a retry once when Retry follow-up is clicked twice', async () => {
     let respond!: () => void;
     const retry = MockApiClient.addMockResponse({
       url: retryFollowUpUrl,
@@ -1715,7 +1825,7 @@ describe('NextStepCard', () => {
       />
     );
 
-    const button = within(getCard()).getByRole('button', {name: 'Try again'});
+    const button = within(getCard()).getByRole('button', {name: 'Retry follow-up'});
     await userEvent.click(button);
     await waitFor(() => expect(button).toBeDisabled());
     await userEvent.click(button);
@@ -1742,7 +1852,7 @@ describe('NextStepCard', () => {
     );
 
     expect(
-      within(getCard()).queryByRole('button', {name: 'Try again'})
+      within(getCard()).queryByRole('button', {name: 'Retry follow-up'})
     ).not.toBeInTheDocument();
   });
 
@@ -1766,7 +1876,7 @@ describe('NextStepCard', () => {
     );
 
     expect(
-      within(getCard()).queryByRole('button', {name: 'Try again'})
+      within(getCard()).queryByRole('button', {name: 'Retry follow-up'})
     ).not.toBeInTheDocument();
   });
 
@@ -1787,7 +1897,7 @@ describe('NextStepCard', () => {
     );
 
     expect(
-      within(getCard()).queryByRole('button', {name: 'Try again'})
+      within(getCard()).queryByRole('button', {name: 'Retry follow-up'})
     ).not.toBeInTheDocument();
   });
 

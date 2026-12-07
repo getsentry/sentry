@@ -2,17 +2,15 @@ import {memo, useCallback, useEffect, useRef, useState} from 'react';
 import * as Sentry from '@sentry/react';
 import {parseAsInteger, useQueryState} from 'nuqs';
 
-import {Alert} from '@sentry/scraps/alert';
-import {Stack} from '@sentry/scraps/layout';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage} from 'sentry/actionCreators/indicator';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {CreateFromSeerLoading} from 'sentry/views/dashboards/createFromSeerLoading';
-import {CreateFromSeerPrompt} from 'sentry/views/dashboards/createFromSeerPrompt';
 
 import {WidgetErrorProvider} from './contexts/widgetErrorContext';
+import {CreateFromSeerLoading} from './createFromSeerLoading';
+import {CreateFromSeerPrompt} from './createFromSeerPrompt';
 import {statusIsTerminal, validateDashboardAndRecordMetrics} from './createFromSeerUtils';
 import {DashboardChatPanel, type WidgetError} from './dashboardChatPanel';
 import {EMPTY_DASHBOARD} from './data';
@@ -21,10 +19,20 @@ import type {Widget} from './types';
 import {DashboardState} from './types';
 import {useSeerDashboardSession} from './useSeerDashboardSession';
 
+function reportWidgetError(seerRunId: number | null, error: WidgetError) {
+  Sentry.withScope(scope => {
+    scope.setFingerprint(['generated-dashboard-widget-query-error']);
+    scope.setTag('seer.run_id', seerRunId);
+    scope.setLevel('error');
+    Sentry.captureMessage('Generated dashboard widget query error', {
+      extra: {widget_title: error.widgetTitle, error_message: error.errorMessage},
+    });
+  });
+}
+
 export default function CreateFromSeer() {
   const organization = useOrganization();
   const [seerRunId] = useQueryState('seerRunId', parseAsInteger);
-  const hasFeature = organization.features.includes('dashboards-edit');
 
   const [dashboard, setDashboard] = useState(EMPTY_DASHBOARD);
 
@@ -36,21 +44,27 @@ export default function CreateFromSeer() {
   const reportedWidgetErrors = useRef(new Set<string>());
   // Maps widget tempId to error message
   const widgetErrorsMap = useRef(new Map<string, WidgetError>());
+  // The completion hook can still reject the rendered dashboard and ask Seer for a
+  // fix, which replaces it. Hold widget errors until the session stays terminal
+  // through the post-complete poll so superseded dashboards are not reported.
+  const pendingWidgetErrors = useRef(new Map<string, WidgetError>());
+  const isSettledRef = useRef(false);
 
   const handleDashboardUpdate = useCallback(
     (data: {title: string; widgets: Widget[]}) => {
-      const newDashboard = {
-        ...EMPTY_DASHBOARD,
-        title: data.title,
-        widgets: data.widgets,
-      };
+      const newDashboard = {...EMPTY_DASHBOARD, title: data.title, widgets: data.widgets};
       setDashboard(newDashboard);
       reportedWidgetErrors.current.clear();
+      pendingWidgetErrors.current.clear();
     },
     []
   );
 
   const handlePostCompletePollEnd = useCallback(() => {
+    isSettledRef.current = true;
+    pendingWidgetErrors.current.forEach(error => reportWidgetError(seerRunId, error));
+    pendingWidgetErrors.current.clear();
+
     if (!hasValidatedRef.current && hasSeenNonTerminalRef.current) {
       hasValidatedRef.current = true;
       validateDashboardAndRecordMetrics({
@@ -66,7 +80,6 @@ export default function CreateFromSeer() {
     useSeerDashboardSession({
       seerRunId,
       onDashboardUpdate: handleDashboardUpdate,
-      enabled: hasFeature,
       onPostCompletePollEnd: handlePostCompletePollEnd,
     });
 
@@ -76,6 +89,8 @@ export default function CreateFromSeer() {
     if (sessionStatus !== null && !statusIsTerminal(sessionStatus)) {
       hasSeenNonTerminalRef.current = true;
       hasValidatedRef.current = false;
+      isSettledRef.current = false;
+      pendingWidgetErrors.current.clear();
     }
   }, [sessionStatus]);
 
@@ -86,35 +101,25 @@ export default function CreateFromSeer() {
         return;
       }
       reportedWidgetErrors.current.add(errorKey);
+      const error = {widgetTitle: widget.title, errorMessage};
       if (widget.tempId !== undefined) {
-        widgetErrorsMap.current.set(widget.tempId, {
-          widgetTitle: widget.title,
-          errorMessage,
-        });
+        widgetErrorsMap.current.set(widget.tempId, error);
       }
 
-      Sentry.withScope(scope => {
-        scope.setFingerprint(['generated-dashboard-widget-query-error']);
-        scope.setTag('seer.run_id', seerRunId);
-        scope.setLevel('error');
-        Sentry.captureMessage('Generated dashboard widget query error', {
-          extra: {
-            widget_title: widget.title,
-            error_message: errorMessage,
-          },
-        });
-      });
+      if (isSettledRef.current) {
+        reportWidgetError(seerRunId, error);
+      } else {
+        pendingWidgetErrors.current.set(errorKey, error);
+      }
     },
     [seerRunId]
   );
 
   useEffect(() => {
     if (sessionStatus === 'error' || isError) {
-      addErrorMessage(t('Failed to generate dashboard'));
+      toast.error(t('Failed to generate dashboard'));
       Sentry.metrics.count('dashboards.seer.generation.session.error', 1, {
-        attributes: {
-          organization_slug: organization.slug,
-        },
+        attributes: {organization_slug: organization.slug},
       });
     }
   }, [sessionStatus, isError, organization.slug]);
@@ -131,18 +136,6 @@ export default function CreateFromSeer() {
     },
     [seerRunId, setIsUpdating, sendFollowUpMessage]
   );
-
-  if (!hasFeature) {
-    return (
-      <Stack flex={1} padding="2xl 3xl">
-        <Alert.Container>
-          <Alert variant="warning" showIcon={false}>
-            {t("You don't have access to this feature")}
-          </Alert>
-        </Alert.Container>
-      </Stack>
-    );
-  }
 
   if (!seerRunId) {
     return <CreateFromSeerPrompt />;

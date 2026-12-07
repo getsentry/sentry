@@ -1,10 +1,9 @@
-import {Fragment, useRef} from 'react';
+import {Fragment, useMemo} from 'react';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import type {LegendComponentOption} from 'echarts';
 
 import {Container} from '@sentry/scraps/layout';
 
-import type {Client} from 'sentry/api';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {
@@ -39,7 +38,6 @@ type Props = {
   selection: PageFilters;
   widget: TWidget;
   widgetLegendState: WidgetLegendSelectionState;
-  api?: Client;
   chartGroup?: string;
   dashboardFilters?: DashboardFilters;
   disableTableActions?: boolean;
@@ -328,8 +326,9 @@ function HeatmapMeasuredArea({
   }) => React.ReactNode;
   selection: PageFilters;
 }) {
-  const chartAreaRef = useRef<HTMLDivElement>(null);
-  const dimensions = useDimensions({elementRef: chartAreaRef});
+  const {ref: chartAreaRef, width, height} = useDimensions();
+  // Keep the same object between renders so the debounce only sees real changes
+  const dimensions = useMemo(() => ({width, height}), [width, height]);
   // A leading update keeps the first usable measurement fast; mid-resize churn
   // collapses into a single trailing update once the drag settles.
   const [debouncedDimensions] = useDebouncedValue(dimensions, {

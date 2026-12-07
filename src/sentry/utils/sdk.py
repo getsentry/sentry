@@ -6,8 +6,7 @@ import logging
 import os
 import re
 import sys
-import typing
-from collections.abc import Generator, Mapping, Sequence, Sized
+from collections.abc import Generator, Mapping, Sequence
 from types import FrameType
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 from urllib.parse import unquote
@@ -19,8 +18,13 @@ from rest_framework.request import Request
 
 # Reexport sentry_sdk just in case we ever have to write another shim like we
 # did for raven
-from sentry_sdk import Scope, capture_exception, capture_message, isolation_scope, traces
-from sentry_sdk._types import AnnotatedValue
+from sentry_sdk import (
+    Scope,
+    capture_exception,
+    capture_message,
+    isolation_scope,
+    traces,
+)
 from sentry_sdk.client import get_options
 from sentry_sdk.integrations.django.transactions import LEGACY_RESOLVER
 from sentry_sdk.transport import make_transport
@@ -92,6 +96,7 @@ SAMPLED_TASKS = {
     "sentry.profiles.task.process_profile_from_kafka_raw": 0.1
     * settings.SENTRY_BACKEND_APM_SAMPLING,
     "sentry.monitors.tasks.clock_pulse": 1.0,
+    "sentry.cadence.tasks.cadence_tick": 0.5,
     # The scheduler's decision propagates to every per-org run, and each run
     # fans out into many snuba queries. Keep both rates equal.
     "sentry.dynamic_sampling.per_org.run_calculations_per_org": 0.001,
@@ -109,6 +114,9 @@ SAMPLED_ROUTES = {
 AI_CONVERSATION_ROUTE = re.compile(
     r"/api/0/organizations/[^/]+/(?:ai-conversations|agents/conversations)(?:/[^/]+)?/"
 )
+
+# `sentry-cli/2.42.1`, sent by both the legacy and the new CLI.
+SENTRY_CLI_USER_AGENT = re.compile(r"^sentry-cli/", re.IGNORECASE)
 
 if settings.ADDITIONAL_SAMPLED_TASKS:
     SAMPLED_TASKS.update(settings.ADDITIONAL_SAMPLED_TASKS)
@@ -201,7 +209,8 @@ def get_project_key() -> ProjectKey | None:
 
 
 def traces_sampler(sampling_context: dict[str, Any]) -> float:
-    wsgi_path = sampling_context.get("wsgi_environ", {}).get("PATH_INFO")
+    wsgi_environ = sampling_context.get("wsgi_environ", {})
+    wsgi_path = wsgi_environ.get("PATH_INFO")
     if wsgi_path:
         if wsgi_path in SAMPLED_ROUTES:
             return SAMPLED_ROUTES[wsgi_path]
@@ -214,8 +223,11 @@ def traces_sampler(sampling_context: dict[str, Any]) -> float:
         return float(custom_sample_rate)
 
     # If there's already a sampling decision, just use that
-    if sampling_context["parent_sampled"] is not None:
-        return sampling_context["parent_sampled"]
+    parent_sampled = sampling_context["parent_sampled"]
+    if parent_sampled is not None:
+        if parent_sampled and SENTRY_CLI_USER_AGENT.match(wsgi_environ.get("HTTP_USER_AGENT", "")):
+            return settings.SENTRY_CLI_APM_SAMPLING
+        return parent_sampled
 
     if "taskworker" in sampling_context:
         task_name = sampling_context["taskworker"].get("task")
@@ -227,60 +239,13 @@ def traces_sampler(sampling_context: dict[str, Any]) -> float:
     return float(settings.SENTRY_BACKEND_APM_SAMPLING or 0)
 
 
-def profiles_sampler(sampling_context: dict[str, Any]) -> float:
-    PROFILES_SAMPLING_RATE = {
-        "consumer.join": options.get("consumer.join.profiling.rate"),
-        "spans.process.process_message": options.get("spans.process-spans.profiling.rate"),
-    }
-    if "transaction_context" in sampling_context:
-        transaction_name = sampling_context["transaction_context"].get("name")
-
-        if transaction_name in PROFILES_SAMPLING_RATE:
-            return PROFILES_SAMPLING_RATE[transaction_name]
-
-    # Default to the sampling rate in settings
-    return float(settings.SENTRY_PROFILES_SAMPLE_RATE or 0)
-
-
-def before_send_transaction(event: Event, _: Hint) -> Event | None:
-    # Discard generic redirects.
-    # This condition can be removed once https://github.com/getsentry/team-sdks/issues/48 is fixed.
-    if (
-        event.get("tags", {}).get("http.status_code") == "301"
-        and event.get("transaction_info", {}).get("source") == "url"
-    ):
-        return None
-
-    # Occasionally the span limit is hit and we drop spans from transactions, this helps find transactions where this occurs.
-    if isinstance(event["spans"], AnnotatedValue):
-        # AnnotatedValue isn't generic so we check its inner value's type otherwise mypy will
-        # complain. The TypeError should be unreachable.
-        if isinstance(event["spans"].value, Sized):
-            num_of_spans = len(event["spans"].value)
-        else:
-            raise TypeError("Expected a list of spans.")
-    else:
-        num_of_spans = len(event["spans"])
-
-    event["tags"]["spans_over_limit"] = str(num_of_spans >= 1000)
-
-    # Type safety: `event["contexts"]["trace"]["data"]` is a dictionary if it is set.
-    # See https://develop.sentry.dev/sdk/data-model/event-payloads/contexts/#trace-context.
-    data = typing.cast(
-        dict[str, object],
-        event.setdefault("contexts", {}).setdefault("trace", {}).setdefault("data", {}),
-    )
-    data["num_of_spans"] = num_of_spans
-
-    return event
-
-
 def before_send(event: Event, hint: Hint) -> Event | None:
-    if event.get("tags"):
+    if event.get("type") is None:
+        # error or message, which both support tags
         if settings.SILO_MODE:
-            event["tags"]["silo_mode"] = str(settings.SILO_MODE)
+            event.setdefault("tags", {})["silo_mode"] = str(settings.SILO_MODE)
         if settings.SENTRY_LOCAL_CELL:
-            event["tags"]["sentry_region"] = settings.SENTRY_LOCAL_CELL
+            event.setdefault("tags", {})["sentry_region"] = settings.SENTRY_LOCAL_CELL
 
     event_exc: type[BaseException] | None = hint.get("exc_info", [None])[0]
     if event_exc == asyncio.CancelledError:
@@ -327,7 +292,6 @@ def _get_sdk_options() -> tuple[SdkConfig, Dsns]:
     sdk_options["traces_sampler"] = traces_sampler
     sdk_options["transport_queue_size"] = 2_000
     sdk_options["before_send"] = before_send
-    sdk_options["before_send_transaction"] = before_send_transaction
     sdk_options["before_send_log"] = before_send_log
     sdk_options["release"] = (
         f"backend@{sdk_options['release']}" if "release" in sdk_options else None
@@ -335,6 +299,11 @@ def _get_sdk_options() -> tuple[SdkConfig, Dsns]:
     sdk_options["trace_lifecycle"] = "stream"
     sdk_options.setdefault("_experiments", {}).update(
         transport_http2=options.get("sdk_http2_experiment.enabled"),
+        metrics_default_target_per_second=5.0,
+        metrics_target_per_second={
+            "viewer_context.observation": 0.4,
+            "sentry.billing.service.method.called": 2.0,
+        },
     )
 
     # Remove legacy keys to avoid cross-deploy problems.
@@ -390,9 +359,6 @@ def configure_sdk() -> None:
             settings.SENTRY_PROFILES_SAMPLE_RATE or 0
         )
         sdk_options["profile_lifecycle"] = settings.SENTRY_PROFILE_LIFECYCLE
-    elif settings.SENTRY_PROFILING_ENABLED:
-        sdk_options["profiles_sampler"] = profiles_sampler
-        sdk_options["profiler_mode"] = settings.SENTRY_PROFILER_MODE
 
     from sentry_sdk.integrations.django import DjangoIntegration
     from sentry_sdk.integrations.logging import LoggingIntegration
@@ -411,9 +377,7 @@ def configure_sdk() -> None:
         # but none are captured as events (that's handled by the `internal`
         # logger defined in `server.py`, which ignores the levels set
         # in the integration and goes straight to the underlying handler class).
-        LoggingIntegration(
-            event_level=None, sentry_logs_level=logging.INFO, capture_sentry_logs=True
-        ),
+        LoggingIntegration(event_level=None, level=logging.INFO),
         RustInfoIntegration(),
         RedisIntegration(),
     ]
@@ -618,7 +582,8 @@ _AMBIGUOUS_ORG_CUTOFF = 50
 
 
 def bind_ambiguous_org_context(
-    orgs: Sequence[Organization] | Sequence[RpcOrganization] | list[str], source: str | None = None
+    orgs: Sequence[Organization] | Sequence[RpcOrganization] | list[str],
+    source: str | None = None,
 ) -> None:
     """
     Add org context information to the scope in the case where the current org might be one of a
@@ -908,7 +873,6 @@ __all__ = (
     "Scope",
     "UNSAFE_FILES",
     "UNSAFE_TAG",
-    "before_send_transaction",
     "bind_ambiguous_org_context",
     "bind_organization_context",
     "capture_exception",

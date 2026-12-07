@@ -1,0 +1,94 @@
+---
+title: Chart layers control
+description: A menu that shows or hides optional layers, like releases or low-confidence markers, on a chart.
+category: patterns
+source: sentry/components/charts/chartLayersControl
+---
+
+import {useState} from 'react';
+
+import {ChartLayersControl} from 'sentry/components/charts/chartLayersControl';
+import * as Storybook from 'sentry/stories';
+
+Some charts can draw extra information on top of their series, such as release
+bubbles or low-confidence markers. `<ChartLayersControl>` lets people turn
+each of those layers on or off. It is controlled: the caller owns which layers are
+selected and updates them from `onChange`, which reports the one layer that changed.
+
+```jsx
+<ChartLayersControl
+  layers={[
+    {value: 'releases', label: t('Releases'), selected: showReleases},
+    {value: 'confidence', label: t('Confidence'), selected: showConfidence},
+  ]}
+  onChange={(value, selected) => {
+    // update the matching layer's state
+  }}
+/>
+```
+
+export function LayersDemo({triggerLabel}) {
+  const [selected, setSelected] = useState({releases: true});
+  return (
+    <ChartLayersControl
+      triggerLabel={triggerLabel}
+      layers={[
+        {value: 'releases', label: 'Releases', selected: selected.releases},
+        {
+          value: 'confidence',
+          label: 'Confidence',
+          selected: false,
+          disabled: true,
+          tooltip: 'No low-confidence data in this chart',
+        },
+      ]}
+      onChange={(value, isSelected) =>
+        setSelected(prev => ({...prev, [value]: isSelected}))
+      }
+    />
+  );
+}
+
+## Triggers
+
+By default the trigger names the selected layer, with a count badge when there are
+more, and reads "Layers" when none are selected. Use `triggerLabel="title"` to
+always read "Layers", like a fullscreen widget's legend row. Use `triggerLabel="icon"`
+where space is tight, like a dashboard widget header. The icon-only trigger keeps
+its "Chart layers" accessible name and hover tooltip.
+
+<Storybook.Demo>
+  <LayersDemo />
+  <LayersDemo triggerLabel="title" />
+  <LayersDemo triggerLabel="icon" />
+</Storybook.Demo>
+
+```jsx
+<ChartLayersControl layers={layers} onChange={onChange} />
+<ChartLayersControl triggerLabel="title" layers={layers} onChange={onChange} />
+<ChartLayersControl triggerLabel="icon" layers={layers} onChange={onChange} />
+```
+
+## Disabled layers
+
+Disable a layer when it has nothing to show in the current view, and set `tooltip`
+to say why. Keeping it in the menu, rather than removing it, stops the menu from
+changing shape as filters change.
+
+```jsx
+{
+  value: 'confidence',
+  label: t('Confidence'),
+  selected: false,
+  disabled: true,
+  tooltip: t('No low-confidence data in this chart'),
+}
+```
+
+## Props
+
+| Prop           | Type                              | Default      | Description                                                                           |
+| -------------- | --------------------------------- | ------------ | ------------------------------------------------------------------------------------- |
+| `layers`       | `ChartLayer[]`                    |              | Each layer's `value`, `label`, `selected`, and optional `disabled`/`tooltip`          |
+| `onChange`     | `(value, selected) => void`       |              | Called with the layer that was toggled and its new state                              |
+| `triggerLabel` | `'selected' \| 'title' \| 'icon'` | `'selected'` | Whether the trigger names the selected layers, reads "Layers", or shows only the icon |

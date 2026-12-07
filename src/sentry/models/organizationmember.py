@@ -8,7 +8,7 @@ from collections.abc import Iterable, Mapping
 from datetime import timedelta
 from enum import Enum
 from hashlib import md5
-from typing import TYPE_CHECKING, Any, ClassVar, TypedDict
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypedDict
 from urllib.parse import urlencode
 
 from django.conf import settings
@@ -24,7 +24,7 @@ from django.utils.translation import gettext_lazy as _
 from structlog import get_logger
 
 from bitfield.models import typed_dict_bitfield
-from sentry import features, roles
+from sentry import features, options, roles
 from sentry.backup.dependencies import NormalizedModelName, PrimaryKeyMap
 from sentry.backup.helpers import ImportFlags
 from sentry.backup.scopes import ImportScope, RelocationScope
@@ -42,6 +42,7 @@ from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.hybridcloud.outbox.base import ReplicatedCellModel
 from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.hybridcloud.rpc import extract_id_from
+from sentry.hybridcloud.rpc.caching import cell_caching_service
 from sentry.hybridcloud.services.organizationmember_mapping import (
     RpcOrganizationMemberMappingUpdate,
     organizationmember_mapping_service,
@@ -51,8 +52,9 @@ from sentry.models.team import TeamStatus
 from sentry.roles import organization_roles
 from sentry.roles.manager import OrganizationRole
 from sentry.signals import member_invited
+from sentry.types.cell import get_local_cell
 from sentry.users.services.user import RpcUser
-from sentry.users.services.user.service import user_service
+from sentry.users.services.user.service import get_many_by_id, get_user, user_service
 from sentry.utils.http import absolute_uri
 
 if TYPE_CHECKING:
@@ -106,7 +108,9 @@ class InviteStatus(Enum):
         )
 
 
-invite_status_names = {
+InviteStatusName = Literal["approved", "requested_to_be_invited", "requested_to_join"]
+
+invite_status_names: dict[int, InviteStatusName] = {
     InviteStatus.APPROVED.value: "approved",
     InviteStatus.REQUESTED_TO_BE_INVITED.value: "requested_to_be_invited",
     InviteStatus.REQUESTED_TO_JOIN.value: "requested_to_join",
@@ -273,7 +277,7 @@ class OrganizationMember(ReplicatedCellModel):
         update_fields: Iterable[str] | None = None,
     ) -> None:
         if self.id is not None:
-            invite = OrganizationMemberInvite.objects.filter(organization_member_id=self.id).first()
+            invite = OrganizationMemberInvite.objects.filter(organization_member_id=self.id).first()  # noqa: S035
             assert invite is None, "Cannot save placeholder organization member for an invited user"
 
         with outbox_context(transaction.atomic(using=router.db_for_write(OrganizationMember))):
@@ -285,6 +289,14 @@ class OrganizationMember(ReplicatedCellModel):
                 using=using,
                 update_fields=update_fields,
             )
+
+    @property
+    def default_flush(self) -> bool:  # type: ignore[override]
+        # Only used when no caller passed a flag to an enclosing outbox_context.
+        if not options.get("hybridcloud.outbox.organization_member_async_replication.enabled"):
+            return True
+        # Control needs new memberships right away; other writes can catch up.
+        return self._state.adding and self.user_id is not None
 
     def refresh_from_db(
         self,
@@ -320,7 +332,7 @@ class OrganizationMember(ReplicatedCellModel):
         self.invite_status = InviteStatus.APPROVED.value
         self.regenerate_token()
 
-    def get_invite_status_name(self) -> str | None:
+    def get_invite_status_name(self) -> InviteStatusName | None:
         if self.invite_status is None:
             return None
         return invite_status_names[self.invite_status]
@@ -553,12 +565,24 @@ class OrganizationMember(ReplicatedCellModel):
             organizationmember=self, is_active=True
         ).values("team", "role")
 
-    def get_scopes(self) -> frozenset[str]:
-        # include org roles from team membership
-        role = organization_roles.get(self.role)
-        scopes = self.organization.get_scopes(role)
+    def get_org_role_scopes(self) -> frozenset[str]:
+        """The scopes the member's org role grants, before per-member filters such as replay access."""
+        return self.organization.get_scopes(organization_roles.get(self.role))
 
-        return frozenset(scopes)
+    def get_scopes(self) -> frozenset[str]:
+        role_scopes = self.get_org_role_scopes()
+        return self.apply_member_scope_settings(role_scopes)
+
+    def apply_member_scope_settings(self, scopes: frozenset[str]) -> frozenset[str]:
+        """
+        Return the scopes that an org or team role grants after the organization's
+        per-member settings, such as replay access, remove the ones this member lacks.
+        """
+        from sentry.replays.permissions import REPLAY_SCOPES, member_has_replay_access
+
+        if not member_has_replay_access(self):
+            scopes = scopes - REPLAY_SCOPES
+        return scopes
 
     def validate_invitation(
         self, user_to_approve: User | RpcUser, allowed_roles: Iterable[OrganizationRole]
@@ -656,7 +680,7 @@ class OrganizationMember(ReplicatedCellModel):
         Return a list of org-level roles which that member could invite
         Must check if member member has member:admin first before checking
         """
-        member_scopes = self.get_scopes()
+        member_scopes = self.get_org_role_scopes()
 
         # NOTE: We must fetch scopes using self.organization.get_scopes(role) instead of r.scopes
         # because this accounts for the org option that allows/restricts members from having the
@@ -716,6 +740,14 @@ class OrganizationMember(ReplicatedCellModel):
             mapping=rpc_org_member_update,
         )
 
+        if self.user_id is not None:
+            # A cell gets no updates for a user until the mapping exists, so its cached user can be stale
+            cell_name = get_local_cell().name
+            cell_caching_service.clear_key(key=get_user.key_from(self.user_id), cell_name=cell_name)
+            cell_caching_service.clear_key(
+                key=get_many_by_id.key_from(self.user_id), cell_name=cell_name
+            )
+
     @classmethod
     def query_for_relocation_export(cls, q: Q, pk_map: PrimaryKeyMap) -> Q:
         q = super().query_for_relocation_export(q, pk_map)
@@ -751,7 +783,7 @@ class OrganizationMember(ReplicatedCellModel):
             self.inviter_id = None
 
         # If there is a token collision, just wipe the token. The user can always make a new one.
-        matching_token = self.__class__.objects.filter(token=self.token).first()
+        matching_token = self.__class__.objects.filter(token=self.token).first()  # noqa: S035
         if matching_token is not None:
             self.token = None
             self.token_expires_at = None

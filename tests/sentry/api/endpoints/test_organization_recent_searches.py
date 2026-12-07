@@ -5,6 +5,7 @@ from functools import cached_property
 from typing import Any
 
 from django.test import override_settings
+from django.urls import reverse
 from django.utils import timezone
 
 from sentry.api.serializers import serialize
@@ -18,6 +19,7 @@ from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.users.models.user import User
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 
 class RecentSearchesListTest(APITestCase):
@@ -194,6 +196,33 @@ class RecentSearchesListTest(APITestCase):
         ]
         self.check_results(issue_recent_searches[1:], search_type=SearchType.ISSUE, query="lde")
 
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature("organizations:service-accounts")
+    def test_service_account_sees_no_recent_searches(self) -> None:
+        RecentSearch.objects.create(
+            organization=self.organization,
+            user_id=self.user.id,
+            type=SearchType.ISSUE.value,
+            query="some test",
+        )
+        service_account = self.create_service_account(
+            organization=self.organization, scope_list=["user_preference:read"]
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+        url = reverse(self.endpoint, args=[self.organization.slug])
+
+        response = self.client.get(
+            url, {"type": SearchType.ISSUE.value}, HTTP_X_VIEWER_CONTEXT=viewer_context
+        )
+        assert response.status_code == 200, response.content
+        assert response.data == []
+
 
 class RecentSearchesCreateTest(APITestCase):
     endpoint = "sentry-api-0-organization-recent-searches"
@@ -283,10 +312,8 @@ class RecentSearchesScopeTest(APITestCase):
         )
 
 
-@with_feature("organizations:granular-permission-scopes")
-@override_options({"auth.deprecated-scope-translation.enabled": True})
-class RecentSearchesGranularScopesTest(APITestCase):
-    """With granular scopes, recent searches require user_preference:* instead of org:read."""
+class RecentSearchesDeprecatedScopesTest(APITestCase):
+    """Recent searches need user_preference:*, and no longer accept org:read in any org."""
 
     endpoint = "sentry-api-0-organization-recent-searches"
 
@@ -296,8 +323,36 @@ class RecentSearchesGranularScopesTest(APITestCase):
             token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
 
-    def test_org_read_token_is_translated(self) -> None:
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_org_read_not_accepted(self) -> None:
         self._use_token(["org:read"])
+        self.get_error_response(
+            self.organization.slug, type=SearchType.ISSUE.value, status_code=403
+        )
+        self.get_error_response(
+            self.organization.slug,
+            method="post",
+            type=SearchType.ISSUE.value,
+            query="is:unresolved",
+            status_code=403,
+        )
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_org_read_not_accepted_with_granular_scopes(self) -> None:
+        self._use_token(["org:read"])
+        self.get_error_response(
+            self.organization.slug, type=SearchType.ISSUE.value, status_code=403
+        )
+
+    def test_org_write_and_admin_not_accepted(self) -> None:
+        self._use_token(["org:write", "org:admin"])
+        self.get_error_response(
+            self.organization.slug, type=SearchType.ISSUE.value, status_code=403
+        )
+
+    def test_user_preference_token_has_access(self) -> None:
+        self._use_token(["user_preference:read", "user_preference:write"])
         self.get_success_response(self.organization.slug, type=SearchType.ISSUE.value)
         self.get_success_response(
             self.organization.slug,
@@ -307,20 +362,8 @@ class RecentSearchesGranularScopesTest(APITestCase):
             status_code=201,
         )
 
-    @override_settings(DEPRECATED_SCOPE_TRANSLATIONS={})
-    def test_org_read_not_accepted(self) -> None:
-        self._use_token(["org:read"])
-        self.get_error_response(
-            self.organization.slug, type=SearchType.ISSUE.value, status_code=403
-        )
-
-    @override_settings(DEPRECATED_SCOPE_TRANSLATIONS={})
-    @with_feature({"organizations:granular-permission-scopes": False})
-    def test_org_read_accepted_without_granular_scopes(self) -> None:
-        self._use_token(["org:read"])
-        self.get_success_response(self.organization.slug, type=SearchType.ISSUE.value)
-
     def test_member_session_has_access(self) -> None:
+        # Every role grants user_preference, with or without granular scopes.
         member = self.create_user()
         self.create_member(user=member, organization=self.organization, role="member")
         self.login_as(member)

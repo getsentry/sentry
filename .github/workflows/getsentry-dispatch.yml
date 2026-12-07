@@ -11,11 +11,7 @@ on:
     types: [labeled, opened, reopened, synchronize]
 
 # disable all other special privileges
-permissions:
-  # needed for `actions/checkout` to clone the code
-  contents: read
-  # needed to remove the pull-request label
-  pull-requests: write
+permissions: {}
 
 jobs:
   dispatch:
@@ -26,6 +22,11 @@ jobs:
       group: getsentry-dispatch-${{ github.event.number }}
       cancel-in-progress: true
     runs-on: ubuntu-24.04
+    permissions:
+      # needed for `actions/checkout` to clone the code
+      contents: read
+      # needed to remove the pull-request label
+      pull-requests: write
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
@@ -34,13 +35,16 @@ jobs:
       - name: permissions
         run: |
           python3 -uS .github/workflows/scripts/getsentry-dispatch-setup \
-              --repo-id ${{ github.event.repository.id }} \
-              --pr ${{ github.event.number }} \
-              --event ${{ github.event.action }} \
+              --repo-id "$ARG_REPO_ID" \
+              --pr "$ARG_PR" \
+              --event "$ARG_EVENT" \
               --username "$ARG_USERNAME" \
               --label-names "$ARG_LABEL_NAMES"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARG_REPO_ID: ${{ github.event.repository.id }}
+          ARG_PR: ${{ github.event.number }}
+          ARG_EVENT: ${{ github.event.action }}
           # these can contain special characters
           ARG_USERNAME: ${{ github.event.pull_request.user.login }}
           ARG_LABEL_NAMES: ${{ toJSON(github.event.pull_request.labels.*.name) }}
@@ -56,9 +60,8 @@ jobs:
         id: changed-files
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api repos/${{ github.repository }}/pulls/${{ github.event.number }}/files \
-            --paginate | python3 .github/workflows/scripts/parse-pr-files.py >> "$GITHUB_OUTPUT"
+          PR_NUMBER: ${{ github.event.number }}
+        run: python3 .github/workflows/scripts/list-pr-files.py
 
       - name: getsentry token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
@@ -69,6 +72,9 @@ jobs:
           repositories: |
             sentry
             getsentry
+          # Read the PR's merge commit, then dispatch workflows in getsentry.
+          permission-pull-requests: read
+          permission-actions: write
 
       - name: Wait for PR merge commit
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
@@ -88,6 +94,8 @@ jobs:
         env:
           SENTRY_CHANGED_FILES: ${{ steps.changed-files.outputs.files }}
           SENTRY_PREVIOUS_FILENAMES: ${{ steps.changed-files.outputs.previous-filenames }}
+          MERGE_COMMIT_SHA: ${{ steps.mergecommit.outputs.mergeCommitSha }}
+          FILE_CHANGES: ${{ toJson(steps.changes.outputs) }}
         with:
           github-token: ${{ steps.getsentry.outputs.token }}
           script: |
@@ -96,8 +104,8 @@ jobs:
               github,
               context,
               core,
-              mergeCommitSha: '${{ steps.mergecommit.outputs.mergeCommitSha }}',
-              fileChanges: ${{ toJson(steps.changes.outputs) }},
+              mergeCommitSha: process.env.MERGE_COMMIT_SHA,
+              fileChanges: JSON.parse(process.env.FILE_CHANGES),
               sentryChangedFiles: process.env.SENTRY_CHANGED_FILES,
               sentryPreviousFilenames: process.env.SENTRY_PREVIOUS_FILENAMES,
             });

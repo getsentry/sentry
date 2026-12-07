@@ -19,6 +19,7 @@ from sentry.notifications.platform.templates.activity.base import (
     create_activity_notification_example,
     get_issue_description,
 )
+from sentry.notifications.platform.templates.activity.note import get_note_body
 from sentry.notifications.platform.templates.activity.seer.base import (
     get_subject,
 )
@@ -27,10 +28,12 @@ from sentry.notifications.platform.templates.activity.status_change.base import 
 )
 from sentry.notifications.platform.types import (
     LinkTextBlock,
+    MarkdownSection,
     NotificationProviderKey,
     NotificationSource,
     NotificationTargetResourceType,
     NotificationTextBlockType,
+    PlainTextBlock,
 )
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
@@ -287,6 +290,17 @@ class ActivityAlertBaseTest(TestCase):
         )
         assert absolute_uri(expected_issue_url) == data.issue_url
 
+    def test_build_activity_notification_data_sentry_app_user_name(self) -> None:
+        sentry_app = self.create_internal_integration(name="Linear", organization=self.organization)
+        activity = self.create_group_activity(
+            group=self.group,
+            type=ActivityType.SET_RESOLVED.value,
+            user_id=sentry_app.proxy_user_id,
+        )
+        data = build_activity_notification_data(activity=activity, target=self.target)
+
+        assert data.activity_user_name == "Linear"
+
     def test_build_activity_notification_data_release_url_has_referrer(self) -> None:
         activity = self.create_group_activity(
             group=self.group,
@@ -382,3 +396,15 @@ class ActivityAssignedAlertBaseTest(TestCase):
         assert "auto-assigned" in subject_text
         assert "proxy-user.sentry.io" not in subject_text
         assert "the workflows team" in subject_text
+
+
+class NoteActivityTemplateTest(TestCase):
+    def test_comment_is_quoted_markdown(self) -> None:
+        text = "**@Jane Doe** take a look\n\n- one\n- two"
+        data = create_activity_notification_example(ActivityType.NOTE, activity_data={"text": text})
+
+        assert get_note_body(data) == [
+            MarkdownSection(
+                blocks=[PlainTextBlock(text="> **@Jane Doe** take a look\n>\n> - one\n> - two")]
+            )
+        ]

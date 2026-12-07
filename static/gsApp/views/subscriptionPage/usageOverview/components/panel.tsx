@@ -15,6 +15,10 @@ import {DataCategory} from 'sentry/types/core';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
 import {getSeerOnboardingCheckQueryOptions} from 'sentry/utils/getSeerOnboardingCheckQueryOptions';
 
+import {
+  hasPaidSeer,
+  SeerPricingChangeAlert,
+} from 'getsentry/components/ai/seerPricingChangeAlert';
 import {useProductBillingMetadata} from 'getsentry/hooks/useProductBillingMetadata';
 import {AddOnCategory, OnDemandBudgetMode} from 'getsentry/types';
 import {
@@ -99,7 +103,7 @@ function PanelHeader({
       gap="md"
       justify="between"
       align="center"
-      borderBottom="primary"
+      borderBottomColor="primary"
       padding="xl"
       height={USAGE_OVERVIEW_PANEL_HEADER_HEIGHT}
     >
@@ -122,9 +126,7 @@ function PanelHeader({
           }}
           analyticsEventName="Subscription Settings: Product Link Clicked"
           analyticsEventKey="subscription_settings.product_link_clicked"
-          analyticsParams={{
-            product: selectedProduct,
-          }}
+          analyticsParams={{product: selectedProduct}}
         />
       )}
     </Flex>
@@ -211,11 +213,15 @@ export function ProductBreakdownPanel({
   }
 
   const shouldShowUpgradeCta = !potentialProductTrial && !isEnabled;
+  const shouldShowSeerPricingChangeAlert =
+    (selectedProduct === AddOnCategory.SEER ||
+      selectedProduct === AddOnCategory.LEGACY_SEER) &&
+    hasPaidSeer(subscription);
 
   return (
     <Container
       height={isEnabled && !setupRequired ? undefined : '100%'}
-      border={isInline ? undefined : 'primary'}
+      borderColor={isInline ? undefined : 'primary'}
       radius={isInline ? undefined : 'md'}
       column={isInline ? '1 / -1' : undefined}
     >
@@ -243,6 +249,11 @@ export function ProductBreakdownPanel({
           )}
           {isEnabled && (
             <Fragment>
+              {shouldShowSeerPricingChangeAlert && (
+                <Container padding="xl">
+                  <SeerPricingChangeAlert />
+                </Container>
+              )}
               {breakdownInfo}
               <UsageCharts
                 selectedProduct={selectedProduct}

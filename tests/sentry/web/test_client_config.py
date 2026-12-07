@@ -3,12 +3,15 @@ from __future__ import annotations
 import urllib.parse
 from collections.abc import Collection
 from typing import Any
+from unittest import mock
 
 import pytest
 from django.conf import settings
 from django.core.cache import cache
+from django.db import connections, router
 from django.http import HttpRequest
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import get_resolver
 
 from sentry import options
@@ -39,7 +42,8 @@ from sentry.testutils.silo import (
 )
 from sentry.types import cell
 from sentry.users.models.user import User
-from sentry.web.client_config import get_client_config
+from sentry.users.models.user_option import UserOption
+from sentry.web.client_config import _needs_upgrade, get_client_config
 
 
 @request_factory
@@ -97,6 +101,35 @@ multiregion_client_config_test = control_silo_test(
 def test_client_config_default() -> None:
     cfg = get_client_config()
     assert cfg["sentryMode"] == "SELF_HOSTED"
+
+
+@no_silo_test
+@django_db_all
+@override_settings(SENTRY_SELF_HOSTED=True)
+def test_self_hosted_version_reads_beacon_result() -> None:
+    options.set("sentry:latest_version", "999.0.0")
+    version = get_client_config()["version"]
+    assert version["latest"] == "999.0.0"
+    assert version["upgradeAvailable"] is True
+
+
+@no_silo_test
+@django_db_all
+@override_settings(SENTRY_SELF_HOSTED=False)
+def test_saas_version_ignores_stored_latest_version() -> None:
+    options.set("sentry:latest_version", "999.0.0")
+    version = get_client_config()["version"]
+    assert version["latest"] == version["current"]
+    assert version["upgradeAvailable"] is False
+
+
+@no_silo_test
+@django_db_all
+@override_settings(SENTRY_SELF_HOSTED=False)
+def test_saas_never_needs_upgrade_or_records_configured_version() -> None:
+    options.delete("sentry:version-configured")
+    assert _needs_upgrade() is False
+    assert not options.isset("sentry:version-configured")
 
 
 @multiregion_client_config_test
@@ -179,6 +212,146 @@ def test_client_config_features() -> None:
         assert "features" in result
         assert "system:multi-region" in result["features"]
         assert "auth:register" in result["features"]
+
+
+def make_user_request_with_theme_variant_dark(value: str) -> HttpRequest:
+    request, user = make_user_request_from_org()
+    request.user = user
+    UserOption.objects.set_value(user=user, key="theme_variant_dark", value=value)
+    return request
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_with_theme_variants() -> None:
+    request = make_user_request_with_theme_variant_dark("ash")
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["themeDark"] == "ash"
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_without_theme_variants() -> None:
+    request = make_user_request_with_theme_variant_dark("ash")
+
+    result = get_client_config(request)
+
+    assert result["themeDark"] is None
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_default_variant() -> None:
+    request = make_user_request_with_theme_variant_dark("default")
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["themeDark"] is None
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_unknown_variant() -> None:
+    request = make_user_request_with_theme_variant_dark("retired")
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["themeDark"] is None
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_without_organization() -> None:
+    request = make_user_request_with_theme_variant_dark("ash")
+    del request.session["activeorg"]
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["lastOrganization"] is None
+    assert result["themeDark"] is None
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_anonymous_user() -> None:
+    request, user = make_request()
+    request.user = user
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["themeDark"] is None
+
+
+def make_user_request_with_theme(value: str) -> HttpRequest:
+    request, user = make_user_request_from_org()
+    request.user = user
+    UserOption.objects.set_value(user=user, key="theme", value=value)
+    return request
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_color_scheme_with_theme_variants() -> None:
+    request = make_user_request_with_theme("dark")
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["colorScheme"] == "dark"
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_color_scheme_defaults_to_system() -> None:
+    request, user = make_user_request_from_org()
+    request.user = user
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["colorScheme"] == "system"
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_color_scheme_without_theme_variants() -> None:
+    request = make_user_request_with_theme("dark")
+
+    result = get_client_config(request)
+
+    assert result["colorScheme"] is None
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_color_scheme_without_organization() -> None:
+    request = make_user_request_with_theme("dark")
+    del request.session["activeorg"]
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["lastOrganization"] is None
+    assert result["colorScheme"] is None
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_color_scheme_anonymous_user() -> None:
+    request, user = make_request()
+    request.user = user
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["colorScheme"] is None
 
 
 @no_silo_test
@@ -445,3 +618,74 @@ def test_client_config_no_preload_data_if_accept_invitation_view() -> None:
     client_config = get_client_config(request)
 
     assert client_config["shouldPreloadData"] is False
+
+
+@no_silo_test
+@django_db_all
+@pytest.mark.parametrize("path", ["/auth/login/", "/auth/login/test-org/"])
+def test_client_config_no_preload_data_on_login_views(path: str) -> None:
+    request, user = make_user_request_from_org()
+    request.user = user
+    request.path = path
+    request.resolver_match = get_resolver().resolve(path)
+
+    client_config = get_client_config(request)
+
+    assert client_config["shouldPreloadData"] is False
+
+
+# Option lookups are excluded from query counts as they are generally cached in production
+# but might not be in tests.
+_OPTION_TABLES = ('"sentry_option"', '"sentry_controloption"')
+
+
+def count_non_option_queries(queries: CaptureQueriesContext) -> int:
+    return sum(
+        not any(f"FROM {table}" in query["sql"] for table in _OPTION_TABLES)
+        for query in queries.captured_queries
+    )
+
+
+def get_client_config_query_counts() -> tuple[int, int]:
+    """
+    Render the client config for a superuser with an active organization, and return
+    the number of (control, cell) queries made.
+    """
+    request, user = make_user_request_from_org()
+    user.update(is_superuser=True)
+    request.user = user
+
+    # Give the superuser org resources so that loading them shows up in the query count.
+    superuser_org = Factories.create_organization()
+    superuser_team = Factories.create_team(superuser_org)
+    Factories.create_project(superuser_org, teams=[superuser_team])
+    cache.clear()
+
+    with (
+        mock.patch("sentry.auth.superuser.SUPERUSER_ORG_ID", superuser_org.id),
+        CaptureQueriesContext(connections[router.db_for_read(User)]) as control_queries,
+        CaptureQueriesContext(connections[router.db_for_read(Organization)]) as cell_queries,
+    ):
+        result = get_client_config(request)
+
+    # Ensure the code paths that issue queries were exercised.
+    assert result["lastOrganization"] == request.session["activeorg"]
+    assert result["links"]["superuserUrl"] == f"http://{superuser_org.slug}.testserver"
+    assert result["user"] is not None
+
+    return count_non_option_queries(control_queries), count_non_option_queries(cell_queries)
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_query_count_monolith() -> None:
+    # Adding queries to client_config adds them to every HTML page that is rendered.
+    # Be careful adding more queries here.
+    assert get_client_config_query_counts() == (10, 6)
+
+
+@control_silo_test(cells=create_test_cells("us", "eu"))
+@django_db_all
+def test_client_config_query_count_control() -> None:
+    # Control mode additionally reads OrganizationMapping to route RPC calls to the cell.
+    assert get_client_config_query_counts() == (12, 6)

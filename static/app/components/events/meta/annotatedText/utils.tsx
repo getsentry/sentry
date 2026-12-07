@@ -29,7 +29,13 @@ export function getTooltipText({
   rule_id,
   organization,
   project,
+  hideRuleDescription = false,
 }: Pick<ChunkType, 'remark' | 'rule_id'> & {
+  /**
+   * Links to the rule with a short label instead of its description, which lists
+   * every source the rule applies to and can get long.
+   */
+  hideRuleDescription?: boolean;
   organization?: Organization;
   project?: DetailedProject;
 }) {
@@ -55,16 +61,35 @@ export function getTooltipText({
         <Wrapper>
           {tct(
             "[method] because of a data scrubbing rule in your organization's settings.",
-            {
-              method,
-            }
+            {method}
           )}
         </Wrapper>
       );
     }
 
-    const rules = convertRelayPiiConfig(organization?.relayPiiConfig);
+    const rules = convertRelayPiiConfig(organization.relayPiiConfig);
     const rule = rules.find(({id}) => String(id) === ruleId);
+
+    if (rule && hideRuleDescription) {
+      return (
+        <Wrapper>
+          {tct(
+            "[method] because of a [ruleLink:data scrubbing rule] in your [orgSettingsLink:organization's settings]",
+            {
+              method,
+              ruleLink: (
+                <Link
+                  to={`/settings/${organization.slug}/security-and-privacy/advanced-data-scrubbing/${ruleId}/`}
+                />
+              ),
+              orgSettingsLink: (
+                <Link to={`/settings/${organization.slug}/security-and-privacy/`} />
+              ),
+            }
+          )}
+        </Wrapper>
+      );
+    }
 
     return (
       <Wrapper>
@@ -77,7 +102,7 @@ export function getTooltipText({
                   <Link
                     to={`/settings/${organization.slug}/security-and-privacy/advanced-data-scrubbing/${ruleId}/`}
                   >
-                    {rule ? getRuleDescription(rule) : ruleId}
+                    {getRuleDescription(rule)}
                   </Link>
                 ),
                 orgSettingsLink: (
@@ -113,8 +138,33 @@ export function getTooltipText({
     );
   }
 
-  const rules = convertRelayPiiConfig(project?.relayPiiConfig);
+  const rules = convertRelayPiiConfig(project.relayPiiConfig);
   const rule = rules.find(({id}) => String(id) === ruleId);
+
+  if (rule && hideRuleDescription) {
+    return (
+      <Wrapper>
+        {tct(
+          '[method] because of a [ruleLink:data scrubbing rule] in the settings of the project [projectSlug]',
+          {
+            method,
+            ruleLink: (
+              <Link
+                to={`/settings/${organization.slug}/projects/${project.slug}/security-and-privacy/advanced-data-scrubbing/${ruleId}/`}
+              />
+            ),
+            projectSlug: (
+              <Link
+                to={`/settings/${organization.slug}/projects/${project.slug}/security-and-privacy/`}
+              >
+                {project.slug}
+              </Link>
+            ),
+          }
+        )}
+      </Wrapper>
+    );
+  }
 
   return (
     <Wrapper>
@@ -127,12 +177,12 @@ export function getTooltipText({
                 <Link
                   to={`/settings/${organization.slug}/projects/${project.slug}/security-and-privacy/advanced-data-scrubbing/${ruleId}/`}
                 >
-                  {rule ? getRuleDescription(rule) : ruleId}
+                  {getRuleDescription(rule)}
                 </Link>
               ),
               projectSlug: (
                 <Link
-                  to={`/settings/${organization.slug}/projects/${project?.slug}/security-and-privacy/`}
+                  to={`/settings/${organization.slug}/projects/${project.slug}/security-and-privacy/`}
                 >
                   {project.slug}
                 </Link>
@@ -145,7 +195,7 @@ export function getTooltipText({
               method,
               projectSlug: (
                 <Link
-                  to={`/settings/${organization.slug}/projects/${project?.slug}/security-and-privacy/`}
+                  to={`/settings/${organization.slug}/projects/${project.slug}/security-and-privacy/`}
                 >
                   {project.slug}
                 </Link>

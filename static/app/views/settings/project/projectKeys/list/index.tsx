@@ -1,17 +1,15 @@
 import {Fragment, useState} from 'react';
+import {useLocation, useResolvedPath} from 'react-router';
 import {IconAdd} from '@sentry/icons/add';
 import {IconFlag} from '@sentry/icons/flag';
 import {useQuery, useMutation} from '@tanstack/react-query';
+import {parseAsString, useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
+import {toast} from '@sentry/scraps/toast';
 
-import {
-  addErrorMessage,
-  addLoadingMessage,
-  addSuccessMessage,
-} from 'sentry/actionCreators/indicator';
 import {hasEveryAccess} from 'sentry/components/acl/access';
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {LoadingError} from 'sentry/components/loadingError';
@@ -22,13 +20,10 @@ import {t, tct} from 'sentry/locale';
 import type {ProjectKey} from 'sentry/types/project';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {projectKeysApiOptions} from 'sentry/utils/projectKeys';
-import {decodeScalar} from 'sentry/utils/queryString';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useParams} from 'sentry/utils/useParams';
-import {useRoutes} from 'sentry/utils/useRoutes';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {RelayDsnOverrideAlert} from 'sentry/views/settings/project/projectKeys/relayDsnOverrideAlert';
 import {ProjectPermissionAlert} from 'sentry/views/settings/project/projectPermissionAlert';
@@ -37,12 +32,12 @@ import {useProjectSettingsOutlet} from 'sentry/views/settings/project/projectSet
 import {KeyRow} from './keyRow';
 
 export default function ProjectKeys() {
-  const params = useParams<{projectId: string}>();
-  const location = useLocation();
+  const {search, hash} = useLocation();
+  const {pathname: keysPath} = useResolvedPath('./');
+  const [cursor] = useQueryState('cursor', parseAsString);
   const organization = useOrganization();
   const {project} = useProjectSettingsOutlet();
   const api = useApi({persistInFlight: true});
-  const routes = useRoutes();
 
   const [keyListState, setKeyListState] = useState<ProjectKey[] | undefined>(undefined);
 
@@ -55,10 +50,7 @@ export default function ProjectKeys() {
     ...projectKeysApiOptions({
       orgSlug: organization.slug,
       projSlug: project.slug,
-      query: {
-        cursor: decodeScalar(location.query.cursor),
-        per_page: 5,
-      },
+      query: {cursor: cursor || undefined, per_page: 5},
     }),
     select: selectJsonWithHeaders,
   });
@@ -76,21 +68,19 @@ export default function ProjectKeys() {
             keyId: data.id,
           },
         }),
-        {
-          method: 'DELETE',
-        }
+        {method: 'DELETE'}
       );
     },
     onMutate: (data: ProjectKey) => {
-      addLoadingMessage(t('Revoking key\u2026'));
+      toast.loading(t('Revoking key\u2026'));
       setKeyListState(keyList.filter(key => key.id !== data.id));
     },
     onSuccess: () => {
-      addSuccessMessage(t('Revoked key'));
+      toast.success(t('Revoked key'));
     },
     onError: () => {
       setKeyListState([...keyList]);
-      addErrorMessage(t('Unable to revoke key'));
+      toast.error(t('Unable to revoke key'));
     },
   });
 
@@ -104,21 +94,15 @@ export default function ProjectKeys() {
             keyId: data.id,
           },
         }),
-        {
-          method: 'PUT',
-          data: {isActive},
-        }
+        {method: 'PUT', data: {isActive}}
       );
     },
     onMutate: ({data}) => {
-      addLoadingMessage(t('Saving changes\u2026'));
+      toast.loading(t('Saving changes\u2026'));
       setKeyListState(
         keyList.map(key => {
           if (key.id === data.id) {
-            return {
-              ...key,
-              isActive: !data.isActive,
-            };
+            return {...key, isActive: !data.isActive};
           }
 
           return key;
@@ -126,10 +110,10 @@ export default function ProjectKeys() {
       );
     },
     onSuccess: ({isActive}: {isActive: boolean}) => {
-      addSuccessMessage(isActive ? t('Enabled key') : t('Disabled key'));
+      toast.success(isActive ? t('Enabled key') : t('Disabled key'));
     },
     onError: ({isActive}: {isActive: boolean}) => {
-      addErrorMessage(isActive ? t('Error enabling key') : t('Error disabling key'));
+      toast.error(isActive ? t('Error enabling key') : t('Error disabling key'));
       setKeyListState([...keyList]);
     },
   });
@@ -138,20 +122,17 @@ export default function ProjectKeys() {
     mutationFn: () => {
       return api.requestPromise(
         getApiUrl('/projects/$organizationIdOrSlug/$projectIdOrSlug/keys/', {
-          path: {
-            organizationIdOrSlug: organization.slug,
-            projectIdOrSlug: project.slug,
-          },
+          path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug},
         }),
         {method: 'POST'}
       );
     },
     onSuccess: (updatedKey: ProjectKey) => {
       setKeyListState([...keyList, updatedKey]);
-      addSuccessMessage(t('Created a new key.'));
+      toast.success(t('Created a new key.'));
     },
     onError: () => {
-      addErrorMessage(t('Unable to create new key. Please try again.'));
+      toast.error(t('Unable to create new key. Please try again.'));
     },
   });
 
@@ -213,19 +194,16 @@ export default function ProjectKeys() {
             <KeyRow
               hasWriteAccess={hasAccess}
               key={key.id}
-              projectId={project.slug}
               project={project}
               data={key}
+              editTo={{pathname: `${keysPath}${key.id}/`, search, hash}}
               onToggle={(isActive, data) =>
                 handleToggleKeyMutation.mutate({isActive, data})
               }
               onRemove={data => handleRemoveKeyMutation.mutate(data)}
-              routes={routes}
-              location={location}
-              params={params}
             />
           ))}
-          <Pagination pageLinks={keyListResponse.headers.Link} />
+          <Pagination {...getPaginationProps(keyListResponse.headers.Link)} />
         </Fragment>
       )}
     </div>

@@ -4,32 +4,39 @@ import {useMutation, useQuery} from '@tanstack/react-query';
 import {Alert} from '@sentry/scraps/alert';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
 import {Text} from '@sentry/scraps/text';
 
-import type {ModalRenderProps} from 'sentry/actionCreators/modal';
+import {RepoAccessHint} from 'sentry/components/repositories/repoAccessHint';
+import {t, tct} from 'sentry/locale';
+import type {Project} from 'sentry/types/project';
+import {useOrganization} from 'sentry/utils/useOrganization';
+
 import {
   ConnectionModalFrame,
   LockedProjectField,
   getApiErrorMessage,
-} from 'sentry/components/connectRepository/connectionModalFrame';
-import {PathMappingList} from 'sentry/components/connectRepository/pathMappingList';
+} from './connectionModalFrame';
+import {PathMappingList} from './pathMappingList';
 import {
   projectCodeMappingsOptions,
   saveProjectRepoConnection,
   useGroupedRepoOptions,
   useInvalidateRepoQueries,
   type RepoSelectOption,
-} from 'sentry/components/connectRepository/queries';
-import type {PathMappingValue} from 'sentry/components/connectRepository/type';
-import {hasExactDuplicate} from 'sentry/components/connectRepository/warnings';
-import {t, tct} from 'sentry/locale';
-import type {Project} from 'sentry/types/project';
-import {useOrganization} from 'sentry/utils/useOrganization';
+} from './queries';
+import type {PathMappingValue} from './type';
+import {hasExactDuplicate} from './warnings';
 
 function PathsPlaceholder() {
   return (
-    <Container border="muted" radius="md" padding="2xl" style={{borderStyle: 'dashed'}}>
+    <Container
+      borderColor="secondary"
+      radius="md"
+      padding="2xl"
+      style={{borderStyle: 'dashed'}}
+    >
       <Flex justify="center">
         <Text variant="muted">
           {t('Select a repository first to configure code paths')}
@@ -81,18 +88,21 @@ export function ConnectRepositoryForm({
   });
 
   const intro = (
-    <Text as="p">
-      {tct(
-        'Link a repo to [project] so an error can take you straight to the line of code that caused it.',
-        {
-          project: (
-            <Text as="span" bold>
-              {project.slug}
-            </Text>
-          ),
-        }
-      )}
-    </Text>
+    <Stack gap="xs">
+      <Text as="p">
+        {tct(
+          'Link a repo to [project] so an error can take you straight to the line of code that caused it.',
+          {
+            project: (
+              <Text as="span" bold>
+                {project.slug}
+              </Text>
+            ),
+          }
+        )}
+      </Text>
+      <RepoAccessHint />
+    </Stack>
   );
 
   const existingMappings = codeMappings.filter(
@@ -136,7 +146,6 @@ export function ConnectRepositoryForm({
       placeholder={t('Search repositories')}
       isLoading={isReposPending}
       searchable
-      virtualized
     />
   );
 

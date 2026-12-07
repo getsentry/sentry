@@ -5,15 +5,17 @@ import {mergeRefs} from '@react-aria/utils';
 
 import type {CSS} from '@sentry/scraps/cssTypes';
 import type {
+  BackgroundToken,
   BorderVariant,
+  BorderWidthToken,
   RadiusSize,
   SpaceSize,
-  SurfaceVariant,
 } from '@sentry/scraps/theme';
 
 import {
   ContainerQueryProvider,
-  getBorder,
+  getBackground,
+  getBorderStyles,
   getMargin,
   getRadius,
   getSpacing,
@@ -26,7 +28,10 @@ type Margin = SpaceSize | 'auto' | '0';
 
 /* eslint-disable @sentry/sort-interface-keys */
 interface ContainerLayoutProps {
-  background?: Responsive<Exclude<SurfaceVariant, 'overlay'>>;
+  /**
+   * Background color, as a path into `tokens.background`.
+   */
+  background?: Responsive<BackgroundToken>;
   display?: Responsive<CSS['display']>;
 
   padding?: Responsive<Shorthand<SpaceSize, 4>>;
@@ -80,11 +85,25 @@ interface ContainerLayoutProps {
   minHeight?: Responsive<CSS['minHeight']>;
   maxHeight?: Responsive<CSS['maxHeight']>;
 
-  border?: Responsive<BorderVariant>;
-  borderTop?: Responsive<BorderVariant>;
-  borderBottom?: Responsive<BorderVariant>;
-  borderLeft?: Responsive<BorderVariant>;
-  borderRight?: Responsive<BorderVariant>;
+  /**
+   * Draws a solid border on all sides in this color, as a path into
+   * `tokens.border`. The width defaults to 1px; set `borderWidth` to change it.
+   * `none` removes the border.
+   */
+  borderColor?: Responsive<BorderVariant>;
+  /**
+   * Draws a solid border on one side in this color. Its width comes from
+   * `borderWidth`, 1px by default. `none` removes that side.
+   */
+  borderTopColor?: Responsive<BorderVariant>;
+  borderBottomColor?: Responsive<BorderVariant>;
+  borderLeftColor?: Responsive<BorderVariant>;
+  borderRightColor?: Responsive<BorderVariant>;
+  /**
+   * Width of the drawn border sides, as a key of `theme.border`. Set alone, it
+   * draws a border on all sides in the `primary` color.
+   */
+  borderWidth?: Responsive<BorderWidthToken>;
 
   // Grid Item Properties
   area?: Responsive<CSS['gridArea']>;
@@ -206,11 +225,12 @@ const omitContainerProps = new Set<keyof ContainerLayoutProps | 'as'>([
   'area',
   'as',
   'background',
-  'border',
-  'borderTop',
-  'borderBottom',
-  'borderLeft',
-  'borderRight',
+  'borderColor',
+  'borderTopColor',
+  'borderBottomColor',
+  'borderLeftColor',
+  'borderRightColor',
+  'borderWidth',
   'bottom',
   'column',
   'contain',
@@ -340,10 +360,7 @@ export const Container = styled(
   ${p => rc('margin-left', p.marginLeft, p.theme, getMargin)};
   ${p => rc('margin-right', p.marginRight, p.theme, getMargin)};
 
-  ${p =>
-    rc('background', p.background, p.theme, v =>
-      v ? p.theme.tokens.background[v] : undefined
-    )};
+  ${p => rc('background', p.background, p.theme, getBackground)};
 
   ${p => rc('border-radius', p.radius, p.theme, getRadius)};
 
@@ -368,11 +385,7 @@ export const Container = styled(
   ${p => rc('align-self', p.alignSelf, p.theme)};
   ${p => rc('justify-self', p.justifySelf, p.theme)};
 
-  ${p => rc('border', p.border, p.theme, getBorder)};
-  ${p => rc('border-top', p.borderTop, p.theme, getBorder)};
-  ${p => rc('border-bottom', p.borderBottom, p.theme, getBorder)};
-  ${p => rc('border-left', p.borderLeft, p.theme, getBorder)};
-  ${p => rc('border-right', p.borderRight, p.theme, getBorder)};
+  ${p => getBorderStyles(p, p.theme)};
 
   ${p => rc('visibility', p.visibility, p.theme)};
   ${p => rc('white-space', p.whiteSpace, p.theme)};

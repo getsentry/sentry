@@ -3,11 +3,12 @@ import {IconEllipsis} from '@sentry/icons/ellipsis';
 
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
+import {getDuration} from '@sentry/scraps/duration';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {RevealOnHover} from '@sentry/scraps/revealOnHover';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage} from 'sentry/actionCreators/indicator';
 import {t, tct} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import type {TableDataRow} from 'sentry/utils/discover/discoverQuery';
@@ -17,7 +18,6 @@ import {
   isEquationAlias,
   isRelativeSpanOperationBreakdownField,
 } from 'sentry/utils/discover/fields';
-import {getDuration} from 'sentry/utils/duration/getDuration';
 import type {MutableSearch} from 'sentry/utils/tokenizeSearch';
 
 import type {TableColumn} from './types';
@@ -39,13 +39,13 @@ export function updateQuery(
   results: MutableSearch,
   action: Actions,
   column: TableColumn<keyof TableDataRow>,
-  value: string | number | string[]
+  value: TableDataRow[string] | undefined
 ) {
   const key = column.name;
 
   if (column.type === 'duration' && typeof value === 'number') {
     // values are assumed to be in milliseconds
-    value = getDuration(value / 1000, 2, true);
+    value = getDuration(value / 1000, {precision: 2, style: 'short'});
   }
 
   // De-duplicate array values
@@ -148,8 +148,8 @@ export function excludeFromFilter(
  * Copies the provided value to a user's clipboard.
  * @param value
  */
-export function copyToClipboard(value: string | number | string[]) {
-  function stringifyValue(val: string | number | string[]): string {
+export function copyToClipboard(value: TableDataRow[string] | undefined) {
+  function stringifyValue(val: TableDataRow[string] | undefined): string {
     if (!val) {
       return '';
     }
@@ -159,14 +159,14 @@ export function copyToClipboard(value: string | number | string[]) {
     return JSON.stringify(val) ?? val.toString();
   }
   navigator.clipboard.writeText(stringifyValue(value)).catch(_ => {
-    addErrorMessage('Error copying to clipboard');
+    toast.error('Error copying to clipboard');
   });
 }
 
 type CellActionsOpts = {
   column: TableColumn<keyof TableDataRow>;
   dataRow: TableDataRow;
-  handleCellAction: (action: Actions, value: string | number) => void;
+  handleCellAction: (action: Actions, value: TableDataRow[string] | undefined) => void;
   /**
    * allow list of actions to display on the context menu
    */
@@ -226,7 +226,7 @@ function makeCellActions({
         key: action,
         label: itemLabel,
         textValue: itemTextValue,
-        onAction: () => handleCellAction(action, value!),
+        onAction: () => handleCellAction(action, value),
       });
     }
   }
@@ -276,16 +276,17 @@ function makeCellActions({
     addMenuItem(Actions.DRILLDOWN, t('View Stacks'));
   }
 
+  const projectThreshold = dataRow.project_threshold_config;
+
   if (
     column.column.kind === 'function' &&
     column.column.function[0] === 'user_misery' &&
-    defined(dataRow.project_threshold_config)
+    defined(projectThreshold)
   ) {
     addMenuItem(
       Actions.EDIT_THRESHOLD,
       tct('Edit threshold ([threshold]ms)', {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        threshold: dataRow.project_threshold_config[1],
+        threshold: typeof projectThreshold === 'number' ? undefined : projectThreshold[1],
       }),
       t('Edit threshold')
     );
@@ -311,10 +312,7 @@ export function CellAction({pin, allowActions, usePortalOnDropdown, ...props}: P
   const {children, column} = props;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-  const cellActions = makeCellActions({
-    ...props,
-    allowActions,
-  });
+  const cellActions = makeCellActions({...props, allowActions});
   const align = fieldAlignment(column.key as string, column.type);
 
   return (

@@ -20,15 +20,13 @@ from sentry.api.invite_helper import (
     remove_invite_details_from_session,
 )
 from sentry.api.serializers.models.auth import AuthSuccessSerializer
-from sentry.api.validators.auth import (
-    EMAIL_ALREADY_REGISTERED,
-    RegistrationRequest,
-    RegistrationValidator,
-)
+from sentry.api.validators.auth import RegistrationRequest, RegistrationValidator
+from sentry.apidocs.constants import RESPONSE_CONFLICT, RESPONSE_FORBIDDEN
 from sentry.organizations.services.organization import RpcOrganization, organization_service
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.signals import user_signup
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
+from sentry.users.api.parsers.email import EMAIL_ALREADY_REGISTERED
 from sentry.users.models.user import User
 from sentry.users.models.user_option import UserOption
 from sentry.users.models.useremail import UserEmail
@@ -141,7 +139,7 @@ class AuthRegisterEndpoint(Endpoint):
     @extend_schema(
         operation_id="Register a user account",
         request=RegistrationValidator,
-        responses={200: AuthSuccessSerializer},
+        responses={200: AuthSuccessSerializer, 403: RESPONSE_FORBIDDEN, 409: RESPONSE_CONFLICT},
     )
     def post(self, request: Request) -> Response:
         if request.user.is_authenticated:

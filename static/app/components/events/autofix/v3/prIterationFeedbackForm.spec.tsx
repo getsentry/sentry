@@ -1,13 +1,18 @@
+import {QueryClientProvider} from '@tanstack/react-query';
+import {OrganizationFixture} from 'sentry-fixture/organization';
+
+import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {addErrorMessage} from 'sentry/actionCreators/indicator';
+import {toast} from '@sentry/scraps/toast';
+
 import type {useExplorerAutofix} from 'sentry/components/events/autofix/useExplorerAutofix';
-import {PrIterationFeedbackForm} from 'sentry/components/events/autofix/v3/prIterationFeedbackForm';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {seerCreditCheckApiOptions} from 'sentry/utils/seer/useSeerCreditCheck';
+
+import {PrIterationFeedbackForm} from './prIterationFeedbackForm';
 
 jest.mock('sentry/utils/analytics');
-jest.mock('sentry/actionCreators/indicator');
-
 function makeAutofix(
   overrides: Partial<ReturnType<typeof useExplorerAutofix>> = {}
 ): ReturnType<typeof useExplorerAutofix> {
@@ -31,6 +36,7 @@ function makeAutofix(
 
 describe('PrIterationFeedbackForm', () => {
   beforeEach(() => {
+    jest.spyOn(toast, 'error').mockClear();
     jest.clearAllMocks();
   });
 
@@ -66,6 +72,55 @@ describe('PrIterationFeedbackForm', () => {
     expect(textbox).toHaveValue('');
     expect(screen.getByRole('button', {name: 'Submit'})).toBeInTheDocument();
   });
+
+  it.each([
+    [
+      'not_enough_credits',
+      "Seer can't iterate on this pull request because your organization does not have enough credits.",
+    ],
+    [
+      'daily_cap_exceeded',
+      "Seer can't iterate on this pull request because your organization hit its daily usage limit.",
+    ],
+  ] as const)(
+    'says why the form is held when the org is refused for %s',
+    async (denialReason, tooltip) => {
+      const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/credit-check/`,
+        match: [
+          MockApiClient.matchQuery({
+            operation: 'autofix_pr_iteration',
+            billing_feature: 4,
+          }),
+        ],
+        body: {hasEnoughCredits: false, denialReason},
+      });
+      const autofix = makeAutofix({
+        runState: {run_id: 1, blocks: [], billing_feature: 4} as any,
+      });
+      const queryClient = makeTestQueryClient();
+      render(
+        <QueryClientProvider client={queryClient}>
+          <PrIterationFeedbackForm autofix={autofix} groupId="1" runId={1} />
+        </QueryClientProvider>,
+        {organization}
+      );
+
+      // The form is held while the check is in flight too, with no tooltip until
+      // the answer comes, so wait for it.
+      await waitFor(() =>
+        expect(
+          queryClient.getQueryState(
+            seerCreditCheckApiOptions(organization, 'autofix_pr_iteration', 4).queryKey
+          )?.status
+        ).toBe('success')
+      );
+      await userEvent.hover(screen.getByRole('button', {name: 'Submit'}));
+      expect(await screen.findByText(tooltip)).toBeInTheDocument();
+      expect(screen.getByRole('textbox')).toBeDisabled();
+    }
+  );
 
   it('keeps the form rendered but inert when PR iteration is paused', async () => {
     const autofix = makeAutofix({
@@ -125,6 +180,30 @@ describe('PrIterationFeedbackForm', () => {
     expect(screen.getByRole('textbox')).toHaveValue('make it blue');
     expect(trackAnalytics).not.toHaveBeenCalled();
     // startStep owns the error message, so the form must not add its own.
-    expect(addErrorMessage).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('clears the feedback when out of credits', async () => {
+    const autofix = makeAutofix({
+      startStep: jest
+        .fn()
+        .mockRejectedValue({status: 402, responseJSON: {code: 'seer_out_of_credits'}}),
+    });
+    const onClose = jest.fn();
+    render(
+      <PrIterationFeedbackForm
+        autofix={autofix}
+        groupId="1"
+        runId={1}
+        onClose={onClose}
+      />
+    );
+
+    await userEvent.type(screen.getByRole('textbox'), 'make it blue');
+    await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(screen.getByRole('textbox')).toHaveValue('');
+    expect(trackAnalytics).not.toHaveBeenCalled();
   });
 });

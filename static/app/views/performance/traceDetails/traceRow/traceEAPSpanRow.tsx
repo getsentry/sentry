@@ -13,14 +13,15 @@ import {
 import {SpanFields} from 'sentry/views/insights/types';
 import {TraceIcons} from 'sentry/views/performance/traceDetails/traceIcons';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
-import {TraceBar} from 'sentry/views/performance/traceDetails/traceRow/traceBar';
+
+import {TraceBar} from './traceBar';
 import {
   maybeFocusTraceRow,
   TRACE_COUNT_FORMATTER,
   TraceChildrenButton,
   TraceRowConnectors,
   type TraceRowProps,
-} from 'sentry/views/performance/traceDetails/traceRow/traceRow';
+} from './traceRow';
 
 /**
  * Returns an enriched description for AI spans when attributes are available.
@@ -62,8 +63,6 @@ function getAIEnhancedDescription(node: EapSpanNode): string | undefined {
 export function TraceEAPSpanRow(props: TraceRowProps<EapSpanNode>) {
   const spanId = props.node.id;
 
-  const childrenCount = getChildrenCount(props.node);
-
   const icon = (
     <PlatformIcon platform={props.projects[props.node.projectSlug ?? ''] ?? 'default'} />
   );
@@ -90,7 +89,6 @@ export function TraceEAPSpanRow(props: TraceRowProps<EapSpanNode>) {
       <div
         className="TraceLeftColumn"
         ref={props.registerListColumnRef}
-        // oxlint-disable-next-line react/refs
         onDoubleClick={props.onRowDoubleClick}
       >
         <div className="TraceLeftColumnInner" style={props.listColumnStyle}>
@@ -106,7 +104,7 @@ export function TraceEAPSpanRow(props: TraceRowProps<EapSpanNode>) {
                 onDoubleClick={props.onExpandDoubleClick}
                 onClick={props.onExpand}
               >
-                {childrenCount > 0 ? TRACE_COUNT_FORMATTER.format(childrenCount) : null}
+                {TRACE_COUNT_FORMATTER.format(props.node.children.length)}
               </TraceChildrenButton>
             ) : null}
           </div>
@@ -149,12 +147,4 @@ export function TraceEAPSpanRow(props: TraceRowProps<EapSpanNode>) {
       </div>
     </div>
   );
-}
-
-function getChildrenCount(node: EapSpanNode) {
-  if (node.value.is_transaction && !node.expanded) {
-    return node.children.length - node.directVisibleChildren.length;
-  }
-
-  return node.children.length;
 }

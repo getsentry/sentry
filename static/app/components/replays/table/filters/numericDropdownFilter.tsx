@@ -2,13 +2,9 @@ import {IconEllipsis} from '@sentry/icons/ellipsis';
 
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 
-import {
-  ActionMenuTrigger,
-  generateAction,
-} from 'sentry/components/replays/table/filters/utils';
 import {t} from 'sentry/locale';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+
+import {ActionMenuTrigger, useGenerateAction} from './utils';
 
 const DEFAULT_NUMERIC_DROPDOWN_FORMATTER = (val: number) => val.toString();
 
@@ -21,8 +17,7 @@ export function NumericDropdownFilter({
   val: number;
   formatter?: (val: number) => string;
 }) {
-  const location = useLocation();
-  const navigate = useNavigate();
+  const generateAction = useGenerateAction();
 
   return (
     <DropdownMenu
@@ -30,42 +25,22 @@ export function NumericDropdownFilter({
         {
           key: 'add',
           label: 'Add to filter',
-          onAction: generateAction({
-            key: type,
-            value: formatter(val),
-            location,
-            navigate,
-          }),
+          onAction: generateAction({key: type, value: formatter(val)}),
         },
         {
           key: 'greater',
           label: 'Show values greater than',
-          onAction: generateAction({
-            key: type,
-            value: '>' + formatter(val),
-            location,
-            navigate,
-          }),
+          onAction: generateAction({key: type, value: '>' + formatter(val)}),
         },
         {
           key: 'less',
           label: 'Show values less than',
-          onAction: generateAction({
-            key: type,
-            value: '<' + formatter(val),
-            location,
-            navigate,
-          }),
+          onAction: generateAction({key: type, value: '<' + formatter(val)}),
         },
         {
           key: 'exclude',
           label: t('Exclude from filter'),
-          onAction: generateAction({
-            key: '!' + type,
-            value: formatter(val),
-            location,
-            navigate,
-          }),
+          onAction: generateAction({key: '!' + type, value: formatter(val)}),
         },
       ]}
       usePortal
