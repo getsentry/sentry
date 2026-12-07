@@ -185,8 +185,11 @@ describe('MetricAutomationForm', () => {
     );
     await userEvent.click(screen.getByRole('option', {name: 'Read & Write'}));
     const destination = await screen.findByLabelText('Slack channel or user name');
-    await waitFor(() => expect(destination).toHaveAttribute('list'));
     await userEvent.type(destination, '#deploys');
+    await userEvent.type(
+      screen.getByRole('textbox', {name: 'Slack channel or user ID'}),
+      'C123'
+    );
     await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
 
     await waitFor(() =>
@@ -202,7 +205,7 @@ describe('MetricAutomationForm', () => {
           name: 'Checkout errors',
           enabled: false,
           monitorIds: [1],
-          slackChannel: {integrationId: '15', channelId: 'C123'},
+          slackChannel: {integrationId: '15', channelId: 'C123', channelName: '#deploys'},
           serviceAccount: {
             scopes: [...serviceAccount.scopes, 'event:write'].sort(),
             projectIds: [1, 2],

@@ -466,7 +466,7 @@ describe('ScheduledInvestigationForm', () => {
         url: `${integrationsUrl}15/channels/`,
         statusCode: 503,
       });
-      const error = 'Slack channel or user not found.';
+      const error = 'Slack username from ID does not match input username.';
       MockApiClient.addMockResponse({
         url: `${configsUrl}42/`,
         method: 'PUT',
@@ -480,16 +480,19 @@ describe('ScheduledInvestigationForm', () => {
 
       await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
       const recipient = await screen.findByLabelText('Slack channel or user name');
+      const id = screen.getByRole('textbox', {name: 'Slack channel or user ID'});
       await userEvent.type(recipient, '@missing');
+      await userEvent.type(id, 'U123');
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
       await waitFor(() => expect(recipient).toHaveAttribute('aria-invalid', 'true'));
       expect(recipient).toHaveAccessibleDescription(error);
       expect(recipient).toHaveValue('@missing');
+      expect(id).toHaveValue('U123');
 
       const saved = {
         ...config,
-        slackChannel: {integrationId: '15', channelId: 'U123', channelName: 'riley'},
+        slackChannel: {integrationId: '15', channelId: 'U123', channelName: 'Riley'},
       };
       const update = MockApiClient.addMockResponse({
         url: `${configsUrl}42/`,
@@ -501,17 +504,24 @@ describe('ScheduledInvestigationForm', () => {
       await userEvent.type(recipient, ' @Riley ');
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
-      await screen.findByRole('button', {name: 'Edit'});
+      const edit = await screen.findByRole('button', {name: 'Edit'});
       expect(refresh).toHaveBeenCalled();
-      expect(screen.getByText('riley')).toBeInTheDocument();
+      expect(screen.getByText('Riley')).toBeInTheDocument();
       expect(screen.queryByText('Engineering')).not.toBeInTheDocument();
       expect(update).toHaveBeenCalledWith(
         `${configsUrl}42/`,
         expect.objectContaining({
           data: expect.objectContaining({
-            slackChannel: {integrationId: '15', channelName: '@Riley'},
+            slackChannel: {integrationId: '15', channelId: 'U123', channelName: '@Riley'},
           }),
         })
+      );
+      await userEvent.click(edit);
+      expect(
+        await screen.findByRole('textbox', {name: 'Slack channel or user name'})
+      ).toHaveValue('Riley');
+      expect(screen.getByRole('textbox', {name: 'Slack channel or user ID'})).toHaveValue(
+        'U123'
       );
     });
 

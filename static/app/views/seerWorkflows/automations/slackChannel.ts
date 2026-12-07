@@ -11,8 +11,8 @@ const MAX_RECIPIENT_LENGTH = 255;
 export const slackChannelSchema = z
   .object({
     integrationId: z.string(),
-    method: z.enum(['name', 'id']),
-    recipient: z.string().trim(),
+    channelName: z.string().trim(),
+    channelId: z.string().trim(),
   })
   .nullable()
   .refine(
@@ -20,11 +20,14 @@ export const slackChannelSchema = z
     t('Choose a Slack workspace.')
   )
   .refine(
-    value => !value?.integrationId || value.recipient.length > 0,
+    value => !value?.integrationId || !!(value.channelName || value.channelId),
     t('Choose a Slack channel or enter a channel or user.')
   )
   .refine(
-    value => !value || value.recipient.length <= MAX_RECIPIENT_LENGTH,
+    value =>
+      !value ||
+      (value.channelName.length <= MAX_RECIPIENT_LENGTH &&
+        value.channelId.length <= MAX_RECIPIENT_LENGTH),
     t('Enter a Slack name or ID with at most %s characters.', MAX_RECIPIENT_LENGTH)
   );
 
@@ -33,9 +36,7 @@ export type SlackChannelDraft = z.infer<typeof slackChannelSchema>;
 export function getSlackChannelDraft(
   saved: SeerWorkflowSlackChannel | null | undefined
 ): SlackChannelDraft {
-  return saved
-    ? {integrationId: saved.integrationId, method: 'id', recipient: saved.channelId}
-    : null;
+  return saved ? {...saved} : null;
 }
 
 export function getSlackChannelChange(
@@ -46,18 +47,18 @@ export function getSlackChannelChange(
     return initial ? null : undefined;
   }
 
+  const {integrationId} = draft;
+  const channelName = draft.channelName.trim();
+  const channelId = draft.channelId.trim();
   if (
-    draft.integrationId === initial?.integrationId &&
-    draft.recipient === initial.recipient &&
-    draft.method === initial.method
+    integrationId === initial?.integrationId &&
+    channelName === initial.channelName.trim() &&
+    channelId === initial.channelId.trim()
   ) {
     return undefined;
   }
 
-  return {
-    integrationId: draft.integrationId,
-    ...(draft.method === 'name'
-      ? {channelName: draft.recipient}
-      : {channelId: draft.recipient}),
-  };
+  return channelId
+    ? {integrationId, channelId, ...(channelName ? {channelName} : {})}
+    : {integrationId, channelName};
 }

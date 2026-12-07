@@ -5,10 +5,12 @@ import {skipToken, useInfiniteQuery, useQuery} from '@tanstack/react-query';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
+import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {DisplayField, withFieldGroup} from '@sentry/scraps/form';
 import {Input, InputGroup} from '@sentry/scraps/input';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Select} from '@sentry/scraps/select';
 import {Text} from '@sentry/scraps/text';
 
@@ -80,7 +82,6 @@ function SlackNotificationsControl({
 }) {
   const organization = useOrganization();
   const [workspaceId, setWorkspaceId] = useState<string>();
-  const [showIdInput, setShowIdInput] = useState(false);
   const errorId = useId();
   const workspacesQuery = useInfiniteQuery(
     apiOptions.asInfinite<OrganizationIntegration[]>()(
@@ -113,9 +114,9 @@ function SlackNotificationsControl({
     integration => integration.id === savedDestination?.integrationId
   );
   const showsSavedRecipient =
-    draft?.integrationId === savedDestination?.integrationId &&
-    draft?.recipient === savedDestination?.channelId &&
-    draft?.method === 'id';
+    readOnly ||
+    (draft?.integrationId === savedDestination?.integrationId &&
+      draft?.channelId === savedDestination?.channelId);
   const savedName = showsSavedRecipient ? savedDestination?.channelName : undefined;
   const workspaceLabel = workspaces.length > 1 ? savedWorkspace?.name : undefined;
   const workspaceUnavailable = !savedWorkspace && workspacesLoaded;
@@ -131,7 +132,6 @@ function SlackNotificationsControl({
       aria-label={t('Remove destination')}
       onClick={() => {
         setWorkspaceId(workspace?.id);
-        setShowIdInput(false);
         onChange(null);
       }}
     />
@@ -172,9 +172,8 @@ function SlackNotificationsControl({
                   return;
                 }
                 setWorkspaceId(value);
-                setShowIdInput(false);
                 if (draft) {
-                  onChange({integrationId: value, method: 'name', recipient: ''});
+                  onChange({integrationId: value, channelName: '', channelId: ''});
                 }
               }}
             />
@@ -185,10 +184,7 @@ function SlackNotificationsControl({
               workspaceId={workspace.id}
               draft={recipientDraft}
               hasSavedDestination={savedDestination !== null}
-              savedName={savedWorkspace?.id === workspace.id ? savedName : undefined}
               errorId={error ? errorId : undefined}
-              showIdInput={showIdInput}
-              onShowIdInputChange={setShowIdInput}
               onChange={onChange}
               removeButton={removeButton}
             />
@@ -238,24 +234,17 @@ function SlackRecipientInput({
   errorId,
   hasSavedDestination,
   onChange,
-  onShowIdInputChange,
   removeButton,
-  savedName,
-  showIdInput,
   workspaceId,
 }: {
   draft: SlackChannelDraft;
   errorId: string | undefined;
   hasSavedDestination: boolean;
   onChange: (draft: SlackChannelDraft) => void;
-  onShowIdInputChange: (show: boolean) => void;
   removeButton: ReactNode;
-  savedName: string | undefined;
-  showIdInput: boolean;
   workspaceId: string;
 }) {
   const {slug} = useOrganization();
-  const suggestionsId = useId();
   const channels = useQuery(
     apiOptions.as<{results: SlackChannelOption[]}>()(
       '/organizations/$organizationIdOrSlug/integrations/$integrationId/channels/',
@@ -263,73 +252,68 @@ function SlackRecipientInput({
     )
   );
   const channelOptions = channels.data?.results ?? [];
-  const id = draft?.method === 'id' ? draft.recipient : undefined;
-  const selectedChannel = channelOptions.find(option => option.id === id);
-  const name = selectedChannel?.display ?? savedName ?? draft?.recipient ?? '';
-  const hasSuggestions = !showIdInput && channelOptions.length > 0;
+  const channelId = draft?.channelId ?? '';
+  const channelName = draft?.channelName ?? '';
+  const selectedChannel = channelOptions.find(option => option.id === channelId);
 
-  function updateRecipient(value: string) {
-    if (!value && !hasSavedDestination) {
-      onChange(null);
-      return;
-    }
-
-    const channelId = showIdInput
-      ? value
-      : channelOptions.find(option => option.display === value)?.id;
-    onChange({
-      integrationId: workspaceId,
-      method: channelId === undefined ? 'name' : 'id',
-      recipient: channelId ?? value,
-    });
-  }
-
-  function toggleIdInput() {
-    if (!showIdInput && draft?.method === 'name') {
-      onChange(hasSavedDestination ? {...draft, method: 'id', recipient: ''} : null);
-    }
-    onShowIdInputChange(!showIdInput);
+  function updateRecipient(nextName: string, nextId: string) {
+    onChange(
+      nextName || nextId || hasSavedDestination
+        ? {integrationId: workspaceId, channelName: nextName, channelId: nextId}
+        : null
+    );
   }
 
   return (
     <Stack gap="xs" width="100%">
       <InputGroup>
         <InputGroup.Input
-          key={showIdInput ? 'id' : 'name'}
-          autoFocus={showIdInput}
-          aria-label={
-            showIdInput ? t('Slack channel or user ID') : t('Slack channel or user name')
-          }
+          aria-label={t('Slack channel or user name')}
           aria-invalid={!!errorId}
           aria-describedby={errorId}
           autoComplete="off"
           spellCheck={false}
-          list={hasSuggestions ? suggestionsId : undefined}
-          placeholder={
-            showIdInput
-              ? t('Paste a Slack channel or user ID')
-              : t('Search channels or enter a name')
-          }
-          value={showIdInput ? (id ?? '') : name}
-          onChange={event => updateRecipient(event.target.value)}
+          placeholder={selectedChannel?.display ?? t('Enter a channel or user name')}
+          value={channelName}
+          onChange={event => updateRecipient(event.target.value, channelId)}
         />
-        {removeButton && (
-          <InputGroup.TrailingItems>{removeButton}</InputGroup.TrailingItems>
+        {(channelOptions.length > 0 || removeButton) && (
+          <InputGroup.TrailingItems>
+            {channelOptions.length > 0 && (
+              <CompactSelect
+                options={channelOptions.map(({display, id}) => ({
+                  label: display,
+                  value: id,
+                }))}
+                value={channelName ? undefined : selectedChannel?.id}
+                onChange={({value}) => updateRecipient('', value)}
+                search
+                trigger={triggerProps => (
+                  <OverlayTrigger.Button
+                    {...triggerProps}
+                    size="xs"
+                    variant="transparent"
+                  >
+                    {t('Browse channels')}
+                  </OverlayTrigger.Button>
+                )}
+              />
+            )}
+            {removeButton}
+          </InputGroup.TrailingItems>
         )}
       </InputGroup>
-      {hasSuggestions && (
-        <datalist id={suggestionsId}>
-          {channelOptions.map(channel => (
-            <option key={channel.id} value={channel.display} />
-          ))}
-        </datalist>
-      )}
-      <Flex>
-        <Button size="zero" variant="link" onClick={toggleIdInput}>
-          {showIdInput ? t('Search by name') : t('Use a Slack ID')}
-        </Button>
-      </Flex>
-      {!showIdInput && channels.isError && (
+      <Input
+        aria-label={t('Slack channel or user ID')}
+        aria-invalid={!!errorId}
+        aria-describedby={errorId}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={t('Channel or user ID (optional)')}
+        value={channelId}
+        onChange={event => updateRecipient(channelName, event.target.value)}
+      />
+      {channels.isError && (
         <Text size="sm" variant="muted" role="status">
           {t('Could not load channels. Enter a name or ID to continue.')}
         </Text>
