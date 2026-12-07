@@ -22,7 +22,7 @@ import {AddTransformationButton} from 'sentry/views/explore/components/toolbar/t
 import {MetricFilterBar} from 'sentry/views/explore/metrics/metricToolbar/filter';
 
 import {MetricSelectRow} from './metricSelectRow';
-import {RowLabel} from './rowLabel';
+import {ROW_LABEL_WIDTH, RowLabel} from './rowLabel';
 import type {MetricRow} from './rowModel';
 
 interface TraceMetricRowProps {
@@ -69,17 +69,20 @@ export function TraceMetricRow({
         )}
       </Flex>
       {showFilter && (
-        <Container width="100%" minWidth="0">
-          <MetricFilterBar
-            traceMetric={extractTraceMetricFromColumn(field) ?? {name: '', type: ''}}
-            query={getTraceMetricFunctionParts(field)?.filter ?? ''}
-            disabled={disabled}
-            portalTarget={document.body}
-            onSearch={filter =>
-              onFieldChange(applyTraceMetricAggregateFilter(field, filter))
-            }
-          />
-        </Container>
+        <Flex gap="md" width="100%" minWidth="0">
+          {label && <Container flexShrink={0} width={ROW_LABEL_WIDTH} />}
+          <Container flex="1" minWidth="0">
+            <MetricFilterBar
+              traceMetric={extractTraceMetricFromColumn(field) ?? {name: '', type: ''}}
+              query={getTraceMetricFunctionParts(field)?.filter ?? ''}
+              disabled={disabled}
+              portalTarget={document.body}
+              onSearch={filter =>
+                onFieldChange(applyTraceMetricAggregateFilter(field, filter))
+              }
+            />
+          </Container>
+        </Flex>
       )}
     </Fragment>
   );
