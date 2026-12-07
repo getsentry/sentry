@@ -8,6 +8,7 @@ import type {LocationDescriptor} from 'history';
 import type {CSS} from '@sentry/scraps/cssTypes';
 import {Flex, type FlexProps} from '@sentry/scraps/layout';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
+import {Separator} from '@sentry/scraps/separator';
 import {fullWidthCellStyle, Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
@@ -131,7 +132,7 @@ function HeaderCell({
       onSort={handleSortClick}
       overlays={
         <Fragment>
-          {divider && <HeaderDivider />}
+          {divider && <HeaderDivider orientation="vertical" aria-hidden />}
           {(handleSortClick || to) && <InteractionStateLayer />}
         </Fragment>
       }
@@ -248,12 +249,10 @@ const StyledRow = styled(Table.Row, {shouldForwardProp: prop => prop !== 'varian
     `}
 `;
 
-const HeaderDivider = styled('div')`
+const HeaderDivider = styled(Separator)`
   position: absolute;
   left: 0;
-  background-color: ${p => p.theme.colors.gray200};
-  width: 1px;
-  border-radius: ${p => p.theme.radius.md};
+  align-self: center;
   height: 14px;
 `;
 
