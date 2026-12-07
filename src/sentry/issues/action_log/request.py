@@ -16,6 +16,7 @@ from sentry.issues.action_log.types import (
 )
 from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.middleware import is_frontend_request
+from sentry.seer.agent_token import is_agent_auth
 from sentry.users.models.user import User
 from sentry.users.services.user import RpcUser
 from sentry.utils.http import (
@@ -50,6 +51,11 @@ def resolve_action_source(request: Request) -> str:
     if seer_referrer:
         if "slack" in seer_referrer.lower():
             return ActionSource.SEER_SLACK
+        return ActionSource.SEER_EXPLORER
+
+    # Seer's agent token and the viewer context it echoes back carry no referrer header.
+    # Keep these checks in step with `get_client_kind`.
+    if is_agent_auth(getattr(request, "auth", None)) or request.META.get("HTTP_X_VIEWER_CONTEXT"):
         return ActionSource.SEER_EXPLORER
 
     from sentry.seer.endpoints.seer_rpc import SeerRpcSignatureAuthentication

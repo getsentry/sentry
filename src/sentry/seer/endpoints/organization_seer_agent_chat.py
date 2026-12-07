@@ -66,6 +66,8 @@ from sentry.utils import json
 
 logger = logging.getLogger(__name__)
 
+_RETRY_NOT_ALLOWED_DETAIL = "This message can't be retried."
+
 
 _CODE_MODE_VALUES = frozenset({"off", "only"})
 
@@ -139,6 +141,17 @@ class SeerAgentChatSerializer(serializers.Serializer):
         allow_null=True,
         help_text="Optional index to insert the message at.",
     )
+    retry_block_id = serializers.CharField(
+        required=False,
+        allow_null=True,
+        max_length=128,
+        help_text="Optional ID of the user message being retried.",
+    )
+    retry_input_revision = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        help_text="Optional input_revision of the run state being retried.",
+    )
     on_page_context = serializers.CharField(
         required=False,
         allow_null=True,
@@ -168,11 +181,6 @@ class SeerAgentChatSerializer(serializers.Serializer):
             "Client-rendered send times, e.g. local time with its zone name plus the "
             "same instant in UTC. Passed through to the agent as display strings."
         ),
-    )
-    override_bash_mode_enabled = serializers.BooleanField(
-        required=False,
-        default=False,
-        help_text="Override bash mode tools.",
     )
     override_ce_enable = serializers.BooleanField(
         required=False,
@@ -259,7 +267,12 @@ def _is_dashboard_generate_run(organization: Organization, resolved: ResolvedSee
 
 
 def _maybe_reply_to_single_run(
-    request: Request, organization: Organization, resolved: ResolvedSeerRun, reply: str
+    request: Request,
+    organization: Organization,
+    resolved: ResolvedSeerRun,
+    reply: str,
+    retry_block_id: str | None,
+    retry_input_revision: int | None,
 ) -> Response | None:
     """Continue an Autofix single run with the reply; None if the run isn't one."""
     single_run = (
@@ -301,12 +314,16 @@ def _maybe_reply_to_single_run(
             billing_feature=get_run_billing_feature(run_state),
             user=replier,
             can_publish=request.access.has_any_project_scope(project, PUBLISH_SCOPES),
+            retry_block_id=retry_block_id,
+            retry_input_revision=retry_input_revision,
         )
     except SeerOutOfCreditsException as e:
         return seer_out_of_credits_response(SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL, e.denial_reason)
     except SeerApiError as e:
         if e.status == 404:
             return Response({"session": None}, status=404)
+        if retry_block_id and e.status == 409:
+            return Response({"detail": _RETRY_NOT_ALLOWED_DETAIL}, status=409)
         sentry_sdk.capture_exception(e)
         return Response({"detail": "Failed to start or continue chat session"}, status=500)
     except ValueError:
@@ -406,7 +423,10 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         Parameters:
         - run_id: Optional session ID to continue an existing session (from URL).
         - query: The user's query.
-        - insert_index: Optional index to insert the message at.
+        - insert_index: Optional index to insert the message at. Ignored without retry_block_id,
+          and for Autofix single runs, where Seer finds the retried message itself.
+        - retry_block_id: Optional ID of the user message being retried.
+        - retry_input_revision: Optional input_revision last seen. Not checked if omitted.
         - on_page_context: Optional context from the user's screen.
 
         Returns:
@@ -425,12 +445,12 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
 
         validated_data = serializer.validated_data
         query = validated_data["query"]
-        insert_index = validated_data.get("insert_index")
+        retry_block_id = validated_data.get("retry_block_id")
+        insert_index = validated_data.get("insert_index") if retry_block_id else None
         on_page_context = validated_data.get("on_page_context")
         page_name = validated_data.get("page_name")
         page_location = validated_data.get("page_location")
         sent_at = validated_data.get("sent_at")
-        override_bash_mode_enabled = validated_data["override_bash_mode_enabled"]
         override_ce_enable = validated_data["override_ce_enable"]
         override_code_mode_enable = validated_data.get("override_code_mode_enable")
         ui_tools = validated_data.get("ui_tools")
@@ -476,7 +496,14 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 return result
             resolved = result
 
-            single_run_response = _maybe_reply_to_single_run(request, organization, resolved, query)
+            single_run_response = _maybe_reply_to_single_run(
+                request,
+                organization,
+                resolved,
+                query,
+                retry_block_id,
+                validated_data.get("retry_input_revision"),
+            )
             if single_run_response is not None:
                 if single_run_response.status_code == 200:
                     record_manual_continuation(request, run_id=resolved.seer_run_state_id)
@@ -498,7 +525,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 )
 
         try:
-            # Seer only exposes write_pull_request when coding and bash mode are also on.
+            # Seer only exposes write_pull_request when coding is also on.
             has_create_pr = features.has(
                 "organizations:ask-seer-create-pr", organization, actor=request.user
             )
@@ -513,7 +540,6 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 organization,
                 request.user,
                 is_interactive=True,
-                enable_bash_mode=override_bash_mode_enabled or has_create_pr,
                 enable_coding=enable_coding,
                 enable_write_pull_request=has_create_pr,
                 enable_code_mode_tools=enable_code_mode_tools,
@@ -533,6 +559,8 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     prompt=query,
                     prompt_metadata=prompt_metadata,
                     insert_index=insert_index,
+                    retry_block_id=retry_block_id,
+                    retry_input_revision=validated_data.get("retry_input_revision"),
                     on_page_context=on_page_context,
                     page_name=page_name,
                     page_location=page_location,
@@ -565,11 +593,16 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     else None
                 ),
                 request=request,
+                enable_turn_queue=features.has(
+                    "organizations:seer-explorer-turn-queue", organization, actor=request.user
+                ),
             )
             return Response({"run_id": run.seer_run_state_id, "sentry_run_id": str(run.uuid)})
         except SeerPermissionError as e:
             raise PermissionDenied(e.message) from e
         except SeerApiError as e:
+            if retry_block_id and e.status == 409:
+                return Response({"detail": _RETRY_NOT_ALLOWED_DETAIL}, status=409)
             sentry_sdk.capture_exception(e)
             return Response(
                 {"detail": "Failed to start or continue chat session"},

@@ -2365,23 +2365,6 @@ class TestGetEventDetails(
     def test_format_returns_shared_formatter_output(self) -> None:
         event = self._make_error_event()
 
-        with self.feature("organizations:issue-standardized-markdown-for-llm"):
-            result = get_event_details(
-                organization_id=self.organization.id,
-                event_id=event.event_id,
-                project_slug=self.project.slug,
-                format="markdown",
-            )
-
-        assert result is not None
-        assert result["formatted"] is not None
-        assert "## Title" in result["formatted"]
-        assert "## Exception" in result["formatted"]
-
-    def test_format_omitted_when_option_disabled(self) -> None:
-        # format requested, but the rollout option is off -> no formatted (caller falls back)
-        event = self._make_error_event()
-
         result = get_event_details(
             organization_id=self.organization.id,
             event_id=event.event_id,
@@ -2390,7 +2373,9 @@ class TestGetEventDetails(
         )
 
         assert result is not None
-        assert result["formatted"] is None
+        assert result["formatted"] is not None
+        assert "## Title" in result["formatted"]
+        assert "## Exception" in result["formatted"]
 
     def test_no_format_omits_formatted(self) -> None:
         event = self._make_error_event()
@@ -2405,19 +2390,16 @@ class TestGetEventDetails(
         assert result["formatted"] is None
 
     def test_invalid_format_raises_parse_error(self) -> None:
-        # `format` is an unvalidated RPC argument; an unknown value must be a 400, not a 500,
-        # and the answer can't depend on whether the org has the rollout yet
+        # `format` is an unvalidated RPC argument; an unknown value must be a 400, not a 500
         event = self._make_error_event()
 
-        for features in ([], ["organizations:issue-standardized-markdown-for-llm"]):
-            with self.subTest(features=features), self.feature(features):
-                with pytest.raises(ParseError):
-                    get_event_details(
-                        organization_id=self.organization.id,
-                        event_id=event.event_id,
-                        project_slug=self.project.slug,
-                        format="yaml",  # type: ignore[arg-type]
-                    )
+        with pytest.raises(ParseError):
+            get_event_details(
+                organization_id=self.organization.id,
+                event_id=event.event_id,
+                project_slug=self.project.slug,
+                format="yaml",  # type: ignore[arg-type]
+            )
 
         # ...and it can't depend on the lookup succeeding either: a bad argument is a bad
         # argument, not a "not found"
@@ -2436,20 +2418,19 @@ class TestGetEventDetails(
         }
         event = self.store_event(data=data, project_id=self.project.id)
 
-        with self.feature("organizations:issue-standardized-markdown-for-llm"):
-            with_crumbs = get_event_details(
-                organization_id=self.organization.id,
-                event_id=event.event_id,
-                project_slug=self.project.slug,
-                format="markdown",
-            )
-            without_crumbs = get_event_details(
-                organization_id=self.organization.id,
-                event_id=event.event_id,
-                project_slug=self.project.slug,
-                format="markdown",
-                include_breadcrumbs=False,
-            )
+        with_crumbs = get_event_details(
+            organization_id=self.organization.id,
+            event_id=event.event_id,
+            project_slug=self.project.slug,
+            format="markdown",
+        )
+        without_crumbs = get_event_details(
+            organization_id=self.organization.id,
+            event_id=event.event_id,
+            project_slug=self.project.slug,
+            format="markdown",
+            include_breadcrumbs=False,
+        )
 
         assert with_crumbs is not None and with_crumbs["formatted"] is not None
         assert "## Breadcrumbs" in with_crumbs["formatted"]
@@ -3171,7 +3152,8 @@ class TestGetRepositoryDefinition(APITransactionTestCase):
     def test_failure_when_no_integrations(self) -> None:
         no_integration = RepositoryDefinitionFailure(failure_reason="no_scm_integration")
         assert self._lookup(self.organization, "acme-labs/app") == no_integration
-        assert self._lookup(self.organization, "invalid-format") == no_integration
+        # A name with no owner gets no reason, so it doesn't ask anyone to connect source control.
+        assert self._lookup(self.organization, "invalid-format") is None
 
         # A provider Seer can't read code from doesn't count.
         self._connect(self.organization, "bitbucket")

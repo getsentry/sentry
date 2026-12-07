@@ -84,7 +84,7 @@ RULES: dict[ApiRule, RuleConfig] = {
         source=RuleSource.FLAKE8,
         baselined=True,
         title="Params read straight off the request",
-        fix="Read them through a serializer declared in `@extend_schema`, so the schema matches what the code accepts.",
+        fix="Read them through a serializer declared in `@extend_schema` (`parameters=` for query params, `request=` for the body). An `OpenApiParameter` only documents a param but doesn't validate it.",
         docs_url=METHOD_DECORATOR_DOCS,
     ),
     ApiRule.S027: RuleConfig(

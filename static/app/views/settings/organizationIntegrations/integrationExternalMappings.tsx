@@ -4,6 +4,7 @@ import {IconAdd} from '@sentry/icons/add';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconDelete} from '@sentry/icons/delete';
 import {useQuery} from '@tanstack/react-query';
+import {parseAsString, useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
@@ -26,7 +27,6 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {isExternalActorMapping} from 'sentry/utils/integrationUtil';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {capitalize} from 'sentry/utils/string/capitalize';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {IntegrationExternalMappingForm} from './integrationExternalMappingForm';
@@ -55,8 +55,6 @@ type Props = Pick<
   onSubmitSuccess?: () => Promise<void>;
   pageLinks?: string;
 };
-
-type LocationQuery = {cursor?: string};
 
 function MappingName({
   defaultOptions,
@@ -141,8 +139,7 @@ export function IntegrationExternalMappings(props: Props) {
   >([]);
 
   const organization = useOrganization();
-  const location = useLocation<LocationQuery>();
-  const {cursor} = location.query;
+  const [cursor] = useQueryState('cursor', parseAsString);
   const isFirstPage = cursor ? cursor.split(':')[1] === '0' : true;
 
   const {

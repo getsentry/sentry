@@ -335,6 +335,37 @@ class ProjectUpdateTestTokenAuthenticated(APITestCase):
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
     @with_feature("organizations:service-accounts")
+    def test_service_account_has_access_to_linked_project(self) -> None:
+        self.project.organization.flags.allow_joinleave = False
+        self.project.organization.save()
+        service_account = self.create_service_account(
+            organization=self.project.organization,
+            scope_list=["project:write"],
+            project_ids=[self.project.id],
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.project.organization.id,
+            ),
+            key="service-account-secret",
+        )
+
+        get_response = self.client.get(self.url, HTTP_X_VIEWER_CONTEXT=viewer_context)
+        put_response = self.client.put(
+            self.url,
+            format="json",
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+            data={"platform": "rust"},
+        )
+
+        assert get_response.status_code == 200, get_response.content
+        assert get_response.data["hasAccess"] is True
+        assert put_response.status_code == 200, put_response.content
+        assert put_response.data["hasAccess"] is True
+
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature("organizations:service-accounts")
     def test_service_account_update_skips_bookmark(self) -> None:
         service_account = self.create_service_account(
             organization=self.project.organization,

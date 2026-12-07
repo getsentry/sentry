@@ -8,15 +8,12 @@ from sentry.apidocs.descriptions import ApiDescription
 from sentry.models.release import Release
 
 
-class StatusDetailsResult(TypedDict):
+class StatusDetailsFields(TypedDict):
     inNextRelease: NotRequired[
         Annotated[bool, ApiDescription("Whether the issues are resolved in the next release")]
     ]
     inRelease: NotRequired[
         Annotated[str, ApiDescription("Version of the release the issues are resolved in")]
-    ]
-    inCommit: NotRequired[
-        Annotated[InCommitResult, ApiDescription("Commit that resolves the issues")]
     ]
     ignoreDuration: NotRequired[
         Annotated[int, ApiDescription("Minutes the issues are ignored for")]
@@ -40,6 +37,12 @@ class StatusDetailsResult(TypedDict):
     ]
     ignoreUserWindow: NotRequired[
         Annotated[int, ApiDescription("Window in minutes for ignoreUserCount")]
+    ]
+
+
+class StatusDetailsResult(StatusDetailsFields):
+    inCommit: NotRequired[
+        Annotated[InCommitResult, ApiDescription("Commit that resolves the issues")]
     ]
 
 

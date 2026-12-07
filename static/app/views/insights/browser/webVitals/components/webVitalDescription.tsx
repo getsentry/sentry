@@ -149,6 +149,7 @@ export function WebVitalDescription({score, value, webVital}: Props) {
 
 const Value = styled('h2')`
   margin-bottom: 0;
+  line-height: 1;
 `;
 
 const WebVitalName = styled('h6')`
@@ -162,7 +163,7 @@ const WebVitalName = styled('h6')`
 
 const WebVitalScore = styled('div')`
   display: flex;
-  align-items: anchor-center;
+  align-items: center;
   font-weight: ${p => p.theme.font.weight.sans.medium};
   margin-bottom: ${p => p.theme.space.md};
   gap: ${p => p.theme.space.md};
