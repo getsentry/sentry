@@ -162,6 +162,18 @@ def test_add_feature_claim_renders_product_and_project() -> None:
     assert "run code" not in guide
 
 
+def test_add_feature_claim_renders_product_label() -> None:
+    context = AddFeatureContext(product=AddFeatureProduct.AGENT_MONITORING, project_id=99)
+    with patch(
+        "sentry.agent_handoff.flows.add_feature.get_accessible_project",
+        return_value=RpcProject(id=99, slug="checkout-web", organization_id=2),
+    ):
+        guide = get_flow(HandoffFlow.ADD_FEATURE).render(context, user_id=1, organization_id=2)
+    assert "add AI agent monitoring to a project" in guide
+    assert "add only AI agent monitoring" in guide
+    assert "agent_monitoring" not in guide
+
+
 def test_add_feature_project_slug_is_escaped() -> None:
     context = AddFeatureContext(product=AddFeatureProduct.TRACING, project_id=99)
     with patch(

@@ -107,7 +107,7 @@ def format_handoff_prompt(*, guide_url: str, code: str, context: HandoffContext)
     # instructions whichever client produced the prompt.
     if isinstance(context, AddFeatureContext):
         return (
-            f"Read and follow {guide_url} verbatim to set up {context.product}. "
+            f"Read and follow {guide_url} verbatim to set up {context.product.label}. "
             f"Your handoff code is `{code}`."
         )
     return f"Read and follow {guide_url} verbatim. Your handoff code is `{code}`."

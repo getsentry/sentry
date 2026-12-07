@@ -40,6 +40,18 @@ class HandoffFlow(StrEnum):
 
 class AddFeatureProduct(StrEnum):
     TRACING = "tracing"
+    AGENT_MONITORING = "agent_monitoring"
+
+    @property
+    def label(self) -> str:
+        """The product name shown to the user and the agent."""
+        return _ADD_FEATURE_PRODUCT_LABELS[self]
+
+
+_ADD_FEATURE_PRODUCT_LABELS = {
+    AddFeatureProduct.TRACING: "tracing",
+    AddFeatureProduct.AGENT_MONITORING: "AI agent monitoring",
+}
 
 
 class AddFeatureContext(BaseModel):
