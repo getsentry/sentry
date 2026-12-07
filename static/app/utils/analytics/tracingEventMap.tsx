@@ -102,6 +102,7 @@ export type TracingEventParameters = {
   'trace.trace_layout.attribute_pin_changed': {action: 'added' | 'removed'};
   'trace.trace_layout.change': {layout: string};
   'trace.trace_layout.drawer_minimize': Record<string, unknown>;
+  'trace.trace_layout.expand_collapse_all': {action: 'expand' | 'collapse'};
   'trace.trace_layout.reset_zoom': Record<string, unknown>;
   'trace.trace_layout.search_clear': Record<string, unknown>;
   'trace.trace_layout.search_focus': Record<string, unknown>;
@@ -190,6 +191,7 @@ export const tracingEventMap: Record<TracingEventKey, string | null> = {
   'trace.trace_layout.tab_view': 'Viewed Trace Tab',
   'trace.trace_layout.search_focus': 'Focused Trace Search',
   'trace.trace_layout.reset_zoom': 'Reset Trace Zoom',
+  'trace.trace_layout.expand_collapse_all': 'Expanded or Collapsed All Trace Spans',
   'trace.quality.performance_setup.checklist_triggered':
     'Triggered Performance Setup Checklist',
   'trace.quality.missing_spans.doc_link_clicked':

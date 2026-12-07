@@ -1,5 +1,11 @@
 import {screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
+import {
+  makeEAPSpan,
+  makeEAPTrace,
+} from 'sentry/views/performance/traceDetails/traceModels/traceTreeTestUtils';
+
 import {renderEmbed, renderEmbedMarkdown} from './resourceEmbedTestUtils';
 import {TraceWaterfall} from './traceWaterfall';
 
@@ -13,10 +19,10 @@ describe('traceWaterfall embed', () => {
     window.history.replaceState({}, '', `/${originalSearch}`);
   });
 
-  function mockTraceRequests() {
+  function mockTraceRequests(trace: TraceTree.EAPTrace = []) {
     const traceRequest = MockApiClient.addMockResponse({
       url: `/organizations/org-slug/trace/${traceId}/`,
-      body: [],
+      body: trace,
     });
     const metaRequest = MockApiClient.addMockResponse({
       url: `/organizations/org-slug/trace-meta/${traceId}/`,
@@ -64,6 +70,24 @@ describe('traceWaterfall embed', () => {
       );
       expect(metaRequest).toHaveBeenCalled();
     });
+  });
+
+  it('does not show the expand and collapse all buttons', async () => {
+    mockTraceRequests(
+      makeEAPTrace([
+        makeEAPSpan({
+          event_id: 'root-transaction',
+          description: 'root transaction',
+          is_transaction: true,
+        }),
+      ])
+    );
+
+    renderEmbed({name: 'traceWaterfall', data: {traceId, timestamp}});
+
+    expect(await screen.findByText('root transaction')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Expand All'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Collapse All'})).not.toBeInTheDocument();
   });
 
   it('does not let the host page query string steer the trace fetch', async () => {

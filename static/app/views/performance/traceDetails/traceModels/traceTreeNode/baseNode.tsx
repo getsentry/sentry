@@ -539,6 +539,18 @@ export abstract class BaseNode<T extends TraceTree.NodeValue = TraceTree.NodeVal
     );
   }
 
+  /**
+   * Sets the expanded state without updating `tree.list`, for bulk changes
+   * followed by one `tree.rebuild()`. Returns whether the state changed.
+   */
+  setExpanded(expanding: boolean): boolean {
+    if (expanding === this.expanded) {
+      return false;
+    }
+    this.expanded = expanding;
+    return true;
+  }
+
   expand(expanding: boolean, tree: TraceTree): boolean {
     const index = tree.list.indexOf(this);
 

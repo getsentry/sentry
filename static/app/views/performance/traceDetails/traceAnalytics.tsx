@@ -174,6 +174,11 @@ const trackGenAISpanDetailsViewed = (organization: Organization, operationType: 
 const trackResetZoom = (organization: Organization) =>
   trackAnalytics('trace.trace_layout.reset_zoom', {organization});
 
+const trackExpandCollapseAll = (
+  organization: Organization,
+  action: 'expand' | 'collapse'
+) => trackAnalytics('trace.trace_layout.expand_collapse_all', {organization, action});
+
 const trackPerformanceSetupChecklistTriggered = (organization: Organization) =>
   trackAnalytics('trace.quality.performance_setup.checklist_triggered', {organization});
 
@@ -284,6 +289,7 @@ const traceAnalytics = {
   trackTabView,
   // Toolbar actions
   trackResetZoom,
+  trackExpandCollapseAll,
   trackViewShortcuts,
   trackTraceWarningType,
   // Trace Quality Improvement

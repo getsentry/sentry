@@ -282,17 +282,17 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
     }
   }
 
-  expand(expanding: boolean, tree: TraceTree): boolean {
-    const index = tree.list.indexOf(this);
+  private hasExpandedState(expanding: boolean): boolean {
+    return (
+      expanding === this.expanded && (expanding || !this.showInitialTransactionSummary)
+    );
+  }
 
-    if (
-      expanding === this.expanded &&
-      (expanding || !this.showInitialTransactionSummary)
-    ) {
+  setExpanded(expanding: boolean): boolean {
+    if (this.hasExpandedState(expanding)) {
       return false;
     }
 
-    const visibleChildrenCount = this.visibleChildren.length;
     this.showInitialTransactionSummary = false;
     this.expanded = expanding;
 
@@ -302,6 +302,18 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
         this._reparentSSRUnderBrowserRequestSpan(browserRequestSpan);
       }
     }
+    return true;
+  }
+
+  expand(expanding: boolean, tree: TraceTree): boolean {
+    const index = tree.list.indexOf(this);
+
+    if (this.hasExpandedState(expanding)) {
+      return false;
+    }
+
+    const visibleChildrenCount = this.visibleChildren.length;
+    this.setExpanded(expanding);
 
     tree.list.splice(index + 1, visibleChildrenCount, ...this.visibleChildren);
 
