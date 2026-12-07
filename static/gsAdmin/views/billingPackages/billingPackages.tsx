@@ -49,6 +49,7 @@ import type {
 
 const SCOPES = ['on_sale', 'all'] as const;
 
+/** In the order the groups show. */
 const AVAILABILITY: Record<
   Availability,
   {heading: string; tag: string; variant: TagProps['variant']}
@@ -68,13 +69,7 @@ const AVAILABILITY: Record<
   },
 };
 
-const GROUP_ORDER: Availability[] = [
-  'on_sale',
-  'on_sale_to_existing_generation',
-  'sponsored',
-  'enterprise',
-  'existing_customers_only',
-];
+const GROUP_ORDER = Object.keys(AVAILABILITY) as Availability[];
 
 const SEER_BILLING_TAGS: Record<BillingPackage['seerBilling'], string | null> = {
   seats: 'Seer seats',
@@ -140,16 +135,11 @@ function describePool(pool: SharedPool, pkg: BillingPackage): string {
   return `${pool.name}: ${price} buys a ${formatPriceCents(pool.budgetCents)} budget shared by ${members}`;
 }
 
-/** Monthly base price, or annual for a package sold annually only. */
-function basePriceForSorting(pkg: BillingPackage): number {
-  return pkg.basePriceCents['1'] ?? pkg.basePriceCents['12'] ?? Infinity;
-}
-
+/** By monthly base price, or annual for a package sold annually only, then title. */
 function byBasePriceThenTitle(a: BillingPackage, b: BillingPackage): number {
-  return (
-    basePriceForSorting(a) - basePriceForSorting(b) ||
-    a.adminTitle.localeCompare(b.adminTitle)
-  );
+  const price = (pkg: BillingPackage) =>
+    pkg.basePriceCents['1'] ?? pkg.basePriceCents['12'] ?? Infinity;
+  return price(a) - price(b) || a.adminTitle.localeCompare(b.adminTitle);
 }
 
 /** "3 reserved, 3 PAYG tiers"; the noun agrees with the total. */
@@ -477,9 +467,7 @@ function LineItemTiers({item}: {item: LineItem}) {
                       </SimpleTable.RowCell>
                     ))}
                     <SimpleTable.RowCell>
-                      {tier.addedUnitPriceCents === null
-                        ? DASH
-                        : formatUnitPriceCents(tier.addedUnitPriceCents)}
+                      {formatUnitPriceCents(tier.addedUnitPriceCents)}
                     </SimpleTable.RowCell>
                   </SimpleTable.Row>
                 ))}
@@ -540,10 +528,15 @@ function RateTiersTable({
   );
   const priceColumns = perInterval
     ? INTERVALS.map(interval => ({
-        key: interval.key,
         label: `Price per unit, ${interval.label.toLowerCase()}`,
+        price: (tier: RateTier) => tier.unitPriceCents[interval.key],
       }))
-    : [{key: null, label: 'Price per unit'}];
+    : [
+        {
+          label: 'Price per unit',
+          price: (tier: RateTier) => Object.values(tier.unitPriceCents)[0],
+        },
+      ];
 
   return (
     <SimpleTable
@@ -566,17 +559,11 @@ function RateTiersTable({
           <SimpleTable.RowCell>
             {formatVolume(tier.start, item.unitName)}
           </SimpleTable.RowCell>
-          {priceColumns.map(column => {
-            const price =
-              column.key === null
-                ? Object.values(tier.unitPriceCents)[0]
-                : tier.unitPriceCents[column.key];
-            return (
-              <SimpleTable.RowCell key={column.label}>
-                {price === undefined ? DASH : formatUnitPriceCents(price)}
-              </SimpleTable.RowCell>
-            );
-          })}
+          {priceColumns.map(column => (
+            <SimpleTable.RowCell key={column.label}>
+              {formatUnitPriceCents(column.price(tier))}
+            </SimpleTable.RowCell>
+          ))}
         </SimpleTable.Row>
       ))}
     </SimpleTable>
