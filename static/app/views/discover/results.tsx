@@ -85,7 +85,7 @@ import type {MetricAlertType} from 'sentry/views/alerts/wizard/options';
 import {useGlobalAlerts, type AddAlert} from 'sentry/views/app/globalAlerts';
 import {DashboardWidgetSource} from 'sentry/views/dashboards/types';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
-import {ExploreFilterSection} from 'sentry/views/explore/components/styles';
+import {ExploreBodySearch, ExploreFilterSection} from 'sentry/views/explore/components/styles';
 import {SavedQueryType} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {useStarQuery} from 'sentry/views/explore/hooks/useStarQuery';
 import {getExploreUrl} from 'sentry/views/explore/utils';
@@ -664,8 +664,8 @@ class ResultsContent extends Component<Props, State> {
             yAxis={yAxisArray}
             isHomepage={isHomepage}
           />
-          <Layout.Body>
-            <Top width="full">
+          <ExploreBodySearch>
+            <Layout.Main width="full">
               {showUnparameterizedBanner ? <MetricsFallbackBanner /> : null}
               {error ? (
                 <Alert.Container>
@@ -688,19 +688,21 @@ class ResultsContent extends Component<Props, State> {
 
               {!hasDatasetSelectorFeature && <SampleDataAlert query={query} />}
 
-              <Container background="primary" padding="md" radius="md">
-                <DiscoverQueryControls
-                  eventView={eventView}
-                  handleSearch={this.handleSearch}
-                  organization={organization}
-                  location={location}
-                  savedQuery={savedQuery}
-                  yAxis={yAxisArray}
-                  isHomepage={isHomepage}
-                  setSavedQuery={setSavedQuery}
-                  errorCode={errorCode}
-                />
-              </Container>
+              <DiscoverQueryControls
+                eventView={eventView}
+                handleSearch={this.handleSearch}
+                organization={organization}
+                location={location}
+                savedQuery={savedQuery}
+                yAxis={yAxisArray}
+                isHomepage={isHomepage}
+                setSavedQuery={setSavedQuery}
+                errorCode={errorCode}
+              />
+            </Layout.Main>
+          </ExploreBodySearch>
+          <Layout.Body>
+            <Top width="full">
               {!transactionsUnsupported && (
                 <ResultsChartContainer
                   organization={organization}
