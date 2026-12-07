@@ -29,7 +29,6 @@ from sentry.viewer_context import ActorId, ActorType
 
 logger = logging.getLogger(__name__)
 
-TERMINAL_RUN_STATUSES = ("succeeded", "failed", "cancelled")
 PAUSED_RECOVERY_INTERVAL = timedelta(hours=1)
 RECOVERY_CLAIM_TTL = timedelta(minutes=1)
 # The Seer recovery endpoint accepts at most 100 UUIDs per request.

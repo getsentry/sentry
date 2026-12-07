@@ -1666,10 +1666,12 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
     @with_feature("organizations:service-accounts")
     @patch("sentry.seer.workflows.scheduled.client.post")
     def test_starts_a_manual_run_as_the_caller(self, post: MagicMock) -> None:
+        # Add sva for seer request
         with outbox_runner():
             account = self.create_service_account(organization=self.organization)
         self.config.update(service_account_id=account.id)
         notebook = self.create_notebook(organization=self.organization)
+        # Mock seer response
         post.return_value.data = {
             "id": str(uuid4()),
             "notebook": True,
