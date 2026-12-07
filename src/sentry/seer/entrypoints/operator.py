@@ -35,8 +35,8 @@ from sentry.seer.agent.model_selection import (
     CHAT_RUN_SOURCES,
     ModelSelection,
     can_pick_chat_model,
-    get_seer_models,
     get_org_default_chat_model_selection,
+    get_seer_models,
 )
 from sentry.seer.agent.on_completion_hook import AgentOnCompletionHook
 from sentry.seer.autofix.commit_author import commit_author_for_user

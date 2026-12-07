@@ -40,8 +40,8 @@ from sentry.seer.agent.model_selection import (
     ModelSelectionSerializer,
     can_pick_chat_model,
     get_chat_model_selection,
-    get_seer_models,
     get_org_default_chat_model_selection,
+    get_seer_models,
     offers_chat_models,
 )
 from sentry.seer.agent.scm_connect_analytics import (
