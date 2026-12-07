@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -9,6 +10,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
+from sentry.apidocs.parameters import GlobalParams
 from sentry.auth.principal import require_user
 from sentry.models.organization import Organization
 from sentry.seer.agent.model_selection import (
@@ -68,6 +70,11 @@ class OrganizationSeerChatModelSelectionEndpoint(OrganizationEndpoint):
             return Response({"detail": CANT_PICK_MODEL_DETAIL}, status=404)
         return self._response(organization, require_user(request).id)
 
+    @extend_schema(
+        operation_id="Store the user's Seer chat model pick",
+        parameters=[GlobalParams.ORG_ID_OR_SLUG],
+        request=ChatModelSelectionPutSerializer,
+    )
     def put(self, request: Request, organization: Organization) -> Response:
         """
         Store the requesting user's pick, which their new chats in this organization start on.
