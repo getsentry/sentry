@@ -1,0 +1,68 @@
+name: zizmor
+
+on:
+  pull_request:
+    paths:
+      - '.github/**'
+      - '**/action.yml'
+      - '**/action.yaml'
+  push:
+    branches:
+      - master
+    paths:
+      - '.github/**'
+      - '**/action.yml'
+      - '**/action.yaml'
+  schedule:
+    # Online audits pick up new advisories against pinned actions.
+    - cron: '17 9 * * 1'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  audit:
+    name: zizmor
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          # Keep in sync with the zizmor-pre-commit rev in .pre-commit-config.yaml.
+          version: 1.32.0
+          collect: all
+          strict-collection: true
+          # Fork and Dependabot PRs get a read-only token, so report findings
+          # as annotations and fail the check instead of uploading SARIF.
+          advanced-security: false
+          annotations: true
+
+  upload:
+    name: zizmor (code scanning)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write # uploads the SARIF results to code scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          # Keep in sync with the zizmor-pre-commit rev in .pre-commit-config.yaml.
+          version: 1.32.0
+          collect: all
+          strict-collection: true

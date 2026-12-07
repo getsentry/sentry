@@ -98,6 +98,7 @@ class OrganizationTeamsEndpoint(OrganizationEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "POST": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
     permission_classes = (OrganizationTeamsPermission,)
 
@@ -186,7 +187,9 @@ class OrganizationTeamsEndpoint(OrganizationEndpoint):
             request=request,
             queryset=queryset,
             order_by="slug",
-            on_results=lambda x: serialize(x, request.user, TeamSerializer(expand=expand)),
+            on_results=lambda x: serialize(
+                x, request.user, TeamSerializer(expand=expand, access=request.access)
+            ),
             paginator_cls=OffsetPaginator,
         )
 

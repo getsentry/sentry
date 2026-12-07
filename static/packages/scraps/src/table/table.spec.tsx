@@ -2,6 +2,7 @@ import type * as React from 'react';
 import {ThemeProvider} from '@emotion/react';
 import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent, {PointerEventsCheckLevel} from '@testing-library/user-event';
+import {expectTypeOf} from 'expect-type';
 
 import {Container} from '@sentry/scraps/layout';
 import {COL_WIDTH_UNDEFINED, Table, type TableColumnConfig} from '@sentry/scraps/table';
@@ -46,10 +47,16 @@ const gridTemplate = () => screen.getByRole('table').style.gridTemplateColumns;
 const resizers = () => screen.getAllByRole('separator');
 
 describe('Table', () => {
+  it('requires columns', () => {
+    expectTypeOf<React.ComponentProps<typeof Table>>()
+      .toHaveProperty('columns')
+      .toEqualTypeOf<TableColumnConfig[]>();
+  });
+
   it('sorts from an accessible header button', async () => {
     const onSort = jest.fn();
     renderWithTheme(
-      <Table>
+      <Table columns={[{key: 'duration'}]}>
         <Table.Head>
           <Table.Row>
             <Table.HeadCell sort="desc" onSort={onSort}>
@@ -66,7 +73,7 @@ describe('Table', () => {
 
   it('links to the sort destination outside the app router', () => {
     renderWithTheme(
-      <Table>
+      <Table columns={[{key: 'duration'}]}>
         <Table.Head>
           <Table.Row>
             <Table.HeadCell to="/sorted/">Duration</Table.HeadCell>
@@ -559,7 +566,7 @@ describe('Table', () => {
 
   it('leaves consumer-provided tracks alone when no columns are described', () => {
     renderWithTheme(
-      <Table style={{gridTemplateColumns: '1fr 2fr'}}>
+      <Table columns={[]} style={{gridTemplateColumns: '1fr 2fr'}}>
         <Table.Body>
           <Table.Status>No results</Table.Status>
         </Table.Body>

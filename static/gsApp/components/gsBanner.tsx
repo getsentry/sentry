@@ -25,6 +25,7 @@ import {promptIsDismissed} from 'sentry/utils/promptIsDismissed';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useApi} from 'sentry/utils/useApi';
+import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {openTrialEndingModal} from 'getsentry/actionCreators/modal';
@@ -231,6 +232,7 @@ type Props = {organization: Organization; subscription: Subscription};
 
 function GSBanner({organization, subscription}: Props) {
   const api = useApi();
+  const location = useLocation();
   // assume dismissed until we've checked the backend
   const [deactivatedMemberDismissed, setDeactivatedMemberDismissed] = useState(true);
   const [productTrialDismissed, setProductTrialDismissed] = useState<
@@ -251,7 +253,7 @@ function GSBanner({organization, subscription}: Props) {
       await checkPrompts();
     }
     run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   async function initializePendo() {
@@ -452,7 +454,7 @@ function GSBanner({organization, subscription}: Props) {
   }
 
   function renderProductTrialAlerts() {
-    const productPath = getProductForPath(subscription, window.location.pathname);
+    const productPath = getProductForPath(subscription, location.pathname);
     if (!productPath) {
       return null;
     }

@@ -8,9 +8,11 @@ import {
   useState,
 } from 'react';
 import styled from '@emotion/styled';
+import {useObjectRef} from '@react-aria/utils';
 import {IconArrow} from '@sentry/icons/arrow';
 import * as Sentry from '@sentry/react';
 import type {Virtualizer} from '@tanstack/react-virtual';
+import {useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 import {useClock} from '@sentry/scraps/dateTime';
@@ -32,11 +34,10 @@ import {defined} from 'sentry/utils/defined';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import type {ColumnType} from 'sentry/utils/discover/fields';
 import {FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
-import {decodeScalar} from 'sentry/utils/queryString';
 import {isRateLimitError} from 'sentry/utils/requestError/requestError';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useElementOffset} from 'sentry/utils/useElementOffset';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   useLogsAutoRefreshEnabled,
@@ -138,8 +139,7 @@ export function LogsInfiniteTable({
   showExploreConnectedSpansLink,
   validatedFieldTypes = {},
 }: LogsTableProps) {
-  const location = useLocation();
-  const linkedRowId = decodeScalar(location.query[LOGS_ROW_ID_KEY]);
+  const [linkedRowId] = useQueryState(LOGS_ROW_ID_KEY, parseAsScalar);
   const fields = useQueryParamsFields();
   const search = useQueryParamsSearch();
   const autoRefresh = useLogsAutoRefreshEnabled();
@@ -193,6 +193,7 @@ export function LogsInfiniteTable({
       return -1;
     }
     const event = additionalData.event;
+    // oxlint-disable-next-line react/purity
     const eventTimestamp = new Date(event.dateCreated || new Date()).getTime();
     const index = baseData.findIndex(
       row =>
@@ -273,9 +274,9 @@ export function LogsInfiniteTable({
     };
   }, [baseData]);
 
-  const tableRef = useRef<HTMLTableElement>(null);
+  const {ref: measureTableRef, width: tableWidth} = useDimensions();
+  const tableRef = useObjectRef<HTMLTableElement>(measureTableRef);
   const tableBodyRef = useRef<HTMLTableSectionElement>(null);
-  const {width: tableWidth} = useDimensions({elementRef: tableRef});
   const {top: backToTopOffset} = useElementOffset(tableBodyRef, tableRef);
   const [expandedLogRows, setExpandedLogRows] = useState(
     new Set([
@@ -294,6 +295,7 @@ export function LogsInfiniteTable({
     if (!linkedRowId) {
       return;
     }
+    // oxlint-disable-next-line react/set-state-in-effect
     setExpandedLogRows(prev => {
       if (prev.has(linkedRowId)) {
         return prev;
@@ -327,6 +329,7 @@ export function LogsInfiniteTable({
 
   const searchString = search.formatString();
   const highlightTerms = useMemo(() => {
+    // oxlint-disable-next-line react/memo-dependencies
     const terms = getLogBodySearchTerms(search);
     if (localOnlyItemFilters?.filterText) {
       terms.push(localOnlyItemFilters.filterText);
@@ -385,6 +388,7 @@ export function LogsInfiniteTable({
   }, [
     pseudoRowIndex,
     isPseudoRowPastLoadedPages,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     virtualizer,
     tableBodyRef,
     additionalData?.scrollToDisabled,
@@ -458,6 +462,7 @@ export function LogsInfiniteTable({
     fetchPreviousPage,
     lastPageLength,
     scrollOffset,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     isFunctionScrolling,
     scrollFetchDisabled,
     lastFetchTime,

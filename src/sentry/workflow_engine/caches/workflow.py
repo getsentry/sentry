@@ -6,7 +6,7 @@ from django.db.models import Q
 from sentry.models.environment import Environment
 from sentry.workflow_engine.caches import CacheMapping
 from sentry.workflow_engine.models import Detector, DetectorWorkflow, Workflow
-from sentry.workflow_engine.types import DetectorId
+from sentry.workflow_engine.types import DetectorId, WorkflowType
 from sentry.workflow_engine.utils import scopedstats
 from sentry.workflow_engine.utils.metrics import metrics_incr
 
@@ -29,6 +29,48 @@ _workflow_cache = CacheMapping[_WorkflowCacheKey, set[Workflow]](
     namespace=WORKFLOW_CACHE_PREFIX,
     ttl_seconds=CACHE_TTL,
 )
+
+# Keep all environments in one entry so changing an environment only invalidates one key.
+# Activity workflows are a small, internal subset of an organization's workflows.
+_activity_workflow_cache = CacheMapping[int, set[Workflow]](
+    str,
+    namespace="activity_workflows_by_organization",
+    ttl_seconds=CACHE_TTL,
+)
+
+
+@scopedstats.timer()
+def get_activity_workflows_by_organization(
+    organization_id: int, environment: Environment | None
+) -> set[Workflow]:
+    """Select enabled Inbox candidates without requiring a detector, project, or group."""
+    workflows = _activity_workflow_cache.get(organization_id)
+    if workflows is None:
+        metrics_incr(f"{METRIC_PREFIX}.activity.miss")
+        workflows = set(
+            Workflow.objects.filter(
+                organization_id=organization_id, type=WorkflowType.INBOX, enabled=True
+            ).select_related("environment")
+        )
+        _activity_workflow_cache.set(organization_id, workflows)
+    else:
+        metrics_incr(f"{METRIC_PREFIX}.activity.hit")
+
+    return {
+        workflow
+        for workflow in workflows
+        if workflow.organization_id == organization_id
+        and (
+            workflow.environment_id is None
+            or (environment is not None and workflow.environment_id == environment.id)
+        )
+    }
+
+
+def invalidate_activity_workflows(organization_id: int) -> None:
+    """Bulk writers must invalidate each affected organization after committing."""
+    _activity_workflow_cache.delete(organization_id)
+    metrics_incr(f"{METRIC_PREFIX}.activity.invalidated")
 
 
 class _CacheLookupResult(NamedTuple):

@@ -9,12 +9,14 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {useAutofixCreditCheck} from 'sentry/components/events/autofix/autofixCredits';
 import {AUTOFIX_USER_CONTEXT_MAX_LENGTH} from 'sentry/components/events/autofix/types';
 import {
   isOutOfCreditsError,
   isPrIterationPaused,
   type useExplorerAutofix,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
+import {getPrIterationRefusedTooltip} from 'sentry/components/seer/outOfCredits/messages';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -27,11 +29,6 @@ export const PR_ITERATION_PAUSED_TOOLTIP = t(
 interface PrIterationFeedbackFormProps {
   autofix: ReturnType<typeof useExplorerAutofix>;
   groupId: string;
-  /**
-   * Holds the form disabled, for example while the org can't afford another
-   * iteration.
-   */
-  disabled?: boolean;
   onClose?: () => void;
   referrer?: string;
   runId?: SeerExplorerRunId;
@@ -39,7 +36,6 @@ interface PrIterationFeedbackFormProps {
 
 export function PrIterationFeedbackForm({
   autofix,
-  disabled = false,
   groupId,
   runId,
   referrer,
@@ -48,18 +44,30 @@ export function PrIterationFeedbackForm({
   const organization = useOrganization();
   const {startStep} = autofix;
   const isPaused = isPrIterationPaused(autofix.runState);
+  // Each submit starts another billable PR iteration, so the form is held while
+  // the org can't afford one.
+  const creditCheck = useAutofixCreditCheck('pr_iteration', {
+    billingFeature: autofix.runState?.billing_feature,
+  });
+  const disabled = creditCheck.disabled || isPaused;
   const [feedback, setFeedback] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitButtonRef = useRef<HTMLButtonElement>(null);
 
   const prompt = t('Anything else you want to see on your PR?');
   // A disabled control fires no pointer events, so the tooltip hangs off the
-  // wrapper element rather than the control itself.
-  const pausedTooltip = PR_ITERATION_PAUSED_TOOLTIP;
+  // wrapper element rather than the control itself. A paused run takes no
+  // feedback whatever the org's credits.
+  let disabledTooltip: string | undefined;
+  if (isPaused) {
+    disabledTooltip = PR_ITERATION_PAUSED_TOOLTIP;
+  } else if (creditCheck.hasCheckedSinceMount && !creditCheck.hasEnoughCredits) {
+    disabledTooltip = getPrIterationRefusedTooltip(creditCheck.denialReason);
+  }
 
   const handleSubmit = async () => {
     // Also guards the Enter hotkey, which clicks the button directly.
-    if (disabled || isPaused || !feedback.trim()) {
+    if (disabled || !feedback.trim()) {
       return;
     }
     // Briefly show the loader while the request is in flight to guard against a
@@ -96,7 +104,11 @@ export function PrIterationFeedbackForm({
   return (
     <Stack gap="xl">
       <Text>{prompt}</Text>
-      <Tooltip title={pausedTooltip} disabled={!isPaused} containerDisplayMode="block">
+      <Tooltip
+        title={disabledTooltip}
+        disabled={!disabledTooltip}
+        containerDisplayMode="block"
+      >
         <InputGroup>
           <InputGroup.TextArea
             autosize
@@ -106,7 +118,7 @@ export function PrIterationFeedbackForm({
               'Give Seer additional context to improve your pull request and make changes to your code. Hit ENTER to submit.'
             )}
             value={feedback}
-            disabled={disabled || isSubmitting || isPaused}
+            disabled={disabled || isSubmitting}
             onChange={event => setFeedback(event.target.value)}
             onKeyDown={event => {
               if (event.nativeEvent.isComposing) {
@@ -129,11 +141,11 @@ export function PrIterationFeedbackForm({
         {onClose && (
           <Button aria-label={t('Close')} icon={<IconClose />} onClick={onClose} />
         )}
-        <Tooltip title={pausedTooltip} disabled={!isPaused}>
+        <Tooltip title={disabledTooltip} disabled={!disabledTooltip}>
           <Button
             ref={submitButtonRef}
             icon={isSubmitting ? undefined : <IconArrow size="md" direction="right" />}
-            disabled={disabled || isSubmitting || isPaused || !feedback.trim()}
+            disabled={disabled || isSubmitting || !feedback.trim()}
             onClick={handleSubmit}
           >
             {isSubmitting ? t('Submitting feedback') : t('Submit')}

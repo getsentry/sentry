@@ -8,6 +8,7 @@ from datetime import timedelta
 from threading import Lock
 from typing import Any
 
+import grpc
 from django.utils import timezone
 from google.api_core import exceptions, retry
 from google.cloud import bigtable
@@ -15,7 +16,8 @@ from google.cloud.bigtable.row import PartialRowData, Row
 from google.cloud.bigtable.row_data import DEFAULT_RETRY_READ_ROWS
 from google.cloud.bigtable.row_set import RowSet
 from google.cloud.bigtable.table import DEFAULT_RETRY as DEFAULT_RETRY_MUTATE_ROWS
-from google.cloud.bigtable.table import Table
+from google.cloud.bigtable.table import Table, _BigtableRetryableError
+from google.rpc.status_pb2 import Status
 from sentry_sdk import traces
 
 from sentry.utils import metrics
@@ -31,9 +33,49 @@ DEFAULT_GET_TIMEOUT = 5.0
 # whole seconds), whatever larger timeout is passed.
 _CLIENT_MAX_ATTEMPT_TIMEOUT = 5.0
 
+# The client only retries errors raised when a MutateRows call starts. Errors
+# raised while reading its response stream, such as an attempt running out of
+# time, fail the operation on the first attempt. Retry those as well. Rows
+# that already succeeded aren't sent again.
+_RETRY_MUTATE_ROWS = DEFAULT_RETRY_MUTATE_ROWS.with_predicate(
+    retry.if_exception_type(
+        _BigtableRetryableError,
+        exceptions.Aborted,
+        exceptions.DeadlineExceeded,
+        exceptions.ServiceUnavailable,
+    )
+)
+
 
 class BigtableError(Exception):
     pass
+
+
+class BigtableTransientError(BigtableError):
+    """
+    The operation timed out or Bigtable was unavailable, so a later retry
+    may succeed.
+    """
+
+
+# ``StatusCode`` values are ``(code, name)`` pairs.
+_TRANSIENT_STATUS_CODES = frozenset(
+    code.value[0] for code in (grpc.StatusCode.DEADLINE_EXCEEDED, grpc.StatusCode.UNAVAILABLE)
+)
+
+
+def _mutation_error(status: Status | None) -> BigtableError | None:
+    """
+    Returns the error for a row's mutation status, or ``None`` if it succeeded.
+    A ``None`` status means the mutation ran out of time.
+    """
+    if status is None:
+        return BigtableTransientError("Timed out mutating row")
+    if status.code in _TRANSIENT_STATUS_CODES:
+        return BigtableTransientError(status.code, status.message)
+    if status.code != 0:
+        return BigtableError(status.code, status.message)
+    return None
 
 
 _bigtable_operation_timeout: ContextVar[float | None] = ContextVar(
@@ -309,7 +351,7 @@ class BigtableKVStorage(KVStorage[str, bytes]):
 
         self._commit(row)
 
-    def _mutate_rows(self, table: Table, rows: Sequence[Row]) -> list[Any]:
+    def _mutate_rows(self, table: Table, rows: Sequence[Row]) -> list[Status | None]:
         """
         Calls ``table.mutate_rows``, applying any contextual timeout. Rows
         whose mutations ran out of time have a ``None`` status.
@@ -321,7 +363,7 @@ class BigtableKVStorage(KVStorage[str, bytes]):
         return list(
             table.mutate_rows(
                 rows,
-                retry=DEFAULT_RETRY_MUTATE_ROWS.with_timeout(context_timeout),
+                retry=_RETRY_MUTATE_ROWS.with_timeout(context_timeout),
                 # Per-attempt limit. Without it, each attempt may wait up to
                 # the client default of 600s. At least 1s, since the client
                 # would round anything less down to 0.
@@ -334,10 +376,8 @@ class BigtableKVStorage(KVStorage[str, bytes]):
         [status] = self._mutate_rows(row.table, [row])
         row.clear()
 
-        if status is None:
-            raise BigtableError("Timed out mutating row")
-        if status.code != 0:
-            raise BigtableError(status.code, status.message)
+        if (error := _mutation_error(status)) is not None:
+            raise error
 
     def delete(self, key: str) -> None:
         # XXX: There is a type mismatch here -- ``direct_row`` expects
@@ -360,10 +400,8 @@ class BigtableKVStorage(KVStorage[str, bytes]):
 
         errors = []
         for status in self._mutate_rows(table, rows):
-            if status is None:
-                errors.append(BigtableError("Timed out mutating row"))
-            elif status.code != 0:
-                errors.append(BigtableError(status.code, status.message))
+            if (error := _mutation_error(status)) is not None:
+                errors.append(error)
 
         if errors:
             raise BigtableError(errors)

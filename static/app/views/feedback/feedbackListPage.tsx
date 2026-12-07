@@ -30,7 +30,7 @@ import {makeAutomationCreatePathname} from 'sentry/views/automations/pathnames';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 const userFeedbackFeedbackOptions = {
-  messagePlaceholder: t('How can we improve the User Feedback experience?'),
+  messagePlaceholder: t('How can we improve the Feedback experience?'),
   tags: {'feedback.source': 'feedback-list'},
 };
 
@@ -229,14 +229,14 @@ export default function FeedbackListPage() {
   const hasFeedbackContent = hasSetupOneFeedback || hasSlug;
 
   return (
-    <SentryDocumentTitle title={t('User Feedback')} orgSlug={organization.slug}>
+    <SentryDocumentTitle title={t('Feedback')} orgSlug={organization.slug}>
       <Stack flex={1} minHeight={0} contain="size" overflow="hidden">
         <FeedbackApiOptions organization={organization}>
           <TopBar.Slot
             name="breadcrumbs"
             title={{
               type: 'page-title',
-              label: t('User Feedback'),
+              label: t('Feedback'),
               labelTooltip: (
                 <DocumentationHint docsUrl="https://docs.sentry.io/product/user-feedback/">
                   {t(
@@ -261,7 +261,7 @@ export default function FeedbackListPage() {
 
 function FeedbackPanel({children}: {children: ReactNode}) {
   return (
-    <Stack border="primary" radius="md" flex={1} minHeight={0} overflow="hidden">
+    <Stack borderColor="primary" radius="md" flex={1} minHeight={0} overflow="hidden">
       {children}
     </Stack>
   );

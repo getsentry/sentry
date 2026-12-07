@@ -17,6 +17,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.project import ProjectEndpoint
+from sentry.api.client_kind import ClientKind, get_client_kind
 from sentry.api.event_search import QueryToken, SearchConfig, SearchFilter
 from sentry.api.event_search import parse_search_query as base_parse_search_query
 from sentry.api.paginator import OffsetPaginator
@@ -52,6 +53,7 @@ from sentry.seer.autofix.utils import (
     update_seer_project_repo,
 )
 from sentry.seer.models.project_repository import SeerProjectRepository
+from sentry.seer.scm_connect import mark_no_scm_integration
 from sentry.seer.seer_setup import get_supported_scm_providers
 
 SORT_FIELDS_MAPPING: dict[str, str] = {
@@ -466,6 +468,8 @@ class ProjectSeerReposEndpoint(ProjectEndpoint):
         ).annotate(
             provider_normalized=Replace("repository__provider", Value("integrations:"), Value(""))
         )
+        if get_client_kind(request) == ClientKind.SEER:
+            queryset = queryset.filter(repository__integration_id__isnull=False)
 
         search_query = request.GET.get("query", "")
         if search_query:
@@ -480,7 +484,7 @@ class ProjectSeerReposEndpoint(ProjectEndpoint):
         if order_by is None:
             return Response({"detail": f"Invalid sortBy: {sort_by}"}, status=400)
 
-        return self.paginate(
+        response = self.paginate(
             request=request,
             queryset=queryset,
             order_by=order_by,
@@ -489,6 +493,7 @@ class ProjectSeerReposEndpoint(ProjectEndpoint):
             ],
             paginator_cls=OffsetPaginator,
         )
+        return mark_no_scm_integration(request, response, project.organization)
 
     @extend_schema(
         operation_id="addProjectSeerRepositories",

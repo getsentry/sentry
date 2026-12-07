@@ -13,7 +13,7 @@ function change(overrides: Partial<AnnotationItem> = {}): AnnotationItem {
     kind: 'timeseriesAnnotation',
     start: START,
     title: 'Delayed event ingestion',
-    annotationType: 'sentry_outage',
+    category: 'sentry_outage',
     severity: 'high',
     ...overrides,
   };

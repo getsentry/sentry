@@ -32,7 +32,6 @@ import {openSaveQueryModal} from 'sentry/actionCreators/modal';
 import {fetchProjectsCount} from 'sentry/actionCreators/projects';
 import {loadOrganizationTags} from 'sentry/actionCreators/tags';
 import {Client} from 'sentry/api';
-import {Banner} from 'sentry/components/banner';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -66,12 +65,14 @@ import {
   DisplayModes,
   MULTI_Y_AXIS_SUPPORTED_DISPLAY_MODES,
   SavedQueryDatasets,
+  supportsTagSummary,
 } from 'sentry/utils/discover/types';
 import {getDiscoverQueriesUrl} from 'sentry/utils/discover/urls';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {MarkedText} from 'sentry/utils/marked/markedText';
 import {generateQueryWithTag, decodeList} from 'sentry/utils/queryString';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useApi} from 'sentry/utils/useApi';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -85,11 +86,9 @@ import {DashboardWidgetSource} from 'sentry/views/dashboards/types';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
 import {SavedQueryType} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {useStarQuery} from 'sentry/views/explore/hooks/useStarQuery';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 import {getSaveAsAlertMenuItem} from 'sentry/views/explore/utils/saveAsAlertMenuItem';
-import {deprecateTransactionAlerts} from 'sentry/views/insights/common/utils/hasEAPAlerts';
 import {addRoutePerformanceContext} from 'sentry/views/performance/utils';
 import {makeTracesPathname} from 'sentry/views/traces/pathnames';
 
@@ -646,6 +645,7 @@ class ResultsContent extends Component<Props, State> {
     const hasDatasetSelectorFeature = hasDatasetSelector(organization);
 
     const transactionsUnsupported = this.isTransactionsUnsupported();
+    const showTagSummary = showTags && supportsTagSummary(eventView.dataset);
 
     const query = eventView.query;
     const title = this.getDocumentTitle();
@@ -722,7 +722,7 @@ class ResultsContent extends Component<Props, State> {
               )}
             </Top>
             <Layout.Main
-              width={showTags && !transactionsUnsupported ? 'twothirds' : 'full'}
+              width={showTagSummary && !transactionsUnsupported ? 'twothirds' : 'full'}
             >
               {transactionsUnsupported ? (
                 <Alert.Container>
@@ -747,7 +747,7 @@ class ResultsContent extends Component<Props, State> {
                   title={title}
                   setError={this.setError}
                   onChangeShowTags={this.handleChangeShowTags}
-                  showTags={showTags}
+                  showTags={showTagSummary}
                   confirmedQuery={confirmedQuery}
                   onCursor={this.handleCursor}
                   isHomepage={isHomepage}
@@ -766,7 +766,7 @@ class ResultsContent extends Component<Props, State> {
                 />
               )}
             </Layout.Main>
-            {showTags && !transactionsUnsupported ? (
+            {showTagSummary && !transactionsUnsupported ? (
               <TagsTable
                 confirmedQuery={confirmedQuery}
                 eventView={eventView}
@@ -1228,9 +1228,7 @@ function SaveQueryButton({
     location,
     savedQuery?.queryDataset
   );
-  const deprecatingTransactionsDataset =
-    currentDataset === DiscoverDatasets.TRANSACTIONS &&
-    organization.features.includes('discover-saved-queries-deprecation');
+  const deprecatingTransactionsDataset = currentDataset === DiscoverDatasets.TRANSACTIONS;
   const tracesUrl = getExploreUrl({organization, query: 'is_transaction:true'});
 
   const handleCreate = async ({name, starred}: {name: string; starred?: boolean}) => {
@@ -1255,7 +1253,6 @@ function SaveQueryButton({
       }
     }
     const view = EventView.fromSavedQuery(createdSavedQuery);
-    Banner.dismiss('discover');
     navigate(normalizeUrl(view.getResultsViewUrlTarget(organization)));
     return {id: createdSavedQuery.id};
   };
@@ -1313,32 +1310,18 @@ function SaveQueryButton({
     },
   });
 
-  const shouldHideCreateAlert =
-    currentDataset === DiscoverDatasets.TRANSACTIONS &&
-    (deprecateTransactionAlerts(organization) ||
-      organization.features.includes('discover-saved-queries-deprecation'));
-
-  if (!shouldHideCreateAlert) {
-    let alertType: MetricAlertType | undefined;
-    let alertEventView = eventView;
-    if (hasDatasetSelector(organization)) {
-      if (currentDataset === DiscoverDatasets.ERRORS) {
-        alertType = 'num_errors';
-      } else if (currentDataset === DiscoverDatasets.TRANSACTIONS) {
-        alertType = 'throughput';
-        alertEventView = eventView.clone();
-        alertEventView.query = eventView.query
-          ? `(${eventView.query}) AND (event.type:transaction)`
-          : 'event.type:transaction';
-      }
-    }
+  if (!deprecatingTransactionsDataset) {
+    const alertType: MetricAlertType | undefined =
+      hasDatasetSelector(organization) && currentDataset === DiscoverDatasets.ERRORS
+        ? 'num_errors'
+        : undefined;
 
     const canCreateAlert = canCreateAlerts(organization, projects);
     items.push({
       ...getSaveAsAlertMenuItem({
         to: getCreateAlertFromViewUrl({
           projects,
-          eventView: alertEventView,
+          eventView,
           organization,
           referrer: 'discover',
           alertType,
@@ -1373,8 +1356,7 @@ function SaveQueryButton({
         query: savedQuery,
         yAxis,
         widgetType: hasDatasetSelector(organization)
-          ? // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre...
-            SAVED_QUERY_DATASET_TO_WIDGET_TYPE[
+          ? SAVED_QUERY_DATASET_TO_WIDGET_TYPE[
               getSavedQueryDataset(organization, location, savedQuery)
             ]
           : undefined,

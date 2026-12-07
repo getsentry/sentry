@@ -46,7 +46,7 @@ export const SpansTabCrossEventMetricsSearchBar = memo(
       'trace-item-array-query-support'
     );
 
-    const metricFilter = useMemo(() => createTraceMetricFilter(metric), [metric]);
+    const metricFilter = createTraceMetricFilter(metric);
     const attributeOptions = useMemo(
       () => (metricFilter ? {query: metricFilter} : {}),
       [metricFilter]
