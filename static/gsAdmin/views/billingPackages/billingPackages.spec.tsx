@@ -467,10 +467,18 @@ describe('BillingPackages', () => {
       ['Drawdown from', 'Price per unit'],
       ['0', '$0.003'],
     ]);
+    // The pricer counts a pool member's PAYG starts from the first unit after the
+    // budget is spent, so "10,000" is the 10,000th unit past the budget, not the
+    // 10,000th scan.
+    expect(
+      within(legacy).getByText(
+        "Counted from the first unit used after the Seer pool's budget is spent, not from total usage."
+      )
+    ).toBeInTheDocument();
     expect(
       rowTexts(within(legacy).getByRole('table', {name: 'Issue Scans PAYG tiers'}))
     ).toEqual([
-      ['PAYG from', 'Price per unit'],
+      ['PAYG units after the Seer budget, from', 'Price per unit'],
       ['0', '$0.003'],
       ['10,000', '$0.0027'],
     ]);
