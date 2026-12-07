@@ -9,6 +9,7 @@ import type {CSS} from '@sentry/scraps/cssTypes';
 import {Flex, type FlexProps} from '@sentry/scraps/layout';
 import type {LinkProps} from '@sentry/scraps/link';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
+import {Separator} from '@sentry/scraps/separator';
 import {Spinner} from '@sentry/scraps/spinner';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
@@ -133,7 +134,11 @@ function HeaderCell({
       interactive={!!(handleSortClick || to)}
       onSort={handleSortClick}
       // Always truthy, so HeadCell wraps the content even without a divider.
-      overlays={<Fragment>{showDivider && <HeaderDivider />}</Fragment>}
+      overlays={
+        <Fragment>
+          {showDivider && <HeaderDivider orientation="vertical" aria-hidden />}
+        </Fragment>
+      }
       to={to}
       scope="col"
       sort={sort}
@@ -254,12 +259,10 @@ const StyledRow = styled(TableCore.Row, {shouldForwardProp: prop => prop !== 'va
     `}
 `;
 
-const HeaderDivider = styled('div')`
+const HeaderDivider = styled(Separator)`
   position: absolute;
   left: 0;
-  background-color: ${p => p.theme.colors.gray200};
-  width: 1px;
-  border-radius: ${p => p.theme.radius.md};
+  align-self: center;
   height: 14px;
 `;
 
