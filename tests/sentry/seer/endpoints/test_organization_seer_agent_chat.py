@@ -46,6 +46,12 @@ from sentry.testutils.silo import assume_test_silo_mode
 from sentry.utils import json
 from sentry.utils.security.orgauthtoken_token import generate_token, hash_token
 
+# Token billing and the rollout flag, which new chats need to start on a pick.
+PICK_MODEL_FEATURES = [
+    "organizations:token-billed-seer-enabled",
+    "organizations:seer-chat-model-selection",
+]
+
 DENIAL_REASON_CASES = [
     (CheckSeerCreditsResponse.DENIAL_REASON_NOT_ENOUGH_CREDITS, "not_enough_credits"),
     (CheckSeerCreditsResponse.DENIAL_REASON_DAILY_CAP_EXCEEDED, "daily_cap_exceeded"),
@@ -1705,7 +1711,7 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         assert mock_client_class.call_args.kwargs["reasoning_effort"] == "medium"
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
 
-    @with_feature("organizations:token-billed-seer-enabled")
+    @with_feature(PICK_MODEL_FEATURES)
     def test_start_forwards_pick_without_storing_it(self, mock_client_class: MagicMock) -> None:
         pick = {"model": "opus-5.5", "reasoning_effort": "xhigh"}
 
@@ -1716,7 +1722,7 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         assert mock_client_class.call_args.kwargs["reasoning_effort"] == "medium"
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
 
-    @with_feature("organizations:token-billed-seer-enabled")
+    @with_feature(PICK_MODEL_FEATURES)
     def test_start_without_pick_uses_last_pick(self, mock_client_class: MagicMock) -> None:
         last_pick: ModelSelection = {"model": "haiku-5.5", "reasoning_effort": "low"}
         set_last_chat_model_selection(self.organization.id, self.user.id, last_pick)
@@ -1730,6 +1736,24 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         )
 
     @with_feature("organizations:token-billed-seer-enabled")
+    def test_start_without_rollout_flag_ignores_picks(self, mock_client_class: MagicMock) -> None:
+        set_last_chat_model_selection(
+            self.organization.id, self.user.id, {"model": "haiku-5.5", "reasoning_effort": "low"}
+        )
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
+        response = self._start(
+            mock_client_class,
+            {"query": "q", "model_selection": {"model": "opus-5.5", "reasoning_effort": "max"}},
+        )
+
+        assert response.status_code == 200, response.data
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] is None
+
+    @with_feature(PICK_MODEL_FEATURES)
     def test_start_without_any_pick_uses_default(self, mock_client_class: MagicMock) -> None:
         response = self._start(mock_client_class, {"query": "q"})
 
@@ -1740,7 +1764,9 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         }
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
 
-    @with_feature("organizations:token-billed-seer-enabled")
+    # Token billing alone, without the rollout flag, so a chat that runs on a picked model can
+    # move off a retired one.
+    @with_feature(PICK_MODEL_FEATURES)
     def test_start_without_any_pick_uses_org_default(self, mock_client_class: MagicMock) -> None:
         org_default: ModelSelection = {"model": "opus-5.5", "reasoning_effort": "high"}
         self.organization.update_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION, org_default)
@@ -1879,7 +1905,7 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         assert continue_kwargs["model_selection"] is None
         mock_get_last.assert_not_called()
 
-    @with_feature("organizations:token-billed-seer-enabled")
+    @with_feature(PICK_MODEL_FEATURES)
     @patch(
         "sentry.seer.agent.model_selection.get_last_chat_model_selection",
         side_effect=RuntimeError("control silo unavailable"),
@@ -1896,7 +1922,7 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
             "reasoning_effort": "medium",
         }
 
-    @with_feature("organizations:token-billed-seer-enabled")
+    @with_feature(PICK_MODEL_FEATURES)
     def test_rejects_model_chat_does_not_offer(self, mock_client_class: MagicMock) -> None:
         response = self._start(
             mock_client_class,
@@ -1907,7 +1933,7 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         assert "model" in response.data["model_selection"]
         mock_client_class.assert_not_called()
 
-    @with_feature("organizations:token-billed-seer-enabled")
+    @with_feature(PICK_MODEL_FEATURES)
     @override_options(
         {
             "seer.chat.models": [
@@ -1925,7 +1951,7 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         assert "reasoning_effort" in response.data["model_selection"]
         mock_client_class.assert_not_called()
 
-    @with_feature("organizations:token-billed-seer-enabled")
+    @with_feature(PICK_MODEL_FEATURES)
     def test_rejects_unknown_effort(self, mock_client_class: MagicMock) -> None:
         response = self._start(
             mock_client_class,
