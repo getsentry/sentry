@@ -18,6 +18,7 @@ from sentry.hybridcloud.models.outbox import (
     ControlOutbox,
     OutboxDatabaseError,
     OutboxFlushError,
+    get_outbox_flush_override,
     outbox_context,
 )
 from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
@@ -636,6 +637,21 @@ class OutboxContextDepthTest(TestCase):
                 pass
 
         assert _context_depth_tags(mock_incr) == []
+
+    @patch.object(CellOutbox, "drain_shard")
+    def test_closing_nested_context_restores_flush_decision(self, mock_drain_shard: Mock) -> None:
+        using = router.db_for_write(CellOutbox)
+        with self.captureOnCommitCallbacks(execute=True):
+            with outbox_context(transaction.atomic(using), flush=True):
+                with outbox_context(flush=False):
+                    assert get_outbox_flush_override() is False
+                with outbox_context(transaction.atomic(using)):
+                    assert get_outbox_flush_override() is True
+                assert get_outbox_flush_override() is True
+                Organization(id=10).outbox_for_update().save()
+
+        assert get_outbox_flush_override() is None
+        mock_drain_shard.assert_called_once_with()
 
 
 class CellOutboxTest(TestCase):
