@@ -10,7 +10,8 @@ const CONTEXT_HINT =
   'Sentry monitor edit page. unsavedValues are the live form values, which may differ from the ' +
   'saved monitor — the user is mid-edit and has not submitted. Answer questions about the ' +
   'configuration from these values, not from a fetched copy of the monitor. Only fields this ' +
-  'monitor type actually has are present; a field being absent does not mean it is blank.';
+  'monitor type actually has are present; a field being absent does not mean it is blank. ' +
+  'workflowIds are the alerts this monitor notifies through.';
 
 function MonitorBuilderNodeInner({
   detector,
@@ -27,7 +28,6 @@ function MonitorBuilderNodeInner({
     id: detector.id,
     type: detector.type,
     name: detector.name,
-    projectId: detector.projectId,
     unsavedValues,
   });
 

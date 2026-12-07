@@ -326,7 +326,6 @@ describe('DetectorEdit', () => {
           id: mockDetector.id,
           type: 'error',
           name,
-          projectId: project.id,
           unsavedValues: {workflowIds: []},
         })
       );
@@ -448,7 +447,6 @@ describe('DetectorEdit', () => {
           id: mockDetector.id,
           type: 'issue_stream',
           name: mockDetector.name,
-          projectId: project.id,
           unsavedValues: {},
         })
       );
