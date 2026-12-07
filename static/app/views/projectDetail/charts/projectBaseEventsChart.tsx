@@ -1,10 +1,9 @@
-import {Component} from 'react';
-import * as Sentry from '@sentry/react';
-import isEqual from 'lodash/isEqual';
+import {useEffect, useEffectEvent} from 'react';
+import {useQuery} from '@tanstack/react-query';
 
 import {InfoTip} from '@sentry/scraps/info';
 
-import {fetchTotalCount} from 'sentry/actionCreators/events';
+import {eventsMetaApiOptions} from 'sentry/actionCreators/events';
 import type {EventsChartProps} from 'sentry/components/charts/eventsChart';
 import {EventsChart} from 'sentry/components/charts/eventsChart';
 import {HeaderTitleLegend} from 'sentry/components/charts/styles';
@@ -27,130 +26,91 @@ type Props = Omit<
   help?: string;
 };
 
-export class ProjectBaseEventsChart extends Component<Props> {
-  componentDidMount() {
-    this.fetchTotalCount();
-  }
+export function ProjectBaseEventsChart({
+  location,
+  organization,
+  selection,
+  api,
+  yAxis,
+  query,
+  field,
+  title,
+  help,
+  onTotalValuesChange,
+  dataset = DiscoverDatasets.SPANS,
+  ...eventsChartProps
+}: Props) {
+  const {projects, environments, datetime} = selection;
+  const {start, end, period, utc} = datetime;
 
-  componentDidUpdate(prevProps: Props) {
-    if (!isSelectionEqual(this.props.selection, prevProps.selection)) {
-      this.fetchTotalCount();
-    }
-  }
-
-  async fetchTotalCount() {
-    const {
-      api,
-      organization,
-      selection,
-      onTotalValuesChange,
-      query,
-      dataset = DiscoverDatasets.SPANS,
-    } = this.props;
-    const {projects, environments, datetime} = selection;
-
-    try {
-      const totals = await fetchTotalCount(api, organization.slug, {
+  const {data, isError} = useQuery(
+    eventsMetaApiOptions({
+      orgSlug: organization.slug,
+      query: {
         field: [],
         query,
         dataset,
         environment: environments,
         project: projects.map(String),
         ...normalizeDateTimeParams(datetime),
-      });
-      onTotalValuesChange(totals);
-    } catch (err) {
-      onTotalValuesChange(null);
-      Sentry.captureException(err);
+      },
+      staleTime: 0,
+    })
+  );
+
+  // Report only when the result changes, not when the parent passes a new callback.
+  const reportTotal = useEffectEvent((total: number | null) => {
+    onTotalValuesChange(total);
+  });
+
+  useEffect(() => {
+    if (isError) {
+      reportTotal(null);
+    } else if (data) {
+      reportTotal(data.count);
     }
-  }
+  }, [data, isError]);
 
-  render() {
-    const {
-      location,
-      organization,
-      selection,
-      api,
-      yAxis,
-      query,
-      field,
-      title,
-      help,
-      dataset = DiscoverDatasets.SPANS,
-      ...eventsChartProps
-    } = this.props;
-    const {projects, environments, datetime} = selection;
-    const {start, end, period, utc} = datetime;
-
-    return getDynamicText({
-      value: (
-        <EventsChart
-          {...eventsChartProps}
-          location={location}
-          organization={organization}
-          showLegend
-          yAxis={yAxis}
-          query={query}
-          api={api}
-          projects={projects}
-          dataset={dataset}
-          environments={environments}
-          start={start}
-          end={end}
-          period={period}
-          utc={utc}
-          field={field}
-          currentSeriesName={t('This Period')}
-          previousSeriesName={t('Previous Period')}
-          disableableSeries={[t('This Period'), t('Previous Period')]}
-          chartHeader={
-            <HeaderTitleLegend>
-              {title}
-              {help && <InfoTip size="sm" position="top" title={help} />}
-            </HeaderTitleLegend>
-          }
-          legendOptions={{right: 10, top: 0}}
-          chartOptions={{
-            grid: {left: '10px', right: '10px', top: '40px', bottom: '0px'},
-            yAxis: {
-              axisLabel: {
-                formatter: (value: number) =>
-                  axisLabelFormatter(value, aggregateOutputType(yAxis)),
-              },
-              scale: true,
+  return getDynamicText({
+    value: (
+      <EventsChart
+        {...eventsChartProps}
+        location={location}
+        organization={organization}
+        showLegend
+        yAxis={yAxis}
+        query={query}
+        api={api}
+        projects={projects}
+        dataset={dataset}
+        environments={environments}
+        start={start}
+        end={end}
+        period={period}
+        utc={utc}
+        field={field}
+        currentSeriesName={t('This Period')}
+        previousSeriesName={t('Previous Period')}
+        disableableSeries={[t('This Period'), t('Previous Period')]}
+        chartHeader={
+          <HeaderTitleLegend>
+            {title}
+            {help && <InfoTip size="sm" position="top" title={help} />}
+          </HeaderTitleLegend>
+        }
+        legendOptions={{right: 10, top: 0}}
+        chartOptions={{
+          grid: {left: '10px', right: '10px', top: '40px', bottom: '0px'},
+          yAxis: {
+            axisLabel: {
+              formatter: (value: number) =>
+                axisLabelFormatter(value, aggregateOutputType(yAxis)),
             },
-          }}
-        />
-      ),
-      fixed: `${title} Chart`,
-    });
-  }
-}
-
-/**
- * Compare the non-utc values of two selections.
- * Useful when re-fetching data based on page filters changing.
- *
- * utc is not compared as there is a problem somewhere in the selection
- * data flow that results in it being undefined | null | boolean instead of null | boolean.
- * The additional undefined state makes this function just as unreliable as isEqual(selection, other)
- */
-function isSelectionEqual(selection: PageFilters, other: PageFilters): boolean {
-  if (
-    !isEqual(selection.projects, other.projects) ||
-    !isEqual(selection.environments, other.environments)
-  ) {
-    return false;
-  }
-
-  // Use string comparison as we aren't interested in the identity of the datetimes.
-  if (
-    selection.datetime.period !== other.datetime.period ||
-    selection.datetime.start?.toString() !== other.datetime.start?.toString() ||
-    selection.datetime.end?.toString() !== other.datetime.end?.toString()
-  ) {
-    return false;
-  }
-
-  return true;
+            scale: true,
+          },
+        }}
+      />
+    ),
+    fixed: `${title} Chart`,
+  });
 }
