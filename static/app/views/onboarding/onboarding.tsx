@@ -5,6 +5,7 @@ import {AnimatePresence, motion} from 'framer-motion';
 import {Button} from '@sentry/scraps/button';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 
+import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {LogoSentry} from 'sentry/components/logoSentry';
 import {
@@ -386,85 +387,91 @@ export function OnboardingWithoutContext() {
     );
   }
 
+  // The step segment comes from `stepObj` rather than the raw param: the param
+  // is user-controlled, and an unknown step redirects above before rendering.
   return (
-    <Stack as="main" flexGrow={1} data-test-id="targeted-onboarding">
-      <SentryDocumentTitle title={stepObj.title} />
-      <Grid
-        as="header"
-        columns="repeat(2, 1fr)"
-        padding="md 3xl"
-        position="sticky"
-        minHeight="60px"
-        align="center"
-        top={0}
-        background="primary"
-        style={{zIndex: 100}}
-      >
-        <LogoSentry showWordmark={false} height="24px" />
-        <Flex align="center" justify="end">
-          <OnboardingSkipButton stepId={stepObj.id} />
-        </Flex>
-      </Grid>
-      <Stack
-        containerType="inline-size"
-        flexGrow={1}
-        position="relative"
-        overflowX="hidden"
-        background="primary"
-        width="100%"
-        margin="0 auto"
-        paddingLeft="2xl"
-        paddingRight="2xl"
-        style={{
-          paddingTop: 60,
-          paddingBottom: containerHasFooter ? FOOTER_HEIGHT : 60,
-          marginBottom: containerHasFooter ? FOOTER_HEIGHT : undefined,
-        }}
-      >
-        <AnimatePresence mode="wait">
-          <OnboardingStep
-            key={stepObj.id}
-            {...ONBOARDING_STAGGER}
-            flexGrow={1}
-            justify="center"
-            data-test-id={`onboarding-step-${stepObj.id}`}
+    <AnalyticsArea name="onboarding">
+      <AnalyticsArea name={stepObj.id}>
+        <Stack as="main" flexGrow={1} data-test-id="targeted-onboarding">
+          <SentryDocumentTitle title={stepObj.title} />
+          <Grid
+            as="header"
+            columns="repeat(2, 1fr)"
+            padding="md 3xl"
+            position="sticky"
+            minHeight="60px"
+            align="center"
+            top={0}
+            background="primary"
+            style={{zIndex: 100}}
           >
-            <SyncFooterOffset
-              hasFooter={stepObj.hasFooter ?? false}
-              onChange={setContainerHasFooter}
-            />
-            {stepObj.Component && (
-              <stepObj.Component
+            <LogoSentry showWordmark={false} height="24px" />
+            <Flex align="center" justify="end">
+              <OnboardingSkipButton stepId={stepObj.id} />
+            </Flex>
+          </Grid>
+          <Stack
+            containerType="inline-size"
+            flexGrow={1}
+            position="relative"
+            overflowX="hidden"
+            background="primary"
+            width="100%"
+            margin="0 auto"
+            paddingLeft="2xl"
+            paddingRight="2xl"
+            style={{
+              paddingTop: 60,
+              paddingBottom: containerHasFooter ? FOOTER_HEIGHT : 60,
+              marginBottom: containerHasFooter ? FOOTER_HEIGHT : undefined,
+            }}
+          >
+            <AnimatePresence mode="wait">
+              <OnboardingStep
+                key={stepObj.id}
+                {...ONBOARDING_STAGGER}
+                flexGrow={1}
+                justify="center"
                 data-test-id={`onboarding-step-${stepObj.id}`}
-                onComplete={(platform, query) => {
-                  if (stepObj) {
-                    goNextStep(stepObj, platform, query);
-                  }
-                }}
-                recentCreatedProject={recentCreatedProject}
-                genBackButton={genBackButton}
-              />
-            )}
-          </OnboardingStep>
-        </AnimatePresence>
-        {stepIndex !== -1 && (
-          <Flex justify="center" paddingTop="3xl">
-            <Stepper
-              numSteps={onboardingSteps.length}
-              currentStepIndex={stepIndex}
-              onClick={i => {
-                if (i < stepIndex && shallProjectBeDeleted) {
-                  handleGoBack(i);
-                  return;
-                }
+              >
+                <SyncFooterOffset
+                  hasFooter={stepObj.hasFooter ?? false}
+                  onChange={setContainerHasFooter}
+                />
+                {stepObj.Component && (
+                  <stepObj.Component
+                    data-test-id={`onboarding-step-${stepObj.id}`}
+                    onComplete={(platform, query) => {
+                      if (stepObj) {
+                        goNextStep(stepObj, platform, query);
+                      }
+                    }}
+                    recentCreatedProject={recentCreatedProject}
+                    genBackButton={genBackButton}
+                  />
+                )}
+              </OnboardingStep>
+            </AnimatePresence>
+            {stepIndex !== -1 && (
+              <Flex justify="center" paddingTop="3xl">
+                <Stepper
+                  numSteps={onboardingSteps.length}
+                  currentStepIndex={stepIndex}
+                  onClick={i => {
+                    if (i < stepIndex && shallProjectBeDeleted) {
+                      handleGoBack(i);
+                      return;
+                    }
 
-                goToStep(onboardingSteps[i]!);
-              }}
-            />
-          </Flex>
-        )}
-      </Stack>
-    </Stack>
+                    goToStep(onboardingSteps[i]!);
+                  }}
+                />
+              </Flex>
+            )}
+          </Stack>
+        </Stack>
+      </AnalyticsArea>
+    </AnalyticsArea>
   );
 }
 
