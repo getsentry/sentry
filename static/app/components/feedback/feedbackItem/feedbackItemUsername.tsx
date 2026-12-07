@@ -1,12 +1,12 @@
 import {type CSSProperties, Fragment, useId} from 'react';
-import styled from '@emotion/styled';
 import {IconMail} from '@sentry/icons/mail';
 
 import {LinkButton} from '@sentry/scraps/button';
+import {InfoText} from '@sentry/scraps/info';
 import {Flex} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {AiPrivacyTooltip} from 'sentry/components/aiPrivacyTooltip';
 import {useOrganizationSeerSetup} from 'sentry/components/events/autofix/useOrganizationSeerSetup';
 import {t} from 'sentry/locale';
 import type {FeedbackIssue} from 'sentry/utils/feedback/types';
@@ -30,24 +30,28 @@ export function FeedbackItemUsername({className, feedbackIssue, style}: Props) {
   const isSameNameAndEmail = name === email;
 
   const user = name && email && !isSameNameAndEmail ? `${name} <${email}>` : nameOrEmail;
+  const hasSeparateEmail = name && email && !isSameNameAndEmail;
 
   const summary = feedbackIssue.metadata.summary;
 
   const userNodeId = useId();
 
-  const handleSelectText = () => {
-    const node = document.getElementById(userNodeId);
-    if (!node) {
-      return;
-    }
-
-    selectText(node);
-  };
-
   const {copy} = useCopyToClipboard();
 
+  function copyReporter() {
+    const node = document.getElementById(userNodeId);
+    if (node) {
+      selectText(node);
+    }
+    copy(user ?? '');
+  }
+
   if (!name && !email) {
-    return <strong>{t('Anonymous User')}</strong>;
+    return (
+      <Text size="sm" bold>
+        {t('Anonymous User')}
+      </Text>
+    );
   }
 
   const emailSubject =
@@ -62,56 +66,59 @@ export function FeedbackItemUsername({className, feedbackIssue, style}: Props) {
       .join('\n')
   )}`;
 
+  const emailButton = email ? (
+    <Tooltip title={t('Email %s', user)} skipWrapper>
+      <LinkButton
+        href={mailToHref}
+        external
+        icon={<IconMail variant="muted" />}
+        aria-label={t('Email %s', user)}
+        variant="transparent"
+        size="zero"
+      />
+    </Tooltip>
+  ) : null;
+  const copyTitle = t('Click to copy %s', user);
+
   return (
-    <Flex align="center" gap="md" className={className} style={style}>
-      <Flex align="center" wrap="wrap" gap="xs">
-        {areAiFeaturesAllowed && summary && (
-          <Fragment>
-            <AiPrivacyTooltip>
-              <strong>{summary}</strong>
-            </AiPrivacyTooltip>
-            <Purple>•</Purple>
-          </Fragment>
-        )}
-        <Tooltip title={t('Click to copy')} containerDisplayMode="flex">
-          <Flex
-            id={userNodeId}
-            align="center"
-            wrap="wrap"
-            gap="xs"
-            onClick={() => {
-              handleSelectText();
-              copy(user ?? '');
-            }}
-          >
-            {isSameNameAndEmail ? (
-              <strong>{name ?? email}</strong>
-            ) : (
-              <Fragment>
-                <strong>{name ?? t('No Name')}</strong>
-                <Purple>•</Purple>
-                <strong>{email ?? t('No Email')}</strong>
-              </Fragment>
-            )}
-          </Flex>
-        </Tooltip>
+    <Flex
+      id={userNodeId}
+      align="center"
+      wrap="wrap"
+      gap={hasSeparateEmail ? 'sm' : '2xs'}
+      minWidth={0}
+      className={className}
+      style={style}
+    >
+      <Flex align="center" gap="2xs" minWidth={0} maxWidth="100%">
+        <InfoText
+          size="sm"
+          bold
+          mode="overflowOnly"
+          title={copyTitle}
+          onClick={copyReporter}
+        >
+          {nameOrEmail}
+        </InfoText>
+        {!hasSeparateEmail && emailButton}
       </Flex>
-      {email ? (
-        <Tooltip title={t('Email %s', user)} containerDisplayMode="flex">
-          <LinkButton
-            href={mailToHref}
-            external
-            icon={<IconMail variant="muted" />}
-            aria-label={t('Email %s', user)}
-            variant="transparent"
-            size="zero"
-          />
-        </Tooltip>
-      ) : null}
+      {hasSeparateEmail && (
+        <Fragment>
+          {' '}
+          <Flex align="center" gap="2xs" minWidth={0} maxWidth="100%">
+            <InfoText
+              size="sm"
+              variant="muted"
+              mode="overflowOnly"
+              title={copyTitle}
+              onClick={copyReporter}
+            >
+              {email}
+            </InfoText>
+            {emailButton}
+          </Flex>
+        </Fragment>
+      )}
     </Flex>
   );
 }
-
-const Purple = styled('span')`
-  color: ${p => p.theme.tokens.content.accent};
-`;
