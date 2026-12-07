@@ -85,6 +85,11 @@ export type WidgetQueryParams = {
    */
   widget: Widget;
   /**
+   * Match string filters regardless of case. Only the trace item datasets
+   * (spans, logs, and metrics) read it; Discover wildcards already ignore case.
+   */
+  caseInsensitive?: boolean;
+  /**
    * Optional pagination cursor.
    */
   cursor?: string;

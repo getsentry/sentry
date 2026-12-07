@@ -150,6 +150,7 @@ export function useLogsTableQuery(
     limit,
     dashboardFilters,
     skipDashboardFilterParens,
+    caseInsensitive,
   } = params;
 
   const {queue} = useWidgetQueryQueue();
@@ -180,6 +181,7 @@ export function useLogsTableQuery(
         ...eventView.generateQueryStringObject(),
         ...requestParams,
         ...(samplingMode ? {sampling: samplingMode} : {}),
+        ...(caseInsensitive ? {caseInsensitive: '1'} : {}),
       };
 
       return queryOptions({

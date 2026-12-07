@@ -25,6 +25,7 @@ type TableResult = TableData | EventsTableData;
 type Props = {
   children: (props: GenericWidgetQueriesResult) => React.JSX.Element;
   widget: Widget;
+  caseInsensitive?: boolean;
   cursor?: string;
   dashboardFilters?: DashboardFilters;
   limit?: number;
@@ -38,6 +39,7 @@ type Props = {
 function WidgetQueriesWithConfig({
   children,
   widget,
+  caseInsensitive,
   dashboardFilters,
   cursor,
   limit,
@@ -52,6 +54,7 @@ function WidgetQueriesWithConfig({
     widget,
     samplingMode:
       widget.widgetType === WidgetType.SPANS ? SAMPLING_MODE.NORMAL : undefined,
+    caseInsensitive,
     cursor,
     limit,
     dashboardFilters,
@@ -67,6 +70,7 @@ function WidgetQueriesWithConfig({
 export function WidgetQueries({
   children,
   widget,
+  caseInsensitive,
   dashboardFilters,
   cursor,
   limit,
@@ -81,6 +85,7 @@ export function WidgetQueries({
   return (
     <WidgetQueriesWithConfig
       widget={widget}
+      caseInsensitive={caseInsensitive}
       dashboardFilters={dashboardFilters}
       cursor={cursor}
       limit={limit}
