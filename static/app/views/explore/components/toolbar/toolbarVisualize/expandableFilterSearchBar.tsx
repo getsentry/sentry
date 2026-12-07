@@ -26,8 +26,13 @@ const PANEL_CHROME_SELECTOR = `[data-test-id="search-query-builder-panel"]${MENU
  */
 function countHiddenTokens(field: HTMLElement, collapsedHeight: number) {
   const visibleBottom = field.getBoundingClientRect().top + collapsedHeight;
+  // Function tokens nest a grid of argument rows; count only the top-level tokens.
+  const tokenGrid = field.querySelector('[role="grid"]');
   return Array.from(field.querySelectorAll<HTMLElement>('[role="row"]')).filter(
-    row => row.textContent?.trim() && row.getBoundingClientRect().bottom > visibleBottom
+    row =>
+      row.closest('[role="grid"]') === tokenGrid &&
+      row.textContent?.trim() &&
+      row.getBoundingClientRect().bottom > visibleBottom
   ).length;
 }
 

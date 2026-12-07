@@ -66,6 +66,35 @@ describe('ExpandableFilterSearchBar', () => {
     expect(screen.getByTestId('hidden-token-count')).toHaveTextContent('+2');
   });
 
+  it('counts a function token once, not once per argument', () => {
+    mockLines();
+    render(
+      <ExpandableFilterSearchBar>
+        <div data-test-id="arithmetic-builder">
+          <div role="grid">
+            <div role="row" data-line={0}>
+              count()
+            </div>
+            <div role="row" data-line={1}>
+              avg_if(
+              <div role="grid">
+                <div role="row" data-line={1}>
+                  span.duration
+                </div>
+                <div role="row" data-line={1}>
+                  span.op
+                </div>
+              </div>
+              )
+            </div>
+          </div>
+        </div>
+      </ExpandableFilterSearchBar>
+    );
+
+    expect(screen.getByTestId('hidden-token-count')).toHaveTextContent('+1');
+  });
+
   it('hides the count while focused and shows it again after blur', async () => {
     mockLines();
     render(<SearchBarStub />);
