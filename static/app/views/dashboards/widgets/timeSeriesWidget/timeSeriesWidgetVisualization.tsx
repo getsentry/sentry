@@ -78,6 +78,7 @@ import {
   isLowConfidenceDataPoint,
 } from './plottables/continuousTimeSeries';
 import {HatchAreas} from './plottables/hatchAreas';
+import {Line} from './plottables/line';
 import type {Plottable} from './plottables/plottable';
 import {assignPlottablesToYAxes} from './assignPlottablesToYAxes';
 import {createReleaseSeriesOptions} from './createReleaseSeriesOptions';
@@ -758,7 +759,8 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         ),
         {
           name: LOW_CONFIDENCE_AREAS_NAME,
-          color: theme.tokens.background.tertiary,
+          color: theme.tokens.graphics.neutral.muted,
+          fillColor: theme.tokens.background.tertiary,
           // The first plottable's type always gets the left axis
           dataType: props.plottables[0]?.dataType ?? FALLBACK_TYPE,
         }
@@ -787,6 +789,14 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       : undefined;
 
   const lowConfidenceStripes = props.showConfidence;
+
+  // Where several lines share the chart, stripes under a line's low confidence
+  // stretches tell whose they are. A lone line's are told by the hatch behind it
+  const lineStripes =
+    lowConfidenceStripes &&
+    plottables.filter(
+      plottable => plottable instanceof Line && isShownInLegend(plottable)
+    ).length > 1;
 
   // Areas on the same Y axis stack, and their low confidence stripes and
   // separators need the top of the stack under them
@@ -826,9 +836,11 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       maxOffset: thresholdMaxOffset,
       bounds: dataBounds,
       // Hairline bars are too thin to stripe, so they stay unmarked over the
-      // columns under the data
+      // hatch under the data
       lowConfidenceStripes:
-        lowConfidenceStripes && !(plottable instanceof Bars && hairlineBars),
+        plottable instanceof Line
+          ? lineStripes
+          : lowConfidenceStripes && !(plottable instanceof Bars && hairlineBars),
       backgroundColor: theme.tokens.background.primary,
       stackedOn,
     });

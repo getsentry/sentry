@@ -3,6 +3,7 @@ import type {CustomSeriesOption, CustomSeriesRenderItem} from 'echarts';
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {defined} from 'sentry/utils/defined';
 import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import {hatchLinesDecal} from 'sentry/views/dashboards/widgets/timeSeriesWidget/lowConfidenceStripes';
 
 import type {
   Plottable,
@@ -12,8 +13,8 @@ import type {
 
 type HatchAreasConfig = {
   /**
-   * Color of the fill. Use a subtle background color, so the columns mark the
-   * stretches without competing with the data
+   * Color of the lines. Use a muted graphics color, so the lines mark empty
+   * space without competing with the data
    */
   color: string;
   /**
@@ -22,6 +23,11 @@ type HatchAreasConfig = {
    * axis the chart already has
    */
   dataType: PlottableTimeSeriesValueType;
+  /**
+   * Color between the lines. Use a subtle background color, so the columns
+   * stand apart from the rest of the plot without competing with the data
+   */
+  fillColor: string;
   /**
    * Identifies the plottable. It becomes the ECharts series ID and name, so it
    * must be unique among the chart's plottables
@@ -38,10 +44,12 @@ type HatchAreasPlottingOptions = {
 };
 
 /**
- * Flat columns that span the full height of the plot over stretches of time,
- * drawn under the data and the grid lines. They mark the stretches even where
- * the data draws nothing, such as zero-value buckets, hairline bars, or the
- * space around a line.
+ * Hatched columns that span the full height of the plot over stretches of
+ * time, drawn under the data and the grid lines. They mark the stretches even
+ * where the data draws nothing, such as zero-value buckets, hairline bars, or
+ * the space around a line, with thin diagonal lines over a light fill. The
+ * lines line up with the ones that bars and areas draw on their own low
+ * confidence marks, so the hatch runs unbroken across marks and empty space.
  *
  * Unlike time series plottables, it has no data of its own, so it never takes
  * up a Y axis, a legend item, or a tooltip row.
@@ -117,8 +125,9 @@ export class HatchAreas implements Plottable {
     ];
   }
 
-  // A custom series rather than a `markArea`, so the columns can sit under the
-  // grid lines
+  // A custom series rather than a `markArea`, because only custom series render
+  // a `decal`, which ECharts redraws at the device pixel ratio so the lines stay
+  // crisp
   private renderItem: CustomSeriesRenderItem = (params, api) => {
     const [left] = api.coord([api.value(0), 0]);
     const [right] = api.coord([api.value(1), 0]);
@@ -132,7 +141,10 @@ export class HatchAreas implements Plottable {
       type: 'rect',
       silent: true,
       shape: {x: left, y, width: right - left, height},
-      style: {fill: this.config.color},
+      style: {
+        fill: this.config.fillColor,
+        decal: hatchLinesDecal(this.config.color),
+      },
     };
   };
 }
