@@ -61,9 +61,11 @@ import {
 import {ParticipantList} from 'sentry/views/issueDetails/sidebar/participantList';
 import {groupApiOptions} from 'sentry/views/issueDetails/useGroup';
 import {useGroupEvent} from 'sentry/views/issueDetails/useGroupEvent';
+import {useIssueDrawersFromUrl} from 'sentry/views/issueDetails/useIssueDrawersFromUrl';
 
 import {InboxIssueKeyTelemetry} from './inboxIssueKeyTelemetry';
 import {InboxIssueSeen} from './inboxIssueSeen';
+import {InboxIssueStackTrace} from './inboxIssueStackTrace';
 
 const inboxIssueTabParser = parseAsStringLiteral(['overview', 'telemetry'] as const)
   .withDefault('overview')
@@ -87,11 +89,9 @@ export default function InboxIssuePreviewRoute() {
 export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
   const organization = useOrganization();
   const {projects} = useProjects();
-  const [tab, setTab] = useQueryState('preview', inboxIssueTabParser);
-  const [, setTimeRange] = useQueryStates(timeRangeParsers);
   const {
     data: group,
-    isPending,
+    isPending: isGroupPending,
     isError,
     refetch,
   } = useQuery({
@@ -108,15 +108,37 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
     eventId: undefined,
   });
 
-  if (isPending) {
-    return <LoadingIndicator />;
-  }
-
   if (isError) {
     return <LoadingError onRetry={refetch} />;
   }
 
+  if (isGroupPending || isEventPending) {
+    return <LoadingIndicator />;
+  }
+
   const project = projects.find(p => p.id === group.project.id) ?? group.project;
+
+  // Keyed so drawers opened for one issue close when previewing another.
+  return (
+    <InboxIssuePreviewContent
+      key={group.id}
+      group={group}
+      project={project}
+      event={event}
+    />
+  );
+}
+
+interface InboxIssueSectionProps {
+  event: Event | undefined;
+  group: Group;
+  project: Project;
+}
+
+function InboxIssuePreviewContent({group, project, event}: InboxIssueSectionProps) {
+  const [tab, setTab] = useQueryState('preview', inboxIssueTabParser);
+  const [, setTimeRange] = useQueryStates(timeRangeParsers);
+  useIssueDrawersFromUrl({group, project});
 
   function showTelemetry(zoomRange: ZoomRangeMs) {
     const {start, end, statsPeriod} = buildDetectorZoomQuery({}, zoomRange);
@@ -154,7 +176,6 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
                         group={group}
                         project={project}
                         event={event}
-                        isEventPending={isEventPending}
                         onZoom={showTelemetry}
                       />
                     </TabPanels.Item>
@@ -183,12 +204,6 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
       </Stack>
     </GroupDataContextProvider>
   );
-}
-
-interface InboxIssueSectionProps {
-  event: Event | undefined;
-  group: Group;
-  project: Project;
 }
 
 function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps) {
@@ -230,14 +245,10 @@ function InboxIssueOverview({
   group,
   project,
   event,
-  isEventPending,
   onZoom,
-}: InboxIssueSectionProps & {
-  isEventPending: boolean;
-  onZoom: (zoomRange: ZoomRangeMs) => void;
-}) {
-  const {hash} = useLocation();
-  const highlightedActivityId = hash.match(/^#activity[-=](.+)$/)?.[1];
+}: InboxIssueSectionProps & {onZoom: (zoomRange: ZoomRangeMs) => void}) {
+  const location = useLocation();
+  const highlightedActivityId = location.hash.match(/^#activity[-=](.+)$/)?.[1];
 
   return (
     <IssueDetailsContextProvider scrollContext="pane">
@@ -248,10 +259,10 @@ function InboxIssueOverview({
               group={group}
               project={project}
               event={event}
-              isEventPending={isEventPending}
               onZoom={onZoom}
             />
           </ErrorBoundary>
+          {event && <InboxIssueStackTrace event={event} group={group} />}
           <Stack gap="lg">
             <Heading as="h3" size="md">
               {t('Issue timeline')}

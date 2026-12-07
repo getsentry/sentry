@@ -336,10 +336,8 @@ describe('SeerDrawerContent', () => {
 
       const notice = screen.getByTestId('autofix-single-run-stop');
       expect(screen.getByText('Divides by zero')).toBeInTheDocument();
-      expect(notice).toHaveTextContent(
-        'Seer stopped early: The error comes from a flaky upstream.'
-      );
-      expect(notice).toHaveTextContent('Next step: Ignore the issue until it escalates.');
+      expect(notice).toHaveTextContent('The error comes from a flaky upstream.');
+      expect(notice).toHaveTextContent('Ignore the issue until it escalates.');
     });
 
     it('shows only the stop when the run stopped before a root cause', () => {

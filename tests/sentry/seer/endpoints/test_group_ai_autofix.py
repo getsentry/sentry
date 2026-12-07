@@ -147,7 +147,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
             seer_run_state_id=state_id,
             last_triggered_at=timezone.now() - timedelta(minutes=minutes_ago),
         )
-        self.create_seer_agent_run(run=run, source=source, group=group)
+        self.create_seer_agent_run(run=run, source=source, group=group, project=group.project)
 
     def _state(self, run_id: int, *, single_run: bool) -> SeerRunState:
         return SeerRunState(
@@ -549,10 +549,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         )
 
         self.login_as(user=self.user)
-        with self.feature("organizations:issue-standardized-markdown-for-llm"):
-            response = self.client.get(
-                self._get_url(group.id) + "?llmFormat=markdown", format="json"
-            )
+        response = self.client.get(self._get_url(group.id) + "?llmFormat=markdown", format="json")
 
         assert response.status_code == 200, response.data
         assert response.data["formatted"]["format"] == "markdown"
@@ -2114,6 +2111,22 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert response.status_code == 404, response.data
         mock_trigger_explorer.assert_called_once()
 
+    @patch("sentry.seer.agent.client.SeerAgentClient.get_run")
+    def test_post_step_on_single_run_says_why_it_cannot_run(self, mock_get_run: MagicMock) -> None:
+        group = self.create_group()
+        self._create_run(group, state_id=2, source=SINGLE_RUN_FEATURE_ID, minutes_ago=1)
+        mock_get_run.return_value = self._state(2, single_run=True)
+
+        self.login_as(user=self.user)
+        response = self.client.post(
+            self._get_url(group.id),
+            data={"step": "solution", "run_id": 2},
+            format="json",
+        )
+
+        assert response.status_code == 409, response.data
+        assert response.data["detail"]
+
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
     def test_post_returns_402_when_no_seer_quota(self, mock_trigger_explorer: MagicMock) -> None:
         """POST returns 402 Payment Required when quota check fails."""
@@ -2554,11 +2567,10 @@ class GroupAutofixConditionalGetTest(APITestCase):
     def test_llm_format_has_its_own_etag(self, mock_get_explorer_state: MagicMock) -> None:
         mock_get_explorer_state.return_value = self._run_state()
 
-        with self.feature("organizations:issue-standardized-markdown-for-llm"):
-            plain = self.client.get(self._get_url(self.group.id), format="json")
-            formatted = self.client.get(
-                self._get_url(self.group.id) + "?llmFormat=markdown", format="json"
-            )
+        plain = self.client.get(self._get_url(self.group.id), format="json")
+        formatted = self.client.get(
+            self._get_url(self.group.id) + "?llmFormat=markdown", format="json"
+        )
 
         assert "formatted" in formatted.data
         assert plain["ETag"] != formatted["ETag"]

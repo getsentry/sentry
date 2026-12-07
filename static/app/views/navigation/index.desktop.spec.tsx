@@ -20,6 +20,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import * as modal from 'sentry/actionCreators/modal';
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -124,6 +125,7 @@ function mockUnreadCount(count: number) {
 
 function setupMocks() {
   ProjectsStore.reset();
+  PageFiltersStore.reset();
   localStorage.clear();
   sessionStorage.clear();
   MockApiClient.clearMockResponses();
@@ -699,7 +701,10 @@ describe('desktop navigation', () => {
     });
 
     it('links to the remembered project by ID after it was renamed', async () => {
-      localStorage.setItem(getSettingsLastProjectKey('org-slug'), JSON.stringify('999'));
+      sessionStorage.setItem(
+        getSettingsLastProjectKey('org-slug'),
+        JSON.stringify('999')
+      );
       ProjectsStore.loadInitialData([
         ProjectFixture(),
         ProjectFixture({id: '999', slug: 'renamed-project'}),
@@ -722,11 +727,46 @@ describe('desktop navigation', () => {
       );
     });
 
-    it('falls back to the first project when the remembered one is unavailable', async () => {
-      localStorage.setItem(
-        getSettingsLastProjectKey('org-slug'),
-        JSON.stringify('12345')
+    it('forgets the remembered project after returning to the app', async () => {
+      const {router} = render(
+        <PrimaryNavigationContextProvider>
+          <Navigation />
+        </PrimaryNavigationContextProvider>,
+        navigationContext({
+          organization: settingsV3,
+          initialRouterConfig: {
+            location: {pathname: '/settings/org-slug/projects/second-project/'},
+            routes: [
+              '/organizations/:orgId/issues/',
+              '/settings/:orgId/',
+              '/settings/:orgId/projects/:projectId/',
+            ],
+          },
+        })
       );
+
+      await userEvent.click(screen.getByRole('link', {name: 'Org'}));
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/second-project/'
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Back to app'}));
+      expect(router.location.pathname).toBe('/organizations/org-slug/issues/');
+      act(() => router.navigate('/settings/org-slug/'));
+
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/project-slug/'
+      );
+    });
+
+    it('links to the project selected in the page filter', () => {
+      PageFiltersStore.onInitializeUrlState({
+        projects: [999],
+        environments: [],
+        datetime: {period: '14d', start: null, end: null, utc: null},
+      });
       render(
         <PrimaryNavigationContextProvider>
           <Navigation />
@@ -737,11 +777,60 @@ describe('desktop navigation', () => {
         })
       );
 
-      await waitFor(() =>
-        expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
-          'href',
-          '/settings/org-slug/projects/project-slug/'
-        )
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/second-project/'
+      );
+    });
+
+    it('falls back to a bookmarked project, then a project the user is a member of', () => {
+      ProjectsStore.loadInitialData([
+        ProjectFixture({id: '1', slug: 'a-other', isMember: false}),
+        ProjectFixture({id: '2', slug: 'b-member', isMember: true}),
+        ProjectFixture({
+          id: '3',
+          slug: 'c-bookmarked',
+          isMember: false,
+          isBookmarked: true,
+        }),
+      ]);
+      sessionStorage.setItem(
+        getSettingsLastProjectKey('org-slug'),
+        JSON.stringify('12345')
+      );
+      const {unmount} = render(
+        <PrimaryNavigationContextProvider>
+          <Navigation />
+        </PrimaryNavigationContextProvider>,
+        navigationContext({
+          organization: settingsV3,
+          initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
+        })
+      );
+
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/c-bookmarked/'
+      );
+      unmount();
+
+      ProjectsStore.loadInitialData([
+        ProjectFixture({id: '1', slug: 'a-other', isMember: false}),
+        ProjectFixture({id: '2', slug: 'b-member', isMember: true}),
+      ]);
+      render(
+        <PrimaryNavigationContextProvider>
+          <Navigation />
+        </PrimaryNavigationContextProvider>,
+        navigationContext({
+          organization: settingsV3,
+          initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
+        })
+      );
+
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/b-member/'
       );
     });
 

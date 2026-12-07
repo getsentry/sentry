@@ -222,30 +222,33 @@ def _distinct_onsets(
     start, then metric.
 
     One incident often opens episodes on several metrics (latency, then failures). An
-    episode starting within `tolerance` of an open episode on another metric is the same
-    onset.
+    episode starting within `tolerance` of an open episode of an onset is part of that
+    onset, unless the onset already has an episode on its metric.
     """
     onsets: set[datetime] = set()
-    # Open onset episodes within `tolerance`, not yet paired with another metric.
-    unpaired: list[tuple[Metric, Episode]] = []
+    # Onsets that can still take episodes: the episode on each of their metrics.
+    open_onsets: list[dict[Metric, Episode]] = []
     for metric, episode in episodes:
         if not _observed_at(joint_coverage, episode.start):
             continue
-        unpaired = [
-            (other_metric, other)
-            for other_metric, other in unpaired
-            if episode.start - other.start <= tolerance
-            and ((end := other.ended_at) is None or episode.start < end)
+        open_onsets = [
+            members
+            for members in open_onsets
+            if any(
+                episode.start - other.start <= tolerance
+                and ((end := other.ended_at) is None or episode.start < end)
+                for other in members.values()
+            )
         ]
-        # Pair with the nearest other-metric episode only once, so a long episode can't
-        # absorb repeated starts.
-        for index in reversed(range(len(unpaired))):
-            if unpaired[index][0] != metric:
-                unpaired.pop(index)
+        # Join the nearest onset at most once per metric, so a long episode can't absorb
+        # repeated starts.
+        for members in reversed(open_onsets):
+            if metric not in members:
+                members[metric] = episode
                 break
         else:
             onsets.add(episode.start)
-            unpaired.append((metric, episode))
+            open_onsets.append({metric: episode})
     return sorted(onsets)
 
 

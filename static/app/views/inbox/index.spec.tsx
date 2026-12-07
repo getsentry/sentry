@@ -13,6 +13,7 @@ import {
   screen,
   userEvent,
   waitFor,
+  within,
 } from 'sentry-test/reactTestingLibrary';
 
 import {Container} from '@sentry/scraps/layout';
@@ -580,6 +581,43 @@ describe('Inbox', () => {
     );
   });
 
+  it('reopens the issue drawer for the next previewed issue', async () => {
+    const otherIssueId = '7656018582';
+    const nextPath = `/organizations/org-slug/inbox/issue/${otherIssueId}/`;
+    mockIssuePreviewRequests(issueItem.subject.id, [
+      ActivityFeedFixture({id: '123', data: {text: 'First issue comment'}}),
+    ]);
+    mockIssuePreviewRequests(otherIssueId, [
+      ActivityFeedFixture({id: '456', data: {text: 'Next issue comment'}}),
+    ]);
+    const {router} = render(<Inbox />, {
+      organization,
+      initialRouterConfig: {
+        ...INBOX_ROUTER_CONFIG,
+        location: {
+          pathname: `/organizations/org-slug/inbox/issue/${issueItem.subject.id}/`,
+          query: {subjectType: 'issue', drawer: 'activity'},
+        },
+      },
+    });
+
+    const drawer = await screen.findByRole('complementary', {name: 'Issue Activity'});
+    expect(await within(drawer).findByText('First issue comment')).toBeInTheDocument();
+
+    act(() => router.navigate(`${nextPath}?subjectType=issue&drawer=activity`));
+
+    // The first issue's drawer closes, and one opens for the next issue.
+    await waitFor(() => {
+      const nextDrawer = screen.getByRole('complementary', {name: 'Issue Activity'});
+      expect(within(nextDrawer).getByText('Next issue comment')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('First issue comment')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Close Drawer'}));
+    await waitFor(() => expect(router.location.query).toEqual({subjectType: 'issue'}));
+    expect(router.location.pathname).toBe(nextPath);
+  });
+
   it('reveals the linked activity inside a collapsed status rollup', async () => {
     const scrollIntoView = jest.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
@@ -715,6 +753,34 @@ describe('Inbox', () => {
     await userEvent.click(checkbox);
 
     expect(checkbox).not.toBeChecked();
+  });
+
+  it('selects and clears a checkbox range with Shift-click', async () => {
+    const user = userEvent.setup();
+    render(<Inbox />, {organization, initialRouterConfig: INBOX_ROUTER_CONFIG});
+
+    const firstCheckbox = await screen.findByRole('checkbox', {
+      name: `Select ${issueItem.subject.title}`,
+    });
+    const middleCheckbox = screen.getByRole('checkbox', {
+      name: `Select ${notebookItem.subject.title}`,
+    });
+    const lastCheckbox = screen.getByRole('checkbox', {
+      name: `Select ${readNotebookItem.subject.title}`,
+    });
+
+    await user.click(firstCheckbox);
+    await user.keyboard('{Shift>}');
+    await user.click(lastCheckbox);
+    expect(middleCheckbox).toBeChecked();
+    expect(lastCheckbox).toBeChecked();
+
+    await user.click(middleCheckbox);
+    await user.keyboard('{/Shift}');
+
+    expect(firstCheckbox).toBeChecked();
+    expect(middleCheckbox).not.toBeChecked();
+    expect(lastCheckbox).not.toBeChecked();
   });
 
   describe('individual actions', () => {

@@ -247,7 +247,7 @@ function SecondarySidebarWrapper(props: NavigationTourElementProps) {
 }
 
 const ResizeHandle = styled('div')<{atMaxWidth: boolean; atMinWidth: boolean}>`
-  z-index: ${p => p.theme.zIndex.drawer + 2};
+  z-index: ${p => p.theme.zIndex.dragHandle};
   cursor: ${p => (p.atMinWidth ? 'e-resize' : p.atMaxWidth ? 'w-resize' : 'ew-resize')};
 
   &:hover,
