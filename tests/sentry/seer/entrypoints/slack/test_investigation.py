@@ -45,6 +45,8 @@ class AnnouncementTestBase(TestCase):
     def announce(self, integration_id: int | None = None) -> None:
         announce_investigation(
             investigation=self.investigation,
+            headline="Checkout is slow",
+            summary="A slow query blocked checkout",
             workflow_run_id=WORKFLOW_RUN_ID,
             integration_id=integration_id or self.integration.id,
             channel_id=CHANNEL_ID,
@@ -60,11 +62,16 @@ class AnnounceInvestigationTest(AnnouncementTestBase):
 
         (message,) = self.posts()
         assert message["channel"] == CHANNEL_ID
-        assert message["text"] == "Checkout is slow"
+        assert message["text"] == "Seer looked into the Checkout p95 latency alert"
         thread = NotificationThread.objects.get(object_id=self.investigation.id)
         assert thread.thread_identifier == ANNOUNCEMENT_TS
         assert thread.target_id == CHANNEL_ID
         assert thread.provider_key == "slack"
+        assert thread.provider_data == {
+            "announced_run_id": WORKFLOW_RUN_ID,
+            "alert_headline": "Checkout is slow",
+            "alert_summary": "A slow query blocked checkout",
+        }
 
     def test_nothing_is_posted_without_the_feature(self) -> None:
         with self.feature({"organizations:investigations-first-class-slack": False}):
@@ -127,19 +134,18 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
         update = self.mock_update.call_args.kwargs
         assert update["channel"] == CHANNEL_ID
         assert update["ts"] == ANNOUNCEMENT_TS
-        assert update["text"] == "Checkout is slow because of a lock"
+        assert update["text"] == "Seer looked into the Checkout p95 latency alert"
         (entity,) = update["metadata"]["entities"]
         assert entity["external_ref"]["id"] == f"{self.organization.id}:{self.investigation.id}"
-        assert (
-            entity["entity_payload"]["attributes"]["title"]["text"]
-            == "Checkout is slow because of a lock"
-        )
+        assert entity["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
 
     def test_every_announcement_is_edited(self) -> None:
         self.announce()
         with mock_slack_response("chat_postMessage", body={"ok": True, "ts": LATER_TS}):
             announce_investigation(
                 investigation=self.investigation,
+                headline="Checkout is slow because of a lock",
+                summary="A lock blocked checkout",
                 workflow_run_id=LATER_WORKFLOW_RUN_ID,
                 integration_id=self.integration.id,
                 channel_id=CHANNEL_ID,

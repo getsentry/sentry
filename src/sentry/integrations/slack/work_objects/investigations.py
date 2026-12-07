@@ -24,15 +24,14 @@ from sentry.integrations.slack.work_objects.base import (
     SlackWorkObjectLinkType,
     build_entity,
     image_field,
-    slack_users,
+    named_users,
     text_field,
     users_field,
 )
-from sentry.investigations.models import WorkflowRun
+from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.investigations.services.workflow_report import notebook_report
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.organization import Organization
-from sentry.models.organizationmember import OrganizationMember
 from sentry.notebooks.access import has_notebooks_access
 from sentry.notebooks.models import Notebook, NotebookActionRequest, NotebookWorkflowRun
 from sentry.notebooks.models.notebook import NotebookSourceType, NotebookStatus
@@ -62,6 +61,7 @@ DETAIL_CHART_SIZE: ChartSize = {"width": 1200, "height": 400}
 THRESHOLD_SYMBOLS = {"gt": ">", "gte": "≥", "lt": "<", "lte": "≤"}
 ENTITY_TYPE = "slack#/entities/incident"
 DISPLAY_TYPE = "Investigation"
+PARTICIPANTS_NODE = "participants"
 # The flexpane has room for more people than the unfurl card.
 MAX_DETAIL_USERS = 10
 
@@ -102,17 +102,23 @@ def _latest_workflow(notebook: Notebook) -> tuple[NotebookWorkflowRun | None, Wo
     return binding, run
 
 
-def _viewer_ids(notebook: Notebook) -> list[int]:
-    # Viewer rows outlive org membership, so drop people who have left the org.
-    return list(
-        notebook.seen_by.filter(
-            user_id__in=OrganizationMember.objects.filter(
-                organization_id=notebook.organization_id
-            ).values("user_id")
-        )
-        .order_by("-last_seen")
-        .values_list("user_id", flat=True)
-    )
+def get_participant_names(run: WorkflowRun | None) -> list[str]:
+    """The names of the people the run's participants step found to tag, strongest match first."""
+    if run is None:
+        return []
+    outputs = WorkflowNodeRun.objects.filter(
+        run_id=run.id, checkpoint__node_id=PARTICIPANTS_NODE, checkpoint__status="succeeded"
+    ).values_list("checkpoint__state__output__participants", flat=True)[:1]
+    participants = next(iter(outputs), None)
+    if not isinstance(participants, list):
+        return []
+    return [
+        participant["name"].strip()
+        for participant in participants
+        if isinstance(participant, dict)
+        and isinstance(participant.get("name"), str)
+        and participant["name"].strip()
+    ]
 
 
 def get_status(*, notebook: Notebook, run: WorkflowRun | None) -> str:
@@ -255,10 +261,13 @@ def build_investigation_entity(
     notebook: Notebook,
     integration: Integration | RpcIntegration,
     app_unfurl_url: str | None = None,
+    title: str | None = None,
+    summary: str | None = None,
 ) -> EntityMetadata:
     """
     The Work Object for a v2 investigation. Unfurls pass the shared link as `app_unfurl_url`;
-    messages that carry or update the Work Object leave it out.
+    messages that carry or update the Work Object leave it out. Messages posted before the
+    notebook is written pass their own `title` and `summary`.
     """
     binding, run = _latest_workflow(notebook)
     next_step = get_next_step(binding=binding)
@@ -271,7 +280,7 @@ def build_investigation_entity(
         display_type=DISPLAY_TYPE,
         url=notebook.get_absolute_url(),
         app_unfurl_url=app_unfurl_url,
-        title=notebook.title,
+        title=title or notebook.title,
         last_modified=max(notebook.date_updated, run.date_updated)
         if run
         else notebook.date_updated,
@@ -280,7 +289,7 @@ def build_investigation_entity(
         ),
         custom_fields=[
             # Slack labels the standard description field, so the summary is a custom field.
-            text_field(key="summary", label="", value=notebook.summary),
+            text_field(key="summary", label="", value=summary or notebook.summary),
             # Only breached metrics notebooks get a chart; the field is left out for the rest.
             image_field(
                 key="chart",
@@ -296,7 +305,7 @@ def build_investigation_entity(
             users_field(
                 key="participants",
                 label="Participants",
-                users=slack_users(integration=integration, user_ids=_viewer_ids(notebook)),
+                users=named_users(get_participant_names(run)),
             ),
         ],
         display_order=["summary", "chart", "next_step", "status", "participants"],
@@ -383,11 +392,7 @@ def build_investigation_details(
             users_field(
                 key="participants",
                 label="Participants",
-                users=slack_users(
-                    integration=integration,
-                    user_ids=_viewer_ids(notebook),
-                    limit=MAX_DETAIL_USERS,
-                ),
+                users=named_users(get_participant_names(run), limit=MAX_DETAIL_USERS),
             ),
         ],
         display_order=[
