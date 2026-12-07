@@ -103,8 +103,6 @@ function buildTitle(data: SnapshotDetailsApiResponse): EntityHeaderTitleProps {
     value: data.app_id || t('Unknown App'),
     tags: [
       approvalTag(data),
-      // Beside the status they explain, and outside it, so they stay visible
-      // whatever that status turns out to be.
       approvers.length > 0 ? (
         <EntityHeaderPeople
           key="approvers"
