@@ -13,6 +13,7 @@ from sentry.integrations.slack.work_objects.investigations import (
     build_investigation_entity,
     get_breached_metric_query,
     get_notebook,
+    get_participants,
     get_status,
 )
 from sentry.investigations.models import WorkflowRun
@@ -149,7 +150,7 @@ class BuildInvestigationEntityTest(TestCase):
         self.create_notebook_action_request(
             self.notebook, workflow_run=binding, primary=True, title="Filter out synthetic tests"
         )
-        self.tag(run, [{"name": self.user.name, "email": self.user.email}])
+        self.tag(run, [{"name": "Helly R.", "email": self.user.email}])
         shared_url = f"{self.notebook.get_absolute_url()}?tab=report"
 
         assert self.build(shared_url) == {
@@ -263,6 +264,25 @@ class BuildInvestigationEntityTest(TestCase):
             {"text": "Mark S."},
             {"text": "+1 more"},
         ]
+
+    def test_malformed_participants_are_dropped(self) -> None:
+        run = self.start_run(status="succeeded")
+        self.create_workflow_node_run(
+            run,
+            "participants",
+            {
+                "output_schema": "ParticipantsArtifact",
+                "output": {
+                    "participants": [
+                        {"name": "Helly R.", "email": None},
+                        {"email": "nameless@example.com"},
+                        "Mark S.",
+                    ]
+                },
+            },
+        )
+
+        assert get_participants(run) == [{"name": "Helly R."}]
 
     def test_status_only(self) -> None:
         self.notebook.update(summary=None)
@@ -441,7 +461,7 @@ class BuildInvestigationDetailsTest(TestCase):
             title="Roll back release 1.2",
             rationale="It's the only change in the window.",
         )
-        tag_participants(self, run, [{"name": self.user.name, "email": self.user.email}])
+        tag_participants(self, run, [{"name": "Helly R.", "email": self.user.email}])
         slack_user = {"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}}
 
         details = build_investigation_details(

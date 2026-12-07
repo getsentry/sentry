@@ -175,16 +175,15 @@ class SlackUsersTest(TestCase):
                 {"name": "Seer's name for them", "email": self.user.email.upper()},
                 {"name": "Outsider", "email": outsider.email},
                 {"name": "Helly R."},
-                {"name": "", "email": "nameless@example.com"},
                 {"name": "Dylan G."},
             ],
-            limit=4,
+            limit=3,
         )
 
-        # Unlinked people show by name, never by email; a nameless one counts toward "more".
+        # Unlinked people show by name, never by email.
         assert [user.to_dict() for user in users] == [
             {"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}},
             {"type": "slack#/types/user", "user": {"text": "Outsider"}},
             {"type": "slack#/types/user", "user": {"text": "Helly R."}},
-            {"type": "slack#/types/user", "user": {"text": "+2 more"}},
+            {"type": "slack#/types/user", "user": {"text": "+1 more"}},
         ]

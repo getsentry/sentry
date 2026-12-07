@@ -30,6 +30,7 @@ from sentry.integrations.slack.work_objects.base import (
 )
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.investigations.services.workflow_report import notebook_report
+from sentry.investigations.types import InvestigationParticipant, parse_participants_artifact
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.organization import Organization
 from sentry.notebooks.access import has_notebooks_access
@@ -102,15 +103,15 @@ def _latest_workflow(notebook: Notebook) -> tuple[NotebookWorkflowRun | None, Wo
     return binding, run
 
 
-def get_participants(run: WorkflowRun | None) -> list[dict[str, Any]]:
+def get_participants(run: WorkflowRun | None) -> list[InvestigationParticipant]:
     """The people Seer found to tag for the run, strongest match first."""
     if run is None:
         return []
     outputs = WorkflowNodeRun.objects.filter(
         run_id=run.id, checkpoint__node_id=PARTICIPANTS_NODE, checkpoint__status="succeeded"
-    ).values_list("checkpoint__state__output__participants", flat=True)[:1]
-    participants = next(iter(outputs), None)
-    return participants if isinstance(participants, list) else []
+    ).values_list("checkpoint__state__output", flat=True)[:1]
+    artifact = parse_participants_artifact(next(iter(outputs), None))
+    return artifact["participants"] if artifact else []
 
 
 def get_status(*, notebook: Notebook, run: WorkflowRun | None) -> str:
