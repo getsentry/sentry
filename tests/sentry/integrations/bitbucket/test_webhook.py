@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import orjson
 from rest_framework.response import Response
 
 from fixtures.bitbucket import PUSH_EVENT_EXAMPLE
@@ -142,7 +145,12 @@ class PushEventWebhookTest(WebhookBaseTest):
 
         mock_logger.info.assert_any_call(
             "integrations:bitbucket.webhook.no-secret",
-            extra={"organization_id": self.organization_id, "integration_id": self.integration.id},
+            extra={
+                "organization_id": self.organization_id,
+                "integration_id": self.integration.id,
+                "has_pending_secret": False,
+                "signed": False,
+            },
         )
 
     @patch("sentry.integrations.bitbucket.webhook.PushEventWebhook.__call__")
@@ -251,8 +259,16 @@ class PushEventWebhookTest(WebhookBaseTest):
         assert repo_out_of_date_url.url == "https://bitbucket.org/maxbittker/newsdiffs"
 
 
+def sign(secret: str) -> str:
+    # The test client re-encodes raw_data as compact JSON, so sign that body.
+    body = orjson.dumps(orjson.loads(PUSH_EVENT_EXAMPLE))
+    digest = hmac.new(secret.encode("utf-8"), msg=body, digestmod=hashlib.sha256)
+    return f"sha256={digest.hexdigest()}"
+
+
 class WebhookSignatureTest(WebhookBaseTest):
     method = "post"
+    metadata: dict[str, Any] = {"webhook_secret": "test_secret"}
 
     def setUp(self) -> None:
         super().setUp()
@@ -262,7 +278,7 @@ class WebhookSignatureTest(WebhookBaseTest):
                 provider="bitbucket",
                 external_id="bitbucket_external_id",
                 name="Hello world",
-                metadata={"webhook_secret": "test_secret"},
+                metadata=self.metadata,
             )
             integration.add_organization(self.organization)
 
@@ -309,3 +325,70 @@ class WebhookSignatureTest(WebhookBaseTest):
         response = self.send_signed_webhook()
         assert response.status_code == 400
         assert response.data["detail"]["message"] == "Signature method is not supported"
+
+
+class WebhookPendingSecretSignatureTest(WebhookSignatureTest):
+    metadata = {"webhook_secret": "test_secret", "pending_webhook_secret": "pending_secret"}
+
+    def test_accepts_pending_secret(self) -> None:
+        self.signature = sign("pending_secret")
+        assert self.send_signed_webhook().status_code == 204
+
+
+class WebhookOnlyPendingSecretSignatureTest(WebhookBaseTest):
+    method = "post"
+
+    def setUp(self) -> None:
+        super().setUp()
+
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.pending_integration = self.create_provider_integration(
+                provider="bitbucket",
+                external_id="bitbucket_external_id",
+                name="Hello world",
+                metadata={"pending_webhook_secret": "pending_secret"},
+            )
+            self.pending_integration.add_organization(self.organization)
+
+        self.create_repository(integration_id=self.pending_integration.id)
+
+    def send_webhook_with_signature(self, signature: str | None) -> Response:
+        headers = dict(HTTP_X_EVENT_KEY="repo:push", REMOTE_ADDR=BITBUCKET_IP)
+        if signature is not None:
+            headers["HTTP_X_HUB_SIGNATURE"] = signature
+        return self.get_response(
+            self.organization_id, raw_data=PUSH_EVENT_EXAMPLE, extra_headers=headers
+        )
+
+    @patch("sentry.integrations.bitbucket.webhook.logger")
+    def test_accepts_pending_secret(self, mock_logger: MagicMock) -> None:
+        assert self.send_webhook_with_signature(sign("pending_secret")).status_code == 204
+        assert "integrations:bitbucket.webhook.no-secret" not in [
+            call.args[0] for call in mock_logger.info.call_args_list
+        ]
+
+    @patch("sentry.integrations.bitbucket.webhook.logger")
+    def test_accepts_other_secret_unverified(self, mock_logger: MagicMock) -> None:
+        assert self.send_webhook_with_signature(sign("other_secret")).status_code == 204
+        mock_logger.info.assert_any_call(
+            "integrations:bitbucket.webhook.no-secret",
+            extra={
+                "organization_id": self.organization_id,
+                "integration_id": self.pending_integration.id,
+                "has_pending_secret": True,
+                "signed": True,
+            },
+        )
+
+    @patch("sentry.integrations.bitbucket.webhook.logger")
+    def test_accepts_unsigned_delivery(self, mock_logger: MagicMock) -> None:
+        assert self.send_webhook_with_signature(None).status_code == 204
+        mock_logger.info.assert_any_call(
+            "integrations:bitbucket.webhook.no-secret",
+            extra={
+                "organization_id": self.organization_id,
+                "integration_id": self.pending_integration.id,
+                "has_pending_secret": True,
+                "signed": False,
+            },
+        )

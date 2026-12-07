@@ -25,6 +25,15 @@ def target_webhook_secret(metadata: Mapping[str, Any]) -> str | None:
     return secret if isinstance(secret, str) and secret else None
 
 
+def accepted_webhook_secrets(metadata: Mapping[str, Any]) -> list[str]:
+    """Secrets a delivery may be signed with: the current one and any being rolled out."""
+    return [
+        secret
+        for secret in (metadata.get(WEBHOOK_SECRET_KEY), metadata.get(PENDING_WEBHOOK_SECRET_KEY))
+        if isinstance(secret, str) and secret
+    ]
+
+
 def build_repository_webhook_data(organization_id: int, secret: str) -> dict[str, object]:
     return {
         "description": "sentry-bitbucket-repo-hook",

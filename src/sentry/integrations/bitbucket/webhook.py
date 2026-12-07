@@ -22,6 +22,11 @@ from sentry.api.exceptions import SentryAPIException
 from sentry.api.utils import to_valid_int_id
 from sentry.integrations.base import IntegrationDomain
 from sentry.integrations.bitbucket.constants import BITBUCKET_IP_RANGES, BITBUCKET_IPS
+from sentry.integrations.bitbucket.webhook_config import (
+    PENDING_WEBHOOK_SECRET_KEY,
+    WEBHOOK_SECRET_KEY,
+    accepted_webhook_secrets,
+)
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.source_code_management.webhook import SCMWebhook
 from sentry.integrations.types import IntegrationProviderSlug
@@ -46,12 +51,14 @@ def is_valid_signature(body: bytes, secret: str, signature: str) -> bool:
         msg=body,
         digestmod=hashlib.sha256,
     )
-    expected_signature = hash_object.hexdigest()
+    return hmac.compare_digest(hash_object.hexdigest(), signature)
 
-    if not hmac.compare_digest(expected_signature, signature):
-        logger.info("integrations:bitbucket.webhook.invalid-signature")
-        return False
-    return True
+
+def has_valid_signature(body: bytes, secrets: list[str], signature_header: str) -> bool:
+    method, _, signature = signature_header.partition("=")
+    return method == "sha256" and any(
+        is_valid_signature(body, secret, signature) for secret in secrets
+    )
 
 
 class WebhookMissingSignatureException(SentryAPIException):
@@ -255,22 +262,33 @@ class BitbucketWebhookEndpoint(Endpoint):
         if integration is None:
             raise Http404()
 
-        if "webhook_secret" in integration.metadata:
-            secret = integration.metadata["webhook_secret"]
+        secrets = accepted_webhook_secrets(integration.metadata)
+        signature_header: str = request.META.get("HTTP_X_HUB_SIGNATURE", "")
+        log_extra = {"organization_id": organization.id, "integration_id": integration.id}
+        # Hooks are signed with the current secret or, while one is being rolled out, the
+        # pending one.
+        if WEBHOOK_SECRET_KEY in integration.metadata:
             try:
-                method, signature = request.META["HTTP_X_HUB_SIGNATURE"].split("=", 1)
-            except (IndexError, KeyError, ValueError):
+                method, signature = signature_header.split("=", 1)
+            except ValueError:
                 raise WebhookMissingSignatureException()
 
             if method != "sha256":
                 raise WebhookUnsupportedSignatureMethodException()
 
-            if not is_valid_signature(request.body, secret, signature):
+            if not any(is_valid_signature(request.body, secret, signature) for secret in secrets):
+                logger.info("integrations:bitbucket.webhook.invalid-signature", extra=log_extra)
                 raise WebhookInvalidSignatureException()
-        else:
+        elif not has_valid_signature(request.body, secrets, signature_header):
+            # Until the integration has a current secret, hooks may not carry one, so
+            # deliveries are accepted unverified.
             logger.info(
                 "integrations:bitbucket.webhook.no-secret",
-                extra={"organization_id": organization.id, "integration_id": integration.id},
+                extra={
+                    **log_extra,
+                    "has_pending_secret": PENDING_WEBHOOK_SECRET_KEY in integration.metadata,
+                    "signed": bool(signature_header),
+                },
             )
 
         event_handler = handler()
