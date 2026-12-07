@@ -3,7 +3,8 @@ import type {BillingPackagesResponse} from 'admin/views/billingPackages/types';
 /**
  * A trimmed copy of a real response from
  * `/_admin/cells/$region/billing-packages/` with the Seer credits option off:
- * seven of the packages, a few line items each, and the first tiers of each.
+ * seven of the packages, and the first tiers of the line items the specs read.
+ * Catalogs and the line items no spec reads are left out.
  */
 export function BillingPackagesFixture(): BillingPackagesResponse {
   return {
@@ -14,14 +15,7 @@ export function BillingPackagesFixture(): BillingPackagesResponse {
         title: 'Team',
         adminTitle: 'AM3 Team',
         availability: 'on_sale',
-        catalogs: [
-          {
-            catalog: 'new_orgs',
-            acquisition: 'self_serve',
-            isDefault: true,
-            isFree: false,
-          },
-        ],
+        catalogs: [],
         sponsorships: [],
         isEnterprise: false,
         userSelectable: true,
@@ -121,26 +115,7 @@ export function BillingPackagesFixture(): BillingPackagesResponse {
         title: 'Developer',
         adminTitle: 'AM3 Developer',
         availability: 'on_sale',
-        catalogs: [
-          {
-            catalog: 'new_orgs',
-            acquisition: 'self_serve',
-            isDefault: false,
-            isFree: true,
-          },
-          {
-            catalog: 'AM2 Team',
-            acquisition: 'self_serve',
-            isDefault: false,
-            isFree: true,
-          },
-          {
-            catalog: 'AM1 Team',
-            acquisition: 'self_serve',
-            isDefault: false,
-            isFree: true,
-          },
-        ],
+        catalogs: [],
         sponsorships: [],
         isEnterprise: false,
         userSelectable: true,
@@ -149,24 +124,7 @@ export function BillingPackagesFixture(): BillingPackagesResponse {
         seerBilling: 'none',
         intervals: [1],
         basePriceCents: {'1': 0},
-        lineItems: [
-          {
-            uid: 'c2fa2600-1075-4855-99a2-f11e35baffde',
-            key: 'errors',
-            name: 'Errors',
-            singularName: 'Error',
-            unitName: 'count',
-            included: 5000,
-            isUnlimited: false,
-            billingType: 'invoice_cycle',
-            isOptionalAddOn: false,
-            sharedPool: null,
-            reservedTiers: [],
-            drawdownTiers: [],
-            paygTiers: [],
-            uncappedTiers: [],
-          },
-        ],
+        lineItems: [],
         sharedPools: [],
       },
       {
@@ -174,14 +132,7 @@ export function BillingPackagesFixture(): BillingPackagesResponse {
         title: 'Business',
         adminTitle: 'AM3 Business',
         availability: 'on_sale',
-        catalogs: [
-          {
-            catalog: 'new_orgs',
-            acquisition: 'self_serve',
-            isDefault: false,
-            isFree: false,
-          },
-        ],
+        catalogs: [],
         sponsorships: [],
         isEnterprise: false,
         userSelectable: true,
@@ -190,34 +141,7 @@ export function BillingPackagesFixture(): BillingPackagesResponse {
         seerBilling: 'seats',
         intervals: [1, 12],
         basePriceCents: {'1': 8900, '12': 96000},
-        lineItems: [
-          {
-            uid: 'c2fa2600-1075-4855-99a2-f11e35baffde',
-            key: 'errors',
-            name: 'Errors',
-            singularName: 'Error',
-            unitName: 'count',
-            included: 50000,
-            isUnlimited: false,
-            billingType: 'invoice_cycle',
-            isOptionalAddOn: false,
-            sharedPool: null,
-            reservedTiers: [
-              {volume: 50000, priceCents: {'1': 0, '12': 0}, addedUnitPriceCents: null},
-              {
-                volume: 100000,
-                priceCents: {'1': 4500, '12': 48600},
-                addedUnitPriceCents: '0.09',
-              },
-            ],
-            drawdownTiers: [],
-            paygTiers: [
-              {start: 50000, unitPriceCents: {'1': '0.11125', '12': '0.11125'}},
-              {start: 100000, unitPriceCents: {'1': '0.0625', '12': '0.0625'}},
-            ],
-            uncappedTiers: [],
-          },
-        ],
+        lineItems: [],
         sharedPools: [],
       },
       {
@@ -234,26 +158,7 @@ export function BillingPackagesFixture(): BillingPackagesResponse {
         seerBilling: 'seats',
         intervals: [1, 12],
         basePriceCents: {'1': 0, '12': 0},
-        lineItems: [
-          {
-            uid: 'c2fa2600-1075-4855-99a2-f11e35baffde',
-            key: 'errors',
-            name: 'Errors',
-            singularName: 'Error',
-            unitName: 'count',
-            included: 50000,
-            isUnlimited: false,
-            billingType: 'invoice_cycle',
-            isOptionalAddOn: false,
-            sharedPool: null,
-            reservedTiers: [],
-            drawdownTiers: [],
-            paygTiers: [
-              {start: 50000, unitPriceCents: {'1': '0.11125', '12': '0.11125'}},
-            ],
-            uncappedTiers: [],
-          },
-        ],
+        lineItems: [],
         sharedPools: [],
       },
       {
@@ -350,14 +255,7 @@ export function BillingPackagesFixture(): BillingPackagesResponse {
         title: 'Sponsored Team',
         adminTitle: 'AM3 Sponsored Team',
         availability: 'sponsored',
-        catalogs: [
-          {
-            catalog: 'new_orgs',
-            acquisition: 'unspecified',
-            isDefault: false,
-            isFree: false,
-          },
-        ],
+        catalogs: [],
         sponsorships: ['education'],
         isEnterprise: false,
         userSelectable: false,
@@ -396,14 +294,7 @@ export function BillingPackagesFixture(): BillingPackagesResponse {
         title: 'Team',
         adminTitle: 'AM2 Team',
         availability: 'on_sale_to_existing_generation',
-        catalogs: [
-          {
-            catalog: 'AM2 Team',
-            acquisition: 'self_serve',
-            isDefault: true,
-            isFree: false,
-          },
-        ],
+        catalogs: [],
         sponsorships: [],
         isEnterprise: false,
         userSelectable: true,
@@ -412,26 +303,7 @@ export function BillingPackagesFixture(): BillingPackagesResponse {
         seerBilling: 'seats',
         intervals: [1, 12],
         basePriceCents: {'1': 2900, '12': 31200},
-        lineItems: [
-          {
-            uid: 'c2fa2600-1075-4855-99a2-f11e35baffde',
-            key: 'errors',
-            name: 'Errors',
-            singularName: 'Error',
-            unitName: 'count',
-            included: 50000,
-            isUnlimited: false,
-            billingType: 'invoice_cycle',
-            isOptionalAddOn: false,
-            sharedPool: null,
-            reservedTiers: [
-              {volume: 50000, priceCents: {'1': 0, '12': 0}, addedUnitPriceCents: null},
-            ],
-            drawdownTiers: [],
-            paygTiers: [{start: 50000, unitPriceCents: {'1': '0.0377', '12': '0.0377'}}],
-            uncappedTiers: [],
-          },
-        ],
+        lineItems: [],
         sharedPools: [],
       },
     ],
