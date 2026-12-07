@@ -903,6 +903,12 @@ def run_symbolicate(
                 return modules, stacktraces, False
     except SymbolicationTimeout:
         metrics.incr("process_profile.symbolicate.timeout", sample_rate=1.0)
+    except OSError as e:
+        if platform != "native":
+            raise
+        # A failed native request should still allow JVM deobfuscation of the chunk.
+        sentry_sdk.capture_exception(e)
+        profile["symbolicator_error"] = {"type": EventErrorType.NATIVE_INTERNAL_FAILURE}
 
     # returns the unsymbolicated data to avoid errors later
     return modules, stacktraces, False

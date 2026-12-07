@@ -11,11 +11,13 @@ from uuid import UUID
 
 import msgpack
 import pytest
+import requests
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
 from sentry.constants import DataCategory
 from sentry.lang.javascript.processing import _handles_frame as is_valid_javascript_frame
+from sentry.models.eventerror import EventErrorType
 from sentry.models.files.file import File
 from sentry.models.organization import Organization
 from sentry.models.project import Project
@@ -407,6 +409,41 @@ def test_android_chunk_symbolicates_native_frames_in_mixed_stacks() -> None:
     ]
     assert java in frames
     assert get_debug_file_id(profile) == UUID(PROGUARD_UUID).hex
+
+
+def test_android_chunk_deobfuscates_jvm_frames_after_native_connection_error() -> None:
+    image = {"type": "elf", "debug_id": "826cae05-e1ab-71dc-7a39-bd9582570933"}
+    mapping = {"type": "proguard", "uuid": PROGUARD_UUID}
+    native = {"platform": "native", "instruction_addr": "0x100"}
+    profile: dict[str, Any] = {
+        "platform": "android",
+        "version": "2",
+        "chunk_id": "c" * 32,
+        "debug_meta": {"images": [image, mapping]},
+        "profile": {
+            "frames": [native.copy(), {"platform": "java", "function": "a"}],
+            "stacks": [[0, 1]],
+        },
+    }
+    project = mock.Mock(spec=Project)
+    with (
+        patch("sentry.profiles.task.Symbolicator") as client,
+        patch("sentry.profiles.task._track_failed_outcome") as failed_outcome,
+    ):
+        client.return_value.process_payload.side_effect = requests.ConnectionError()
+        client.return_value.process_jvm.return_value = {
+            "status": "completed",
+            "stacktraces": [{"frames": [{"index": 1, "module": "Main", "function": "onClick"}]}],
+        }
+        assert _symbolicate_profile(profile, project)
+        _deobfuscate(profile, project)
+        failed_outcome.assert_not_called()
+
+    assert profile["symbolicator_error"]["type"] == EventErrorType.NATIVE_INTERNAL_FAILURE
+    assert profile["debug_meta"]["images"] == [image, mapping]
+    assert profile["profile"]["stacks"] == [[0, 1]]
+    assert profile["profile"]["frames"][0] == native
+    assert profile["profile"]["frames"][1]["function"] == "onClick"
 
 
 def test_process_symbolicator_results_for_sample() -> None:
