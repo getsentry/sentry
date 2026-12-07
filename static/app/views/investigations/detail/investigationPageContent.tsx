@@ -344,8 +344,12 @@ export function InvestigationPageContent({
   );
   const triggerChartSource = getTriggerChartSource(investigation.source);
   const triggerChart = triggerChartSource ? (
-    // Keyed so it stays mounted when the run's status lands above it.
-    <InvestigationTriggerChart key="trigger-chart" trigger={triggerChartSource} />
+    // Keyed so it stays mounted when the run's status lands above it, and
+    // remounts with its own zoom when the page swaps investigations.
+    <InvestigationTriggerChart
+      key={`trigger-chart-${investigation.id}`}
+      trigger={triggerChartSource}
+    />
   ) : null;
   const showActivity = isInvestigationRunDone(investigation);
   // While Seer works, the chart sits under the run's status so the viewer has
