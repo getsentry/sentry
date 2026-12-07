@@ -826,6 +826,35 @@ describe('SearchQueryBuilder', () => {
       expect(mockOnChange).toHaveBeenCalledWith('ab', expect.anything());
     });
 
+    it('does not call onChange or onSearch when initialQuery changes to the displayed uncommitted query', async () => {
+      const mockOnChange = jest.fn();
+      const mockOnSearch = jest.fn();
+      const {rerender} = render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery="browser.name:firefox"
+          onChange={mockOnChange}
+          onSearch={mockOnSearch}
+        />
+      );
+      await userEvent.click(getLastInput());
+      await userEvent.keyboard('foo{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}');
+      await screen.findByRole('row', {name: 'foo'});
+
+      rerender(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery="browser.name:firefox foo"
+          onChange={mockOnChange}
+          onSearch={mockOnSearch}
+        />
+      );
+      await userEvent.click(document.body);
+
+      expect(mockOnChange).not.toHaveBeenCalled();
+      expect(mockOnSearch).not.toHaveBeenCalled();
+    });
+
     it('calls onSearch when it remounts inside a provider holding a different query', async () => {
       const mockOnSearch = jest.fn();
       const {rerender} = render(

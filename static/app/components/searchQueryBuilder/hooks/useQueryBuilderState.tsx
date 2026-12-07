@@ -1330,11 +1330,10 @@ export function useQueryBuilderState({
 
         return {
           ...nextState,
-          // Committing what the user typed, or a replaceRawSearchKeys rewrite, still emits.
+          // A replaceRawSearchKeys rewrite still emits.
           committedQueryFromInitialQuery:
             action.type === 'UPDATE_QUERY' &&
             Boolean(action.fromInitialQuery) &&
-            action.query !== state.query &&
             action.query === nextState.committedQuery,
         };
       },
