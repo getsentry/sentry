@@ -367,25 +367,31 @@ def run_agentic_triage_for_org(
         "organizations:token-billed-seer-enabled", organization
     )
 
+    # Free-cohort orgs receive Agentic triage without a subscription.
+    prior_passes_quota_check = is_free_cohort_org(organization) or has_autofix_quota()
+    prior_scheduled_run_allowed = (
+        not scheduled_token_billed or _had_scheduled_run_before_token_billing(organization)
+    )
+    # After the move to token billing, only orgs in a pre-migration cohort keep
+    # scheduled runs; the quota check passes for every token-billed org.
+    cohort_passes_quota_check = cohort is not None or has_autofix_quota()
+    cohort_scheduled_run_allowed = not scheduled_token_billed or cohort is not None
+
     if cohort_gating:
-        # After the move to token billing, only orgs in a pre-migration cohort keep
-        # scheduled runs; the quota check passes for every token-billed org.
-        passes_quota_check = cohort is not None or has_autofix_quota()
-        scheduled_run_allowed = not scheduled_token_billed or cohort is not None
+        passes_quota_check = cohort_passes_quota_check
+        scheduled_run_allowed = cohort_scheduled_run_allowed
     else:
-        # Free-cohort orgs receive Agentic triage without a subscription.
-        passes_quota_check = is_free_cohort_org(organization) or has_autofix_quota()
-        scheduled_run_allowed = (
-            not scheduled_token_billed or _had_scheduled_run_before_token_billing(organization)
+        passes_quota_check = prior_passes_quota_check
+        scheduled_run_allowed = prior_scheduled_run_allowed
+
+    if is_scheduled:
+        _record_cohort_gating_shadow(
+            organization,
+            cohort=cohort,
+            cohort_gating=cohort_gating,
+            admitted=prior_passes_quota_check and prior_scheduled_run_allowed,
+            admitted_by_cohort=cohort_passes_quota_check and cohort_scheduled_run_allowed,
         )
-        if is_scheduled:
-            _record_cohort_gating_shadow(
-                organization,
-                cohort=cohort,
-                admitted=passes_quota_check and scheduled_run_allowed,
-                admitted_by_cohort=cohort is not None
-                or (not scheduled_token_billed and has_autofix_quota()),
-            )
 
     if not passes_quota_check and is_scheduled:
         existing_run = SeerWorkflowRun.objects.filter(
@@ -467,6 +473,7 @@ def _record_cohort_gating_shadow(
     organization: Organization,
     *,
     cohort: AgenticTriageCohort | None,
+    cohort_gating: bool,
     admitted: bool,
     admitted_by_cohort: bool,
 ) -> None:
@@ -477,6 +484,7 @@ def _record_cohort_gating_shadow(
             "admitted": admitted,
             "admitted_by_cohort": admitted_by_cohort,
             "cohort": cohort.value if cohort is not None else "none",
+            "cohort_gating": cohort_gating,
         },
     )
     if admitted != admitted_by_cohort:
@@ -486,6 +494,7 @@ def _record_cohort_gating_shadow(
                 "organization_id": organization.id,
                 "admitted": admitted,
                 "admitted_by_cohort": admitted_by_cohort,
+                "cohort_gating": cohort_gating,
             },
         )
 

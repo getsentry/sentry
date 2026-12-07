@@ -1070,14 +1070,17 @@ class TestRunAgenticTriageForOrg(AgenticTriageFixtures, TestCase, SnubaTestCase)
         with (
             patch("sentry.tasks.seer.agentic_triage.cron.is_free_cohort_org", return_value=True),
             patch(
-                "sentry.tasks.seer.agentic_triage.cron.quotas.backend.check_seer_quota"
-            ) as mock_quota,
-            patch("sentry.tasks.seer.agentic_triage.cron.run_agentic_triage_execution"),
+                "sentry.tasks.seer.agentic_triage.cron.quotas.backend.check_seer_quota",
+                return_value=False,
+            ),
+            patch(
+                "sentry.tasks.seer.agentic_triage.cron.run_agentic_triage_execution"
+            ) as mock_execution,
         ):
             run_id = run_agentic_triage_for_org(org.id)
 
         assert run_id is not None
-        mock_quota.assert_not_called()
+        mock_execution.assert_called_once()
 
     def _create_prior_run(
         self, org: Organization, *, date_added: datetime, trigger_key: str | None
@@ -1184,10 +1187,9 @@ class TestRunAgenticTriageForOrg(AgenticTriageFixtures, TestCase, SnubaTestCase)
                 "organizations:token-billed-seer-enabled",
             ]
         ):
-            run_id, mock_quota, mock_execution = self._run_scheduled(org)
+            run_id, _, mock_execution = self._run_scheduled(org)
 
         assert run_id is not None
-        mock_quota.assert_not_called()
         mock_execution.assert_called_once()
 
     def test_cohort_gating_skips_token_billed_orgs_without_cohort(self) -> None:
@@ -1224,10 +1226,9 @@ class TestRunAgenticTriageForOrg(AgenticTriageFixtures, TestCase, SnubaTestCase)
         org.update_option(AGENTIC_TRIAGE_COHORT_OPTION, "free")
 
         with self.feature("organizations:seer-agentic-triage-cohort-gating"):
-            run_id, mock_quota, mock_execution = self._run_scheduled(org, has_quota=False)
+            run_id, _, mock_execution = self._run_scheduled(org, has_quota=False)
 
         assert run_id is not None
-        mock_quota.assert_not_called()
         mock_execution.assert_called_once()
 
     def test_cohort_gating_ignores_legacy_free_cohort_option(self) -> None:
@@ -1256,7 +1257,40 @@ class TestRunAgenticTriageForOrg(AgenticTriageFixtures, TestCase, SnubaTestCase)
         mock_count.assert_any_call(
             "night_shift.cohort_gating.shadow",
             1,
-            attributes={"admitted": False, "admitted_by_cohort": True, "cohort": "legacy"},
+            attributes={
+                "admitted": False,
+                "admitted_by_cohort": True,
+                "cohort": "legacy",
+                "cohort_gating": False,
+            },
+        )
+
+    def test_cohort_gating_shadow_recorded_with_gating_on(self) -> None:
+        org = self.create_organization()
+        org.update_option(AGENTIC_TRIAGE_COHORT_OPTION, "legacy")
+
+        with (
+            self.feature(
+                [
+                    "organizations:seer-agentic-triage-cohort-gating",
+                    "organizations:token-billed-seer-enabled",
+                ]
+            ),
+            patch("sentry.tasks.seer.agentic_triage.cron.sentry_sdk.metrics.count") as mock_count,
+        ):
+            run_id, _, mock_execution = self._run_scheduled(org)
+
+        assert run_id is not None
+        mock_execution.assert_called_once()
+        mock_count.assert_any_call(
+            "night_shift.cohort_gating.shadow",
+            1,
+            attributes={
+                "admitted": False,
+                "admitted_by_cohort": True,
+                "cohort": "legacy",
+                "cohort_gating": True,
+            },
         )
 
     def test_cohort_gating_shadow_not_recorded_for_manual_runs(self) -> None:
