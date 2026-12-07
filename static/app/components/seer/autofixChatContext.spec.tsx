@@ -230,10 +230,6 @@ describe('AutofixChatProvider', () => {
       match: [MockApiClient.matchQuery({operation: 'agent_chat_message'})],
       body: {hasEnoughCredits: false},
     });
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/seer/chat-model-selection/`,
-      body: {model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'}},
-    });
 
     render(tree('Why is this issue spiking?'), {organization: creditsOrganization});
     await userEvent.click(await screen.findByRole('button', {name: 'ask-seer'}));
