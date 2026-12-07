@@ -154,10 +154,9 @@ export class VirtualizedViewManager {
     {ref: HTMLElement; space: [number, number]; text: string} | undefined
   > = [];
   /**
-   * The recorded position of a span that was shifted to correct for clock drift. Only registered
-   * for the selected row.
+   * The recorded position of the selected span, if it was shifted to correct for clock drift.
    */
-  clock_drift_ghosts: Array<RegisteredClockDriftGhost | undefined> = [];
+  clock_drift_ghost: RegisteredClockDriftGhost | null = null;
 
   row_depth_padding = 22;
 
@@ -544,13 +543,15 @@ export class VirtualizedViewManager {
     }
   }
 
-  registerClockDriftGhost(ghost: RegisteredClockDriftGhost | null, index: number) {
-    if (!ghost) {
-      this.clock_drift_ghosts[index] = undefined;
-      return;
+  registerClockDriftGhost(ghost: RegisteredClockDriftGhost) {
+    this.clock_drift_ghost = ghost;
+    this.drawClockDriftGhost();
+  }
+
+  unregisterClockDriftGhost(ghost: RegisteredClockDriftGhost) {
+    if (this.clock_drift_ghost === ghost) {
+      this.clock_drift_ghost = null;
     }
-    this.clock_drift_ghosts[index] = ghost;
-    this.drawClockDriftGhost(ghost, index);
   }
 
   registerArrowRef(ref: HTMLElement | null, space: [number, number], index: number) {
@@ -568,6 +569,10 @@ export class VirtualizedViewManager {
     if (ref) {
       this.span_text[index] = {ref, text, space};
       this.drawSpanText(this.span_text[index], this.columns.list.column_nodes[index]);
+      // The ghost of the row registers before its duration label, and ends its connector there
+      if (this.clock_drift_ghost?.index === index) {
+        this.drawClockDriftGhost();
+      }
     }
   }
 
@@ -1751,9 +1756,7 @@ export class VirtualizedViewManager {
       this.drawSpanArrow(this.span_arrows[i], false, 0);
     }
 
-    this.clock_drift_ghosts.forEach((ghost, index) =>
-      this.drawClockDriftGhost(ghost, index)
-    );
+    this.drawClockDriftGhost();
 
     this.drawInvisibleBars();
     this.drawVerticalIndicators();
@@ -1922,7 +1925,8 @@ export class VirtualizedViewManager {
    * would be meaningless, only the connector is drawn. The connector is clamped to the view, so it
    * runs from the edge the recorded position lies beyond.
    */
-  drawClockDriftGhost(ghost: RegisteredClockDriftGhost | undefined, index: number) {
+  drawClockDriftGhost() {
+    const ghost = this.clock_drift_ghost;
     if (!ghost) {
       return;
     }
@@ -1935,7 +1939,7 @@ export class VirtualizedViewManager {
 
     const left = this.transformXFromTimestamp(recordedStart);
     const right = this.transformXFromTimestamp(recordedEnd);
-    const [targetLeft, targetRight] = this.getClockDriftTargetBounds(ghost, index);
+    const [targetLeft, targetRight] = this.getClockDriftTargetBounds(ghost);
 
     const outOfView = right < 0 || left > width;
     const collapsed =
@@ -1953,7 +1957,7 @@ export class VirtualizedViewManager {
     if (movedRight) {
       this.drawClockDriftConnector(ghost.connectorRef, right, targetLeft, 'right');
     } else {
-      this.drawClockDriftConnector(ghost.connectorRef, targetRight, left, 'left');
+      this.drawClockDriftConnector(ghost.connectorRef, left, targetRight, 'left');
     }
   }
 
@@ -1962,14 +1966,13 @@ export class VirtualizedViewManager {
    * duration label if that sits outside of the bar, so the connector never runs through the label.
    */
   private getClockDriftTargetBounds(
-    ghost: RegisteredClockDriftGhost,
-    index: number
+    ghost: RegisteredClockDriftGhost
   ): [left: number, right: number] {
     let left = this.transformXFromTimestamp(ghost.space[0]);
     let right = this.transformXFromTimestamp(ghost.space[0] + ghost.space[1]);
 
-    const text = this.span_text[index];
-    const node = this.columns.list.column_nodes[index];
+    const text = this.span_text[ghost.index];
+    const node = this.columns.list.column_nodes[ghost.index];
     if (text && node) {
       const [inside, textX] = this.computeSpanTextPlacement(node, text.space, text.text);
       if (!inside && textX !== null) {
@@ -1983,15 +1986,28 @@ export class VirtualizedViewManager {
     return [left, right];
   }
 
+  /**
+   * Draws the connector from the ghost to the span, both given as the edge facing the other. Out of
+   * view, the span end stops short of the arrow that scrolls to the span.
+   */
   private drawClockDriftConnector(
     connector: HTMLElement,
-    from: number,
-    to: number,
+    ghostX: number,
+    targetX: number,
     direction: 'left' | 'right'
   ) {
     const width = this.view.trace_physical_space.width;
-    from = clamp(from, CLOCK_DRIFT_EDGE_PADDING_PX, width - CLOCK_DRIFT_EDGE_PADDING_PX);
-    to = clamp(to, CLOCK_DRIFT_EDGE_PADDING_PX, width - CLOCK_DRIFT_EDGE_PADDING_PX);
+    ghostX = clamp(
+      ghostX,
+      CLOCK_DRIFT_EDGE_PADDING_PX,
+      width - CLOCK_DRIFT_EDGE_PADDING_PX
+    );
+    targetX = clamp(
+      targetX,
+      CLOCK_DRIFT_TARGET_EDGE_PADDING_PX,
+      width - CLOCK_DRIFT_TARGET_EDGE_PADDING_PX
+    );
+    const [from, to] = direction === 'right' ? [ghostX, targetX] : [targetX, ghostX];
 
     if (to - from < CLOCK_DRIFT_CONNECTOR_MIN_WIDTH_PX) {
       connector.style.display = 'none';
@@ -2470,6 +2486,11 @@ export class VirtualizedViewManager {
  */
 const CLOCK_DRIFT_EDGE_PADDING_PX = 4;
 /**
+ * Space between the edge of the view and a connector ending there, as the span is out of view:
+ * leaves room for the 14px wide arrow that scrolls to the span.
+ */
+const CLOCK_DRIFT_TARGET_EDGE_PADDING_PX = 14 + CLOCK_DRIFT_EDGE_PADDING_PX;
+/**
  * Space between the connector and the duration label it ends at.
  */
 const CLOCK_DRIFT_CONNECTOR_GAP_PX = 4;
@@ -2482,6 +2503,10 @@ const CLOCK_DRIFT_CONNECTOR_MIN_WIDTH_PX = 12;
 type RegisteredClockDriftGhost = {
   connectorRef: HTMLElement;
   ghostRef: HTMLElement;
+  /**
+   * The virtualized index of the row.
+   */
+  index: number;
   offsetMs: number;
   /**
    * Where the span is shown, after the correction.

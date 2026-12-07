@@ -15,8 +15,8 @@ import type {VirtualizedViewManager} from './traceRenderers/virtualizedViewManag
 
 /**
  * Explains the shift of a span in the waterfall. Wraps the elements that show the shift: the
- * duration label, and the ghost and connector of the selected span. Renders the element as is if
- * the span was not shifted.
+ * duration label, and the ghost of the selected span. Renders the element as is if the span was not
+ * shifted.
  *
  * The element must be a DOM element, so the tooltip can attach to it without a wrapper that would
  * break its positioning.
@@ -121,11 +121,15 @@ export function ClockDriftGhost({
     if (!visible || !ghostRef.current || !connectorRef.current) {
       return;
     }
-    manager.registerClockDriftGhost(
-      {ghostRef: ghostRef.current, connectorRef: connectorRef.current, offsetMs, space},
-      virtualizedIndex
-    );
-    return () => manager.registerClockDriftGhost(null, virtualizedIndex);
+    const ghost = {
+      ghostRef: ghostRef.current,
+      connectorRef: connectorRef.current,
+      index: virtualizedIndex,
+      offsetMs,
+      space,
+    };
+    manager.registerClockDriftGhost(ghost);
+    return () => manager.unregisterClockDriftGhost(ghost);
   }, [visible, manager, offsetMs, space, virtualizedIndex]);
 
   if (!visible) {
@@ -141,9 +145,7 @@ export function ClockDriftGhost({
           data-test-id="trace-clock-drift-ghost"
         />
       </ClockDriftTooltip>
-      <ClockDriftTooltip offsetMs={offsetMs}>
-        <div ref={connectorRef} className="TraceClockDriftConnector" />
-      </ClockDriftTooltip>
+      <div ref={connectorRef} className="TraceClockDriftConnector" />
     </Fragment>
   );
 }

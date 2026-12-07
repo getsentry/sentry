@@ -585,11 +585,24 @@ describe('VirtualizedViewManger', () => {
       const ghost = {
         ghostRef: document.createElement('div'),
         connectorRef: document.createElement('div'),
+        index: 0,
         offsetMs,
         space,
       };
-      manager.registerClockDriftGhost(ghost, 0);
+      manager.registerClockDriftGhost(ghost);
       return ghost;
+    }
+
+    function makeShiftedNode(manager: VirtualizedViewManager) {
+      const node = {
+        errors: new Set(),
+        occurrences: new Set(),
+        clockDriftOffsetMs: 700,
+        isClockDriftCorrectionRoot: true,
+        makeBarTextColor: () => '',
+      } as unknown as BaseNode;
+      manager.columns.list.column_nodes[0] = node;
+      return node;
     }
 
     it('connects the recorded position to the start of a span shifted later', () => {
@@ -655,26 +668,19 @@ describe('VirtualizedViewManger', () => {
       expect(connectorRef).toHaveStyle({display: 'none'});
     });
 
-    it('ends the connector at the edge of the view if the span is out of view', () => {
+    it('ends the connector before the arrow to the span if the span is out of view', () => {
       const {ghostRef, connectorRef} = drawGhost([1500, 50], 1000);
 
       expect(ghostRef).toHaveStyle({display: ''});
       expect(connectorRef.dataset.direction).toBe('right');
       expect(connectorRef).toHaveStyle({transform: 'translateX(550px)'});
-      expect(connectorRef).toHaveStyle({width: `${1000 - 4 - 550}px`});
+      expect(connectorRef).toHaveStyle({width: `${1000 - 18 - 550}px`});
     });
 
     it('ends the connector before the duration label of the span', () => {
       const manager = makeManager();
       const space: [number, number] = [800, 100];
-      const node = {
-        errors: new Set(),
-        occurrences: new Set(),
-        clockDriftOffsetMs: 700,
-        isClockDriftCorrectionRoot: true,
-        makeBarTextColor: () => '',
-      } as unknown as BaseNode;
-      manager.columns.list.column_nodes[0] = node;
+      const node = makeShiftedNode(manager);
       manager.registerSpanBarTextRef(document.createElement('div'), '100.00ms', space, 0);
 
       // The span is in the right half, so its duration label sits left of it
@@ -685,6 +691,29 @@ describe('VirtualizedViewManger', () => {
 
       expect(connectorRef).toHaveStyle({transform: 'translateX(200px)'});
       expect(connectorRef).toHaveStyle({width: `${textX! - 4 - 200}px`});
+    });
+
+    it('ends the connector before a duration label registered after the ghost', () => {
+      const manager = makeManager();
+      const space: [number, number] = [800, 100];
+      const node = makeShiftedNode(manager);
+
+      // A row registers its ghost before its duration label
+      const {connectorRef} = drawGhost(space, 700, manager);
+      manager.registerSpanBarTextRef(document.createElement('div'), '100.00ms', space, 0);
+
+      const [, textX] = manager.computeSpanTextPlacement(node, space, '100.00ms');
+      expect(connectorRef).toHaveStyle({width: `${textX! - 4 - 200}px`});
+    });
+
+    it('keeps the ghost of the newly selected row when the previous row unregisters', () => {
+      const manager = makeManager();
+      const previous = drawGhost([400, 50], 300, manager);
+      const current = drawGhost([400, 50], 300, manager);
+
+      manager.unregisterClockDriftGhost(previous);
+
+      expect(manager.clock_drift_ghost).toBe(current);
     });
   });
 

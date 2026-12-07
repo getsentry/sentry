@@ -1684,6 +1684,8 @@ const TraceStylingWrapper = styled('div')`
     top: 0;
     bottom: 0;
     color: ${p => p.theme.tokens.graphics.neutral.moderate};
+    /* It can span the whole row, so a tooltip would show far from the cursor */
+    pointer-events: none;
 
     /* The dashed line */
     &::before {
