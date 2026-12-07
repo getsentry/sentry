@@ -78,8 +78,7 @@ def handle_workflow_run_events(run_id: int) -> None:
         run_id
     ):
         announce_workflow_report.delay(run_id)
-    else:
-        update_workflow_work_objects.delay(run_id)
+    update_workflow_work_objects.delay(run_id=run_id)
 
 
 @instrumented_task(
@@ -129,7 +128,15 @@ def announce_workflow_report(run_id: int) -> None:
     namespace=seer_tasks,
 )
 def update_workflow_work_objects(run_id: int) -> None:
-    """Refreshes the Work Object on each Slack announcement of the run's investigation."""
+    """
+    Refreshes the Work Object on each Slack announcement of the run's investigation.
+
+    This edits every announcement on each batch of run events, even ones that don't change the
+    card. chat.update is rate limited to Tier 3 (50+ per minute, per app and workspace), so busy
+    investigations with many announcements may need these debounced.
+    See https://docs.slack.dev/reference/methods/chat.update
+    and https://docs.slack.dev/apis/web-api/rate-limits
+    """
     run = WorkflowRun.objects.get_or_none(id=run_id)
     if run is None:
         return

@@ -213,6 +213,8 @@ class SlackIntegration(
                 text=renderable["text"],
                 blocks=renderable["blocks"] if len(renderable["blocks"]) > 0 else None,
                 attachments=renderable.get("attachments"),
+                # slack_sdk serializes EventAndEntityMetadata itself, but chat_update's type hint
+                # omits it (unlike chat_postMessage's), so it's passed as a dict.
                 metadata=metadata.to_dict() if metadata else None,
                 unfurl_links=False,
                 unfurl_media=False,
