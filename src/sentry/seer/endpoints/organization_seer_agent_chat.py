@@ -96,6 +96,7 @@ class SeerAgentChatStateResponse(BaseModel):
     # Whether the run is a chat, the only kind of run a user picks the model for.
     is_chat: bool
     feature_id: str | None = None
+    billing_feature: int | None = None
 
 
 class CodeModeField(serializers.Field[str | None, str | None, str | None, object]):
@@ -444,6 +445,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 owner_only=resolved.owner_only,
                 is_chat=_is_chat_run(resolved),
                 feature_id=SINGLE_RUN_FEATURE_ID if is_single_run(state) else None,
+                billing_feature=state.billing_feature,
             )
             return Response(
                 response.dict(

@@ -25,7 +25,6 @@ from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscrip
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import cell_silo_test
-from sentry.users.models.user import User
 
 CHART_URL = "https://charts.example.com/breach.png"
 
@@ -115,9 +114,14 @@ class BuildInvestigationEntityTest(TestCase):
     def payload(self) -> dict[str, Any]:
         return self.build()["entity_payload"]
 
-    def view(self, user: User, minutes_ago: int) -> None:
-        self.create_notebook_seen(
-            self.notebook, user, last_seen=timezone.now() - timedelta(minutes=minutes_ago)
+    def find_participants(self, run: WorkflowRun, *names: str) -> None:
+        self.create_workflow_node_run(
+            run,
+            "participants",
+            {
+                "output_schema": "ParticipantsArtifact",
+                "output": {"participants": [{"name": name} for name in names]},
+            },
         )
 
     def test_status_follows_the_latest_run(self) -> None:
@@ -144,7 +148,7 @@ class BuildInvestigationEntityTest(TestCase):
         self.create_notebook_action_request(
             self.notebook, workflow_run=binding, primary=True, title="Filter out synthetic tests"
         )
-        self.view(self.user, minutes_ago=1)
+        self.find_participants(run, "Helly R.")
         shared_url = f"{self.notebook.get_absolute_url()}?tab=report"
 
         assert self.build(shared_url) == {
@@ -185,7 +189,7 @@ class BuildInvestigationEntityTest(TestCase):
                         "label": "Participants",
                         "type": "array",
                         "item_type": "slack#/types/user",
-                        "value": [{"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}}],
+                        "value": [{"type": "slack#/types/user", "user": {"text": "Helly R."}}],
                     },
                 ],
                 "display_order": ["summary", "next_step", "status", "participants"],
@@ -234,20 +238,13 @@ class BuildInvestigationEntityTest(TestCase):
         custom = {field["key"]: field for field in self.payload()["custom_fields"]}
         assert custom["next_step"]["value"] == "Roll back"
 
-    def member(self, name: str) -> User:
-        user = self.create_user(name=name)
-        self.create_member(organization=self.organization, user=user)
-        return user
+    def test_participants_are_the_people_the_run_found(self) -> None:
+        run = self.start_run()
+        assert "participants" not in self.payload()["display_order"]
 
-    def test_participants_are_the_latest_member_viewers(self) -> None:
-        self.view(self.member("Irving B."), minutes_ago=5)
-        self.view(self.member("Helly R."), minutes_ago=1)
-        self.view(self.create_user(name="Former employee"), minutes_ago=1)
-        self.view(self.member("Dylan G."), minutes_ago=2)
-        self.view(self.member("Mark S."), minutes_ago=3)
+        self.find_participants(run, "Helly R.", " Dylan G. ", "", "Mark S.", "Irving B.")
 
         participants = self.payload()["custom_fields"][-1]["value"]
-
         assert [participant["user"] for participant in participants] == [
             {"text": "Helly R."},
             {"text": "Dylan G."},
@@ -432,8 +429,15 @@ class BuildInvestigationDetailsTest(TestCase):
             title="Roll back release 1.2",
             rationale="It's the only change in the window.",
         )
-        self.create_notebook_seen(self.notebook, self.user, last_seen=timezone.now())
-        slack_user = {"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}}
+        self.create_workflow_node_run(
+            run,
+            "participants",
+            {
+                "output_schema": "ParticipantsArtifact",
+                "output": {"participants": [{"name": "Helly R.", "email": "helly@example.com"}]},
+            },
+        )
+        participant = {"type": "slack#/types/user", "user": {"text": "Helly R."}}
 
         details = build_investigation_details(
             notebook=self.notebook, integration=self.integration
@@ -469,7 +473,7 @@ class BuildInvestigationDetailsTest(TestCase):
             "value": "Manual",
             "tag_color": "gray",
         }
-        assert custom["participants"]["value"] == [slack_user]
+        assert custom["participants"]["value"] == [participant]
         assert payload["display_order"] == [
             "description",
             "status",

@@ -1,11 +1,12 @@
+export {Table, TABLE_HEADER_ROW_HEIGHT} from './table';
 export {
   COL_WIDTH_MINIMUM,
   COL_WIDTH_UNDEFINED,
-  Table,
+  TableCore,
   type TableColumnConfig,
-  type TableProps,
+  type TableCoreProps,
   useTableElement,
-} from './table';
+} from './tableCore';
 export {
   COLUMN_ALIGN_JUSTIFY,
   getAriaSort,
