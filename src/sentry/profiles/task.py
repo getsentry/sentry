@@ -84,6 +84,7 @@ from sentry.utils.kafka_config import get_topic_definition
 from sentry.utils.locking import UnableToAcquireLock
 from sentry.utils.outcomes import Outcome, track_outcome
 from sentry.utils.projectflags import set_project_flag_and_signal
+from sentry.utils.safe import get_path
 
 REVERSE_DEVICE_CLASS = {next(iter(tags)): label for label, tags in DEVICE_CLASS.items()}
 
@@ -532,7 +533,11 @@ def _should_symbolicate(profile: Profile) -> bool:
     if profile.get("processed_by_symbolicator", False):
         return False
     if platform == "android":
-        return profile.get("version") == "2" and not is_android_trace_format(profile)
+        return (
+            profile.get("version") == "2"
+            and not is_android_trace_format(profile)
+            and get_path(profile, "client_sdk", "name") == "sentry.java.android.flutter"
+        )
     return platform in SHOULD_SYMBOLICATE
 
 
