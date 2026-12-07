@@ -53,7 +53,7 @@ export function PrIterationFeedbackForm({
     billingFeature: autofix.runState?.billing_feature,
   });
   const disabled = creditCheck.disabled || isPaused;
-  // Seer still has the stopped iteration's feedback, so continuing needs no new text.
+  // Seer still has the stopped iteration's feedback, so telling it to continue is enough.
   const [feedback, setFeedback] = useState(
     resumesStoppedIteration ? t('Continue where you left off.') : ''
   );
