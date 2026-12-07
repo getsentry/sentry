@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react';
 import {GroupFixture} from 'sentry-fixture/group';
 
 import {screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
@@ -59,6 +60,19 @@ describe('issue embed', () => {
     renderEmbed({name: 'issue', data: {id: '7716642857'}, level: 'inline'});
 
     expect(screen.getByRole('link', {name: '7716642857'})).toBeInTheDocument();
+  });
+
+  it('reports and shows an error when Seer sends neither id', () => {
+    const captureException = jest.spyOn(Sentry, 'captureException');
+
+    renderEmbed({name: 'issue', data: {}});
+
+    expect(
+      screen.getByText('Unable to show this issue: Seer did not provide an issue ID.')
+    ).toBeInTheDocument();
+    expect(captureException).toHaveBeenCalledWith(
+      expect.objectContaining({message: '[Issue] embed has neither an id nor a shortId'})
+    );
   });
 
   it('links by the short id when Seer has no group id', () => {

@@ -222,29 +222,27 @@ export const SEER_EMBED_SCHEMAS = {
     // The agent is told to keep the two ids apart, but older conversations and
     // Seer's investigation summaries put a short ID in `id`, or the group ID in
     // `shortId`, and those still have to render. So the shapes are not enforced.
-    schema: z
-      .object({
-        id: idString
-          .optional()
-          .describe(
-            'The numeric group ID, copied from the `id` field of a tool result ' +
-              '(e.g. "7716642857"). Digits only: never a short ID. Omit it when ' +
-              "no tool result has shown you this issue's group ID."
-          ),
-        shortId: z
-          .string()
-          .min(1)
-          .optional()
-          .describe(
-            'The short ID, copied from the `shortId` field of a tool result ' +
-              '(e.g. "JAVASCRIPT-22SP"): a project slug, a hyphen, and a short ' +
-              'alphanumeric suffix. Never a numeric ID. Omit it when no tool ' +
-              "result has shown you this issue's short ID."
-          ),
-      })
-      .refine(({id, shortId}) => id !== undefined || shortId !== undefined, {
-        message: 'Pass `id`, `shortId`, or both.',
-      }),
+    // An embed with neither id still parses, so the embed can show its own
+    // error for it instead of rendering nothing.
+    schema: z.object({
+      id: idString
+        .optional()
+        .describe(
+          'The numeric group ID, copied from the `id` field of a tool result ' +
+            '(e.g. "7716642857"). Digits only: never a short ID. Omit it when ' +
+            "no tool result has shown you this issue's group ID."
+        ),
+      shortId: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          'The short ID, copied from the `shortId` field of a tool result ' +
+            '(e.g. "JAVASCRIPT-22SP"): a project slug, a hyphen, and a short ' +
+            'alphanumeric suffix. Never a numeric ID. Omit it when no tool ' +
+            "result has shown you this issue's short ID."
+        ),
+    }),
     examples: [
       {
         label: 'Inline',

@@ -1,9 +1,13 @@
 import {lazy, useMemo} from 'react';
+import * as Sentry from '@sentry/react';
+
+import {Text} from '@sentry/scraps/text';
 
 import {LazyLoad} from 'sentry/components/lazyLoad';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
 import {defineSeerEmbed} from 'sentry/components/seer/markdown/embeds/utils';
+import {NODE_ENV} from 'sentry/constants/env';
 import {t} from 'sentry/locale';
 
 import {ResourceLink, type ResourceLinkFormatProps} from './resourceLink';
@@ -17,7 +21,7 @@ const LazyGroupList = lazy(async () => {
 interface IssueEmbedProps {
   /** The numeric group ID, never a short ID. */
   id?: string;
-  /** The short ID, never a numeric ID. `normalizeIds` leaves at least one of the two set. */
+  /** The short ID, never a numeric ID. At least one of the two is set. */
   shortId?: string;
 }
 
@@ -31,7 +35,7 @@ function isGroupId(value: string) {
  * may send either one alone. It has also emitted ids loosely: bare numbers, a
  * short ID under `id`, or the group ID under `shortId`. Sort each value into
  * the field its shape belongs to, once, so nothing downstream has to ask what
- * shape it was handed.
+ * shape it was handed. Returns null when neither id is usable.
  */
 function normalizeIds({
   id,
@@ -44,7 +48,6 @@ function normalizeIds({
   const groupId = [fromId, shortId].find(value => !!value && isGroupId(value));
   const qualifiedShortId = [shortId, fromId].find(value => !!value && !isGroupId(value));
 
-  // The schema requires one of the two, so this only guards against an empty one.
   if (!groupId && !qualifiedShortId) {
     return null;
   }
@@ -124,12 +127,55 @@ function SingleIssueBlock({id, shortId}: IssueEmbedProps) {
   );
 }
 
+const MISSING_IDS_MESSAGE = '[Issue] embed has neither an id nor a shortId';
+
+/**
+ * Seer markdown re-renders on every streamed chunk, so report a missing id once
+ * per level per page load rather than once per render.
+ */
+const reportedMissingIds = new Set<string>();
+
+function reportMissingIds(level: 'block' | 'inline') {
+  if (NODE_ENV === 'development') {
+    // eslint-disable-next-line no-console
+    console.warn(MISSING_IDS_MESSAGE);
+    return;
+  }
+
+  if (reportedMissingIds.has(level)) {
+    return;
+  }
+  reportedMissingIds.add(level);
+
+  Sentry.withScope(scope => {
+    scope.setLevel('warning');
+    scope.setTag('seer_embed.name', 'issue');
+    scope.setTag('seer_embed.level', level);
+    scope.setFingerprint(['seer-issue-embed-missing-ids']);
+    Sentry.captureException(new Error(MISSING_IDS_MESSAGE));
+  });
+}
+
 export const Issue = defineSeerEmbed({
   name: 'issue',
   render(props, level) {
     const ids = normalizeIds(props);
     if (!ids) {
-      return null;
+      // With neither id there is nothing to link to or look up. Like a crashed
+      // embed, only a block shows the error: inline it would sit mid-sentence.
+      // The markdown pass copies the same embed to the clipboard, so it does
+      // not report it a second time.
+      if (level === 'markdown') {
+        return null;
+      }
+      reportMissingIds(level);
+      return level === 'block' ? (
+        <SeerEmbedBlock title={t('Issue')} testId="seer-issue-embed">
+          <Text variant="danger">
+            {t('Unable to show this issue: Seer did not provide an issue ID.')}
+          </Text>
+        </SeerEmbedBlock>
+      ) : null;
     }
     const {id, shortId} = ids;
 
