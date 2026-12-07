@@ -212,9 +212,8 @@ describe('useChartInterval', () => {
     expect(chartInterval).toBe('1h');
   });
 
-  it('falls back to the only option when USE_SECOND_BIGGEST is used with a single-option period', () => {
-    // A 1-minute period produces only ['1m'] as the valid interval option.
-    // options[length-2] is undefined, so the fallback is options[length-1] = '1m'.
+  it('offers sub-minute intervals for a 1-minute period with USE_SECOND_BIGGEST', () => {
+    // A 1-minute period produces ['15s', '30s', '1m'], so the second biggest is '30s'.
     let chartInterval!: ReturnType<typeof useChartInterval>[0];
 
     function TestPage() {
@@ -230,7 +229,7 @@ describe('useChartInterval', () => {
       PageFiltersStore.updateDateTime({period: '1m', start: null, end: null, utc: true})
     );
 
-    expect(chartInterval).toBe('1m');
+    expect(chartInterval).toBe('30s');
   });
 });
 

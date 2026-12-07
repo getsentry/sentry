@@ -126,6 +126,8 @@ export function useChartInterval({
 }
 
 const ALL_INTERVAL_OPTIONS = [
+  {value: '15s', label: t('15 seconds')},
+  {value: '30s', label: t('30 seconds')},
   {value: '1m', label: t('1 minute')},
   {value: '5m', label: t('5 minutes')},
   {value: '10m', label: t('10 minutes')},
@@ -148,7 +150,10 @@ const MINIMUM_INTERVAL = new GranularityLadder([
   [FORTY_EIGHT_HOURS, '10m'],
   [TWELVE_HOURS, '5m'],
   [SIX_HOURS, '1m'],
-  [0, '1m'],
+  // OTLP alpha: sub-minute buckets for short ranges, so 10s OTLP exports can be compared
+  // bucket for bucket with Prometheus
+  [ONE_HOUR, '1m'],
+  [0, '15s'],
 ]);
 
 // if you update this make sure to update the _DEFAULT_MAX_INTERVAL_LADDER in
