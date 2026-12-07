@@ -3,7 +3,9 @@ from unittest.mock import patch
 
 from django.utils import timezone
 from pydantic import BaseModel
+from rest_framework.response import Response
 
+from sentry.investigations.models import WorkflowRun
 from sentry.models.organization import Organization
 from sentry.seer.models.workflow import (
     SeerWorkflowExecutionExtras,
@@ -22,6 +24,7 @@ from sentry.seer.workflows.tasks import expire_automation_executions
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.datetime import freeze_time
+from sentry.viewer_context import ActorType, get_viewer_context
 
 
 class RunInputs(BaseModel):
@@ -78,6 +81,19 @@ class ExpireAutomationExecutionsTest(TestCase):
             run_age=run_age, execution_age=execution_age, organization=organization
         )
         return lifecycle.start_execution(execution.id)
+
+    def link_investigation(
+        self, execution: SeerWorkflowRunExecution, *, service_account_id: int
+    ) -> WorkflowRun:
+        """Record an investigation started by the execution, owned by the given account."""
+        config = execution.run.workflow_config
+        assert config is not None
+        config.update(service_account_id=service_account_id)
+        workflow_run = self.create_workflow_run(self.organization, self.user)
+        notebook = self.create_notebook(self.organization)
+        self.create_notebook_workflow_run(notebook, workflow_run)
+        Factories.create_seer_workflow_output_link(execution, notebook=notebook)
+        return workflow_run
 
     def expire(self) -> None:
         with freeze_time(self.now):
@@ -144,6 +160,8 @@ class ExpireAutomationExecutionsTest(TestCase):
     def test_execution_finished_concurrently(self) -> None:
         first = self.create_running_execution(run_age=timedelta(hours=3))
         second = self.create_running_execution(run_age=timedelta(hours=2))
+        service_account = self.create_service_account(self.organization)
+        self.link_investigation(first, service_account_id=service_account.id)
         real = SeerWorkflowRunLifecycle.complete_execution
 
         def racing(
@@ -161,6 +179,7 @@ class ExpireAutomationExecutionsTest(TestCase):
                 SeerWorkflowRunLifecycle, "complete_execution", autospec=True, side_effect=racing
             ),
             patch("sentry.seer.workflows.tasks.logger") as logger,
+            patch("sentry.seer.workflows.tasks.forward_workflow_request") as forward_request,
         ):
             self.expire()
 
@@ -171,6 +190,8 @@ class ExpireAutomationExecutionsTest(TestCase):
         logger.info.assert_called_once_with(
             "seer.workflow.execution_completion_conflict", extra={"execution_id": first.id}
         )
+        # The investigation finished on its own, so it is not cancelled.
+        forward_request.assert_not_called()
 
     def test_batch_takes_oldest_runs_first(self) -> None:
         oldest = self.create_running_execution(run_age=timedelta(hours=4))
@@ -186,3 +207,32 @@ class ExpireAutomationExecutionsTest(TestCase):
         assert oldest.status == SeerWorkflowExecutionStatus.FAILED
         assert middle.status == SeerWorkflowExecutionStatus.FAILED
         assert newest.status == SeerWorkflowExecutionStatus.RUNNING
+
+    def test_cancels_investigations_of_failed_executions(self) -> None:
+        service_account = self.create_service_account(self.organization)
+        stuck = self.create_running_execution(run_age=timedelta(hours=3))
+        stuck_run = self.link_investigation(stuck, service_account_id=service_account.id)
+        viewers = []
+
+        def forward(*args: object, **kwargs: object) -> Response:
+            viewers.append(get_viewer_context())
+            return Response({}, status=200)
+
+        with patch(
+            "sentry.seer.workflows.tasks.forward_workflow_request", side_effect=forward
+        ) as forward_request:
+            self.expire()
+
+        # cancel request made once - for stuck_run only
+        forward_request.assert_called_once_with(
+            "POST",
+            f"/runs/{stuck_run.uuid}/commands",
+            operation="commands",
+            data={"command": "cancel"},
+        )
+        [viewer] = viewers
+        assert viewer is not None
+        assert viewer.organization_id == self.organization.id
+        assert viewer.actor is not None
+        assert viewer.actor.type == ActorType.SERVICE_ACCOUNT
+        assert viewer.actor.actor_id == service_account.id
