@@ -21,6 +21,11 @@ const initialRouterConfig = {
   route: '/_admin/billing-plans/',
 };
 
+const allPackagesRouterConfig = {
+  ...initialRouterConfig,
+  location: {...initialRouterConfig.location, query: {scope: 'all'}},
+};
+
 function packageHeadings() {
   return screen.getAllByRole('heading', {level: 3}).map(heading => heading.textContent);
 }
@@ -80,12 +85,22 @@ describe('BillingPackages', () => {
     expect(packageHeadings()).toEqual(['AM3 Developer', 'AM3 Business', 'AM3 Team']);
   });
 
-  it('shows every package grouped by availability', async () => {
+  it('shows every package grouped by availability, counted, with group links', async () => {
     MockApiClient.addMockResponse({url: US_PACKAGES_URL, body: BillingPackagesFixture()});
+    const scrollIntoView = jest.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
 
     const {router} = render(<BillingPackages />, {initialRouterConfig});
 
-    await userEvent.click(await screen.findByRole('radio', {name: 'All packages'}));
+    // The groups after the first start screens below the scope control, so the
+    // count is what shows near it that the scope changed.
+    expect(await screen.findByText('Showing 3 of 7 packages')).toBeInTheDocument();
+    // One group, so no group links
+    expect(
+      screen.queryByRole('button', {name: 'For sale to new organizations (3)'})
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('radio', {name: 'All packages'}));
 
     expect(groupHeadings()).toEqual([
       'For sale to new organizations',
@@ -104,22 +119,6 @@ describe('BillingPackages', () => {
       'AM3 Team, Legacy Seer',
     ]);
     expect(router.location.query.scope).toBe('all');
-  });
-
-  it('says how many packages it shows and links to each group', async () => {
-    MockApiClient.addMockResponse({url: US_PACKAGES_URL, body: BillingPackagesFixture()});
-    const scrollIntoView = jest.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
-
-    render(<BillingPackages />, {initialRouterConfig});
-
-    // The groups after the first start screens below the scope control, so the
-    // count is what shows near it that the scope changed.
-    expect(await screen.findByText('Showing 3 of 7 packages')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Sponsored (1)'})).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('radio', {name: 'All packages'}));
-
     expect(screen.getByText('Showing 7 of 7 packages')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Sponsored (1)'}));
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
@@ -128,12 +127,7 @@ describe('BillingPackages', () => {
   it('searches by admin title or uid', async () => {
     MockApiClient.addMockResponse({url: US_PACKAGES_URL, body: BillingPackagesFixture()});
 
-    render(<BillingPackages />, {
-      initialRouterConfig: {
-        ...initialRouterConfig,
-        location: {...initialRouterConfig.location, query: {scope: 'all'}},
-      },
-    });
+    render(<BillingPackages />, {initialRouterConfig: allPackagesRouterConfig});
 
     const search = await screen.findByRole('textbox', {name: 'Search packages'});
     await userEvent.type(search, 'legacy');
@@ -177,7 +171,7 @@ describe('BillingPackages', () => {
     expect(screen.getByRole('button', {name: /Region/})).toHaveTextContent('de');
   });
 
-  it('switches the region, its path and its host', async () => {
+  it('switches the region, its path, its host and its Seer credits alert', async () => {
     const usMock = MockApiClient.addMockResponse({
       url: US_PACKAGES_URL,
       body: BillingPackagesFixture(),
@@ -194,42 +188,21 @@ describe('BillingPackages', () => {
       US_PACKAGES_URL,
       expect.objectContaining({host: US_URL})
     );
+    expect(screen.queryByText(/bills Seer on credits/)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: /Region/}));
     await userEvent.click(screen.getByRole('option', {name: 'de'}));
 
     expect(
-      await screen.findByText(/Checkout in de bills Seer on credits/)
+      await screen.findByText(
+        'Checkout in de bills Seer on credits: the option billing.platform.package.seer_credits.enabled is on in this region.'
+      )
     ).toBeInTheDocument();
     expect(deMock).toHaveBeenCalledWith(
       DE_PACKAGES_URL,
       expect.objectContaining({host: DE_URL})
     );
     expect(router.location.query.region).toBe('de');
-  });
-
-  it('says when the region bills Seer on credits', async () => {
-    MockApiClient.addMockResponse({
-      url: US_PACKAGES_URL,
-      body: {...BillingPackagesFixture(), seerCreditsEnabled: true},
-    });
-
-    render(<BillingPackages />, {initialRouterConfig});
-
-    expect(
-      await screen.findByText(
-        'Checkout in us bills Seer on credits: the option billing.platform.package.seer_credits.enabled is on in this region.'
-      )
-    ).toBeInTheDocument();
-  });
-
-  it('does not mention Seer credits when the option is off', async () => {
-    MockApiClient.addMockResponse({url: US_PACKAGES_URL, body: BillingPackagesFixture()});
-
-    render(<BillingPackages />, {initialRouterConfig});
-
-    expect(await screen.findByRole('heading', {name: 'AM3 Team'})).toBeInTheDocument();
-    expect(screen.queryByText(/bills Seer on credits/)).not.toBeInTheDocument();
   });
 
   it('shows a loading indicator and no CSV until the packages arrive', async () => {
@@ -248,47 +221,38 @@ describe('BillingPackages', () => {
     expect(screen.getByRole('button', {name: 'Download CSV'})).toBeEnabled();
   });
 
-  it('shows an error with a retry when the request fails', async () => {
-    MockApiClient.addMockResponse({
-      url: US_PACKAGES_URL,
-      statusCode: 500,
-      body: {detail: 'Internal Error'},
-    });
+  it.each([
+    [500, 'Could not load the billing packages of us.'],
+    // A region whose backend does not have the endpoint yet
+    [
+      404,
+      'us does not serve billing packages yet. Its backend may not have this endpoint deployed.',
+    ],
+  ])(
+    'shows an error with a retry when the request fails with %s',
+    async (statusCode, message) => {
+      MockApiClient.addMockResponse({
+        url: US_PACKAGES_URL,
+        statusCode,
+        body: {detail: 'Error'},
+      });
 
-    render(<BillingPackages />, {initialRouterConfig});
+      render(<BillingPackages />, {initialRouterConfig});
 
-    expect(
-      await screen.findByText('Could not load the billing packages of us.')
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Download CSV'})).toBeDisabled();
-    expect(screen.queryByRole('heading', {level: 3})).not.toBeInTheDocument();
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Download CSV'})).toBeDisabled();
+      expect(screen.queryByRole('heading', {level: 3})).not.toBeInTheDocument();
 
-    MockApiClient.addMockResponse({url: US_PACKAGES_URL, body: BillingPackagesFixture()});
-    await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
+      MockApiClient.addMockResponse({
+        url: US_PACKAGES_URL,
+        body: BillingPackagesFixture(),
+      });
+      await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
 
-    expect(await screen.findByRole('heading', {name: 'AM3 Team'})).toBeInTheDocument();
-    expect(
-      screen.queryByText('Could not load the billing packages of us.')
-    ).not.toBeInTheDocument();
-  });
-
-  it('shows the error state when the region does not serve the endpoint yet', async () => {
-    MockApiClient.addMockResponse({
-      url: US_PACKAGES_URL,
-      statusCode: 404,
-      body: {detail: 'Not Found'},
-    });
-
-    render(<BillingPackages />, {initialRouterConfig});
-
-    expect(
-      await screen.findByText(
-        'us does not serve billing packages yet. Its backend may not have this endpoint deployed.'
-      )
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Retry'})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Download CSV'})).toBeDisabled();
-  });
+      expect(await screen.findByRole('heading', {name: 'AM3 Team'})).toBeInTheDocument();
+      expect(screen.queryByText(message)).not.toBeInTheDocument();
+    }
+  );
 
   it('shows the uid with a copy button', async () => {
     const writeText = jest.fn().mockResolvedValue(undefined);
@@ -315,12 +279,7 @@ describe('BillingPackages', () => {
   it('shows tags for availability, Seer billing, Vercel and sponsorships', async () => {
     MockApiClient.addMockResponse({url: US_PACKAGES_URL, body: BillingPackagesFixture()});
 
-    render(<BillingPackages />, {
-      initialRouterConfig: {
-        ...initialRouterConfig,
-        location: {...initialRouterConfig.location, query: {scope: 'all'}},
-      },
-    });
+    render(<BillingPackages />, {initialRouterConfig: allPackagesRouterConfig});
 
     const team = await screen.findByRole('region', {name: 'AM3 Team'});
     expect(within(team).getByText('On sale')).toBeInTheDocument();
@@ -342,12 +301,7 @@ describe('BillingPackages', () => {
   it('shows base prices per interval and a dash for an interval not sold', async () => {
     MockApiClient.addMockResponse({url: US_PACKAGES_URL, body: BillingPackagesFixture()});
 
-    render(<BillingPackages />, {
-      initialRouterConfig: {
-        ...initialRouterConfig,
-        location: {...initialRouterConfig.location, query: {scope: 'all'}},
-      },
-    });
+    render(<BillingPackages />, {initialRouterConfig: allPackagesRouterConfig});
 
     const team = await screen.findByRole('region', {name: 'AM3 Team'});
     expect(rowTexts(within(team).getByRole('table', {name: 'Base price'}))).toEqual([
@@ -442,12 +396,7 @@ describe('BillingPackages', () => {
   it('shows shared pools and the drawdown price of their members', async () => {
     MockApiClient.addMockResponse({url: US_PACKAGES_URL, body: BillingPackagesFixture()});
 
-    render(<BillingPackages />, {
-      initialRouterConfig: {
-        ...initialRouterConfig,
-        location: {...initialRouterConfig.location, query: {scope: 'all'}},
-      },
-    });
+    render(<BillingPackages />, {initialRouterConfig: allPackagesRouterConfig});
 
     const legacy = await screen.findByRole('region', {name: 'AM3 Team, Legacy Seer'});
     expect(
