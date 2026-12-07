@@ -32,7 +32,6 @@ export function TraceAutogroupedRow(
       <div className="TraceLeftColumn" ref={props.registerListColumnRef}>
         <div
           className="TraceLeftColumnInner"
-          // oxlint-disable-next-line react/refs
           style={props.listColumnStyle}
           onDoubleClick={props.onRowDoubleClick}
         >

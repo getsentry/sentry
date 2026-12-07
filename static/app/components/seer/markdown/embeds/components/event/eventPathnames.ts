@@ -1,10 +1,9 @@
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
+import {makeDistributionsDrawerUrl} from 'sentry/views/issueDetails/groupDistributions/distributionsDrawerQuery';
 
 /**
  * There is no shared helper for issue event pathnames, so the embed builds them
- * here once and passes the results down. `tags/` is a legacy alias that
- * redirects to `distributions/` -- link at the canonical path directly.
+ * here once and passes the results down.
  */
 export function makeEventPathname({
   organizationSlug,
@@ -20,19 +19,19 @@ export function makeEventPathname({
   );
 }
 
-export function makeIssueDistributionsPathname({
+export function makeIssueDistributionsUrl({
   organizationSlug,
   issueId,
 }: {
   issueId: string;
   organizationSlug: string;
 }) {
-  return normalizeUrl(
-    `/organizations/${organizationSlug}/issues/${issueId}/${TabPaths[Tab.DISTRIBUTIONS]}`
-  );
+  return makeDistributionsDrawerUrl({
+    issueUrl: normalizeUrl(`/organizations/${organizationSlug}/issues/${issueId}/`),
+  });
 }
 
-export function makeIssueTagDistributionPathname({
+export function makeIssueTagDistributionUrl({
   organizationSlug,
   issueId,
   tagKey,
@@ -41,7 +40,8 @@ export function makeIssueTagDistributionPathname({
   organizationSlug: string;
   tagKey: string;
 }) {
-  return normalizeUrl(
-    `/organizations/${organizationSlug}/issues/${issueId}/${TabPaths[Tab.DISTRIBUTIONS]}${encodeURIComponent(tagKey)}/`
-  );
+  return makeDistributionsDrawerUrl({
+    issueUrl: normalizeUrl(`/organizations/${organizationSlug}/issues/${issueId}/`),
+    tagKey,
+  });
 }

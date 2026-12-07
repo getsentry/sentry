@@ -1,24 +1,18 @@
 import {useEffect, useMemo} from 'react';
-import styled from '@emotion/styled';
 
-import {Flex} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {Content as StackTraceContent} from 'sentry/components/events/interfaces/crashContent/stackTrace/content';
-import {NativeContent} from 'sentry/components/events/interfaces/crashContent/stackTrace/nativeContent';
-import {findBestThread} from 'sentry/components/events/interfaces/threads/threadSelector/findBestThread';
-import {getThreadStacktrace} from 'sentry/components/events/interfaces/threads/threadSelector/getThreadStacktrace';
 import {isStacktraceNewestFirst} from 'sentry/components/events/interfaces/utils';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {IssueStackTracePreview} from 'sentry/components/stackTrace/issueStackTrace/issueStackTracePreview';
-import {NativeStackTracePreview} from 'sentry/components/stackTrace/native/nativeStackTracePreview';
+import {findBestThread} from 'sentry/components/stackTrace/issueThreadStackTrace/threadSelector/findBestThread';
+import {getThreadStacktrace} from 'sentry/components/stackTrace/issueThreadStackTrace/threadSelector/getThreadStacktrace';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import {EntryType} from 'sentry/types/event';
 import type {StacktraceType} from 'sentry/types/stacktrace';
 import {defined} from 'sentry/utils/defined';
-import {isNativePlatform} from 'sentry/utils/platform';
-import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {GroupPreviewHovercard} from './groupPreviewHovercard';
 import {useDelayedLoadingState, usePreviewEvent} from './utils';
@@ -52,53 +46,6 @@ export function getStacktrace(event: Event): StacktraceType | null {
   }
 
   return null;
-}
-
-export function StackTracePreviewContent({
-  event,
-  stacktrace,
-  groupingCurrentLevel,
-}: {
-  event: Event;
-  stacktrace: StacktraceType;
-  groupingCurrentLevel?: number;
-}) {
-  const organization = useOrganization();
-  const includeSystemFrames = useMemo(() => {
-    return stacktrace?.frames?.every(frame => !frame.inApp) ?? false;
-  }, [stacktrace]);
-
-  const framePlatform = stacktrace?.frames?.find(frame => !!frame.platform)?.platform;
-  const platform = framePlatform ?? event.platform ?? 'other';
-  const newestFirst = isStacktraceNewestFirst();
-
-  const commonProps = {
-    data: stacktrace,
-    includeSystemFrames,
-    platform,
-    newestFirst,
-    event,
-    isHoverPreviewed: true,
-  } satisfies
-    | Partial<React.ComponentProps<typeof NativeContent>>
-    | Partial<React.ComponentProps<typeof StackTraceContent>>;
-
-  if (isNativePlatform(platform)) {
-    if (organization.features.includes('issue-details-native-stack-trace')) {
-      return (
-        <NativeStackTracePreview
-          event={event}
-          stacktrace={stacktrace}
-          platform={platform}
-          groupingCurrentLevel={groupingCurrentLevel}
-        />
-      );
-    }
-
-    return <NativeContent {...commonProps} groupingCurrentLevel={groupingCurrentLevel} />;
-  }
-
-  return <IssueStackTracePreview event={event} stacktrace={stacktrace} />;
 }
 
 type StackTracePreviewProps = {
@@ -153,13 +100,13 @@ function StackTracePreviewBody({
 
   if (stacktrace && data) {
     return (
-      <StackTracePreviewWrapper>
-        <StackTracePreviewContent
+      <Container width="700px">
+        <IssueStackTracePreview
           event={data}
           stacktrace={stacktrace}
           groupingCurrentLevel={groupingCurrentLevel}
         />
-      </StackTracePreviewWrapper>
+      </Container>
     );
   }
 
@@ -194,15 +141,6 @@ function StackTracePreview({children, ...props}: StackTracePreviewProps) {
 }
 
 export {StackTracePreview};
-
-const StackTracePreviewWrapper = styled('div')`
-  width: 700px;
-
-  .traceback {
-    margin-bottom: 0;
-    border: 0;
-  }
-`;
 
 function NoStackTraceMessage({children}: {children: React.ReactNode}) {
   return (

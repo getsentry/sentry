@@ -1287,6 +1287,10 @@ def get_agentic_triage_cohort(organization: Organization) -> AgenticTriageCohort
         cohort = AgenticTriageCohort(organization.get_option(AGENTIC_TRIAGE_COHORT_OPTION))
     except ValueError:
         return None
+    if cohort is AgenticTriageCohort.FREE and features.has(
+        "organizations:agentic-triage-free-cohort-killswitch", organization
+    ):
+        return None
     is_token_billed = features.has("organizations:token-billed-seer-enabled", organization)
     if is_token_billed:
         return cohort

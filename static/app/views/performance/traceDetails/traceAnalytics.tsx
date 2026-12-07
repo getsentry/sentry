@@ -4,7 +4,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {parseAsRawList} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
 
 import type {TraceDrawerActionKind} from './traceDrawer/details/utils';
 import type {TraceShape, TraceTree} from './traceModels/traceTree';
@@ -16,6 +16,18 @@ export type TraceTreeSource =
   | 'issue_details_trace_preview'
   | 'issue_details_span_evidence'
   | 'issue_details_anr_root_cause';
+
+/**
+ * Which Explore > Traces empty state sent the event: the agent handoff one
+ * (`TracingEmptyState`) or the legacy one (`Onboarding`).
+ */
+export type TracingEmptyStateVariant = 'agent_handoff' | 'legacy';
+
+export interface TracingOnboardingDocsViewedParams {
+  platform: string;
+  project_id: string;
+  variant: TracingEmptyStateVariant;
+}
 
 const loadTraceAnalyticsQueryParams = createLoader({source: parseAsRawList});
 
@@ -86,27 +98,31 @@ const trackShowInView = (organization: Organization) =>
 
 const trackTracingOnboarding = (
   organization: Organization,
-  platform: PlatformKey,
-  supports_performance: boolean,
-  supports_onboarding_checklist: boolean
-) =>
-  trackAnalytics('trace.tracing_onboarding', {
-    organization,
-    platform,
-    supports_performance,
-    supports_onboarding_checklist,
-  });
+  params: {
+    platform: PlatformKey;
+    project_id: string;
+    supports_onboarding_checklist: boolean;
+    supports_performance: boolean;
+    variant: TracingEmptyStateVariant;
+  }
+) => trackAnalytics('trace.tracing_onboarding', {organization, ...params});
 
-const trackPlatformDocsViewed = (organization: Organization, platform: string) =>
+const trackPlatformDocsViewed = (
+  organization: Organization,
+  params: TracingOnboardingDocsViewedParams
+) =>
   trackAnalytics('trace.tracing_onboarding_platform_docs_viewed', {
     organization,
-    platform,
+    ...params,
   });
 
-const trackPerformanceSetupDocsViewed = (organization: Organization, platform: string) =>
+const trackPerformanceSetupDocsViewed = (
+  organization: Organization,
+  params: TracingOnboardingDocsViewedParams
+) =>
   trackAnalytics('trace.tracing_onboarding_performance_docs_viewed', {
     organization,
-    platform,
+    ...params,
   });
 
 const trackViewEventJSON = (organization: Organization) =>

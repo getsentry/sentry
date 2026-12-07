@@ -12,9 +12,13 @@ from sentry.hybridcloud.rpc.service import RpcException
 from sentry.integrations.linear.client import LINEAR_TOKEN_URL
 from sentry.integrations.supabase.client import SUPABASE_TOKEN_URL
 from sentry.models.organization import Organization
+from sentry.models.organizationmember import OrganizationMember
 from sentry.seer.agent.monitoring_providers import get_monitoring_provider_connections
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import with_feature
+from sentry.testutils.outbox import outbox_runner
+from sentry.testutils.silo import assume_test_silo_mode_of
+from sentry.users.models.user import User
 
 TEST_FERNET_KEY = Fernet.generate_key().decode("utf-8")
 
@@ -108,6 +112,48 @@ class TestGetMonitoringProviderConnections(TestCase):
 
         result_org2 = get_monitoring_provider_connections(org2, self.user.id)
         assert result_org2 == []
+
+    def _connect_member(self) -> User:
+        user = self.create_user()
+        self.create_member(organization=self.organization, user=user)
+        identity = self.create_identity(
+            user=user,
+            identity_provider=self.create_identity_provider(type="datadog", external_id="org-1"),
+            external_id="dd-user-1",
+            data={"access_token": "access-token", "site": "datadoghq.com"},
+        )
+        self.create_organization_identity(organization=self.organization, identity=identity)
+        assert len(get_monitoring_provider_connections(self.organization, user.id)) == 1
+        return user
+
+    def test_skips_removed_member(self) -> None:
+        user = self._connect_member()
+
+        with outbox_runner():
+            OrganizationMember.objects.get(
+                organization_id=self.organization.id, user_id=user.id
+            ).delete()
+
+        assert get_monitoring_provider_connections(self.organization, user.id) == []
+
+    def test_skips_inactive_user_before_replication(self) -> None:
+        user = self._connect_member()
+
+        with assume_test_silo_mode_of(User):
+            User.objects.filter(id=user.id).update(is_active=False)
+
+        assert OrganizationMember.objects.get(
+            organization_id=self.organization.id, user_id=user.id
+        ).user_is_active
+        assert get_monitoring_provider_connections(self.organization, user.id) == []
+
+    def test_skips_suspended_user(self) -> None:
+        user = self._connect_member()
+
+        with assume_test_silo_mode_of(User):
+            User.objects.filter(id=user.id).update(is_suspended=True)
+
+        assert get_monitoring_provider_connections(self.organization, user.id) == []
 
     def test_skips_identity_missing_access_token(self) -> None:
         idp = self.create_identity_provider(type="datadog", external_id="org-1")

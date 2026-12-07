@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock, patch
 
+import orjson
 from django.core import mail
 from django.db.models import F
 from django.test import override_settings
@@ -238,6 +239,17 @@ class UpdateOrganizationMemberTest(OrganizationMemberTestBase, HybridCloudTestMi
         update_role.assert_called_once_with(member, "manager")
         member.refresh_from_db()
         assert member.role == "manager"
+
+    def test_nonobject_request_body(self) -> None:
+        for body in [None, [], ["member"], "member", 1, True]:
+            response = self.client.generic(
+                "PUT",
+                reverse(self.endpoint, args=[self.organization.slug, self.curr_member.id]),
+                orjson.dumps(body),
+                content_type="application/json",
+            )
+            assert response.status_code == 400, response.data
+            assert "non_field_errors" in response.data
 
     @patch(
         "sentry.core.endpoints.organization_member_details.OrganizationMemberDetailsEndpoint.create_audit_entry"
@@ -493,7 +505,9 @@ class UpdateOrganizationMemberTest(OrganizationMemberTestBase, HybridCloudTestMi
             }
         ]
         with outbox_runner():
-            self.get_success_response(self.organization.slug, member_om.id, reinvite=1)
+            self.get_success_response(
+                self.organization.slug, member_om.id, reinvite=1, referrer={"ignored": True}
+            )
 
         assert_org_audit_log_exists(
             organization=self.organization,
@@ -1729,3 +1743,101 @@ class OrganizationMemberDetailsMembershipScopeTest(OrganizationMemberTestBase):
             self.organization.slug, self.other.id, method="delete", status_code=204
         )
         assert not OrganizationMember.objects.filter(id=self.other.id).exists()
+
+
+class OrganizationMemberRoleCleanupTest(OrganizationMemberTestBase):
+    method = "put"
+
+    @with_feature("organizations:team-roles")
+    def test_team_admin_does_not_return_after_promotion_and_demotion(self) -> None:
+        member = self.create_member(
+            organization=self.organization,
+            user=self.create_user(),
+            role="member",
+            teams=[self.team],
+        )
+        membership = OrganizationMemberTeam.objects.get(organizationmember=member, team=self.team)
+        membership.update(role="admin")
+
+        assert membership.get_team_role().id == "admin"
+
+        # Promotion makes the explicit team role redundant.
+        self.get_success_response(self.organization.slug, member.id, orgRole="manager")
+
+        member.refresh_from_db()
+        membership.refresh_from_db()
+        assert member.role == "manager"
+        assert membership.get_team_role().id == "admin"
+
+        # Demotion must not restore the old Team Admin role.
+        self.get_success_response(self.organization.slug, member.id, orgRole="member")
+
+        member.refresh_from_db()
+        membership.refresh_from_db()
+        assert member.role == "member"
+        assert membership.get_team_role().id == "contributor"
+        assert membership.role is None
+
+    @with_feature("organizations:team-roles")
+    def test_role_change_only_clears_redundant_assignments(self) -> None:
+        member = self.create_member(
+            organization=self.organization,
+            user=self.create_user(),
+            role="member",
+            teams=[self.team],
+        )
+        contributor = OrganizationMemberTeam.objects.get(organizationmember=member, team=self.team)
+        contributor.update(role="contributor")
+        inherited = self.create_team_membership(
+            member=member, team=self.create_team(organization=self.organization)
+        )
+        other = self.create_team_membership(team=self.team, user=self.create_user(), role="admin")
+
+        self.get_success_response(self.organization.slug, member.id, orgRole="manager")
+
+        contributor.refresh_from_db()
+        inherited.refresh_from_db()
+        other.refresh_from_db()
+        assert contributor.role is None
+        assert inherited.role is None
+        assert other.role == "admin"
+
+    @with_feature("organizations:team-roles")
+    def test_demotion_preserves_higher_team_role(self) -> None:
+        member = self.create_member(
+            organization=self.organization,
+            user=self.create_user(),
+            role="manager",
+            teams=[self.team],
+        )
+        membership = OrganizationMemberTeam.objects.get(organizationmember=member, team=self.team)
+        membership.update(role="admin")
+
+        self.get_success_response(self.organization.slug, member.id, orgRole="member")
+
+        membership.refresh_from_db()
+        assert membership.role == "admin"
+        assert membership.get_team_role().id == "admin"
+
+    @with_feature("organizations:team-roles")
+    def test_combined_update_clears_new_redundant_team_role(self) -> None:
+        member = self.create_member(
+            organization=self.organization,
+            user=self.create_user(),
+            role="member",
+            teams=[self.team],
+        )
+        team = self.create_team(organization=self.organization)
+
+        self.get_success_response(
+            self.organization.slug,
+            member.id,
+            orgRole="manager",
+            teamRoles=[{"teamSlug": team.slug, "role": "admin"}],
+        )
+
+        assert list(
+            OrganizationMemberTeam.objects.filter(organizationmember=member).values_list(
+                "team_id", "role"
+            )
+        ) == [(team.id, None)]

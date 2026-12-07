@@ -12,9 +12,8 @@ import {RevealOnHover} from '@sentry/scraps/revealOnHover';
 import {t} from 'sentry/locale';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useLocation} from 'sentry/utils/useLocation';
+import {makeDistributionsDrawerLocation} from 'sentry/views/issueDetails/groupDistributions/distributionsDrawerQuery';
 import {DrawerTab} from 'sentry/views/issueDetails/groupDistributions/types';
-import {Tab} from 'sentry/views/issueDetails/types';
-import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
 
 import {makeFeatureFlagSearchKey} from './utils';
 
@@ -35,7 +34,6 @@ export function FlagActionDropdown({
 }) {
   const {copy} = useCopyToClipboard();
   const location = useLocation();
-  const {baseUrl} = useGroupDetailsRoute();
   const [isVisible, setIsVisible] = useState(false);
 
   return (
@@ -66,10 +64,11 @@ export function FlagActionDropdown({
           {
             key: 'open-flag-details',
             label: t('See flag details'),
-            to: {
-              pathname: `${baseUrl}${Tab.DISTRIBUTIONS}/${flag}`,
-              query: {...location.query, tab: DrawerTab.FEATURE_FLAGS},
-            },
+            to: makeDistributionsDrawerLocation({
+              location,
+              query: {tab: DrawerTab.FEATURE_FLAGS},
+              tagKey: flag,
+            }),
           },
           {
             key: 'view-issues',

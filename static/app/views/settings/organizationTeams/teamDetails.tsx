@@ -83,7 +83,7 @@ export default function TeamDetails() {
           </h3>
 
           <TabsContainer>
-            <LinkTabs value={activeTab}>
+            <LinkTabs aria-label={t('Team settings')} value={activeTab}>
               {({TabList}) => (
                 <TabList>
                   <TabList.Item key="members" to={`${routePrefix}members/`}>

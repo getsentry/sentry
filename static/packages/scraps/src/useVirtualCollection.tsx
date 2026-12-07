@@ -1,7 +1,7 @@
 import type * as React from 'react';
-import {Fragment, useEffect, useLayoutEffect} from 'react';
+import {Fragment, useCallback, useEffect, useLayoutEffect} from 'react';
 import {getInteractionModality} from '@react-aria/interactions';
-import type {Key, Node} from '@react-types/shared';
+import type {Key, LayoutDelegate, Node} from '@react-types/shared';
 import {
   defaultRangeExtractor,
   observeElementRect,
@@ -196,6 +196,9 @@ export interface VirtualCollection<T> {
   rows: Array<VirtualRow<T>>;
   /** Height of the unmounted rows after the last mounted one. */
   spaceAfter: number;
+  /** Scroll geometry for keyboard navigation over rows outside the viewport. */
+  layoutDelegate?: LayoutDelegate;
+  scrollToKey?: (key: Key) => void;
 }
 
 /**
@@ -294,6 +297,19 @@ export function useVirtualCollection<T>({
     observeElementRect: observeViewportCappedRect,
   });
 
+  const scrollToKey = useCallback(
+    (key: Key) => {
+      const {count, getItemKey} = virtualizer.options;
+      for (let index = 0; index < count; index++) {
+        if (getItemKey(index) === key) {
+          virtualizer.scrollToIndex(index, {align: 'auto'});
+          return;
+        }
+      }
+    },
+    [virtualizer]
+  );
+
   // Keyboard navigation can move focus to a row that is not mounted. Scroll it
   // into view so it mounts; React Aria then focuses it. Pointer focus follows
   // the hovered row, which is already visible, so scrolling would only fight it.
@@ -328,6 +344,34 @@ export function useVirtualCollection<T>({
   return {
     rows,
     spaceAfter: enabled ? Math.max(0, totalSize - (last?.end ?? listPadding)) : 0,
+    scrollToKey: enabled ? scrollToKey : undefined,
+    layoutDelegate: enabled
+      ? {
+          getItemRect(key) {
+            const item = virtualizer.measurementsCache.find(row => row.key === key);
+            return item
+              ? {
+                  x: 0,
+                  y: item.start,
+                  width: scrollRef.current?.clientWidth ?? 0,
+                  height: item.size,
+                }
+              : null;
+          },
+          getVisibleRect() {
+            const element = scrollRef.current;
+            return {
+              x: 0,
+              y: element?.scrollTop ?? 0,
+              width: element?.clientWidth ?? 0,
+              height: element?.clientHeight ?? 0,
+            };
+          },
+          getContentSize() {
+            return {width: scrollRef.current?.scrollWidth ?? 0, height: totalSize};
+          },
+        }
+      : undefined,
   };
 }
 

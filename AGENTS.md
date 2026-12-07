@@ -1,6 +1,6 @@
 # Sentry Development Guide for AI Agents
 
-> **IMPORTANT**: AGENTS.md files are the source of truth for AI agent instructions. Always update the relevant AGENTS.md file when adding or modifying agent guidance. Do not add to CLAUDE.md or Cursor rules.
+> AGENTS.md files are the source of truth for AI agent instructions. Always update the relevant AGENTS.md file when adding or modifying agent guidance. Do not add to CLAUDE.md.
 
 ## Command Execution Guide
 
@@ -8,14 +8,12 @@ Critical command instructions that apply across all Sentry development.
 
 ### Python Command Execution Requirements
 
-**CRITICAL**: Python commands (pytest, mypy, prek, etc.) MUST run in the virtualenv. Prefix the full relative path, or source the activate script:
+Run Python commands (pytest, mypy, prek, etc.) in the virtualenv, where the project's dependencies are installed. Prefix the full relative path, or source the activate script:
 
 ```bash
 cd /path/to/sentry && .venv/bin/pytest tests/...
 cd /path/to/sentry && source .venv/bin/activate && pytest tests/...
 ```
-
-For AI agents: always use `required_permissions: ['all']` for Python commands to avoid sandbox permission issues.
 
 ### Backend Development Commands
 
@@ -85,9 +83,10 @@ pnpm run lint:js                          # all JS/TS
 pnpm run lint:js static/app/components/avatar.tsx # selected files in their owning projects
 pnpm --filter @sentry/icons lint          # Icons: JS/TS, CSS
 pnpm --filter @sentry/scraps lint         # Scraps: JS/TS, CSS
-pnpm run lint:suppressions --ci          # check suppression budgets for all workspaces
+pnpm run lint:suppressions --ci --base origin/master # check suppression budgets for all workspaces
 pnpm run lint:suppressions --prune       # reduce suppression budgets for all workspaces
 pnpm run lint:format                     # formatting for the whole repository
+pnpm exec oxfmt <files>                   # format selected files only
 pnpm run fix                              # auto-fix
 ```
 
@@ -98,11 +97,14 @@ pnpm test-ci <file_path>                       # run tests
 pnpm test-ci components/avatar.spec.tsx        # specific file(s)
 ```
 
+Always pass the files or directories your change affects. Don't run the whole suite locally; leave that to CI. Run one Jest command at a time across all worktrees and agents, because the local worker and memory limits apply to each run separately.
+
 ### Context-Aware Loading
 
 Use the right AGENTS.md for the area you're working in:
 
 - **Backend** (`src/**/*.py`) → `src/AGENTS.md` (backend patterns)
+- **Python typing** → [Python typing guidelines](docs/python-typing.md)
 - **Tests** (`tests/**/*.py`, `src/**/tests/**/*.py`) → `tests/AGENTS.md` (testing patterns)
 - **Frontend** (`static/**/*.{ts,tsx,js,jsx,css,scss}`) → `static/AGENTS.md` (frontend patterns)
 - **GitHub Actions** (`.github/workflows/**`) → `docs/github-actions.md` (where step logic goes, `actions/github-script`, tests, tokens)

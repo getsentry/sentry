@@ -106,6 +106,41 @@ class SecurityHeadersMiddlewareTest(TestCase):
         assert len(report_to["endpoints"]) == 1
         assert report_to["endpoints"][0]["url"] == "https://example.com/callback/"
 
+    @override_settings(NEL_REPORT_TO="https://example.com/nel/")
+    def test_nel_headers_set_with_report_to(self) -> None:
+        request = self.factory.get("/")
+        response = Response()
+
+        processed_response = self.middleware.process_response(request, response)
+
+        assert json.loads(processed_response["NEL"]) == {
+            "report_to": "nel-endpoint",
+            "max_age": 86400,
+            "success_fraction": 0.0,
+            "failure_fraction": 1.0,
+        }
+        assert json.loads(processed_response["Report-To"]) == {
+            "group": "nel-endpoint",
+            "max_age": 86400,
+            "endpoints": [{"url": "https://example.com/nel/"}],
+        }
+
+    @override_settings(
+        COOP_ENABLED=True,
+        COOP_REPORT_TO="https://example.com/callback/",
+        NEL_REPORT_TO="https://example.com/nel/",
+    )
+    def test_coop_and_nel_share_report_to_header(self) -> None:
+        request = self.factory.get("/")
+        response = Response()
+
+        processed_response = self.middleware.process_response(request, response)
+
+        groups = json.loads(f"[{processed_response['Report-To']}]")
+        assert [group["group"] for group in groups] == ["coop-endpoint", "nel-endpoint"]
+        assert groups[0]["endpoints"] == [{"url": "https://example.com/callback/"}]
+        assert groups[1]["endpoints"] == [{"url": "https://example.com/nel/"}]
+
     def test_trusted_types_header_not_set_when_disabled(self) -> None:
         """TRUSTED_TYPES_ENABLED defaults to False, so no extra policy is emitted."""
         request = self.factory.get("/")

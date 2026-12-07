@@ -463,8 +463,6 @@ export const DEFAULT_DEBOUNCE_DURATION = 300;
 // sentry.io project ID for seer-agents.
 export const SEER_AGENTS_PROJECT_ID = 6178942;
 
-export const SLOW_TOOLTIP_DELAY = 1000;
-
 export const MAX_PICKABLE_DAYS = 90;
 
 export const DEFAULT_STATS_PERIOD = '14d';
@@ -612,9 +610,9 @@ export const DATA_CATEGORY_INFO = {
     name: DataCategoryExact.USER_REPORT_V2,
     plural: DataCategory.USER_REPORT_V2,
     singular: 'feedback',
-    displayName: 'user feedback',
-    titleName: t('User Feedback'),
-    productName: t('User Feedback'),
+    displayName: 'feedback',
+    titleName: t('Feedback'),
+    productName: t('Feedback'),
     uid: 14,
     isBilledCategory: false,
     docsUrl: 'https://docs.sentry.io/product/user-feedback/',
