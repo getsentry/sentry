@@ -11,6 +11,7 @@ import {
 import {
   INCOMPLETE_BAR_OPACITY,
   LOW_CONFIDENCE_OPACITY,
+  LOW_CONFIDENCE_TINT,
 } from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
 
 import {
@@ -65,10 +66,14 @@ export class Bars extends ContinuousTimeSeries<BarsConfig> implements Plottable 
     const colorObject = color(colorValue);
     const scaledTimeSeries = this.scaleToUnit(plottingOptions.unit);
 
-    const {lowConfidenceStripes} = plottingOptions;
+    const {lowConfidenceStripes, lowConfidenceTint, backgroundColor} = plottingOptions;
     const stripesDecal =
       lowConfidenceStripes && colorValue
         ? hatchLinesDecal(markLineColor(colorValue))
+        : null;
+    const tint =
+      lowConfidenceTint && colorValue && backgroundColor
+        ? color(backgroundColor).mix(colorObject, LOW_CONFIDENCE_TINT).hex()
         : null;
 
     return [
@@ -93,6 +98,10 @@ export class Bars extends ContinuousTimeSeries<BarsConfig> implements Plottable 
 
             if (segmentBy.includes('completeness') && datum.incomplete) {
               return colorObject.alpha(INCOMPLETE_BAR_OPACITY).string();
+            }
+
+            if (tint && isMarkedLowConfidence(datum)) {
+              return tint;
             }
 
             if (segmentBy.includes('confidence') && datum.confidence === 'low') {

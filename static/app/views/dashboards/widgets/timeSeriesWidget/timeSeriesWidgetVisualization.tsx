@@ -88,6 +88,7 @@ import {FALLBACK_TYPE} from './settings';
 import {
   areaSeparatorsSeries,
   barSeparatorsSeries,
+  barTopsSeries,
   type AreaLayer,
   type BarStack,
 } from './stackSeparators';
@@ -806,15 +807,17 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       plottable => plottable instanceof Line && isShownInLegend(plottable)
     ).length > 1;
 
-  // A dense chart, one with more than 200 intervals, of a lone bar series
-  // leaves its bars unmarked over the hatch, which already says which stretches
-  // are low confidence
-  const shownPlottables = props.plottables.filter(isShownInLegend);
-  const [lonePlottable] = shownPlottables;
-  const denseLoneBars =
-    shownPlottables.length === 1 &&
-    lonePlottable instanceof Bars &&
-    lonePlottable.timeSeries.values.length > DENSE_INTERVAL_COUNT;
+  // Bars in a dense chart, one with more than 200 intervals, and bars too thin
+  // to stripe, stacked or not, are drawn in a solid lighter tint of their color
+  // with a solid line of it along their tops, as stripes on them would break
+  // into dashes and moiré
+  const denseBars = props.plottables.some(
+    plottable =>
+      plottable instanceof Bars &&
+      isShownInLegend(plottable) &&
+      plottable.timeSeries.values.length > DENSE_INTERVAL_COUNT
+  );
+  const tintedBars = lowConfidenceStripes && (hairlineBars || denseBars);
 
   // Areas on the same Y axis stack, and their low confidence stripes and
   // separators need the top of the stack under them
@@ -853,13 +856,11 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       theme,
       maxOffset: thresholdMaxOffset,
       bounds: dataBounds,
-      // Hairline bars are too thin to stripe, so they stay unmarked over the
-      // hatch under the data, as a dense chart's lone bar series does
       lowConfidenceStripes:
         plottable instanceof Line
           ? lineStripes
-          : lowConfidenceStripes &&
-            !(plottable instanceof Bars && (hairlineBars || denseLoneBars)),
+          : lowConfidenceStripes && !(plottable instanceof Bars && tintedBars),
+      lowConfidenceTint: plottable instanceof Bars && tintedBars,
       backgroundColor: theme.tokens.background.primary,
       stackedOn,
     });
@@ -880,6 +881,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         yAxisIndex: yAxisPosition === 'left' ? 0 : 1,
       };
       stack.layers.push(plottable.scaleToUnit(unit ?? null).values);
+      stack.colors = [...(stack.colors ?? []), color ?? plottable.config?.color];
       barStacks.set(stackName, stack);
       barsHaveFixedWidth ||= defined(plottable.config?.barWidth);
     }
@@ -905,8 +907,11 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const barSeparators = barsHaveFixedWidth
     ? []
     : barSeparatorsSeries([...barStacks.values()], separatorColor);
+  const barTops =
+    tintedBars && !barsHaveFixedWidth ? barTopsSeries([...barStacks.values()]) : [];
   seriesFromPlottables.push(
     ...barSeparators,
+    ...barTops,
     ...areaSeparatorsSeries(areaLayers.left, areaStacks.left, 0, separatorColor),
     ...areaSeparatorsSeries(areaLayers.right, areaStacks.right, 1, separatorColor)
   );

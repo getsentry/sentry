@@ -1,7 +1,9 @@
 import type {CustomSeriesOption, CustomSeriesRenderItem} from 'echarts';
 
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
+import {defined} from 'sentry/utils/defined';
 import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
+import {isMarkedLowConfidence} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/continuousTimeSeries';
 
 /**
  * Width of the separation between stacked values, in pixels. A line of the
@@ -25,9 +27,15 @@ const BAR_MIN_WIDTH = 1;
  */
 const AREA_LINE_WIDTH = 2;
 
+/**
+ * Height of the solid line along the top of a tinted low confidence bar, as
+ * wide as an area's line
+ */
+const TOP_LINE_WIDTH = AREA_LINE_WIDTH;
+
 type Point = [x: number, y: number];
 
-type StackedValues = ReadonlyArray<Pick<TimeSeriesItem, 'timestamp' | 'value'>>;
+type StackedValues = readonly TimeSeriesItem[];
 
 export type BarStack = {
   /**
@@ -35,6 +43,11 @@ export type BarStack = {
    */
   layers: StackedValues[];
   yAxisIndex: number;
+  /**
+   * Color of each series in the stack, bottom to top, for the solid line along
+   * the top of its low confidence bars
+   */
+  colors?: ReadonlyArray<string | undefined>;
 };
 
 export type AreaLayer = {
@@ -48,34 +61,35 @@ export type AreaLayer = {
   values: StackedValues;
 };
 
-type BarBoundary = {
+type BarSegment = {
   floor: number;
+  item: TimeSeriesItem;
   /**
-   * Place of the boundary's stack among the stacks side by side
+   * Place of the segment's stack among the stacks side by side
    */
   slot: number;
   timestamp: number;
   top: number;
   yAxisIndex: number;
+  color: string | undefined;
 };
 
+type RenderItemParams = Parameters<CustomSeriesRenderItem>[0];
+type RenderItemApi = Parameters<CustomSeriesRenderItem>[1];
+
 /**
- * A line of `color` across each stacked bar where one segment meets the next,
- * along the bottom of the upper one. `stacks` are the stacks side by side at
- * each timestamp, in the order ECharts lays them out, with their series bottom
- * to top
+ * Every bar segment with a value, its floor the top of the segments under it
  */
-export function barSeparatorsSeries(
-  stacks: readonly BarStack[],
-  color: string
-): CustomSeriesOption[] {
-  const boundaries: BarBoundary[] = stacks.flatMap(({layers, yAxisIndex}, slot) => {
+function barSegments(stacks: readonly BarStack[]): BarSegment[] {
+  return stacks.flatMap(({layers, yAxisIndex, colors}, slot) => {
     const floors = new Map<number, number>();
 
-    return layers.flatMap(values =>
-      values.flatMap(({timestamp, value}) => {
+    return layers.flatMap((values, layer) =>
+      values.flatMap(item => {
+        const {timestamp, value} = item;
+
         // ECharts stacks negative values down from the axis on their own, and
-        // empty values draw nothing to separate
+        // empty values draw nothing
         if (value === null || value <= 0) {
           return [];
         }
@@ -83,13 +97,27 @@ export function barSeparatorsSeries(
         const floor = floors.get(timestamp) ?? 0;
         floors.set(timestamp, floor + value);
 
-        return floor > 0
-          ? [{slot, timestamp, floor, top: floor + value, yAxisIndex}]
-          : [];
+        return [
+          {
+            floor,
+            item,
+            slot,
+            timestamp,
+            top: floor + value,
+            yAxisIndex,
+            color: colors?.[layer],
+          },
+        ];
       })
     );
   });
+}
 
+/**
+ * Where ECharts draws a stack's bar at a timestamp, as it lays out the stacks
+ * side by side on a time axis
+ */
+function barLayout(stacks: readonly BarStack[]) {
   const timestamps = [
     ...new Set(
       stacks.flatMap(({layers}) =>
@@ -106,50 +134,79 @@ export function barSeparatorsSeries(
   // column has, narrower the more stacks share it
   const columnGap = Math.max(0.35 - slots * 0.04, 0.15);
 
+  return (
+    params: RenderItemParams,
+    api: RenderItemApi,
+    timestamp: number,
+    slot: number
+  ) => {
+    const [center = 0] = api.coord([timestamp, 0]);
+
+    // The space each column of bars has, as ECharts finds it on a time axis:
+    // the narrowest step between timestamps, or the whole plot for one
+    const band = Number.isFinite(minimumGap)
+      ? Math.abs((api.coord([timestamp + minimumGap, 0])[0] ?? 0) - center)
+      : (params.coordSys as CartesianCoordSys).width;
+    const width = Math.max(
+      BAR_MIN_WIDTH,
+      (band * (1 - columnGap)) / (slots + (slots - 1) * BAR_GAP)
+    );
+    const left =
+      center -
+      (width * (slots + (slots - 1) * BAR_GAP)) / 2 +
+      slot * width * (1 + BAR_GAP);
+
+    return {left, width};
+  };
+}
+
+/**
+ * A rect across each of `segments`' bars, from `rectOf`, which gets the
+ * segment's floor and top in pixels
+ */
+function barSegmentsSeries(
+  name: string,
+  stacks: readonly BarStack[],
+  segments: readonly BarSegment[],
+  rectOf: (
+    segment: BarSegment,
+    floor: number,
+    top: number
+  ) => {fill: string; height: number; y: number}
+): CustomSeriesOption[] {
+  const layout = barLayout(stacks);
+
   return [0, 1].flatMap(yAxisIndex => {
-    const onAxis = boundaries.filter(boundary => boundary.yAxisIndex === yAxisIndex);
+    const onAxis = segments.filter(segment => segment.yAxisIndex === yAxisIndex);
     if (onAxis.length === 0) {
       return [];
     }
 
     const renderItem: CustomSeriesRenderItem = (params, api) => {
-      const boundary = onAxis[params.dataIndex];
-      if (!boundary) {
+      const segment = onAxis[params.dataIndex];
+      if (!segment) {
         return null;
       }
 
-      const [center = 0, floor = 0] = api.coord([boundary.timestamp, boundary.floor]);
-      const [, top = 0] = api.coord([boundary.timestamp, boundary.top]);
-
-      // The space each column of bars has, as ECharts finds it on a time axis:
-      // the narrowest step between timestamps, or the whole plot for one
-      const band = Number.isFinite(minimumGap)
-        ? Math.abs((api.coord([boundary.timestamp + minimumGap, 0])[0] ?? 0) - center)
-        : (params.coordSys as CartesianCoordSys).width;
-      const width = Math.max(
-        BAR_MIN_WIDTH,
-        (band * (1 - columnGap)) / (slots + (slots - 1) * BAR_GAP)
-      );
-      const left =
-        center -
-        (width * (slots + (slots - 1) * BAR_GAP)) / 2 +
-        boundary.slot * width * (1 + BAR_GAP);
-      const height = Math.min(SEPARATION, floor - top);
+      const [, floor = 0] = api.coord([segment.timestamp, segment.floor]);
+      const [, top = 0] = api.coord([segment.timestamp, segment.top]);
+      const {left, width} = layout(params, api, segment.timestamp, segment.slot);
+      const {fill, height, y} = rectOf(segment, floor, top);
 
       return {
         type: 'rect',
         silent: true,
         // Over bars (1), even when hover lifts them (11)
         z2: 100,
-        shape: {x: left, y: floor - height, width, height},
-        style: {fill: color},
+        shape: {x: left, y, width, height},
+        style: {fill},
       };
     };
 
     return [
       {
-        id: `${STACK_SEPARATORS_PREFIX}bars-${yAxisIndex}`,
-        name: `${STACK_SEPARATORS_PREFIX}bars-${yAxisIndex}`,
+        id: `${STACK_SEPARATORS_PREFIX}${name}-${yAxisIndex}`,
+        name: `${STACK_SEPARATORS_PREFIX}${name}-${yAxisIndex}`,
         type: 'custom',
         yAxisIndex,
         data: onAxis.map(({timestamp}) => [timestamp]),
@@ -167,6 +224,41 @@ export function barSeparatorsSeries(
       },
     ];
   });
+}
+
+/**
+ * A line of `color` across each stacked bar where one segment meets the next,
+ * along the bottom of the upper one. `stacks` are the stacks side by side at
+ * each timestamp, in the order ECharts lays them out, with their series bottom
+ * to top
+ */
+export function barSeparatorsSeries(
+  stacks: readonly BarStack[],
+  color: string
+): CustomSeriesOption[] {
+  const segments = barSegments(stacks).filter(({floor}) => floor > 0);
+
+  return barSegmentsSeries('bars', stacks, segments, (_segment, floor, top) => {
+    const height = Math.min(SEPARATION, floor - top);
+    return {fill: color, height, y: floor - height};
+  });
+}
+
+/**
+ * A solid line of each low confidence bar's color along its top, inside it, so
+ * a bar drawn in a lighter tint still shows its value in its own color. Only
+ * series with a color in their stack's `colors` get one
+ */
+export function barTopsSeries(stacks: readonly BarStack[]): CustomSeriesOption[] {
+  const segments = barSegments(stacks).filter(
+    ({color, item}) => defined(color) && isMarkedLowConfidence(item)
+  );
+
+  return barSegmentsSeries('bar-tops', stacks, segments, ({color}, floor, top) => ({
+    fill: color!,
+    height: Math.min(TOP_LINE_WIDTH, floor - top),
+    y: top,
+  }));
 }
 
 /**

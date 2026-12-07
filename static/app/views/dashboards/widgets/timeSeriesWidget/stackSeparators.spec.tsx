@@ -1,4 +1,8 @@
-import {areaSeparatorsSeries, barSeparatorsSeries} from './stackSeparators';
+import {
+  areaSeparatorsSeries,
+  barSeparatorsSeries,
+  barTopsSeries,
+} from './stackSeparators';
 
 describe('barSeparatorsSeries', () => {
   it('separates segments that sit on another segment', () => {
@@ -35,6 +39,45 @@ describe('barSeparatorsSeries', () => {
         ],
         '#ffffff'
       )
+    ).toEqual([]);
+  });
+});
+
+describe('barTopsSeries', () => {
+  it('tops low confidence bars of series with a color', () => {
+    const [series] = barTopsSeries([
+      {
+        yAxisIndex: 0,
+        layers: [
+          [
+            {timestamp: 1, value: 10, confidence: 'low'},
+            {timestamp: 2, value: 10, confidence: 'high'},
+          ],
+          [{timestamp: 1, value: 5, confidence: 'low'}],
+        ],
+        colors: ['#7553ff', undefined],
+      },
+    ]);
+
+    expect(series).toEqual(
+      expect.objectContaining({data: [[1]], yAxisIndex: 0, z: 2, silent: true})
+    );
+  });
+
+  it('leaves incomplete and empty bars untopped', () => {
+    expect(
+      barTopsSeries([
+        {
+          yAxisIndex: 0,
+          layers: [
+            [
+              {timestamp: 1, value: 10, confidence: 'low', incomplete: true},
+              {timestamp: 2, value: null, confidence: 'low'},
+            ],
+          ],
+          colors: ['#7553ff'],
+        },
+      ])
     ).toEqual([]);
   });
 });

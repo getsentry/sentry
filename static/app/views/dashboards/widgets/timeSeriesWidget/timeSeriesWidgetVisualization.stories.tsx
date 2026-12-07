@@ -988,9 +988,10 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
           Dense bars, all low confidence
         </Heading>
         <p>
-          A chart with more than 200 intervals is dense. When a lone bar series is dense,
-          or bars are too thin to show stripes, they stay unmarked over the hatch behind
-          them.
+          A chart with more than 200 intervals is dense. Its bars, stacked or not, and
+          bars too thin to show stripes are drawn in a solid lighter tint of their color,
+          60% of it over the background, with a solid 2px line of the color along their
+          tops, since stripes on them would break into dashes and moiré.
         </p>
         <LargeWidget>
           <TimeSeriesWidgetVisualization

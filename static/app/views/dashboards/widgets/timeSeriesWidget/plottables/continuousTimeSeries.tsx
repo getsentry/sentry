@@ -71,6 +71,12 @@ export type ContinuousTimeSeriesPlottingOptions = {
    */
   lowConfidenceStripes?: boolean;
   /**
+   * Draws low confidence bars in a solid lighter tint of their color over
+   * `backgroundColor`, for bars too thin or dense to hatch. The chart draws a
+   * solid line of the color along their tops
+   */
+  lowConfidenceTint?: boolean;
+  /**
    * Which item properties get their own visual treatment (e.g., incomplete or low-confidence buckets). Defaults to `['completeness']`
    */
   segmentBy?: readonly TimeSeriesSegmentField[];
