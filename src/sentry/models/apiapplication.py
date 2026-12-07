@@ -62,6 +62,7 @@ class ApiApplication(Model):
     __relocation_scope__ = RelocationScope.Global
 
     client_id = models.CharField(max_length=64, unique=True, default=generate_token)
+    cimd_url = models.URLField(max_length=512, null=True, unique=True)
     # NULL for public clients (RFC 6749 §2.1) - CLIs, native apps, SPAs
     # Public clients cannot securely store secrets, so they use PKCE and/or
     # refresh token rotation instead of client authentication.

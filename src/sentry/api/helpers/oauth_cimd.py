@@ -11,7 +11,8 @@ from sentry.http import safe_urlopen
 from sentry.utils import json
 from sentry.utils.cache import cache
 
-MAX_CLIENT_ID_LENGTH = 2048
+# Keep URL identifiers within the unique index's byte limit.
+MAX_CLIENT_ID_LENGTH = 512
 MAX_DOCUMENT_SIZE = 64 * 1024
 FETCH_TIMEOUT = 5
 MIN_CACHE_TTL = 60
@@ -38,6 +39,7 @@ def validate_client_id_url(client_id: str) -> None:
     if (
         not client_id
         or len(client_id) > MAX_CLIENT_ID_LENGTH
+        or not client_id.isascii()
         or any(ord(character) <= 0x20 or character == "\\" for character in client_id)
     ):
         raise CIMDError("Invalid client ID URL")

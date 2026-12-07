@@ -37,6 +37,8 @@ DOCUMENT = {
         "https://client.example.com:bad/client.json",
         "https://client.example.com/client.json\n",
         "https://client.example.com\\@other.example.com/client.json",
+        "https://client.example.com/" + "a" * 512,
+        "https://cliënt.example.com/client.json",
     ],
 )
 def test_rejects_invalid_client_id_urls(url: str) -> None:
