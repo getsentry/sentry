@@ -460,7 +460,15 @@ class DeployParams:
 - `s` for seconds
 - `w` for weeks
 
-For example, `24h` returns deploys that finished in the last 24 hours. Defaults to `90d` when neither `statsPeriod` nor `start` and `end` are sent.""",
+For example, `24h` returns deploys that finished in the last 24 hours. Defaults to `90d` when neither `statsPeriod` nor `start` and `end` are sent, unless `release` is sent.""",
+    )
+    RELEASE = OpenApiParameter(
+        name="release",
+        location="query",
+        required=False,
+        many=True,
+        type=str,
+        description="The versions of the releases to return deploys for. Every deploy of those releases is returned, including repeated deploys to the same environment. When `release` is sent without `statsPeriod` or `start` and `end`, deploys from any time are returned instead of the last 90 days. A version that does not exist returns no deploys.",
     )
 
 
