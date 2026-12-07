@@ -3,7 +3,7 @@ from uuid import uuid4
 
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.investigations.tasks import handle_workflow_run_events
-from sentry.notebooks.models import NotebookWorkflowRun
+from sentry.notebooks.models import Notebook, NotebookWorkflowRun
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.seer.entrypoints.slack.investigation import _get_announcement_lock
 from sentry.testutils.cases import TestCase
@@ -28,7 +28,7 @@ class HandleWorkflowRunEventsTest(TestCase):
             payload={"node_id": "notebook/metadata", "status": "succeeded"},
         )
 
-    def test_finished_summary_with_a_supported_hypothesis_is_posted_to_slack(self) -> None:
+    def create_supported_run(self, investigation: Notebook) -> WorkflowRun:
         run = WorkflowRun.objects.create(
             uuid=uuid4(),
             organization=self.organization,
@@ -36,11 +36,6 @@ class HandleWorkflowRunEventsTest(TestCase):
             request_id=uuid4(),
             definition={},
             checkpoint={},
-        )
-        investigation = self.create_notebook(
-            organization=self.organization,
-            title="Checkout is slow",
-            summary="A slow query blocked checkout",
         )
         NotebookWorkflowRun.objects.create(
             organization=self.organization, run_id=run.uuid, notebook=investigation
@@ -54,6 +49,15 @@ class HandleWorkflowRunEventsTest(TestCase):
         self.add_node(
             run, "notebook/metadata", output={"primaryHypothesisKey": f"hypothesis-{judgment.uuid}"}
         )
+        return run
+
+    def test_finished_summary_with_a_supported_hypothesis_is_posted_to_slack(self) -> None:
+        investigation = self.create_notebook(
+            organization=self.organization,
+            title="Checkout is slow",
+            summary="A slow query blocked checkout",
+        )
+        run = self.create_supported_run(investigation)
         self.create_integration(
             organization=self.organization,
             external_id="TXXXXXXXXX",
@@ -85,3 +89,44 @@ class HandleWorkflowRunEventsTest(TestCase):
         thread = NotificationThread.objects.get(object_id=investigation.id)
         assert thread.provider_data["announced_run_id"] == str(run.uuid)
         assert not run.events.filter(handled_at__isnull=True).exists()
+
+        WorkflowRunEvent.objects.create(
+            run=run,
+            version=2,
+            kind=WorkflowRunEvent.Kind.NODE_STATUS_CHANGED,
+            payload={"node_id": "judge", "status": "running"},
+        )
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_update", body={"ok": True}) as update,
+            self.tasks(),
+        ):
+            handle_workflow_run_events(run.id)
+
+        assert update.call_args.kwargs["channel"] == CHANNEL_ID
+        assert update.call_args.kwargs["ts"] == "1712345678.111111"
+        (entity,) = update.call_args.kwargs["metadata"]["entities"]
+        assert entity["external_ref"]["id"] == f"{self.organization.id}:{investigation.id}"
+
+        # A later run's report is announced, and the earlier announcement is refreshed too.
+        investigation.update(title="Checkout is slow because of a lock")
+        later_run = self.create_supported_run(investigation)
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response(
+                "chat_postMessage", body={"ok": True, "ts": "1712345999.222222"}
+            ) as post_message,
+            mock_slack_response("chat_update", body={"ok": True}) as update,
+            self.tasks(),
+        ):
+            self.add_summary_succeeded_event(later_run)
+            handle_workflow_run_events(later_run.id)
+
+        post_message.assert_called_once()
+        assert sorted(call.kwargs["ts"] for call in update.call_args_list) == [
+            "1712345678.111111",
+            "1712345999.222222",
+        ]
+        assert {call.kwargs["text"] for call in update.call_args_list} == {
+            "Checkout is slow because of a lock"
+        }
