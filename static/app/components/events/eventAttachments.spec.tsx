@@ -14,6 +14,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {ConfigStore} from 'sentry/stores/configStore';
+import {ProjectsStore} from 'sentry/stores/projectsStore';
 
 import {EventAttachments} from './eventAttachments';
 
@@ -33,6 +34,7 @@ describe('EventAttachments', () => {
 
   beforeEach(() => {
     ConfigStore.loadInitialData(ConfigFixture());
+    ProjectsStore.loadInitialData([project]);
     MockApiClient.clearMockResponses();
     fetchMock.resetMocks();
   });
@@ -284,5 +286,24 @@ describe('EventAttachments', () => {
       'true'
     );
     expect(screen.getByRole('button', {name: 'Download'})).toBeEnabled();
+  });
+
+  it('enables delete with attachment:write on the project', async () => {
+    const {organization: orgWithRead} = initializeOrg({
+      organization: {features: ['event-attachments'], access: ['attachment:read']},
+    });
+    ProjectsStore.loadInitialData([{...project, access: ['attachment:write']}]);
+    MockApiClient.addMockResponse({
+      url: attachmentsUrl,
+      body: [EventAttachmentFixture({id: '1', name: 'pic_1.png'})],
+    });
+
+    render(<EventAttachments {...props} />, {organization: orgWithRead});
+
+    expect(await screen.findByText('Attachments (1)')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Delete'})).not.toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
   });
 });

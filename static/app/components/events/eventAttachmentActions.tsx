@@ -11,6 +11,7 @@ import {t} from 'sentry/locale';
 import type {IssueAttachment} from 'sentry/types/group';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useProjectFromSlug} from 'sentry/utils/useProjectFromSlug';
 
 import {
   hasInlineAttachmentRenderer,
@@ -36,7 +37,9 @@ export function EventAttachmentActions({
 }: Props) {
   const organization = useOrganization();
   const hasAttachmentRole = hasEveryAccess(['attachment:read'], {organization});
-  const canDelete = hasEveryAccess(['attachment:write'], {organization});
+  const project = useProjectFromSlug({organization, projectSlug});
+  // Team admins hold attachment:write through their team role, so check the project too.
+  const canDelete = hasEveryAccess(['attachment:write'], {organization, project});
   const url = resolveHostname(
     `/api/0/projects/${organization.slug}/${projectSlug}/events/${attachment.event_id}/attachments/${attachment.id}/`
   );
