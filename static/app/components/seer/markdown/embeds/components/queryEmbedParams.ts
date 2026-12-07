@@ -1,4 +1,5 @@
 import type {PageFilters} from 'sentry/types/core';
+import {getIntervalOptionsForPageFilter} from 'sentry/utils/useChartInterval';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {VisualizeFunction} from 'sentry/views/explore/queryParams/visualize';
 import type {BaseVisualize} from 'sentry/views/explore/queryParams/visualize';
@@ -33,6 +34,20 @@ export function toPageFilters({
       utc: null,
     },
   };
+}
+
+/**
+ * The interval Explore's charts start on for the embed's range, so a preview
+ * buckets the same way as the page its link opens. An embed's own `interval`
+ * wins.
+ */
+export function getQueryEmbedInterval(
+  data: PageFilterParams & {interval?: string}
+): string {
+  return (
+    data.interval ??
+    getIntervalOptionsForPageFilter(toPageFilters(data).datetime)[0]!.value
+  );
 }
 
 export function toMode(mode: 'samples' | 'aggregate'): Mode {

@@ -161,6 +161,8 @@ describe('logs query embed', () => {
         expect.objectContaining({
           query: expect.objectContaining({
             dataset: 'ourlogs',
+            // Explore's Logs chart starts on 5m buckets for a day.
+            interval: '5m',
             // A samples query names no aggregate, so it charts log volume.
             yAxis: ['count(message)'],
           }),

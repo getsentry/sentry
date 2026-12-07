@@ -5,10 +5,10 @@ import type {Organization, NewQuery} from 'sentry/types/organization';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {getAggregateAlias} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {getIntervalOptionsForPageFilter} from 'sentry/utils/useChartInterval';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 
 import {
+  getQueryEmbedInterval,
   hasQueryTransformations,
   toAggregateFields,
   toMode,
@@ -169,20 +169,6 @@ export function resolveChartYAxes(data: SpansQueryData): string[] {
 }
 
 /**
- * The interval Explore's own chart starts on for this range, so the preview
- * buckets the same way as the page "View Spans" opens. Left to itself,
- * events-stats picks one from the range alone (15m for anything up to an hour)
- * and rejects one longer than the range, so a short incident window would fail
- * to chart.
- */
-export function getSpansChartInterval(data: SpansQueryData): string {
-  return (
-    data.interval ??
-    getIntervalOptionsForPageFilter(toPageFilters(data).datetime)[0]!.value
-  );
-}
-
-/**
  * Builds the query params for the events-stats timeseries request, reusing
  * the same query/page-filter params already built for the events table
  * fetch and swapping in the aggregate fields as the y-axis.
@@ -206,7 +192,10 @@ export function buildSpansChartQuery(
     ...rest
   } = eventView.generateQueryStringObject();
 
-  const interval = getSpansChartInterval(data);
+  // Left to itself, the endpoint picks the interval from the range alone (15m
+  // for anything up to an hour) and rejects one longer than the range, so a
+  // short incident window would fail to chart.
+  const interval = getQueryEmbedInterval(data);
 
   const groupBy = getChartGroupBy(data);
   if (groupBy.length === 0) {
