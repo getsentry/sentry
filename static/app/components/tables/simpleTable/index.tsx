@@ -3,25 +3,23 @@ import {createContext, Fragment, useContext} from 'react';
 import {css} from '@emotion/react';
 import type {Theme} from '@emotion/react';
 import styled from '@emotion/styled';
-import type {LocationDescriptor} from 'history';
 
+import {Alert} from '@sentry/scraps/alert';
 import type {CSS} from '@sentry/scraps/cssTypes';
 import {Flex, type FlexProps} from '@sentry/scraps/layout';
+import type {LinkProps} from '@sentry/scraps/link';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
+import {Spinner} from '@sentry/scraps/spinner';
 import {
+  type ColumnAlign,
+  emptyCellStyle,
   fullWidthCellStyle,
+  HeaderCellContent,
+  type SortDirection,
   TableCore,
   type TableColumnConfig,
 } from '@sentry/scraps/table';
-
-import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
-import {
-  type ColumnAlign,
-  HeaderCellContent,
-  type SortDirection,
-} from 'sentry/components/tables/sortableHeaderCell';
-import {TableEmpty, TableError, TableLoading} from 'sentry/components/tables/statusRows';
-import {defined} from 'sentry/utils/defined';
+import {useTranslation} from '@sentry/scraps/translation';
 
 type TableDensity = 'compressed' | 'default' | 'comfortable';
 
@@ -75,7 +73,7 @@ interface HeaderCellProps extends HTMLAttributes<HTMLTableCellElement> {
   handleSortClick?: (event: MouseEvent) => void;
   replace?: boolean;
   sort?: SortDirection;
-  to?: LocationDescriptor;
+  to?: LinkProps['to'];
   variant?: HeaderCellVariant;
 }
 
@@ -122,23 +120,21 @@ function HeaderCell({
   handleSortClick,
   to,
   variant = 'default',
-  divider = defined(children) ? true : false,
+  divider,
   ...props
 }: HeaderCellProps) {
   const density = useContext(DensityContext);
+  const showDivider = divider ?? (children !== undefined && children !== null);
 
   return (
     <ColumnHeaderCell
       {...props}
       align={align}
       density={density}
+      interactive={!!(handleSortClick || to)}
       onSort={handleSortClick}
-      overlays={
-        <Fragment>
-          {divider && <HeaderDivider />}
-          {(handleSortClick || to) && <InteractionStateLayer />}
-        </Fragment>
-      }
+      // Always truthy, so HeadCell wraps the content even without a divider.
+      overlays={<Fragment>{showDivider && <HeaderDivider />}</Fragment>}
       to={to}
       scope="col"
       sort={sort}
@@ -262,8 +258,14 @@ const HeaderDivider = styled('div')`
 `;
 
 const ColumnHeaderCell = styled(TableCore.HeadCell, {
-  shouldForwardProp: prop => prop !== 'density' && prop !== 'variant',
-})<{density: TableDensity; variant: HeaderCellVariant; align?: ColumnAlign}>`
+  shouldForwardProp: prop =>
+    prop !== 'density' && prop !== 'interactive' && prop !== 'variant',
+})<{
+  density: TableDensity;
+  interactive: boolean;
+  variant: HeaderCellVariant;
+  align?: ColumnAlign;
+}>`
   outline: none;
   padding: 0 ${p => (p.density === 'compressed' ? p.theme.space.md : p.theme.space.xl)};
   font-weight: ${p => p.theme.font.weight.sans.medium};
@@ -280,6 +282,25 @@ const ColumnHeaderCell = styled(TableCore.HeadCell, {
     flex: 1;
     height: 100%;
     min-width: 0;
+
+    ${p =>
+      p.interactive &&
+      css`
+        &::after {
+          content: '';
+          inset: 0;
+          pointer-events: none;
+          position: absolute;
+        }
+
+        &:hover:where(:not(:focus-visible))::after {
+          background: ${p.theme.tokens.interactive.transparent.neutral.background.hover};
+        }
+
+        &:active::after {
+          background: ${p.theme.tokens.interactive.transparent.neutral.background.active};
+        }
+      `}
   }
 
   ${p =>
@@ -352,6 +373,49 @@ function FullWidthRow({children, ...props}: RowProps) {
   );
 }
 
+const Empty = styled(TableCore.Status)`
+  ${emptyCellStyle}
+`;
+
+function Loading(props: ComponentProps<typeof Empty>) {
+  return (
+    <Empty {...props}>
+      <Spinner />
+    </Empty>
+  );
+}
+
+interface ErrorStatusProps {
+  className?: string;
+  message?: ReactNode;
+  onRetry?: () => void;
+}
+
+function ErrorStatus({className, message, onRetry}: ErrorStatusProps) {
+  const {t} = useTranslation();
+
+  return (
+    <Empty>
+      <Alert.Container>
+        <Alert
+          variant="danger"
+          data-test-id="loading-error"
+          className={className}
+          trailingItems={
+            onRetry && (
+              <Alert.Button onClick={onRetry} variant="secondary">
+                {t('Retry')}
+              </Alert.Button>
+            )
+          }
+        >
+          {message ?? t('There was an error loading data.')}
+        </Alert>
+      </Alert.Container>
+    </Empty>
+  );
+}
+
 SimpleTable.Body = TableCore.Body;
 SimpleTable.Head = TableCore.Head;
 SimpleTable.HeaderRow = HeaderRow;
@@ -359,8 +423,8 @@ SimpleTable.HeaderCell = HeaderCell;
 SimpleTable.Row = Row;
 SimpleTable.RowCell = RowCell;
 SimpleTable.rowLinkStyle = rowLinkStyle;
-SimpleTable.Empty = TableEmpty;
-SimpleTable.Error = TableError;
-SimpleTable.Loading = TableLoading;
+SimpleTable.Empty = Empty;
+SimpleTable.Error = ErrorStatus;
+SimpleTable.Loading = Loading;
 SimpleTable.FullWidthCell = FullWidthCell;
 SimpleTable.FullWidthRow = FullWidthRow;
