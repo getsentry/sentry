@@ -9,6 +9,7 @@ import {preferContainerResponsiveProps} from './preferContainerResponsiveProps.t
 import {preferInfoText} from './preferInfoText.ts';
 import {preferPrimitives} from './preferPrimitives.ts';
 import {preferStackForColumnFlex} from './preferStackForColumnFlex.ts';
+import {preferTokens} from './preferTokens.ts';
 import {requireFieldComponent} from './requireFieldComponent.ts';
 import {requireRenderPropSpread} from './requireRenderPropSpread.ts';
 import {restrictJsxSlotChildren} from './restrictJsxSlotChildren.ts';
@@ -26,6 +27,7 @@ export const rules = {
   'prefer-info-text': preferInfoText,
   'prefer-primitives': preferPrimitives,
   'prefer-stack-for-column-flex': preferStackForColumnFlex,
+  'prefer-tokens': preferTokens,
   'require-field-component': requireFieldComponent,
   'require-render-prop-spread': requireRenderPropSpread,
   'restrict-jsx-slot-children': restrictJsxSlotChildren,

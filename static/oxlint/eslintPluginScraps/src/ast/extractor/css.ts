@@ -132,6 +132,33 @@ export function isDisabledByCssDirective(
   return disabled;
 }
 
+/**
+ * Read the custom properties that a stylesheet declares in its `:root` rules.
+ * Rules inside at-rules other than `@layer`, such as `@media` or `@scope`, are
+ * skipped because they only apply conditionally.
+ */
+export function parseRootCustomProperties(stylesheet: string): Map<string, string> {
+  const properties = new Map<string, string>();
+  const walk = (nodes: CssNode[]) => {
+    for (const node of nodes) {
+      if (node.type === 'atrule' && node.name === 'layer') {
+        walk(node.nodes ?? []);
+      } else if (
+        node.type === 'rule' &&
+        node.selector?.split(',').some(selector => selector.trim() === ':root')
+      ) {
+        for (const child of node.nodes ?? []) {
+          if (child.type === 'decl' && child.prop?.startsWith('--') && child.value) {
+            properties.set(child.prop, child.value.trim());
+          }
+        }
+      }
+    }
+  };
+  walk(parseCss(`${PREFIX}\`${stylesheet}\``)?.nodes[0]?.nodes ?? []);
+  return properties;
+}
+
 /** Parse a complete styled template and map each interpolation to its CSS value declaration. */
 export function parseCssTemplate(
   template: ESTree.TemplateLiteral | null,

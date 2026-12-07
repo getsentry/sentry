@@ -15,7 +15,7 @@ Load this when writing a rule in `static/oxlint/eslintPluginScraps/`. Paths belo
 | --------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------ |
 | `createImportTracker(context)`                                        | `ast/tracker/imports.ts`             | Resolving a local name or JSX tag to its import (`is`, `resolve`, `findLocalNames`, `resolveVariable`) |
 | `getStyledCallInfo(node, importTracker)`                              | `ast/utils/styled.ts`                | Classifying a styled/css call as element, component, or css                                            |
-| `createStyleVisitors(context, check)`                                 | `ast/extractor/index.ts`             | Visiting theme-token values per CSS property                                                           |
+| `createStyleVisitors(context, checks)`                                | `ast/extractor/index.ts`             | Visiting theme-token and static text values per CSS property                                           |
 | `shouldAnalyze(context)`                                              | `ast/extractor/index.ts`             | Cheap text pre-scan to skip files without Emotion usage                                                |
 | `parseCssTemplate`, `cookCssTemplateText`, `isDisabledByCssDirective` | `ast/extractor/css.ts`               | Parsing a styled template into declarations, selectors, and at-rules                                   |
 | `normalizePropertyName`                                               | `ast/utils/normalizePropertyName.ts` | Normalizing CSS property names (`backgroundColor` → `background-color`)                                |
@@ -50,7 +50,7 @@ Type-only imports and mixed named imports keep working because only the path str
 
 ## Token Validation
 
-`createStyleVisitors` calls back with each CSS property and the theme token used in its value. It only sees interpolated values, not the CSS text. Usage in [styled-css-guide.md](styled-css-guide.md); per-category data belongs in `config/` (see "Config-Driven Rules" in [schema-patterns.md](schema-patterns.md)).
+`createStyleVisitors` calls back with each CSS property and the theme token used in its value. Its `staticValue` check also sees values written as text, which `preferTokens` uses to find values that match a theme token. Usage in [styled-css-guide.md](styled-css-guide.md); per-category data belongs in `config/` (see "Config-Driven Rules" in [schema-patterns.md](schema-patterns.md)).
 
 ## JSX Structural
 

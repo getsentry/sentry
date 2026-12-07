@@ -37,6 +37,7 @@ export const incubator = defineConfig({
     '@sentry/scraps/prefer-primitives': 'error',
     '@sentry/scraps/prefer-container-responsive-props': 'error',
     '@sentry/scraps/no-legacy-colors': 'error',
+    '@sentry/scraps/prefer-tokens': 'error',
   },
   overrides: [
     {
