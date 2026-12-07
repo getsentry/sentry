@@ -103,6 +103,14 @@ class AnnounceInvestigationTest(AnnouncementTestBase):
 
         assert NotificationThread.objects.filter(object_id=self.investigation.id).count() == 1
 
+    def test_rate_limited_alert_is_raised_for_a_retry(self) -> None:
+        self.mock_post_message.side_effect = IntegrationConfigurationError("ratelimited")
+
+        with pytest.raises(IntegrationConfigurationError):
+            self.announce()
+
+        assert not NotificationThread.objects.filter(object_id=self.investigation.id).exists()
+
     def test_slack_setup_error_is_not_raised_for_a_retry(self) -> None:
         self.mock_post_message.side_effect = IntegrationConfigurationError("channel_not_found")
 
