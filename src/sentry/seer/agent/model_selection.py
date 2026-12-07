@@ -177,6 +177,15 @@ class ModelSelectionSerializer(serializers.Serializer):
     reasoning_effort = serializers.ChoiceField(choices=REASONING_EFFORTS)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        # A partial update, such as the organization details endpoint's, skips the required
+        # check on our fields, so we check that both are there.
+        missing = {
+            field: "This field is required."
+            for field in ("model", "reasoning_effort")
+            if field not in attrs
+        }
+        if missing:
+            raise serializers.ValidationError(missing)
         model = attrs["model"]
         effort = attrs["reasoning_effort"]
         chat_model = get_chat_models().get(model)

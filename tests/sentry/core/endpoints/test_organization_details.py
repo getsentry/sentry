@@ -1547,6 +1547,26 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         assert "reasoning_effort" in response.data["defaultSeerChatModelSelection"]
         assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) is None
 
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
+    def test_default_seer_chat_model_selection_rejects_missing_effort(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            status_code=400,
+            defaultSeerChatModelSelection={"model": "opus-5.5"},
+        )
+        assert "reasoning_effort" in response.data["defaultSeerChatModelSelection"]
+        assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) is None
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
+    def test_default_seer_chat_model_selection_rejects_empty_selection(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug, status_code=400, defaultSeerChatModelSelection={}
+        )
+        assert "model" in response.data["defaultSeerChatModelSelection"]
+        assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) is None
+
     def test_default_coding_agent_integration_id_can_be_cleared(self) -> None:
         self.organization.update_option("sentry:seer_default_coding_agent_integration_id", 123)
         data = {"defaultCodingAgentIntegrationId": None}
