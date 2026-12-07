@@ -4,7 +4,7 @@ import {
   SnapshotDetailsFixture,
 } from 'sentry-fixture/preprod';
 
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
 import type {SnapshotDetailsApiResponse} from 'sentry/views/preprod/types/snapshotTypes';
 
@@ -137,6 +137,17 @@ describe('SnapshotEntityHeader approvers', () => {
     });
 
     expect(screen.getByText('Approved by: Alice Chen, bob-lee')).toBeInTheDocument();
+  });
+
+  it('sits in the title row, next to the approval tag', () => {
+    renderHeader({
+      approval_status: 'approved',
+      approvers: [SnapshotApproverFixture({name: 'Alice Chen'})],
+    });
+
+    const titleRow = screen.getByRole('heading', {level: 2}).parentElement!;
+    expect(within(titleRow).getByText('Approved')).toBeInTheDocument();
+    expect(within(titleRow).getByText('Approved by: Alice Chen')).toBeInTheDocument();
   });
 
   it('names a GitHub approver by its login rather than as an unknown author', () => {

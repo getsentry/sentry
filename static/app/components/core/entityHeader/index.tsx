@@ -8,4 +8,7 @@ export type {
   EntityHeaderMetadataItemProps,
   EntityHeaderMetadataListEntry,
 } from './items/entityHeaderMetadataItem';
-export type {EntityHeaderPeopleProps} from './items/entityHeaderPeople';
+export {
+  EntityHeaderPeople,
+  type EntityHeaderPeopleProps,
+} from './items/entityHeaderPeople';

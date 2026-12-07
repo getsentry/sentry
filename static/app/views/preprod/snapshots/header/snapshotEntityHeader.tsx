@@ -5,7 +5,7 @@ import {IconPullRequest} from '@sentry/icons/pullRequest';
 import {IconTimer} from '@sentry/icons/timer';
 
 import {Tag} from '@sentry/scraps/badge';
-import {EntityHeader} from '@sentry/scraps/entityHeader';
+import {EntityHeader, EntityHeaderPeople} from '@sentry/scraps/entityHeader';
 import type {
   EntityHeaderMetadataItemProps,
   EntityHeaderProps,
@@ -93,13 +93,26 @@ function approvalTag(data: SnapshotDetailsApiResponse) {
 }
 
 function buildTitle(data: SnapshotDetailsApiResponse): EntityHeaderTitleProps {
+  const approvers = data.approvers ?? [];
+
   return {
     type: 'text',
     label: t('App'),
     // Required by the snapshot upload endpoint, but nullable everywhere it is
     // typed. The fallback matches the one the GitHub check renders.
     value: data.app_id || t('Unknown App'),
-    tags: [approvalTag(data)],
+    tags: [
+      approvalTag(data),
+      // Beside the status they explain, and outside it, so they stay visible
+      // whatever that status turns out to be.
+      approvers.length > 0 ? (
+        <EntityHeaderPeople
+          key="approvers"
+          label={t('Approved by')}
+          users={approvers.map(toAvatarUser)}
+        />
+      ) : null,
+    ],
   };
 }
 
@@ -171,10 +184,6 @@ export function SnapshotEntityHeader({data, isLoading}: SnapshotEntityHeaderProp
       isLoading={isLoading}
       title={buildTitle(data)}
       metadata={buildMetadata(data)}
-      // Who approved is a fact about the build, not about the state it is in,
-      // so it sits beside the status rather than inside it — and stays visible
-      // whatever that status turns out to be.
-      people={{label: t('Approved by'), users: (data.approvers ?? []).map(toAvatarUser)}}
     />
   );
 }
