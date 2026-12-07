@@ -218,6 +218,10 @@ class UserUpdateCellsTest(TestCase):
         assert self.cells_cleared_by(
             lambda: self.add_user_permission(superuser, "users.admin")
         ) == {"na", "eu"}
+        assert self.cells_cleared_by(
+            lambda: self.create_useremail(staff, "staff-alias@example.com")
+        ) == {"na", "eu"}
+        assert self.cells_cleared_by(lambda: self.create_user_avatar(user=staff)) == {"na", "eu"}
 
     def test_granting_staff_access_reaches_every_cell(self) -> None:
         promoted = self.create_na_member()

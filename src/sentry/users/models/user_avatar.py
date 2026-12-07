@@ -10,9 +10,7 @@ from django.db import models, router, transaction
 from sentry.db.models import FlexibleForeignKey, control_silo_model
 from sentry.db.models.manager.base import BaseManager
 from sentry.hybridcloud.models.outbox import ControlOutboxBase
-from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.models.avatars import ControlAvatarBase
-from sentry.types.cell import find_cells_for_user
 
 
 class UserAvatarType(IntEnum):
@@ -55,12 +53,11 @@ class UserAvatar(ControlAvatarBase):
     url_path = "avatar"
 
     def outboxes_for_update(self, shard_identifier: int | None = None) -> list[ControlOutboxBase]:
-        cells = find_cells_for_user(self.user_id)
-        return OutboxCategory.USER_UPDATE.as_control_outboxes(
-            cell_names=cells,
-            shard_identifier=self.user_id,
-            object_identifier=self.user_id,
-        )
+        # lazy import: user.py imports this module
+        from sentry.users.models.user import User
+
+        involves_staff = User.read_staff_access(self.user_id)
+        return User.outboxes_for_user_update(self.user_id, involves_staff=involves_staff)
 
     @contextlib.contextmanager
     def _maybe_prepare_outboxes(self, *, outbox_before_super: bool) -> Generator[None]:
