@@ -322,11 +322,7 @@ class DataForwarderProjectSerializer(Serializer):
     def _validate_destination_overrides(
         self, data_forwarder: DataForwarder, overrides: Mapping[str, Any]
     ) -> None:
-        if has_forwarder_config_access(
-            self.context.get("access"),
-            data_forwarder.enroll_new_projects,
-            data_forwarder.projects.values_list("project_id", flat=True),
-        ):
+        if has_forwarder_config_access(self.context.get("access")):
             return
 
         keys = DESTINATION_OVERRIDE_CREDENTIAL_KEYS.get(data_forwarder.provider)

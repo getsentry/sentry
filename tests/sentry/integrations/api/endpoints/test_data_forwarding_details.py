@@ -832,16 +832,11 @@ class DataForwardingDetailsPutTest(DataForwardingDetailsEndpointTest):
         ).is_enabled
 
     @with_feature("organizations:service-accounts")
-    def test_project_limited_service_account_cannot_change_config_of_shared_forwarder(
-        self,
-    ) -> None:
+    def test_project_limited_service_account_cannot_change_forwarder_config(self) -> None:
         data_forwarder = self.create_data_forwarder(
             provider=DataForwarderProviderSlug.SEGMENT, config={"write_key": "org_key"}
         )
         linked = self.create_project(organization=self.organization)
-        unlinked = self.create_project(organization=self.organization)
-        self.create_data_forwarder_project(data_forwarder=data_forwarder, project=linked)
-        self.create_data_forwarder_project(data_forwarder=data_forwarder, project=unlinked)
         authenticate_as_service_account(self, project_ids=[linked.id])
 
         self.get_error_response(
@@ -850,63 +845,15 @@ class DataForwardingDetailsPutTest(DataForwardingDetailsEndpointTest):
             status_code=403,
             provider=DataForwarderProviderSlug.SEGMENT,
             config={"write_key": "new_key"},
-            project_ids=[linked.id, unlinked.id],
+            project_ids=[linked.id],
         )
         data_forwarder.refresh_from_db()
         assert data_forwarder.config == {"write_key": "org_key"}
-
-    @with_feature("organizations:service-accounts")
-    def test_project_limited_service_account_changes_config_of_its_own_forwarder(self) -> None:
-        data_forwarder = self.create_data_forwarder(
-            provider=DataForwarderProviderSlug.SEGMENT, config={"write_key": "old_key"}
-        )
-        linked = self.create_project(organization=self.organization)
-        unlinked = self.create_project(organization=self.organization)
-        self.create_data_forwarder_project(data_forwarder=data_forwarder, project=linked)
-        authenticate_as_service_account(self, project_ids=[linked.id])
-
-        response = self.get_success_response(
-            self.organization.slug,
-            data_forwarder.id,
-            status_code=200,
-            provider=DataForwarderProviderSlug.SEGMENT,
-            config={"write_key": "new_key"},
-            project_ids=[linked.id],
-        )
-        assert response.data["config"] == {"write_key": "new_key"}
-
-        # Neither the new projects nor auto-enrollment may reach past its linked projects.
-        self.get_error_response(
-            self.organization.slug,
-            data_forwarder.id,
-            status_code=403,
-            provider=DataForwarderProviderSlug.SEGMENT,
-            config={"write_key": "newer_key"},
-            project_ids=[linked.id, unlinked.id],
-        )
-        self.get_error_response(
-            self.organization.slug,
-            data_forwarder.id,
-            status_code=403,
-            provider=DataForwarderProviderSlug.SEGMENT,
-            config={"write_key": "newer_key"},
-            enroll_new_projects=True,
-            project_ids=[linked.id],
-        )
-        data_forwarder.refresh_from_db()
-        assert data_forwarder.config == {"write_key": "new_key"}
-        assert not data_forwarder.enroll_new_projects
-        assert set(
-            DataForwarderProject.objects.filter(data_forwarder=data_forwarder).values_list(
-                "project_id", flat=True
-            )
-        ) == {linked.id}
+        assert not DataForwarderProject.objects.filter(data_forwarder=data_forwarder).exists()
 
     @with_feature("organizations:service-accounts")
     def test_project_limited_service_account_cannot_redirect_splunk_without_token(self) -> None:
         data_forwarder = self._create_splunk_forwarder()
-        unlinked = self.create_project(organization=self.organization)
-        self.create_data_forwarder_project(data_forwarder=data_forwarder, project=unlinked)
         authenticate_as_service_account(
             self, project_ids=[self.project.id], scopes=("org:read", "org:write", "project:write")
         )
@@ -918,9 +865,7 @@ class DataForwardingDetailsPutTest(DataForwardingDetailsEndpointTest):
             project_id=self.project.id,
             overrides={"instance_url": "https://splunk-other.example.com"},
         )
-        assert not DataForwarderProject.objects.filter(
-            data_forwarder=data_forwarder, project=self.project
-        ).exists()
+        assert not DataForwarderProject.objects.filter(data_forwarder=data_forwarder).exists()
 
     @with_feature("organizations:service-accounts")
     def test_all_projects_service_account_has_org_wide_access(self) -> None:
@@ -1008,20 +953,7 @@ class DataForwardingDetailsDeleteTest(DataForwardingDetailsEndpointTest):
         self.get_error_response(self.organization.slug, 99999, status_code=404)
 
     @with_feature("organizations:service-accounts")
-    def test_project_limited_service_account_cannot_delete_shared_forwarder(self) -> None:
-        data_forwarder = self.create_data_forwarder(
-            provider=DataForwarderProviderSlug.SEGMENT, config={"write_key": "org_key"}
-        )
-        linked = self.create_project(organization=self.organization)
-        unlinked = self.create_project(organization=self.organization)
-        self.create_data_forwarder_project(data_forwarder=data_forwarder, project=unlinked)
-        authenticate_as_service_account(self, project_ids=[linked.id])
-
-        self.get_error_response(self.organization.slug, data_forwarder.id, status_code=403)
-        assert DataForwarder.objects.filter(id=data_forwarder.id).exists()
-
-    @with_feature("organizations:service-accounts")
-    def test_project_limited_service_account_deletes_its_own_forwarder(self) -> None:
+    def test_project_limited_service_account_cannot_delete_forwarder(self) -> None:
         data_forwarder = self.create_data_forwarder(
             provider=DataForwarderProviderSlug.SEGMENT, config={"write_key": "org_key"}
         )
@@ -1029,5 +961,5 @@ class DataForwardingDetailsDeleteTest(DataForwardingDetailsEndpointTest):
         self.create_data_forwarder_project(data_forwarder=data_forwarder, project=linked)
         authenticate_as_service_account(self, project_ids=[linked.id])
 
-        self.get_success_response(self.organization.slug, data_forwarder.id, status_code=204)
-        assert not DataForwarder.objects.filter(id=data_forwarder.id).exists()
+        self.get_error_response(self.organization.slug, data_forwarder.id, status_code=403)
+        assert DataForwarder.objects.filter(id=data_forwarder.id).exists()

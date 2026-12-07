@@ -105,11 +105,7 @@ class DataForwardingIndexEndpoint(OrganizationEndpoint):
         serializer = DataForwarderSerializer(data=data, context={"organization": organization})
         if not serializer.is_valid():
             return self.respond(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-        if not has_forwarder_config_access(
-            request.access,
-            serializer.validated_data["enroll_new_projects"],
-            serializer.validated_data["project_ids"],
-        ):
+        if not has_forwarder_config_access(request.access):
             raise PermissionDenied
 
         return self.respond(

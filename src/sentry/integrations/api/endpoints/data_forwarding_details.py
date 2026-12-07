@@ -124,18 +124,7 @@ class DataForwardingDetailsEndpoint(OrganizationEndpoint):
             data_forwarder, data=data, context={"organization": organization}
         )
         if serializer.is_valid():
-            if not (
-                has_forwarder_config_access(
-                    request.access,
-                    data_forwarder.enroll_new_projects,
-                    data_forwarder.projects.values_list("project_id", flat=True),
-                )
-                and has_forwarder_config_access(
-                    request.access,
-                    serializer.validated_data["enroll_new_projects"],
-                    serializer.validated_data["project_ids"],
-                )
-            ):
+            if not has_forwarder_config_access(request.access):
                 raise PermissionDenied
             data_forwarder = serializer.save()
             return Response(
@@ -394,11 +383,7 @@ class DataForwardingDetailsEndpoint(OrganizationEndpoint):
         """
         Deletes a data forwarder for an organization. All project-specific overrides will be deleted as well.
         """
-        if not has_forwarder_config_access(
-            request.access,
-            data_forwarder.enroll_new_projects,
-            data_forwarder.projects.values_list("project_id", flat=True),
-        ):
+        if not has_forwarder_config_access(request.access):
             raise PermissionDenied
         data_forwarder.delete()
         return self.respond(status=status.HTTP_204_NO_CONTENT)
