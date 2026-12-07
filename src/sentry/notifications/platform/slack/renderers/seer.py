@@ -169,7 +169,8 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         elif isinstance(data, SeerInvestigationConclusion):
             return cls._render_investigation_conclusion(data, link_decorator)
         elif isinstance(data, SeerInvestigationAnnouncement):
-            return cls._render_investigation_announcement(data, link_decorator)
+            # The message is only the investigation's Work Object, which the sender attaches.
+            return SlackRenderable(blocks=[], text="")
         elif isinstance(data, SeerInvestigationNextSteps):
             return cls._render_investigation_next_steps(data)
         else:
@@ -487,30 +488,6 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             )
         )
         return SlackRenderable(blocks=blocks, text="Seer finished the investigation")
-
-    @classmethod
-    def _render_investigation_announcement(
-        cls, data: SeerInvestigationAnnouncement, link_decorator: NotificationLinkDecorator
-    ) -> SlackRenderable:
-        from sentry.integrations.slack.utils.escape import escape_slack_text
-
-        text = escape_slack_text(data.headline)
-        return SlackRenderable(
-            blocks=[
-                cls._render_section(text),
-                cls._render_section(escape_slack_text(data.summary)),
-                ActionsBlock(
-                    elements=[
-                        ButtonElement(
-                            text="View investigation",
-                            url=link_decorator.decorate_url(data.investigation_url),
-                            value="link_clicked",
-                        )
-                    ]
-                ),
-            ],
-            text=text,
-        )
 
     @classmethod
     def _render_investigation_next_steps(cls, data: SeerInvestigationNextSteps) -> SlackRenderable:

@@ -3,6 +3,7 @@ from uuid import UUID
 
 from django.db import router, transaction
 from django.utils import timezone
+from taskbroker_client.retry import Retry
 
 from sentry import features
 from sentry.constants import ObjectStatus
@@ -163,7 +164,8 @@ def handle_workflow_run_events(run_id: int) -> None:
 @instrumented_task(
     name="sentry.investigations.tasks.announce_workflow_report",
     namespace=seer_tasks,
-    at_most_once=True,
+    # A failed alert isn't recorded as sent, so a retry posts it.
+    retry=Retry(times=3, delay=15, on=(Exception,)),
 )
 def announce_workflow_report(run_id: int) -> None:
     found = _get_investigation(run_id)

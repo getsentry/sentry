@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypedDict
 
-import sentry_sdk
 from slack_sdk.models.metadata import EventAndEntityMetadata
 
 from sentry import features
@@ -568,9 +567,13 @@ def _announce_once(
             ),
             payload=renderable,
         )
-    except (IntegrationError, TimeoutError) as e:
+    except IntegrationConfigurationError as e:
         lifecycle.record_halt(halt_reason=e)
         return
+    except (IntegrationError, TimeoutError) as e:
+        # The task retries the alert, since Slack may take it on a later try.
+        lifecycle.record_halt(halt_reason=e)
+        raise
     message_ts = response.get("ts")
     if not message_ts:
         lifecycle.record_halt(halt_reason="announcement_not_sent")
@@ -662,40 +665,26 @@ def _render_announcement(
     *, investigation: Notebook, install: SlackIntegration, headline: str, summary: str
 ) -> tuple[SeerInvestigationAnnouncement, SlackRenderable, set[NotificationLink]]:
     """
-    The announcement message: a line leading into the investigation's Work Object card, which
-    shows the headline, summary, status and chart.
+    The announcement message: the investigation's Work Object card alone, which shows the
+    headline, summary, status, chart and a link to the investigation.
     """
-    from sentry.integrations.slack.utils.escape import escape_slack_text
     from sentry.integrations.slack.work_objects.investigations import build_investigation_entity
 
     data = SeerInvestigationAnnouncement(
         organization_id=investigation.organization_id,
         headline=headline,
         summary=summary,
-        investigation_url=investigation.get_absolute_url(),
     )
     renderable, links = NotificationService.render_template(
         data=data,
         template=SeerInvestigationAnnouncementTemplate(),
         provider=provider_registry.get(NotificationProviderKey.SLACK),
     )
-    try:
-        entity = build_investigation_entity(
-            notebook=investigation, integration=install.model, title=headline, summary=summary
-        )
-    except Exception as e:
-        # The announcement still goes out as plain blocks without its Work Object.
-        sentry_sdk.capture_exception(e)
-        return data, renderable, links
-    monitor = (investigation.source.get("snapshot") or {}).get("monitor") or {}
-    if monitor.get("name"):
-        renderable["text"] = f"Seer looked into the {escape_slack_text(monitor['name'])} alert"
-    else:
-        renderable["text"] = "Seer looked into an alert"
-    # The blocks held the tracked link, so the message no longer has one.
-    renderable["blocks"] = []
+    entity = build_investigation_entity(
+        notebook=investigation, integration=install.model, title=headline, summary=summary
+    )
     renderable["metadata"] = EventAndEntityMetadata(entities=[entity])
-    return data, renderable, set()
+    return data, renderable, links
 
 
 def reply_with_next_steps(

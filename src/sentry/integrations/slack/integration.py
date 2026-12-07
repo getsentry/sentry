@@ -117,7 +117,7 @@ class SlackIntegration(
             response = client.chat_postMessage(
                 channel=target.resource_id,
                 blocks=payload["blocks"] if len(payload["blocks"]) > 0 else None,
-                text=payload["text"],
+                text=payload["text"] or None,
                 attachments=payload.get("attachments"),
                 metadata=payload.get("metadata"),
                 unfurl_links=False,

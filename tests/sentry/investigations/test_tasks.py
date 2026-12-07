@@ -1,11 +1,14 @@
 from typing import Any
 from uuid import uuid4
 
+import pytest
+
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
-from sentry.investigations.tasks import handle_workflow_run_events
+from sentry.investigations.tasks import announce_workflow_report, handle_workflow_run_events
 from sentry.notebooks.models import NotebookWorkflowRun
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.seer.entrypoints.slack.investigation import _get_announcement_lock
+from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.testutils.cases import TestCase
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
 
@@ -138,7 +141,7 @@ class HandleWorkflowRunEventsTest(TestCase):
 
         post.assert_called_once()
         assert post.call_args.kwargs["channel"] == CHANNEL_ID
-        assert post.call_args.kwargs["text"] == "Seer looked into an alert"
+        assert post.call_args.kwargs["text"] is None
         (card,) = post.call_args.kwargs["metadata"].entities
         assert card.to_dict()["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
         thread = NotificationThread.objects.get(object_id=self.investigation.id)
@@ -181,9 +184,26 @@ class HandleWorkflowRunEventsTest(TestCase):
             ALERT_TS,
             "1712345999.222222",
         ]
-        assert {call.kwargs["text"] for call in update.call_args_list} == {
-            "Seer looked into an alert"
-        }
+        assert {call.kwargs["text"] for call in update.call_args_list} == {None}
+
+    def test_failed_alert_is_posted_when_the_task_retries(self) -> None:
+        self.add_supported_report()
+
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+        ):
+            post.side_effect = IntegrationError("ratelimited")
+            # The error leaves the task, so the taskworker retries it.
+            with pytest.raises(IntegrationError):
+                announce_workflow_report(self.workflow_run.id)
+            assert not NotificationThread.objects.filter(object_id=self.investigation.id).exists()
+
+            post.side_effect = None
+            announce_workflow_report(self.workflow_run.id)
+
+        thread = NotificationThread.objects.get(object_id=self.investigation.id)
+        assert thread.thread_identifier == ALERT_TS
 
     def test_alert_is_posted_once_the_hypotheses_are_judged(self) -> None:
         with (
@@ -305,7 +325,7 @@ class HandleWorkflowRunEventsTest(TestCase):
             self.finish_report()
 
         assert post.call_count == 2
-        assert post.call_args_list[0].kwargs["text"] == "Seer looked into an alert"
+        assert post.call_args_list[0].kwargs["text"] is None
         self.assert_next_steps_reply(post.call_args_list[1])
 
     def test_next_steps_are_posted_once(self) -> None:

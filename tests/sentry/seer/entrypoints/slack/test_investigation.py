@@ -2,15 +2,16 @@ from collections.abc import Mapping
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from sentry.notifications.models.notificationthread import NotificationThread
-from sentry.notifications.platform.tracking import NotificationLink
 from sentry.notifications.platform.types import NotificationSource
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
     build_investigation_thread_context,
     update_investigation_work_object,
 )
-from sentry.shared_integrations.exceptions import IntegrationError
+from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.options import override_options
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
@@ -70,7 +71,8 @@ class AnnounceInvestigationTest(AnnouncementTestBase):
 
         (message,) = self.posts()
         assert message["channel"] == CHANNEL_ID
-        assert message["text"] == "Seer looked into the Checkout p95 latency alert"
+        assert message["text"] is None
+        assert message["blocks"] is None
         thread = NotificationThread.objects.get(object_id=self.investigation.id)
         assert thread.thread_identifier == ANNOUNCEMENT_TS
         assert thread.target_id == CHANNEL_ID
@@ -97,7 +99,8 @@ class AnnounceInvestigationTest(AnnouncementTestBase):
     def test_failed_alert_can_be_sent_again(self) -> None:
         self.mock_post_message.side_effect = IntegrationError("ratelimited")
 
-        self.announce()
+        with pytest.raises(IntegrationError):
+            self.announce()
 
         assert not NotificationThread.objects.filter(object_id=self.investigation.id).exists()
         self.mock_post_message.side_effect = None
@@ -105,6 +108,13 @@ class AnnounceInvestigationTest(AnnouncementTestBase):
         self.announce()
 
         assert NotificationThread.objects.filter(object_id=self.investigation.id).count() == 1
+
+    def test_slack_setup_error_is_not_raised_for_a_retry(self) -> None:
+        self.mock_post_message.side_effect = IntegrationConfigurationError("channel_not_found")
+
+        self.announce()
+
+        assert not NotificationThread.objects.filter(object_id=self.investigation.id).exists()
 
     def test_nothing_is_posted_through_the_production_slack_app(self) -> None:
         production = self.create_slack_install("slack")
@@ -131,19 +141,6 @@ class AnnounceInvestigationTest(AnnouncementTestBase):
 
         assert mock_record_sent.call_args.kwargs["links"] == set()
 
-    @override_options(TRACKING_ENABLED)
-    @patch("sentry.seer.entrypoints.slack.investigation.record_sent")
-    @patch(
-        "sentry.integrations.slack.work_objects.investigations.build_investigation_entity",
-        side_effect=ValueError,
-    )
-    def test_alert_without_a_work_object_records_its_link(
-        self, _mock_entity: MagicMock, mock_record_sent: MagicMock
-    ) -> None:
-        self.announce()
-
-        assert mock_record_sent.call_args.kwargs["links"] == {NotificationLink.INVESTIGATION}
-
 
 class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
     def setUp(self) -> None:
@@ -162,7 +159,8 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
         update = self.mock_update.call_args.kwargs
         assert update["channel"] == CHANNEL_ID
         assert update["ts"] == ANNOUNCEMENT_TS
-        assert update["text"] == "Seer looked into the Checkout p95 latency alert"
+        assert update["text"] is None
+        assert update["blocks"] == []
         (entity,) = update["metadata"]["entities"]
         assert entity["external_ref"]["id"] == f"{self.organization.id}:{self.investigation.id}"
         assert entity["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
