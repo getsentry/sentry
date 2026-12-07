@@ -234,7 +234,7 @@ describe('AnnotationsPanel', () => {
     expect(router.location.query.contextTypes).toBe('release,custom');
   });
 
-  it('resets to every type', async () => {
+  it('resets a type filter with no annotations in range', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/releases/`,
       body: [],
@@ -245,7 +245,7 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[release, change('deploy')]}
+        items={[release]}
       />,
       {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'custom'}}}}
     );
