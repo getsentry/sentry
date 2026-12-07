@@ -333,8 +333,9 @@ class IntegrationService(RpcService):
         can't retry after a 401, so the token has at least five minutes left. A GitLab instance
         can configure tokens that last under ten minutes; those have at least half their
         lifetime left instead. For a new token once ``expires_at`` passes, call this again.
-        Supports GitHub, GitHub Enterprise, Cursor Origin, GitLab and Linear.
-        ``force_refresh`` obtains a replacement for a rejected Linear token; other providers
+        Supports GitHub, GitHub Enterprise, Cursor Origin, GitLab, Linear, Supabase and
+        PlanetScale.
+        ``force_refresh`` obtains a replacement for a rejected Linear, Supabase or PlanetScale token; other providers
         do not support forced renewal through this method and return None when requested.
 
         None when the organization has no active install of an active integration with that id

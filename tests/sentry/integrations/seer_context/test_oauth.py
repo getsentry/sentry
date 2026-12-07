@@ -22,7 +22,12 @@ from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.silo import all_silo_test, assume_test_silo_mode
 from sentry.utils import json
 from sentry.utils.locking import UnableToAcquireLock
-from tests.sentry.integrations.seer_context.test_base import SPECS, SUPABASE_SPEC, ProviderSpec
+from tests.sentry.integrations.seer_context.test_base import (
+    PLANETSCALE_SPEC,
+    SPECS,
+    SUPABASE_SPEC,
+    ProviderSpec,
+)
 
 MALFORMED_TOKEN_FIELDS: list[dict[str, Any]] = [
     {"access_token": ""},
@@ -479,3 +484,11 @@ class TokenRefreshCases(TestCase):
 class SupabaseTokenRefreshTest(TokenRefreshCases):
     __test__ = True
     spec = SUPABASE_SPEC
+
+
+@all_silo_test
+@override_settings(**PLANETSCALE_SPEC.settings)
+@freeze_time("2025-01-01T00:00:00Z")
+class PlanetScaleTokenRefreshTest(TokenRefreshCases):
+    __test__ = True
+    spec = PLANETSCALE_SPEC
