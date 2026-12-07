@@ -16,9 +16,9 @@ if TYPE_CHECKING:
 def get_workflow_creation_limit(
     workflow_type: str, organization: Organization
 ) -> WorkflowCreationLimit:
-    settings = workflow_settings_registry.get(workflow_type)
+    workflow_settings = workflow_settings_registry.get(workflow_type)
 
-    creation_limit = settings.creation_limit
+    creation_limit = workflow_settings.creation_limit
 
     return resolve_workflow_creation_limit(creation_limit, organization)
 
