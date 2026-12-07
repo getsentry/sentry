@@ -5,6 +5,7 @@ import type {Organization, NewQuery} from 'sentry/types/organization';
 import {EventView} from 'sentry/utils/discover/eventView';
 import {getAggregateAlias} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {getIntervalForTimeSeriesQuery} from 'sentry/utils/timeSeries/getIntervalForTimeSeriesQuery';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 
 import {
@@ -191,9 +192,16 @@ export function buildSpansChartQuery(
     ...rest
   } = eventView.generateQueryStringObject();
 
+  // Left to itself, the endpoint picks the interval from the range alone (15m
+  // for anything up to an hour) and rejects one longer than the range, so a
+  // short incident window would fail to chart. Pick it the way the transformed
+  // chart's events-timeseries request does.
+  const interval =
+    data.interval ?? getIntervalForTimeSeriesQuery(yAxes, toPageFilters(data).datetime);
+
   const groupBy = getChartGroupBy(data);
   if (groupBy.length === 0) {
-    return {...rest, yAxis: yAxes};
+    return {...rest, yAxis: yAxes, interval};
   }
 
   // Grouping already spends a series per group, so the chart plots a single
@@ -216,6 +224,7 @@ export function buildSpansChartQuery(
   return {
     ...rest,
     yAxis: [yAxis],
+    interval,
     field: fields,
     sort: chartSort,
     topEvents: String(CHART_TOP_EVENTS),

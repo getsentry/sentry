@@ -435,6 +435,39 @@ describe('spans query embed', () => {
     });
   });
 
+  it('picks an interval that fits a window shorter than the default', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: [{'db.name': 'primary', p95_span_duration: 80}]},
+    });
+    const statsRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      body: {primary: {data: SERIES, order: 0}},
+    });
+
+    renderEmbed({
+      data: {
+        query: 'span.category:db',
+        mode: 'aggregate',
+        groupBy: ['db.name'],
+        yAxes: ['p95(span.duration)'],
+        start: '2024-01-01T10:00:00Z',
+        end: '2024-01-01T10:03:00Z',
+      },
+    });
+
+    expect(await screen.findByTestId('seer-chart-content')).toBeInTheDocument();
+
+    // With no interval, events-stats falls back to 15m for this range and
+    // rejects it for being longer than the three minutes it covers.
+    await waitFor(() => {
+      expect(statsRequest).toHaveBeenCalledWith(
+        '/organizations/org-slug/events-stats/',
+        expect.objectContaining({query: expect.objectContaining({interval: '1m'})})
+      );
+    });
+  });
+
   it('renders a chart instead of a table when aggregate mode has no groupBy', async () => {
     const eventsRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
@@ -451,6 +484,7 @@ describe('spans query embed', () => {
         mode: 'aggregate',
         yAxes: ['count(span.duration)'],
         statsPeriod: '1h',
+        interval: '5m',
         title: 'Span count',
       },
     });
@@ -467,6 +501,7 @@ describe('spans query embed', () => {
         expect.objectContaining({
           query: expect.objectContaining({
             dataset: 'spans',
+            interval: '5m',
             query: 'span.op:http.server',
             statsPeriod: '1h',
             yAxis: ['count(span.duration)'],
