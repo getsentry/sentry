@@ -11,7 +11,7 @@ const [item] = registry.items;
 describe('generateShadcnRegistry', () => {
   it('matches the committed registry.json', () => {
     const committed = JSON.parse(
-      readFileSync(path.join(__dirname, '../../registry.json'), 'utf8')
+      readFileSync(path.join(import.meta.dirname, '../../registry.json'), 'utf8')
     );
 
     // Run `pnpm --dir static/packages/scraps build:registry` to update it.
@@ -19,7 +19,10 @@ describe('generateShadcnRegistry', () => {
   });
 
   it('only references variables that theme.css declares', () => {
-    const css = readFileSync(path.join(__dirname, '../theme/variables.css'), 'utf8');
+    const css = readFileSync(
+      path.join(import.meta.dirname, '../theme/variables.css'),
+      'utf8'
+    );
     const values = [
       ...Object.entries(item.cssVars.theme)
         .filter(([name]) => !name.startsWith('breakpoint-'))
@@ -47,7 +50,7 @@ describe('generateShadcnRegistry', () => {
       const component = entry.title.replace(/^Scraps /, '');
 
       for (const file of entry.files) {
-        const module = await import(path.join(__dirname, '../..', file.path));
+        const module = await import(path.join(import.meta.dirname, '../..', file.path));
 
         expect(file.target).toBe(`components/ui/${entry.name}.tsx`);
         expect(module).toHaveProperty(component);

@@ -8,6 +8,7 @@ from urllib3.response import HTTPResponse
 from sentry.models.apitoken import ApiToken
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.viewer_context import Actor, ActorType, ViewerContext, decode_viewer_context
 
@@ -164,27 +165,41 @@ class IssueViewTitleGenerateEndpointTest(APITestCase):
         )
 
     @patch("sentry.seer.endpoints.issue_view_title_generate.run_oneshot")
-    def test_org_read_permission(self, mock_request: MagicMock) -> None:
+    def test_saved_query_read_permission(self, mock_request: MagicMock) -> None:
         mock_request.return_value = {"title": "My Assigned Errors"}
 
-        for scope in ["org:read", "org:write", "org:admin"]:
-            token = self._create_token(scope)
-            response = self._post_with_token(
-                token,
-                query="is:unresolved assigned:me level:error",
-            )
+        token = self._create_token("saved_query:read")
+        response = self._post_with_token(token, query="is:unresolved assigned:me level:error")
 
-            assert response.status_code == 200
-            assert response.data == {"title": "My Assigned Errors"}
+        assert response.status_code == 200
+        assert response.data == {"title": "My Assigned Errors"}
+
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    @patch("sentry.seer.endpoints.issue_view_title_generate.run_oneshot")
+    def test_org_read_token_is_translated(self, mock_request: MagicMock) -> None:
+        mock_request.return_value = {"title": "My Assigned Errors"}
+
+        token = self._create_token("org:read")
+        response = self._post_with_token(token, query="is:unresolved assigned:me level:error")
+
+        assert response.status_code == 200
+        assert response.data == {"title": "My Assigned Errors"}
 
     @patch("sentry.seer.endpoints.issue_view_title_generate.run_oneshot")
-    def test_requires_org_scope(self, mock_request: MagicMock) -> None:
-        token = self._create_token("project:read")
-        response = self._post_with_token(
-            token,
-            query="is:unresolved assigned:me level:error",
-        )
+    def test_org_read_rejected_without_translation(self, mock_request: MagicMock) -> None:
+        token = self._create_token("org:read")
+        response = self._post_with_token(token, query="is:unresolved assigned:me level:error")
 
         assert response.status_code == 403
-        assert response.data == {"detail": "You do not have permission to perform this action."}
+        mock_request.assert_not_called()
+
+    @patch("sentry.seer.endpoints.issue_view_title_generate.run_oneshot")
+    def test_requires_saved_query_read(self, mock_request: MagicMock) -> None:
+        # Write does not imply read.
+        for scope in ["project:read", "saved_query:write"]:
+            token = self._create_token(scope)
+            response = self._post_with_token(token, query="is:unresolved assigned:me level:error")
+
+            assert response.status_code == 403
+            assert response.data == {"detail": "You do not have permission to perform this action."}
         mock_request.assert_not_called()

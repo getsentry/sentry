@@ -172,6 +172,10 @@ export function HiddenTraceMetricRow({
 
 const HiddenRow = styled(Flex)`
   opacity: 0.75;
+
+  &:focus-within {
+    opacity: 1;
+  }
 `;
 
 const DragHandleSpacer = styled('div')`

@@ -1,22 +1,22 @@
-import dataclasses
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from rest_framework.response import Response
 
-from sentry.anomaly_detection.contracts import AnomalyKey, ChangeType, Urgency
+from sentry.anomaly_detection.contracts import AnomalyKey, ChangeType, Metric, Signal, Urgency
 from sentry.anomaly_detection.detector import (
     TRIGGERED,
     AnomalyDetectionDetectorHandler,
     MinuteDecisions,
 )
 from sentry.anomaly_detection.evaluation.organization import AnomalyDecision, AnomalyEvidence
-from sentry.notebooks.models import Notebook, NotebookStatus
 from sentry.testutils.cases import TestCase
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import cell_silo_test
 from sentry.utils import metrics
-from sentry.viewer_context import ActorId, ActorType
+from sentry.viewer_context import Actor, ActorType, get_viewer_context
 from sentry.workflow_engine.models import DataPacket, Detector, DetectorState
 from sentry.workflow_engine.processors import DetectorEvaluation
 from sentry.workflow_engine.processors.detector import process_detectors
@@ -32,17 +32,18 @@ from sentry.workflow_engine.types import (
 from tests.sentry.anomaly_detection.test_helpers import anomaly_decision
 
 MINUTE = datetime(2025, 1, 1, 12, tzinfo=UTC)
+
 PRODUCE = (
     "sentry.workflow_engine.handlers.detector_outcome.issue_platform.produce_occurrence_to_kafka"
 )
-DISPATCH = "sentry.tasks.seer.investigation.dispatch_investigation_orchestration_create.delay"
-CREATE = "sentry.investigations.services.create_agentic_detector_investigation"
 EVIDENCE: AnomalyEvidence = {
-    "signal": "errors",
+    "signal": Signal.ERRORS,
     "change_type": ChangeType.SPIKE,
     "started_at": "2025-01-01T11:57:00",
     "actual": 200.0,
     "expected": 10.0,
+    "metric": Metric.COUNT,
+    "series": {"dataset": "errors", "aggregate": "count()", "query": ""},
 }
 
 
@@ -62,7 +63,12 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             config={"service_account_id": self.service_account_id},
         )
         self.produce: MagicMock = self.enterContext(patch(PRODUCE))
-        self.dispatch: MagicMock = self.enterContext(patch(DISPATCH))
+        self.seer: MagicMock = self.enterContext(
+            patch(
+                "sentry.investigations.services.orchestration.forward_workflow_request",
+                return_value=Response(status=200),
+            )
+        )
 
     def service_account(self, name: str, project_ids: list[int]) -> int:
         with outbox_runner():
@@ -85,7 +91,6 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             group_key=group_key,
             urgency=urgency,
             is_resolved=resolved,
-            title="Errors increased in production",
             evidence=EVIDENCE,
         )
 
@@ -123,56 +128,38 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         }
         assert isinstance(self.detector.detector_handler, AnomalyDetectionDetectorHandler)
 
-    def test_open_starts_investigation_instead_of_an_issue(self) -> None:
-        self.open(self.decision(MINUTE))
+    def test_open_starts_the_anomaly_verification_workflow_instead_of_an_issue(self) -> None:
+        def accept_run(*args: Any, **kwargs: Any) -> Response:
+            viewer = get_viewer_context()
+            assert viewer is not None
+            assert viewer.actor == Actor(
+                type=ActorType.SERVICE_ACCOUNT, actor_id=self.service_account_id
+            )
+            return Response(status=200)
+
+        self.seer.side_effect = accept_run
+        investigation = self.open(self.decision(MINUTE))
+
         self.produce.assert_not_called()
-
-        investigation = Notebook.objects.get()
-        assert investigation.creator_actor == ActorId(
-            ActorType.SERVICE_ACCOUNT, self.service_account_id
-        )
-        assert investigation.title == "Errors increased in production"
-        assert list(investigation.projects.values_list("id", flat=True)) == [self.project.id]
-        assert investigation.source["type"] == "manual"
-        assert investigation.source["prompt"].splitlines() == [
-            "Errors increased in production",
-            "Anomaly detected",
-            "Detected at 2025-01-01T12:00:00+00:00 in the production environment.",
-            "Signal: errors",
-            "Change: spike",
-            "Urgency: medium",
-            "Started: 2025-01-01T11:57:00",
-            "Observed: 200.0",
-            "Expected: 10.0",
-            "Decide whether this needs action and, if it does, find the cause.",
-        ]
-        seed = investigation.source["seed"]
-        assert seed["detectorId"] == self.detector.id
-        assert seed["groupKey"] == "group"
-        assert seed["evidence"] == EVIDENCE
-        self.dispatch.assert_called_once_with(investigation.orchestration_run.id)
-
-    def test_investigation_omits_absent_measurements_and_environment(self) -> None:
-        decision = dataclasses.replace(
-            self.decision(MINUTE, urgency=Urgency.LOW),
-            evidence={
-                "signal": "other",
-                "change_type": ChangeType.SILENCE,
-                "started_at": "2025-01-01T11:50:00",
+        self.seer.assert_called_once_with(
+            "POST",
+            "/runs",
+            operation="runs",
+            data={
+                "workflow": "anomaly_verification_then_full",
+                "requestId": investigation.id,
+                "input": {
+                    "type": "anomaly",
+                    "detectorId": self.detector.id,
+                    "projectIds": [self.project.id],
+                    "environment": "production",
+                    "groupKey": "group",
+                    "urgency": "medium",
+                    "detectedAt": MINUTE.isoformat(),
+                    "evidence": EVIDENCE,
+                },
             },
-            env="",
         )
-
-        self.open(decision)
-
-        prompt = Notebook.objects.get().source["prompt"].splitlines()
-        assert prompt[2] == "Detected at 2025-01-01T12:00:00+00:00."
-        assert prompt[3:-1] == [
-            "Signal: other",
-            "Change: silence",
-            "Urgency: low",
-            "Started: 2025-01-01T11:50:00",
-        ]
 
     def test_urgency_change_does_not_start_another_investigation(self) -> None:
         self.open(self.decision(MINUTE))
@@ -180,7 +167,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         assert (
             self.process(self.decision(MINUTE + timedelta(minutes=1), urgency=Urgency.HIGH)) == []
         )
-        assert Notebook.objects.count() == 1
+        assert self.seer.call_count == 1
         state = DetectorState.objects.get(detector=self.detector, detector_group_key="group")
         assert state.is_triggered
         assert state.state == str(TRIGGERED.value)
@@ -189,7 +176,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         self.open(self.decision(MINUTE))
         self.resolve(self.decision(MINUTE + timedelta(minutes=1), resolved=True))
 
-        assert Notebook.objects.count() == 1
+        assert self.seer.call_count == 1
         self.produce.assert_not_called()
 
     def test_reopen_starts_its_own_investigation(self) -> None:
@@ -198,8 +185,10 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         reopened = self.open(self.decision(MINUTE + timedelta(minutes=2)))
 
         assert reopened.id != first.id
-        # The first investigation is still active; the reopen doesn't wait for it.
-        assert Notebook.objects.filter(status=NotebookStatus.ACTIVE).count() == 2
+        assert [call.kwargs["data"]["requestId"] for call in self.seer.call_args_list] == [
+            first.id,
+            reopened.id,
+        ]
 
     def test_replayed_reopen_does_not_start_another_investigation(self) -> None:
         self.open(self.decision(MINUTE))
@@ -210,20 +199,20 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         assert self.process(self.decision(MINUTE)) == []
         assert self.process(self.decision(MINUTE + timedelta(minutes=1), resolved=True)) == []
         assert self.process(self.decision(MINUTE + timedelta(minutes=2))) == []
-        assert Notebook.objects.count() == 2
+        assert self.seer.call_count == 2
 
     def test_replayed_minute_is_skipped(self) -> None:
         self.open(self.decision(MINUTE))
 
         assert self.process(self.decision(MINUTE, urgency=Urgency.HIGH)) == []
         assert self.process(self.decision(MINUTE - timedelta(minutes=1), resolved=True)) == []
-        assert Notebook.objects.count() == 1
+        assert self.seer.call_count == 1
 
     def test_ignores_other_project_decisions(self) -> None:
         other_project = self.create_project()
 
         assert self.process(self.decision(MINUTE, project_id=other_project.id)) == []
-        assert not Notebook.objects.exists()
+        self.seer.assert_not_called()
         assert not DetectorState.objects.filter(detector=self.detector).exists()
 
     def test_mixed_packet_skips_processed_group_and_opens_new_one(self) -> None:
@@ -238,7 +227,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
 
         assert evaluations.keys() == {"b"}
         assert isinstance(evaluations["b"].result, DetectorInvestigation)
-        assert Notebook.objects.count() == 2
+        assert self.seer.call_count == 2
         assert dict(
             DetectorState.objects.filter(detector=self.detector).values_list(
                 "detector_group_key", "is_triggered"
@@ -264,26 +253,44 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                 "detector_group_key", "is_triggered"
             )
         ) == {"held": True, "lost": False}
-        assert Notebook.objects.count() == 2
+        assert self.seer.call_count == 2
         incr.assert_any_call("anomaly_detection.stranded_groups_resolved", amount=1)
 
-    def test_transient_failure_retries_instead_of_losing_the_investigation(self) -> None:
+    def test_seer_failure_retries_with_the_same_request(self) -> None:
         with patch.object(create_detector_investigation, "delay") as enqueue:
             [(_, evaluations)] = self.process(self.decision(MINUTE))
 
-        # The open is committed before the investigation exists; the task must carry it.
+        # The open is committed before the run exists; the task must carry it.
         assert isinstance(evaluations["group"].result, DetectorInvestigation)
         assert DetectorState.objects.get(detector=self.detector).is_triggered
         [enqueued] = enqueue.call_args_list
-        with (
-            patch(CREATE, side_effect=RuntimeError("seer unavailable")),
-            pytest.raises(RuntimeError),
-        ):
+        self.seer.return_value = Response(status=502)
+        with pytest.raises(RuntimeError):
             create_detector_investigation(*enqueued.args, **enqueued.kwargs)
-        assert not Notebook.objects.exists()
 
-        create_detector_investigation(*enqueued.args, **enqueued.kwargs)
-        assert Notebook.objects.get().title == "Errors increased in production"
+        self.seer.return_value = Response(status=200)
+        with patch.object(metrics, "incr") as incr:
+            create_detector_investigation(*enqueued.args, **enqueued.kwargs)
+        first, retried = self.seer.call_args_list
+        assert retried == first
+        incr.assert_any_call(
+            "workflow_engine.seer_investigation.started",
+            tags={"detector_type": DetectorType.ANOMALY_DETECTION.value},
+            sample_rate=1,
+        )
+
+    def test_rejected_input_is_skipped_without_retrying(self) -> None:
+        self.seer.return_value = Response(status=422)
+
+        with patch.object(metrics, "incr") as incr:
+            self.open(self.decision(MINUTE))
+
+        assert self.seer.call_count == 1
+        incr.assert_any_call(
+            "workflow_engine.seer_investigation.skipped",
+            tags={"detector_type": DetectorType.ANOMALY_DETECTION.value, "reason": "rejected"},
+            sample_rate=1,
+        )
 
     def test_detector_without_service_account_skips_investigation(self) -> None:
         self.detector.update(config={})
@@ -291,7 +298,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         with patch.object(metrics, "incr") as incr:
             self.open(self.decision(MINUTE))
 
-        assert not Notebook.objects.exists()
+        self.seer.assert_not_called()
         incr.assert_any_call(
             "workflow_engine.seer_investigation.skipped",
             tags={
@@ -314,7 +321,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         ):
             self.open(self.decision(MINUTE))
 
-        assert not Notebook.objects.exists()
+        self.seer.assert_not_called()
         log_warning.assert_called_once()
         incr.assert_any_call(
             "workflow_engine.seer_investigation.skipped",

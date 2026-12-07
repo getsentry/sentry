@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
-from uuid import uuid4
 
 from django.db import router, transaction
-from django.utils import timezone
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.request import Request
@@ -21,8 +19,8 @@ from sentry.investigations.endpoints.validators import InvestigationStartValidat
 from sentry.investigations.services import breached_metric_orchestration_source, start_investigation
 from sentry.investigations.services.workflow_client import forward_workflow_request
 from sentry.investigations.services.workflow_runtime import (
+    claim_workflow_launch,
     public_workflow_launch,
-    workflow_launch_request_id,
 )
 from sentry.issues.action_log import action_context_scope
 from sentry.issues.action_log.request import resolve_action_actor, resolve_action_source
@@ -118,17 +116,7 @@ class OrganizationInvestigationStartEndpoint(OrganizationNotebooksBaseEndpoint):
                 )
                 if use_workflow:
                     investigation = Notebook.objects.select_for_update().get(pk=investigation.pk)
-                    launch = public_workflow_launch(investigation)
-                    if not investigation.notebookworkflowrun_set.exists() and (
-                        launch is None or launch["status"] != "starting"
-                    ):
-                        attempt = {
-                            "attempt": str(uuid4()),
-                            "requestId": str(workflow_launch_request_id(investigation.id)),
-                            "startedAt": timezone.now().isoformat(),
-                            "status": "starting",
-                        }
-                        investigation.update(workflow_launch=attempt)
+                    attempt = claim_workflow_launch(investigation)
         except Exception as error:
             response = service_error(error)
             if response is not None:

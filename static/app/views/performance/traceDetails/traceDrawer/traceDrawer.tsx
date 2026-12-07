@@ -368,6 +368,9 @@ export function TraceDrawer(props: TraceDrawerProps) {
             {traceState.tabs.current_tab &&
             typeof traceState.tabs.current_tab.node !== 'string' ? (
               <TraceTreeNodeDetails
+                // Toggling clock drift correction changes the node in place, which the React
+                // Compiler does not see, so the details would keep showing the old shift
+                key={String(traceState.preferences.clock_drift_correction)}
                 node={traceState.tabs.current_tab.node}
                 onTabScrollToNode={props.onTabScrollToNode}
                 organization={organization}

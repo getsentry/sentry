@@ -596,7 +596,7 @@ class TestAnomalySchedule(TestCase):
         assert isinstance(investigation, DetectorInvestigation)
         assert handle.call_args.args[0].project_id == self.project.id
         assert evaluation.priority == DetectorPriorityLevel.HIGH
-        assert investigation.detection_time == START
+        assert investigation.decision.timestamp == START
         state = self.stored_state()
         assert state.next_minute == END
         stored = codec.decode(state.checkpoint)
@@ -630,7 +630,7 @@ class TestAnomalySchedule(TestCase):
         [investigation] = results(handle)
         assert isinstance(investigation, DetectorInvestigation)
         assert handle.call_args.args[0].project_id == self.project.id
-        assert investigation.detection_time == START
+        assert investigation.decision.timestamp == START
         state = self.stored_state()
         assert state.next_minute == END
         assert state.checkpoint == BLOB
