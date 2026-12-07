@@ -595,9 +595,6 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL, get_denial_reason(credits)
                 )
 
-        # Token-billed organizations pay for the model they pick, so only they pick one, and only
-        # for chats. Other runs continued here, such as Autofix or dashboard generation, keep
-        # their own model.
         model_selection: ModelSelection | None = None
         if can_pick_model:
             if resolved is None:
