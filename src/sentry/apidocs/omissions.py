@@ -4,8 +4,9 @@ vanish from every generated SDK but are still accepted at runtime.
 
 from __future__ import annotations
 
+import typing
 from collections.abc import Callable, Sequence
-from typing import TypeVar, get_type_hints
+from typing import Any, TypeVar, get_type_hints, is_typeddict
 
 from drf_spectacular.drainage import get_override, set_override
 from rest_framework.serializers import BaseSerializer
@@ -78,7 +79,7 @@ def sentry_schema_serializer(
         )
 
     def decorator(klass: T) -> T:
-        if _is_response_serializer(klass):
+        if is_response_serializer(klass):
             returned = _returned_type_name(klass)
             raise ValueError(
                 f"{klass.__name__} is a response Serializer, so its schema is the TypedDict "
@@ -119,12 +120,44 @@ def _deep(declared: dict[str, str]) -> list[str]:
     return sorted(path for path in declared if "." in path)
 
 
-def _is_response_serializer(klass: type) -> bool:
+def is_response_serializer(klass: type) -> bool:
     # Matched by name: importing sentry.api.serializers.base here would load models.
     return any(
         base.__module__ == "sentry.api.serializers.base" and base.__name__ == "Serializer"
         for base in getattr(klass, "__mro__", ())
     )
+
+
+def typed_dict_lineage(hint: Any) -> list[Any]:
+    """A TypedDict and every TypedDict it inherits from
+    `hint` the TypedDict being resolved
+    Returns them, `hint` first. A TypedDict subclass doesn't inherit the decorator's override, so
+    each one has to be read
+    """
+    lineage: list[Any] = []
+    pending = [hint]
+    while pending:
+        typed_dict = pending.pop()
+        if typed_dict in lineage:
+            continue
+        lineage.append(typed_dict)
+        for base in getattr(typed_dict, "__orig_bases__", ()):
+            base = typing.get_origin(base) or base
+            if is_typeddict(base):
+                pending.append(base)
+    return lineage
+
+
+def typed_dict_override(hint: Any, key: str) -> set[str]:
+    """The fields an override names on a TypedDict or any TypedDict it inherits from
+    `hint` the TypedDict being resolved
+    `key` the override, i.e "exclude_fields" or OMISSION_REASONS_OVERRIDE
+    Returns the field names
+    """
+    names: set[str] = set()
+    for typed_dict in typed_dict_lineage(hint):
+        names.update(get_override(typed_dict, key, None) or ())
+    return names
 
 
 def _returned_type_name(klass: type) -> str | None:
