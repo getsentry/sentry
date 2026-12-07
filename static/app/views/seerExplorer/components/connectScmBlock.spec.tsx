@@ -404,16 +404,48 @@ describe('ConnectScmBlock', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('links a member to repositories when the repo is not in Sentry', async () => {
+  it('lets a member request access when the repo is not in Sentry', async () => {
     mockRepoAccess('repo_not_in_sentry');
+    const integrations = MockApiClient.addMockResponse({
+      url: INTEGRATIONS_URL,
+      body: [GitHubIntegrationFixture({domainName: 'github.com/acme'})],
+    });
+    const request = MockApiClient.addMockResponse({
+      url: INTEGRATION_REQUEST_URL,
+      method: 'POST',
+      statusCode: 201,
+    });
     renderBlock({failureReason: 'repo_not_in_sentry', org: memberOrganization});
 
+    await userEvent.click(await screen.findByRole('button', {name: 'Request access'}));
+
     expect(
-      await screen.findByRole('button', {name: 'Go to repositories'})
-    ).toHaveAttribute('href', REPOS_LINK);
+      screen.getByText(
+        'Request access from your Sentry organization owners, and you can continue here once they give it.'
+      )
+    ).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', {name: 'Request installation'})
+      screen.queryByRole('button', {name: 'Manage repositories'})
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: 'Go to repositories'})
+    ).not.toBeInTheDocument();
+    expect(integrations).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledWith(
+      INTEGRATION_REQUEST_URL,
+      expect.objectContaining({
+        data: {
+          providerType: 'category',
+          providerSlug: 'source code management',
+          message:
+            "Seer can't access acme/app. This repo isn't in Sentry. Check its name, and that Sentry has access to it.",
+          repoName: 'acme/app',
+          failureReason: 'repo_not_in_sentry',
+          seerInputId: 'input-id',
+        },
+      })
+    );
+    expect(await screen.findByRole('button', {name: 'Access requested'})).toBeDisabled();
   });
 
   it('resumes the run when Seer can access the repo from the start', async () => {

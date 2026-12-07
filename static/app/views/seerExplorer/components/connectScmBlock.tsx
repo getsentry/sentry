@@ -43,6 +43,12 @@ import {
 const SCM_CATEGORY = 'source code management';
 
 /**
+ * Sent with a member's request when source control is connected but the repo isn't in Sentry, so
+ * the owners' email asks them to give Sentry access to the repo instead of installing anything.
+ */
+type RequestFailureReason = 'repo_not_in_sentry';
+
+/**
  * The key of a member's requests to the owners during one pause. The requests live in the query
  * client rather than in the popup, so moving the chat in or out of its popped-out window (which
  * remounts the popup) doesn't forget them.
@@ -72,6 +78,11 @@ type Problem = {body: string} & (
   | {
       fix: {label: string; to: string} | {href: string; label: string};
       needsInstall: false;
+      /**
+       * Set when the fix is giving Sentry access to the repo, which members can't do either, so
+       * they request it from the owners instead of following the fix.
+       */
+      requestReason?: RequestFailureReason;
     }
 );
 
@@ -132,6 +143,7 @@ function getProblem(
           ),
           fix: {label: t('Manage repositories'), href: manageReposUrl},
           needsInstall: false,
+          requestReason: 'repo_not_in_sentry',
         };
       }
       return {
@@ -140,6 +152,7 @@ function getProblem(
         ),
         fix: {label: t('Go to repositories'), to: `/settings/${orgSlug}/repos/`},
         needsInstall: false,
+        requestReason: 'repo_not_in_sentry',
       };
     default:
       return {
@@ -152,14 +165,16 @@ function getProblem(
 
 /**
  * For members, who can't install integrations: emails the organization's owners to install
- * source control, with why Seer needs it.
+ * source control (or give Sentry access to the repo), with why Seer needs it.
  */
 function RequestInstallButton({
+  failureReason,
   message,
   pauseId,
   repoName,
   requested,
 }: {
+  failureReason: RequestFailureReason | undefined;
   message: string;
   pauseId: string;
   /** Null when there's no repo: a list of repos came back empty. */
@@ -183,6 +198,7 @@ function RequestInstallButton({
           providerSlug: SCM_CATEGORY,
           message: requestMessage,
           repoName: repoName ?? undefined,
+          failureReason,
           // Links the request to the popup in analytics.
           seerInputId: pauseId,
         },
@@ -203,7 +219,13 @@ function RequestInstallButton({
       disabled={request.isPending || requested}
       onClick={() => request.mutate(message)}
     >
-      {requested ? t('Installation requested') : t('Request installation')}
+      {failureReason
+        ? requested
+          ? t('Access requested')
+          : t('Request access')
+        : requested
+          ? t('Installation requested')
+          : t('Request installation')}
     </Button>
   );
 }
@@ -216,7 +238,11 @@ type PromptAction =
   | {label: string; to: string}
   | {href: string; label: string}
   | {label: string; onClick: () => void}
-  | {requestMessage: string; requested: boolean};
+  | {
+      failureReason: RequestFailureReason | undefined;
+      requestMessage: string;
+      requested: boolean;
+    };
 
 /**
  * How the popup names what Seer couldn't reach: a repo, or, when a list of repos came back empty
@@ -312,7 +338,8 @@ function getPrompt({
       actions: [],
     };
   }
-  const problem = getProblem(access, orgSlug, manageReposUrl);
+  // A member can't use Manage repositories, so their popup doesn't point at it.
+  const problem = getProblem(access, orgSlug, canInstall ? manageReposUrl : undefined);
   if (!problem) {
     return {
       title: titles.cant,
@@ -324,21 +351,28 @@ function getPrompt({
     };
   }
 
-  // Both problems that need installing source control are ones a member can't fix, so they
-  // request it either way, and the message says which one it is. A new problem (say, the owners
-  // connected a different account) needs a new request, so only a request for this one counts.
-  const mustRequest = problem.needsInstall && !canInstall;
+  // Installing source control and giving Sentry access to a repo are fixes a member can't make,
+  // so they request them, and the message says which problem it is. A new problem (say, the
+  // owners connected a different account) needs a new request, so only a request for this one
+  // counts.
+  const requestReason = problem.needsInstall ? undefined : problem.requestReason;
+  const mustRequest =
+    !canInstall && (problem.needsInstall || requestReason !== undefined);
   const requestMessage = `${titles.requestStart} ${problem.body}`;
   const requested = mustRequest && requestedMessages.includes(requestMessage);
-  const fix: PromptAction = problem.needsInstall
-    ? canInstall
+  const fix: PromptAction = mustRequest
+    ? {requestMessage, requested, failureReason: requestReason}
+    : problem.needsInstall
       ? {label: t('Connect source control'), onClick: onConnect}
-      : {requestMessage, requested}
-    : problem.fix;
+      : problem.fix;
   const hint = mustRequest
-    ? t(
-        'Request it from your Sentry organization owners, and you can continue here once they connect it.'
-      )
+    ? requestReason
+      ? t(
+          'Request access from your Sentry organization owners, and you can continue here once they give it.'
+        )
+      : t(
+          'Request it from your Sentry organization owners, and you can continue here once they connect it.'
+        )
     : undefined;
 
   return {
@@ -393,7 +427,11 @@ export function ConnectScmBlock({
   const canAccess = access?.status === 'found';
   const {data: integrations} = useQuery({
     ...organizationIntegrationsQueryOptions({organization}),
-    enabled: access?.status === 'repo_not_in_sentry' && repoName !== null,
+    // Only for those who can use Manage repositories.
+    enabled:
+      access?.status === 'repo_not_in_sentry' &&
+      repoName !== null &&
+      canManageIntegrations(organization),
   });
   const manageReposUrl =
     integrations && repoName ? getManageReposUrl(integrations, repoName) : undefined;
@@ -495,6 +533,7 @@ export function ConnectScmBlock({
                     return (
                       <RequestInstallButton
                         key="request-installation"
+                        failureReason={action.failureReason}
                         message={action.requestMessage}
                         pauseId={pendingInput.id}
                         repoName={repoName}
