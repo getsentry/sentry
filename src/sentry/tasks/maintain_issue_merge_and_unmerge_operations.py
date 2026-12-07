@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 
 from django.core.cache import cache
@@ -5,17 +6,21 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from sentry import options
-from sentry.issues.merge_completion import complete_if_events_moved
 from sentry.issues.models.issuemergeoperation import (
+    REFRESH_READY_TO_CLAIM,
     IssueMergeOperation,
     IssueUnmergeOperation,
     OperationStatus,
 )
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
+from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source_group_records
 from sentry.taskworker.namespaces import issues_merge_tasks
 from sentry.types.cell import get_local_cell
 from sentry.utils import metrics
+
+logger = logging.getLogger("sentry.issues.merge_completion")
+MAX_WAIT_FOR_SNUBA = timedelta(hours=25)
 
 OPERATION_MODELS: dict[str, type[IssueMergeOperation] | type[IssueUnmergeOperation]] = {
     "merge": IssueMergeOperation,
@@ -66,13 +71,21 @@ def maintain_issue_merge_and_unmerge_operations() -> None:
         # Start with the newest operations, then work back to older ones even as new ones arrive.
         key = f"issue-merge-poll:before-id:{kind}"
         before_id = cache.get(key)
-        waiting = model.objects.filter(WAITING_FOR_SNUBA)
+        eligible = WAITING_FOR_SNUBA
+        if model is IssueUnmergeOperation:
+            eligible |= REFRESH_READY_TO_CLAIM
+        waiting = model.objects.filter(eligible)
         if before_id is not None:
             waiting = waiting.filter(id__lt=before_id)
-        rows = list(waiting.order_by("-id").values_list("id", "project_id")[: batch_size + 1])
+        rows = list(
+            waiting.order_by("-id").values_list("id", "project_id", "status")[: batch_size + 1]
+        )
         batch = rows[:batch_size]
-        for operation_id, project_id in batch:
-            poll_issue_merge_operation.delay(kind, operation_id, project_id)
+        for operation_id, project_id, status in batch:
+            if status == OperationStatus.REFRESHING_SOURCE:
+                refresh_unmerge_source_group_records.delay(project_id, operation_id)
+            else:
+                poll_issue_merge_operation.delay(kind, operation_id, project_id)
 
         if len(rows) > batch_size:
             cache.set(key, batch[-1][0], timeout=86400)
@@ -96,10 +109,36 @@ def poll_issue_merge_operation(kind: str, operation_id: int, project_id: int) ->
     if operation is None or operation.historical_cutoff is None:
         return
 
-    if complete_if_events_moved(operation):
+    if advance_if_events_moved(operation):
+        # This timer measures the historical event move. An unmerge still has to refresh its source.
         metrics.timing(
             "issue_merge.completion_check.time_to_completion",
             (timezone.now() - operation.historical_cutoff).total_seconds(),
             tags={"kind": kind},
             sample_rate=1.0,
         )
+        if isinstance(operation, IssueUnmergeOperation):
+            refresh_unmerge_source_group_records.delay(project_id, operation_id)
+
+
+def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperation) -> bool:
+    """Return True if this poll advanced the operation after confirming the event move."""
+    if operation.status != OperationStatus.WAITING_FOR_SNUBA or operation.historical_cutoff is None:
+        return False
+
+    if operation.check_for_snuba_completion():
+        return operation.on_snuba_completion()
+    if timezone.now() < operation.historical_cutoff + MAX_WAIT_FOR_SNUBA:
+        return False
+
+    if operation.update_if_waiting_for_snuba(status=OperationStatus.NEEDS_ATTENTION):
+        logger.warning(
+            "issue_merge.completion_check.needs_attention",
+            extra={
+                "model": type(operation).__name__,
+                "operation_id": operation.id,
+                "project_id": operation.project_id,
+                "historical_cutoff": operation.historical_cutoff.isoformat(),
+            },
+        )
+    return False

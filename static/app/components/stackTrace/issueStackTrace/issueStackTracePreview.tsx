@@ -1,16 +1,15 @@
-import {NativeContent} from 'sentry/components/events/interfaces/crashContent/stackTrace/nativeContent';
-import {findBestThread} from 'sentry/components/events/interfaces/threads/threadSelector/findBestThread';
-import {isStacktraceNewestFirst} from 'sentry/components/events/interfaces/utils';
-import {FrameContent} from 'sentry/components/stackTrace/frame/frameContent';
-import {NativeStackTracePreview} from 'sentry/components/stackTrace/native/nativeStackTracePreview';
-import {StackTraceViewStateProvider} from 'sentry/components/stackTrace/stackTraceContext';
-import {StackTraceFrames} from 'sentry/components/stackTrace/stackTraceFrames';
-import {StackTraceProvider} from 'sentry/components/stackTrace/stackTraceProvider';
+import {
+  getStacktracePlatform,
+  isStacktraceNewestFirst,
+} from 'sentry/components/events/interfaces/utils';
+import {StackTraceDisplayOptionsProvider} from 'sentry/components/stackTrace/displayOptionsContext';
+import {findBestThread} from 'sentry/components/stackTrace/issueThreadStackTrace/threadSelector/findBestThread';
+import {NativeIssueFrameActions} from 'sentry/components/stackTrace/native/frame/actions/nativeIssueActions';
+import {StackTraceFrameList} from 'sentry/components/stackTrace/stackTraceFrameList';
 import type {Entry, Event, ExceptionValue} from 'sentry/types/event';
 import {EntryType} from 'sentry/types/event';
 import type {StacktraceType} from 'sentry/types/stacktrace';
 import {isNativePlatform} from 'sentry/utils/platform';
-import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {IssueFrameActions} from './issueFrameActions';
 
@@ -45,69 +44,43 @@ export function getStackTracePreviewData(
   return standalone?.frames?.length ? {stacktrace: standalone} : null;
 }
 
-export function IssueStackTracePreview({
-  collapseAll = true,
-  event,
-  stacktrace,
-  groupingCurrentLevel,
-  maxDepth,
-}: {
+interface IssueStackTracePreviewProps {
   event: Event;
   stacktrace: StacktraceType;
   collapseAll?: boolean;
   groupingCurrentLevel?: number;
   maxDepth?: number;
-}) {
-  const organization = useOrganization();
-  const framePlatform = stacktrace.frames?.find(frame => frame.platform)?.platform;
-  const platform = framePlatform ?? event.platform ?? 'other';
+}
 
-  if (isNativePlatform(platform)) {
-    if (organization.features.includes('issue-details-native-stack-trace')) {
-      return (
-        <NativeStackTracePreview
-          collapseAll={collapseAll}
-          event={event}
-          stacktrace={stacktrace}
-          platform={platform}
-          maxDepth={maxDepth}
-          groupingCurrentLevel={groupingCurrentLevel}
-        />
-      );
-    }
-
-    return (
-      <NativeContent
-        data={stacktrace}
-        event={event}
-        groupingCurrentLevel={groupingCurrentLevel}
-        includeSystemFrames={stacktrace.frames?.every(frame => !frame.inApp) ?? false}
-        isHoverPreviewed
-        maxDepth={maxDepth}
-        newestFirst={isStacktraceNewestFirst()}
-        platform={platform}
-      />
-    );
-  }
+/** Borderless stack trace for the inbox, hovercards, and quick context. */
+export function IssueStackTracePreview({
+  collapseAll = true,
+  event,
+  groupingCurrentLevel,
+  maxDepth,
+  stacktrace,
+}: IssueStackTracePreviewProps) {
+  const platform = getStacktracePlatform(event, stacktrace);
+  const isNative = isNativePlatform(platform);
+  const hasInAppFrames = stacktrace.frames?.some(frame => frame.inApp);
 
   return (
-    <StackTraceViewStateProvider
-      platform={event.platform}
-      defaultView={stacktrace.frames?.some(frame => frame.inApp) ? 'app' : 'full'}
+    <StackTraceDisplayOptionsProvider
+      platform={platform}
       defaultIsNewestFirst={isStacktraceNewestFirst()}
+      defaultView={hasInAppFrames ? 'app' : 'full'}
     >
-      <StackTraceProvider
-        event={event}
-        stacktrace={stacktrace}
-        maxDepth={maxDepth}
+      <StackTraceFrameList
+        borderless
         collapseAll={collapseAll}
-      >
-        <StackTraceFrames
-          borderless
-          frameActionsComponent={IssueFrameActions}
-          frameContextComponent={FrameContent}
-        />
-      </StackTraceProvider>
-    </StackTraceViewStateProvider>
+        event={event}
+        frameActionsComponent={isNative ? NativeIssueFrameActions : IssueFrameActions}
+        groupingCurrentLevel={groupingCurrentLevel}
+        maxDepth={maxDepth}
+        isHoverPreviewed
+        platform={platform}
+        stacktrace={stacktrace}
+      />
+    </StackTraceDisplayOptionsProvider>
   );
 }

@@ -211,10 +211,6 @@ const StackTraceWrapper = styled('div')`
   max-height: 300px;
   width: 500px;
   overflow-y: auto;
-  .traceback {
-    margin-bottom: 0;
-    border: 0;
-  }
   border-radius: ${p => p.theme.radius.md};
 `;
 

@@ -1,6 +1,5 @@
 import {EventFixture} from 'sentry-fixture/event';
 import {EventStacktraceFrameFixture} from 'sentry-fixture/eventStacktraceFrame';
-import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
@@ -44,26 +43,12 @@ describe('IssueStackTracePreview', () => {
     ConfigStore.set('user', user);
   });
 
-  it('renders legacy native stack trace previews without the feature flag', () => {
+  it('renders native stack trace previews', () => {
     const {event, stacktrace} = makeNativePreview();
 
     render(<IssueStackTracePreview event={event} stacktrace={stacktrace} />);
 
-    expect(screen.getByTestId('stack-trace-frame')).toBeInTheDocument();
-    expect(
-      screen.queryByTestId('native-stack-trace-frame-title')
-    ).not.toBeInTheDocument();
-  });
-
-  it('renders new native stack trace previews with the feature flag', () => {
-    const {event, stacktrace} = makeNativePreview();
-
-    render(<IssueStackTracePreview event={event} stacktrace={stacktrace} />, {
-      organization: OrganizationFixture({features: ['issue-details-native-stack-trace']}),
-    });
-
     expect(screen.getByTestId('native-stack-trace-frame-title')).toBeInTheDocument();
-    expect(screen.queryByTestId('stack-trace-frame')).not.toBeInTheDocument();
   });
 
   it('expands the most recent in-app frame in a shortened native preview', () => {
@@ -78,12 +63,7 @@ describe('IssueStackTracePreview', () => {
         stacktrace={stacktrace}
         maxDepth={1}
         collapseAll={false}
-      />,
-      {
-        organization: OrganizationFixture({
-          features: ['issue-details-native-stack-trace'],
-        }),
-      }
+      />
     );
 
     expect(screen.getByText('callee')).toBeVisible();
@@ -108,11 +88,7 @@ describe('IssueStackTracePreview', () => {
         registers: null,
       };
 
-      render(<IssueStackTracePreview event={event} stacktrace={stacktrace} />, {
-        organization: OrganizationFixture({
-          features: ['issue-details-native-stack-trace'],
-        }),
-      });
+      render(<IssueStackTracePreview event={event} stacktrace={stacktrace} />);
 
       const middle = screen.getByText('system_wait');
       expect(screen.getByText('system_start')).toAppearBefore(middle);

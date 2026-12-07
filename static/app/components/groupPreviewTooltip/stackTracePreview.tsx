@@ -1,7 +1,6 @@
 import {useEffect, useMemo} from 'react';
-import styled from '@emotion/styled';
 
-import {Flex} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -69,13 +68,13 @@ function StackTracePreviewBody({
 
   if (stacktrace && data) {
     return (
-      <StackTracePreviewWrapper>
+      <Container width="700px">
         <IssueStackTracePreview
           event={data}
           stacktrace={stacktrace}
           groupingCurrentLevel={groupingCurrentLevel}
         />
-      </StackTracePreviewWrapper>
+      </Container>
     );
   }
 
@@ -110,15 +109,6 @@ function StackTracePreview({children, ...props}: StackTracePreviewProps) {
 }
 
 export {StackTracePreview};
-
-const StackTracePreviewWrapper = styled('div')`
-  width: 700px;
-
-  .traceback {
-    margin-bottom: 0;
-    border: 0;
-  }
-`;
 
 function NoStackTraceMessage({children}: {children: React.ReactNode}) {
   return (

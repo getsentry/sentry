@@ -15,11 +15,9 @@ import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import {getMessage} from 'sentry/utils/events';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useOrganization} from 'sentry/utils/useOrganization';
 
 export function InboxIssueStackTrace({event, group}: {event: Event; group: Group}) {
   const location = useLocation();
-  const organization = useOrganization();
   const preview = getStackTracePreviewData(event);
   if (!preview) {
     return null;
@@ -35,7 +33,7 @@ export function InboxIssueStackTrace({event, group}: {event: Event; group: Group
   const errorType = exception?.type || event.metadata.type || group.metadata.type;
   const errorMessage =
     exception?.value || event.metadata.value || event.message || getMessage(group);
-  const stackTraceSection = getEventStackTraceSectionKey(event, group, organization);
+  const stackTraceSection = getEventStackTraceSectionKey(event, group);
 
   return (
     <Stack as="section" aria-label={t('Stack Trace')} gap="md">

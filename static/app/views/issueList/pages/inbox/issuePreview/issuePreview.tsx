@@ -318,7 +318,7 @@ function IssuePreviewContent() {
             />
           )}
           {summary && <IssuePreviewSummary summary={summary} />}
-          {event && hasEventStackTrace(event, group, organization) && (
+          {event && hasEventStackTrace(event, group) && (
             <Container key={event.id}>
               <ErrorBoundary mini>
                 <EventStackTrace
