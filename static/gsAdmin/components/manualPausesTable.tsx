@@ -1,8 +1,8 @@
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 
 import {getCategoryTitleFromApiName} from 'admin/utils';
@@ -37,7 +37,7 @@ export function ManualPausesTable({orgId, projectId}: ManualPausesTableProps) {
         {key: 'since', label: 'Paused Since', align: 'right'},
       ]}
       columnsForRow={(row: ManualPause) => [
-        <SimpleTable.RowCell key="project">
+        <Table.RowCell key="project">
           {row.project === null ? (
             'All projects'
           ) : projectId ? (
@@ -47,14 +47,14 @@ export function ManualPausesTable({orgId, projectId}: ManualPausesTableProps) {
               {row.project.slug}
             </Link>
           )}
-        </SimpleTable.RowCell>,
-        <SimpleTable.RowCell key="category">
+        </Table.RowCell>,
+        <Table.RowCell key="category">
           {row.category ? getCategoryTitleFromApiName(row.category) : 'All categories'}
-        </SimpleTable.RowCell>,
-        <SimpleTable.RowCell key="reason">{row.reason}</SimpleTable.RowCell>,
-        <SimpleTable.RowCell key="since" justify="end">
+        </Table.RowCell>,
+        <Table.RowCell key="reason">{row.reason}</Table.RowCell>,
+        <Table.RowCell key="since" justify="end">
           <DateTime date={row.dateCreated} />
-        </SimpleTable.RowCell>,
+        </Table.RowCell>,
       ]}
     />
   );
