@@ -84,7 +84,6 @@ export function useMetricSamplesQueryString(
   const frozenSearch = useMetricsFrozenSearch();
 
   return useMemo(() => {
-    // Samples of a virtual metric are the samples of its stored metric.
     const traceMetric = selectedMetric && resolveStoredTraceMetric(selectedMetric);
     const userQuery = userSearch.formatString();
     const newSearch = requiredQuery
@@ -143,7 +142,6 @@ function useMetricsQueryOptions({
   const {selection, isReady: pageFiltersReady} = usePageFilters();
   const location = useLocation();
 
-  // A virtual metric's samples show and sort by the attribute it reads.
   const attribute = traceMetric && findVirtualTraceMetric(traceMetric)?.attribute;
   const fieldsToUse = useMemo(
     () => getMetricSamplesFields(attribute ? [...fields, attribute] : fields),
