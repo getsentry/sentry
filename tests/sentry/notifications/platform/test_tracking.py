@@ -252,6 +252,16 @@ class RecordEngagementTest(TestCase):
             NotificationLink.SEER_AGENT_RUN,
         ),
         (
+            "https://acme.sentry.io/explore/traces/trace/be19c9de52754d218caf91ae0791f12f/",
+            NotificationLink.TRACE,
+        ),
+        (
+            "https://sentry.io/organizations/acme/explore/traces/trace/abc/?node=span-1",
+            NotificationLink.TRACE,
+        ),
+        ("https://acme.sentry.io/explore/traces/?query=span.op%3Adb", NotificationLink.EXPLORE),
+        ("https://acme.sentry.io/explore/logs/?project=2", NotificationLink.EXPLORE),
+        (
             "https://sentry.io/organizations/org-slug/seer/automations/42/runs/",
             NotificationLink.SEER_AUTOMATION_RUNS,
         ),

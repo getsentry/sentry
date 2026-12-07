@@ -49,6 +49,9 @@ class NotificationLink(StrEnum):
     SEER_AUTOMATION_RUNS = "seer_automation_runs"
     INVESTIGATION = "investigation"
     INBOX_ITEM = "inbox_item"
+    TRACE = "trace"
+    EXPLORE = "explore"
+    """Any other Explore page, such as a span, log, or metric query."""
     OTHER = "other"
 
 
@@ -229,6 +232,10 @@ def classify_link(url: str) -> NotificationLink:
         return NotificationLink.REPOSITORIES
     if path.startswith("/explore/agents/conversations/"):
         return NotificationLink.SEER_AGENT_RUN
+    if path.startswith("/explore/traces/trace/"):
+        return NotificationLink.TRACE
+    if path.startswith("/explore/"):
+        return NotificationLink.EXPLORE
     if re.fullmatch(r"/seer/automations/\d+/runs/?", path):
         return NotificationLink.SEER_AUTOMATION_RUNS
     if path.startswith("/seer/investigations/"):
