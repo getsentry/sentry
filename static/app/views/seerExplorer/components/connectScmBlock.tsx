@@ -20,6 +20,7 @@ import {t} from 'sentry/locale';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {canManageIntegrations} from 'sentry/utils/integrationUtil';
 import {fetchMutation} from 'sentry/utils/queryClient';
+import {useReplayForCriticalFlow} from 'sentry/utils/replays/useReplayForCriticalFlow';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {
   ConnectScmData,
@@ -378,6 +379,8 @@ export function ConnectScmBlock({
   }, [canAccess]);
 
   const {pipWindow, closePipWindow} = usePictureInPicture();
+
+  useReplayForCriticalFlow({flowName: 'seer_connect_scm'});
 
   function openConnectModal() {
     openConnectScmModal({organization, inputId: pendingInput.id, repoName});

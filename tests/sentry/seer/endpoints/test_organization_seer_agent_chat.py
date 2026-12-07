@@ -4,6 +4,9 @@ from unittest.mock import ANY, MagicMock, Mock, patch
 
 import pytest
 from django.test import override_settings
+from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
+    SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
+)
 from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_seer_credits_pb2 import (
     CheckSeerCreditsResponse,
 )
@@ -85,19 +88,23 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         mock_client.get_run.assert_called_once_with(run_id=123)
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
-    def test_get_reports_single_run_feature_id(self, mock_client_class: MagicMock) -> None:
+    def test_get_reports_single_run_feature_id_and_billing_feature(
+        self, mock_client_class: MagicMock
+    ) -> None:
         mock_client_class.return_value.get_run.return_value = SeerRunState(
             run_id=123,
             blocks=[],
             status="completed",
             updated_at="2024-01-01T00:00:00Z",
             metadata={"feature_id": "autofix_single_run"},
+            billing_feature=SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
         )
 
         response = self.client.get(f"{self.url}123/")
 
         assert response.status_code == 200
         assert response.data["feature_id"] == "autofix_single_run"
+        assert response.data["billing_feature"] == SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE
 
     def _step_prompt_state(self) -> SeerRunState:
         return SeerRunState(

@@ -78,7 +78,7 @@ export function EventTagsDataSection({ref, event, projectSlug}: Props) {
         event={event}
         projectSlug={projectSlug}
         tagFilter={tagFilter}
-        filteredTags={filteredTags ?? []}
+        filteredTags={filteredTags}
       />
     </FoldSection>
   );
