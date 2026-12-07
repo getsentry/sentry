@@ -105,7 +105,7 @@ describe('ConnectScmBlock', () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByText(
-        'Or tell Seer in the chat to use a different repo or to continue without code.'
+        'You can also tell Seer to use a different repo or continue without code.'
       )
     ).not.toBeInTheDocument();
 
@@ -396,7 +396,7 @@ describe('ConnectScmBlock', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Request it from your Sentry organization owners, and you can continue here once they connect it.'
+        'Request source control from your Sentry organization owners. You can also tell Seer to use a different repo or continue without code.'
       )
     ).toBeInTheDocument();
     expect(
@@ -421,7 +421,7 @@ describe('ConnectScmBlock', () => {
 
     expect(
       screen.getByText(
-        'Request access from your Sentry organization owners, and you can continue here once they give it.'
+        'Request access from your Sentry organization owners. You can also tell Seer to use a different repo or continue without code.'
       )
     ).toBeInTheDocument();
     expect(
@@ -487,7 +487,7 @@ describe('ConnectScmBlock', () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByText(
-        'Or tell Seer in the chat to use a different repo or to continue without code.'
+        'You can also tell Seer to use a different repo or continue without code.'
       )
     ).not.toBeInTheDocument();
     expect(respondToUserInput).not.toHaveBeenCalled();
@@ -631,7 +631,7 @@ describe('ConnectScmBlock', () => {
       expect(screen.getByText("Seer can't access acme/app")).toBeInTheDocument();
       expect(
         screen.getByText(
-          'Or tell Seer in the chat to use a different repo or to continue without code.'
+          'You can also tell Seer to use a different repo or continue without code.'
         )
       ).toBeInTheDocument();
     });
@@ -660,7 +660,7 @@ describe('ConnectScmBlock', () => {
         )
       ).toBeInTheDocument();
       expect(
-        screen.getByText('Or tell Seer in the chat to continue without code.')
+        screen.getByText('You can also tell Seer to continue without code.')
       ).toBeInTheDocument();
       expect(screen.queryByText("Seer couldn't open this repo.")).not.toBeInTheDocument();
       expect(
@@ -736,7 +736,7 @@ describe('ConnectScmBlock', () => {
         expect(screen.getByRole('button', {name: 'Continue'})).toBeInTheDocument();
         expect(
           screen.getByText(
-            'Or tell Seer in the chat to use a different repo or to continue without code.'
+            'You can also tell Seer to use a different repo or continue without code.'
           )
         ).toBeInTheDocument();
       });
@@ -904,7 +904,7 @@ describe('ConnectScmBlock', () => {
         screen.getByText('No source control is connected to this organization.')
       ).toBeInTheDocument();
       expect(
-        screen.getByText('Or tell Seer in the chat to continue without code.')
+        screen.getByText('You can also tell Seer to continue without code.')
       ).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', {name: 'Connect source control'}));

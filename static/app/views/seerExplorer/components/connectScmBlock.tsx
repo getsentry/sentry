@@ -277,7 +277,7 @@ interface Prompt {
   body: string | null;
   title: string;
   variant: 'muted' | 'warning';
-  /** Under the body: how a member gets the problem fixed. */
+  /** Under the body, before what else they can do: how a member gets the problem fixed. */
   hint?: string;
 }
 
@@ -367,12 +367,8 @@ function getPrompt({
       : problem.fix;
   const hint = mustRequest
     ? requestReason
-      ? t(
-          'Request access from your Sentry organization owners, and you can continue here once they give it.'
-        )
-      : t(
-          'Request it from your Sentry organization owners, and you can continue here once they connect it.'
-        )
+      ? t('Request access from your Sentry organization owners.')
+      : t('Request source control from your Sentry organization owners.')
     : undefined;
 
   return {
@@ -500,6 +496,10 @@ export function ConnectScmBlock({
         onContinue: () => respondToUserInput(pendingInput.id, {decision: 'retry'}),
       });
   const isChecking = prompt.body === null;
+  // Under the body, after a member's hint: what else they can do in the chat.
+  const otherWays = repoName
+    ? t('You can also tell Seer to use a different repo or continue without code.')
+    : t('You can also tell Seer to continue without code.');
 
   return (
     <Container padding="0 xl">
@@ -513,16 +513,14 @@ export function ConnectScmBlock({
               ) : (
                 <Text size="sm">{prompt.body}</Text>
               )}
-              {prompt.hint && <Text size="sm">{prompt.hint}</Text>}
-              {!isChecking && (
-                <Text size="sm" variant="muted">
-                  {repoName
-                    ? t(
-                        'Or tell Seer in the chat to use a different repo or to continue without code.'
-                      )
-                    : t('Or tell Seer in the chat to continue without code.')}
-                </Text>
-              )}
+              {!isChecking &&
+                (prompt.hint ? (
+                  <Text size="sm">{`${prompt.hint} ${otherWays}`}</Text>
+                ) : (
+                  <Text size="sm" variant="muted">
+                    {otherWays}
+                  </Text>
+                ))}
             </Stack>
             {isChecking ? (
               <Placeholder height="28px" width="160px" />
