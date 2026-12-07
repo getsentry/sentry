@@ -7,7 +7,6 @@ export async function loadRegexPatternValidator(): Promise<RegexPatternValidator
 
   const invalidRegexReason: RegexPatternValidator = pattern => {
     try {
-      // RE2Set.add parses without compiling, which avoids slow compiles on long patterns.
       new RE2Set().add(pattern);
       return null;
     } catch (error) {
