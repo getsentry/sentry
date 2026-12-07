@@ -1,7 +1,7 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {ManualPauseFixture} from 'getsentry-test/fixtures/manualPause';
-import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
+import {render, screen, waitFor, within} from 'sentry-test/reactTestingLibrary';
 
 import {ManualPausesNotice} from 'admin/components/manualPausesNotice';
 
@@ -56,10 +56,13 @@ describe('ManualPausesNotice', () => {
 
     render(<ManualPausesNotice orgId={org.slug} />);
 
-    expect(
-      await screen.findByText('Session Replays: frontend, backend')
-    ).toBeInTheDocument();
-    expect(screen.getByText('Errors: backend')).toBeInTheDocument();
+    const [replays, errors] = await screen.findAllByRole('listitem');
+    expect(replays).toHaveTextContent('Session Replays: frontend, backend');
+    expect(within(replays!).getByRole('link', {name: 'frontend'})).toHaveAttribute(
+      'href',
+      `/_admin/customers/${org.slug}/projects/frontend/`
+    );
+    expect(errors).toHaveTextContent('Errors: backend');
     expect(
       screen.getByText(/2 more pauses are listed under Ingestion Pauses/)
     ).toBeInTheDocument();

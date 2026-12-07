@@ -1,7 +1,9 @@
+import {Fragment} from 'react';
 import {useQuery} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {DateTime} from '@sentry/scraps/dateTime';
+import {Link} from '@sentry/scraps/link';
 
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 
@@ -12,9 +14,6 @@ const MAX_PAUSES = 100;
 
 type ManualPausesNoticeProps = {orgId: string};
 
-/**
- * Summarizes the categories that an organization or some of its projects reject.
- */
 export function ManualPausesNotice({orgId}: ManualPausesNoticeProps) {
   const {data} = useQuery({
     ...apiOptions.as<ManualPause[]>()('/_admin/customers/$organizationIdOrSlug/pauses/', {
@@ -55,7 +54,15 @@ export function ManualPausesNotice({orgId}: ManualPausesNoticeProps) {
       Ingestion is paused in some projects:
       <ul>
         {Array.from(projectsByCategory, ([title, slugs]) => (
-          <li key={title}>{`${title}: ${slugs.join(', ')}`}</li>
+          <li key={title}>
+            {title}:{' '}
+            {slugs.map((slug, index) => (
+              <Fragment key={slug}>
+                {index > 0 && ', '}
+                <Link to={`/_admin/customers/${orgId}/projects/${slug}/`}>{slug}</Link>
+              </Fragment>
+            ))}
+          </li>
         ))}
       </ul>
       {unlisted > 0 && `${unlisted} more pauses are listed under Ingestion Pauses.`}

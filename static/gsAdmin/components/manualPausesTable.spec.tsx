@@ -63,7 +63,8 @@ describe('ManualPausesTable', () => {
 
     render(<ManualPausesTable orgId={org.slug} projectId="1" />);
 
-    expect(await screen.findByRole('row', {name: /frontend/})).toBeInTheDocument();
+    const frontendRow = await screen.findByRole('row', {name: /frontend/});
+    expect(within(frontendRow).queryByRole('link')).not.toBeInTheDocument();
     expect(mock).toHaveBeenCalledWith(
       url,
       expect.objectContaining({data: expect.objectContaining({project: '1'})})

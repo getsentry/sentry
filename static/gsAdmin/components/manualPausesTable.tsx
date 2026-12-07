@@ -17,9 +17,6 @@ type ManualPausesTableProps = {
   projectId?: string;
 };
 
-/**
- * Lists the manual pauses of an organization, which reject new data with a 429.
- */
 export function ManualPausesTable({orgId, projectId}: ManualPausesTableProps) {
   return (
     <ResultGrid
@@ -41,12 +38,14 @@ export function ManualPausesTable({orgId, projectId}: ManualPausesTableProps) {
       ]}
       columnsForRow={(row: ManualPause) => [
         <SimpleTable.RowCell key="project">
-          {row.project ? (
+          {row.project === null ? (
+            'All projects'
+          ) : projectId ? (
+            row.project.slug
+          ) : (
             <Link to={`/_admin/customers/${orgId}/projects/${row.project.slug}/`}>
               {row.project.slug}
             </Link>
-          ) : (
-            'All projects'
           )}
         </SimpleTable.RowCell>,
         <SimpleTable.RowCell key="category">
