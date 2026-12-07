@@ -41,11 +41,15 @@ from sentry.investigations.services.action_kinds.connect_telemetry import (
     open_connect_requests,
     telemetry_available,
 )
-from sentry.investigations.services.actor_access import resolve_investigation_service_account
+from sentry.investigations.services.actor_access import (
+    actor_can_investigate,
+    resolve_investigation_service_account,
+)
 from sentry.investigations.services.issue_links import link_investigation_issues
 from sentry.investigations.services.orchestration import (
     FOLLOW_UP_COMMAND_TYPES,
     INTERNAL_COMMAND_TYPES,
+    breached_metric_orchestration_source,
     clear_command_dispatch_error,
     requeue_commands_behind,
     schedule_orchestration_commands,
@@ -56,7 +60,11 @@ from sentry.investigations.services.orchestration_events import (
     schedule_investigation_updates,
     synchronize_orchestration_projection,
 )
-from sentry.investigations.services.workflow_runtime import claim_due_nodes
+from sentry.investigations.services.workflow_client import forward_workflow_request
+from sentry.investigations.services.workflow_runtime import (
+    claim_due_nodes,
+    fail_metric_workflow_launch,
+)
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook
 from sentry.notebooks.services.action_requests import complete_action_requests
@@ -415,6 +423,75 @@ def _mark_command_dispatch_acknowledged(
             requeue_commands_behind(run, command)
         clear_command_dispatch_error(run, request_id=command.request_id)
         run.save(update_fields=["error", "projection", "date_updated"])
+
+
+@instrumented_task(
+    name="sentry.tasks.seer.investigation.dispatch_metric_workflow",
+    namespace=seer_tasks,
+    wait_for_delivery=True,
+    retry=Retry(
+        times=ORCHESTRATION_DISPATCH_RETRIES,
+        delay=2,
+        on=(SeerApiError, RpcRemoteException, OperationalError),
+    ),
+)
+def dispatch_metric_workflow(notebook_id: int, attempt_id: str) -> None:
+    notebook = (
+        Notebook.objects.select_related("organization")
+        .filter(
+            pk=notebook_id,
+            status="active",
+            workflow_launch__attempt=attempt_id,
+            workflow_launch__status="starting",
+        )
+        .get_or_none()
+    )
+    if notebook is None or not (attempt := notebook.workflow_launch):
+        return
+    actor = notebook.creator_actor
+    try:
+        if actor is None or not actor_can_investigate(
+            organization=notebook.organization,
+            actor=actor,
+            project_ids=notebook.projects.values_list("id", flat=True),
+        ):
+            raise PermissionDenied
+        with viewer_context_scope(
+            ViewerContext(
+                organization_id=notebook.organization_id,
+                actor=Actor(type=actor.type, actor_id=actor.id),
+            )
+        ):
+            response = forward_workflow_request(
+                "POST",
+                "/runs",
+                operation="runs",
+                data={
+                    "workflow": "breached_metrics",
+                    "requestId": attempt["requestId"],
+                    "input": {
+                        **breached_metric_orchestration_source(notebook.source),
+                        "notebookId": str(notebook.id),
+                    },
+                },
+            )
+        if not Notebook.objects.filter(pk=notebook_id, workflow_launch=attempt).exists():
+            return  # Seer committed its binding, or a newer attempt took over.
+        if (
+            response.status_code < 400
+            or response.status_code >= 500
+            or response.status_code in (408, 429)
+        ):
+            raise SeerApiError("Waiting for Seer to confirm the start.", response.status_code)
+        detail = response.data.get("detail") if isinstance(response.data, dict) else None
+        error = str(detail or "Seer rejected the investigation.")[:1000]
+    except PermissionDenied:
+        error = ACTOR_ACCESS_DENIED_MESSAGE
+    except (SeerApiError, RpcRemoteException, OperationalError):
+        if not _is_last_dispatch_attempt():
+            raise
+        error = CREATE_DISPATCH_ERROR_MESSAGE
+    fail_metric_workflow_launch(notebook_id, attempt, error)
 
 
 @instrumented_task(

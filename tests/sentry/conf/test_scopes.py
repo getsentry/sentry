@@ -15,7 +15,7 @@ from sentry.testutils.cases import TestCase
 
 SERVICE_ACCOUNT_SCOPES = {"service_account:read", "service_account:write"}
 # Resources whose scopes are explicit, so write does not imply read.
-EXPLICIT_SCOPE_RESOURCES = {"replay", "service_account", "user_preference"}
+EXPLICIT_SCOPE_RESOURCES = {"replay", "saved_query", "service_account", "user_preference"}
 
 # Scopes are `<resource>:<action>`, see src/AGENTS.md. Adding a verb here should be a
 # deliberate choice made in review, not a way to name a resource.

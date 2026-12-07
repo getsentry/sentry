@@ -1,8 +1,8 @@
-import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
 
 import {Button} from '@sentry/scraps/button';
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {ExternalIssueList} from 'sentry/components/group/externalIssuesList';
@@ -36,7 +36,7 @@ export function FeedbackItemHeader({eventData, feedbackItem, onBackToList}: Prop
   const {ref: wrapperRef, ...dimensions} = useDimensions();
 
   return (
-    <VerticalSpacing ref={wrapperRef}>
+    <Stack gap="md" padding="md xl" borderBottomColor="secondary" ref={wrapperRef}>
       <Flex wrap="wrap" flex="1 1 auto" gap="md" justify="between">
         <Flex gap="md" align="center">
           {onBackToList && (
@@ -72,7 +72,9 @@ export function FeedbackItemHeader({eventData, feedbackItem, onBackToList}: Prop
             {feedbackItem.seenBy.length ? (
               <Flex justify="end">
                 <Flex gap="md" align="center">
-                  <SeenBy>{t('Seen by')}</SeenBy>
+                  <Text variant="muted" size="sm">
+                    {t('Seen by')}
+                  </Text>
                   <FeedbackViewers feedbackItem={feedbackItem} />
                 </Flex>
               </Flex>
@@ -80,19 +82,6 @@ export function FeedbackItemHeader({eventData, feedbackItem, onBackToList}: Prop
           </Flex>
         </ErrorBoundary>
       ) : null}
-    </VerticalSpacing>
+    </Stack>
   );
 }
-
-const VerticalSpacing = styled('div')`
-  display: flex;
-  flex-direction: column;
-  gap: ${p => p.theme.space.md};
-  padding: ${p => p.theme.space.md} ${p => p.theme.space.xl};
-  border-bottom: 1px solid ${p => p.theme.tokens.border.secondary};
-`;
-
-const SeenBy = styled('span')`
-  color: ${p => p.theme.tokens.content.secondary};
-  font-size: ${p => p.theme.font.size.sm};
-`;
