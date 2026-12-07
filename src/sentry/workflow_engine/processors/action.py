@@ -22,7 +22,9 @@ from sentry.workflow_engine.models import (
     DataConditionGroup,
     DataConditionGroupAction,
     WorkflowActionGroupStatus,
+    WorkflowFireHistory,
 )
+from sentry.workflow_engine.processors.workflow_fire_history import create_workflow_fire_histories
 from sentry.workflow_engine.registry import action_handler_registry
 from sentry.workflow_engine.tasks.actions import build_trigger_action_task_params, trigger_action
 from sentry.workflow_engine.types import (
@@ -37,6 +39,12 @@ logger = log_context.get_logger(__name__)
 
 EnqueuedAction = tuple[DataConditionGroup, list[DataCondition]]
 DroppedStatuses = list[tuple[int, int]]  # (workflow_id, action_id)
+
+
+class TriggeredActions(NamedTuple):
+    actions: list[Action]
+    action_to_workflow_id: dict[ActionId, WorkflowId]
+    histories: list[WorkflowFireHistory]
 
 
 class StatusUpdateResult(NamedTuple):
@@ -357,17 +365,48 @@ def _get_eligible_action_workflows(
 
 def get_eligible_actions(
     filtered_action_groups: set[DataConditionGroup], event_data: WorkflowEventData
-) -> tuple[list[Action], dict[ActionId, WorkflowId]]:
-    """Apply group frequency and return eligible actions with their workflow attribution."""
-    action_to_workflows_ids = _get_eligible_action_workflows(filtered_action_groups, event_data)
+) -> tuple[list[Action], dict[ActionId, WorkflowId], set[WorkflowId]]:
+    """Return eligible actions, their dispatch attribution, and all workflows due for history."""
+    workflows_by_action = _get_eligible_action_workflows(filtered_action_groups, event_data)
+    actions = list(Action.objects.filter(id__in=workflows_by_action.keys()))
+    action_to_workflow_id: dict[ActionId, WorkflowId] = {}
+    eligible_workflow_ids: set[WorkflowId] = set()
+    for action in actions:
+        workflow_ids = workflows_by_action[action.id]
+        # Attribute a shared action to the lowest eligible workflow ID for dispatch.
+        action_to_workflow_id[action.id] = min(workflow_ids)
+        eligible_workflow_ids.update(workflow_ids)
 
-    # Dispatch shared actions on behalf of the lowest eligible workflow ID.
-    action_to_workflow_id: dict[ActionId, WorkflowId] = {
-        action_id: min(wf_ids) for action_id, wf_ids in action_to_workflows_ids.items()
+    return actions, action_to_workflow_id, eligible_workflow_ids
+
+
+def trigger_actions(
+    action_groups: set[DataConditionGroup],
+    event_data: WorkflowEventData,
+    *,
+    is_delayed: bool,
+    start_timestamp: datetime | None,
+) -> TriggeredActions:
+    """Record eligible workflows before dispatching their actions."""
+    actions, action_to_workflow_id, eligible_workflow_ids = get_eligible_actions(
+        action_groups, event_data
+    )
+    if not actions:
+        return TriggeredActions([], {}, [])
+
+    histories = create_workflow_fire_histories(
+        eligible_workflow_ids, event_data, is_delayed=is_delayed, start_timestamp=start_timestamp
+    )
+    workflow_uuid_map = {
+        history.workflow_id: str(history.notification_uuid) for history in histories
     }
-
-    actions = list(Action.objects.filter(id__in=action_to_workflow_id.keys()))
-    return actions, action_to_workflow_id
+    fire_actions(
+        actions,
+        event_data,
+        workflow_uuid_map=workflow_uuid_map,
+        action_to_workflow_id=action_to_workflow_id,
+    )
+    return TriggeredActions(actions, action_to_workflow_id, histories)
 
 
 def get_available_action_integrations_for_org(organization: Organization) -> list[RpcIntegration]:

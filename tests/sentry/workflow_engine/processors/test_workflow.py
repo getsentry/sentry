@@ -301,7 +301,11 @@ class TestProcessWorkflows(BaseWorkflowTest):
         self, mock_filter: MagicMock, mock_fire_actions: MagicMock
     ) -> None:
         action = self.create_action()
-        mock_filter.return_value = ([action], {action.id: 1})
+        mock_filter.return_value = (
+            [action],
+            {action.id: self.error_workflow.id},
+            {self.error_workflow.id},
+        )
 
         # this should not pass because the environment is not None
         self.error_workflow.update(environment=self.group_event.get_environment())
@@ -439,7 +443,7 @@ class TestProcessWorkflows(BaseWorkflowTest):
             patch("sentry.workflow_engine.processors.workflow.enqueue_workflows") as enqueue,
             patch(
                 "sentry.workflow_engine.processors.action.get_eligible_actions",
-                return_value=([], {}),
+                return_value=([], {}, set()),
             ) as suppress_actions,
         ):
             result = process_workflows(
