@@ -138,38 +138,59 @@ problems below.
    Register `https://dev.getsentry.net/extensions/<slug>/setup/` as the OAuth app's redirect URI.
    Keep the certificate files outside the repository.
 
-2. **Sentry settings.** Put these in `~/.sentry/sentry.conf.py`, ideally inside a block that only an
-   environment variable turns on, so your usual devserver is unaffected. Feature flags go in
-   `SENTRY_FEATURES`, and `SentryMode` comes from `sentry.conf.types.sentry_config`:
+2. **A separate Sentry config.** Keep the connector's settings out of your everyday
+   `~/.sentry/sentry.conf.py` by giving them their own directory, and export `SENTRY_CONF` wherever
+   you run the devserver or setup:
 
-   | Setting                                                                                                                    | Why                                                                                       |
-   | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-   | `<SLUG>_FOR_SEER_CLIENT_ID`, `_CLIENT_SECRET`                                                                              | The OAuth app. Read them from a file outside the repository                               |
-   | `SENTRY_OPTIONS["system.url-prefix"] = "https://dev.getsentry.net"`                                                        | Builds the redirect URI                                                                   |
-   | `CSRF_TRUSTED_ORIGINS = ["https://dev.getsentry.net"]` and `SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")` | Requests come through the proxy                                                           |
-   | `SENTRY_SDK_CONFIG["ca_certs"]` set to the mkcert root (`mkcert -CAROOT`)                                                  | The backend's own SDK reports to the HTTPS URL, and Python ignores the macOS keychain     |
-   | `SENTRY_MODE = SentryMode.SAAS` and `SENTRY_SELF_HOSTED = False`                                                           | The UI hides every AI feature, including Ask Seer, in self-hosted mode                    |
-   | `organizations:integrations-<slug>`, `organizations:seer-infra-telemetry`, `organizations:seer-explorer`                   | Show the integration and let Seer use it                                                  |
-   | `SEER_API_SHARED_SECRET`                                                                                                   | Signs Sentry's requests to Seer. Must be in Seer's `JSON_API_SHARED_SECRETS`              |
-   | `SEER_RPC_SHARED_SECRET`                                                                                                   | A list. Verifies Seer's requests to Sentry, so it must include Seer's `RPC_SHARED_SECRET` |
-   | `SEER_GHE_ENCRYPT_KEY`                                                                                                     | Encrypts the token for Seer. Must be in Seer's `SEER_GHE_ENCRYPT_KEYS` list               |
+   ```bash
+   mkdir -p ~/.sentry/<slug>-conf
+   cp ~/.sentry/sentry.conf.py ~/.sentry/config.yml ~/.sentry/<slug>-conf/
+   export SENTRY_CONF=~/.sentry/<slug>-conf
+   ```
 
-   Generate the encryption key with `Fernet.generate_key()`. Seer's `.envrc` sets development values
-   for both shared secrets; copy them from there.
+   Add the HTTPS settings to that copy:
 
-3. **Run the devserver from your worktree.** `devserver` starts its other processes by looking up
-   `sentry` on `PATH`, so put the worktree's `.venv/bin` first. Otherwise the server and task worker
-   can run another checkout's code. Check with `ps` that every process uses the worktree. If you
-   run getsentry, note that it imports `../sentry`, not your worktree.
+   | Setting                                                                                                                    | Why                                                                                   |
+   | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+   | `SENTRY_OPTIONS["system.url-prefix"] = "https://dev.getsentry.net"`                                                        | Builds the redirect URI                                                               |
+   | `CSRF_TRUSTED_ORIGINS = ["https://dev.getsentry.net"]` and `SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")` | Requests come through the proxy                                                       |
+   | `SENTRY_SDK_CONFIG["ca_certs"]` set to the mkcert root (`mkcert -CAROOT`)                                                  | The backend's own SDK reports to the HTTPS URL, and Python ignores the macOS keychain |
 
-4. **Connect the integration** from the integrations page and confirm the connection is active.
+3. **Run the devserver from your worktree,** with `SENTRY_CONF` exported. `devserver` starts its
+   other processes by looking up `sentry` on `PATH`, so put the worktree's `.venv/bin` first.
+   Otherwise the server and task worker can run another checkout's code. Check with `ps` that every
+   process uses the worktree. If you run getsentry, note that it imports `../sentry`, not your
+   worktree.
 
-5. **Seer.** In a Seer worktree, run `direnv allow`, `devenv sync` (which needs
-   `gcloud auth login --update-adc`), then `make dev`. `.envrc` loads `.env` last, so values there
-   override it. In `.env`, set `SEER_GHE_ENCRYPT_KEYS` (a JSON list holding Sentry's key),
-   `NO_RPC_CLIENT=0` and `SENTRY_BASE_URL=http://localhost:8000`.
+4. **Seer.** In a Seer worktree, run `direnv allow` and `devenv sync` (which needs
+   `gcloud auth login --update-adc`).
 
-   Then turn on the Seer feature the provider is behind. For an OpenAPI provider, create the
+5. **Connect Sentry and Seer** with [seer-test-sandbox](https://github.com/getsentry/seer-test-sandbox).
+   Put the OAuth app's `CLIENT_ID` and `CLIENT_SECRET` in a `KEY=value` file outside every
+   repository, then, from a sandbox checkout, with the devserver running and the same `SENTRY_CONF`:
+
+   ```bash
+   SENTRY_REPO=<sentry worktree> SEER_REPO=<seer worktree> \
+     bin/setup --connector <slug> --connector-credentials ~/.sentry/<slug>/credentials.env
+   ```
+
+   It writes these to both sides, keeping values that already exist, and checks they match:
+
+   | Sentry                                                                                                   | Seer                                                                 | Why                                                                    |
+   | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+   | `SEER_API_SHARED_SECRET`                                                                                 | `JSON_API_SHARED_SECRETS`                                            | Seer accepts Sentry's requests                                         |
+   | `SEER_RPC_SHARED_SECRET` (a list)                                                                        | `RPC_SHARED_SECRET`                                                  | Sentry accepts Seer's requests                                         |
+   | `SEER_GHE_ENCRYPT_KEY`                                                                                   | `SEER_GHE_ENCRYPT_KEYS` (a JSON list)                                | Seer can decrypt the provider's token                                  |
+   | `<SLUG>_FOR_SEER_CLIENT_ID`, `_CLIENT_SECRET`                                                            |                                                                      | The OAuth app                                                          |
+   | `SENTRY_SELF_HOSTED = False`                                                                             |                                                                      | The UI hides every AI feature, including Ask Seer, in self-hosted mode |
+   | `organizations:integrations-<slug>`, `organizations:seer-infra-telemetry`, `organizations:seer-explorer` |                                                                      | Show the integration and let Seer use it                               |
+   |                                                                                                          | `NO_RPC_CLIENT=0`, `SENTRY_BASE_URL`                                 | Seer calls the local Sentry instead of a stub                          |
+   |                                                                                                          | `feature.codemode-runtime-openapi-providers` in local sentry-options | Seer mounts OpenAPI providers                                          |
+
+   Seer's `.envrc` loads `.env` last, so these override its defaults. Restart the devserver, then
+   start Seer with `make dev`.
+
+   If the sandbox can't be used, set the same values by hand. The Seer feature goes in the
    gitignored `sentry-options/values/seer/values.json`:
 
    ```json
@@ -178,15 +199,17 @@ problems below.
        "feature.codemode-runtime-openapi-providers": {
          "owner": {"team": "local"},
          "created_at": "1970-01-01",
-         "segments": [{"name": "always-on", "rollout": 100, "conditions": []}]
+         "segments": [{"name": "all", "rollout": 100, "conditions": []}]
        }
      }
    }
    ```
 
-6. **Check both directions** before chatting. A failure here otherwise surfaces as "There was an
-   error sending your message". From Sentry (`sentry django shell`, with the same settings as the
-   devserver):
+6. **Connect the integration** from the integrations page and confirm the connection is active.
+
+7. **Check both directions** before chatting. A failure here otherwise surfaces as "There was an
+   error sending your message". The sandbox only compares the configured values; these send real
+   requests. From Sentry (`sentry django shell`, with the same `SENTRY_CONF` as the devserver):
 
    ```python
    from django.conf import settings
@@ -211,7 +234,7 @@ problems below.
    print(SentryRpcClient("local-check").call("get_organization_slug", org_id=1))
    ```
 
-7. **Ask Seer.** Start with a question that only needs one call ("List my <provider> resources"),
+8. **Ask Seer.** Start with a question that only needs one call ("List my <provider> resources"),
    then one that needs real data. Read Seer's tool calls, not only the answer.
 
 The provider needs realistic data for the last step. Load a small schema or project with some
@@ -219,17 +242,17 @@ deliberately slow or failing traffic, using credentials separate from the connec
 
 ## Common problems
 
-| Symptom                                                                           | Cause                                                                      |
-| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| "There was a problem rendering the dialog" when adding the integration            | The setup step isn't in `static/app/components/pipeline/registry.tsx`      |
-| The provider rejects the redirect, or the browser can't connect after authorizing | The redirect URI doesn't match exactly, or nothing serves HTTPS on it      |
-| `CERTIFICATE_VERIFY_FAILED` in the devserver log                                  | The SDK doesn't trust the mkcert root; set `SENTRY_SDK_CONFIG["ca_certs"]` |
-| The integration works but its code changes have no effect                         | The devserver's processes run another checkout                             |
-| No Ask Seer button                                                                | Self-hosted mode, or `organizations:seer-explorer` is off                  |
-| "There was an error sending your message"                                         | Usually `SEER_API_SHARED_SECRET` is missing; check the devserver log       |
-| Seer can't use the connection                                                     | The encryption keys differ, or the provider isn't registered in Seer       |
-| Seer passes the Sentry organization slug as the provider's organization           | Add Seer guidance saying where that parameter comes from                   |
-| A value in an env file is cut off at `&`                                          | Quote it                                                                   |
+| Symptom                                                                           | Cause                                                                                      |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| "There was a problem rendering the dialog" when adding the integration            | The setup step isn't in `static/app/components/pipeline/registry.tsx`                      |
+| The provider rejects the redirect, or the browser can't connect after authorizing | The redirect URI doesn't match exactly, or nothing serves HTTPS on it                      |
+| `CERTIFICATE_VERIFY_FAILED` in the devserver log                                  | The SDK doesn't trust the mkcert root; set `SENTRY_SDK_CONFIG["ca_certs"]`                 |
+| The integration works but its code changes have no effect                         | The devserver's processes run another checkout                                             |
+| No Ask Seer button                                                                | Self-hosted mode, or `organizations:seer-explorer` is off                                  |
+| "There was an error sending your message"                                         | Usually a shared secret differs; rerun the sandbox setup and check the devserver log       |
+| Seer can't use the connection                                                     | The encryption keys differ, or the provider isn't registered in Seer or its feature is off |
+| Seer passes the Sentry organization slug as the provider's organization           | Add Seer guidance saying where that parameter comes from                                   |
+| A value in an env file is cut off at `&`                                          | Quote it                                                                                   |
 
 ## Rollout
 
