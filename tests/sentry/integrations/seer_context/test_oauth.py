@@ -422,12 +422,17 @@ class TokenRefreshCases(TestCase):
         assert self.get_token(integration, force_refresh=True) is None
         assert len(responses.calls) == 0
 
-    def reauthorize_during_refresh(self, integration: Integration, status: int, body: str) -> None:
+    def reauthorize_during_refresh(
+        self, integration: Integration, status: int, body: str, *, bump_date_updated: bool = True
+    ) -> None:
         def callback(request: Any) -> tuple[int, dict[str, str], str]:
+            # QuerySet.update() leaves date_updated alone unless it is passed explicitly.
+            date_updated = (
+                {"date_updated": timezone.now() + timedelta(seconds=1)} if bump_date_updated else {}
+            )
             with assume_test_silo_mode(SiloMode.CONTROL):
                 Integration.objects.filter(id=integration.id).update(
-                    metadata={"refresh_token": "reauthorized-refresh"},
-                    date_updated=timezone.now() + timedelta(seconds=1),
+                    metadata={"refresh_token": "reauthorized-refresh"}, **date_updated
                 )
             return status, {"Content-Type": "application/json"}, body
 
@@ -448,6 +453,19 @@ class TokenRefreshCases(TestCase):
     def test_revoked_old_grant_does_not_disable_reauthorization(self) -> None:
         integration = self.create_grant(expires_at=None)
         self.reauthorize_during_refresh(integration, 400, '{"error":"invalid_grant"}')
+        assert self.get_token(integration) is None
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            integration.refresh_from_db()
+        assert integration.status == ObjectStatus.ACTIVE
+        assert integration.metadata == {"refresh_token": "reauthorized-refresh"}
+
+    @responses.activate
+    def test_revoked_old_grant_does_not_disable_a_replaced_refresh_token(self) -> None:
+        # Guards writers that replace the grant without bumping date_updated.
+        integration = self.create_grant(expires_at=None)
+        self.reauthorize_during_refresh(
+            integration, 400, '{"error":"invalid_grant"}', bump_date_updated=False
+        )
         assert self.get_token(integration) is None
         with assume_test_silo_mode(SiloMode.CONTROL):
             integration.refresh_from_db()

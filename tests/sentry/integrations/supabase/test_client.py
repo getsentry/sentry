@@ -18,6 +18,15 @@ def supabase_settings() -> Iterator[None]:
         yield
 
 
+def test_endpoints() -> None:
+    # The shared tests read URLs from the app, so a wrong URL would only fail here.
+    assert SUPABASE.api_url == "https://api.supabase.com/v1"
+    assert SUPABASE.authorize_url == "https://api.supabase.com/v1/oauth/authorize"
+    assert SUPABASE.token_url == "https://api.supabase.com/v1/oauth/token"
+    assert SUPABASE.revoke_url == "https://api.supabase.com/v1/oauth/revoke"
+    assert SUPABASE.organizations_url == "https://api.supabase.com/v1/organizations"
+
+
 @responses.activate
 @pytest.mark.parametrize("status", [200, 201])
 def test_accepts_both_documented_token_statuses(status: int) -> None:
