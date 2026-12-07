@@ -286,6 +286,9 @@ class BaseEndpointMixin(abc.ABC):
         pass
 
 
+READ_ONLY_METHODS: frozenset[HTTP_METHOD_NAME] = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
 class Endpoint(APIView):
     # Note: the available renderer and parser classes can be found in conf/server.py.
     authentication_classes: tuple[type[BaseAuthentication], ...] = DEFAULT_AUTHENTICATION
@@ -305,6 +308,12 @@ class Endpoint(APIView):
     # changing the outcome. Published as `x-sentry-idempotent`; see apidocs/README.md.
     # None means undeclared, which the schema build rejects for published writes.
     idempotent_methods: frozenset[HTTP_METHOD_NAME] | None = None
+    # Methods that don't write to the org, so read scopes such as `bundle:read_only` scopes may
+    # reach them. Add a non-safe method, as in `READ_ONLY_METHODS | {"POST"}`, only when it just
+    # writes some metadata under the hood, such as when a user last opened something, who viewed a
+    # replay, or a Seer run that returns an unsaved draft. tests/sentry/auth/test_scope_bundles.py
+    # checks every other method.
+    read_only_methods: frozenset[HTTP_METHOD_NAME] = READ_ONLY_METHODS
     # How each method's request names the projects whose data it returns or changes,
     # for clients that limit a caller to some projects. Published as
     # `x-sentry-project-scope`; see apidocs/README.md. The schema build derives "path"

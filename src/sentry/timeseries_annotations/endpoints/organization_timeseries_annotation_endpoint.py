@@ -55,6 +55,14 @@ class TimeseriesAnnotationPermission(OrganizationPermission):
     }
 
 
+def _external_writes_enabled(request: Request, organization: Organization) -> bool:
+    return features.has(
+        "organizations:timeseries-annotations-external-writes",
+        organization,
+        actor=request.user,
+    )
+
+
 @extend_schema(tags=["Timeseries Annotations"])
 @cell_silo_endpoint
 class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
@@ -171,6 +179,8 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
             "organizations:timeseries-annotations", organization, actor=request.user
         ):
             raise ResourceDoesNotExist
+        if not _external_writes_enabled(request, organization):
+            raise ResourceDoesNotExist
 
         serializer = TimeseriesAnnotationPostSerializer(data=request.data)
         if not serializer.is_valid():
@@ -211,6 +221,8 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
         if not features.has(
             "organizations:timeseries-annotations", organization, actor=request.user
         ):
+            raise ResourceDoesNotExist
+        if not _external_writes_enabled(request, organization):
             raise ResourceDoesNotExist
 
         serializer = TimeseriesAnnotationPutSerializer(data=request.data)

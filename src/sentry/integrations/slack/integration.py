@@ -119,6 +119,7 @@ class SlackIntegration(
                 blocks=payload["blocks"] if len(payload["blocks"]) > 0 else None,
                 text=payload["text"],
                 attachments=payload.get("attachments"),
+                metadata=payload.get("metadata"),
                 unfurl_links=False,
                 unfurl_media=False,
             )
@@ -204,6 +205,7 @@ class SlackIntegration(
         renderable: SlackRenderable,
     ) -> None:
         client = self.get_client()
+        metadata = renderable.get("metadata")
         try:
             client.chat_update(
                 channel=channel_id,
@@ -211,6 +213,9 @@ class SlackIntegration(
                 text=renderable["text"],
                 blocks=renderable["blocks"] if len(renderable["blocks"]) > 0 else None,
                 attachments=renderable.get("attachments"),
+                # slack_sdk serializes EventAndEntityMetadata itself, but chat_update's type hint
+                # omits it (unlike chat_postMessage's), so it's passed as a dict.
+                metadata=metadata.to_dict() if metadata else None,
                 unfurl_links=False,
                 unfurl_media=False,
             )

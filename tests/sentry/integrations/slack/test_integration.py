@@ -376,6 +376,7 @@ class SlackIntegrationNotificationPlatformTest(TestCase):
             blocks=self.slack_renderable.get("blocks", []),
             text="Alert: Mock Notification",
             attachments=None,
+            metadata=None,
             unfurl_links=False,
             unfurl_media=False,
         )
