@@ -1,283 +1,126 @@
-import type {KeyboardEvent, PointerEvent, ReactNode} from 'react';
-import {useCallback, useRef} from 'react';
-import {keyframes} from '@emotion/react';
+import type {ReactNode} from 'react';
+import {useCallback, useLayoutEffect, useRef, useState} from 'react';
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
+
+import {Tag} from '@sentry/scraps/badge';
+import {Flex} from '@sentry/scraps/layout';
 
 import {DEFAULT_FILTER_KEY_MENU_WIDTH} from 'sentry/components/searchQueryBuilder/context';
 
 const PAGE_EDGE_PADDING_PX = 16;
+const MENU_WIDTH_VAR = '--series-filter-menu-width';
 
-/**
- * Autocomplete menus can render inside this wrapper rather than a portal. Selecting an
- * option depends on the pointer sequence completing untouched. Leave menu presses
- * alone, except for the release of the press that expanded the bar beneath it.
- */
-const MENU_TARGETS =
-  '[data-query-builder-menu], [data-overlay], [role="listbox"], [role="option"]';
-const CONTROL_TARGETS = 'input, textarea, button, a, [role="button"]';
-const TRAILING_INPUT_SELECTOR =
-  '[data-test-id="query-builder-input"], [data-test-id="arithmetic-builder-input"]';
 const FIELD_SELECTOR =
   '[data-test-id="search-query-builder"], [data-test-id="arithmetic-builder"]';
+const MENU_OPEN = ':has(> [data-query-builder-menu] [data-overlay])';
+const PANEL_CHROME_SELECTOR = `[data-test-id="search-query-builder-panel"]${MENU_OPEN}::before, [data-test-id="arithmetic-builder-panel"]${MENU_OPEN}::before`;
 
-function closestMatch(target: EventTarget | null, selector: string) {
-  return target instanceof Element ? target.closest(selector) : null;
-}
-
-function focusInputAtEnd(input: HTMLInputElement) {
-  input.focus();
-  const end = input.value.length;
-  input.setSelectionRange(end, end);
-}
-
-/** True when the element is not display:none / hidden (works in jsdom and browsers). */
-function isRenderedVisibly(el: HTMLElement) {
-  let node: HTMLElement | null = el;
-  while (node) {
-    if (node.hidden || node.getAttribute('aria-hidden') === 'true') {
-      return false;
-    }
-    if (node.style.display === 'none' || node.style.visibility === 'hidden') {
-      return false;
-    }
-    node = node.parentElement;
-  }
-  return true;
-}
-
-function findOpenSuggestionListbox(root: HTMLElement) {
-  const openCombobox = root.querySelector('[role="combobox"][aria-expanded="true"]');
-  if (!openCombobox) {
-    return null;
-  }
-
-  const listboxId = openCombobox.getAttribute('aria-controls');
-  const listbox = listboxId
-    ? document.getElementById(listboxId)
-    : root.querySelector('[role="listbox"]');
-  if (!(listbox instanceof HTMLElement) || !isRenderedVisibly(listbox)) {
-    return null;
-  }
-  return {openCombobox, listbox};
+/**
+ * Counts the tokens that sit below the first line of the field. Empty rows are the
+ * free text inputs between tokens and are not something the user added.
+ */
+function countHiddenTokens(field: HTMLElement, collapsedHeight: number) {
+  const visibleBottom = field.getBoundingClientRect().top + collapsedHeight;
+  return Array.from(field.querySelectorAll<HTMLElement>('[role="row"]')).filter(
+    row => row.textContent?.trim() && row.getBoundingClientRect().bottom > visibleBottom
+  ).length;
 }
 
 /**
- * Grows a series filter bar or equation builder to the filter key menu width while
- * focused so a long query has room to be read and edited, then collapses it back into
- * the toolbar column.
+ * Keeps a series filter bar or equation builder to one line in the toolbar column,
+ * with a count of the tokens that wrap below it. While focused it shows every line at
+ * the same width, so nothing above the pointer moves, and its suggestions open as an
+ * overlay at the filter key menu width.
  */
 export function ExpandableFilterSearchBar({children}: {children: ReactNode}) {
+  const theme = useTheme();
   const ref = useRef<HTMLDivElement>(null);
-  const openingPointerId = useRef<number | null>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [hiddenCount, setHiddenCount] = useState(0);
 
-  const expandToMenuWidth = useCallback(() => {
+  const collapsedHeight = parseFloat(theme.form.md.minHeight);
+
+  useLayoutEffect(() => {
+    const field = ref.current?.querySelector<HTMLElement>(FIELD_SELECTOR);
+    if (!field) {
+      return;
+    }
+
+    const update = () => setHiddenCount(countHiddenTokens(field, collapsedHeight));
+    update();
+    // Wrapping changes when the column resizes and when tokens are added or removed,
+    // including when the URL changes the query without focusing the field.
+    const resizeObserver = new ResizeObserver(update);
+    resizeObserver.observe(field);
+    const mutationObserver = new MutationObserver(update);
+    mutationObserver.observe(field, {childList: true, subtree: true});
+    return () => {
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+    };
+  }, [collapsedHeight]);
+
+  const open = useCallback(() => {
     const el = ref.current;
-    if (!el || el.dataset.expanded === 'true') {
+    if (!el) {
       return;
     }
     const {left} = el.getBoundingClientRect();
-    // Expand instantly so focus and the caret are not racing the width animation.
-    el.style.transition = 'none';
-    el.style.width = `${Math.min(
-      DEFAULT_FILTER_KEY_MENU_WIDTH,
-      document.documentElement.clientWidth - left - PAGE_EDGE_PADDING_PX
-    )}px`;
-    el.dataset.expanded = 'true';
-    delete el.dataset.collapsed;
+    const available = document.documentElement.clientWidth - left - PAGE_EDGE_PADDING_PX;
+    el.style.setProperty(
+      MENU_WIDTH_VAR,
+      `${Math.max(el.offsetWidth, Math.min(DEFAULT_FILTER_KEY_MENU_WIDTH, available))}px`
+    );
+    setIsOpen(true);
+  }, []);
+
+  const closeAfterBlur = useCallback(() => {
+    // Focus can pass through the body while it moves between a token and its menu.
     requestAnimationFrame(() => {
-      if (ref.current) {
-        ref.current.style.transition = '';
+      if (!ref.current?.contains(document.activeElement)) {
+        setIsOpen(false);
       }
     });
   }, []);
-
-  const collapseToDefaultWidth = useCallback(() => {
-    const el = ref.current;
-    if (el?.dataset.expanded !== 'true') {
-      return;
-    }
-    el.style.width = '';
-    el.dataset.collapsed = 'true';
-    delete el.dataset.expanded;
-  }, []);
-
-  const isSuggestionMenuOpen = useCallback(() => {
-    const root = ref.current;
-    if (!root) {
-      return false;
-    }
-
-    // Prefer a visibly rendered listbox over aria-expanded alone: ComboBox opens the
-    // React Aria menu state on focus (aria-expanded=true) even when there are no
-    // options to show and the overlay is display:none.
-    return findOpenSuggestionListbox(root) !== null;
-  }, []);
-
-  /**
-   * Enter accepts a suggestion only after the user highlights one (ArrowUp/Down sets
-   * aria-activedescendant). An open menu alone must not block dismiss — the listbox
-   * used to autofocus the first option on open, which made Enter always "accept".
-   */
-  const isAcceptingAutocompleteSuggestion = useCallback(() => {
-    const root = ref.current;
-    if (!root) {
-      return false;
-    }
-    const openMenu = findOpenSuggestionListbox(root);
-    return Boolean(openMenu?.openCombobox.getAttribute('aria-activedescendant'));
-  }, []);
-
-  const collapseAfterBlur = useCallback(() => {
-    // Defer past the menu close and focus handoff. Suggestion menus can briefly keep
-    // aria-expanded while focus leaves, so a second frame lets that settle.
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const el = ref.current;
-        if (!el || el.contains(document.activeElement) || isSuggestionMenuOpen()) {
-          return;
-        }
-        collapseToDefaultWidth();
-      });
-    });
-  }, [collapseToDefaultWidth, isSuggestionMenuOpen]);
-
-  const focusTrailingInput = useCallback(() => {
-    const input = ref.current?.querySelector<HTMLInputElement>(TRAILING_INPUT_SELECTOR);
-    if (!input) {
-      return;
-    }
-
-    // Focus the grid row before the free text input so React Aria updates its focused
-    // key. Focusing the input alone can leave the focused key on a filter token, which
-    // steals focus straight back and leaves no caret until a second click.
-    input.closest<HTMLElement>('[role="row"]')?.focus();
-    focusInputAtEnd(input);
-  }, []);
-
-  const onPointerDownCapture = useCallback(
-    (event: PointerEvent<HTMLDivElement>) => {
-      openingPointerId.current = null;
-      const el = ref.current;
-      if (!el || closestMatch(event.target, MENU_TARGETS)) {
-        return;
-      }
-
-      // Let the panel preserve the current editor's focus when its padding is clicked.
-      if (
-        event.target instanceof Element &&
-        event.target.matches(
-          '[data-test-id="search-query-builder-panel"], [data-test-id="arithmetic-builder-panel"]'
-        )
-      ) {
-        return;
-      }
-
-      if (el.dataset.expanded === 'true') {
-        // Already expanded, so only route clicks on empty chrome to the trailing input.
-        if (!closestMatch(event.target, CONTROL_TARGETS)) {
-          event.preventDefault();
-          focusTrailingInput();
-        }
-        return;
-      }
-
-      // While collapsed the bar is often wrapped onto several lines, and expanding
-      // reflows tokens out from under the pointer, so the browser cannot place the caret
-      // reliably. Take over this first click and put the caret at the end of the trailing
-      // input instead; individual tokens stay editable on subsequent clicks.
-      event.preventDefault();
-      openingPointerId.current = event.pointerId;
-      expandToMenuWidth();
-      focusTrailingInput();
-      requestAnimationFrame(() => {
-        focusTrailingInput();
-      });
-    },
-    [expandToMenuWidth, focusTrailingInput]
-  );
-
-  const collapseOnEnter = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => {
-      if (event.key !== 'Enter' || event.nativeEvent.isComposing) {
-        return;
-      }
-
-      // Arrow-highlighted suggestion: let the ComboBox handle Enter to accept it.
-      if (isAcceptingAutocompleteSuggestion()) {
-        return;
-      }
-
-      // Do not preventDefault/stopPropagation — ComboBox Enter must still run
-      // onInputCommit for free-text and function arguments. Collapse after that.
-      requestAnimationFrame(() => {
-        const active = document.activeElement;
-        if (active instanceof HTMLElement && ref.current?.contains(active)) {
-          active.blur();
-        }
-        collapseToDefaultWidth();
-      });
-    },
-    [collapseToDefaultWidth, isAcceptingAutocompleteSuggestion]
-  );
 
   return (
-    <ExpandableFilterSearchBarWrapper
+    <Wrapper
       ref={ref}
-      onPointerDownCapture={onPointerDownCapture}
-      onPointerUpCapture={event => {
-        if (openingPointerId.current === event.pointerId) {
-          openingPointerId.current = null;
-          // Expansion can put a suggestion under the pointer. React Aria selects
-          // options on release even when the press started on a different element.
-          event.preventDefault();
-          event.stopPropagation();
-        }
-      }}
-      onPointerCancelCapture={() => {
-        openingPointerId.current = null;
-      }}
-      onFocusCapture={expandToMenuWidth}
-      onBlurCapture={collapseAfterBlur}
-      onKeyDownCapture={collapseOnEnter}
+      data-open={isOpen ? '' : undefined}
+      onFocusCapture={open}
+      onBlurCapture={closeAfterBlur}
     >
       {children}
-    </ExpandableFilterSearchBarWrapper>
+      {!isOpen && hiddenCount > 0 ? (
+        // Screen readers still read every token in the field, so the count is visual only.
+        <Flex
+          aria-hidden="true"
+          data-test-id="hidden-token-count"
+          position="absolute"
+          top="0"
+          right={theme.space.sm}
+          height={theme.form.md.minHeight}
+          align="center"
+          pointerEvents="none"
+        >
+          <Tag variant="muted">+{hiddenCount}</Tag>
+        </Flex>
+      ) : null}
+    </Wrapper>
   );
 }
 
-const ExpandableFilterSearchBarWrapper = styled('div')`
+const Wrapper = styled('div')`
   width: 100%;
   min-width: 0;
   position: relative;
   /* Keep inactive rows below the active filter's suggestions. */
   z-index: ${p => p.theme.zIndex.header - 1};
-  /* Clip long queries while collapsed; overlays escape once expanded. */
-  overflow: hidden;
-  transition: width ${p => p.theme.motion.smooth.moderate};
 
   ${FIELD_SELECTOR} {
     max-width: 100%;
     resize: none;
-  }
-
-  &[data-collapsed='true']:not(:focus-within) {
-    /* Retain elevation until closing finishes, then return below active filters. */
-    animation: ${p => keyframes`
-        from, to {
-          z-index: ${p.theme.zIndex.header};
-        }
-      `}
-      ${p => p.theme.motion.smooth.moderate};
-
-    ${FIELD_SELECTOR} {
-      /* Use an opaque fill during closing, then return to the input's default fill. */
-      animation: ${p => keyframes`
-          from, to {
-            background-color: ${p.theme.tokens.background.secondary};
-          }
-        `}
-        ${p => p.theme.motion.smooth.moderate};
-    }
   }
 
   /* The measuring overlay sits above the input and swallows caret placement clicks. */
@@ -285,14 +128,36 @@ const ExpandableFilterSearchBarWrapper = styled('div')`
     pointer-events: none;
   }
 
-  &[data-expanded='true'],
-  &:focus-within {
-    overflow: visible;
-    flex-shrink: 0;
-    z-index: ${p => p.theme.zIndex.header};
-
+  &:not([data-open]) {
     ${FIELD_SELECTOR} {
-      background-color: ${p => p.theme.tokens.background.primary};
+      max-height: ${p => p.theme.form.md.minHeight};
+      overflow: hidden;
     }
+
+    /* Rows stay the same width either way, so only the gap between lines changes. A
+     * wider gap keeps the top of the second line out of the clipped first line. */
+    [role='grid'] {
+      row-gap: ${p => p.theme.space.lg};
+    }
+  }
+
+  &[data-open] {
+    z-index: ${p => p.theme.zIndex.header};
+  }
+
+  /* Suggestions float under the field at the filter key menu width, rather than
+   * joining the field in one panel the width of the toolbar column. */
+  ${PANEL_CHROME_SELECTOR} {
+    display: none;
+  }
+
+  [data-query-builder-menu]:has([data-overlay]) {
+    top: calc(100% + ${p => p.theme.space.xs});
+    left: 0;
+    right: auto;
+    width: var(${MENU_WIDTH_VAR}, 100%);
+    border-top: 1px solid ${p => p.theme.tokens.border.primary};
+    border-radius: ${p => p.theme.radius.md};
+    box-shadow: ${p => p.theme.shadow.medium};
   }
 `;
