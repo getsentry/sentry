@@ -19,6 +19,7 @@ from sentry.notifications.platform.threading import ThreadContext
 from sentry.notifications.platform.tracking import NotificationLinkDecorator
 from sentry.notifications.platform.types import (
     LinkTextBlock,
+    MarkdownSection,
     NotificationData,
     NotificationProviderKey,
     NotificationRenderedTemplate,
@@ -111,6 +112,8 @@ class DiscordRenderer(NotificationRenderer[DiscordRenderable]):
                 description.append(f"\n```{cls.render_text_blocks(block.blocks)}```")
             elif block.type == NotificationSectionType.BLOCK_QUOTE:
                 description.append(f"\n>>> {cls.render_text_blocks(block.blocks)}")
+            elif block.type == NotificationSectionType.MARKDOWN:
+                description.append(f"\n{MarkdownSection.render_blocks(block.blocks)}")
         return "".join(description)
 
     @classmethod

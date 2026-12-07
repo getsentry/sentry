@@ -1,5 +1,5 @@
 /**
- * Posts, updates, or deletes one PR comment listing the new API findings that
+ * Posts or updates one PR comment listing the new API findings that
  * `tools.api_guidelines.check_new` wrote to its findings file, or saying the
  * check couldn't run.
  *
@@ -48,11 +48,6 @@ interface SyncArgs {
           comment_id: number;
           body: string;
         }) => Promise<unknown>;
-        deleteComment: (params: {
-          owner: string;
-          repo: string;
-          comment_id: number;
-        }) => Promise<unknown>;
       };
     };
     paginate: <T>(route: unknown, params: Record<string, unknown>) => Promise<T[]>;
@@ -69,6 +64,10 @@ interface SyncArgs {
 }
 
 const NEW_API_FINDINGS_MARKER = '<!-- NEW_API_FINDINGS -->';
+// read by the automations that track fixed PRs, so they don't depend on the wording
+const NEW_API_FINDINGS_FIXED_MARKER = '<!-- NEW_API_FINDINGS_FIXED -->';
+// a clean run after a failed one has nothing it fixed
+const NEW_API_FINDINGS_FAILED_MARKER = '<!-- NEW_API_FINDINGS_FAILED -->';
 const APIS_ARE_PUBLIC_DOCS_URL =
   'https://develop.sentry.dev/backend/api/design/#apis-are-public';
 
@@ -158,7 +157,7 @@ function findingsBody(
 This PR adds API inputs the schema doesn't declare, so the docs drift from what the code accepts and changes can break customers without anyone noticing. Heads-up only, doesn't block merge.
 
 ${privateNote}${sections.join('\n')}
-If a method reads the same input more than once, every read is listed, since we can't tell which one is new.
+If a method reads the same input more than once and we can't tell which read this PR added, every read is listed.
 
 Add \`# api-exception: <rule> <status> - <reason>\` next to the error if it's intentional. Use \`debt-breaking\` as the status if a fix would reject input that works today. Note: the comment doesn't silence anything yet but will be used in the future to bypass these checks.
 
@@ -167,9 +166,25 @@ Is this accurate? React with 👍 or 👎. If it's 👎, please reply with which
 
 function failedBody(runUrl: string): string {
   return `${NEW_API_FINDINGS_MARKER}
+${NEW_API_FINDINGS_FAILED_MARKER}
 ## New API findings
 
 Couldn't run the API findings check, see [the run](${runUrl}).`;
+}
+
+/**
+ * Replaces the comment once nothing is found, so its reactions stay. `fixed`
+ * is false when the comment never listed findings since the check last failed.
+ */
+function resolvedBody(fixed: boolean): string {
+  const marker = fixed ? NEW_API_FINDINGS_FIXED_MARKER : NEW_API_FINDINGS_FAILED_MARKER;
+  return `${NEW_API_FINDINGS_MARKER}
+${marker}
+## New API findings
+
+✅ No new API findings left, thanks!
+
+Was the earlier comment accurate (it's in the edit history)? React with 👍 or 👎.`;
 }
 
 export async function syncNewApiFindingsComment({
@@ -204,12 +219,16 @@ export async function syncNewApiFindingsComment({
   );
 
   if (body === null) {
-    if (existing) {
-      await github.rest.issues.deleteComment({owner, repo, comment_id: existing.id});
-      core.info(`Deleted the new API findings comment on #${pr.number}.`);
-    } else {
+    if (!existing) {
       core.info('No new API findings.');
+      return;
     }
+    body = resolvedBody(!existing.body?.includes(NEW_API_FINDINGS_FAILED_MARKER));
+  }
+
+  // every clean push would otherwise re-edit the resolved comment
+  if (existing?.body === body) {
+    core.info(`The new API findings comment on #${pr.number} is up to date.`);
     return;
   }
 

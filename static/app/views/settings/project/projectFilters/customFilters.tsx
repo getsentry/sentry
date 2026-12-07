@@ -1,5 +1,4 @@
 import {Fragment, useState} from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconBot} from '@sentry/icons/bot';
@@ -20,6 +19,7 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Switch} from '@sentry/scraps/switch';
 import type {TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -290,7 +290,7 @@ function FilteredVolumeCells({
   isPending: boolean;
   seriesByCategory: SeriesByCategory | undefined;
 }) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   if (isPending) {
     return (

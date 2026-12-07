@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -20,6 +21,7 @@ from sentry.investigations.models.orchestration import (
     InvestigationOrchestrationStatus,
 )
 from sentry.investigations.services.orchestration_events import _report_revision
+from sentry.investigations.services.workflow_report import notebook_report
 from sentry.issues.issue_search import issue_search_config
 from sentry.notebooks.models import Notebook, NotebookActionRequest
 from sentry.notebooks.services.action_requests import LIVE_STATES
@@ -270,14 +272,77 @@ def build_investigation_status(
     return data, fingerprint
 
 
-def _build_next_step(run: InvestigationOrchestrationRun) -> SeerInvestigationNextStep | None:
+@dataclass(frozen=True)
+class MetricWorkflowStatus:
+    investigation: Notebook
+    status: str
+    phase: str
+    projection: dict[str, Any]
+    date_updated: datetime
+    run_id: str | None
+
+    @property
+    def investigation_id(self) -> int:
+        return self.investigation.id
+
+
+InvestigationStatus = InvestigationOrchestrationRun | MetricWorkflowStatus
+
+
+def load_investigation_status(investigation: Notebook) -> InvestigationStatus | None:
+    if not (investigation.source_key or "").startswith("v2:metric_open_period:"):
+        return (
+            InvestigationOrchestrationRun.objects.select_related("investigation")
+            .filter(investigation_id=investigation.id)
+            .get_or_none()
+        )
+    investigation.refresh_from_db()
+    project_id = (investigation.source.get("snapshot", {}).get("project") or {}).get("id")
+    # The alert thread is a destination for this monitor's project. Notebook links
+    # enforce access at read time, but report text posted to Slack cannot do that.
+    if project_id is None:
+        return None
+    monitor_scope = [int(project_id)]
+    if list(investigation.projects.values_list("id", flat=True)) != monitor_scope:
+        return None
+    evidence = investigation.workflow_evidence_project_ids()
+    if evidence is not None and evidence != monitor_scope:
+        return None
+    report = notebook_report(investigation) or {}
+    status = (
+        report.get("status") or (investigation.workflow_launch or {}).get("status") or "pending"
+    )
+    if not report and investigation.status == "archived":
+        status = "cancelled"
+    return MetricWorkflowStatus(
+        investigation=investigation,
+        status={
+            "running": "processing",
+            "succeeded": "completed",
+            "starting": "pending",
+            "unconfirmed": "pending",
+        }.get(status, status),
+        phase="intake" if report.get("phase") in (None, "workflow") else report["phase"],
+        projection=report,
+        date_updated=investigation.date_updated,
+        run_id=report.get("runId"),
+    )
+
+
+def _build_next_step(run: InvestigationStatus) -> SeerInvestigationNextStep | None:
     """The step Seer suggests after the current report, if it still stands."""
-    request = NotebookActionRequest.objects.filter(
+    requests = NotebookActionRequest.objects.filter(
         notebook_id=run.investigation_id,
-        producer_revision=_report_revision(run),
         primary=True,
         state__in=LIVE_STATES,
-    ).first()  # noqa: S035
+    )
+    if isinstance(run, MetricWorkflowStatus):
+        if run.run_id is None:
+            return None
+        requests = requests.filter(workflow_run__run_id=run.run_id)
+    else:
+        requests = requests.filter(producer_revision=_report_revision(run))
+    request = requests.first()  # noqa: S035
     if request is None:
         return None
     return SeerInvestigationNextStep(
@@ -287,7 +352,7 @@ def _build_next_step(run: InvestigationOrchestrationRun) -> SeerInvestigationNex
 
 
 def build_investigation_conclusion(
-    run: InvestigationOrchestrationRun,
+    run: InvestigationStatus,
 ) -> SeerInvestigationConclusion | None:
     """Builds the conclusion from the investigation's summary, or None if there is no summary."""
     investigation = run.investigation

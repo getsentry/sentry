@@ -2,8 +2,8 @@ import {useMemo} from 'react';
 import {useQueryState} from 'nuqs';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useProjects} from 'sentry/utils/useProjects';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {isCrossPlatform} from 'sentry/views/insights/mobile/screenload/utils';
 
 export const PLATFORM_LOCAL_STORAGE_KEY = 'mobile-performance-platform';

@@ -145,6 +145,7 @@ export function GroupList({
   const handleCursorChange = useCallback(
     (cursor: string | undefined, pageDiff: -1 | 1) => {
       const {pathname: path, query: queryParam} = location;
+      // oxlint-disable-next-line unicorn/prefer-math-trunc -- Missing and empty query parameters must reach the NaN fallback.
       const queryPageInt = parseInt(String(queryParam.page), 10);
       let nextPage: number | undefined = isNaN(queryPageInt)
         ? pageDiff

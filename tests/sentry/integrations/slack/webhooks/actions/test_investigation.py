@@ -4,6 +4,7 @@ from unittest.mock import ANY, MagicMock, patch
 
 import orjson
 import pytest
+from rest_framework.response import Response
 from slack_sdk.web import SlackResponse
 
 from sentry.incidents.grouptype import MetricIssue
@@ -16,6 +17,8 @@ from sentry.integrations.slack.webhooks.actions.investigation import (
     MissingInvestigationAction,
     _get_investigation_source,
 )
+from sentry.investigations.models import InvestigationOrchestrationRun
+from sentry.investigations.services.workflow_runtime import workflow_launch_request_id
 from sentry.issues.action_log.types import (
     ActionSource,
     GroupActionActor,
@@ -36,12 +39,15 @@ from sentry.seer.entrypoints.slack.investigation import (
     SlackInvestigationCachePayload,
     SlackInvestigationThreadState,
 )
+from sentry.seer.models import SeerApiError
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQuery
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
+from sentry.tasks.seer.investigation import dispatch_metric_workflow
 from sentry.testutils.helpers.action_log import capture_action_log
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
+from sentry.viewer_context import ActorType, get_viewer_context
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import DetectorPriorityLevel
 
@@ -329,6 +335,60 @@ class SeerInvestigationStartActionTest(BaseEventTest):
             "status_message_ts": "1702424399.000100",
             "last_sent_state": ANY,
         }
+
+    @with_feature(FEATURES)
+    def test_workflow_launch_retries_as_the_slack_user_and_stops_on_rejection(self) -> None:
+        with (
+            patch.object(dispatch_metric_workflow, "delay") as enqueue,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.click()
+            self.click()
+        (notebook,) = self.investigations()
+        assert notebook.workflow_launch is not None
+        enqueue.assert_called_once_with(notebook.id, notebook.workflow_launch["attempt"])
+        assert not InvestigationOrchestrationRun.objects.filter(investigation=notebook).exists()
+
+        def reject(*args: Any, **kwargs: Any) -> Response:
+            viewer = get_viewer_context()
+            assert (
+                viewer
+                and viewer.actor.actor_id == self.user.id
+                and viewer.actor.type == ActorType.USER
+            )
+            return Response({"detail": "Monitor is unavailable"}, status=422)
+
+        with patch(
+            "sentry.tasks.seer.investigation.forward_workflow_request",
+            return_value=Response(status=502),
+        ) as submit:
+            with pytest.raises(SeerApiError):
+                dispatch_metric_workflow(*enqueue.call_args.args)
+            submit.side_effect = reject
+            dispatch_metric_workflow(*enqueue.call_args.args)
+            dispatch_metric_workflow(*enqueue.call_args.args)
+        assert submit.call_count == 2
+        data = submit.call_args.kwargs["data"]
+        assert data["workflow"] == "breached_metrics"
+        assert data["requestId"] == str(workflow_launch_request_id(notebook.id))
+        assert data["input"]["notebookId"] == str(notebook.id)
+        assert data["input"]["projectIds"] == [self.metric_group.project_id]
+        notebook.refresh_from_db()
+        assert notebook.workflow_launch["status"] == "failed"
+        assert notebook.workflow_launch["detail"] == "Monitor is unavailable"
+
+    @with_feature(FEATURES)
+    def test_org_wide_workflow_text_is_never_posted_to_metric_thread(self) -> None:
+        self.click()
+        (notebook,) = self.investigations()
+        notebook.projects.clear()
+        self.mock_post_message.reset_mock()
+        self.mock_update.reset_mock()
+
+        process_investigation_updates(investigation_id=notebook.id)
+
+        self.mock_post_message.assert_not_called()
+        self.mock_update.assert_not_called()
 
     @with_feature(FEATURES)
     @patch("sentry.seer.entrypoints.slack.messaging.record_sent")

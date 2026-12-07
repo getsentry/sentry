@@ -47,6 +47,8 @@ class ApiScopes(Sequence[str]):
         ("membership:invite"),
     )
 
+    replay = (("replay:read"), ("replay:write"))
+
     saved_query = (("saved_query:read"), ("saved_query:write"))
 
     seer = (("seer:read"), ("seer:write"))
@@ -63,6 +65,7 @@ class ApiScopes(Sequence[str]):
             + self.__class__.alerts
             + self.__class__.dashboard
             + self.__class__.membership
+            + self.__class__.replay
             + self.__class__.saved_query
             + self.__class__.seer
             + self.__class__.user_preference

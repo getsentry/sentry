@@ -28,7 +28,16 @@ export enum DiscoverDatasets {
   TRACEMETRICS = 'tracemetrics',
 }
 
-export const DiscoverDatasetsToDatasetMap = {
+export function supportsTagSummary(dataset: DiscoverDatasets | undefined): boolean {
+  return (
+    dataset === undefined ||
+    dataset === DiscoverDatasets.DISCOVER ||
+    dataset === DiscoverDatasets.ERRORS ||
+    dataset === DiscoverDatasets.TRANSACTIONS
+  );
+}
+
+export const DiscoverDatasetsToDatasetMap: Partial<Record<DiscoverDatasets, Dataset>> = {
   [DiscoverDatasets.ERRORS]: Dataset.ERRORS,
   [DiscoverDatasets.TRANSACTIONS]: Dataset.TRANSACTIONS,
 };
@@ -90,7 +99,7 @@ export const DISPLAY_MODE_OPTIONS = [
  * There is a fail safe to fall back to the default display mode, but it likely
  * won't be creating results you expect.
  */
-export const DISPLAY_MODE_FALLBACK_OPTIONS = {
+export const DISPLAY_MODE_FALLBACK_OPTIONS: Record<DisplayModes, DisplayModes> = {
   [DisplayModes.DEFAULT]: DisplayModes.DEFAULT,
   [DisplayModes.PREVIOUS]: DisplayModes.DEFAULT,
   [DisplayModes.TOP5]: DisplayModes.DEFAULT,

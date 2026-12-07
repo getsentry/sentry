@@ -20,7 +20,7 @@ export function StoryFooter() {
   const organization = useOrganization();
 
   return (
-    <Flex align="center" justify="between" gap="xl">
+    <Flex align="center" justify="between" gap="xl" wrap="wrap" marginBottom="3xl">
       {pagination?.prev && (
         <Card
           to={{
@@ -81,7 +81,6 @@ const Card = styled(LinkButton)`
   flex-direction: column;
   flex: 1;
   height: 80px;
-  margin-bottom: ${p => p.theme.space['3xl']};
   && > [data-button-label] {
     width: 100%;
     display: grid;

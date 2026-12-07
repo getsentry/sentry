@@ -2,8 +2,8 @@ from django.utils import timezone
 
 from sentry.issues.action_log import ActionSource, action_context_scope
 from sentry.issues.escalating.escalating import manage_issue_states
+from sentry.issues.lifecycle import IssueStateChange
 from sentry.models.group import Group, GroupStatus
-from sentry.models.groupinbox import GroupInboxReason
 from sentry.models.groupsnooze import GroupSnooze
 from sentry.signals import issue_unignored
 from sentry.silo.base import SiloMode
@@ -36,7 +36,7 @@ def clear_expired_snoozes() -> None:
 
     for group in ignored_groups:
         with action_context_scope(ActionSource.SYSTEM):
-            manage_issue_states(group, GroupInboxReason.ONGOING)
+            manage_issue_states(group, IssueStateChange.ONGOING)
 
         issue_unignored.send_robust(
             project=group.project,

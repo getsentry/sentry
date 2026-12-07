@@ -6,6 +6,7 @@ import {IconMobile} from '@sentry/icons/mobile';
 import {IconRefresh} from '@sentry/icons/refresh';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconTelescope} from '@sentry/icons/telescope';
+import {IconThumb} from '@sentry/icons/thumb';
 import type {UseQueryResult} from '@tanstack/react-query';
 
 import type {BreadcrumbListProps} from '@sentry/scraps/breadcrumbList';
@@ -50,10 +51,12 @@ export function BuildDetailsHeaderContent(props: BuildDetailsHeaderContentProps)
   const {
     isDeletingArtifact,
     isRerunningStatusChecks,
+    isApprovingSize,
     handleDeleteArtifact,
     handleRerunAction,
     handleDownloadAction,
     handleRerunStatusChecksAction,
+    approveSize,
   } = useBuildDetailsActions({projectId: projectSlug, artifactId});
 
   const {
@@ -105,6 +108,11 @@ export function BuildDetailsHeaderContent(props: BuildDetailsHeaderContentProps)
   const areActionsEnabled = isSizeInfoCompleted(buildDetailsData.size_info);
   const canRerunStatusChecks =
     areActionsEnabled || isSizeInfoRetryable(buildDetailsData.size_info);
+  const sizeInfo = buildDetailsData.size_info;
+  const sizeApprovalStatus =
+    sizeInfo && 'approval_status' in sizeInfo ? sizeInfo.approval_status : null;
+  const isSizeApproved = sizeApprovalStatus === 'approved';
+  const needsSizeApproval = sizeApprovalStatus === 'requires_approval';
 
   const handleCompareClick = () => {
     if (!areActionsEnabled) {
@@ -205,6 +213,20 @@ export function BuildDetailsHeaderContent(props: BuildDetailsHeaderContentProps)
               tooltip: canRerunStatusChecks
                 ? undefined
                 : t('Size analysis must be completed to rerun status checks'),
+            },
+            {
+              key: 'approve-size',
+              label: isSizeApproved ? t('Size approved') : t('Approve size'),
+              leadingItems: <IconThumb variant="muted" />,
+              onAction: () =>
+                approveSize(undefined, {onSuccess: () => buildDetailsQuery.refetch()}),
+              disabled: !needsSizeApproval || isApprovingSize,
+              tooltip:
+                isSizeApproved || needsSizeApproval
+                  ? undefined
+                  : areActionsEnabled
+                    ? t("This build doesn't need size approval right now")
+                    : t('Size analysis must be completed to approve size'),
             },
             {
               key: 'delete',

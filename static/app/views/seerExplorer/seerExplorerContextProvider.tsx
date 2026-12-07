@@ -25,6 +25,7 @@ import {
 } from './components/drawer/useSeerExplorerDrawer';
 import {SeerExplorerContent} from './components/seerExplorerContent';
 import {SeerExplorerErrorBoundary} from './components/seerExplorerErrorBoundary';
+import {setSeerExplorerAutoOpenDismissed} from './hooks/useAutoOpenSeerExplorer';
 import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';
 import {serializeChatPromptContext} from './chatPrompt';
 import {
@@ -77,6 +78,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     undefined
   );
   const [sidebarKey, setSidebarKey] = useState(0);
+  const [sidebarAutoFocus, setSidebarAutoFocus] = useState(true);
   const [sidebarPosition, setSidebarPositionState] =
     useLocalStorageState<SeerExplorerSidebarPosition>(
       'seer-explorer-sidebar-position',
@@ -106,14 +108,19 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const {pipWindow, closePipWindow} = usePictureInPicture();
   const isPoppedOut = pipWindow !== null;
 
-  const openSidebar = useCallback(() => {
-    setIsSidebarOpen(true);
-    trackAnalytics('seer.explorer.global_panel.opened', {
-      referrer: getPageReferrer(),
-      organization,
-      isDrawer: false,
-    });
-  }, [getPageReferrer, organization, setIsSidebarOpen]);
+  const openSidebar = useCallback(
+    ({autoFocus = true, referrer}: {autoFocus?: boolean; referrer?: string} = {}) => {
+      setIsSidebarOpen(true);
+      setSidebarAutoFocus(autoFocus);
+      setSeerExplorerAutoOpenDismissed(false);
+      trackAnalytics('seer.explorer.global_panel.opened', {
+        referrer: referrer ?? getPageReferrer(),
+        organization,
+        isDrawer: false,
+      });
+    },
+    [getPageReferrer, organization, setIsSidebarOpen]
+  );
 
   // Re-open the active surface (sidebar or drawer) whenever the PiP window closes
   // (native controls, dock button, or programmatically) — unless a full close
@@ -143,6 +150,8 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       }
       isRedockingRef.current = true;
       if (isSidebarMode) {
+        // Redocking reacts to the PiP window closing, an external event.
+        // oxlint-disable-next-line react/set-state-in-effect
         openSidebar();
       } else {
         openSeerExplorerDrawer();
@@ -229,6 +238,18 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     ]
   );
 
+  const autoOpenSeerExplorer = useCallback(
+    ({referrer}: {referrer: string}) => {
+      if (!isSidebarMode || isSidebarOpenRef.current || pipWindow) {
+        return;
+      }
+      // The page's own effects run before the provider's referrer ref catches up
+      // with a client-side navigation, so the page passes its route explicitly.
+      openSidebar({autoFocus: false, referrer});
+    },
+    [isSidebarMode, pipWindow, openSidebar]
+  );
+
   const openChatPrompt = useCallback(
     ({prompt, context}: {prompt: string; context?: unknown}) => {
       openSeerExplorer({
@@ -250,6 +271,15 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     [openSeerExplorer]
   );
 
+  const hideSidebar = useCallback(() => {
+    setIsSidebarOpen(false);
+    // Tie the forwarded query to a single open lifecycle so a remount on
+    // reopen (toggle / re-dock) doesn't auto-submit it again.
+    setSidebarInitialQuery(undefined);
+    setSidebarAppendInitialQuery(false);
+    setLastViewedAt(Date.now());
+  }, [setIsSidebarOpen]);
+
   const closeSeerExplorer = useCallback(() => {
     if (pipWindow) {
       suppressRedockRef.current = true;
@@ -257,22 +287,12 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       return;
     }
     if (isSidebarMode) {
-      setIsSidebarOpen(false);
-      // Tie the forwarded query to a single open lifecycle so a remount on
-      // reopen (toggle / re-dock) doesn't auto-submit it again.
-      setSidebarInitialQuery(undefined);
-      setSidebarAppendInitialQuery(false);
-      setLastViewedAt(Date.now());
+      hideSidebar();
+      setSeerExplorerAutoOpenDismissed(true);
       return;
     }
     closeSeerExplorerDrawer();
-  }, [
-    pipWindow,
-    isSidebarMode,
-    closePipWindow,
-    setIsSidebarOpen,
-    closeSeerExplorerDrawer,
-  ]);
+  }, [pipWindow, isSidebarMode, closePipWindow, hideSidebar, closeSeerExplorerDrawer]);
 
   const toggleSeerExplorer = useCallback(() => {
     if (pipWindow) {
@@ -288,6 +308,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
         setSidebarInitialQuery(undefined);
         setSidebarAppendInitialQuery(false);
         setIsSidebarOpen(false);
+        setSeerExplorerAutoOpenDismissed(true);
       } else {
         openSidebar();
       }
@@ -397,14 +418,17 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
 
   const contextValue = useMemo<SeerExplorerContextValue>(
     () => ({
+      autoOpenSeerExplorer,
       isOpen,
       openChatPrompt,
       openSeerExplorer,
       closeSeerExplorer,
+      hideSidebar,
       toggleSeerExplorer,
       sessionState,
       sidebarContainerRef,
       sidebarAppendInitialQuery,
+      sidebarAutoFocus,
       sidebarInitialQuery,
       sidebarKey,
       sidebarPosition,
@@ -412,13 +436,16 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       unreadCount,
     }),
     [
+      autoOpenSeerExplorer,
       isOpen,
       openChatPrompt,
       openSeerExplorer,
       closeSeerExplorer,
+      hideSidebar,
       toggleSeerExplorer,
       sessionState,
       sidebarAppendInitialQuery,
+      sidebarAutoFocus,
       sidebarInitialQuery,
       sidebarKey,
       sidebarPosition,

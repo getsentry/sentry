@@ -20,6 +20,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import * as modal from 'sentry/actionCreators/modal';
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -124,6 +125,7 @@ function mockUnreadCount(count: number) {
 
 function setupMocks() {
   ProjectsStore.reset();
+  PageFiltersStore.reset();
   localStorage.clear();
   sessionStorage.clear();
   MockApiClient.clearMockResponses();
@@ -151,7 +153,7 @@ function setupMocks() {
     body: [],
   });
   MockApiClient.addMockResponse({
-    url: '/organizations/org-slug/dashboards/',
+    url: '/organizations/org-slug/dashboards/starred/',
     body: [
       // This ensures that we test the "All Projects", "My projects", "multiple projects" icons
       DashboardListItemFixture({id: '1', title: 'All projects', projects: []}),
@@ -494,7 +496,7 @@ describe('desktop navigation', () => {
           'group-search-views/starred',
           'issues-count',
           'explore/all-queries',
-          'dashboards',
+          'dashboards/starred',
           'inbox/count',
         ]) {
           MockApiClient.addMockResponse({
@@ -699,7 +701,10 @@ describe('desktop navigation', () => {
     });
 
     it('links to the remembered project by ID after it was renamed', async () => {
-      localStorage.setItem(getSettingsLastProjectKey('org-slug'), JSON.stringify('999'));
+      sessionStorage.setItem(
+        getSettingsLastProjectKey('org-slug'),
+        JSON.stringify('999')
+      );
       ProjectsStore.loadInitialData([
         ProjectFixture(),
         ProjectFixture({id: '999', slug: 'renamed-project'}),
@@ -722,11 +727,46 @@ describe('desktop navigation', () => {
       );
     });
 
-    it('falls back to the first project when the remembered one is unavailable', async () => {
-      localStorage.setItem(
-        getSettingsLastProjectKey('org-slug'),
-        JSON.stringify('12345')
+    it('forgets the remembered project after returning to the app', async () => {
+      const {router} = render(
+        <PrimaryNavigationContextProvider>
+          <Navigation />
+        </PrimaryNavigationContextProvider>,
+        navigationContext({
+          organization: settingsV3,
+          initialRouterConfig: {
+            location: {pathname: '/settings/org-slug/projects/second-project/'},
+            routes: [
+              '/organizations/:orgId/issues/',
+              '/settings/:orgId/',
+              '/settings/:orgId/projects/:projectId/',
+            ],
+          },
+        })
       );
+
+      await userEvent.click(screen.getByRole('link', {name: 'Org'}));
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/second-project/'
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Back to app'}));
+      expect(router.location.pathname).toBe('/organizations/org-slug/issues/');
+      act(() => router.navigate('/settings/org-slug/'));
+
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/project-slug/'
+      );
+    });
+
+    it('links to the project selected in the page filter', () => {
+      PageFiltersStore.onInitializeUrlState({
+        projects: [999],
+        environments: [],
+        datetime: {period: '14d', start: null, end: null, utc: null},
+      });
       render(
         <PrimaryNavigationContextProvider>
           <Navigation />
@@ -737,11 +777,60 @@ describe('desktop navigation', () => {
         })
       );
 
-      await waitFor(() =>
-        expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
-          'href',
-          '/settings/org-slug/projects/project-slug/'
-        )
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/second-project/'
+      );
+    });
+
+    it('falls back to a bookmarked project, then a project the user is a member of', () => {
+      ProjectsStore.loadInitialData([
+        ProjectFixture({id: '1', slug: 'a-other', isMember: false}),
+        ProjectFixture({id: '2', slug: 'b-member', isMember: true}),
+        ProjectFixture({
+          id: '3',
+          slug: 'c-bookmarked',
+          isMember: false,
+          isBookmarked: true,
+        }),
+      ]);
+      sessionStorage.setItem(
+        getSettingsLastProjectKey('org-slug'),
+        JSON.stringify('12345')
+      );
+      const {unmount} = render(
+        <PrimaryNavigationContextProvider>
+          <Navigation />
+        </PrimaryNavigationContextProvider>,
+        navigationContext({
+          organization: settingsV3,
+          initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
+        })
+      );
+
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/c-bookmarked/'
+      );
+      unmount();
+
+      ProjectsStore.loadInitialData([
+        ProjectFixture({id: '1', slug: 'a-other', isMember: false}),
+        ProjectFixture({id: '2', slug: 'b-member', isMember: true}),
+      ]);
+      render(
+        <PrimaryNavigationContextProvider>
+          <Navigation />
+        </PrimaryNavigationContextProvider>,
+        navigationContext({
+          organization: settingsV3,
+          initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
+        })
+      );
+
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/b-member/'
       );
     });
 
@@ -1042,7 +1131,7 @@ describe('desktop navigation', () => {
           [`${ORG}/issues/errors-outages/`, 'Issues', 'Errors & Outages'],
           [`${ORG}/issues/breached-metrics/`, 'Issues', 'Breached Metrics'],
           [`${ORG}/issues/warnings/`, 'Issues', 'Warnings'],
-          [`${ORG}/issues/feedback/`, 'Issues', 'User Feedback'],
+          [`${ORG}/issues/feedback/`, 'Issues', 'Feedback'],
           [`${ORG}/issues/views/`, 'Issues', 'All Views'],
           [`${ORG}/monitors/`, 'Monitors', 'All Monitors'],
           // Explore
@@ -1146,7 +1235,7 @@ describe('desktop navigation', () => {
         const cases: RouteCase[] = [
           // Issues
           ['/issues/', 'Issues', 'Feed'],
-          ['/issues/feedback/', 'Issues', 'User Feedback'],
+          ['/issues/feedback/', 'Issues', 'Feedback'],
           ['/issues/views/', 'Issues', 'All Views'],
           // Explore
           ['/explore/traces/', 'Explore', 'Traces'],
@@ -2376,7 +2465,7 @@ describe('desktop navigation', () => {
         );
         const feed = within(preview.getByRole('tabpanel', {name: 'Feed'}));
         expect(feed.getByRole('link', {name: 'Feed'})).toBeInTheDocument();
-        expect(feed.getByRole('link', {name: 'User Feedback'})).toBeInTheDocument();
+        expect(feed.getByRole('link', {name: 'Feedback'})).toBeInTheDocument();
         expect(feed.getByRole('separator')).toBeInTheDocument();
         expect(preview.queryByRole('tab', {name: 'Issue Types'})).not.toBeInTheDocument();
         expect(preview.getByRole('tab', {name: 'Autofix'})).toBeInTheDocument();
@@ -2480,7 +2569,7 @@ describe('desktop navigation', () => {
 
       it('shows a single-section preview without a tab list', async () => {
         MockApiClient.addMockResponse({
-          url: '/organizations/org-slug/dashboards/',
+          url: '/organizations/org-slug/dashboards/starred/',
           body: [],
         });
 
@@ -2580,7 +2669,7 @@ describe('desktop navigation', () => {
       it('adds a late tab without moving focus from the keyboard-opened preview', async () => {
         let loadDashboards!: () => void;
         MockApiClient.addMockResponse({
-          url: '/organizations/org-slug/dashboards/',
+          url: '/organizations/org-slug/dashboards/starred/',
           body: [DashboardListItemFixture({id: '1', title: 'Starred dashboard'})],
           asyncDelay: new Promise<void>(resolve => (loadDashboards = resolve)),
         });

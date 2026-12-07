@@ -247,10 +247,6 @@ export function isMemoryFrame(frame: SpanFrame): frame is MemoryFrame {
   );
 }
 
-export function isPaintFrame(frame: SpanFrame): frame is PaintFrame {
-  return frame.op === 'paint';
-}
-
 export function isSlowClickFrame(frame: BreadcrumbFrame): frame is SlowClickFrame {
   return (
     frame.category === 'ui.slowClickDetected' &&
@@ -440,7 +436,6 @@ export type MemoryFrame = Overwrite<
 export type NavigationFrame = HydratedSpan<
   'navigation.navigate' | 'navigation.reload' | 'navigation.back_forward'
 >;
-type PaintFrame = HydratedSpan<'paint'>;
 export type RequestFrame = HydratedSpan<
   'resource.fetch' | 'resource.xhr' | 'resource.http'
 >;

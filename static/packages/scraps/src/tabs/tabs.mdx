@@ -29,7 +29,7 @@ export const documentation = import('!!type-loader!@sentry/scraps/tabs');
 Use `<Tabs>` to organize related content into separate views that users can switch between without leaving the page.
 
 ```jsx
-<Tabs defaultValue="tab1">
+<Tabs aria-label="Example views" defaultValue="tab1">
   {({TabList, TabPanels}) => (
     <Fragment>
       <TabList>
@@ -73,7 +73,7 @@ export function BasicDemo() {
     {key: 'three', label: 'Label 3', content: 'This is the third panel.'},
   ];
   return (
-    <Tabs defaultValue="one">
+    <Tabs aria-label="Example views" defaultValue="one">
       {({TabList, TabPanels}) => (
         <Fragment>
           <TabList>
@@ -97,7 +97,7 @@ export function BasicDemo() {
 </Storybook.Demo>
 
 ```jsx
-<Tabs defaultValue="one">
+<Tabs aria-label="Example views" defaultValue="one">
   {({TabList, TabPanels}) => (
     <Fragment>
       <TabList>
@@ -123,10 +123,10 @@ export function BasicDemo() {
   {['md', 'sm', 'xs'].map(size => (
     <Stack key={size} gap="md">
       <Text>{size === 'md' ? 'md (default)' : size}</Text>
-      <Tabs defaultValue="one" size={size}>
+      <Tabs aria-label={`${size} tabs`} defaultValue="one" size={size}>
         {({TabList, TabPanels}) => (
           <Fragment>
-            <TabList aria-label={`${size} tabs`}>
+            <TabList>
               <TabList.Item key="one">Tab 1</TabList.Item>
               <TabList.Item key="two">Tab 2</TabList.Item>
               <TabList.Item key="three">Tab 3</TabList.Item>
@@ -144,17 +144,17 @@ export function BasicDemo() {
 </Storybook.Demo>
 
 ```jsx
-<Tabs defaultValue="one" size="md">
+<Tabs aria-label="Example views" defaultValue="one" size="md">
 {({TabList, TabPanels}) => (
 <Fragment>{/* tabs and panels */}</Fragment>
 )}
 </Tabs>
-<Tabs defaultValue="one" size="sm">
+<Tabs aria-label="Example views" defaultValue="one" size="sm">
 {({TabList, TabPanels}) => (
 <Fragment>{/* tabs and panels */}</Fragment>
 )}
 </Tabs>
-<Tabs defaultValue="one" size="xs">
+<Tabs aria-label="Example views" defaultValue="one" size="xs">
 {({TabList, TabPanels}) => (
 <Fragment>{/* tabs and panels */}</Fragment>
 )}
@@ -166,7 +166,7 @@ export function BasicDemo() {
 Uncontrolled tabs require `defaultValue` to specify the initial selection. A typed `onChange` callback can supply a key union for the items and default value. Without one, keys default to `string`. `defaultValue` does not determine the key type, so `defaultValue="foo"` still permits other string keys. Do not pass `value` with `defaultValue`.
 
 <Storybook.Demo>
-  <Tabs defaultValue="two">
+  <Tabs aria-label="Example views" defaultValue="two">
     {({TabList, TabPanels}) => (
       <Fragment>
         <TabList>
@@ -187,7 +187,7 @@ Uncontrolled tabs require `defaultValue` to specify the initial selection. A typ
 ```tsx
 const handleChange = (tab: string) => console.log(tab);
 
-<Tabs defaultValue="two" onChange={handleChange}>
+<Tabs aria-label="Example views" defaultValue="two" onChange={handleChange}>
   {({TabList}) => (
     <TabList>
       <TabList.Item key="two">Tab 2</TabList.Item>
@@ -206,7 +206,7 @@ export function ControlledDemo() {
   return (
     <Fragment>
       <p>Selected: {selected}</p>
-      <Tabs value={selected} onChange={setSelected}>
+      <Tabs aria-label="Example views" value={selected} onChange={setSelected}>
         {({TabList, TabPanels}) => (
           <Fragment>
             <TabList>
@@ -234,7 +234,7 @@ export function ControlledDemo() {
 type TabKey = 'one' | 'two' | 'three';
 const [selected, setSelected] = useState<TabKey>('one');
 
-<Tabs value={selected} onChange={setSelected}>
+<Tabs aria-label="Example views" value={selected} onChange={setSelected}>
   {({TabList, TabPanels}) => <Fragment>{/* tabs and panels */}</Fragment>}
 </Tabs>;
 ```
@@ -247,7 +247,7 @@ Disable all tabs with the `disabled` prop on `<Tabs>`, or disable individual tab
   <Storybook.SideBySide>
     <div>
       <p>All tabs disabled</p>
-      <Tabs defaultValue="one" disabled>
+      <Tabs aria-label="Example views" defaultValue="one" disabled>
         {({TabList, TabPanels}) => (
           <Fragment>
             <TabList>
@@ -264,7 +264,7 @@ Disable all tabs with the `disabled` prop on `<Tabs>`, or disable individual tab
     </div>
     <div>
       <p>One tab disabled</p>
-      <Tabs defaultValue="one">
+      <Tabs aria-label="Example views" defaultValue="one">
         {({TabList, TabPanels}) => (
           <Fragment>
             <TabList>
@@ -288,7 +288,7 @@ Disable all tabs with the `disabled` prop on `<Tabs>`, or disable individual tab
 
 ```jsx
 // Disable all tabs
-<Tabs defaultValue="two" disabled>
+<Tabs aria-label="Example views" defaultValue="two" disabled>
 {({TabList, TabPanels}) => (
 <Fragment>
   {/* tabs and panels */}
@@ -310,10 +310,10 @@ Tabs come in two visual variants: `flat` (default) and `floating`. The variant i
   {['flat', 'floating'].map(variant => (
     <Stack key={variant} gap="md">
       <Text>{variant === 'flat' ? 'flat (default)' : variant}</Text>
-      <Tabs defaultValue="one">
+      <Tabs aria-label={`${variant} tabs`} defaultValue="one">
         {({TabList, TabPanels}) => (
           <Fragment>
-            <TabList variant={variant} aria-label={`${variant} tabs`}>
+            <TabList variant={variant}>
               <TabList.Item key="one">Tab 1</TabList.Item>
               <TabList.Item key="two">Tab 2</TabList.Item>
               <TabList.Item key="three">Tab 3</TabList.Item>
@@ -340,7 +340,7 @@ Tabs come in two visual variants: `flat` (default) and `floating`. The variant i
 Set `orientation` to control keyboard navigation and tab styling. Choose the matching layout on the parent component.
 
 <Storybook.Demo direction="column" align="stretch" gap="3xl">
-  <Tabs defaultValue="one" orientation="horizontal">
+  <Tabs aria-label="Example views" defaultValue="one" orientation="horizontal">
     {({TabList, TabPanels}) => (
       <Fragment>
         <TabList>
@@ -354,7 +354,7 @@ Set `orientation` to control keyboard navigation and tab styling. Choose the mat
       </Fragment>
     )}
   </Tabs>
-  <Tabs defaultValue="one" orientation="vertical">
+  <Tabs aria-label="Example views" defaultValue="one" orientation="vertical">
     {({TabList, TabPanels}) => (
       <Fragment>
         <TabList>
@@ -371,12 +371,12 @@ Set `orientation` to control keyboard navigation and tab styling. Choose the mat
 </Storybook.Demo>
 
 ```jsx
-<Tabs defaultValue="overview" orientation="horizontal">
+<Tabs aria-label="Example views" defaultValue="overview" orientation="horizontal">
 {({TabList, TabPanels}) => (
 <Fragment>{/* default */}</Fragment>
 )}
 </Tabs>
-<Tabs defaultValue="overview" orientation="vertical">
+<Tabs aria-label="Example views" defaultValue="overview" orientation="vertical">
 {({TabList, TabPanels}) => (
 <Fragment>{/* side-by-side layout */}</Fragment>
 )}
@@ -390,7 +390,7 @@ When there are too many tabs to fit, they automatically overflow into a dropdown
 Resize the demo to see tabs move into and out of the overflow menu.
 
 <Storybook.Demo resizable>
-  <Tabs defaultValue="overview">
+  <Tabs aria-label="Example views" defaultValue="overview">
     {({TabList, TabPanels}) => (
       <Fragment>
         <TabList>
@@ -413,7 +413,7 @@ Resize the demo to see tabs move into and out of the overflow menu.
 </Storybook.Demo>
 
 ```tsx
-<Tabs defaultValue="overview">
+<Tabs aria-label="Example views" defaultValue="overview">
   {({TabList, TabPanels}) => (
     <Fragment>
       <TabList>
@@ -456,10 +456,10 @@ export function LinkedTabsDemo() {
   const [value] = useQueryState('linkedTab', parser);
   const serialize = createSerializer({linkedTab: parser});
   return (
-    <LinkTabs value={value}>
+    <LinkTabs aria-label="Linked views" value={value}>
       {({TabList, TabPanels}) => (
         <Fragment>
-          <TabList aria-label="Linked tabs">
+          <TabList>
             {tabs.map(({key, label}) => (
               <TabList.Item
                 key={key}
@@ -507,10 +507,10 @@ function LinkedTabsDemo() {
   const [value] = useQueryState('linkedTab', parser);
   const serialize = createSerializer({linkedTab: parser});
   return (
-    <LinkTabs value={value}>
+    <LinkTabs aria-label="Linked views" value={value}>
       {({TabList, TabPanels}) => (
         <Fragment>
-          <TabList aria-label="Linked tabs">
+          <TabList>
             {tabs.map(({key, label}) => (
               <TabList.Item
                 key={key}
@@ -552,7 +552,7 @@ function LinkedTabsDemo() {
 Use tabs to organize related content into distinct views:
 
 ```jsx
-<Tabs defaultValue="overview">
+<Tabs aria-label="Example views" defaultValue="overview">
   {({TabList, TabPanels}) => (
     <Fragment>
       <TabList>
@@ -590,7 +590,7 @@ const [tab, setTab] = useQueryState(
   parseAsStringLiteral(TAB_VALUES).withDefault('overview')
 );
 
-<Tabs value={tab} onChange={setTab}>
+<Tabs aria-label="Example views" value={tab} onChange={setTab}>
 {({TabList, TabPanels}) => (
 <Fragment>
   {/* tabs */}
@@ -616,6 +616,10 @@ The component automatically includes:
 - Proper focus management
 
 ### Developer Responsibilities
+
+**Accessible Names**
+
+Give `Tabs` and `LinkTabs` an accessible name with `aria-label`. If visible text names the tab list, reference its ID with `aria-labelledby`.
 
 **Meaningful Tab Labels**
 
