@@ -83,12 +83,22 @@ function writeFindings(findings: unknown): string {
   return findingsPath;
 }
 
+interface RunOptions {
+  checkFailed?: boolean;
+  comments?: Array<{id: number; body: string}>;
+  pingsEnabled?: boolean;
+  tool?: 'flake8' | 'schema-diff';
+}
+
 // fakes the github-script client and records the comment calls the script makes
 async function run(
   findingsPath: string,
-  comments: Array<{id: number; body: string}> = [],
-  checkFailed = false,
-  pingsEnabled = false
+  {
+    comments = [],
+    checkFailed = false,
+    pingsEnabled = false,
+    tool = 'flake8',
+  }: RunOptions = {}
 ) {
   const calls = {create: [] as CommentCall[], update: [] as CommentCall[]};
   const github = {
@@ -117,6 +127,7 @@ async function run(
     github,
     context,
     core,
+    tool,
     findingsPath,
     checkFailed,
     pingsEnabled,
@@ -128,15 +139,15 @@ async function run(
 async function afterRun(
   findingsPath: string,
   existing: {id: number; body: string},
-  checkFailed = false
+  options: RunOptions = {}
 ) {
-  const calls = await run(findingsPath, [existing], checkFailed);
+  const calls = await run(findingsPath, {...options, comments: [existing]});
   return {id: existing.id, body: calls.update[0]!.body!};
 }
 
 // the comment the first push with `findings` posts, with pings on
 async function firstPost(findings: unknown[]) {
-  const calls = await run(writeFindings(findings), [], false, true);
+  const calls = await run(writeFindings(findings), {pingsEnabled: true});
   return {id: 99, body: calls.create[0]!.body!};
 }
 
@@ -146,7 +157,11 @@ async function pings(
   comments: Array<{id: number; body: string}>,
   checkFailed = false
 ) {
-  const calls = await run(writeFindings(findings), comments, checkFailed, true);
+  const calls = await run(writeFindings(findings), {
+    comments,
+    checkFailed,
+    pingsEnabled: true,
+  });
   const found: CommentCall[] = [];
   for (const call of calls.create) {
     if (call.body!.includes(PING_MARKER)) {
@@ -261,7 +276,7 @@ describe('syncNewApiFindingsComment', () => {
   });
 
   it('updates the existing comment', async () => {
-    const calls = await run(writeFindings([FINDING]), [marked]);
+    const calls = await run(writeFindings([FINDING]), {comments: [marked]});
 
     assert.equal(calls.update.length, 1);
     assert.equal(calls.update[0]!.comment_id, 99);
@@ -269,23 +284,25 @@ describe('syncNewApiFindingsComment', () => {
   });
 
   it('marks the comment fixed once there are no new findings', async () => {
-    const calls = await run(writeFindings([]), [marked]);
+    const calls = await run(writeFindings([]), {comments: [marked]});
 
     assert.equal(calls.update[0]!.comment_id, 99);
     assert.ok(calls.update[0]!.body!.includes(FIXED_MARKER));
   });
 
   it('marks the comment fixed when the check wrote no file', async () => {
-    const calls = await run(join(tmpdir(), 'missing-api-findings.json'), [marked]);
+    const calls = await run(join(tmpdir(), 'missing-api-findings.json'), {
+      comments: [marked],
+    });
 
     assert.equal(calls.update[0]!.comment_id, 99);
     assert.ok(calls.update[0]!.body!.includes(FIXED_MARKER));
   });
 
   it("doesn't mark the comment fixed after a failed run", async () => {
-    const failed = await afterRun(writeFindings([]), marked, true);
+    const failed = await afterRun(writeFindings([]), marked, {checkFailed: true});
 
-    const calls = await run(writeFindings([]), [failed]);
+    const calls = await run(writeFindings([]), {comments: [failed]});
 
     assert.ok(calls.update[0]!.body!.includes('No new API findings left'));
     assert.equal(calls.update[0]!.body!.includes(FIXED_MARKER), false);
@@ -294,16 +311,16 @@ describe('syncNewApiFindingsComment', () => {
   it("doesn't edit a comment that's already resolved", async () => {
     const resolved = await afterRun(writeFindings([]), marked);
 
-    const calls = await run(writeFindings([]), [resolved]);
+    const calls = await run(writeFindings([]), {comments: [resolved]});
 
     assert.deepEqual(calls, {create: [], update: []});
   });
 
   it('stays unfixed on later clean runs after a failed one', async () => {
-    const failed = await afterRun(writeFindings([]), marked, true);
+    const failed = await afterRun(writeFindings([]), marked, {checkFailed: true});
     const resolved = await afterRun(writeFindings([]), failed);
 
-    const calls = await run(writeFindings([]), [resolved]);
+    const calls = await run(writeFindings([]), {comments: [resolved]});
 
     assert.deepEqual(calls, {create: [], update: []});
   });
@@ -311,7 +328,7 @@ describe('syncNewApiFindingsComment', () => {
   it('brings the findings back after a resolved comment', async () => {
     const resolved = await afterRun(writeFindings([]), marked);
 
-    const calls = await run(writeFindings([FINDING]), [resolved]);
+    const calls = await run(writeFindings([FINDING]), {comments: [resolved]});
 
     assert.equal(calls.update[0]!.comment_id, 99);
     assert.ok(
@@ -326,7 +343,7 @@ describe('syncNewApiFindingsComment', () => {
   });
 
   it('asks Junior to fix the first findings', async () => {
-    const calls = await run(writeFindings([FINDING]), [], false, true);
+    const calls = await run(writeFindings([FINDING]), {pingsEnabled: true});
 
     assert.equal(calls.create.length, 2);
     assert.equal(calls.create[0]!.body!.includes('@sentry-junior'), false);
@@ -340,7 +357,7 @@ describe('syncNewApiFindingsComment', () => {
   });
 
   it('pings a finding without a line as plain text', async () => {
-    const calls = await run(writeFindings([SPEC_FINDING]), [], false, true);
+    const calls = await run(writeFindings([SPEC_FINDING]), {pingsEnabled: true});
 
     const ping = calls.create[1]!.body!;
     assert.ok(
@@ -372,7 +389,7 @@ describe('syncNewApiFindingsComment', () => {
 
   it("doesn't re-ping after a failed run", async () => {
     const sticky = await firstPost([FINDING]);
-    const failed = await afterRun(writeFindings([]), sticky, true);
+    const failed = await afterRun(writeFindings([]), sticky, {checkFailed: true});
 
     const found = await pings([FINDING], [failed]);
 
@@ -430,8 +447,78 @@ describe('syncNewApiFindingsComment', () => {
     assert.deepEqual(found, []);
   });
 
+  it("keeps the other tool's findings when one tool rewrites its section", async () => {
+    const schemaDiff = await run(writeFindings([SPEC_FINDING]), {tool: 'schema-diff'});
+    const sticky = {id: 99, body: schemaDiff.create[0]!.body!};
+
+    const calls = await run(writeFindings([FINDING]), {comments: [sticky]});
+
+    const body = calls.update[0]!.body!;
+    assert.ok(body.includes('example.py#L12)'));
+    assert.ok(
+      body.includes('- `GET /organizations/{organization_id_or_slug}/` · `200:role`')
+    );
+  });
+
+  it('resolves the comment only once every section is clean', async () => {
+    const schemaDiff = await run(writeFindings([SPEC_FINDING]), {tool: 'schema-diff'});
+    const sticky = {id: 99, body: schemaDiff.create[0]!.body!};
+
+    // flake8 had nothing to begin with, so its clean run leaves the schema diff's findings up
+    const flake8Clean = await run(writeFindings([]), {comments: [sticky]});
+    const schemaDiffClean = await run(writeFindings([]), {
+      comments: [sticky],
+      tool: 'schema-diff',
+    });
+
+    assert.deepEqual(flake8Clean, {create: [], update: []});
+    assert.ok(schemaDiffClean.update[0]!.body!.includes('No new API findings left'));
+  });
+
+  it('shows the findings next to a section whose check failed', async () => {
+    const flake8 = await run(writeFindings([FINDING]));
+    const sticky = {id: 99, body: flake8.create[0]!.body!};
+
+    const calls = await run(writeFindings([]), {
+      comments: [sticky],
+      checkFailed: true,
+      tool: 'schema-diff',
+    });
+
+    const body = calls.update[0]!.body!;
+    assert.ok(body.includes('example.py#L12)'));
+    assert.ok(body.includes("Couldn't run the breaking API change check"));
+    assert.equal(body.includes('<!-- NEW_API_FINDINGS_FAILED -->'), false);
+  });
+
+  it("keeps a comment from before sections once it's rewritten in them", async () => {
+    const migrated = await afterRun(writeFindings([FINDING]), marked);
+
+    const calls = await run(writeFindings([SPEC_FINDING]), {
+      comments: [migrated],
+      tool: 'schema-diff',
+    });
+
+    const body = calls.update[0]!.body!;
+    assert.ok(body.includes('example.py#L12)'));
+    assert.ok(body.includes('`200:role`'));
+  });
+
+  it('updates the oldest comment when two tools posted one each', async () => {
+    const older = {id: 98, body: marked.body};
+    const newer = {id: 99, body: marked.body};
+
+    const calls = await run(writeFindings([FINDING]), {comments: [older, newer]});
+
+    assert.equal(calls.update.length, 1);
+    assert.equal(calls.update[0]!.comment_id, 98);
+  });
+
   it("says the check couldn't run when it failed", async () => {
-    const calls = await run(writeFindings([FINDING]), [marked], true);
+    const calls = await run(writeFindings([FINDING]), {
+      comments: [marked],
+      checkFailed: true,
+    });
 
     assert.equal(calls.update[0]!.comment_id, 99);
     assert.ok(

@@ -1,11 +1,12 @@
 /**
- * Posts or updates one PR comment listing the new API findings that
- * `tools.api_guidelines.check_new` wrote to its findings file, or saying the
- * check couldn't run. Findings the PR hasn't had before also get a separate
- * comment asking Junior to suggest fixes.
+ * Posts or updates one PR comment listing the new API findings each tool wrote to
+ * its findings file, or saying its check couldn't run. Each tool owns a section of
+ * the comment and only rewrites that one, so two tools' runs don't wipe each
+ * other's findings. Findings the PR hasn't had before also get a separate comment
+ * asking Junior to suggest fixes.
  *
- * Invoked from the lint job in `.github/workflows/pre-commit.yml` via
- * actions/github-script, after the step that writes the file.
+ * Invoked via actions/github-script after the step that writes the file, i.e from
+ * the lint job in `.github/workflows/pre-commit.yml` for flake8.
  */
 import {readFileSync} from 'node:fs';
 
@@ -28,6 +29,19 @@ interface Finding {
   fix: string;
   docs_url: string;
   publish_status: PublishStatus;
+}
+
+// the tools that write findings, in the order their sections show
+const TOOLS = ['flake8', 'schema-diff'] as const;
+type Tool = (typeof TOOLS)[number];
+
+const SECTION_STATES = ['findings', 'failed', 'clean'] as const;
+type SectionState = (typeof SECTION_STATES)[number];
+
+interface Section {
+  state: SectionState;
+  // the markdown between the section's markers, kept as is when another tool writes
+  content: string;
 }
 
 interface IssueComment {
@@ -67,6 +81,8 @@ interface SyncArgs {
     payload: {pull_request: {number: number; head: {sha: string}}};
   };
   core: {info: (message: string) => void};
+  // the tool whose findings these are, so only its section of the comment is rewritten
+  tool: Tool;
   findingsPath: string;
   checkFailed: boolean;
   // defaults to JUNIOR_PINGS_ENABLED, set by tests to cover both
@@ -88,6 +104,31 @@ const MAX_PINGS = 3;
 // turns the Junior pings off if its suggestions are bad. Signatures are still recorded
 // while it's off, so turning it back on doesn't ping old findings
 const JUNIOR_PINGS_ENABLED = true;
+// i.e <!-- FINDINGS:flake8 state=findings -->, so a run can tell each tool's section apart
+const SECTION_PATTERN = new RegExp(
+  `<!-- FINDINGS:(${TOOLS.join('|')}) state=(${SECTION_STATES.join('|')}) -->\\n([\\s\\S]*?)\\n<!-- /FINDINGS:\\1 -->`,
+  'g'
+);
+// what each tool checks, for the line saying its check couldn't run
+const TOOL_CHECKS: Record<Tool, string> = {
+  flake8: 'API findings',
+  'schema-diff': 'breaking API change',
+};
+// what each tool's findings mean, at the top of its section
+const TOOL_INTROS: Record<Tool, string> = {
+  flake8:
+    "This PR adds API inputs the schema doesn't declare, so the docs drift from what the code accepts and changes can break customers without anyone noticing. Heads-up only, doesn't block merge.",
+  'schema-diff':
+    "This PR removes response fields that weren't deprecated first, which breaks clients that read them. Heads-up only, doesn't block merge.",
+};
+// what follows a tool's findings, i.e how to mark one as intentional
+const TOOL_NOTES: Record<Tool, string> = {
+  flake8: `
+If a method reads the same input more than once and we can't tell which read this PR added, every read is listed.
+
+Add \`# api-exception: <rule> <status> - <reason>\` next to the error if it's intentional. Use \`debt-breaking\` as the status if a fix would reject input that works today. Note: the comment doesn't silence anything yet but will be used in the future to bypass these checks.`,
+  'schema-diff': '',
+};
 const APIS_ARE_PUBLIC_DOCS_URL =
   'https://develop.sentry.dev/backend/api/design/#apis-are-public';
 
@@ -139,6 +180,19 @@ function readSignatures(body: string): Set<string> | null {
 }
 
 /**
+ * Each tool's section of the existing comment
+ * `body` the existing comment's body
+ * Returns {tool: section}. An old comment has none, and the next run rewrites it in sections
+ */
+function readSections(body: string): Map<Tool, Section> {
+  const sections = new Map<Tool, Section>();
+  for (const match of body.matchAll(SECTION_PATTERN)) {
+    sections.set(match[1] as Tool, {state: match[2] as SectionState, content: match[3]!});
+  }
+  return sections;
+}
+
+/**
  * The listed findings grouped by rule, for the findings and ping comments
  * `findings` the findings in the check's path then line order
  * Returns {rule: findings} for the first MAX_LISTED, in that same order
@@ -180,15 +234,20 @@ function plainLocation(finding: Finding): string {
   return `\`${finding.scope}\` · \`${finding.key}\``;
 }
 
-function findingsBody(
+/**
+ * A tool's section when it found something
+ * `tool` the tool
+ * `findings` its findings
+ * `blobUrl` the head commit's blob URL the line links point into
+ * `runUrl` the run, for the findings past MAX_LISTED
+ * Returns the section's markdown, with that tool's intro and notes
+ */
+function findingsContent(
+  tool: Tool,
   findings: Finding[],
-  owner: string,
-  repo: string,
-  sha: string,
-  runUrl: string,
-  signatures: Set<string> | null
+  blobUrl: string,
+  runUrl: string
 ): string {
-  const blobUrl = `https://github.com/${owner}/${repo}/blob/${sha}`;
   const sections: string[] = [];
   for (const [rule, ruleFindings] of groupByRule(findings)) {
     // path -> line links, and the findings without a line to link to
@@ -237,41 +296,46 @@ function findingsBody(
   const privateNote = findings.some(finding => finding.publish_status === 'private')
     ? `Private endpoints count too: [every endpoint is public](${APIS_ARE_PUBLIC_DOCS_URL}), even if it isn't documented, so the same rules apply.\n\n`
     : '';
-  return `${header(signatures)}
-## New API findings
+  return `${TOOL_INTROS[tool]}
 
-This PR adds API inputs the schema doesn't declare, so the docs drift from what the code accepts and changes can break customers without anyone noticing. Heads-up only, doesn't block merge.
-
-${privateNote}${sections.join('\n')}
-If a method reads the same input more than once and we can't tell which read this PR added, every read is listed.
-
-Add \`# api-exception: <rule> <status> - <reason>\` next to the error if it's intentional. Use \`debt-breaking\` as the status if a fix would reject input that works today. Note: the comment doesn't silence anything yet but will be used in the future to bypass these checks.
-
-Is this accurate? React with 👍 or 👎. If it's 👎, please reply with which finding is wrong so that we know what edge case to fix in our tooling`;
-}
-
-function failedBody(runUrl: string, signatures: Set<string> | null): string {
-  return `${header(signatures)}
-${NEW_API_FINDINGS_FAILED_MARKER}
-## New API findings
-
-Couldn't run the API findings check, see [the run](${runUrl}).`;
+${privateNote}${sections.join('\n')}${TOOL_NOTES[tool]}`;
 }
 
 /**
- * Replaces the comment once nothing is found, so its reactions stay. `fixed`
- * is false when the comment never listed findings since the check last failed.
+ * The whole comment, from every tool's section
+ * `sections` {tool: section}, with the running tool's already replaced
+ * `signatures` the signatures to carry forward, or null to leave them out
+ * `stateMarker` the FIXED or FAILED marker, or null while there are findings
+ * `footer` what follows the sections
+ * Returns the body
  */
-function resolvedBody(fixed: boolean, signatures: Set<string> | null): string {
-  const marker = fixed ? NEW_API_FINDINGS_FIXED_MARKER : NEW_API_FINDINGS_FAILED_MARKER;
-  return `${header(signatures)}
-${marker}
+function commentBody(
+  sections: Map<Tool, Section>,
+  signatures: Set<string> | null,
+  stateMarker: string | null,
+  footer: string
+): string {
+  const blocks: string[] = [];
+  for (const tool of TOOLS) {
+    const section = sections.get(tool) ?? {state: 'clean', content: ''};
+    blocks.push(
+      `<!-- FINDINGS:${tool} state=${section.state} -->\n${section.content}\n<!-- /FINDINGS:${tool} -->`
+    );
+  }
+  const marker = stateMarker === null ? '' : `\n${stateMarker}`;
+  return `${header(signatures)}${marker}
 ## New API findings
 
-✅ No new API findings left, thanks!
+${blocks.join('\n')}
+${footer}`;
+}
+
+const FINDINGS_FOOTER =
+  "Is this accurate? React with 👍 or 👎. If it's 👎, please reply with which finding is wrong so that we know what edge case to fix in our tooling";
+// replaces the findings once every section is clean, so the comment's reactions stay
+const RESOLVED_FOOTER = `✅ No new API findings left, thanks!
 
 Was the earlier comment accurate (it's in the edit history)? React with 👍 or 👎.`;
-}
 
 /**
  * The comment asking Junior to suggest fixes
@@ -310,6 +374,7 @@ export async function syncNewApiFindingsComment({
   github,
   context,
   core,
+  tool,
   findingsPath,
   checkFailed,
   pingsEnabled = JUNIOR_PINGS_ENABLED,
@@ -326,6 +391,8 @@ export async function syncNewApiFindingsComment({
     repo,
     issue_number: pr.number,
   });
+  // the oldest, since github lists comments oldest first. Two tools posting in the same
+  // second can leave a duplicate, and always picking the oldest keeps one source of state
   const existing = comments.find(comment =>
     comment.body?.includes(NEW_API_FINDINGS_MARKER)
   );
@@ -344,20 +411,45 @@ export async function syncNewApiFindingsComment({
   // a pre-marker comment stays unmarked until a run actually has findings to record
   const carried = previous === null && findings.length === 0 ? null : signatures;
 
-  let body: string | null = null;
+  const blobUrl = `https://github.com/${owner}/${repo}/blob/${pr.head.sha}`;
+  const sections = existing
+    ? readSections(existing.body ?? '')
+    : new Map<Tool, Section>();
   if (checkFailed) {
-    body = failedBody(runUrl, carried);
+    sections.set(tool, {
+      state: 'failed',
+      content: `Couldn't run the ${TOOL_CHECKS[tool]} check, see [the run](${runUrl}).`,
+    });
   } else if (findings.length > 0) {
-    body = findingsBody(findings, owner, repo, pr.head.sha, runUrl, carried);
+    sections.set(tool, {
+      state: 'findings',
+      content: findingsContent(tool, findings, blobUrl, runUrl),
+    });
+  } else {
+    sections.set(tool, {state: 'clean', content: ''});
+  }
+  let anyFindings = false;
+  let anyFailed = false;
+  for (const section of sections.values()) {
+    anyFindings ||= section.state === 'findings';
+    anyFailed ||= section.state === 'failed';
+  }
+
+  let body: string;
+  if (anyFindings) {
+    // a failed section still shows next to the findings, inside its own section
+    body = commentBody(sections, carried, null, FINDINGS_FOOTER);
+  } else if (anyFailed) {
+    body = commentBody(sections, carried, NEW_API_FINDINGS_FAILED_MARKER, '');
   } else {
     if (!existing) {
       core.info('No new API findings.');
       return;
     }
-    body = resolvedBody(
-      !existing.body?.includes(NEW_API_FINDINGS_FAILED_MARKER),
-      carried
-    );
+    // a clean run after a failed one has nothing it fixed
+    const fixed = !existing.body?.includes(NEW_API_FINDINGS_FAILED_MARKER);
+    const marker = fixed ? NEW_API_FINDINGS_FIXED_MARKER : NEW_API_FINDINGS_FAILED_MARKER;
+    body = commentBody(sections, carried, marker, RESOLVED_FOOTER);
   }
 
   // every clean push would otherwise re-edit the resolved comment
@@ -392,7 +484,6 @@ export async function syncNewApiFindingsComment({
     core.info(`#${pr.number} already has ${MAX_PINGS} Junior pings.`);
     return;
   }
-  const blobUrl = `https://github.com/${owner}/${repo}/blob/${pr.head.sha}`;
   await github.rest.issues.createComment({
     owner,
     repo,
