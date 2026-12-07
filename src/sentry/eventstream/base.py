@@ -158,12 +158,14 @@ class EventStream(Service):
     ) -> Mapping[str, Any] | None:
         pass
 
-    def end_unmerge(self, state: Mapping[str, Any]) -> datetime | None:
+    def end_unmerge(
+        self, state: Mapping[str, Any], *, cutoff: datetime | None = None
+    ) -> datetime | None:
         """Ask Snuba to move historical events with the selected hashes to the destination.
 
-        Return the cutoff used in the command. To check whether the move has finished,
-        look for matching events still on the source that were received at or before
-        that time.
+        Use the supplied cutoff or the current time, and return the cutoff sent.
+        To check completion, look for matching events still on the source that were
+        received at or before that time.
 
         The base implementation does nothing and returns None.
         """

@@ -1,37 +1,49 @@
 import * as Sentry from '@sentry/react';
 import * as moment from 'moment-timezone';
+import {createLoader, parseAsString} from 'nuqs';
 
 import {DEFAULT_LOCALE_DATA, setLocale} from 'sentry/locale';
 import type {Config} from 'sentry/types/system';
-import * as qs from 'sentry/utils/url/qs';
+import type {Catalog} from 'sentry/utils/gettext';
+
+const loadQuery = createLoader({lang: parseAsString});
 
 // zh-cn => zh_CN
-function convertToDjangoLocaleFormat(language: string) {
-  const [left, right] = language.split('-');
-  return left + (right ? '_' + right.toUpperCase() : '');
+function toDjangoLocale(language: string) {
+  const [lang, region] = language.split('-');
+  return region ? `${lang}_${region.toUpperCase()}` : lang!;
 }
 
-async function getTranslations(language: string) {
-  language = convertToDjangoLocaleFormat(language);
-
-  // No need to load the english locale
-  if (language === 'en') {
-    return DEFAULT_LOCALE_DATA;
-  }
-
+async function loadCatalog(language: string): Promise<Catalog> {
   try {
-    return await import(`sentry-locale/${language}/LC_MESSAGES/django.po`);
-  } catch (e) {
+    return await import(
+      `sentry-locale/${toDjangoLocale(language)}/LC_MESSAGES/django.po`
+    );
+  } catch (error) {
     Sentry.withScope(scope => {
       scope.setLevel('warning');
       scope.setFingerprint(['sentry-locale-not-found']);
       scope.setExtra('locale', language);
-      Sentry.captureException(e);
+      Sentry.captureException(error);
     });
-
-    // Default locale if not found
     return DEFAULT_LOCALE_DATA;
   }
+}
+
+/**
+ * Moment mostly ships bare language codes (`sv`, not `sv-se`), so fall back
+ * to the base language when there is no regional file.
+ *
+ * Keep the `.js` extension: the build only registers `./<name>.js` keys for
+ * moment locales (see rsbuild.config.ts).
+ */
+function loadMomentLocale(language: string): Promise<string | null> {
+  const load = (name: string) => import(`moment/locale/${name}.js`).then(() => name);
+  const base = language.split('-')[0]!;
+
+  return load(language)
+    .catch(() => (base === language ? null : load(base)))
+    .catch(() => null);
 }
 
 /**
@@ -48,41 +60,29 @@ async function getTranslations(language: string) {
  * - "en" as default
  */
 export async function initializeLocale(config: Config) {
-  let queryString: qs.ParsedQuery = {};
+  const language =
+    loadQuery(window.location.search).lang ||
+    config.user?.options?.language ||
+    config.languageCode ||
+    'en';
 
-  // Parse query string for `lang`
-  try {
-    queryString = qs.parse(window.location.search) || {};
-  } catch {
-    // ignore if this fails to parse
-    // this can happen if we have an invalid query string
-    // e.g. unencoded "%"
+  if (language === 'en') {
+    setLocale(DEFAULT_LOCALE_DATA);
+    return;
   }
 
-  const queryStringLang = Array.isArray(queryString.lang)
-    ? queryString.lang[0]
-    : queryString.lang;
-  const languageCode =
-    queryStringLang || config.user?.options?.language || config.languageCode || 'en';
+  const [catalog, momentLocale] = await Promise.all([
+    loadCatalog(language),
+    loadMomentLocale(language),
+  ]);
 
   try {
-    if (languageCode === 'en') {
-      const translations = await getTranslations(languageCode);
-      setLocale(translations);
-    } else {
-      const [translations, momentLocaleLoaded] = await Promise.all([
-        getTranslations(languageCode),
-        import(`moment/locale/${languageCode}`).then(
-          () => true,
-          () => false
-        ),
-      ]);
-      setLocale(translations);
-      if (momentLocaleLoaded) {
-        moment.locale(languageCode);
-      }
-    }
-  } catch (err) {
-    Sentry.captureException(err);
+    setLocale(catalog);
+  } catch (error) {
+    // A broken catalog should not stop the app from loading in English
+    Sentry.captureException(error);
+  }
+  if (momentLocale) {
+    moment.locale(momentLocale);
   }
 }

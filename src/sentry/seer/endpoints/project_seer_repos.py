@@ -17,6 +17,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.project import ProjectEndpoint
+from sentry.api.client_kind import ClientKind, get_client_kind
 from sentry.api.event_search import QueryToken, SearchConfig, SearchFilter
 from sentry.api.event_search import parse_search_query as base_parse_search_query
 from sentry.api.paginator import OffsetPaginator
@@ -467,6 +468,8 @@ class ProjectSeerReposEndpoint(ProjectEndpoint):
         ).annotate(
             provider_normalized=Replace("repository__provider", Value("integrations:"), Value(""))
         )
+        if get_client_kind(request) == ClientKind.SEER:
+            queryset = queryset.filter(repository__integration_id__isnull=False)
 
         search_query = request.GET.get("query", "")
         if search_query:

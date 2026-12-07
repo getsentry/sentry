@@ -15,7 +15,7 @@ from sentry.testutils.cases import TestCase
 
 SERVICE_ACCOUNT_SCOPES = {"service_account:read", "service_account:write"}
 # Resources whose scopes are explicit, so write does not imply read.
-EXPLICIT_SCOPE_RESOURCES = {"service_account", "user_preference"}
+EXPLICIT_SCOPE_RESOURCES = {"replay", "service_account", "user_preference"}
 
 # Scopes are `<resource>:<action>`, see src/AGENTS.md. Adding a verb here should be a
 # deliberate choice made in review, not a way to name a resource.
@@ -105,6 +105,21 @@ class ScopesTest(TestCase):
         for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
             granted = {role["id"] for role in roles if "service_account:read" in role["scopes"]}
             assert granted == {"member", "admin", "manager", "owner"}
+
+    def test_replay_scopes_granted_to_roles(self) -> None:
+        # replay:write matches project:write, which deleting a replay required before it.
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            readers = {role["id"] for role in roles if "replay:read" in role["scopes"]}
+            writers = {role["id"] for role in roles if "replay:write" in role["scopes"]}
+            assert readers == {"member", "admin", "manager", "owner"}
+            assert writers == {"admin", "manager", "owner"}
+
+        team_readers = {r["id"] for r in settings.SENTRY_TEAM_ROLES if "replay:read" in r["scopes"]}
+        team_writers = {
+            r["id"] for r in settings.SENTRY_TEAM_ROLES if "replay:write" in r["scopes"]
+        }
+        assert team_readers == {"contributor", "admin"}
+        assert team_writers == {"admin"}
 
     def test_service_account_scopes_not_grantable_to_non_humans(self) -> None:
         assert SERVICE_ACCOUNT_SCOPES <= SENTRY_SCOPES

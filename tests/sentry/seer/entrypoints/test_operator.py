@@ -867,6 +867,25 @@ class SeerOperatorTest(TestCase):
         assert SeerAutofixOperator.can_trigger_autofix(group=self.group) is False
         mock_check_seer_credits.assert_called_once()
 
+    @with_feature(
+        {"organizations:token-billed-seer-enabled": True, "organizations:autofix-single-run": True}
+    )
+    @patch(
+        "sentry.seer_credit.backend.check_seer_credits",
+        return_value=CheckSeerCreditsResponse(has_enough_credits=True),
+    )
+    def test_can_trigger_autofix_checks_single_run_estimate(
+        self, mock_check_seer_credits: MagicMock
+    ) -> None:
+        SeerAutofixOperator.can_trigger_autofix(group=self.group)
+        self.organization.update_option("sentry:enable_seer_coding", False)
+        SeerAutofixOperator.can_trigger_autofix(group=self.group)
+
+        estimates = [
+            c.args[0].predicted_credit_usage for c in mock_check_seer_credits.call_args_list
+        ]
+        assert estimates == [165, 75]
+
     @patch("sentry.seer_credit.backend.check_seer_credits")
     @patch("sentry.quotas.backend.check_seer_quota", return_value=True)
     def test_can_trigger_autofix_skips_credit_check_when_not_token_billed(
@@ -1957,7 +1976,7 @@ class TestProcessInvestigationUpdates(TestCase):
         self._process({"slack": entrypoint_cls})
 
         entrypoint_cls.on_investigation_update.assert_called_once_with(
-            cache_payload=self.cache_payload, run=self.orchestration_run
+            cache_payload=self.cache_payload, investigation=self.investigation
         )
 
     def test_skips_on_cache_miss(self) -> None:
@@ -1979,7 +1998,7 @@ class TestProcessInvestigationUpdates(TestCase):
         self._process({"slack": entrypoint_cls})
 
         entrypoint_cls.on_investigation_update.assert_called_once_with(
-            cache_payload=None, run=self.orchestration_run
+            cache_payload=None, investigation=self.investigation
         )
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
@@ -2042,7 +2061,7 @@ class TestProcessInvestigationUpdates(TestCase):
 
         missing_cls.on_investigation_update.assert_not_called()
         cached_cls.on_investigation_update.assert_called_once_with(
-            cache_payload=self.cache_payload, run=self.orchestration_run
+            cache_payload=self.cache_payload, investigation=self.investigation
         )
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
@@ -2114,6 +2133,6 @@ class TestProcessInvestigationUpdates(TestCase):
         self._process({"failing": failing_cls, "other": other_cls})
 
         other_cls.on_investigation_update.assert_called_once_with(
-            cache_payload=self.cache_payload, run=self.orchestration_run
+            cache_payload=self.cache_payload, investigation=self.investigation
         )
         assert_failure_metric(mock_record, Exception("boom"))
