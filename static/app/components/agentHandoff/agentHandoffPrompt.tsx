@@ -43,6 +43,7 @@ export function AgentHandoffPrompt<Flow extends AgentHandoffFlow>({
       />
 
       <HandoffPromptError
+        canRetry={!copyDisabled}
         error={handoff.error}
         isRetrying={handoff.isPending}
         onRetry={copyPrompt}

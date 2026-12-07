@@ -225,7 +225,7 @@ describe('AgentHandoffPrompt', () => {
   });
 
   it('explains when a selected prompt is copied before its context is ready', async () => {
-    render(
+    const {rerender} = render(
       <AgentHandoffPrompt
         context={null}
         feedbackSource={feedbackSource}
@@ -239,5 +239,16 @@ describe('AgentHandoffPrompt', () => {
     expect(
       await screen.findByText('Your agent prompt is still being prepared.')
     ).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
+
+    rerender(
+      <AgentHandoffPrompt
+        context={context}
+        feedbackSource={feedbackSource}
+        flow={AgentHandoffFlow.ONBOARDING}
+      />
+    );
+
+    expect(screen.getByRole('button', {name: 'Retry'})).toBeInTheDocument();
   });
 });
