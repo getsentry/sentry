@@ -3,6 +3,7 @@ from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
+from django.test import override_settings
 from django.utils import timezone
 from pydantic import BaseModel
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
@@ -36,6 +37,7 @@ from sentry.testutils.requests import drf_request_from_request, make_request
 from sentry.users.services.user.serial import serialize_rpc_user
 from sentry.users.services.user_option import user_option_service
 from sentry.utils.prompts import seer_monitoring_provider_dont_ask_feature
+from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 
 
 class TestSeerAgentClient(TestCase):
@@ -474,6 +476,32 @@ class TestSeerAgentClient(TestCase):
         body = mock_post.call_args[0][0]
         assert "embed_widgets" in body["agent_run_options"]
 
+    @override_settings(SEER_API_SHARED_SECRET="test-secret-must-be-at-least-32-bytes-long")
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail", return_value=(True, None))
+    @patch("sentry.seer.agent.client.make_agent_chat_request")
+    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
+    def test_code_mode_bodies_omit_proxy_headers(
+        self, mock_start: MagicMock, mock_continue: MagicMock, _mock_access: MagicMock
+    ) -> None:
+        mock_start.return_value = self._mock_run_response()
+        mock_continue.return_value = self._mock_run_response()
+        self.create_seer_run(organization=self.organization, seer_run_state_id=456)
+        client = SeerAgentClient(self.organization, self.user, enable_code_mode_tools="only")
+
+        with viewer_context_scope(
+            ViewerContext(
+                actor=Actor(type=ActorType.USER, actor_id=self.user.id),
+                organization_id=self.organization.id,
+            )
+        ):
+            client.start_run("Test query")
+            client.continue_run(456, "Follow-up query")
+
+        for mock_request in (mock_start, mock_continue):
+            body = mock_request.call_args.args[0]
+            assert body["agent_run_options"]["enable_code_mode_tools"] == "only"
+            assert "proxy_headers" not in body
+
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
     @patch("sentry.seer.agent.client.collect_user_org_context")
@@ -732,6 +760,7 @@ class TestSeerAgentClient(TestCase):
         assert run.seer_run_state_id == 456
         assert mock_post.called
         body = mock_post.call_args[0][0]
+        assert "retry_input_revision" not in body
         assert body["agent_run_options"]["enable_assisted_query_code_mode"] is False
         assert "enable_frontend_code_search" not in body["agent_run_options"]
 
@@ -815,10 +844,19 @@ class TestSeerAgentClient(TestCase):
 
         client = SeerAgentClient(self.organization, self.user)
         with self.feature("organizations:seer-agent-source-code-search"):
-            run = client.continue_run(789, "Follow up", insert_index=2, on_page_context="context")
+            run = client.continue_run(
+                789,
+                "Follow up",
+                insert_index=2,
+                retry_block_id="user-1",
+                retry_input_revision=0,
+                on_page_context="context",
+            )
 
         assert run.seer_run_state_id == 789
         body = mock_post.call_args[0][0]
+        assert body["retry_block_id"] == "user-1"
+        assert body["retry_input_revision"] == 0
         assert body["agent_run_options"]["enable_frontend_code_search"] is True
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
@@ -1839,10 +1877,9 @@ class TestStartFeatureRun(TestCase):
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail", return_value=(True, None))
     @patch("sentry.receivers.outbox.cell.make_feature_run_request")
-    def test_feature_run_enqueues_proxy_headers_and_billing_feature(
+    def test_feature_run_enqueues_enable_turn_queue(
         self, mock_request: MagicMock, _mock_access: MagicMock
     ) -> None:
-        proxy_headers = {"X-Viewer-Context": "signed-viewer-context"}
         client = SeerAgentClient(self.organization, self.user)
         run = client.start_feature_run(
             feature_id="autofix",
@@ -1850,14 +1887,31 @@ class TestStartFeatureRun(TestCase):
             title="Autofix RCA",
             flush=False,
             referrer="autofix",
-            proxy_headers=proxy_headers,
+            enable_turn_queue=True,
+        )
+
+        outbox = self._outbox_for(run)
+        assert outbox is not None and outbox.payload is not None
+        assert outbox.payload["body"]["enable_turn_queue"] is True
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail", return_value=(True, None))
+    @patch("sentry.receivers.outbox.cell.make_feature_run_request")
+    def test_feature_run_enqueues_billing_feature(
+        self, mock_request: MagicMock, _mock_access: MagicMock
+    ) -> None:
+        client = SeerAgentClient(self.organization, self.user)
+        run = client.start_feature_run(
+            feature_id="autofix",
+            payload={},
+            title="Autofix RCA",
+            flush=False,
+            referrer="autofix",
             billing_feature=SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
         )
 
         mock_request.assert_not_called()
         outbox = self._outbox_for(run)
         assert outbox is not None and outbox.payload is not None
-        assert outbox.payload["body"]["proxy_headers"] == proxy_headers
         assert (
             outbox.payload["body"]["billing_feature"] == SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE
         )
@@ -2090,7 +2144,6 @@ class TestContinueFeatureRun(TestCase):
             payload={"existing_run_id": 456, "insert_index": 2},
             referrer="autofix",
             user_org_context={"org_slug": self.organization.slug, "all_org_projects": []},
-            proxy_headers={"X-Viewer-Context": "signed-viewer-context"},
         )
 
         assert result == run
@@ -2107,7 +2160,6 @@ class TestContinueFeatureRun(TestCase):
             "external_idempotency_key": str(run.uuid),
             "referrer": "autofix",
             "user_org_context": {"org_slug": self.organization.slug, "all_org_projects": []},
-            "proxy_headers": {"X-Viewer-Context": "signed-viewer-context"},
             "monitoring_providers": [],
         }
 

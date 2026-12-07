@@ -145,9 +145,13 @@ export interface ControlProps
   size?: FormSize;
 
   /**
-   * Optional replacement for the default trigger button. Note that the replacement must
-   * forward `props` and `ref` its outer wrap, otherwise many accessibility features
-   * won't work correctly.
+   * Optional replacement for the default trigger button. Return
+   * `OverlayTrigger.Button` or `OverlayTrigger.IconButton` from
+   * `@sentry/scraps/overlayTrigger` and spread `props` onto it; other
+   * components fail type-checking.
+   *
+   * @example
+   * trigger={props => <OverlayTrigger.Button {...props} prefix="Status" />}
    */
   trigger?: (props: TriggerProps, isOpen: boolean) => React.ReactNode;
   triggerId?: string;

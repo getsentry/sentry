@@ -1,12 +1,16 @@
 import type {Ref} from 'react';
 import {useMemo} from 'react';
 import type {Theme} from '@emotion/react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Container} from '@sentry/scraps/layout';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
-import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import type {
+  AnnotationCount,
+  AnnotationItem,
+} from 'sentry/components/charts/annotations/types';
+import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
 import type {ChartXRangeSelectionProps} from 'sentry/components/charts/useChartXRangeSelection';
 import type {DroppedDataProps} from 'sentry/components/droppedData/types';
@@ -32,16 +36,17 @@ import type {ChartInfo} from './types';
 
 interface ChartVisualizationProps {
   chartInfo: ChartInfo;
-  annotations?: AnnotationItem[];
+  annotationCounts?: AnnotationCount[];
   chartRef?: Ref<ReactEchartsRef>;
   chartXRangeSelection?: Partial<ChartXRangeSelectionProps>;
   droppedData?: DroppedDataProps;
   isDroppedDataLoading?: boolean;
-  onAnnotationClick?: (items: AnnotationItem[]) => void;
+  onAnnotationClick?: (range: BandBucket) => void;
   /**
    * Overrides the plottables derived from `chartInfo`, e.g. when several
    * aggregates are plotted on the same chart.
    */
+  pinnedAnnotations?: AnnotationItem[];
   plottables?: Plottable[];
   showConfidence?: boolean;
   /**
@@ -82,7 +87,7 @@ function createChartInfoPlottables(
 }
 
 export function useChartVisualizationPlottables(chartInfo: ChartInfo) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   return useMemo(
     () => createChartInfoPlottables(chartInfo, theme, {combined: false}),
@@ -94,7 +99,7 @@ export function useChartVisualizationPlottables(chartInfo: ChartInfo) {
  * Builds the plottables for one or more aggregates rendered on a single chart.
  */
 export function useChartInfosPlottables(chartInfos: ChartInfo[]) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   return useMemo(() => {
     const combined = chartInfos.length > 1;
@@ -105,13 +110,14 @@ export function useChartInfosPlottables(chartInfos: ChartInfo[]) {
 }
 
 export function ChartVisualization({
-  annotations,
+  annotationCounts,
   chartXRangeSelection,
   chartInfo,
   chartRef,
   droppedData,
   isDroppedDataLoading = false,
   onAnnotationClick,
+  pinnedAnnotations,
   plottables: plottablesOverride,
   showConfidence,
   tooltipLimit,
@@ -171,7 +177,8 @@ export function ChartVisualization({
         plottables={activePlottables}
         chartXRangeSelection={chartXRangeSelection}
         droppedData={activeDroppedData}
-        annotations={annotations}
+        annotationCounts={annotationCounts}
+        pinnedAnnotations={pinnedAnnotations}
         onAnnotationClick={onAnnotationClick}
         renderTooltipSeriesDetails={renderTooltipSeriesDetails}
         showConfidence={showConfidence}

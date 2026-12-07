@@ -15,11 +15,10 @@ import {Container, Flex, useResponsivePropValue} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
@@ -233,46 +232,44 @@ function ReceiptTable({
   const subscription = useSubscription();
 
   return (
-    <SimpleTable
+    <Table
       aria-label={t('Receipts')}
       columns={showReceiptType ? COLUMNS : COLUMNS_WITHOUT_TYPE}
       data-test-id="payment-list"
       scrollable
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Date')}</SimpleTable.HeaderCell>
-          {showReceiptType && (
-            <SimpleTable.HeaderCell>{t('Type')}</SimpleTable.HeaderCell>
-          )}
-          <SimpleTable.HeaderCell align="right">{t('Amount')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Receipt ID')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell />
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Date')}</Table.HeaderCell>
+          {showReceiptType && <Table.HeaderCell>{t('Type')}</Table.HeaderCell>}
+          <Table.HeaderCell align="right">{t('Amount')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Receipt ID')}</Table.HeaderCell>
+          <Table.HeaderCell />
+        </Table.HeaderRow>
       }
     >
       {isError ? (
-        <SimpleTable.Error onRetry={onRetry} />
+        <Table.Error onRetry={onRetry} />
       ) : isPending ? (
-        <SimpleTable.Loading />
+        <Table.Loading />
       ) : payments?.length ? (
         payments.map(payment => (
-          <SimpleTable.Row key={payment.id}>
-            <SimpleTable.RowCell>
+          <Table.Row key={payment.id}>
+            <Table.RowCell>
               <Link to={`/settings/${organization.slug}/billing/receipts/${payment.id}/`}>
                 {moment(payment.dateCreated).format('MMM D, YYYY')}
               </Link>
-            </SimpleTable.RowCell>
+            </Table.RowCell>
             {showReceiptType && (
-              <SimpleTable.RowCell>
+              <Table.RowCell>
                 {payment.receiptType && (
                   <Text>
                     {getReceiptTypeLabel(payment.receiptType, subscription?.planDetails)}
                   </Text>
                 )}
-              </SimpleTable.RowCell>
+              </Table.RowCell>
             )}
-            <SimpleTable.RowCell justify="end">
+            <Table.RowCell justify="end">
               <Container>
                 <Text align="right">{formatCurrency(payment.amountBilled ?? 0)}</Text>
                 {!!payment.amountRefunded && (
@@ -283,16 +280,16 @@ function ReceiptTable({
                   </Text>
                 )}
               </Container>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <ReceiptStatusTag payment={payment} />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Text monospace ellipsis>
                 {payment.id}
               </Text>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
+            </Table.RowCell>
+            <Table.RowCell justify="end">
               <Flex justify="end" gap="md" wrap="wrap">
                 {organization.features.includes('invoice-usage-downloads') &&
                   payment.usageCsvLinks && (
@@ -309,13 +306,13 @@ function ReceiptTable({
                   {isSmallContainer ? undefined : t('Download PDF')}
                 </LinkButton>
               </Flex>
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         ))
       ) : (
-        <SimpleTable.Empty>{t('No receipts found')}</SimpleTable.Empty>
+        <Table.Empty>{t('No receipts found')}</Table.Empty>
       )}
-    </SimpleTable>
+    </Table>
   );
 }
 

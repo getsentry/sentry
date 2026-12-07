@@ -14,6 +14,7 @@ import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import {
+  type Aggregation,
   ERROR_FIELDS,
   ERROR_UPSAMPLING_AGGREGATION_FUNCTIONS,
   ERRORS_AGGREGATION_FUNCTIONS,
@@ -93,9 +94,8 @@ export function ColumnEditModal(props: Props) {
       fieldKeys: ERROR_FIELDS,
       aggregations: Object.keys(aggregations)
         .filter(key => allowedAggregations.includes(key as AggregationKey))
-        .reduce((obj, key) => {
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          obj[key] = aggregations[key];
+        .reduce<Record<string, Aggregation>>((obj, key) => {
+          obj[key] = aggregations[key]!;
           return obj;
         }, {}),
     });
@@ -111,9 +111,8 @@ export function ColumnEditModal(props: Props) {
       ),
       aggregations: Object.keys(aggregations)
         .filter(key => TRANSACTIONS_AGGREGATION_FUNCTIONS.includes(key as AggregationKey))
-        .reduce((obj, key) => {
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          obj[key] = aggregations[key];
+        .reduce<Record<string, Aggregation>>((obj, key) => {
+          obj[key] = aggregations[key]!;
           return obj;
         }, {}),
       fieldKeys: TRANSACTION_FIELDS,
@@ -162,7 +161,6 @@ export function ColumnEditModal(props: Props) {
           }
           onChange={setColumns}
           organization={organization}
-          supportsEquations
         />
       </Body>
       <Footer>

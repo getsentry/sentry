@@ -17,7 +17,6 @@ import {t} from 'sentry/locale';
 import type {SavedSearchType, Tag, TagCollection} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
 import type {FieldKind} from 'sentry/utils/fields';
-import {useDimensions} from 'sentry/utils/useDimensions';
 
 import {useOnChange} from './hooks/useOnChange';
 import {
@@ -341,8 +340,15 @@ function SearchQueryBuilderUI({
   onChange,
 }: SearchQueryBuilderProps) {
   const {parsedQuery, query} = useSearchQueryBuilderState();
-  const {wrapperRef, actionBarRef, size, menuPresentation, panelRef, setMenuContainer} =
-    useSearchQueryBuilderLayout();
+  const {
+    wrapperRef,
+    actionBarRef,
+    actionBarWidth,
+    size,
+    menuPresentation,
+    panelRef,
+    setMenuContainer,
+  } = useSearchQueryBuilderLayout();
   const {skipNextSearchQueryBuilderAutoFocusRef} = useSearchQueryBuilderAI();
   const autoFocusOnMount = useRef(
     // oxlint-disable-next-line react/refs
@@ -360,8 +366,6 @@ function SearchQueryBuilderUI({
   );
 
   useOnChange({initialQuery, onChange});
-
-  const {width: actionBarWidth} = useDimensions({elementRef: actionBarRef});
 
   const searchBar = (
     <Wrapper

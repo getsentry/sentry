@@ -42,9 +42,9 @@ import type {EChartClickHandler} from 'sentry/types/echarts';
 import type {Organization, SessionApiResponse} from 'sentry/types/organization';
 import {getAdoptionSeries, getCount} from 'sentry/utils/sessions';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 
 import {ReleasesDisplayOption} from './releasesDisplayOptions';

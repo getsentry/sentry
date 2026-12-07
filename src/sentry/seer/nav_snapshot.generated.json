@@ -104,15 +104,12 @@
       }
     },
     {
-      "crumbs": "Issues → User Feedback",
+      "crumbs": "Issues → Feedback",
       "path": "/issues/feedback/"
     },
     {
       "crumbs": "Issues → Autofix → Overview",
-      "path": "/issues/autofix/",
-      "when": {
-        "flag": "seer-night-shift-ui"
-      }
+      "path": "/issues/autofix/"
     },
     {
       "crumbs": "Issues → Autofix → Recently Run",
@@ -547,7 +544,7 @@
       }
     },
     {
-      "crumbs": "Settings → Organization → Projects → <project> → Project → User Feedback",
+      "crumbs": "Settings → Organization → Projects → <project> → Project → Feedback",
       "path": "/settings/projects/{project_slug}/user-feedback/",
       "when": {
         "not": {
@@ -888,7 +885,7 @@
         "Issues",
         "Feed",
         "Inbox",
-        "User Feedback",
+        "Feedback",
         "Autofix",
         "Overview",
         "Recently Run",
@@ -964,7 +961,6 @@
       "ourlogs-enabled",
       "preprod-size-monitors-frontend",
       "profiling",
-      "seer-night-shift-ui",
       "seer-primary-nav",
       "session-replay-ui",
       "tracemetrics-enabled",

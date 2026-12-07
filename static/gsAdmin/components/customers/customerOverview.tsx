@@ -9,9 +9,9 @@ import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
@@ -21,7 +21,6 @@ import {defined} from 'sentry/utils/defined';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
 import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
-import {ChangeARRAction} from 'admin/components/changeARRAction';
 import {ChangeContractEndDateAction} from 'admin/components/changeContractEndDateAction';
 import {CustomerContact} from 'admin/components/customerContact';
 import {CustomerStatus} from 'admin/components/customerStatus';
@@ -114,14 +113,6 @@ function SubscriptionSummary({customer, onAction}: SubscriptionSummaryProps) {
               balance to <a href="mailto:salesops@sentry.io">salesops@sentry.io</a>
             </Text>
           )}
-        </DetailLabel>
-        <DetailLabel title="Billing Period">
-          {`${moment(customer.billingPeriodStart).format('ll')} › ${moment(
-            customer.billingPeriodEnd
-          ).format('ll')}`}
-          <Text as="div" size="sm">
-            {customer.billingInterval}
-          </Text>
         </DetailLabel>
         {customer.billingPeriodStart && (
           <DetailLabel title="Contract Period">
@@ -810,15 +801,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
           <DetailLabel title="Projects">
             {customer.totalProjects?.toLocaleString()} / {UNLIMITED}{' '}
           </DetailLabel>
-          <DetailLabel title="ARR">
-            {formatCurrency(customer.acv ?? 0)}
-            {customer.type === 'invoiced' && customer.billingInterval === 'annual' && (
-              <Fragment>
-                {' | '}
-                <ChangeARRAction customer={customer} onAction={runAction} />
-              </Fragment>
-            )}
-          </DetailLabel>
+          <DetailLabel title="ARR">{formatCurrency(customer.acv ?? 0)}</DetailLabel>
         </DescriptionList>
 
         <DetailsHeading>Subscription</DetailsHeading>
@@ -867,7 +850,6 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
             title="Billing Platform"
             yesNo={customer.hasMigratedToBillingPlatform}
           />
-          <DetailLabel title="Channel">{customer.channel || 'n/a'}</DetailLabel>
           <DetailLabel title="Sponsored Type">
             {customer.sponsoredType || 'n/a'}
           </DetailLabel>
@@ -1038,7 +1020,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
         )}
         <Fragment>
           <DetailsHeading>Retention Settings</DetailsHeading>
-          <SimpleTable
+          <Table
             aria-label="Retention Settings"
             columns={[
               {key: 'category', width: '1fr'},
@@ -1046,41 +1028,41 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
               {key: 'downsampled', width: '1fr'},
             ]}
             header={
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell>Category</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>Standard</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>
+              <Table.HeaderRow>
+                <Table.HeaderCell>Category</Table.HeaderCell>
+                <Table.HeaderCell>Standard</Table.HeaderCell>
+                <Table.HeaderCell>
                   <InfoText
                     variant="inherit"
                     title="Null means use the Downsample default"
                   >
                     Downsampled
                   </InfoText>
-                </SimpleTable.HeaderCell>
-              </SimpleTable.HeaderRow>
+                </Table.HeaderCell>
+              </Table.HeaderRow>
             }
           >
             {sortCategories(customer.categories || {})
               .filter(bmh => RETENTION_SETTINGS_CATEGORIES.has(bmh.category))
               .map(bmh => (
-                <SimpleTable.Row key={bmh.category}>
-                  <SimpleTable.RowCell>
+                <Table.Row key={bmh.category}>
+                  <Table.RowCell>
                     {getPlanCategoryName({
                       plan: customer.planDetails,
                       category: bmh.category,
                     })}
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
+                  </Table.RowCell>
+                  <Table.RowCell>
                     {bmh.retention?.standard === null ? 'null' : bmh.retention?.standard}
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
+                  </Table.RowCell>
+                  <Table.RowCell>
                     {bmh.retention?.downsampled === null
                       ? 'null'
                       : bmh.retention?.downsampled}
-                  </SimpleTable.RowCell>
-                </SimpleTable.Row>
+                  </Table.RowCell>
+                </Table.Row>
               ))}
-          </SimpleTable>
+          </Table>
         </Fragment>
         <SeerPlanSummary customer={customer} />
       </Container>

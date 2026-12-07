@@ -1,10 +1,10 @@
 """Collect sparse, bucketed detector inputs from cell-local Snuba datasets.
 
-`collect` builds a `_Window` per project and runs a collector per dataset over it:
+`collect` builds a `Window` per project and runs a collector per dataset over it:
 
 1. Discover the request environments from Spans; errors keep them measurable.
-2. `_ErrorCollector`: bound the environments and releases, then count each bucket.
-3. `_SpanCollector`: request totals, failed requests, then every signal in `SPAN_SLICES`.
+2. `ErrorCollector`: bound the environments and releases, then count each bucket.
+3. `SpanCollector`: request totals, failed requests, then every signal in `SPAN_SLICES`.
 
 Each collector follows the same shape: discover a bounded set of groups, query
 each query-sized chunk of the window, reject anything outside the bound
@@ -19,7 +19,7 @@ from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 import msgspec
 from sentry_protos.snuba.v1.endpoint_time_series_pb2 import TimeSeries
@@ -40,7 +40,8 @@ from snuba_sdk import (
     Query,
 )
 
-from sentry.anomaly_detection.contracts import Metric, SeriesRow, SeriesSlice, Signal
+from sentry.anomaly_detection.contracts import Metric, SeriesKey, SeriesRow, SeriesSlice, Signal
+from sentry.anomaly_detection.evaluation.series import _DERIVED_RATES
 from sentry.anomaly_detection.inputs.query import (
     ScopedSpans,
     error_env,
@@ -65,9 +66,9 @@ if TYPE_CHECKING:
 
 Interval = Literal["1m", "1h"]
 # A Snuba dataset that keeps its own environment inventory.
-_InventoryDataset = Literal["errors", "spans"]
+InventoryDataset = Literal["errors", "spans"]
 # (bucket, environment) pairs that served requests.
-_ServedBuckets = frozenset[tuple[datetime, str]]
+ServedBuckets = frozenset[tuple[datetime, str]]
 
 MAX_ENVIRONMENTS = 8
 MAX_SLICES = 10
@@ -106,7 +107,7 @@ class IncompleteCollection(RuntimeError):
 
 
 @dataclass(frozen=True)
-class _Window:
+class Window:
     """One project's collection range [start, end), in buckets of `step`."""
 
     organization: Organization
@@ -130,7 +131,7 @@ class _Window:
     def is_bucket(self, timestamp: datetime) -> bool:
         return self.contains(timestamp) and not (timestamp - self.start) % self.step
 
-    def chunks(self) -> Iterator[_Window]:
+    def chunks(self) -> Iterator[Window]:
         """Split into consecutive windows of at most `_BUCKETS_PER_QUERY` buckets."""
         width = self.step * _BUCKETS_PER_QUERY
         start = self.start
@@ -139,7 +140,7 @@ class _Window:
             yield replace(self, start=start, end=boundary)
             start = boundary
 
-    def with_lookback(self) -> _Window:
+    def with_lookback(self) -> Window:
         """The window extended back over the environment discovery lookback."""
         return replace(self, start=self.start - _ENVIRONMENT_LOOKBACK)
 
@@ -162,7 +163,7 @@ class _Window:
 # Environment discovery
 
 
-def _environment_key(window: _Window, dataset: _InventoryDataset) -> str:
+def _environment_key(window: Window, dataset: InventoryDataset) -> str:
     return org_key(
         window.organization.id,
         "environments",
@@ -187,7 +188,7 @@ def _cache_inventory(key: str, inventory: object) -> None:
     client().set(key, msgspec.msgpack.encode(inventory), ex=_ENVIRONMENT_CACHE_TTL)
 
 
-def _span_environments(window: _Window, query: str, *, dimension: str = "") -> dict[str, float]:
+def _span_environments(window: Window, query: str, *, dimension: str = "") -> dict[str, float]:
     """Count the busiest environments, merging null and empty into the "" scope."""
     # Null and empty are separate groups of the one "" scope; one extra row keeps the
     # limit's worth of scopes when both rank.
@@ -208,14 +209,14 @@ def _span_environments(window: _Window, query: str, *, dimension: str = "") -> d
     return {env: counts[env] for env in busiest}
 
 
-class _RequestInventory(msgspec.Struct, frozen=True):
+class RequestInventory(msgspec.Struct, frozen=True):
     """Request scope counts over a lookback that ends at `end`."""
 
     end: datetime
     counts: dict[str, float]
 
 
-def _request_environments(window: _Window) -> tuple[str, ...]:
+def _request_environments(window: Window) -> tuple[str, ...]:
     """Rank request scopes over the lookback, so a silent window still reports zeros.
 
     A cached ranking adds the traffic since it was built, so it ranks a new
@@ -223,11 +224,11 @@ def _request_environments(window: _Window) -> tuple[str, ...]:
     the window (a retry, a gap, an earlier window) is rebuilt.
     """
     key = _environment_key(window, "spans")
-    cached = _cached_inventory(key, _RequestInventory)
+    cached = _cached_inventory(key, RequestInventory)
     counts: dict[str, float]
     if cached is None or not (window.start - _ENVIRONMENT_CACHE_TTL <= cached.end <= window.start):
         counts = _span_environments(window.with_lookback(), REQUEST_QUERY)
-        _cache_inventory(key, _RequestInventory(window.end, counts))
+        _cache_inventory(key, RequestInventory(window.end, counts))
     else:
         counts = defaultdict(float, cached.counts)
         recent = replace(window, start=cached.end)
@@ -240,7 +241,7 @@ def _request_environments(window: _Window) -> tuple[str, ...]:
 
 
 @dataclass(frozen=True)
-class _ErrorQuery:
+class ErrorQuery:
     """An errors time series and the slices it covers."""
 
     signal: Signal
@@ -250,10 +251,10 @@ class _ErrorQuery:
 
 
 @dataclass(frozen=True)
-class _ErrorCollector:
+class ErrorCollector:
     """Errors of one project window, per environment and per release."""
 
-    window: _Window
+    window: Window
     request_envs: tuple[str, ...]
 
     def collect(self) -> Iterator[SeriesRow]:
@@ -350,11 +351,11 @@ class _ErrorCollector:
             raise IncompleteCollection("Errors release query exceeded grouping bound")
         return releases
 
-    def _queries(self, envs: list[str], releases: dict[str, list[str]]) -> list[_ErrorQuery]:
+    def _queries(self, envs: list[str], releases: dict[str, list[str]]) -> list[ErrorQuery]:
         project_id = self.window.project.id
         env, env_group = error_env(), error_env("env")
         queries = [
-            _ErrorQuery(
+            ErrorQuery(
                 signal=Signal.ERRORS,
                 groupby=(env_group,),
                 condition=Condition(env, Op.IN, envs),
@@ -368,7 +369,7 @@ class _ErrorCollector:
                 for name, values in releases.items()
             ]
             queries.append(
-                _ErrorQuery(
+                ErrorQuery(
                     signal=Signal.ERRORS_BY_RELEASE,
                     groupby=(env_group, release),
                     condition=Or(conditions) if len(conditions) > 1 else conditions[0],
@@ -381,7 +382,7 @@ class _ErrorCollector:
             )
         return queries
 
-    def _series(self, chunk: _Window, query: _ErrorQuery) -> Iterator[SeriesRow]:
+    def _series(self, chunk: Window, query: ErrorQuery) -> Iterator[SeriesRow]:
         """Count errors and users per bucket of `chunk`, using native time grouping.
 
         Only groups the successful, bounded query covered are filled with zeros.
@@ -456,8 +457,51 @@ SPAN_SLICES = (
 )
 
 
+class SeriesQuery(TypedDict):
+    """The events or events-stats query collection runs for a series' signal.
+
+    A sliced signal is measured grouped by `group_by`; the evidence's `dimension_value` names
+    the row that moved. Signals measured as one total have no `group_by`.
+    """
+
+    dataset: Literal["errors", "spans"]
+    aggregate: str
+    query: str
+    group_by: NotRequired[str]
+    # Derived rates divide this query by another one.
+    per: NotRequired[SeriesQuery]
+
+
+_SPAN_SIGNALS = {signal.name: signal for signal in (REQUESTS, FAILED_REQUESTS, *SPAN_SLICES)}
+_ERROR_SLICES = {Signal.ERRORS_BY_RELEASE: "release", Signal.NEW_ISSUE: "issue.id"}
+
+
+# TODO: Collection should declare each signal's public query once, errors and derived rates
+# included, so this becomes a lookup instead of restating queries that can drift. Make
+# evaluation.series' _DERIVED_RATES public, or move it, as part of that.
+def series_query(key: SeriesKey) -> SeriesQuery:
+    """The query collection ran for the series' signal."""
+    if key.signal in _DERIVED_RATES:
+        events, _ = _DERIVED_RATES[key.signal]
+        numerator = series_query(key._replace(signal=events, metric=Metric.COUNT))
+        numerator["per"] = series_query(key._replace(signal=Signal.REQUESTS, metric=Metric.COUNT))
+        return numerator
+    if key.signal in _SPAN_SIGNALS:
+        span = _SPAN_SIGNALS[key.signal]
+        series = SeriesQuery(dataset="spans", aggregate=AGGREGATES[key.metric], query=span.query)
+        group_by = span.dimension
+    else:
+        series = SeriesQuery(
+            dataset="errors", aggregate=AGGREGATES.get(key.metric, "count()"), query=""
+        )
+        group_by = _ERROR_SLICES.get(key.signal, "")
+    if group_by:
+        series["group_by"] = group_by
+    return series
+
+
 @dataclass(frozen=True)
-class _SpanQuery:
+class SpanQuery:
     """A signal's slices that all name an environment, or all lack one.
 
     The timeseries RPC can stringify a null group as "None", so the missing/empty
@@ -468,7 +512,7 @@ class _SpanQuery:
     slices: tuple[SeriesSlice, ...]
     missing_env: bool
     # When set, an empty bucket only counts zero where its environment served requests.
-    served: _ServedBuckets | None = None
+    served: ServedBuckets | None = None
 
     @property
     def fields(self) -> list[str]:
@@ -493,10 +537,10 @@ class _SpanQuery:
 
 
 @dataclass(frozen=True)
-class _SpanCollector:
+class SpanCollector:
     """Request totals and sliced span signals of one project window."""
 
-    window: _Window
+    window: Window
     request_envs: tuple[str, ...]
 
     def collect(self) -> Iterator[SeriesRow]:
@@ -568,17 +612,17 @@ class _SpanCollector:
         signal: SpanSignal,
         slices: list[SeriesSlice],
         *,
-        served: _ServedBuckets | None = None,
+        served: ServedBuckets | None = None,
     ) -> Iterator[SeriesRow]:
         for missing_env in (False, True):
             scoped = tuple(group for group in slices if (group.env == "") == missing_env)
             if not scoped:
                 continue
-            query = _SpanQuery(signal, scoped, missing_env, served)
+            query = SpanQuery(signal, scoped, missing_env, served)
             for chunk in self.window.chunks():
                 yield from self._query_series(chunk, query)
 
-    def _query_series(self, chunk: _Window, query: _SpanQuery) -> Iterator[SeriesRow]:
+    def _query_series(self, chunk: Window, query: SpanQuery) -> Iterator[SeriesRow]:
         present: set[tuple[datetime, SeriesSlice]] = set()
         for group, points in self._fetch_points(chunk, query).items():
             present.update((utc(point["time"]), group) for point in points)
@@ -594,7 +638,7 @@ class _SpanCollector:
                     value = 0.0 if metric.is_count else None
                     yield SeriesRow(timestamp, group.series(metric), value)
 
-    def _fetch_points(self, chunk: _Window, query: _SpanQuery) -> dict[SeriesSlice, list[SnubaRow]]:
+    def _fetch_points(self, chunk: Window, query: SpanQuery) -> dict[SeriesSlice, list[SnubaRow]]:
         """Query the chunk's time series and return each slice's measured points in it."""
         config = ScopedSpans()
         params = chunk.timeseries_params()
@@ -698,15 +742,15 @@ def collect(
 
     rows: list[SeriesRow] = []
     for project in project_map(organization, projects).values():
-        rows.extend(_collect_project(_Window(organization, project, start, end, step)))
+        rows.extend(_collect_project(Window(organization, project, start, end, step)))
     return rows
 
 
-def _collect_project(window: _Window) -> Iterator[SeriesRow]:
+def _collect_project(window: Window) -> Iterator[SeriesRow]:
     if not Spans.filter_project(window.project):
-        yield from _ErrorCollector(window, request_envs=()).collect()
+        yield from ErrorCollector(window, request_envs=()).collect()
         return
     # Discover traffic scopes even when the collection window itself is silent.
     request_envs = _request_environments(window)
-    yield from _ErrorCollector(window, request_envs).collect()
-    yield from _SpanCollector(window, request_envs).collect()
+    yield from ErrorCollector(window, request_envs).collect()
+    yield from SpanCollector(window, request_envs).collect()
