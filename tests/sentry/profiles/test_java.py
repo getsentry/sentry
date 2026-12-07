@@ -229,16 +229,16 @@ def test_merge_jvm_frames_with_sample_v2_inline_expansion_remaps_stacks() -> Non
         },
     }
     jvm_frames = [
-        {"function": "a_inline", "index": 0, "module": "com.example.A"},
         {"function": "a_outer", "index": 0, "module": "com.example.A"},
+        {"function": "a_inline", "index": 0, "module": "com.example.A"},
     ]
 
     merge_jvm_frames_with_android_methods(jvm_frames, profile)
 
-    # index 0 -> new [0, 1]; index 1 (non-JVM) -> new [2]
-    assert profile["profile"]["stacks"] == [[0, 1, 2], [2, 0, 1]]
+    # Both stacks reference the inline chain leaf first.
+    assert profile["profile"]["stacks"] == [[1, 0, 2], [2, 1, 0]]
     assert [f["function"] for f in profile["profile"]["frames"]] == [
-        "a_inline",
         "a_outer",
+        "a_inline",
         "native_fn",
     ]

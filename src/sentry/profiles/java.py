@@ -230,6 +230,8 @@ def _merge_jvm_frames_with_sample_v2(jvm_frames: list[dict[str, Any]], profile: 
             _apply_jvm_frame_to_sample_v2_frame(jvm_frame, merged)
             new_indices.append(len(new_frames))
             new_frames.append(merged)
+        # Symbolicator returns inline frames caller first. Sample v2 stacks store the leaf first.
+        new_indices.reverse()
         index_map[old_index] = new_indices
 
     profile["profile"]["stacks"] = [
