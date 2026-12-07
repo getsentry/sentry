@@ -9,6 +9,7 @@ from sentry_protos.snuba.v1.trace_item_attribute_pb2 import (
     AttributeAggregation,
     AttributeKey,
     AttributeValue,
+    ExtrapolationMode,
     Function,
     StrArray,
 )
@@ -1104,6 +1105,15 @@ SPAN_FORMULA_DEFINITIONS = {
         formula_resolver=failure_rate,
         is_aggregate=True,
         valid_arithmetic=True,
+    ),
+    # Unweighted, so that the share times count_sample() is the number of sampled failures.
+    "failure_rate_sample": FormulaDefinition(
+        default_search_type="percentage",
+        arguments=[],
+        formula_resolver=failure_rate,
+        is_aggregate=True,
+        extrapolation_mode_override=ExtrapolationMode.EXTRAPOLATION_MODE_NONE,
+        private=True,
     ),
     "failure_rate_if": FormulaDefinition(
         default_search_type="percentage",

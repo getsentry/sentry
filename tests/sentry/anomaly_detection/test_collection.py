@@ -40,12 +40,14 @@ from sentry.anomaly_detection.inputs.measurements import (
 from sentry.anomaly_detection.inputs.query import ScopedSpans
 from sentry.anomaly_detection.inputs.shapes import DailyShapes
 from sentry.anomaly_detection.state import client
+from sentry.search.events.types import SnubaParams
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.rpc_dataset_common import LimitBy as SpanLimitBy
 from sentry.snuba.rpc_dataset_common import TableQuery
 from sentry.snuba.spans_rpc import Spans
-from sentry.testutils.cases import TestCase
+from sentry.testutils.cases import SnubaTestCase, SpanTestCase, TestCase
+from sentry.testutils.helpers.datetime import before_now
 from sentry.utils import snuba_rpc
 from sentry.utils.snuba import SnubaError
 
@@ -169,7 +171,7 @@ class TestCollection(TestCase):
                 "count()": 1000,
                 "count_sample()": 100,
                 "p95(span.duration)": 30.0,
-                "failure_rate()": 0.0,
+                "failure_rate_sample()": 0.0,
             }
             return [
                 TimeSeriesResponse(
@@ -672,6 +674,49 @@ class TestTraceLookup(TestCase):
             assert lookup.footprint(episode, START + 2 * MINUTE) is FOOTPRINT_DEFERRED
             assert lookup.footprint(episode, START + MINUTE) is None
         spans.assert_called_once()
+
+
+class TestSampledFailureRate(TestCase, SnubaTestCase, SpanTestCase):
+    def test_failure_share_counts_sampled_spans_regardless_of_sample_rate(self) -> None:
+        start = before_now(minutes=10)
+        spans = [
+            self.create_span({"sentry_tags": {"status": "ok"}}, start_ts=start) for _ in range(3)
+        ]
+        spans.append(
+            self.create_span(
+                {
+                    "sentry_tags": {"status": "internal_error"},
+                    "measurements": {"client_sample_rate": {"value": 0.01}},
+                },
+                start_ts=start,
+            )
+        )
+        self.store_spans(spans)
+        failure_share = measurements._COLLECTED_AGGREGATES[Metric.FAILURE_RATE]
+        samples = measurements._COLLECTED_AGGREGATES[Metric.COUNT_SAMPLE]
+
+        result = Spans.run_table_query(
+            params=SnubaParams(
+                organization=self.organization,
+                projects=[self.project],
+                start=start - MINUTE,
+                end=start + MINUTE,
+            ),
+            query_string="",
+            selected_columns=["failure_rate()", failure_share, samples],
+            orderby=None,
+            offset=0,
+            limit=1,
+            referrer=Referrer.ANOMALY_DETECTION_COLLECT.value,
+            config=ScopedSpans(fields_acl=measurements._PRIVATE_FUNCTIONS),
+            sampling_mode=None,
+        )
+
+        (row,) = result["data"]
+        # The one failed span weighs 100 of the 103 extrapolated spans.
+        assert row["failure_rate()"] == pytest.approx(100 / 103)
+        # Evaluation counts share x samples as failures: one of four.
+        assert row[failure_share] * row[samples] == pytest.approx(1)
 
 
 def test_failure_thresholds_scale_with_each_days_median_users() -> None:

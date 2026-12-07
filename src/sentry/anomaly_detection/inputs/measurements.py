@@ -54,6 +54,7 @@ from sentry.anomaly_detection.inputs.query import (
 )
 from sentry.anomaly_detection.state import client, org_key
 from sentry.search.eap.rpc_utils import and_trace_item_filters, or_trace_item_filters
+from sentry.search.eap.types import FieldsACL
 from sentry.search.events.types import SnubaParams, SnubaRow
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.rpc_dataset_common import LimitBy as SpanLimitBy
@@ -88,7 +89,7 @@ ERROR_RELEASE = "tags[sentry:release]"
 ERROR_METRICS = (Metric.COUNT, Metric.COUNT_UNIQUE_USER)
 SPAN_COUNTS = (Metric.COUNT, Metric.COUNT_SAMPLE)
 SPAN_LATENCY = (*SPAN_COUNTS, Metric.P95_DURATION)
-# The query aggregate of each collected metric, also its key in returned points.
+# The public query aggregate of each metric, as investigations and Explore run it.
 AGGREGATES = {
     Metric.COUNT: "count()",
     Metric.COUNT_SAMPLE: "count_sample()",
@@ -96,6 +97,11 @@ AGGREGATES = {
     Metric.P95_DURATION: "p95(span.duration)",
     Metric.FAILURE_RATE: "failure_rate()",
 }
+# Evaluation multiplies the failure share by count_sample(). The extrapolated share weights
+# each span by its sample rate, so with mixed rates in a slice the product misstates the
+# sampled failures. Collect the unweighted share; `series_query` keeps the public aggregate.
+_COLLECTED_AGGREGATES = AGGREGATES | {Metric.FAILURE_RATE: "failure_rate_sample()"}
+_PRIVATE_FUNCTIONS = FieldsACL(functions={"failure_rate_sample"})
 # Metrics derived from sampled spans: unknown in a bucket without samples.
 _SAMPLED_METRICS = (Metric.P95_DURATION, Metric.FAILURE_RATE)
 REQUEST_QUERY = "is_transaction:true"
@@ -526,7 +532,7 @@ class SpanQuery:
 
     @property
     def aggregates(self) -> list[str]:
-        return [AGGREGATES[metric] for metric in self.signal.metrics]
+        return [_COLLECTED_AGGREGATES[metric] for metric in self.signal.metrics]
 
     def filter_values(self, group: SeriesSlice) -> tuple[str, ...]:
         """The slice's value for each of `fields`."""
@@ -640,7 +646,7 @@ class SpanCollector:
 
     def _fetch_points(self, chunk: Window, query: SpanQuery) -> dict[SeriesSlice, list[SnubaRow]]:
         """Query the chunk's time series and return each slice's measured points in it."""
-        config = ScopedSpans()
+        config = ScopedSpans(fields_acl=_PRIVATE_FUNCTIONS)
         params = chunk.timeseries_params()
         resolver = Spans.get_resolver(params, config)
         group_filter = or_trace_item_filters(
@@ -707,9 +713,9 @@ class SpanCollector:
     ) -> Iterator[SeriesRow]:
         for point in points:
             timestamp = utc(point["time"])
-            has_samples = bool(number(point.get(AGGREGATES[Metric.COUNT_SAMPLE])))
+            has_samples = bool(number(point.get(_COLLECTED_AGGREGATES[Metric.COUNT_SAMPLE])))
             for metric in signal.metrics:
-                aggregate = AGGREGATES[metric]
+                aggregate = _COLLECTED_AGGREGATES[metric]
                 if aggregate not in point:
                     continue
                 value = number(point[aggregate])
