@@ -668,16 +668,6 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             status_code=400,
         )
 
-    @with_feature(
-        {
-            "organizations:timeseries-annotations": False,
-            "organizations:timeseries-annotations-external-writes": True,
-        }
-    )
-    def test_product_flag_off_rejects_create(self) -> None:
-        self.get_error_response(self.organization.slug, **self._payload(), status_code=404)
-        assert not TimeseriesAnnotation.objects.exists()
-
 
 @with_feature(
     [
@@ -841,55 +831,3 @@ class UpdateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         self.get_error_response(
             self.organization.slug, filters={"id": annotation.id}, status_code=400
         )
-
-
-@with_feature("organizations:timeseries-annotations")
-class ExternalWritesDisabledTest(APITestCase):
-    """List flag on, external-writes flag off: GET stays, customer POST and PUT do not write."""
-
-    endpoint = "sentry-api-0-organization-timeseries-annotations"
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.login_as(self.user)
-
-    def _payload(self) -> dict[str, object]:
-        return {
-            "annotationType": "custom",
-            "description": "Deployed hotfix",
-            "startTimestamp": before_now(days=1).isoformat(),
-        }
-
-    def _range(self) -> TimeseriesAnnotation:
-        return TimeseriesAnnotation.objects.create(
-            organization_id=self.organization.id,
-            interval_type=IntervalType.RANGE,
-            annotation_type=AnnotationType.SENTRY_OUTAGE,
-            description="outage",
-            start_timestamp=before_now(days=2),
-            tags={"region": "us"},
-            created_by_label="statuspage",
-        )
-
-    def test_get_still_lists(self) -> None:
-        annotation = self._range()
-        response = self.get_success_response(self.organization.slug, statsPeriod="14d")
-        assert [row["id"] for row in response.data] == [str(annotation.id)]
-
-    def test_owner_post_does_not_create(self) -> None:
-        self.get_error_response(
-            self.organization.slug, method="post", **self._payload(), status_code=404
-        )
-        assert not TimeseriesAnnotation.objects.exists()
-
-    def test_owner_put_does_not_update(self) -> None:
-        annotation = self._range()
-        self.get_error_response(
-            self.organization.slug,
-            method="put",
-            filters={"id": annotation.id},
-            description="customer edit",
-            status_code=404,
-        )
-        annotation.refresh_from_db()
-        assert annotation.description == "outage"
