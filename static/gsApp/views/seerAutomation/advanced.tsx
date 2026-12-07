@@ -1,7 +1,8 @@
 import {mutationOptions} from '@tanstack/react-query';
 import {z} from 'zod';
 
-import {AutoSaveForm, FieldGroup} from '@sentry/scraps/form';
+import {LinkButton} from '@sentry/scraps/button';
+import {AutoSaveForm, DisplayField, FieldGroup} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 
@@ -19,6 +20,7 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 
 import {InvestigationSlackChannelField} from 'getsentry/views/seerAutomation/components/investigationSlackChannelField';
 import {SeerSettingsPageBanners} from 'getsentry/views/seerAutomation/components/seerSettingsPageBanners';
+import {useSeerMissingRepository} from 'getsentry/views/seerAutomation/hooks/useSeerMissingRepository';
 
 const schema = z.object({enableSeerCoding: z.boolean()});
 
@@ -34,6 +36,7 @@ export default function SeerAutomationAdvancedSettings() {
     ),
   };
   const canWrite = useCanWriteSettings();
+  const missingRepository = useSeerMissingRepository();
 
   const orgEndpoint = getApiUrl('/organizations/$organizationIdOrSlug/', {
     path: {organizationIdOrSlug: organization.slug},
@@ -64,32 +67,45 @@ export default function SeerAutomationAdvancedSettings() {
       <Stack gap="lg" flex="1" minHeight="0">
         <SeerSettingsPageBanners />
         <FieldGroup>
-          <AutoSaveForm
-            name="enableSeerCoding"
-            schema={schema}
-            initialValue={organization.enableSeerCoding ?? true}
-            mutationOptions={orgMutationOpts}
-          >
-            {field => (
-              <field.Layout.Row
-                label={t('Enable Code Generation')}
-                hintText={tct(
-                  'Allow Seer to create PRs or branches in your repositories. This does not impact chat sessions where Seer Agent can always suggest code snippets or give examples. [docs:Read the docs] to learn more.',
-                  {
-                    docs: (
-                      <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/seer/autofix/#code-generation" />
-                    ),
-                  }
-                )}
-              >
-                <field.Switch
-                  checked={field.state.value}
-                  onChange={field.handleChange}
-                  disabled={!canWrite}
-                />
-              </field.Layout.Row>
-            )}
-          </AutoSaveForm>
+          {missingRepository ? (
+            <DisplayField.Row
+              label={t('Enable Code Generation')}
+              hintText={t(
+                'Seer can create PRs or branches once you connect a GitHub or GitLab repository.'
+              )}
+            >
+              <LinkButton size="sm" to={`/settings/${organization.slug}/repos/`}>
+                {t('Connect a repository')}
+              </LinkButton>
+            </DisplayField.Row>
+          ) : (
+            <AutoSaveForm
+              name="enableSeerCoding"
+              schema={schema}
+              initialValue={organization.enableSeerCoding ?? true}
+              mutationOptions={orgMutationOpts}
+            >
+              {field => (
+                <field.Layout.Row
+                  label={t('Enable Code Generation')}
+                  hintText={tct(
+                    'Allow Seer to create PRs or branches in your repositories. This does not impact chat sessions where Seer Agent can always suggest code snippets or give examples. [docs:Read the docs] to learn more.',
+                    {
+                      docs: (
+                        <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/seer/autofix/#code-generation" />
+                      ),
+                    }
+                  )}
+                >
+                  <field.Switch
+                    checked={field.state.value}
+                    onChange={field.handleChange}
+                    disabled={!canWrite}
+                  />
+                </field.Layout.Row>
+              )}
+            </AutoSaveForm>
+          )}
           {organization.features.includes('investigations-first-class-slack') ? (
             <InvestigationSlackChannelField />
           ) : null}
