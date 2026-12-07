@@ -10,6 +10,7 @@ from taskbroker_client.retry import Retry
 from taskbroker_client.state import current_task
 from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
+from sentry import options
 from sentry.replays.consumers.recording import commit_message, process_message
 from sentry.replays.lib.kafka import PROCESS_REPLAY_RECORDING_TASK_NAME, publish_replay_event
 from sentry.replays.lib.storage import (
@@ -208,7 +209,8 @@ def archive_replay(project_id: int, replay_id: str, timestamp: datetime) -> None
 )
 def run_bulk_replay_delete_job(
     replay_delete_job_id: int,
-    limit: int = 50,
+    # Unused. Kept so activations queued before the page size became an option still run.
+    limit: int | None = None,
     has_seer_data: bool = False,
     total_deleted: int = 0,
     window_offset_days: int = 0,
@@ -221,6 +223,8 @@ def run_bulk_replay_delete_job(
     are already gone (a swallowed 404) and re-publishes an archive event.
     """
     job = ReplayDeletionJobModel.objects.get(id=replay_delete_job_id)
+    # Read on every activation so a change reaches jobs that are already running.
+    limit = options.get("replay.bulk-delete.batch-size")
 
     # If this is the first run of the task we set the model to in-progress.
     if job.status == DeletionJobStatus.PENDING:
@@ -327,7 +331,6 @@ def run_bulk_replay_delete_job(
         # More pages in this window.
         run_bulk_replay_delete_job.delay(
             job.id,
-            limit=limit,
             has_seer_data=has_seer_data,
             total_deleted=new_total,
             window_offset_days=window_offset_days,
@@ -342,7 +345,6 @@ def run_bulk_replay_delete_job(
 
     run_bulk_replay_delete_job.delay(
         job.id,
-        limit=limit,
         has_seer_data=has_seer_data,
         total_deleted=new_total,
         window_offset_days=window_offset_days + 1,
