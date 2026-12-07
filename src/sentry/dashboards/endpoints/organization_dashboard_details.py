@@ -271,6 +271,7 @@ class OrganizationDashboardVisitEndpoint(OrganizationDashboardBase):
         "POST": ApiPublishStatus.PRIVATE,
     }
     permission_classes = (OrganizationDashboardVisitPermission,)
+    read_scope_write_methods = frozenset({"POST"})
 
     @extend_schema(
         operation_id="visitOrganizationDashboard",

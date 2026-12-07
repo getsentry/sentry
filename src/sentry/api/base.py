@@ -305,6 +305,11 @@ class Endpoint(APIView):
     # changing the outcome. Published as `x-sentry-idempotent`; see apidocs/README.md.
     # None means undeclared, which the schema build rejects for published writes.
     idempotent_methods: frozenset[HTTP_METHOD_NAME] | None = None
+    # Non-safe methods that may accept a read scope, such as `bundle:read_only` scopes. These
+    # APIs don't write to the org; they only write some metadata under the hood, such as when a
+    # user last opened something, who viewed a replay, or a Seer run that returns an unsaved
+    # draft. tests/sentry/auth/test_scope_bundles.py checks every other method.
+    read_scope_write_methods: frozenset[HTTP_METHOD_NAME] = frozenset()
     # How each method's request names the projects whose data it returns or changes,
     # for clients that limit a caller to some projects. Published as
     # `x-sentry-project-scope`; see apidocs/README.md. The schema build derives "path"

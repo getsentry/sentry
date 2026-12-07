@@ -179,6 +179,7 @@ class OrganizationDashboardGenerateEndpoint(OrganizationEndpoint):
         }
     )
     permission_classes = (OrganizationDashboardGeneratePermission,)
+    read_scope_write_methods = frozenset({"POST"})
 
     def post(self, request: Request, organization: Organization) -> Response:
         has_access, error = has_seer_access_with_detail(organization)

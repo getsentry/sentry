@@ -51,6 +51,7 @@ class IssueViewTitleGenerateEndpoint(OrganizationEndpoint):
     }
     owner = ApiOwner.ISSUES
     permission_classes = (IssueViewTitleGeneratePermission,)
+    read_scope_write_methods = frozenset({"POST"})
 
     def post(self, request: Request, organization: Organization) -> Response:
         serializer = IssueViewTitleGenerateSerializer(data=request.data)

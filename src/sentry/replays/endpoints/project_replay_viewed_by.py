@@ -97,6 +97,7 @@ class ReplayViewedByPermission(ProjectPermission):
 class ProjectReplayViewedByEndpoint(ProjectReplayEndpoint):
     publish_status = {"GET": ApiPublishStatus.PUBLIC, "POST": ApiPublishStatus.PRIVATE}
     permission_classes = (ReplayViewedByPermission,)
+    read_scope_write_methods = frozenset({"POST"})
 
     @extend_schema(
         operation_id="listProjectReplayViewedBy",

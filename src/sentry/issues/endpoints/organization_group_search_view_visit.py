@@ -29,6 +29,7 @@ class OrganizationGroupSearchViewVisitEndpoint(OrganizationEndpoint):
     owner = ApiOwner.ISSUES
     max_acceptable_duration = DEFAULT_DURATION_BUDGET
     permission_classes = (GroupSearchViewVisitPermission,)
+    read_scope_write_methods = frozenset({"POST"})
 
     def post(self, request: Request, organization: Organization, view_id: str) -> Response:
         """

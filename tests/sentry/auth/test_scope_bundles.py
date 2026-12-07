@@ -4,7 +4,6 @@ from django.conf import settings
 from django.test import override_settings
 
 from sentry.api.base import Endpoint
-from sentry.api.read_scope_writes import READ_SCOPE_WRITE_EXCEPTIONS
 from sentry.auth.scope_bundles import expand_scope_bundles
 from sentry.auth.services.auth.model import AuthenticatedToken
 from sentry.testutils.pytest.fixtures import django_db_all
@@ -84,8 +83,7 @@ def test_read_only_bundle_reaches_no_writes() -> None:
             writes.update(
                 (view_class.__qualname__, method, scope)
                 for method, scopes in scope_map.items()
-                if method not in READ_METHODS
-                and (view_class, method) not in READ_SCOPE_WRITE_EXCEPTIONS
+                if method not in READ_METHODS | view_class.read_scope_write_methods
                 for scope in READ_ONLY_BUNDLE & set(scopes)
             )
     assert writes == set()

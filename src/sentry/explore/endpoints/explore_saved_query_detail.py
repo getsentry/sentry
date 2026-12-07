@@ -204,6 +204,7 @@ class ExploreSavedQueryVisitEndpoint(ExploreSavedQueryBase):
         "POST": ApiPublishStatus.PRIVATE,
     }
     permission_classes = (ExploreSavedQueryVisitPermission,)
+    read_scope_write_methods = frozenset({"POST"})
 
     def has_feature(self, organization: Organization, request: Request) -> bool:
         return features.has(
