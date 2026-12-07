@@ -4,7 +4,6 @@ import {IconChat} from '@sentry/icons/chat';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconCode} from '@sentry/icons/code';
 import {useQuery} from '@tanstack/react-query';
-import upperFirst from 'lodash/upperFirst';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -295,9 +294,7 @@ function AgentToolCallRow({
             </Text>
           </ToolToggle>
           {reported && <Tag variant="info">{t('Reported')}</Tag>}
-          {failed && status && (
-            <Tag variant="danger">{upperFirst(status.replaceAll('_', ' '))}</Tag>
-          )}
+          {failed && <Tag variant="danger">{status}</Tag>}
         </Table.RowCell>
         <Table.RowCell>
           <Text size="sm" monospace variant="muted">
