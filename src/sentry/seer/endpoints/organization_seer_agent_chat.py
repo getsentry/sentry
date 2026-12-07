@@ -483,10 +483,12 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         if not has_access and (run_id is None or not has_seer_access):
             raise PermissionDenied(error)
 
-        # The rollout flag keeps new chats on Seer's default. A started chat still takes a pick,
-        # which moves a chat that runs on a picked model off a retired one.
-        can_pick_model = _can_pick_model(request, organization) and (
-            run_id is not None or can_pick_chat_model(organization, request.user)
+        # Without the rollout flag, new chats keep Seer's default. We still take a pick on a
+        # started chat, so a chat on a picked model can move off a retired one.
+        can_pick_model = (
+            _can_pick_model(request, organization)
+            if run_id is not None
+            else can_pick_chat_model(organization, request.user)
         )
         data = request.data
         if not can_pick_model and "model_selection" in data:

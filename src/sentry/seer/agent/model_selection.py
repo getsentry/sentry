@@ -63,9 +63,9 @@ def can_pick_chat_model(organization: Organization, actor: RequestPrincipal | No
     Token-billed organizations pay for the model, so only they pick it. The rollout flag lets us
     turn picking off without touching token billing.
     """
-    return features.has(
-        "organizations:token-billed-seer-enabled", organization, actor=actor
-    ) and features.has("organizations:seer-chat-model-selection", organization, actor=actor)
+    if not features.has("organizations:token-billed-seer-enabled", organization, actor=actor):
+        return False
+    return features.has("organizations:seer-chat-model-selection", organization, actor=actor)
 
 
 class ModelSelectionSerializer(serializers.Serializer):
