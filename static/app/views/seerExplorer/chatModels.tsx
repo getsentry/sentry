@@ -52,7 +52,7 @@ function seerModelsApiOptions(orgSlug: string | null) {
  * The models Seer chat offers, for organizations that pick the chat model. Undefined until
  * they load, and for other organizations.
  */
-export function useSeerModels(organization: Organization | null): SeerModels | undefined {
+function useSeerModels(organization: Organization | null): SeerModels | undefined {
   const canPickModel = !!organization && canPickSeerChatModel(organization);
   const {data} = useQuery(seerModelsApiOptions(canPickModel ? organization.slug : null));
   return data;
