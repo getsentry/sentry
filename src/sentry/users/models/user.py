@@ -61,6 +61,12 @@ RANDOM_PASSWORD_LENGTH = 32
 STAFF_ACCESS_FIELDS = frozenset(("is_staff", "is_superuser"))
 
 
+def _writes_staff_access(written_fields: Iterable[str] | None) -> bool:
+    if written_fields is None:
+        return True
+    return not STAFF_ACCESS_FIELDS.isdisjoint(written_fields)
+
+
 class UserManager(BaseManager["User"], DjangoUserManager["User"]):
     pass
 
@@ -219,7 +225,10 @@ class User(Model, AbstractBaseUser):
             transaction.atomic(using=router.db_for_write(User)),
             flush=False,
         ):
-            was_staff = User.read_staff_access(self.pk, written_fields=kwds.keys())
+            if _writes_staff_access(kwds.keys()):
+                was_staff = User.read_staff_access(self.pk)
+            else:
+                was_staff = self.is_staff or self.is_superuser
             result = super().update(*args, **kwds)
             for outbox in self.outboxes_for_update(was_staff=was_staff):
                 outbox.save()
@@ -250,7 +259,10 @@ class User(Model, AbstractBaseUser):
                             else None
                         )
                 written_fields = kwargs.get("update_fields")
-                was_staff = User.read_staff_access(self.pk, written_fields=written_fields)
+                if self.pk is not None and _writes_staff_access(written_fields):
+                    was_staff = User.read_staff_access(self.pk)
+                else:
+                    was_staff = self.is_staff or self.is_superuser
                 result = super().save(*args, **kwargs)
                 for outbox in self.outboxes_for_update(was_staff=was_staff):
                     outbox.save()
@@ -362,11 +374,7 @@ class User(Model, AbstractBaseUser):
             self.send_confirm_email_singular(email, is_new_user)
 
     @staticmethod
-    def read_staff_access(user_id: int | None, written_fields: Iterable[str] | None = None) -> bool:
-        if user_id is None:
-            return False
-        if written_fields is not None and STAFF_ACCESS_FIELDS.isdisjoint(written_fields):
-            return False
+    def read_staff_access(user_id: int) -> bool:
         stored_row = User.objects.filter(pk=user_id).values_list("is_staff", "is_superuser")
         stored_flags = stored_row.first()
         if stored_flags is None:
