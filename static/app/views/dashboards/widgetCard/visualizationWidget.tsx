@@ -1,6 +1,5 @@
 import {Fragment, memo} from 'react';
 import {Link} from 'react-router';
-import {useTheme} from '@emotion/react';
 import {IconArrow} from '@sentry/icons/arrow';
 import isEqual from 'lodash/isEqual';
 import omit from 'lodash/omit';
@@ -9,6 +8,7 @@ import trimStart from 'lodash/trimStart';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack, type ContainerProps} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {
@@ -285,7 +285,7 @@ function VisualizationWidgetContent({
   layerControl,
   widgetInterval,
 }: VisualizationWidgetContentProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const organization = useOrganization();
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
   const location = useLocation();
@@ -549,10 +549,10 @@ function VisualizationWidgetContent({
           />
         </Container>
         {footer}
-        <Stack flex={1} borderTop="primary" overflowY="auto">
+        <Stack flex={1} borderTopColor="primary" overflowY="auto">
           <Container flex={1} width="100%">
             {breakdownSort && (
-              <Container padding="sm xl" borderBottom="primary">
+              <Container padding="sm xl" borderBottomColor="primary">
                 <InfoText
                   size="sm"
                   variant="muted"

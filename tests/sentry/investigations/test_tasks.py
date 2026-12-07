@@ -1,0 +1,306 @@
+from typing import Any
+from uuid import uuid4
+
+from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
+from sentry.investigations.tasks import handle_workflow_run_events
+from sentry.notebooks.models import NotebookWorkflowRun
+from sentry.notifications.models.notificationthread import NotificationThread
+from sentry.seer.entrypoints.slack.investigation import _get_announcement_lock
+from sentry.testutils.cases import TestCase
+from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
+
+CHANNEL_ID = "CXXXXXXXXX3"
+ALERT_TS = "1712345678.111111"
+NEXT_STEPS = {
+    "suggestions": [
+        {"key": "add-index", "title": "Add an index", "rationale": "The query scans the table."},
+        {"key": "cache-cart", "title": "Cache the cart", "rationale": "The cart rarely changes."},
+    ]
+}
+
+
+class HandleWorkflowRunEventsTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.investigation = self.create_notebook(
+            organization=self.organization,
+            title="Checkout is slow",
+            summary="A slow query blocked checkout",
+        )
+        self.workflow_run = self.create_run()
+        self.create_integration(
+            organization=self.organization,
+            external_id="TXXXXXXXXX",
+            provider="slack_staging",
+            metadata={"access_token": "xoxb-xxxxxxxxx-xxxxxxxxxx-xxxxxxxxxxxx"},
+        )
+        self.organization.update_option("sentry:first_class_slack_seer_channel", CHANNEL_ID)
+        # Each batch of run events refreshes the announcement's card.
+        update_patch = mock_slack_response("chat_update", body={"ok": True})
+        self.update = update_patch.start()
+        self.addCleanup(update_patch.stop)
+
+    def create_run(self) -> WorkflowRun:
+        run = WorkflowRun.objects.create(
+            uuid=uuid4(),
+            organization=self.organization,
+            user_id=self.user.id,
+            request_id=uuid4(),
+            definition={},
+            checkpoint={},
+        )
+        NotebookWorkflowRun.objects.create(
+            organization=self.organization, run_id=run.uuid, notebook=self.investigation
+        )
+        return run
+
+    def add_node(self, node_id: str, **state: Any) -> WorkflowNodeRun:
+        return WorkflowNodeRun.objects.create(
+            run=self.workflow_run,
+            uuid=uuid4(),
+            checkpoint={"node_id": node_id, "status": "succeeded", "state": state},
+        )
+
+    def add_supported_report(self) -> None:
+        judgment = self.add_node(
+            "judge",
+            output_schema="HypothesisJudgmentArtifact",
+            output={"verdict": "supported", "confidence": 0.9, "rationale": "Because."},
+        )
+        self.add_node(
+            "notebook/metadata", output={"primaryHypothesisKey": f"hypothesis-{judgment.uuid}"}
+        )
+
+    def judge(self, *verdicts: tuple[str, str, float]) -> None:
+        self.add_node(
+            "broad_scan",
+            output_schema="BroadScanArtifact",
+            output={"summary": "Checkout errors jumped after the 14:00 deploy."},
+        )
+        for statement, verdict, confidence in verdicts:
+            self.add_node(
+                f"n_{uuid4().hex}",
+                input={"hypothesis": {"statement": statement}},
+                output_schema="HypothesisJudgmentArtifact",
+                output={"verdict": verdict, "confidence": confidence, "rationale": "Because."},
+            )
+        self.add_succeeded_event("judge")
+        handle_workflow_run_events(self.workflow_run.id)
+
+    def add_succeeded_event(self, node_id: str) -> None:
+        WorkflowRunEvent.objects.create(
+            run=self.workflow_run,
+            version=2,
+            kind=WorkflowRunEvent.Kind.NODE_STATUS_CHANGED,
+            payload={"node_id": node_id, "status": "succeeded"},
+        )
+
+    def write_metadata(self) -> None:
+        NotebookWorkflowRun.objects.filter(run_id=self.workflow_run.uuid).update(
+            delivered={"metadata": "revision"}
+        )
+
+    def finish_report(self) -> None:
+        self.add_supported_report()
+        self.write_metadata()
+        self.add_succeeded_event("notebook/metadata")
+        handle_workflow_run_events(self.workflow_run.id)
+
+    def finish_next_steps(self, output: dict[str, Any]) -> None:
+        self.add_node("notebook/next_steps", output=output)
+        self.add_succeeded_event("notebook/next_steps")
+        handle_workflow_run_events(self.workflow_run.id)
+
+    def assert_next_steps_reply(self, call: Any) -> None:
+        assert call.kwargs["channel"] == CHANNEL_ID
+        assert call.kwargs["thread_ts"] == ALERT_TS
+        assert call.kwargs["text"] == "Here's what you should do next:"
+        heading, first, second = call.kwargs["blocks"]
+        assert heading.text.text == "Here's what you should do next:"
+        assert first.text.text == "*1. Add an index*\nThe query scans the table."
+        assert second.text.text == "*2. Cache the cart*\nThe cart rarely changes."
+
+    def test_finished_summary_with_a_supported_hypothesis_is_posted_to_slack(self) -> None:
+        self.add_supported_report()
+
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.add_succeeded_event("notebook/metadata")
+            with _get_announcement_lock(str(self.workflow_run.uuid)).acquire():
+                handle_workflow_run_events(self.workflow_run.id)
+            post.assert_not_called()
+
+            self.add_succeeded_event("notebook/metadata")
+            handle_workflow_run_events(self.workflow_run.id)
+
+        post.assert_called_once()
+        assert post.call_args.kwargs["channel"] == CHANNEL_ID
+        assert post.call_args.kwargs["text"] == "Seer looked into an alert"
+        (card,) = post.call_args.kwargs["metadata"].entities
+        assert card.to_dict()["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
+        thread = NotificationThread.objects.get(object_id=self.investigation.id)
+        assert thread.provider_data["announced_run_id"] == str(self.workflow_run.uuid)
+        assert not self.workflow_run.events.filter(handled_at__isnull=True).exists()
+
+        WorkflowRunEvent.objects.create(
+            run=self.workflow_run,
+            version=2,
+            kind=WorkflowRunEvent.Kind.NODE_STATUS_CHANGED,
+            payload={"node_id": "judge", "status": "running"},
+        )
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_update", body={"ok": True}) as update,
+            self.tasks(),
+        ):
+            handle_workflow_run_events(self.workflow_run.id)
+
+        assert update.call_args.kwargs["channel"] == CHANNEL_ID
+        assert update.call_args.kwargs["ts"] == ALERT_TS
+        (entity,) = update.call_args.kwargs["metadata"]["entities"]
+        assert entity["external_ref"]["id"] == f"{self.organization.id}:{self.investigation.id}"
+
+        # A later run's report is announced, and the earlier announcement is refreshed too.
+        self.investigation.update(title="Checkout is slow because of a lock")
+        self.workflow_run = self.create_run()
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response(
+                "chat_postMessage", body={"ok": True, "ts": "1712345999.222222"}
+            ) as post,
+            mock_slack_response("chat_update", body={"ok": True}) as update,
+            self.tasks(),
+        ):
+            self.finish_report()
+
+        post.assert_called_once()
+        assert sorted(call.kwargs["ts"] for call in update.call_args_list) == [
+            ALERT_TS,
+            "1712345999.222222",
+        ]
+        assert {call.kwargs["text"] for call in update.call_args_list} == {
+            "Seer looked into an alert"
+        }
+
+    def test_alert_is_posted_once_the_hypotheses_are_judged(self) -> None:
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(
+                ("A deploy broke checkout", "supported", 0.6),
+                ("A bad index slowed checkout", "supported", 0.9),
+                ("Traffic grew", "refuted", 0.95),
+            )
+            post.assert_called_once()
+            self.finish_report()
+
+        post.assert_called_once()
+        (card,) = post.call_args.kwargs["metadata"].entities
+        payload = card.to_dict()["entity_payload"]
+        assert payload["attributes"]["title"]["text"] == "A bad index slowed checkout"
+        assert payload["custom_fields"][0]["value"] == (
+            "Checkout errors jumped after the 14:00 deploy."
+        )
+        thread = NotificationThread.objects.get(object_id=self.investigation.id)
+        assert thread.provider_data["alert_headline"] == "A bad index slowed checkout"
+
+    def test_card_switches_to_the_notebook_once_it_is_written(self) -> None:
+        self.investigation.update(title="Untitled investigation", summary=None)
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}),
+            self.tasks(),
+        ):
+            self.judge(("A bad index slowed checkout", "supported", 0.9))
+            self.investigation.update(
+                title="Checkout is slow", summary="A slow query blocked checkout"
+            )
+            self.finish_report()
+
+        (entity,) = self.update.call_args.kwargs["metadata"]["entities"]
+        payload = entity["entity_payload"]
+        assert payload["attributes"]["title"]["text"] == "Checkout is slow"
+        assert payload["custom_fields"][0]["value"] == "A slow query blocked checkout"
+
+    def test_alert_uses_the_notebook_when_it_is_written_first(self) -> None:
+        self.add_supported_report()
+        self.write_metadata()
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("A bad index slowed checkout", "supported", 0.9))
+
+        (card,) = post.call_args.kwargs["metadata"].entities
+        assert card.to_dict()["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
+
+    def test_nothing_is_posted_when_judge_supports_nothing(self) -> None:
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("Traffic grew", "refuted", 0.95), ("A cache expired", "inconclusive", 0.4))
+
+        post.assert_not_called()
+
+    def test_next_steps_finished_after_the_alert_are_posted_in_its_thread(self) -> None:
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.finish_report()
+            assert post.call_count == 1
+            self.finish_next_steps(NEXT_STEPS)
+
+        assert post.call_count == 2
+        self.assert_next_steps_reply(post.call_args_list[1])
+        thread = NotificationThread.objects.get(object_id=self.investigation.id)
+        assert thread.provider_data["next_steps_sent"] is True
+
+    def test_next_steps_finished_before_the_alert_are_posted_once_it_is_sent(self) -> None:
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.finish_next_steps(NEXT_STEPS)
+            post.assert_not_called()
+            self.finish_report()
+
+        assert post.call_count == 2
+        assert post.call_args_list[0].kwargs["text"] == "Seer looked into an alert"
+        self.assert_next_steps_reply(post.call_args_list[1])
+
+    def test_next_steps_are_posted_once(self) -> None:
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.finish_report()
+            self.finish_next_steps(NEXT_STEPS)
+            self.add_succeeded_event("notebook/next_steps")
+            handle_workflow_run_events(self.workflow_run.id)
+
+        assert post.call_count == 2
+
+    def test_nothing_is_posted_when_there_are_no_next_steps(self) -> None:
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.finish_report()
+            self.finish_next_steps({"suggestions": []})
+
+        post.assert_called_once()
+        thread = NotificationThread.objects.get(object_id=self.investigation.id)
+        assert "next_steps_sent" not in thread.provider_data

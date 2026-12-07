@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import {mergeProps, mergeRefs} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
@@ -41,11 +42,11 @@ import {groupProjectsByMembership} from 'sentry/utils/project/groupProjectsByMem
 import {sortProjectsByBookmarkAndMembership} from 'sentry/utils/project/sortProjects';
 import {resolveRoute} from 'sentry/utils/resolveRoute';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useOrganizations} from 'sentry/utils/useOrganizations';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useSessionStorage} from 'sentry/utils/useSessionStorage';
+import {usePrimaryNavigation} from 'sentry/views/navigation/primaryNavigationContext';
 import {
   SettingsNavigationTourElement,
   useSettingsNavigationTour,
@@ -77,6 +78,7 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
   const {canSwitch} = useOrganizationSwitcher();
   const createOrganizationLink = useCreateOrganizationLink();
   const theme = useTheme();
+  const {overlayOffset} = usePrimaryNavigation();
   const portalContainerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -340,6 +342,7 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
       zIndex={theme.zIndex.modal}
       trigger={trigger}
       position="right-start"
+      offset={overlayOffset}
       minMenuWidth={200}
       items={[
         {

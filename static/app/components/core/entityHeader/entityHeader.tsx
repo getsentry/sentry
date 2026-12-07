@@ -1,5 +1,8 @@
+import {useTheme} from '@emotion/react';
+
 import {Container, Flex, Grid, Stack, useHasContainerQuery} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
+import type {ContainerBreakpointSize} from '@sentry/scraps/theme';
 
 import {Placeholder} from 'sentry/components/placeholder';
 
@@ -19,7 +22,9 @@ import type {EntityHeaderStatProps} from './items/entityHeaderStat';
 import {EntityHeaderStat} from './items/entityHeaderStat';
 import type {EntityHeaderTitleProps} from './items/entityHeaderTitle';
 import {EntityHeaderTitle} from './items/entityHeaderTitle';
-import {METADATA_ROW_HEIGHT, METADATA_TEXT_HEIGHT, ROW_HEIGHT} from './constants';
+import {CONTEXT_ROW_HEIGHT, CONTEXT_TEXT_HEIGHT, ROW_HEIGHT} from './constants';
+
+type EntityHeaderMaxWidth = Exclude<ContainerBreakpointSize, 'zero'>;
 
 export interface EntityHeaderProps {
   /**
@@ -30,6 +35,15 @@ export interface EntityHeaderProps {
    * Renders every slot as a correctly sized skeleton.
    */
   isLoading?: boolean;
+  /**
+   * Caps the content to a size on the container scale and centers it, so the
+   * header lines up with a body column of the same width. The band's
+   * background and border still span the page.
+   *
+   * Takes a container-scale token from `'3xs'` (320px) to `'5xl'` (1280px).
+   * Leave it out to keep the content full width.
+   */
+  maxWidth?: EntityHeaderMaxWidth;
   /**
    * Supporting facts, rendered as a wrapping row beneath the title.
    *
@@ -81,15 +95,15 @@ function getGridTemplate({
   }
 
   return {
-    columns: {zero: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, max-content)'},
+    columns: {zero: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) minmax(0, max-content)'},
     areas: hasContext
       ? {
           zero: `"title" "context" "stats"`,
           // One source order cannot match both templates, so it follows the
           // stacked one, where reading order and visual order agree.
-          lg: `"title stats" "context context"`,
+          xl: `"title stats" "context context"`,
         }
-      : {zero: `"title" "stats"`, lg: `"title stats"`},
+      : {zero: `"title" "stats"`, xl: `"title stats"`},
   } as const;
 }
 
@@ -105,12 +119,14 @@ function getGridTemplate({
  */
 export function EntityHeader({
   isLoading,
+  maxWidth,
   metadata,
   stats,
   people,
   subtitle,
   title,
 }: EntityHeaderProps) {
+  const theme = useTheme();
   const hasParentQueryContainer = useHasContainerQuery();
 
   const visibleStats = (stats?.items ?? [])
@@ -159,15 +175,17 @@ export function EntityHeader({
   const {columns, areas} = getGridTemplate({hasStatsRow, hasContext});
 
   const header = (
-    <Container
+    <Grid
       as="header"
       padding="md xl"
       background="primary"
-      borderBottom="primary"
+      borderBottomColor="primary"
       flexShrink={0}
       // Otherwise the band is simply empty until the data lands, and then
       // silently is not.
       aria-busy={isAnyLoading}
+      columns={maxWidth ? `minmax(0, ${theme.container[maxWidth]})` : 'minmax(0, 1fr)'}
+      justify="center"
     >
       <Grid columns={columns} areas={areas} gap="sm" align="start">
         <Container area="title" minWidth={0}>
@@ -177,9 +195,9 @@ export function EntityHeader({
         {hasContext && (
           <Stack area="context" minWidth={0}>
             {hasSubtitle && (
-              <Flex align="center" minWidth={0} minHeight={METADATA_TEXT_HEIGHT}>
+              <Flex align="center" minWidth={0} minHeight={CONTEXT_ROW_HEIGHT}>
                 {isLoading ? (
-                  <Placeholder width="320px" height={METADATA_TEXT_HEIGHT} />
+                  <Placeholder width="320px" height={CONTEXT_TEXT_HEIGHT} />
                 ) : (
                   <Text size="md" density="comfortable" ellipsis>
                     {subtitle}
@@ -196,7 +214,6 @@ export function EntityHeader({
                 gap="md"
                 wrap="wrap"
                 minWidth={0}
-                minHeight={METADATA_ROW_HEIGHT}
               >
                 {metadataSlots.map(({item, index, hasGraphic}, position) => {
                   const isLast = position === metadataSlots.length - 1;
@@ -222,7 +239,7 @@ export function EntityHeader({
             gap="xl"
             wrap="wrap"
             minHeight={ROW_HEIGHT}
-            justifySelf={{zero: 'start', lg: 'end'}}
+            justifySelf={{zero: 'start', xl: 'end'}}
           >
             {hasPeople && people && (
               <EntityHeaderPeople {...people} isLoading={peopleLoading} />
@@ -256,7 +273,7 @@ export function EntityHeader({
           </Flex>
         )}
       </Grid>
-    </Container>
+    </Grid>
   );
 
   if (hasParentQueryContainer) {

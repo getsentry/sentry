@@ -6,14 +6,13 @@ import {parseAsBoolean, useQueryState} from 'nuqs';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Stack, Grid} from '@sentry/scraps/layout';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {List} from 'sentry/components/list';
 import {ListItem} from 'sentry/components/list/listItem';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Panel} from 'sentry/components/panels/panel';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {DetailedProject} from 'sentry/types/project';
@@ -105,7 +104,7 @@ export function PlayStationSettings({organization, project}: Props) {
         error_count: credentialErrors.length,
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [credentialErrors]);
 
   const isSetupInstructionsOpen = setupInstructions ?? false;
@@ -165,17 +164,17 @@ export function PlayStationSettings({organization, project}: Props) {
             <StyledSimpleTable
               columns={CREDENTIAL_COLUMNS}
               header={
-                <SimpleTable.HeaderRow>
-                  <SimpleTable.HeaderCell>{t('Client ID')}</SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell>{t('Created At')}</SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell>{t('Created By')}</SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell />
-                </SimpleTable.HeaderRow>
+                <Table.HeaderRow>
+                  <Table.HeaderCell>{t('Client ID')}</Table.HeaderCell>
+                  <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+                  <Table.HeaderCell>{t('Created At')}</Table.HeaderCell>
+                  <Table.HeaderCell>{t('Created By')}</Table.HeaderCell>
+                  <Table.HeaderCell />
+                </Table.HeaderRow>
               }
             >
               {isLoading ? (
-                <SimpleTable.Loading />
+                <Table.Loading />
               ) : (
                 tempestCredentials?.map(credential => (
                   <CredentialRow
@@ -194,7 +193,7 @@ export function PlayStationSettings({organization, project}: Props) {
   );
 }
 
-const StyledSimpleTable = styled(SimpleTable)`
+const StyledSimpleTable = styled(Table)`
   width: 100%;
 `;
 

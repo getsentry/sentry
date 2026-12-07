@@ -6,12 +6,7 @@ import {defineConfig} from '@rsbuild/core';
 import type {ProxyOptions, RsbuildConfig, ServerConfig} from '@rsbuild/core';
 import {pluginBasicSsl} from '@rsbuild/plugin-basic-ssl';
 import {RsdoctorRspackPlugin} from '@rsdoctor/core';
-import type {
-  Configuration,
-  OptimizationSplitChunksCacheGroup,
-  RuleSetRule,
-  SwcLoaderOptions,
-} from '@rspack/core';
+import type {Configuration, RuleSetRule, SwcLoaderOptions} from '@rspack/core';
 import rspack from '@rspack/core';
 import {ReactRefreshRspackPlugin} from '@rspack/plugin-react-refresh';
 import {sentryWebpackPlugin} from '@sentry/bundler-plugins/webpack';
@@ -131,70 +126,20 @@ const typeLoaderPath = path.resolve(
   'static/app/stories/typeLoader.ts'
 );
 
-// Locale compilation and optimizations.
-//
-// Locales are code-split from the app and vendor chunk into separate chunks
-// that will be loaded by layout.html depending on the users configured locale.
-//
-// Code splitting happens using the splitChunks plugin, configured under the
-// `optimization` key of the webpack module. We create chunk (cache) groups for
-// each of our supported locales and extract the PO files and moment.js locale
-// files into each chunk.
-//
-// A plugin is used to remove the locale chunks from the app entry's chunk
-// dependency list, so that our compiled bundle does not expect that *all*
-// locale chunks must be loaded
-const localeCatalogPath = path.join(
-  import.meta.dirname,
-  'src',
-  'sentry',
-  'locale',
-  'catalogs.json'
+// Moment locales to build: each language in locale/catalogs.json plus its base
+// language, since moment names most locales `sv`, not `sv-se`.
+const {supported_locales: supportedLocales}: {supported_locales: string[]} = JSON.parse(
+  fs.readFileSync(
+    path.join(import.meta.dirname, 'src', 'sentry', 'locale', 'catalogs.json'),
+    'utf8'
+  )
 );
-
-type LocaleCatalog = {supported_locales: string[]};
-
-const localeCatalog: LocaleCatalog = JSON.parse(
-  fs.readFileSync(localeCatalogPath, 'utf8')
+const momentLocales = new Set(
+  supportedLocales.flatMap(locale => {
+    const language = locale.toLowerCase().replace('_', '-');
+    return [language, language.split('-')[0]!];
+  })
 );
-
-// Translates a locale name to a language code.
-//
-// * po files are kept in a directory represented by the locale name [0]
-// * moment.js locales are stored as language code files
-//
-// [0] https://docs.djangoproject.com/en/2.1/topics/i18n/#term-locale-name
-const localeToLanguage = (locale: string) => locale.toLowerCase().replace('_', '-');
-const supportedLocales = localeCatalog.supported_locales;
-const supportedLanguages = supportedLocales.map(localeToLanguage);
-
-// A mapping of chunk groups used for locale code splitting
-const localeChunkGroups: Record<string, OptimizationSplitChunksCacheGroup> = {};
-
-for (const locale of supportedLocales) {
-  // No need to split the english locale out as it will be completely empty and
-  // is not included in the django layout.html.
-  if (locale === 'en') {
-    continue;
-  }
-
-  const language = localeToLanguage(locale);
-  const group = `locale/${language}`;
-
-  // We are defining a chunk that combines the django language files with
-  // moment's locales as if you want one, you will want the other.
-  //
-  // In the application code you will still need to import via their module
-  // paths and not the chunk name
-  localeChunkGroups[group] = {
-    chunks: 'async',
-    name: group,
-    test: new RegExp(
-      `(locale\\/${locale}\\/.*\\.po$)|(moment\\/locale\\/${language}\\.js$)`
-    ),
-    enforce: true,
-  };
-}
 
 const DEFINED_ENV_VARS = {
   'process.env.IS_ACCEPTANCE_TEST': JSON.stringify(IS_ACCEPTANCE_TEST),
@@ -210,7 +155,7 @@ const swcReactLoaderConfig = (options: {reactCompiler: boolean}): SwcLoaderOptio
   env: {
     mode: 'usage',
     // https://rspack.rs/guide/features/builtin-swc-loader#polyfill-injection
-    coreJs: '3.45.0',
+    coreJs: '3.51.0',
     targets: packageJson.browserslist.production,
     shippedProposals: true,
   },
@@ -353,10 +298,7 @@ const appConfig: Configuration = {
           {
             include: /node_modules/,
             // core-js: Avoids recompiling core-js based on usage imports
-            // react-select: Ships pre-compiled ESM with emotion's keyframes already
-            // compiled via swc. Re-processing with @swc/plugin-emotion causes
-            // "illegal escape sequence" warnings in dev mode.
-            exclude: /node_modules[\\/](core-js|react-select)/,
+            exclude: /node_modules[\\/]core-js/,
             loader: 'builtin:swc-loader',
             options: swcReactLoaderConfig({reactCompiler: false}),
           },
@@ -420,28 +362,22 @@ const appConfig: Configuration = {
   },
   plugins: [
     /**
-     * Without this, webpack will chunk the locales but attempt to load them all
-     * eagerly.
+     * Moment's own `require('./locale/' + name)` would bundle every locale.
+     * initializeLocale imports the one it needs instead.
      */
     new rspack.IgnorePlugin({contextRegExp: /moment$/, resourceRegExp: /^\.\/locale$/}),
 
     /**
-     * Restrict translation files that are pulled in through app/translations.jsx
-     * and through moment/locale/* to only those which we create bundles for via
-     * locale/catalogs.json.
+     * Only emit the moment locales for languages in locale/catalogs.json.
      *
-     * Without this, webpack will still output all of the unused locale files despite
-     * the application never loading any of them.
+     * The regex replaces the one inferred from the import and keeps only
+     * `./<name>.js` keys, so initializeLocale must import moment locales with
+     * the `.js` extension.
      */
     new rspack.ContextReplacementPlugin(
-      /sentry-locale$/,
-      path.join(import.meta.dirname, 'src', 'sentry', 'locale', path.sep),
-      true,
-      new RegExp(`(${supportedLocales.join('|')})/.*\\.po$`)
-    ),
-    new rspack.ContextReplacementPlugin(
-      /moment\/locale/,
-      new RegExp(`(${supportedLanguages.join('|')})\\.js$`)
+      /moment[/\\]locale$/,
+      false,
+      new RegExp(`^\\./(${[...momentLocales].join('|')})\\.js$`)
     ),
 
     /**
@@ -493,6 +429,15 @@ const appConfig: Configuration = {
     alias: {
       'sentry-images': path.join(staticPrefix, 'images'),
       'sentry-logos': path.join(sentryDjangoAppPath, 'images', 'logos'),
+      // The package's `variables.css` imports the built copy in dist/, which the app doesn't build.
+      '@sentry/scraps/variables.css$': path.join(
+        staticPrefix,
+        'packages',
+        'scraps',
+        'src',
+        'theme',
+        'variables.css'
+      ),
       'getsentry-images': path.join(staticPrefix, 'images'),
       'getsentry-test': path.join(import.meta.dirname, 'tests', 'js', 'getsentry-test'),
 
@@ -554,7 +499,6 @@ const appConfig: Configuration = {
       maxInitialRequests: 10, // (default: 30)
       maxAsyncRequests: 10, // (default: 30)
       cacheGroups: {
-        ...localeChunkGroups,
         // Keep charting in one chunk that only changes when echarts is
         // upgraded, so it stays cached across deploys
         echarts: {
@@ -600,7 +544,7 @@ const workerConfig: Configuration = {
           env: {
             mode: 'usage',
             // https://rspack.rs/guide/features/builtin-swc-loader#polyfill-injection
-            coreJs: '3.45.0',
+            coreJs: '3.51.0',
             targets: packageJson.browserslist.production,
             shippedProposals: true,
           },
@@ -618,11 +562,6 @@ const workerConfig: Configuration = {
   plugins: [
     // Disable progress bar
     new rspack.ProgressPlugin(() => {}),
-    /**
-     * Without this, webpack will chunk the locales but attempt to load them all
-     * eagerly.
-     */
-    new rspack.IgnorePlugin({contextRegExp: /moment$/, resourceRegExp: /^\.\/locale$/}),
 
     /**
      * Defines environment specific flags.

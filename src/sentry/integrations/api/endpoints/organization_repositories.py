@@ -10,6 +10,7 @@ from sentry.api.bases.organization import (
     OrganizationEndpoint,
     OrganizationIntegrationsLoosePermission,
 )
+from sentry.api.client_kind import ClientKind, get_client_kind
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.repository import (
@@ -129,6 +130,9 @@ class OrganizationRepositoriesEndpoint(OrganizationEndpoint):
         elif status:
             queryset = queryset.none()
 
+        if get_client_kind(request) == ClientKind.SEER:
+            queryset = queryset.filter(integration_id__isnull=False)
+
         response = self.paginate(
             request=request,
             queryset=queryset,
@@ -144,7 +148,7 @@ class OrganizationRepositoriesEndpoint(OrganizationEndpoint):
             return Response(status=401)
         provider_id = request.data.get("provider")
 
-        if provider_id is None or not provider_id.startswith("integrations:"):
+        if not isinstance(provider_id, str) or not provider_id.startswith("integrations:"):
             return Response({"error_type": "validation"}, status=400)
 
         try:

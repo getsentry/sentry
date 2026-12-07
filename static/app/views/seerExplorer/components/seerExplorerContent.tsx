@@ -9,26 +9,23 @@ import {
   type ReactNode,
 } from 'react';
 import styled from '@emotion/styled';
+import {mergeRefs} from '@react-aria/utils';
 import {IconClose} from '@sentry/icons/close';
-import {IconRefresh} from '@sentry/icons/refresh';
 import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import type {ComposerValue} from '@sentry/scraps/composer';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {usePictureInPicture} from '@sentry/scraps/pictureInPicture';
-import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
+import {useAutofixCreditCheck} from 'sentry/components/events/autofix/autofixCredits';
 import {SINGLE_RUN_FEATURE_ID} from 'sentry/components/events/autofix/useExplorerAutofix';
 import {
   AutofixChatProvider,
   useAutofixOutOfCreditsEmbeds,
   type SendMessageOptions,
 } from 'sentry/components/seer/autofixChatContext';
-import {SeerCreditUsageMeter} from 'sentry/components/seer/outOfCredits/seerCreditUsageMeter';
-import {SeerOutOfCreditsCta} from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
 import {SEER_AGENTS_PROJECT_ID} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
@@ -80,17 +77,14 @@ import {ChatPromptMessage} from './chat/chatPrompt';
 import {groupTranscript, ResponseGroup} from './chat/responseGroup';
 import {findLatestTodos} from './chat/toolUse';
 import {BlockComponent} from './chat';
-import {EmptyState} from './emptyState';
+import {ComposerAlertSlot, getComposerAlert} from './composerAlertSlot';
+import {EmptyState, getSuggestionsExitDelay} from './emptyState';
 import {useExplorerMenu} from './explorerMenu';
 import {InputSection} from './inputSection';
-import {
-  isReauthEnabled,
-  PendingUserInputDock,
-  PendingUserInputPicker,
-} from './pendingUserInputDock';
+import {getPendingUserInputPrompt, isReauthEnabled} from './pendingUserInputDock';
 import {SeerExplorerHeader} from './seerExplorerHeader';
 import {SeerExplorerSettingsMenu} from './seerExplorerSettingsMenu';
-import {UpdateSlackAlert} from './updateSlackAlert';
+import {SeerSelectionToggle} from './seerSelectionToggle';
 
 export const INPUT_STORAGE_KEY_PREFIX = 'seer-explorer-draft';
 
@@ -123,7 +117,7 @@ function SidebarHeaderShell({
       height={`${PRIMARY_HEADER_HEIGHT}px`}
       padding="0 lg"
       background="primary"
-      borderBottom="primary"
+      borderBottomColor="primary"
       flexShrink={0}
     >
       <Button
@@ -143,7 +137,9 @@ export function SeerExplorerContent({
   getPageReferrer,
   initialQuery,
   appendInitialQuery,
+  autoFocusComposer = true,
   onClose,
+  onPopOut,
   renderHeader,
   sidebarPosition,
   onSidebarPositionChange,
@@ -153,7 +149,14 @@ export function SeerExplorerContent({
   onClose: () => void;
   /** Submit `initialQuery` into the open run rather than only an empty one. */
   appendInitialQuery?: boolean;
+  /** Focus the composer on mount. Off when Seer opened without a user action. */
+  autoFocusComposer?: boolean;
   initialQuery?: string;
+  /**
+   * Hides the current surface once its content moves to the popped-out window.
+   * Defaults to `onClose`.
+   */
+  onPopOut?: () => void;
   onSidebarPositionChange?: (position: SeerExplorerSidebarPosition) => void;
   /** Surface chrome for the header. Defaults to the sidebar shell. */
   renderHeader?: RenderHeader;
@@ -198,7 +201,7 @@ export function SeerExplorerContent({
       // happened to be left last time.
       preferInitialWindowPlacement: true,
     })
-      .then(() => onClose())
+      .then(() => (onPopOut ?? onClose)())
       .catch(() => {
         // Failed to open the PiP window — keep the current surface open.
       });
@@ -219,6 +222,7 @@ export function SeerExplorerContent({
     runId,
     sessionData,
     featureId,
+    ownerOnly,
     isPolling,
     isError,
     hasSessionLoadError,
@@ -231,8 +235,6 @@ export function SeerExplorerContent({
     respondToUserInput,
     interruptRun,
     hasSentInterrupt,
-    overrideBashModeEnabled,
-    setOverrideBashModeEnabled,
   } = useSeerExplorer();
 
   // Persist the input draft per-run so drawer closes / run switches
@@ -280,28 +282,33 @@ export function SeerExplorerContent({
     }
   }, [requestError, chatDispatch]);
 
-  const readOnly =
+  const ownedByOther =
     sessionData?.owner_user_id !== undefined &&
     sessionData.owner_user_id !== null &&
     sessionData.owner_user_id.toString() !== user.id;
+  const readOnly = ownedByOther && ownerOnly;
 
   const blocks = useMemo(() => sessionData?.blocks || [], [sessionData?.blocks]);
-  // React Compiler could not prove this memoization is preserved; it bails out on
-  // code this callback depends on. Revisit once those bailouts are fixed.
-  // oxlint-disable-next-line react/preserve-manual-memoization
+  const canRetry =
+    sessionData?.status === 'processing' || sessionData?.status === 'error';
+  const inputRevision = sessionData?.input_revision;
   const retryTarget = useMemo(() => {
-    for (let index = blocks.length - 1; index >= 0; index--) {
-      const block = blocks[index];
-      if (block?.message.role === 'user' && block.message.content?.trim()) {
-        return {
-          insertIndex: index,
-          query: block.message.content,
-          chatPrompt: getBlockChatPrompt(block),
-        };
-      }
+    if (!canRetry) {
+      return null;
     }
-    return null;
-  }, [blocks]);
+    const insertIndex = blocks.findLastIndex(block => block.message.role === 'user');
+    const block = blocks[insertIndex];
+    if (!block?.message.content?.trim()) {
+      return null;
+    }
+    return {
+      blockId: block.id,
+      inputRevision,
+      insertIndex,
+      query: block.message.content,
+      chatPrompt: getBlockChatPrompt(block),
+    };
+  }, [blocks, canRetry, inputRevision]);
   const isAwaitingUserInput = sessionData?.status === 'awaiting_user_input';
   const pendingInput = sessionData?.pending_user_input ?? null;
   const isAgentWriteApprovalPending =
@@ -313,8 +320,8 @@ export function SeerExplorerContent({
   const showEmptyState = isEmptyState && (!chatPrompt || showLoadError);
 
   // - Pending user input (file approval + questions) -------------------------
-  // The prompt itself renders in `PendingUserInputPicker`; the composer carries the question and
-  // diff controls.
+  // The prompt itself comes from `getPendingUserInputPrompt`; the composer carries the question
+  // and diff controls.
   const pendingUserInputState = usePendingUserInput({
     isAwaitingUserInput,
     pendingInput,
@@ -355,10 +362,15 @@ export function SeerExplorerContent({
   // Chat state does not expose attribution. The send endpoint checks replies
   // against the single run's saved feature.
   const isSingleRunReply = featureId === SINGLE_RUN_FEATURE_ID && !pendingRestart;
-  const {hasEnoughCredits, denialReason, hasCheckedSinceMount} = useSeerCreditCheck(
-    'agent_chat_message',
-    {enabled: isComposerShown && !isSingleRunReply}
-  );
+  const chatCreditCheck = useSeerCreditCheck('agent_chat_message', {
+    enabled: isComposerShown && !isSingleRunReply && !pendingRestart,
+  });
+  const restartCreditCheck = useAutofixCreditCheck('root_cause', {
+    enabled: isComposerShown && !!pendingRestart,
+  });
+  const {hasEnoughCredits, denialReason, hasCheckedSinceMount} = pendingRestart
+    ? restartCreditCheck
+    : chatCreditCheck;
   const isOutOfCredits = !hasEnoughCredits;
   // Each forward remounts the panel, so an answer cached by an earlier panel can
   // be out of date: a billing member may have topped up since. Only this
@@ -394,34 +406,13 @@ export function SeerExplorerContent({
   // put it, so cards show their own.
   const {isAutofixOutOfCredits, autofixDenialReason, reportOutOfCredits} =
     useAutofixOutOfCreditsEmbeds();
-  let outOfCreditsNotice: ReactNode = null;
-  if (isOutOfCredits || showSingleRunCreditError) {
-    outOfCreditsNotice = (
-      <Container data-test-id="seer-explorer-out-of-credits">
-        <SeerOutOfCreditsCta
-          reason="agent-chat"
-          // Single runs skip the credit check, so the reason comes from the stop itself.
-          denialReason={
-            isSingleRunReply
-              ? refusedForCredits
-                ? (refusedForCredits.creditDenialReason ?? null)
-                : (sessionData?.credit_denial_reason ?? null)
-              : denialReason
-          }
-        />
-      </Container>
-    );
-  } else if (isAutofixOutOfCredits && !isCheckingCredits) {
-    outOfCreditsNotice = (
-      <Container data-test-id="seer-explorer-autofix-out-of-credits">
-        <SeerOutOfCreditsCta
-          reason="autofix-continue"
-          denialReason={autofixDenialReason}
-          size="md"
-        />
-      </Container>
-    );
-  }
+  const isChatOutOfCredits = isOutOfCredits || showSingleRunCreditError;
+  // Single runs skip the credit check, so the reason comes from the stop itself.
+  const chatDenialReason = isSingleRunReply
+    ? refusedForCredits
+      ? (refusedForCredits.creditDenialReason ?? null)
+      : (sessionData?.credit_denial_reason ?? null)
+    : denialReason;
 
   const suggestions = useChatSuggestions({
     enabled: isEmptyState && !chatPrompt && !showLoadError && !isPolling && !readOnly,
@@ -447,11 +438,11 @@ export function SeerExplorerContent({
   // A question can't be answered in a run that won't take a reply (someone else's, or one
   // that failed to load), so it moves to a new chat instead of being lost.
   useEffect(() => {
-    if (chatPrompt && (readOnly || showLoadError)) {
+    if (chatPrompt && (ownedByOther || showLoadError)) {
       chatDispatch({type: 'set run id', payload: null});
       chatDispatch({type: 'set chat prompt', payload: chatPrompt});
     }
-  }, [chatPrompt, readOnly, showLoadError, chatDispatch]);
+  }, [chatPrompt, ownedByOther, showLoadError, chatDispatch]);
 
   // Whether the org has an active Slack integration installed. Slack is an
   // org-level integration, so this reflects the organization, not the user.
@@ -510,10 +501,10 @@ export function SeerExplorerContent({
     if (showLoadError) {
       // The open run failed to load, so appending to it would post into a dead run.
       // A forwarded query still deserves an answer: start it in a fresh one.
-      sendMessage(query, 0, null);
+      sendMessage(query, undefined, null);
       return;
     }
-    sendMessage(query, blocks.length);
+    sendMessage(query);
   }, [
     initialQuery,
     appendInitialQuery,
@@ -523,7 +514,6 @@ export function SeerExplorerContent({
     showLoadError,
     sendMessage,
     setInputValue,
-    blocks.length,
   ]);
 
   // The panel is already open here, so append by default; a `null` run id is how
@@ -531,7 +521,7 @@ export function SeerExplorerContent({
   const postMessage = useCallback(
     (query: string, options?: SendMessageOptions) => {
       if (options?.newChat) {
-        sendMessage(query, 0, null);
+        sendMessage(query, undefined, null);
         return;
       }
       sendMessage(query);
@@ -540,17 +530,6 @@ export function SeerExplorerContent({
   );
 
   const showReauth = isReauthPending && isReauthEnabled(organization);
-
-  // A send refused for credits shows no error of its own. The recheck brings up the
-  // credits notice above the composer instead.
-  const requestErrorAlert =
-    requestError && !requestError.isOutOfCredits ? (
-      <Container padding="0 xl">
-        <Alert variant="danger">
-          <Text>{t('There was an error sending your message, wait and try again.')}</Text>
-        </Alert>
-      </Container>
-    ) : null;
 
   // - Topbar, menu, and slash command handlers -------------------------------
   const copySessionEnabled = runId !== null && !!organization?.slug;
@@ -662,7 +641,6 @@ export function SeerExplorerContent({
       canInvestigate: startInvestigation !== undefined,
       onFeedback: openFeedbackForm ? handleFeedback : undefined,
       onConversations: conversationsUrl ? handleOpenConversations : undefined,
-      onBashMode: setOverrideBashModeEnabled,
     },
     inputAnchorRef: composerRef,
   });
@@ -712,7 +690,7 @@ export function SeerExplorerContent({
       }
       return;
     }
-    sendMessage(text, blocks.length);
+    sendMessage(text);
     clearInput();
     userScrolledUpRef.current = false;
   }, [
@@ -722,7 +700,6 @@ export function SeerExplorerContent({
     pendingRestart,
     startInvestigation,
     sendMessage,
-    blocks.length,
     clearInput,
   ]);
 
@@ -767,24 +744,24 @@ export function SeerExplorerContent({
       return;
     }
     // Seer rebuilds the retried message from this request, so resend the question it answered.
-    sendMessage(
-      retryTarget.query,
-      retryTarget.insertIndex,
-      undefined,
-      retryTarget.chatPrompt
-    );
+    const {query, chatPrompt: retryChatPrompt, ...retry} = retryTarget;
+    sendMessage(query, retry, undefined, retryChatPrompt);
     userScrolledUpRef.current = false;
   }, [readOnly, isSendBlocked, retryTarget, sendMessage]);
 
   // - Scroll effects ---------------------------------------------------------
 
+  // Only the value at mount matters: it describes how this surface was opened.
+  const autoFocusOnMountRef = useRef(autoFocusComposer);
   useEffect(() => {
     // Scroll to bottom and focus input when drawer opens
     setTimeout(() => {
       if (scrollContainerRef.current) {
         scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
       }
-      composerRef.current?.focus();
+      if (autoFocusOnMountRef.current) {
+        composerRef.current?.focus();
+      }
     }, 100);
   }, []);
 
@@ -819,7 +796,11 @@ export function SeerExplorerContent({
   }, [chatPrompt, pendingRestart, revealChatPrompt]);
 
   // Auto-scroll to bottom when blocks are added or the transcript resizes, unless scrolled up
-  const {height: transcriptHeight} = useDimensions({elementRef: scrollContainerRef});
+  const {ref: measureScrollContainerRef, height: transcriptHeight} = useDimensions();
+  const mergedScrollContainerRef = useMemo(
+    () => mergeRefs<HTMLDivElement>(scrollContainerRef, measureScrollContainerRef),
+    [scrollContainerRef, measureScrollContainerRef]
+  );
   useEffect(() => {
     if (!userScrolledUpRef.current && scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
@@ -862,7 +843,7 @@ export function SeerExplorerContent({
   // Resume the run after we return from an OAuth reconnect.
   useSeerExplorerResumeDeepLink({
     onResume: handleReauthComplete,
-    ready: !readOnly && isReauthPending && !!reauthData,
+    ready: !ownedByOther && isReauthPending && !!reauthData,
   });
 
   // Track when a session times out
@@ -883,6 +864,36 @@ export function SeerExplorerContent({
         : hasSentInterrupt
           ? 'completed'
           : 'disabled';
+
+  // Chat alerts and requests for the user's input share one slot above the composer, and only
+  // the most pressing one shows.
+  const composerAlert = getComposerAlert({
+    pendingUserInputPrompt: showEmptyState
+      ? null
+      : getPendingUserInputPrompt({
+          canReauth: isReauthEnabled(organization),
+          isAwaitingUserInput,
+          ownedByOther,
+          pendingInput,
+          pendingUserInputState,
+          readOnly,
+        }),
+    isComposerShown,
+    isOutOfCredits: isChatOutOfCredits,
+    isAutofixOutOfCredits: isAutofixOutOfCredits && !isCheckingCredits,
+    isRestartPending: !!pendingRestart,
+    // A send refused for credits shows no error of its own. The recheck brings up the
+    // credits notice instead.
+    hasRequestError: !!requestError && !requestError.isOutOfCredits,
+    isTimedOut,
+    showSlackUpgrade: showSlackUpgradeAlert,
+    showSlackReminder:
+      showEmptyState &&
+      !isPolling &&
+      !showLoadError &&
+      hasSlackIntegration &&
+      !needsSlackUpgrade,
+  });
 
   const headerContent = (
     <SeerExplorerHeader
@@ -920,18 +931,16 @@ export function SeerExplorerContent({
           <SidebarHeaderShell onClose={handleClose}>{headerContent}</SidebarHeaderShell>
         )}
         {menu}
-        {showSlackUpgradeAlert && (
-          <UpdateSlackAlert num_configurations={activeSlackIntegrations.length} />
-        )}
-        <BlocksContainer ref={scrollContainerRef} onClick={handleBlocksClick}>
+        <BlocksContainer ref={mergedScrollContainerRef} onClick={handleBlocksClick}>
           {showEmptyState ? (
             <EmptyState
+              composerRef={composerRef}
+              hasDraft={inputValue.text.length > 0}
               isLoading={isPolling}
               isError={showLoadError}
               errorStatusCode={errorStatusCode}
               onStartNewChat={showLoadError ? handleStartNewChat : undefined}
               runId={runId}
-              displaySlackAgentReminder={hasSlackIntegration && !needsSlackUpgrade}
               onSuggestionClick={
                 readOnly || isSendBlocked ? undefined : handleSuggestionClick
               }
@@ -959,41 +968,28 @@ export function SeerExplorerContent({
             </Fragment>
           )}
         </BlocksContainer>
-        {isTimedOut && (
-          <Container padding="0 xl">
-            <Alert
-              variant="warning"
-              trailingItems={
-                retryTarget &&
-                !readOnly && (
-                  <Alert.Button
-                    variant="secondary"
-                    icon={<IconRefresh />}
-                    onClick={handleRetry}
-                    disabled={isSendBlocked}
-                  >
-                    {t('Retry')}
-                  </Alert.Button>
-                )
-              }
-            >
-              <Text>{t('Response timed out.')}</Text>
-            </Alert>
-          </Container>
-        )}
-        {requestErrorAlert}
-        {!showEmptyState && (
-          <PendingUserInputDock>
-            <PendingUserInputPicker
-              isAwaitingUserInput={isAwaitingUserInput}
-              pendingInput={pendingInput}
-              pendingUserInputState={pendingUserInputState}
-              readOnly={readOnly}
-              respondToUserInput={respondToUserInput}
-              runId={runId}
-            />
-          </PendingUserInputDock>
-        )}
+        <ComposerAlertSlot
+          alert={composerAlert}
+          autofixDenialReason={autofixDenialReason}
+          denialReason={chatDenialReason}
+          hasDraft={inputValue.text.length > 0}
+          onCancelRestart={() =>
+            chatDispatch({type: 'set pending restart', payload: null})
+          }
+          pendingUserInput={{
+            ownedByOther,
+            pendingUserInputState,
+            respondToUserInput,
+            runId,
+          }}
+          retry={
+            retryTarget && !readOnly
+              ? {disabled: isSendBlocked, onRetry: handleRetry}
+              : undefined
+          }
+          slackConfigurationCount={activeSlackIntegrations.length}
+          slackReminderExitDelayMs={getSuggestionsExitDelay(suggestions)}
+        />
         <InputSection
           enabled={!readOnly && !showLoadError}
           disabledPlaceholder={
@@ -1001,21 +997,6 @@ export function SeerExplorerContent({
           }
           inputValue={inputValue}
           canSendMessage={canSendMessage}
-          notice={
-            outOfCreditsNotice ??
-            (pendingRestart ? (
-              <RestartNotice
-                onCancel={() =>
-                  chatDispatch({type: 'set pending restart', payload: null})
-                }
-              />
-            ) : null)
-          }
-          toolbarItems={
-            <SeerCreditUsageMeter
-              hasEnoughCredits={hasEnoughCredits && !showSingleRunCreditError}
-            />
-          }
           leadingToolbarItems={
             <Flex align="center">
               {toolbarMenu}
@@ -1025,10 +1006,9 @@ export function SeerExplorerContent({
                 onTogglePictureInPicture={handleTogglePictureInPicture}
                 sidebarPosition={sidebarPosition}
                 onSidebarPositionChange={onSidebarPositionChange}
-                overrideBashModeEnabled={overrideBashModeEnabled}
-                onOverrideBashModeToggle={() => setOverrideBashModeEnabled(v => !v)}
                 conversationsUrl={conversationsUrl}
               />
+              <SeerSelectionToggle />
             </Flex>
           }
           interruptState={interruptState}
@@ -1142,29 +1122,3 @@ const BlocksContainer = styled(Stack)`
   overflow-x: hidden;
   overscroll-behavior: contain;
 `;
-
-function RestartNotice({onCancel}: {onCancel: () => void}) {
-  return (
-    <Flex
-      align="center"
-      gap="md"
-      padding="md lg"
-      radius="md"
-      border="accent.vibrant"
-      background="secondary"
-      data-test-id="seer-explorer-restart-notice"
-    >
-      <Stack gap="2xs" flex="1">
-        <Text bold>{t('Starting over')}</Text>
-        <Text variant="muted" size="sm">
-          {t(
-            'Seer starts a fresh analysis with your message. This conversation stays in your chat history.'
-          )}
-        </Text>
-      </Stack>
-      <Button size="xs" onClick={onCancel}>
-        {t('Cancel')}
-      </Button>
-    </Flex>
-  );
-}

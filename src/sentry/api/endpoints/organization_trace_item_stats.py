@@ -343,17 +343,22 @@ class OrganizationTraceItemStatsEndpoint(OrganizationEventsEndpointBase):
             except (IndexError, KeyError):
                 return {"data": []}, 0
 
-            sanitized_keys = []
-            visited_public_keys = []
+            string_alias_mappings = stats_config.alias_mappings.get("string", {})
+            # A tag stored as both `tag` and `sentry.tag` has equal counts for both keys, and
+            # Snuba returns keys with equal counts in no fixed order. Keep the unmapped `tag`
+            # key whatever its position, so the response does not depend on that order.
+            internal_name_by_public_alias: dict[str, str] = {}
             for internal_name in internal_alias_attr_keys:
-                public_alias = stats_config.alias_mappings.get("string", {}).get(
-                    internal_name, internal_name
-                )
-
+                public_alias = string_alias_mappings.get(internal_name, internal_name)
                 if (
-                    public_alias in stats_config.excluded_attributes
-                    or public_alias in visited_public_keys
+                    public_alias not in internal_name_by_public_alias
+                    or internal_name == public_alias
                 ):
+                    internal_name_by_public_alias[public_alias] = internal_name
+
+            sanitized_keys = []
+            for public_alias, internal_name in internal_name_by_public_alias.items():
+                if public_alias in stats_config.excluded_attributes:
                     continue
 
                 if not can_expose_attribute_to_api(
@@ -364,13 +369,9 @@ class OrganizationTraceItemStatsEndpoint(OrganizationEventsEndpointBase):
                 ):
                     continue
 
-                if value_substring_match:
-                    if value_substring_match in public_alias:
-                        visited_public_keys.append(public_alias)
-                        sanitized_keys.append(internal_name)
+                if value_substring_match and value_substring_match not in public_alias:
                     continue
 
-                visited_public_keys.append(public_alias)
                 sanitized_keys.append(internal_name)
 
             # The number of attributes available across all pages drives pagination

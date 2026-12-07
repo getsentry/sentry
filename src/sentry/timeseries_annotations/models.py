@@ -89,6 +89,9 @@ class AnnotationType(IntEnum):
         )
 
 
+TITLE_MAX_LENGTH = 200
+
+
 class TimeseriesAnnotationManager(BaseManager["TimeseriesAnnotation"]):
     def within_retention(self, organization: Organization) -> BaseQuerySet[TimeseriesAnnotation]:
         """
@@ -132,6 +135,7 @@ class TimeseriesAnnotation(DefaultFieldsModel):
     )
     pinned = models.BooleanField(default=False, db_default=False)
 
+    title = models.CharField(max_length=TITLE_MAX_LENGTH, default="", db_default="")
     description = models.TextField()
     tags = models.JSONField(null=True)
 
