@@ -1015,6 +1015,7 @@ const getTooltipStyles = (p: {theme: Theme}) => css`
       height: 0;
       border-left: 5px solid transparent;
       border-right: 5px solid transparent;
+      /* oxlint-disable-next-line @sentry/scraps/prefer-tokens -- The arrow matches the tooltip's fixed black background. */
       border-top: 5px solid #000;
       transform: translateX(-50%);
     }

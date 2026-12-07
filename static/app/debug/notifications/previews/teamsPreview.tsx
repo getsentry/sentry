@@ -150,6 +150,7 @@ const TeamsPreviewContainer = styled(Grid)`
   color: black;
 `;
 const TeamsMessage = styled(Flex)`
+  /* oxlint-disable-next-line @sentry/scraps/prefer-tokens -- Copies Microsoft Teams' colors, which don't follow Sentry's color scheme. */
   background: #ffffff;
   box-shadow: 0 2px 6px #ddd;
 `;

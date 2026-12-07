@@ -593,7 +593,7 @@ export const TraceIconStyleWrapper = styled(Flex)`
   .TraceIcon svg {
     width: 12px;
     height: 12px;
-    fill: #ffffff;
+    fill: ${p => p.theme.tokens.content.onVibrant.light};
   }
 `;
 

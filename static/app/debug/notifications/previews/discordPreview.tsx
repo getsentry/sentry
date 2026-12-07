@@ -118,6 +118,7 @@ const DiscordMessageContainer = styled(Grid)`
 `;
 
 const DiscordWhiteText = styled(Text)`
+  /* oxlint-disable-next-line @sentry/scraps/prefer-tokens -- Copies Discord's colors, which don't follow Sentry's color scheme. */
   color: #fff !important;
 `;
 
@@ -133,6 +134,7 @@ const DiscordAppBadge = styled(Text)`
   background-color: #5865f2;
   border-radius: ${p => p.theme.radius.xs};
   padding: 0 ${p => p.theme.space.xs};
+  /* oxlint-disable-next-line @sentry/scraps/prefer-tokens -- Copies Discord's colors, which don't follow Sentry's color scheme. */
   color: #fff;
 `;
 
@@ -154,6 +156,7 @@ const DiscordLinkButton = styled('a')`
   border-radius: ${p => p.theme.radius.lg};
   padding: ${p => `${p.theme.space.sm} ${p.theme.space.md}`};
   background: #242429;
+  /* oxlint-disable-next-line @sentry/scraps/prefer-tokens -- Copies Discord's colors, which don't follow Sentry's color scheme. */
   color: #fff;
 `;
 
