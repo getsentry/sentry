@@ -11,26 +11,44 @@ user, and Sentry organizations that authorize the same provider organization sha
 - `integration.py`: the pipeline step, installation, integration provider and Seer
   monitoring provider.
 
-## Adding a provider
+## Using these modules
 
-1. Subclass `SeerContextOAuthApp` in `sentry/integrations/<key>/client.py` and implement
-   its abstract hooks. See `supabase/client.py`.
+This covers only what the Seer Context modules require, not the general steps for adding
+an integration.
+
+1. Subclass `SeerContextOAuthApp` and implement its abstract hooks. See
+   `supabase/client.py`. Defaults that a provider may override:
+   - `token_success_statuses` and `revoke_success_statuses`, which are `{200}`.
+   - `max_token_lifetime`, which is 30 days.
+   - `multiple_organizations_error`, which is `response_error`.
 2. Subclass `SeerContextIntegration`, `SeerContextIntegrationProvider` and
-   `SeerContextOrgMonitoringProvider` in `<key>/integration.py`, and register the
-   monitoring provider. Each sets `app`; `key` and `provider_key` are taken from it. See
-   `supabase/integration.py`.
-3. Add the key to `IntegrationProviderSlug` in `sentry/integrations/types.py`.
-4. In `sentry/conf/server.py`, add `<KEY>_FOR_SEER_CLIENT_ID` and
-   `<KEY>_FOR_SEER_CLIENT_SECRET`, and the provider to `SENTRY_DEFAULT_INTEGRATIONS`.
-5. Register `organizations:integrations-<key>` in `sentry/features/temporary.py`. The
-   monitoring provider checks the flag by that name.
-6. Allow token refresh in `sentry/integrations/services/integration/impl.py` (add the key to
-   `ACCESS_TOKEN_PROVIDERS` and the `force_refresh` allowlist), and in
-   `refresh_monitoring_provider_integration_token` in
-   `sentry/seer/agent/monitoring_providers.py`.
-7. Add a `ProviderSpec` to `tests/sentry/integrations/seer_context/test_base.py` and a
-   concrete subclass of each shared case class in that directory. Test only what is
-   specific to the provider, such as its scope rules, under `tests/sentry/integrations/<key>/`.
-8. Document the provider's OAuth app setup in `<key>/README.md`.
+   `SeerContextOrgMonitoringProvider`. Each sets `app`; `key` and `provider_key` are taken
+   from `app.key`. See `supabase/integration.py`.
+3. Register the monitoring provider in `org_monitoring_provider_registry` under `app.key`, in
+   the module that defines the integration provider. Registration runs when
+   `SENTRY_DEFAULT_INTEGRATIONS` imports that module.
+4. Define the settings that `client_id_setting` and `client_secret_setting` name, in
+   `sentry/conf/server.py`.
+5. Register the feature flag `organizations:integrations-<app.key>` in
+   `sentry/features/temporary.py`. The monitoring provider gives Seer a connection only
+   while it is enabled.
+6. Add `app.key` to:
+   - `ACCESS_TOKEN_PROVIDERS` in `sentry/integrations/services/integration/impl.py`. Without
+     it, `get_access_token` returns `None` and Seer gets no connection.
+   - The `force_refresh` allowlist in the same file's `get_access_token`, so a rejected token
+     can be replaced.
+   - The provider list in `refresh_monitoring_provider_integration_token` in
+     `sentry/seer/agent/monitoring_providers.py`, so Seer can request a refresh.
+7. Add a `ProviderSpec` to `tests/sentry/integrations/seer_context/test_base.py` and append it
+   to `SPECS`, which parametrizes `TestTokenRequests` and `TestFetchOrganization`. Add a
+   concrete subclass of each case class there (`TokenRefreshCases`, `ProviderCases`,
+   `PipelineCases`, `MonitoringConnectionCases`). Tests skip silently for a provider missing
+   from either. Test only what is specific to the provider, such as its scope rules,
+   under `tests/sentry/integrations/<key>/`.
 
-Seer also needs a provider entry before it can use the connection.
+## Provider OAuth app
+
+- Register `https://<sentry-host>/extensions/<app.key>/setup/` as the redirect URI. Sentry
+  sends that URI with the authorization request and the code exchange.
+- Configure the scopes in the provider's OAuth app. Sentry doesn't request scopes; `scopes`
+  is only what `scope_is_valid` checks the token response against.
