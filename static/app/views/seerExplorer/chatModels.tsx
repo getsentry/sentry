@@ -7,7 +7,7 @@ import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
+import {canPickSeerChatModel} from 'sentry/utils/seer/canPickSeerChatModel';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import type {SeerExplorerRunId} from './types';
@@ -53,7 +53,7 @@ function chatModelsApiOptions(orgSlug: string | null) {
  * load, and for other organizations.
  */
 export function useChatModels(organization: Organization | null): ChatModels | undefined {
-  const canPickModel = !!organization && isTokenBilledSeerEnabled(organization);
+  const canPickModel = !!organization && canPickSeerChatModel(organization);
   const {data} = useQuery(chatModelsApiOptions(canPickModel ? organization.slug : null));
   return data;
 }
@@ -167,7 +167,7 @@ export function useChatModelSelection({
   const organization = useOrganization({allowNull: true});
   const queryClient = useQueryClient();
   const chatModels = useChatModels(organization);
-  const canPickModel = !!organization && isTokenBilledSeerEnabled(organization);
+  const canPickModel = !!organization && canPickSeerChatModel(organization);
   const options = chatModelPicksApiOptions(canPickModel ? organization.slug : null);
   const {data} = useQuery(options);
   // An earlier pick's response would overwrite a later pick, which a new chat's first

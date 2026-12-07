@@ -1,5 +1,4 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
-import {SeerChatModelsFixture} from 'sentry-fixture/seerChatModels';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -230,14 +229,6 @@ describe('AutofixChatProvider', () => {
       url: `/organizations/${organization.slug}/seer/credit-check/`,
       match: [MockApiClient.matchQuery({operation: 'agent_chat_message'})],
       body: {hasEnoughCredits: false},
-    });
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/seer/chat-model-selection/`,
-      body: {model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'}},
-    });
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/seer/chat-models/`,
-      body: SeerChatModelsFixture(),
     });
 
     render(tree('Why is this issue spiking?'), {organization: creditsOrganization});

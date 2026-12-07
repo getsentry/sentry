@@ -2264,7 +2264,11 @@ describe('useSeerExplorer', () => {
       },
     };
     const tokenBilledOrg = OrganizationFixture({
-      features: ['seer-explorer', 'token-billed-seer-enabled'],
+      features: [
+        'seer-explorer',
+        'token-billed-seer-enabled',
+        'seer-chat-model-selection',
+      ],
       hideAiFeatures: false,
       openMembership: true,
     });

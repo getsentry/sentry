@@ -9,7 +9,7 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
+import {canPickSeerChatModel} from 'sentry/utils/seer/canPickSeerChatModel';
 import {useCanWriteSettings} from 'sentry/utils/seer/useCanWriteSettings';
 import {
   chatModelSelectionQueryFilter,
@@ -41,14 +41,14 @@ interface Props {
 
 /**
  * Sets the model and effort that Slack conversations, and chats by people who haven't
- * picked one, run on. Only token-billed organizations pay for and pick the model.
+ * picked one, run on, for organizations that pick the chat model.
  */
 export function DefaultChatModelField({organization}: Props) {
   const canWrite = useCanWriteSettings();
   const queryClient = useQueryClient();
   const chatModels = useChatModels(organization);
 
-  if (!isTokenBilledSeerEnabled(organization) || !chatModels) {
+  if (!canPickSeerChatModel(organization) || !chatModels) {
     return null;
   }
 
