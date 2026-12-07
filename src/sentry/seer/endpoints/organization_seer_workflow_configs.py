@@ -31,7 +31,13 @@ from sentry.cadence.api import ScheduledTriggerInfo, ScheduledTriggerType, get_s
 from sentry.constants import ALL_ACCESS_PROJECT_ID, ALL_ACCESS_PROJECTS, ObjectStatus
 from sentry.db.models.fields.bounded import I64_MAX
 from sentry.integrations.services.integration.service import integration_service
-from sentry.integrations.slack.utils.channel import resolve_slack_channel_destination
+from sentry.integrations.slack.utils.channel import (
+    CHANNEL_PREFIX,
+    MEMBER_PREFIX,
+    is_input_a_user_id,
+    resolve_slack_channel_destination,
+    strip_channel_name,
+)
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.organization import Organization
 from sentry.models.project import Project
@@ -494,8 +500,8 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         ``filters`` contains strategy-specific filters. ``seededDefault`` records
         the seeded strategy even after edits.
         ``outputPolicy`` is the saved, opaque policy document.
-        ``slackChannel`` contains the integration ID and the saved ID and name of the
-        Slack channel or user, or is null when no destination is configured.
+        ``slackChannel`` contains the integration ID, the saved destination ID, and
+        the display name (``#channel`` or ``@user``). It is null when Slack is off.
         ``name`` is the user-supplied name, omitted if unset.
         ``createdBy`` is the ID of the user who created the config, omitted if unset.
         ``updatedBy`` is the ID of the user who last changed it, omitted if unset.
@@ -1224,6 +1230,21 @@ def get_scheduled_triggers(
     }
 
 
+def _serialize_slack_destination(destination: WorkflowSlackDestination) -> SlackChannelResponse:
+    channel_id = destination.channel_id
+    channel_name = destination.channel_name
+    if is_input_a_user_id(channel_id):
+        channel_name = MEMBER_PREFIX + strip_channel_name(channel_name)
+    elif channel_id.startswith(("C", "G")):
+        channel_name = CHANNEL_PREFIX + strip_channel_name(channel_name)
+
+    return SlackChannelResponse(
+        integrationId=str(destination.integration_id),
+        channelId=channel_id,
+        channelName=channel_name,
+    )
+
+
 def serialize_workflow_config(
     config: SeerWorkflowConfig,
     *,
@@ -1249,13 +1270,7 @@ def serialize_workflow_config(
         project_ids = selected_project_ids
     destination = extras.slack_destination
     result: SeerWorkflowConfigResponse = {
-        "slackChannel": SlackChannelResponse(
-            integrationId=str(destination.integration_id),
-            channelId=destination.channel_id,
-            channelName=destination.channel_name,
-        )
-        if destination
-        else None,
+        "slackChannel": _serialize_slack_destination(destination) if destination else None,
         "id": str(config.id),
         "strategy": config.strategy,
         "enabled": AutomationDefinition.is_enabled(config),

@@ -435,9 +435,12 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         args = (self.organization.slug, config.id)
         dest = {"integrationId": str(integration.id), "channelId": "C123"}
         saved = self.get_success_response(*args, method="put", slackChannel=dest)
-        expected = {**dest, "channelName": "ops"}
+        expected = {**dest, "channelName": "#ops"}
         assert saved.data["slackChannel"] == expected
-        self.get_success_response(*args, method="put", slackChannel=expected)
+        round_trip = self.get_success_response(
+            *args, method="put", slackChannel=saved.data["slackChannel"]
+        )
+        assert round_trip.data["slackChannel"] == expected
         self.get_error_response(
             *args, method="put", slackChannel={**dest, "channelName": "wrong"}, status_code=400
         )
@@ -472,7 +475,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         expected = {
             "integrationId": str(integration.id),
             "channelId": "U123",
-            "channelName": "alex",
+            "channelName": "@alex",
         }
 
         for destination in (
@@ -520,10 +523,29 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         lookup.assert_not_called()
 
     def test_get_matches_list_item(self) -> None:
-        config = self.create_config()
+        integration = self.create_integration(
+            self.organization,
+            provider="slack",
+            external_id="T123",
+            oi_params={"status": ObjectStatus.DISABLED},
+        )
+        config = self.create_config(
+            extras={
+                "slack_destination": {
+                    "integration_id": integration.id,
+                    "channel_id": "G123",
+                    "channel_name": "#ops",
+                },
+            },
+        )
         Factories.create_seer_workflow_config_project(config, self.project)
 
         response = self.get_success_response(self.organization.slug, config.id)
+        assert response.data["slackChannel"] == {
+            "integrationId": str(integration.id),
+            "channelId": "G123",
+            "channelName": "#ops",
+        }
 
         listed = self.client.get(
             f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/",
@@ -1762,7 +1784,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert created.data["slackChannel"] == {
             "integrationId": str(integration.id),
             "channelId": "C123",
-            "channelName": "ops",
+            "channelName": "#ops",
         }
         listed = self.client.get(
             f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/"
@@ -1840,10 +1862,11 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert response.data["slackChannel"] == {
             "integrationId": str(integration.id),
             "channelId": "C123",
-            "channelName": "ops",
+            "channelName": "#ops",
         }
         config = SeerWorkflowConfig.objects.get(id=response.data["id"])
         assert config.extras["trigger_settings"] == {"cron_schedules": cron_schedules}
+        assert config.extras["slack_destination"]["channel_name"] == "ops"
 
     @patch(
         "sentry.seer.endpoints.organization_seer_workflow_configs.acting_user_id",
