@@ -75,12 +75,26 @@ class OrganizationWorkflowRunsEndpoint(WorkflowEndpoint):
         responses={200: OpenApiTypes.OBJECT, 400: constants.RESPONSE_BAD_REQUEST},
     )
     def post(self, request: Request, organization: Organization) -> Response:
-        """Start an investigation workflow and retrieve its run ID and notebook flag."""
+        """Start an investigation workflow and retrieve its run ID, notebook flag and notebook ID."""
         request_creator_actor(request)
         payload: object = request.data
         if not isinstance(payload, dict):
             return Response({"detail": "Expected a workflow request object."}, status=400)
-        return forward_workflow_request("POST", "/runs", operation="runs", data=payload)
+        response = forward_workflow_request("POST", "/runs", operation="runs", data=payload)
+        if response.status_code == 200 and isinstance(response.data, dict):
+            response.data["notebookId"] = _notebook_id(organization, response.data.get("id"))
+        return response
+
+
+def _notebook_id(organization: Organization, run_id: object) -> str | None:
+    """The notebook Sentry opened for the run when Seer saved its first checkpoint, if any."""
+    try:
+        run_uuid = UUID(str(run_id))
+    except ValueError:
+        return None
+    run = WorkflowRun.objects.filter(organization=organization, uuid=run_uuid).get_or_none()
+    notebook_id = run.checkpoint.get("notebook_id") if run is not None else None
+    return str(notebook_id) if notebook_id is not None else None
 
 
 @cell_silo_endpoint

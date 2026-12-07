@@ -62,7 +62,7 @@ class OrganizationWorkflowRunsTest(APITestCase):
             pool.scheme, pool.host, pool.port = "http", "localhost", 9091
             pool.urlopen.return_value = HTTPResponse(body=orjson.dumps(accepted), status=200)
             response = self.get_success_response(self.organization.slug, method="post", **draft)
-            assert response.data == accepted
+            assert response.data == {**accepted, "notebookId": None}
             args, kwargs = pool.urlopen.call_args
             assert args == ("POST", "/v1/automation/investigation-workflows/runs")
             viewer = decode_viewer_context(
@@ -90,6 +90,86 @@ class OrganizationWorkflowRunsTest(APITestCase):
                 "POST",
                 f"/v1/automation/investigation-workflows/runs/{run_id}/commands",
             )
+
+    @override_settings(SEER_API_SHARED_SECRET=SECRET)
+    def test_start_returns_the_notebook_of_the_run(self) -> None:
+        self.login_as(self.user)
+        run = self.create_workflow_run(user_id=self.user.id)
+        run.update(checkpoint={**run.checkpoint, "notebook_id": 4321})
+        with patch(POOL) as pool:
+            pool.scheme, pool.host, pool.port = "http", "localhost", 9091
+            pool.urlopen.return_value = HTTPResponse(
+                body=orjson.dumps({"id": str(run.uuid), "notebook": True}), status=200
+            )
+            response = self.get_success_response(
+                self.organization.slug,
+                method="post",
+                workflow="breached_metrics",
+                input={},
+                requestId=str(run.request_id),
+            )
+        assert response.data == {"id": str(run.uuid), "notebook": True, "notebookId": "4321"}
+
+    @override_settings(SEER_API_SHARED_SECRET=SECRET)
+    def test_start_returns_no_notebook_for_a_run_without_one(self) -> None:
+        self.login_as(self.user)
+        run = self.create_workflow_run(user_id=self.user.id)
+        with patch(POOL) as pool:
+            pool.scheme, pool.host, pool.port = "http", "localhost", 9091
+            pool.urlopen.return_value = HTTPResponse(
+                body=orjson.dumps({"id": str(run.uuid), "notebook": False}), status=200
+            )
+            response = self.get_success_response(
+                self.organization.slug,
+                method="post",
+                workflow="breached_metrics",
+                input={},
+                requestId=str(run.request_id),
+            )
+        assert response.data["notebookId"] is None
+
+    @override_settings(SEER_API_SHARED_SECRET=SECRET)
+    def test_start_does_not_return_another_organizations_notebook(self) -> None:
+        self.login_as(self.user)
+        other_run = WorkflowRun.objects.create(
+            organization=self.create_organization(),
+            uuid=uuid4(),
+            request_id=uuid4(),
+            user_id=self.user.id,
+            definition={"name": "Example", "nodes": {}, "output": "$scan"},
+            checkpoint={"status": "running", "input": {}, "max_attempts": 1, "notebook_id": 4321},
+        )
+        with patch(POOL) as pool:
+            pool.scheme, pool.host, pool.port = "http", "localhost", 9091
+            pool.urlopen.return_value = HTTPResponse(
+                body=orjson.dumps({"id": str(other_run.uuid), "notebook": True}), status=200
+            )
+            response = self.get_success_response(
+                self.organization.slug,
+                method="post",
+                workflow="breached_metrics",
+                input={},
+                requestId=str(uuid4()),
+            )
+        assert response.data["notebookId"] is None
+
+    @override_settings(SEER_API_SHARED_SECRET=SECRET)
+    def test_start_leaves_a_refused_request_unchanged(self) -> None:
+        self.login_as(self.user)
+        with patch(POOL) as pool:
+            pool.scheme, pool.host, pool.port = "http", "localhost", 9091
+            pool.urlopen.return_value = HTTPResponse(
+                body=orjson.dumps({"detail": "Request ID already used."}), status=409
+            )
+            response = self.get_error_response(
+                self.organization.slug,
+                method="post",
+                status_code=409,
+                workflow="breached_metrics",
+                input={},
+                requestId=str(uuid4()),
+            )
+        assert response.data == {"detail": "Request ID already used."}
 
     @override_settings(SEER_API_SHARED_SECRET=SECRET)
     @with_feature("organizations:service-accounts")
