@@ -44,7 +44,9 @@ def send_activity_notification(
     )
     NotificationService[ActivityNotificationData](data=data).notify_target(
         target=target,
-        threading_options=get_activity_email_threading_options(activity=activity, target=target),
+        threading_options=get_activity_email_threading_options(
+            group_id=activity.group_id, target=target
+        ),
     )
 
 

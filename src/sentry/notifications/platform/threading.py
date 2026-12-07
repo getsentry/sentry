@@ -137,6 +137,28 @@ class ThreadingService:
         return hashlib.sha256(hash_input.encode()).hexdigest()
 
     @staticmethod
+    def build_threading_config(
+        *,
+        thread_key: ThreadKey,
+        provider_key: NotificationProviderKey,
+        target_id: str,
+        thread_identifier: str,
+        integration_id: int | None = None,
+    ) -> ThreadingConfig:
+        """Return the config that creates the thread for thread_key on the given target."""
+        return ThreadingConfig(
+            key_type=thread_key.key_type,
+            key_data=thread_key.key_data,
+            provider_key=provider_key,
+            target_id=target_id,
+            thread_identifier=thread_identifier,
+            provider_data=None,
+            object_type=thread_key.object_type,
+            object_id=thread_key.object_id,
+            integration_id=integration_id,
+        )
+
+    @staticmethod
     def resolve(
         *,
         threading_lookup: ThreadingLookup,

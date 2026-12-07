@@ -15,7 +15,6 @@ from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.notifications.models.notificationthread import NotificationThreadObjectType
 from sentry.notifications.platform.threading import (
-    ThreadingConfig,
     ThreadingOptions,
     ThreadingService,
     ThreadKey,
@@ -246,6 +245,7 @@ def build_activity_email_headers(
         headers["List-Id"] = f"<{list_id_label}.{settings.SENTRY_MAIL_LIST_NAMESPACE}>"
 
     email = target.resource_id
+    threading_options = get_activity_email_threading_options(group_id=group.id, target=target)
     if GroupEmailThread.can_track_email(email):
         thread, created = GroupEmailThread.objects.get_or_create(
             email=email,
@@ -253,26 +253,25 @@ def build_activity_email_headers(
             defaults={"project": project, "msgid": message_id},
         )
         if not created:
-            if options.get(EMAIL_THREADING_OPTION):
+            if threading_options is not None:
                 # Legacy issue alert emails still thread on GroupEmailThread, so the platform
                 # thread continues from the same root instead of starting a second thread.
-                thread_key = _activity_email_thread_key(group.id)
-                ThreadingService.get_or_create_thread(
-                    threading_config=ThreadingConfig(
-                        key_type=thread_key.key_type,
-                        key_data=thread_key.key_data,
+                notification_thread = ThreadingService.get_or_create_thread(
+                    threading_config=ThreadingService.build_threading_config(
+                        thread_key=threading_options.thread_key,
                         provider_key=NotificationProviderKey.EMAIL,
                         target_id=email,
                         thread_identifier=thread.msgid,
-                        provider_data=None,
-                        object_type=thread_key.object_type,
-                        object_id=thread_key.object_id,
                     )
                 )
+                # GroupEmailThread rows expire by age while an active platform thread doesn't,
+                # so a legacy email can start a new root that the platform thread has to follow.
+                if notification_thread.thread_identifier != thread.msgid:
+                    notification_thread.update(thread_identifier=thread.msgid)
             else:
                 headers["In-Reply-To"] = thread.msgid
                 headers["References"] = thread.msgid
-    else:
+    elif threading_options is None:
         # Email is too long for GroupEmailThread.email; send without threading.
         metrics.incr(
             "mail.group_email_thread.skipped_long_email",
@@ -287,27 +286,25 @@ def build_activity_email_headers(
 
 
 def get_activity_email_threading_options(
-    *, activity: Activity, target: NotificationTarget
+    *, group_id: int | None, target: NotificationTarget
 ) -> ThreadingOptions | None:
     """
     Returns the options that thread an activity email with every other email about its group sent
     to the same address, or None when the target isn't an email or email threading is off.
     """
     if (
-        activity.group_id is None
+        group_id is None
         or target.provider_key != NotificationProviderKey.EMAIL
         or not options.get(EMAIL_THREADING_OPTION)
     ):
         return None
-    return ThreadingOptions(thread_key=_activity_email_thread_key(activity.group_id))
-
-
-def _activity_email_thread_key(group_id: int) -> ThreadKey:
-    return ThreadKey(
-        key_type=NotificationSource.ISSUE,
-        key_data={"group_id": group_id},
-        object_type=NotificationThreadObjectType.GROUP,
-        object_id=group_id,
+    return ThreadingOptions(
+        thread_key=ThreadKey(
+            key_type=NotificationSource.ISSUE,
+            key_data={"group_id": group_id},
+            object_type=NotificationThreadObjectType.GROUP,
+            object_id=group_id,
+        )
     )
 
 

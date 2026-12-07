@@ -405,9 +405,9 @@ class ActivityAssignedAlertBaseTest(TestCase):
         assert "the workflows team" in subject_text
 
 
-@override_options({"notifications.platform.email-threading": True})
 class ActivityEmailThreadingTest(TestCase):
     def setUp(self) -> None:
+        self.enterContext(override_options({"notifications.platform.email-threading": True}))
         self.email = "user@example.com"
         self.target = GenericNotificationTarget(
             provider_key=NotificationProviderKey.EMAIL,
@@ -427,7 +427,7 @@ class ActivityEmailThreadingTest(TestCase):
         NotificationService(data=data).notify_target(
             target=self.target,
             threading_options=get_activity_email_threading_options(
-                activity=self.activity, target=self.target
+                group_id=self.group.id, target=self.target
             ),
         )
         [sent_message] = mock_send_messages.call_args[0][0]
@@ -435,7 +435,7 @@ class ActivityEmailThreadingTest(TestCase):
 
     def test_threading_options_only_for_email(self) -> None:
         threading_options = get_activity_email_threading_options(
-            activity=self.activity, target=self.target
+            group_id=self.group.id, target=self.target
         )
         assert threading_options is not None
         assert threading_options.thread_key.key_data == {"group_id": self.group.id}
@@ -448,14 +448,14 @@ class ActivityEmailThreadingTest(TestCase):
             organization_id=self.organization.id,
         )
         assert (
-            get_activity_email_threading_options(activity=self.activity, target=slack_target)
+            get_activity_email_threading_options(group_id=self.group.id, target=slack_target)
             is None
         )
 
     @override_options({"notifications.platform.email-threading": False})
     def test_threading_options_off(self) -> None:
         assert (
-            get_activity_email_threading_options(activity=self.activity, target=self.target) is None
+            get_activity_email_threading_options(group_id=self.group.id, target=self.target) is None
         )
 
     @mock.patch("sentry.notifications.platform.email.provider.send_messages")
@@ -487,4 +487,48 @@ class ActivityEmailThreadingTest(TestCase):
         assert headers["References"] == legacy_message_id
         assert NotificationThread.objects.get(target_id=self.email).thread_identifier == (
             legacy_message_id
+        )
+
+    @mock.patch("sentry.notifications.platform.email.provider.send_messages")
+    def test_follows_new_legacy_root(self, mock_send_messages: mock.MagicMock) -> None:
+        self._send_activity_email(mock_send_messages)
+        # Cleanup deleted the GroupEmailThread and a legacy issue alert email started a new root.
+        GroupEmailThread.objects.filter(email=self.email, group=self.group).delete()
+        new_root_message_id = "<new-legacy-root@example.com>"
+        GroupEmailThread.objects.create(
+            email=self.email, group=self.group, project=self.project, msgid=new_root_message_id
+        )
+
+        headers = self._send_activity_email(mock_send_messages)
+
+        assert headers["In-Reply-To"] == new_root_message_id
+        assert headers["References"] == new_root_message_id
+        assert NotificationThread.objects.get(target_id=self.email).thread_identifier == (
+            new_root_message_id
+        )
+
+    @mock.patch("sentry.notifications.platform.email.provider.send_messages")
+    @mock.patch("sentry.notifications.platform.templates.activity.base.metrics.incr")
+    def test_threads_email_too_long_for_legacy_thread(
+        self, mock_incr: mock.MagicMock, mock_send_messages: mock.MagicMock
+    ) -> None:
+        self.email = f"{'a' * 80}@example.com"
+        self.target = GenericNotificationTarget(
+            provider_key=NotificationProviderKey.EMAIL,
+            resource_type=NotificationTargetResourceType.EMAIL,
+            resource_id=self.email,
+        )
+
+        root_message_id = self._send_activity_email(mock_send_messages)["Message-Id"]
+        headers = self._send_activity_email(mock_send_messages)
+
+        assert headers["In-Reply-To"] == root_message_id
+        assert not GroupEmailThread.objects.filter(group=self.group).exists()
+        assert (
+            mock.call(
+                "mail.group_email_thread.skipped_long_email",
+                tags={"source": "activity_platform"},
+                sample_rate=1.0,
+            )
+            not in mock_incr.call_args_list
         )

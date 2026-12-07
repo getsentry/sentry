@@ -28,7 +28,6 @@ from sentry.notifications.platform.target import (
 )
 from sentry.notifications.platform.threading import (
     ThreadContext,
-    ThreadingConfig,
     ThreadingLookup,
     ThreadingOptions,
     ThreadingService,
@@ -313,15 +312,11 @@ class NotificationService[T: NotificationData]:
     ) -> None:
         if isinstance(result, SendSuccessResult) and result.provider_message_id is not None:
             if thread is None:
-                threading_config = ThreadingConfig(
-                    key_type=threading_options.thread_key.key_type,
-                    key_data=threading_options.thread_key.key_data,
+                threading_config = ThreadingService.build_threading_config(
+                    thread_key=threading_options.thread_key,
                     provider_key=target.provider_key,
                     target_id=target.resource_id,
                     thread_identifier=result.provider_message_id,
-                    provider_data=None,
-                    object_type=threading_options.thread_key.object_type,
-                    object_id=threading_options.thread_key.object_id,
                     integration_id=(
                         target.integration_id
                         if isinstance(target, IntegrationNotificationTarget)
