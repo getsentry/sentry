@@ -13,7 +13,7 @@ import type {Commit, CommitFile, FilesByRepository} from 'sentry/types/integrati
 import type {ReleaseProject, ReleaseWithHealth} from 'sentry/types/release';
 import {ReleaseComparisonChartType} from 'sentry/types/release';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {
   getReleaseBounds,
   getReleaseParams,

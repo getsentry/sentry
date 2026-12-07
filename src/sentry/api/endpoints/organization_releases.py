@@ -414,6 +414,8 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
             ReleaseParams.END,
             GlobalParams.STATS_PERIOD,
             ReleaseParams.QUERY,
+            ReleaseParams.LIST_SORT,
+            ReleaseParams.FLATTEN,
             VisibilityParams.PER_PAGE,
             CursorQueryParam,
         ],
@@ -432,7 +434,7 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
         self, request: Request, organization: Organization
     ) -> Response[list[ReleaseSerializerResponse]]:
         """
-        Return a list of releases for a given organization, sorted by most recent.
+        Return a list of releases for a given organization, most recently created first unless `sort` says otherwise.
 
         Use `start` and `end`, or `statsPeriod`, to only return releases created in that time window.
         """

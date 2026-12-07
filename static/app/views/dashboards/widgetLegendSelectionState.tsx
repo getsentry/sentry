@@ -3,11 +3,11 @@ import type {Location} from 'history';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 import {
   applyQueryParamsUpdates,
   loadQueryParamsFromLocation,
-} from 'sentry/views/explore/queryParams/parsers';
+} from 'sentry/utils/url/queryParamsFromLocation';
+import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 
 import {widgetCanUseTimeSeriesVisualization} from './utils/widgetCanUseTimeSeriesVisualization';
 import {DisplayType, type DashboardDetails, type Widget} from './types';

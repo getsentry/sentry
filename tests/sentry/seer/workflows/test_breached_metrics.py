@@ -9,20 +9,27 @@ from unittest import mock
 from uuid import uuid4
 
 import pytest
-from django.db import connections, router
+from django.db import connections, router, transaction
 from django.test.utils import CaptureQueriesContext
 from pydantic import ValidationError
+from rest_framework.response import Response
+from taskbroker_client.retry import RetryTaskError
 
 from sentry.constants import ObjectStatus
 from sentry.eventstream.base import GroupState
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
-from sentry.investigations.models import InvestigationOrchestrationStatus
+from sentry.investigations.models import WorkflowRun
+from sentry.investigations.services.workflow_runtime import (
+    claim_workflow_launch,
+    update_checkpoint,
+)
 from sentry.issues.action_log.types import SYSTEM_ACTOR, ActionSource, InvestigationStartedAction
 from sentry.models.groupopenperiod import get_latest_open_period
 from sentry.models.project import Project
-from sentry.notebooks.models import Notebook, NotebookSourceType
+from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
+from sentry.notebooks.services.notebooks import archive_notebook_row
 from sentry.seer.entrypoints.operator import process_investigation_updates
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
@@ -50,12 +57,13 @@ from sentry.services.eventstore.models import GroupEvent
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQuery
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
+from sentry.tasks.seer.investigation import dispatch_metric_workflow
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.action_log import capture_action_log
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
-from sentry.viewer_context import ActorId, ActorType
+from sentry.viewer_context import ActorId, ActorType, get_viewer_context
 from sentry.workflow_engine.buffer.batch_client import DelayedWorkflowClient
 from sentry.workflow_engine.models import (
     Action,
@@ -582,7 +590,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         assert not SeerWorkflowOutputLink.objects.exists()
 
     @with_feature(["organizations:investigations", "organizations:service-accounts"])
-    @mock.patch("sentry.tasks.seer.investigation.dispatch_investigation_orchestration_create.delay")
+    @mock.patch("sentry.tasks.seer.investigation.dispatch_metric_workflow.delay")
     def test_breach_runs_an_investigation_to_completion(self, dispatch: mock.Mock) -> None:
         self.attach_service_account()
         event = self.breach_event(detector_id=self.detector.id)
@@ -596,7 +604,8 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
             ActorType.SERVICE_ACCOUNT, self.config.service_account_id
         )
         assert notebook.created_by_id is None
-        dispatch.assert_called_once_with(notebook.orchestration_run.id)
+        assert notebook.workflow_launch is not None
+        dispatch.assert_called_once_with(notebook.id, notebook.workflow_launch["attempt"])
         run = SeerWorkflowRun.objects.get(workflow_config=self.config)
         assert run.status == SeerWorkflowRunStatus.RUNNING
         execution = SeerWorkflowRunExecution.objects.get(run=run)
@@ -605,13 +614,81 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
             (execution.id, notebook.id)
         ]
 
-        notebook.orchestration_run.update(status=InvestigationOrchestrationStatus.COMPLETED)
-        finish_investigation_executions(investigation_id=notebook.id)
+        def accept(*args: Any, **kwargs: Any) -> Response:
+            viewer = get_viewer_context()
+            assert viewer and viewer.actor.type == ActorType.SERVICE_ACCOUNT
+            assert viewer.actor.actor_id == self.config.service_account_id
+            self.bind_workflow(notebook, "running")
+            return Response(status=201)
+
+        with mock.patch(
+            "sentry.tasks.seer.investigation.forward_workflow_request",
+            side_effect=accept,
+        ):
+            dispatch_metric_workflow(*dispatch.call_args.args)
+        workflow = WorkflowRun.objects.get()
+        self.bind_workflow(notebook, "failed")  # A later recheck must not fail this automation.
+        with (
+            mock.patch.object(
+                finish_investigation_executions,
+                "delay",
+                side_effect=finish_investigation_executions,
+            ),
+            mock.patch.object(process_investigation_updates, "delay"),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            update_checkpoint(
+                workflow, {"version": workflow.version, "run": {"status": "succeeded"}, "nodes": []}
+            )
 
         run.refresh_from_db()
         execution.refresh_from_db()
         assert run.status == SeerWorkflowRunStatus.COMPLETE
         assert execution.status == SeerWorkflowExecutionStatus.COMPLETE
+
+    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    def test_archiving_before_dispatch_finishes_the_automation(self) -> None:
+        self.attach_service_account()
+        notebook = self.create_active_investigation()
+        with transaction.atomic(using=router.db_for_write(Notebook)):
+            foreground = claim_workflow_launch(notebook)
+        assert foreground is not None
+        with mock.patch.object(dispatch_metric_workflow, "delay") as enqueue:
+            self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
+        notebook.refresh_from_db()
+        assert notebook.workflow_launch is not None
+        assert notebook.workflow_launch["requestId"] == foreground["requestId"]
+        assert notebook.workflow_launch["attempt"] != foreground["attempt"]
+        with (
+            mock.patch.object(
+                finish_investigation_executions,
+                "delay",
+                side_effect=finish_investigation_executions,
+            ),
+            mock.patch.object(process_investigation_updates, "delay"),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            archive_notebook_row(notebook=notebook, expected_version=notebook.version)
+        with mock.patch("sentry.tasks.seer.investigation.forward_workflow_request") as submit:
+            dispatch_metric_workflow(*enqueue.call_args.args)
+        submit.assert_not_called()
+        execution = SeerWorkflowRunExecution.objects.get(run__workflow_config=self.config)
+        assert execution.extras["error"]["code"] == "investigation_cancelled"
+
+    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    def test_queue_failure_finishes_the_automation(self) -> None:
+        self.attach_service_account()
+        with (
+            mock.patch.object(
+                dispatch_metric_workflow, "delay", side_effect=RuntimeError("broker unavailable")
+            ),
+            mock.patch.object(process_investigation_updates, "delay"),
+            pytest.raises(RetryTaskError),
+        ):
+            self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
+        execution = SeerWorkflowRunExecution.objects.get(run__workflow_config=self.config)
+        assert execution.status == SeerWorkflowExecutionStatus.FAILED
+        assert execution.extras["error"]["code"] == "investigation_failed"
 
     @with_feature(
         [
@@ -620,7 +697,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
             "organizations:service-accounts",
         ]
     )
-    @mock.patch("sentry.tasks.seer.investigation.dispatch_investigation_orchestration_create.delay")
+    @mock.patch("sentry.tasks.seer.investigation.dispatch_metric_workflow.delay")
     def test_breach_records_the_investigation_on_the_issue(self, dispatch: mock.Mock) -> None:
         self.attach_service_account()
         event = self.breach_event(detector_id=self.detector.id)
@@ -649,7 +726,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         self,
     ) -> None:
         self.attach_service_account()
-        notebook = self.create_active_investigation(InvestigationOrchestrationStatus.COMPLETED)
+        notebook = self.create_active_investigation("succeeded")
         notebook.update(summary="A deployment slowed checkout.")
         install = self.create_integration(self.organization, provider="slack", external_id="T123")
         self.config.update(
@@ -692,18 +769,43 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
             execution=execution, notebook=notebook
         ).exists()
 
-    def create_active_investigation(self, status: InvestigationOrchestrationStatus) -> Notebook:
+    def create_active_investigation(self, status: str | None = None) -> Notebook:
         open_period = get_latest_open_period(self.group)
         assert open_period is not None
         notebook = self.create_notebook(
             self.organization,
             title="Example error spike",
             source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
-            source_key=f"metric_open_period:{self.group.id}:{open_period.id}",
+            source={
+                "type": "metric_open_period",
+                "snapshot": {"project": {"id": str(self.project.id)}},
+            },
+            source_key=f"v2:metric_open_period:{self.group.id}:{open_period.id}",
             source_revision=1,
         )
-        Factories.create_investigation_orchestration_run(notebook, status=status)
+        notebook.projects.add(self.project)
+        if status:
+            self.bind_workflow(notebook, status)
         return notebook
+
+    def bind_workflow(self, notebook: Notebook, status: str) -> WorkflowRun:
+        workflow = WorkflowRun.objects.create(
+            uuid=uuid4(),
+            organization=self.organization,
+            service_account_id=self.config.service_account_id,
+            request_id=uuid4(),
+            definition={"name": "breached_metrics"},
+            checkpoint={
+                "status": status,
+                "notebook_id": notebook.id,
+                "input": {"type": "breached_metric"},
+            },
+        )
+        NotebookWorkflowRun.objects.create(
+            organization=self.organization, notebook=notebook, run_id=workflow.uuid
+        )
+        notebook.update(workflow_launch=None)
+        return workflow
 
     def attach_service_account(self) -> None:
         self.organization.flags.allow_joinleave = True
