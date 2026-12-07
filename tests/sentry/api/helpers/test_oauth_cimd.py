@@ -4,6 +4,7 @@ import pytest
 from requests.exceptions import Timeout
 
 from sentry.api.helpers.oauth_cimd import (
+    CIMDClientIdMismatch,
     CIMDError,
     CIMDTransientError,
     fetch_metadata,
@@ -13,6 +14,7 @@ from sentry.api.helpers.oauth_cimd import (
     validate_client_id_url,
     validate_metadata,
 )
+from sentry.models.apiapplication import ApiApplicationStatus
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import control_silo_test
 from sentry.utils import json
@@ -198,3 +200,27 @@ class CIMDApplicationTest(TestCase):
         assert same_application.id == application.id
         assert same_application.name == "Renamed client"
         assert same_application.get_redirect_uris() == ["https://client.example.com/new"]
+
+    def test_client_id_mismatch_disables_refresh(self) -> None:
+        application = self.create_api_application(
+            cimd_url=CLIENT_ID,
+            redirect_uris="https://client.example.com/callback",
+            client_secret=None,
+        )
+        with patch("sentry.api.helpers.oauth_cimd.get_metadata", side_effect=CIMDClientIdMismatch):
+            with pytest.raises(CIMDClientIdMismatch):
+                get_cimd_application(CLIENT_ID)
+        application.refresh_from_db()
+        assert application.status == ApiApplicationStatus.inactive
+
+    def test_transient_failure_preserves_existing_client(self) -> None:
+        application = self.create_api_application(
+            cimd_url=CLIENT_ID,
+            redirect_uris="https://client.example.com/callback",
+            client_secret=None,
+        )
+        with patch("sentry.api.helpers.oauth_cimd.get_metadata", side_effect=CIMDTransientError):
+            with pytest.raises(CIMDTransientError):
+                get_cimd_application(CLIENT_ID)
+        application.refresh_from_db()
+        assert application.status == ApiApplicationStatus.active

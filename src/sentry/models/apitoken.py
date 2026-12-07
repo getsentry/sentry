@@ -418,7 +418,11 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
                 # This maintains backward compatibility with direct from_grant() calls.
                 # Compare normalized forms so that cosmetic differences (trailing
                 # slash, percent-encoding case) don't cause spurious mismatches.
-                normalize = grant.application.normalize_url
+                normalize = (
+                    (lambda uri: uri)
+                    if grant.application.cimd_url is not None
+                    else grant.application.normalize_url
+                )
                 if (
                     redirect_uri is not None
                     and grant.redirect_uri

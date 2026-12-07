@@ -15,8 +15,9 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.generic.base import View
 from rest_framework.request import Request
 
-from sentry import analytics, options
+from sentry import analytics, features, options
 from sentry.analytics.events.oauth_setup_code import OAuthSetupCodeRedeemedEvent
+from sentry.api.helpers.oauth_cimd import CIMDError, CIMDTransientError, get_cimd_application
 from sentry.hybridcloud.models.outbox import OutboxDatabaseError, OutboxFlushError, outbox_context
 from sentry.locks import locks
 from sentry.models.apiapplication import ApiApplication, ApiApplicationStatus
@@ -200,8 +201,20 @@ class OAuthTokenView(View):
                 )
         else:
             try:
-                application = ApiApplication.objects.get(client_id=client_id)
-            except ApiApplication.DoesNotExist:
+                if client_id.startswith("https://") and features.has("authorization-cimd"):
+                    application = get_cimd_application(client_id)
+                else:
+                    application = ApiApplication.objects.get(client_id=client_id)
+                    if application.cimd_url is not None:
+                        raise ApiApplication.DoesNotExist
+            except CIMDTransientError:
+                return self.error(
+                    request=request,
+                    name="temporarily_unavailable",
+                    reason="CIMD metadata temporarily unavailable",
+                    status=503,
+                )
+            except (ApiApplication.DoesNotExist, CIMDError):
                 metrics.incr("oauth_token.post.invalid", sample_rate=1.0)
                 logger.warning("Invalid client_id", extra={"client_id": client_id})
                 return self.error(
@@ -236,6 +249,16 @@ class OAuthTokenView(View):
                 request=request,
                 name="unauthorized_client",
                 reason="public clients cannot use this grant type",
+            )
+
+        if application.cimd_url and grant_type not in (
+            GrantTypes.AUTHORIZATION,
+            GrantTypes.REFRESH,
+        ):
+            return self.error(
+                request=request,
+                name="unauthorized_client",
+                reason="CIMD clients only support authorization code and refresh grants",
             )
 
         # Check application status separately from credential validation.
@@ -282,12 +305,12 @@ class OAuthTokenView(View):
         # Defense-in-depth: verify the application's client_id matches the request.
         # This should always be true given the query above, but protects against
         # potential logic bugs or database inconsistencies.
-        if application.client_id != client_id:
+        if application.oauth_client_id != client_id:
             logger.error(
                 "Application client_id mismatch",
                 extra={
                     "requested_client_id": client_id,
-                    "application_client_id": application.client_id,
+                    "application_client_id": application.oauth_client_id,
                     "application_id": application.id,
                 },
             )
@@ -436,7 +459,7 @@ class OAuthTokenView(View):
         # OpenID token generation (stays in endpoint)
         if grant_has_openid and settings.SENTRY_CODECOV_SIGNING_SECRET:
             open_id_token = OpenIDToken(
-                application.client_id,
+                application.oauth_client_id,
                 grant_user_id,
                 settings.SENTRY_CODECOV_SIGNING_SECRET,
                 nonce=request.POST.get("nonce"),

@@ -8,9 +8,11 @@ from unittest.mock import patch
 
 import pytest
 from django.db import IntegrityError, router, transaction
+from django.urls import reverse
 from django.utils import timezone
 
 from sentry.analytics.events.oauth_setup_code import OAuthSetupCodeRedeemedEvent
+from sentry.api.helpers.oauth_cimd import validate_metadata
 from sentry.hybridcloud.models import ApiTokenReplica
 from sentry.hybridcloud.models.outbox import ControlOutbox
 from sentry.hybridcloud.outbox.category import OutboxCategory
@@ -66,6 +68,80 @@ class OAuthTokenTest(TestCase):
 
         assert resp.status_code == 400
         assert json.loads(resp.content) == {"error": "unsupported_grant_type"}
+
+
+@control_silo_test
+class OAuthTokenCIMDTest(TestCase):
+    client_id = "https://client.example.com/oauth/client.json"
+    redirect_uri = "https://client.example.com/callback"
+    verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+    challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+
+    def test_code_exchange_and_refresh_use_url_client_id(self) -> None:
+        self.login_as(self.user)
+        metadata = validate_metadata(
+            self.client_id,
+            {"client_id": self.client_id, "redirect_uris": [self.redirect_uri]},
+        )
+        with (
+            self.feature({"authorization-cimd": True}),
+            patch("sentry.api.helpers.oauth_cimd.get_metadata", return_value=metadata),
+        ):
+            prepared = self.client.get(
+                reverse("sentry-api-0-oauth-authorize"),
+                {
+                    "client_id": self.client_id,
+                    "redirect_uri": self.redirect_uri,
+                    "response_type": "code",
+                    "code_challenge": self.challenge,
+                    "code_challenge_method": "S256",
+                },
+            )
+            assert prepared.status_code == 200
+            approved = self.client.post(
+                reverse("sentry-api-0-oauth-authorize"),
+                {"transactionId": prepared.data["transactionId"], "op": "approve"},
+                content_type="application/json",
+            )
+            assert approved.status_code == 200, approved.data
+            grant = ApiGrant.objects.get(application__cimd_url=self.client_id)
+            exchanged = self.client.post(
+                "/oauth/token/",
+                {
+                    "grant_type": "authorization_code",
+                    "client_id": self.client_id,
+                    "redirect_uri": self.redirect_uri,
+                    "code": grant.code,
+                    "code_verifier": self.verifier,
+                },
+            )
+            assert exchanged.status_code == 200
+            refreshed = self.client.post(
+                "/oauth/token/",
+                {
+                    "grant_type": "refresh_token",
+                    "client_id": self.client_id,
+                    "refresh_token": exchanged.json()["refresh_token"],
+                },
+            )
+        assert refreshed.status_code == 200
+        assert refreshed.json()["refresh_token"] != exchanged.json()["refresh_token"]
+
+    def test_generated_internal_id_cannot_redeem_cimd_token(self) -> None:
+        application = self.create_api_application(
+            cimd_url=self.client_id, redirect_uris=self.redirect_uri, client_secret=None
+        )
+        with self.feature({"authorization-cimd": True}):
+            response = self.client.post(
+                "/oauth/token/",
+                {
+                    "grant_type": "refresh_token",
+                    "client_id": application.client_id,
+                    "refresh_token": "x",
+                },
+            )
+        assert response.status_code == 401
+        assert response.json() == {"error": "invalid_client"}
 
 
 @control_silo_test

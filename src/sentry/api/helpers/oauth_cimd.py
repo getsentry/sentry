@@ -8,7 +8,7 @@ from requests.exceptions import RequestException, Timeout
 
 from sentry.exceptions import RestrictedIPAddress
 from sentry.http import safe_urlopen
-from sentry.models.apiapplication import ApiApplication
+from sentry.models.apiapplication import ApiApplication, ApiApplicationStatus
 from sentry.utils import json
 from sentry.utils.cache import cache
 
@@ -26,6 +26,10 @@ class CIMDError(Exception):
 
 class CIMDTransientError(CIMDError):
     """The document could not be retrieved right now."""
+
+
+class CIMDClientIdMismatch(CIMDError):
+    """A fetched document no longer identifies the URL used to retrieve it."""
 
 
 @dataclass(frozen=True)
@@ -68,8 +72,10 @@ def validate_metadata(
     client_id: str, document: object, cache_control: str | None = None
 ) -> CIMDMetadata:
     validate_client_id_url(client_id)
-    if not isinstance(document, dict) or document.get("client_id") != client_id:
-        raise CIMDError("Client ID mismatch")
+    if not isinstance(document, dict):
+        raise CIMDError("Invalid client document")
+    if document.get("client_id") != client_id:
+        raise CIMDClientIdMismatch("Client ID mismatch")
     methods = document.get("token_endpoint_auth_methods_supported")
     method = document.get("token_endpoint_auth_method")
     if (methods is not None and methods != ["none"]) or (method is not None and method != "none"):
@@ -199,7 +205,14 @@ def get_metadata(client_id: str) -> CIMDMetadata:
 
 def get_cimd_application(client_id: str) -> ApiApplication:
     """Materialize validated public-client metadata as an OAuth application."""
-    metadata = get_metadata(client_id)
+    try:
+        metadata = get_metadata(client_id)
+    except CIMDClientIdMismatch:
+        # Blocking this application prevents any outstanding refresh token from being used.
+        ApiApplication.objects.filter(cimd_url=client_id).update(
+            status=ApiApplicationStatus.inactive
+        )
+        raise
     application, created = ApiApplication.objects.get_or_create(
         cimd_url=client_id,
         defaults={
