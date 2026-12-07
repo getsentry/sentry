@@ -525,6 +525,39 @@ class SeerInvestigationAnnouncementTemplate(NotificationTemplate[SeerInvestigati
         )
 
 
+class SeerInvestigationNextSteps(NotificationData):
+    """The steps Seer suggests after an investigation, posted in its alert's Slack thread."""
+
+    next_steps: list[SeerInvestigationNextStep]
+    source: NotificationSource = NotificationSource.SEER_INVESTIGATION_NEXT_STEPS
+
+
+@template_registry.register(NotificationSource.SEER_INVESTIGATION_NEXT_STEPS)
+class SeerInvestigationNextStepsTemplate(NotificationTemplate[SeerInvestigationNextSteps]):
+    category = NotificationCategory.SEER
+    example_data = SeerInvestigationNextSteps(
+        organization_id=1,
+        next_steps=[
+            SeerInvestigationNextStep(
+                title="Preload the font file",
+                rationale="Preloading lets the browser fetch the font without blocking the first paint.",
+            ),
+        ],
+    )
+    hide_from_debugger = True
+
+    def render(self, data: SeerInvestigationNextSteps) -> NotificationRenderedTemplate:
+        return NotificationRenderedTemplate(
+            subject="Here's what you should do next:",
+            body=[
+                ParagraphSection(
+                    blocks=[PlainTextBlock(text=f"{step['title']}: {step['rationale']}")]
+                )
+                for step in data.next_steps
+            ],
+        )
+
+
 class SeerInvestigationConclusion(NotificationData):
     """The summary of a finished Seer investigation, posted in the alert's Slack thread."""
 
