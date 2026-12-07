@@ -1,8 +1,11 @@
+import * as Sentry from '@sentry/react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {WidgetFixture} from 'sentry-fixture/widget';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+
+import {toast} from '@sentry/scraps/toast';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -19,6 +22,8 @@ describe('Dashboards > CreateDashboard', () => {
     MockApiClient.clearMockResponses();
     ProjectsStore.loadInitialData([ProjectFixture()]);
     PageFiltersStore.reset();
+    jest.mocked(Sentry.metrics.count).mockClear();
+    jest.spyOn(toast, 'error').mockClear();
 
     MockApiClient.addMockResponse({url: '/organizations/org-slug/members/', body: []});
     MockApiClient.addMockResponse({url: '/organizations/org-slug/tags/', body: []});
@@ -271,6 +276,10 @@ describe('Dashboards > CreateDashboard', () => {
 
     expect(await screen.findByText('Draft from link')).toBeInTheDocument();
     expect(await screen.findByTestId('sortable-widget')).toBeInTheDocument();
+    expect(Sentry.metrics.count).toHaveBeenCalledWith('dashboards.draft.load', 1, {
+      attributes: {organization_slug: 'org-slug', status: 'valid'},
+    });
+    expect(toast.error).not.toHaveBeenCalled();
 
     await userEvent.click(await screen.findByRole('button', {name: 'Save and Finish'}));
     expect(mockPOST).toHaveBeenCalledWith(
@@ -284,5 +293,24 @@ describe('Dashboards > CreateDashboard', () => {
         }),
       })
     );
+  });
+
+  it('warns and records a metric for an invalid draft in the URL hash', async () => {
+    render(<CreateDashboard />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: '/organizations/org-slug/dashboards/new/#dashboard=not-json',
+        },
+      },
+    });
+
+    expect(await screen.findByText('Untitled dashboard')).toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith(
+      "Couldn't load the dashboard from this link"
+    );
+    expect(Sentry.metrics.count).toHaveBeenCalledWith('dashboards.draft.load', 1, {
+      attributes: {organization_slug: 'org-slug', status: 'invalid'},
+    });
   });
 });

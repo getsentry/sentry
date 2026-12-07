@@ -15,15 +15,19 @@ describe('getDraftDashboardFromHash', () => {
     expect(getDraftDashboardFromHash('#other=1')).toBeNull();
   });
 
-  it('returns null for a payload that is not a dashboard', () => {
-    expect(getDraftDashboardFromHash('#dashboard=not-base64!')).toBeNull();
-    expect(getDraftDashboardFromHash(encodeDraftHash({title: 'No widgets'}))).toBeNull();
-    expect(getDraftDashboardFromHash(encodeDraftHash([1, 2]))).toBeNull();
+  it('marks a payload that is not a dashboard as invalid', () => {
+    const invalid = {status: 'invalid'};
+    expect(getDraftDashboardFromHash('#dashboard=not-base64!')).toEqual(invalid);
+    expect(getDraftDashboardFromHash('#dashboard=bm90IGpzb24')).toEqual(invalid);
+    expect(getDraftDashboardFromHash(encodeDraftHash({title: 'No widgets'}))).toEqual(
+      invalid
+    );
+    expect(getDraftDashboardFromHash(encodeDraftHash([1, 2]))).toEqual(invalid);
   });
 
   it('strips saved identifiers so the draft saves as a new dashboard', () => {
     const widget = WidgetFixture({id: '7', dashboardId: '3', title: 'Errors 🐛'});
-    const draft = getDraftDashboardFromHash(
+    const result = getDraftDashboardFromHash(
       encodeDraftHash(
         DashboardFixture([widget], {
           id: '3',
@@ -33,6 +37,7 @@ describe('getDraftDashboardFromHash', () => {
         })
       )
     );
+    const draft = result?.status === 'valid' ? result.dashboard : null;
 
     expect(draft).toEqual(
       expect.objectContaining({id: '', dateCreated: '', title: 'Generated dashboard'})
@@ -47,9 +52,10 @@ describe('getDraftDashboardFromHash', () => {
   });
 
   it('assigns a layout to widgets without one', () => {
-    const draft = getDraftDashboardFromHash(
+    const result = getDraftDashboardFromHash(
       encodeDraftHash({title: 'Draft', widgets: [WidgetFixture({layout: null})]})
     );
+    const draft = result?.status === 'valid' ? result.dashboard : null;
 
     expect(draft?.widgets[0]?.layout).toEqual(
       expect.objectContaining({x: 0, y: 0, w: expect.any(Number), h: expect.any(Number)})

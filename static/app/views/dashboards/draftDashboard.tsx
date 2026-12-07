@@ -17,12 +17,17 @@ const parseAsDraftDashboard = parseAsJson(
   z.looseObject({widgets: z.array(z.looseObject({}))})
 );
 
+type DraftDashboardResult =
+  | {dashboard: DashboardDetails; status: 'valid'}
+  | {status: 'invalid'};
+
 /**
  * Reads a draft dashboard from a `#dashboard=<base64url JSON>` URL fragment.
  * The JSON has the same shape as the dashboard details API response, so a
- * dashboard generated outside Sentry opens as an unsaved copy.
+ * dashboard generated outside Sentry opens as an unsaved copy. Returns null
+ * when the URL has no draft.
  */
-export function getDraftDashboardFromHash(hash: string): DashboardDetails | null {
+export function getDraftDashboardFromHash(hash: string): DraftDashboardResult | null {
   const encoded = new URLSearchParams(hash.replace(/^#/, '')).get(
     DRAFT_DASHBOARD_HASH_PARAM
   );
@@ -34,12 +39,12 @@ export function getDraftDashboardFromHash(hash: string): DashboardDetails | null
   try {
     json = decodeBase64Url(encoded);
   } catch {
-    return null;
+    return {status: 'invalid'};
   }
 
   const data = parseAsDraftDashboard.parse(json);
   if (!data) {
-    return null;
+    return {status: 'invalid'};
   }
 
   // Drop the fields that tie the payload to a saved dashboard, so saving
@@ -57,9 +62,12 @@ export function getDraftDashboardFromHash(hash: string): DashboardDetails | null
   );
 
   return {
-    ...cloneDashboard(EMPTY_DASHBOARD),
-    ...dashboard,
-    widgets: assignDefaultLayout(widgets, getInitialColumnDepths()),
+    status: 'valid',
+    dashboard: {
+      ...cloneDashboard(EMPTY_DASHBOARD),
+      ...dashboard,
+      widgets: assignDefaultLayout(widgets, getInitialColumnDepths()),
+    },
   };
 }
 
