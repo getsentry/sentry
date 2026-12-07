@@ -686,7 +686,6 @@ describe('ConversationsOverviewPage', () => {
     );
 
     expect(recentSearchRequest).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('recent-filter-key')).not.toBeInTheDocument();
   });
 
   it('sorts conversation aliases above matching span attributes', async () => {

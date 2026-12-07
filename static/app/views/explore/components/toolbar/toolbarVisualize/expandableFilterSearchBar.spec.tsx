@@ -2,7 +2,6 @@ import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingL
 
 import {ArithmeticBuilder} from 'sentry/components/arithmeticBuilder';
 import {SearchQueryBuilder} from 'sentry/components/searchQueryBuilder';
-import {SavedSearchType} from 'sentry/types/group';
 import {FieldKind, getFieldDefinition} from 'sentry/utils/fields';
 
 import {ExpandableFilterSearchBar} from './expandableFilterSearchBar';
@@ -60,20 +59,14 @@ describe('ExpandableFilterSearchBar', () => {
     jest.restoreAllMocks();
   });
 
-  it('does not select a recent filter when the opening press ends over it', async () => {
+  it('does not select a filter key when the opening press ends over it', async () => {
     jest.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1000);
-    MockApiClient.clearMockResponses();
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/recent-searches/',
-      body: [{query: 'browser.name:Chrome'}],
-    });
     render(
       <ExpandableFilterSearchBar>
         <SearchQueryBuilder
           initialQuery="sdk.name:example has:sdk.name"
           menuPresentation="panel"
           searchSource="explore-conditional-aggregate"
-          recentSearches={SavedSearchType.SPAN}
           filterKeySections={[
             {value: 'tags', label: 'Tags', children: ['browser.name', 'sdk.name']},
           ]}
@@ -90,16 +83,16 @@ describe('ExpandableFilterSearchBar', () => {
     const input = screen.getByTestId('query-builder-input');
     await user.pointer({target: input, keys: '[MouseLeft>]'});
     await flushAnimationFrames();
-    const recentFilter = await screen.findByTestId('recent-filter-key');
+    const filterKeyOption = await screen.findByRole('option', {name: 'browser.name'});
     // Widening a wrapped query moves the new menu under the opening pointer.
-    await user.pointer({target: recentFilter, keys: '[/MouseLeft]'});
+    await user.pointer({target: filterKeyOption, keys: '[/MouseLeft]'});
 
     expect(
       screen.queryByRole('combobox', {name: 'Edit filter value'})
     ).not.toBeInTheDocument();
     expect(input).toHaveFocus();
 
-    await user.click(recentFilter);
+    await user.click(filterKeyOption);
     expect(
       await screen.findByRole('combobox', {name: 'Edit filter value'})
     ).toHaveFocus();

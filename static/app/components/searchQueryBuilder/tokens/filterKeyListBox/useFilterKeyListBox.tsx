@@ -1,7 +1,6 @@
 import type React from 'react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import type {ComboBoxState} from '@react-stately/combobox';
-import type {Node} from '@react-types/shared';
 
 import {
   useSearchQueryBuilderConfig,
@@ -11,21 +10,16 @@ import type {CustomComboboxMenu} from 'sentry/components/searchQueryBuilder/toke
 import {FilterKeyListBox} from 'sentry/components/searchQueryBuilder/tokens/filterKeyListBox';
 import {itemIsSection} from 'sentry/components/searchQueryBuilder/tokens/utils';
 import type {FieldDefinitionGetter} from 'sentry/components/searchQueryBuilder/types';
-import type {Token, TokenResult} from 'sentry/components/searchSyntax/parser';
-import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import type {RecentSearch, TagCollection} from 'sentry/types/group';
 import {clamp} from 'sentry/utils/number/clamp';
 import {usePrevious} from 'sentry/utils/usePrevious';
 
 import type {FilterKeyItem, RecentQueryItem, Section} from './types';
 import {useRecentSearches} from './useRecentSearches';
-import {useRecentSearchFilters} from './useRecentSearchFilters';
 import {
   ALL_CATEGORY,
   ALL_CATEGORY_VALUE,
   createLogicFilterItem,
-  createRecentFilterItem,
-  createRecentFilterOptionKey,
   createRecentQueryItem,
   createSection,
   LOGIC_CATEGORY,
@@ -36,17 +30,6 @@ import {
 
 const MAX_OPTIONS_WITHOUT_SEARCH = 100;
 const MAX_OPTIONS_WITH_SEARCH = 8;
-
-function makeRecentFilterItems({
-  recentFilters,
-}: {
-  recentFilters: Array<TokenResult<Token.FILTER>>;
-}): FilterKeyItem[] {
-  if (!recentFilters.length) {
-    return [];
-  }
-  return recentFilters.map(filter => createRecentFilterItem({filter}));
-}
 
 function makeRecentSearchQueryItems({
   recentSearches,
@@ -63,26 +46,6 @@ function makeRecentSearchQueryItems({
   return recentSearches.map(search =>
     createRecentQueryItem({search, filterKeys, getFieldDefinition})
   );
-}
-
-/**
- * Finds the next item in the collection that matches the predicate.
- * Iterates in the specified direction.
- */
-function findNextMatchingItem(
-  state: ComboBoxState<FilterKeyItem>,
-  item: Node<FilterKeyItem> | null,
-  predicate: (item: Node<FilterKeyItem>) => boolean,
-  direction: 'after' | 'before'
-): Node<FilterKeyItem> | null {
-  let nextItem = item;
-
-  do {
-    const nextKey = direction === 'after' ? nextItem?.nextKey : nextItem?.prevKey;
-    nextItem = nextKey ? state.collection.getItem(nextKey) : null;
-  } while (nextItem && !predicate(nextItem));
-
-  return nextItem;
 }
 
 function useFilterKeyItems() {
@@ -189,19 +152,13 @@ export function useFilterKeyListBox({filterValue}: UseFilterKeyListBoxArgs) {
     useSearchQueryBuilderConfig();
   const {sectionedItems} = useFilterKeyItems();
   const {data: recentSearches} = useRecentSearches();
-  const recentFilters = useRecentSearchFilters(recentSearches);
   const {sections, selectedSection, setSelectedSection} = useFilterKeySections({
     recentSearches,
   });
 
   const filterKeyMenuItems = useMemo(() => {
-    const recentFilterItems = makeRecentFilterItems({recentFilters});
-
     if (selectedSection === RECENT_SEARCH_CATEGORY_VALUE) {
-      return [
-        ...recentFilterItems,
-        ...makeRecentSearchQueryItems({recentSearches, filterKeys, getFieldDefinition}),
-      ];
+      return makeRecentSearchQueryItems({recentSearches, filterKeys, getFieldDefinition});
     }
 
     if (!disallowLogicalOperators && selectedSection === LOGIC_CATEGORY_VALUE) {
@@ -219,12 +176,11 @@ export function useFilterKeyListBox({filterValue}: UseFilterKeyListBoxArgs) {
       return true;
     });
 
-    return [...recentFilterItems, ...filteredByCategory];
+    return filteredByCategory;
   }, [
     disallowLogicalOperators,
     filterKeys,
     getFieldDefinition,
-    recentFilters,
     recentSearches,
     sectionedItems,
     selectedSection,
@@ -237,95 +193,11 @@ export function useFilterKeyListBox({filterValue}: UseFilterKeyListBoxArgs) {
         selectedSection={selectedSection}
         setSelectedSection={setSelectedSection}
         sections={sections}
-        recentFilters={recentFilters}
       />
     );
   };
 
   const shouldShowExplorationMenu = filterValue.length === 0 && sections.length > 0;
-
-  // This logic allows us to treat the recent filters as a separate section.
-  // If we have 5 recent filters, we want arrow up/down to cylce from the
-  // first recent filter to the first non-recent filter and vice versa.
-  const handleArrowUpDown = useCallback(
-    (
-      e: React.KeyboardEvent<HTMLInputElement>,
-      {state}: {state: ComboBoxState<FilterKeyItem>}
-    ) => {
-      const focusedKey = state.selectionManager.focusedKey;
-      const focusedItem = focusedKey ? state.collection.getItem(focusedKey) : null;
-
-      const direction = e.key === 'ArrowDown' ? 'after' : 'before';
-      const nextItem = findNextMatchingItem(
-        state,
-        focusedItem,
-        item => item.type !== 'section',
-        direction
-      );
-
-      // Default behavior if we are going to a normal filter key
-      if (nextItem?.props?.type !== 'recent-filter') {
-        return;
-      }
-
-      // If we are at a recent filter key and going down, skip to the next non-recent filter key
-      if (focusedItem?.props?.type === 'recent-filter') {
-        if (direction === 'before') {
-          return;
-        }
-
-        e.preventDefault();
-        e.stopPropagation();
-
-        const nextNonRecentKey =
-          findNextMatchingItem(
-            state,
-            focusedItem,
-            item => ['item', 'recent-query'].includes(item.props?.type),
-            direction
-          )?.key ?? null;
-
-        state.selectionManager.setFocusedKey(nextNonRecentKey);
-
-        return;
-      }
-
-      // If we are at a non-recent filter key and going up, skip to the first recent filter key
-      if (recentFilters[0]) {
-        e.preventDefault();
-        e.stopPropagation();
-        const key = createRecentFilterOptionKey(getKeyName(recentFilters[0].key));
-        state.selectionManager.setFocusedKey(key);
-      }
-
-      return;
-    },
-    [recentFilters]
-  );
-
-  const handleCycleRecentFilterKeys = useCallback(
-    (
-      e: React.KeyboardEvent<HTMLInputElement>,
-      {
-        state,
-        focusedItem,
-      }: {focusedItem: Node<FilterKeyItem>; state: ComboBoxState<FilterKeyItem>}
-    ) => {
-      const direction = e.key === 'ArrowRight' ? 'after' : 'before';
-      const nextItem = findNextMatchingItem(
-        state,
-        focusedItem,
-        item => item.type !== 'section',
-        direction
-      );
-
-      if (nextItem?.props?.type === 'recent-filter') {
-        state.selectionManager.setFocusedKey(nextItem.key);
-      }
-      return;
-    },
-    []
-  );
 
   const handleCycleSections = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -357,7 +229,7 @@ export function useFilterKeyListBox({filterValue}: UseFilterKeyListBoxArgs) {
       e: React.KeyboardEvent<HTMLInputElement>,
       {state}: {state: ComboBoxState<FilterKeyItem>}
     ) => {
-      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+      if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) {
         return;
       }
 
@@ -365,25 +237,12 @@ export function useFilterKeyListBox({filterValue}: UseFilterKeyListBoxArgs) {
         return;
       }
 
-      const focusedKey = state.selectionManager.focusedKey;
-      const focusedItem = state.collection.getItem(focusedKey);
-
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        handleArrowUpDown(e, {state});
-        return;
-      }
-
       e.preventDefault();
       e.stopPropagation();
 
-      if (focusedItem?.props?.type === 'recent-filter') {
-        handleCycleRecentFilterKeys(e, {state, focusedItem});
-        return;
-      }
-
       handleCycleSections(e);
     },
-    [handleArrowUpDown, handleCycleRecentFilterKeys, handleCycleSections]
+    [handleCycleSections]
   );
 
   return {

@@ -744,7 +744,7 @@
   },
   "components/searchQueryBuilder/tokens/filterKeyListBox/index.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 3}
+    "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "components/searchQueryBuilder/tokens/freeText.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2}
