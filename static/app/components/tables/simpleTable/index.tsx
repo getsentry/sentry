@@ -8,7 +8,11 @@ import type {LocationDescriptor} from 'history';
 import type {CSS} from '@sentry/scraps/cssTypes';
 import {Flex, type FlexProps} from '@sentry/scraps/layout';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
-import {fullWidthCellStyle, Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {
+  fullWidthCellStyle,
+  TableCore,
+  type TableColumnConfig,
+} from '@sentry/scraps/table';
 
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {
@@ -101,8 +105,8 @@ export function SimpleTable({
             children
           ) : (
             <Fragment>
-              {header ? <Table.Head>{header}</Table.Head> : null}
-              <Table.Body>{children}</Table.Body>
+              {header ? <TableCore.Head>{header}</TableCore.Head> : null}
+              <TableCore.Body>{children}</TableCore.Body>
             </Fragment>
           )}
         </PanelProvider>
@@ -178,7 +182,7 @@ function RowCell({children, ...props}: FlexProps<'td'>) {
   );
 }
 
-const StyledTable = styled(Table, {
+const StyledTable = styled(TableCore, {
   shouldForwardProp: prop =>
     prop !== 'density' && prop !== 'maxHeight' && prop !== 'scrollable',
 })<{density: TableDensity; maxHeight?: CSS['maxHeight']; scrollable?: boolean}>`
@@ -220,7 +224,7 @@ const StyledTable = styled(Table, {
     `}
 `;
 
-const StyledHeaderRow = styled(Table.Row, {
+const StyledHeaderRow = styled(TableCore.Row, {
   shouldForwardProp: prop => prop !== 'density',
 })<{density: TableDensity}>`
   background: ${p => p.theme.tokens.background.secondary};
@@ -234,7 +238,7 @@ const StyledHeaderRow = styled(Table.Row, {
   align-items: center;
 `;
 
-const StyledRow = styled(Table.Row, {shouldForwardProp: prop => prop !== 'variant'})<{
+const StyledRow = styled(TableCore.Row, {shouldForwardProp: prop => prop !== 'variant'})<{
   variant?: 'default' | 'faded';
 }>`
   align-items: center;
@@ -257,7 +261,7 @@ const HeaderDivider = styled('div')`
   height: 14px;
 `;
 
-const ColumnHeaderCell = styled(Table.HeadCell, {
+const ColumnHeaderCell = styled(TableCore.HeadCell, {
   shouldForwardProp: prop => prop !== 'density' && prop !== 'variant',
 })<{density: TableDensity; variant: HeaderCellVariant; align?: ColumnAlign}>`
   outline: none;
@@ -348,8 +352,8 @@ function FullWidthRow({children, ...props}: RowProps) {
   );
 }
 
-SimpleTable.Body = Table.Body;
-SimpleTable.Head = Table.Head;
+SimpleTable.Body = TableCore.Body;
+SimpleTable.Head = TableCore.Head;
 SimpleTable.HeaderRow = HeaderRow;
 SimpleTable.HeaderCell = HeaderCell;
 SimpleTable.Row = Row;

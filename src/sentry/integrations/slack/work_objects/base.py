@@ -17,7 +17,6 @@ from slack_sdk.models.metadata import (
     EntityPayload,
     EntityTitle,
     EntityUserField,
-    EntityUserIDField,
     ExternalRef,
     FileEntityFields,
     IncidentEntityFields,
@@ -26,12 +25,10 @@ from slack_sdk.models.metadata import (
 
 from sentry import features
 from sentry.constants import ObjectStatus
-from sentry.identity.services.identity import identity_service
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration import RpcIntegration, integration_service
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.notebooks.models import Notebook
-from sentry.users.services.user.service import user_service
 
 WORK_OBJECTS_FEATURE = "organizations:investigations-first-class-slack"
 USER_TYPE = "slack#/types/user"
@@ -191,32 +188,14 @@ def create_external_ref(
     return ExternalRef(id=f"{organization_id}:{object_id}", type=link_type.value)
 
 
-def slack_users(
-    *, integration: Integration | RpcIntegration, user_ids: Sequence[int], limit: int = MAX_USERS
-) -> list[EntityArrayItemField]:
+def named_users(names: Sequence[str], limit: int = MAX_USERS) -> list[EntityArrayItemField]:
     """
-    The first `limit` users as their linked Slack user or their name, then "+N more".
+    The first `limit` names, then "+N more". Always plain names, even for people who've linked
+    Slack, so every card reads the same.
     """
-    total = len(user_ids)
-    user_ids = user_ids[:limit]
-    names = {user.id: user.name for user in user_service.get_many_by_id(ids=list(user_ids))}
-    users: list[EntityUserIDField | EntityUserField] = []
-    for user_id in user_ids:
-        # TODO(Leander): We can't replace this with one RPC call yet, since `get_identities` expects
-        # one user, so looping this for now.
-        identity = identity_service.get_identity(
-            filter={
-                "user_id": user_id,
-                "provider_type": integration.provider,
-                "provider_ext_id": integration.external_id,
-            }
-        )
-        if identity is not None:
-            users.append(EntityUserIDField(user_id=identity.external_id))
-        elif names.get(user_id):
-            users.append(EntityUserField(text=names[user_id]))
-    if total > len(users):
-        users.append(EntityUserField(text=f"+{total - len(users)} more"))
+    users = [EntityUserField(text=name) for name in names[:limit]]
+    if len(names) > limit:
+        users.append(EntityUserField(text=f"+{len(names) - limit} more"))
     return [EntityArrayItemField(type=USER_TYPE, user=user) for user in users]
 
 

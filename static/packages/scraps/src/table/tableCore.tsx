@@ -133,7 +133,7 @@ export function useTableElement() {
   return useTableContext()?.tableRef ?? DETACHED_TABLE_REF;
 }
 
-export interface TableProps extends Omit<
+export interface TableCoreProps extends Omit<
   HTMLAttributes<HTMLTableElement>,
   'children' | 'onResize'
 > {
@@ -149,7 +149,7 @@ export interface TableProps extends Omit<
   ref?: Ref<HTMLTableElement>;
 }
 
-export function Table({
+export function TableCore({
   children,
   columns,
   flexibleLastColumn = true,
@@ -158,7 +158,7 @@ export function Table({
   prependColumnWidths,
   ref,
   ...props
-}: TableProps) {
+}: TableCoreProps) {
   const gridRef = useRef<HTMLTableElement>(null);
   const getMergedGridRef = useStableMergeRef(gridRef);
 
@@ -457,10 +457,10 @@ function StatusBody(props: TdHTMLAttributes<HTMLTableCellElement>) {
   );
 }
 
-Table.Body = Body;
-Table.Cell = Cell;
-Table.Head = Head;
-Table.HeadCell = HeadCell;
-Table.Row = Row;
-Table.Status = Status;
-Table.StatusBody = StatusBody;
+TableCore.Body = Body;
+TableCore.Cell = Cell;
+TableCore.Head = Head;
+TableCore.HeadCell = HeadCell;
+TableCore.Row = Row;
+TableCore.Status = Status;
+TableCore.StatusBody = StatusBody;
