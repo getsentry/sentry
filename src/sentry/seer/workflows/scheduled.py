@@ -279,7 +279,7 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         """Start an Autofix investigation workflow (issue input TBD) and leave the execution running.
 
         The workflow run's terminal checkpoint completes the execution, and
-        `expire_running_executions` fails it if that never arrives.
+        a periodic expiry task fails it if that never arrives.
         """
         (execution,) = run.create_executions([SeerWorkflowExecutionExtras()])
         execution = run.start_execution(execution.id)

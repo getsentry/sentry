@@ -991,7 +991,6 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.seer.entrypoints.slack.tasks",
     "sentry.seer.workflows.scheduled",
     "sentry.seer.workflows.slack",
-    "sentry.seer.workflows.tasks",
     "sentry.seer_workflow_outputs.tasks",
     "sentry.snuba.query_subscriptions.run",
     "sentry.snuba.tasks",
@@ -1228,10 +1227,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "statistical-detectors-detect-function-change-points": {
         "task": "profiling:sentry.tasks.statistical_detectors.detect_function_change_points",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
-    },
-    "seer-expire-running-executions": {
-        "task": "seer:sentry.seer.workflows.tasks.expire_running_executions",
-        "schedule": crontab("*/15", "*", "*", "*", "*"),
     },
     "seer-explorer-index": {
         "task": "seer:sentry.tasks.seer_explorer_index.schedule_explorer_index",
