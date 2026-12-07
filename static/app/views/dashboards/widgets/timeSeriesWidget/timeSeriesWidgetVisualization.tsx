@@ -26,6 +26,7 @@ import {BaseChart} from 'sentry/components/charts/baseChart';
 import type {LegendItem} from 'sentry/components/charts/chartLegend';
 import {ChartLegend} from 'sentry/components/charts/chartLegend';
 import {getFormatter} from 'sentry/components/charts/components/tooltip';
+import {setChartImageLegend} from 'sentry/components/charts/copyChartAsImage';
 import {useAnnotationMarkers} from 'sentry/components/charts/markers/useAnnotationMarkers';
 import {
   useChartXRangeSelection,
@@ -814,6 +815,21 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     },
     {}
   );
+
+  // A copied image of the chart has no DOM legend, so it draws these items
+  // itself. Charts that keep their legend outside the widget, such as breakdown
+  // tables, still need one in the image, so this ignores `showLegend`.
+  const imageLegendItems =
+    chartLegendItems.length > 1 || showLegendProp === 'always'
+      ? chartLegendItems.filter(item => normalizedLegendSelection[item.name])
+      : [];
+  useEffect(() => {
+    // Like `handleChartRef`, skip refs that aren't a mounted ECharts chart
+    const chart = chartRef.current?.getEchartsInstance?.();
+    if (chart) {
+      setChartImageLegend(chart, imageLegendItems);
+    }
+  });
 
   const allSeries = [
     ...seriesFromPlottables,

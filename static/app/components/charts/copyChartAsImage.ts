@@ -1,3 +1,5 @@
+import 'echarts/theme/v5.js';
+
 import type {ECharts} from 'echarts';
 import * as echarts from 'echarts/core';
 import {CanvasRenderer} from 'echarts/renderers';
@@ -14,21 +16,63 @@ const IMAGE_HEIGHT = 315;
 const PIXEL_RATIO = 4;
 const PADDING = 16;
 const TITLE_HEIGHT = 32;
-const CHART_WIDTH = IMAGE_WIDTH - PADDING * 2;
-const CHART_HEIGHT = IMAGE_HEIGHT - TITLE_HEIGHT - PADDING * 2;
+const CONTENT_WIDTH = IMAGE_WIDTH - PADDING * 2;
 
-interface ChartImageTitle {
+const LEGEND_ROW_HEIGHT = 20;
+const LEGEND_MAX_ROWS = 2;
+const LEGEND_BOTTOM_GAP = 4;
+const LEGEND_ITEM_GAP = 12;
+const LEGEND_SWATCH_SIZE = 8;
+const LEGEND_SWATCH_GAP = 6;
+// Same cap as the legend on the page
+const LEGEND_MAX_LABEL_WIDTH = 180;
+
+// Large series draw in chunks across frames. If the last chunk never draws,
+// give up instead of leaving the copy pending forever.
+const DRAW_TIMEOUT_MS = 10_000;
+
+interface ChartImageText {
   color: string;
   /**
    * CSS `font` shorthand, e.g. `500 14px Rubik, sans-serif`
    */
   font: string;
+}
+
+interface ChartImageTitle extends ChartImageText {
   text: string;
+}
+
+interface ChartImageLegendItem {
+  color: string;
+  label: string;
+  suffix?: string;
+}
+
+interface ChartImageLegend extends ChartImageText {
+  items: ChartImageLegendItem[];
+  /**
+   * Color of each item's suffix
+   */
+  secondaryColor: string;
 }
 
 interface CopyChartAsImageOptions {
   backgroundColor: string;
+  legend?: ChartImageLegend;
   title?: ChartImageTitle;
+}
+
+// Charts that draw their legend outside the canvas register its items here,
+// so the copied image can draw them too
+const chartImageLegends = new WeakMap<ECharts, ChartImageLegendItem[]>();
+
+export function setChartImageLegend(chart: ECharts, items: ChartImageLegendItem[]) {
+  chartImageLegends.set(chart, items);
+}
+
+export function getChartImageLegend(chart: ECharts): ChartImageLegendItem[] {
+  return chartImageLegends.get(chart) ?? [];
 }
 
 export function canCopyChartAsImage(): boolean {
@@ -41,46 +85,32 @@ export function canCopyChartAsImage(): boolean {
 /**
  * Copies a PNG of the chart to the clipboard. Call it directly from a user
  * event handler: Safari rejects clipboard writes whose `ClipboardItem` is
- * created after the event, so the item is created right away and the image
- * fills it in once it's rendered.
+ * created after the event. An async function runs synchronously up to its
+ * first `await`, so the item is created and written right away, and the
+ * image fills it in once it's rendered.
  */
-export function copyChartAsImage(
+export async function copyChartAsImage(
   chart: ECharts,
   options: CopyChartAsImageOptions
 ): Promise<void> {
-  const item = new ClipboardItem({'image/png': renderChartImage(chart, options)});
-  return navigator.clipboard.write([item]);
+  const image = renderChartImage(chart, options);
+  // When the clipboard rejects before it reads the image, nothing else
+  // handles the image's own rejection
+  image.catch(() => {});
+  const item = new ClipboardItem({'image/png': image});
+  await navigator.clipboard.write([item]);
 }
 
 /**
  * Renders the chart's current option into a throwaway canvas-renderer chart
- * at the fixed image size.
- * Our charts use the SVG renderer, and drawing that SVG through an `<img>`
- * would lose the page's web fonts.
+ * at the fixed image size, whatever renderer and size the chart on the page
+ * uses. Drawing an SVG-rendered chart through an `<img>` would lose the
+ * page's web fonts.
  */
 async function renderChartImage(
   chart: ECharts,
-  {backgroundColor, title}: CopyChartAsImageOptions
+  {backgroundColor, legend, title}: CopyChartAsImageOptions
 ): Promise<Blob> {
-  const offscreen = echarts.init(document.createElement('div'), null, {
-    renderer: 'canvas',
-    width: CHART_WIDTH,
-    height: CHART_HEIGHT,
-    devicePixelRatio: PIXEL_RATIO,
-  });
-
-  let chartCanvas: HTMLCanvasElement;
-  try {
-    // Large series, such as heat maps, draw in chunks across frames, so wait
-    // until every chunk is drawn
-    const finished = new Promise<void>(resolve => offscreen.on('finished', resolve));
-    offscreen.setOption({...chart.getOption(), animation: false});
-    await finished;
-    chartCanvas = offscreen.renderToCanvas({backgroundColor, pixelRatio: PIXEL_RATIO});
-  } finally {
-    offscreen.dispose();
-  }
-
   const canvas = document.createElement('canvas');
   canvas.width = IMAGE_WIDTH * PIXEL_RATIO;
   canvas.height = IMAGE_HEIGHT * PIXEL_RATIO;
@@ -93,21 +123,28 @@ async function renderChartImage(
   context.scale(PIXEL_RATIO, PIXEL_RATIO);
   context.fillStyle = backgroundColor;
   context.fillRect(0, 0, IMAGE_WIDTH, IMAGE_HEIGHT);
+  context.textBaseline = 'middle';
 
   if (title) {
     context.font = title.font;
     context.fillStyle = title.color;
-    context.textBaseline = 'middle';
-    context.fillText(title.text, PADDING, PADDING + TITLE_HEIGHT / 2, CHART_WIDTH);
+    context.fillText(
+      truncateText(context, title.text, CONTENT_WIDTH),
+      PADDING,
+      PADDING + TITLE_HEIGHT / 2
+    );
   }
 
-  context.drawImage(
-    chartCanvas,
-    PADDING,
-    PADDING + TITLE_HEIGHT,
-    CHART_WIDTH,
-    CHART_HEIGHT
-  );
+  let legendHeight = 0;
+  if (legend && legend.items.length > 0) {
+    const rows = drawLegend(context, legend, PADDING + TITLE_HEIGHT);
+    legendHeight = rows * LEGEND_ROW_HEIGHT + LEGEND_BOTTOM_GAP;
+  }
+
+  const chartTop = PADDING + TITLE_HEIGHT + legendHeight;
+  const chartHeight = IMAGE_HEIGHT - chartTop - PADDING;
+  const chartCanvas = await renderChartCanvas(chart, backgroundColor, chartHeight);
+  context.drawImage(chartCanvas, PADDING, chartTop, CONTENT_WIDTH, chartHeight);
 
   return await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(blob => {
@@ -118,4 +155,154 @@ async function renderChartImage(
       }
     }, 'image/png');
   });
+}
+
+async function renderChartCanvas(
+  chart: ECharts,
+  backgroundColor: string,
+  height: number
+): Promise<HTMLCanvasElement> {
+  // `BaseChart` draws with the v5 theme, so the copy must too, or anything
+  // the option leaves to the theme falls back to the v6 defaults
+  const offscreen = echarts.init(document.createElement('div'), 'v5', {
+    renderer: 'canvas',
+    width: CONTENT_WIDTH,
+    height,
+    devicePixelRatio: PIXEL_RATIO,
+  });
+
+  let timeout: number | undefined;
+  try {
+    // Large series, such as heat maps, draw in chunks across frames, so wait
+    // until every chunk is drawn
+    await new Promise<void>((resolve, reject) => {
+      timeout = window.setTimeout(
+        () => reject(new Error('Timed out drawing the chart')),
+        DRAW_TIMEOUT_MS
+      );
+      offscreen.on('finished', () => resolve());
+      offscreen.setOption({...chart.getOption(), animation: false});
+    });
+    return offscreen.renderToCanvas({backgroundColor, pixelRatio: PIXEL_RATIO});
+  } finally {
+    window.clearTimeout(timeout);
+    offscreen.dispose();
+  }
+}
+
+interface PlacedLegendItem {
+  item: ChartImageLegendItem;
+  label: string;
+  labelWidth: number;
+  width: number;
+  x: number;
+}
+
+/**
+ * Draws the legend as rows of swatches and labels starting at `top`, and
+ * returns how many rows it used. Items that don't fit in the rows are
+ * summarized as "+N more", like the legend on the page.
+ */
+function drawLegend(
+  context: CanvasRenderingContext2D,
+  legend: ChartImageLegend,
+  top: number
+): number {
+  context.font = legend.font;
+
+  const rows: PlacedLegendItem[][] = [[]];
+  let x = 0;
+  let placedCount = 0;
+  for (const item of legend.items) {
+    const label = truncateText(context, item.label, LEGEND_MAX_LABEL_WIDTH);
+    const labelWidth = context.measureText(label).width;
+    const suffixWidth = item.suffix ? context.measureText(` · ${item.suffix}`).width : 0;
+    const width = LEGEND_SWATCH_SIZE + LEGEND_SWATCH_GAP + labelWidth + suffixWidth;
+
+    if (x > 0 && x + width > CONTENT_WIDTH) {
+      if (rows.length === LEGEND_MAX_ROWS) {
+        break;
+      }
+      rows.push([]);
+      x = 0;
+    }
+    rows.at(-1)!.push({item, label, labelWidth, width, x});
+    x += width + LEGEND_ITEM_GAP;
+    placedCount++;
+  }
+
+  const lastRow = rows.at(-1)!;
+  const lastRowEnd = () => {
+    const last = lastRow.at(-1)!;
+    return last.x + last.width + LEGEND_ITEM_GAP;
+  };
+  let hiddenCount = legend.items.length - placedCount;
+  let moreText = '';
+  if (hiddenCount > 0) {
+    // Make room for the summary at the end of the last row
+    moreText = `+${hiddenCount} more`;
+    while (
+      lastRow.length > 1 &&
+      lastRowEnd() + context.measureText(moreText).width > CONTENT_WIDTH
+    ) {
+      lastRow.pop();
+      hiddenCount++;
+      moreText = `+${hiddenCount} more`;
+    }
+  }
+
+  rows.forEach((row, rowIndex) => {
+    const centerY = top + rowIndex * LEGEND_ROW_HEIGHT + LEGEND_ROW_HEIGHT / 2;
+    for (const {item, label, labelWidth, x: itemX} of row) {
+      const left = PADDING + itemX;
+      context.fillStyle = item.color;
+      context.beginPath();
+      context.roundRect(
+        left,
+        centerY - LEGEND_SWATCH_SIZE / 2,
+        LEGEND_SWATCH_SIZE,
+        LEGEND_SWATCH_SIZE,
+        2
+      );
+      context.fill();
+
+      const labelLeft = left + LEGEND_SWATCH_SIZE + LEGEND_SWATCH_GAP;
+      context.fillStyle = legend.color;
+      context.fillText(label, labelLeft, centerY);
+      if (item.suffix) {
+        context.fillStyle = legend.secondaryColor;
+        context.fillText(` · ${item.suffix}`, labelLeft + labelWidth, centerY);
+      }
+    }
+  });
+
+  if (moreText) {
+    context.fillStyle = legend.secondaryColor;
+    context.fillText(
+      moreText,
+      PADDING + lastRowEnd(),
+      top + (rows.length - 0.5) * LEGEND_ROW_HEIGHT
+    );
+  }
+
+  return rows.length;
+}
+
+/**
+ * Shortens `text` with an ellipsis to fit `maxWidth` in the context's current
+ * font. `fillText`'s own `maxWidth` squashes the glyphs instead.
+ */
+function truncateText(
+  context: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string {
+  if (context.measureText(text).width <= maxWidth) {
+    return text;
+  }
+  let end = text.length;
+  while (end > 0 && context.measureText(`${text.slice(0, end)}…`).width > maxWidth) {
+    end--;
+  }
+  return `${text.slice(0, end).trimEnd()}…`;
 }
