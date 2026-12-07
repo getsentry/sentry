@@ -753,11 +753,10 @@ def outbox_context(
 
     assert flush is False or inner, "Must either set a transaction or flush=False"
 
-    _report_context_depth(depth)
-
     if inner:
         assert inner.using is not None
         with unguarded_write(using=inner.using), enforce_constraints(inner):
+            _report_context_depth(depth)
             _outbox_context.depth = depth
             _outbox_context.flush_override = flush
             try:
@@ -766,6 +765,7 @@ def outbox_context(
                 _outbox_context.depth = original_depth
                 _outbox_context.flush_override = original_override
     else:
+        _report_context_depth(depth)
         _outbox_context.depth = depth
         _outbox_context.flush_override = flush
         try:

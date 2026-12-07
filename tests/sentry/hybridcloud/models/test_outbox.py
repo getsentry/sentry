@@ -624,6 +624,19 @@ class OutboxContextDepthTest(TestCase):
 
         mock_current_caller.assert_called_once_with()
 
+    @override_options({"hybridcloud.outbox.context_depth_metric.min_depth": 1})
+    @patch("sentry.hybridcloud.models.outbox.enforce_constraints", side_effect=RuntimeError)
+    @patch("sentry.hybridcloud.models.outbox.metrics.incr")
+    def test_skips_context_that_fails_to_open(
+        self, mock_incr: Mock, mock_enforce_constraints: Mock
+    ) -> None:
+        using = router.db_for_write(CellOutbox)
+        with pytest.raises(RuntimeError):
+            with outbox_context(transaction.atomic(using)):
+                pass
+
+        assert _context_depth_tags(mock_incr) == []
+
 
 class CellOutboxTest(TestCase):
     @patch.object(CellOutbox, "drain_shard")
