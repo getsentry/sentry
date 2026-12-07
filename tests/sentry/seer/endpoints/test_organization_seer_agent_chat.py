@@ -1766,8 +1766,6 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         }
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
 
-    # Token billing alone, without the rollout flag, so a chat that runs on a picked model can
-    # move off a retired one.
     @with_feature(PICK_MODEL_FEATURES)
     def test_start_without_any_pick_uses_org_default(self, mock_client_class: MagicMock) -> None:
         org_default: ModelSelection = {"model": "opus-5.5", "reasoning_effort": "high"}
@@ -1782,6 +1780,8 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         )
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
 
+    # Token billing alone: a started chat takes a pick even without the rollout flag, so it can
+    # move off a retired model.
     @with_feature("organizations:token-billed-seer-enabled")
     def test_continue_switches_model_mid_chat(self, mock_client_class: MagicMock) -> None:
         last_pick: ModelSelection = {"model": "sonnet-5.5", "reasoning_effort": "low"}
