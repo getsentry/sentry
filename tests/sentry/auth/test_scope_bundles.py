@@ -9,7 +9,6 @@ from sentry.auth.services.auth.model import AuthenticatedToken
 from sentry.testutils.pytest.fixtures import django_db_all
 
 READ_ONLY_BUNDLE = settings.SENTRY_SCOPE_BUNDLES["bundle:read_only"]
-READ_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
 def test_read_only_bundle_scopes() -> None:
@@ -83,7 +82,7 @@ def test_read_only_bundle_reaches_no_writes() -> None:
             writes.update(
                 (view_class.__qualname__, method, scope)
                 for method, scopes in scope_map.items()
-                if method not in READ_METHODS | view_class.read_scope_write_methods
+                if method not in view_class.read_only_methods
                 for scope in READ_ONLY_BUNDLE & set(scopes)
             )
     assert writes == set()

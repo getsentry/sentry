@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from sentry import audit_log
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import READ_ONLY_METHODS, cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.serializers import serialize
@@ -271,7 +271,7 @@ class OrganizationDashboardVisitEndpoint(OrganizationDashboardBase):
         "POST": ApiPublishStatus.PRIVATE,
     }
     permission_classes = (OrganizationDashboardVisitPermission,)
-    read_scope_write_methods = frozenset({"POST"})
+    read_only_methods = READ_ONLY_METHODS | {"POST"}
 
     @extend_schema(
         operation_id="visitOrganizationDashboard",

@@ -12,7 +12,7 @@ from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billi
 
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import READ_ONLY_METHODS, cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
 from sentry.api.serializers.rest_framework import DashboardDetailsSerializer
 from sentry.dashboards.models.generate_dashboard_artifact import GeneratedDashboard
@@ -179,7 +179,7 @@ class OrganizationDashboardGenerateEndpoint(OrganizationEndpoint):
         }
     )
     permission_classes = (OrganizationDashboardGeneratePermission,)
-    read_scope_write_methods = frozenset({"POST"})
+    read_only_methods = READ_ONLY_METHODS | {"POST"}
 
     def post(self, request: Request, organization: Organization) -> Response:
         has_access, error = has_seer_access_with_detail(organization)
