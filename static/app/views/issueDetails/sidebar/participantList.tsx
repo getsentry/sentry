@@ -1,156 +1,126 @@
-import {Fragment} from 'react';
+import {useState} from 'react';
+import {createPortal} from 'react-dom';
 import {useTheme} from '@emotion/react';
-import styled from '@emotion/styled';
+import {FocusScope} from '@react-aria/focus';
 
-import {AvatarList, TeamAvatar, UserAvatar} from '@sentry/scraps/avatar';
+import {AvatarList} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
-import {DateTime} from '@sentry/scraps/dateTime';
-import {Flex} from '@sentry/scraps/layout';
+import {useHotkeys} from '@sentry/scraps/hotkey';
+import {Container, Flex} from '@sentry/scraps/layout';
 import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
 import {useOverlay} from '@sentry/scraps/useOverlay';
 
-import {t, tn} from 'sentry/locale';
-import type {Team} from 'sentry/types/organization';
-import type {AvatarUser, User} from 'sentry/types/user';
-import {userDisplayName} from 'sentry/utils/formatters';
+import {t} from 'sentry/locale';
+import type {Group} from 'sentry/types/group';
+import {useTimeout} from 'sentry/utils/useTimeout';
+import {useUser} from 'sentry/utils/useUser';
 
-interface DropdownListProps {
-  users: User[];
-  hideTimestamp?: boolean;
-  teams?: Team[];
+import {PeopleList, type PeopleListProps} from './peopleList';
+
+export function useIssuePeople({
+  participants,
+  seenBy,
+}: Pick<Group, 'participants' | 'seenBy'>): PeopleListProps | null {
+  const currentUser = useUser();
+  const teams = participants.filter(p => p.type === 'team');
+  const users = participants.filter(p => p.type === 'user');
+  const participantIds = new Set(users.map(user => user.id));
+  const seenIds = new Set(seenBy.map(user => user.id));
+  // seenBy is ordered most recent first and carries the issue-specific timestamp.
+  const participating = [
+    ...seenBy.filter(user => participantIds.has(user.id)),
+    ...users.filter(user => !seenIds.has(user.id)),
+  ];
+  const viewers = seenBy.filter(
+    user => !participantIds.has(user.id) && user.id !== currentUser.id
+  );
+
+  if (!participants.length && !viewers.length) {
+    return null;
+  }
+
+  return {participating, teams, viewers};
 }
 
-export function ParticipantList({users, teams, hideTimestamp}: DropdownListProps) {
-  const {overlayProps, isOpen, triggerProps} = useOverlay({
-    position: 'bottom-start',
+export function ParticipantList({
+  participating,
+  teams,
+  viewers,
+  align = 'end',
+}: PeopleListProps & {align?: 'start' | 'end'}) {
+  const theme = useTheme();
+  const [openedBy, setOpenedBy] = useState<'hover' | 'press' | null>(null);
+  const {start: scheduleClose, cancel: cancelClose} = useTimeout({
+    timeMs: 200,
+    onTimeout: () => setOpenedBy(mode => (mode === 'hover' ? null : mode)),
+  });
+  const {isOpen, overlayProps, triggerProps} = useOverlay({
+    isOpen: openedBy !== null,
+    onClose: () => setOpenedBy(null),
+    position: `bottom-${align}`,
     shouldCloseOnBlur: true,
-    isKeyboardDismissDisabled: false,
+  });
+  useHotkeys([{hotkey: 'Escape', callback: () => setOpenedBy(null)}], {
+    enabled: openedBy === 'hover',
+    ignoreInputs: false,
   });
 
-  const theme = useTheme();
-  const showHeaders = users.length > 0 && teams && teams.length > 0;
-
   return (
-    <Flex>
-      <Button variant="transparent" size="zero" {...triggerProps}>
-        <StyledAvatarList
-          teams={teams}
-          users={users}
-          avatarSize={24}
-          maxVisibleAvatars={3}
-          renderTooltip={user => {
-            const lastSeen = (user as AvatarUser).lastSeen;
-            return (
-              <Fragment>
-                {userDisplayName(user)}
-                {!hideTimestamp && lastSeen && (
-                  <Fragment>
-                    <br />
-                    <LastSeen date={lastSeen} />
-                  </Fragment>
-                )}
-              </Fragment>
-            );
-          }}
-        />
+    <Flex justify={align}>
+      <Button
+        ref={triggerProps.ref}
+        aria-expanded={isOpen}
+        aria-controls={triggerProps['aria-controls']}
+        aria-haspopup="dialog"
+        aria-label={t('Participants and viewers')}
+        onClick={() => setOpenedBy(mode => (mode === 'press' ? null : 'press'))}
+        onPointerEnter={event => {
+          if (event.pointerType !== 'touch') {
+            cancelClose();
+            setOpenedBy(mode => mode ?? 'hover');
+          }
+        }}
+        onPointerLeave={() => scheduleClose()}
+        variant="transparent"
+        size="zero"
+      >
+        <Container as="span" pointerEvents="none" aria-hidden>
+          <AvatarList
+            teams={teams}
+            users={[...participating, ...viewers]}
+            avatarSize={24}
+            maxVisibleAvatars={3}
+          />
+        </Container>
       </Button>
-      {isOpen && (
-        <PositionWrapper zIndex={theme.zIndex.dropdown} {...overlayProps}>
-          <StyledOverlay>
-            <ParticipantListWrapper>
-              {showHeaders && teams && teams.length > 0 && (
-                <ListTitle>{t('Teams (%s)', teams.length)}</ListTitle>
-              )}
-              {teams?.map(team => (
-                <UserRow key={team.id}>
-                  <TeamAvatar team={team} size={20} />
-                  <div>
-                    {`#${team.slug}`}
-                    <SmallText>
-                      {tn('%s member', '%s members', team.memberCount)}
-                    </SmallText>
-                  </div>
-                </UserRow>
-              ))}
-              {showHeaders && (
-                <ListTitle>{t('Individuals (%s)', users.length)}</ListTitle>
-              )}
-              {users.map(user => {
-                const lastSeen = (user as AvatarUser).lastSeen;
-                return (
-                  <UserRow key={user.id}>
-                    <UserAvatar user={user} size={20} />
-                    <NameWrapper>
-                      <div>{user.name}</div>
-                      {user.email === user.name ? null : (
-                        <SmallText>{user.email}</SmallText>
-                      )}
-                      {!hideTimestamp && lastSeen && <LastSeen date={lastSeen} />}
-                    </NameWrapper>
-                  </UserRow>
-                );
-              })}
-            </ParticipantListWrapper>
-          </StyledOverlay>
-        </PositionWrapper>
-      )}
+      {isOpen &&
+        createPortal(
+          <FocusScope
+            key={openedBy}
+            restoreFocus={openedBy === 'press'}
+            autoFocus={openedBy === 'press'}
+          >
+            <PositionWrapper
+              {...overlayProps}
+              zIndex={theme.zIndex.dropdown}
+              onPointerEnter={cancelClose}
+              onPointerLeave={() => scheduleClose()}
+            >
+              <Overlay
+                tabIndex={0}
+                role="dialog"
+                aria-label={t('Participants and viewers')}
+              >
+                <PeopleList
+                  participating={participating}
+                  teams={teams}
+                  viewers={viewers}
+                />
+              </Overlay>
+            </PositionWrapper>
+          </FocusScope>,
+          document.body
+        )}
     </Flex>
   );
 }
-
-const StyledOverlay = styled(Overlay)`
-  display: flex;
-  flex-direction: column;
-`;
-
-const ParticipantListWrapper = styled('div')`
-  max-height: 325px;
-  overflow-y: auto;
-  border-radius: ${p => p.theme.radius.md};
-  color: ${p => p.theme.tokens.content.primary};
-
-  & > div:not(:last-child) {
-    border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
-  }
-`;
-
-const ListTitle = styled('div')`
-  display: flex;
-  align-items: center;
-  padding: ${p => p.theme.space.md} ${p => p.theme.space.lg};
-  background-color: ${p => p.theme.tokens.background.secondary};
-  color: ${p => p.theme.tokens.content.secondary};
-  text-transform: uppercase;
-  font-weight: ${p => p.theme.font.weight.sans.medium};
-  font-size: ${p => p.theme.font.size.sm};
-`;
-
-const UserRow = styled('div')`
-  display: flex;
-  align-items: center;
-  padding: ${p => p.theme.space.md} ${p => p.theme.space.lg};
-  gap: ${p => p.theme.space.md};
-  line-height: 1.2;
-  font-size: ${p => p.theme.font.size.sm};
-  min-height: 45px;
-`;
-
-const NameWrapper = styled('div')`
-  & > div:only-child {
-    margin-top: ${p => p.theme.space['2xs']};
-  }
-`;
-
-const SmallText = styled('div')`
-  font-size: ${p => p.theme.font.size.xs};
-`;
-
-const StyledAvatarList = styled(AvatarList)`
-  justify-content: flex-end;
-  padding-left: ${p => p.theme.space.sm};
-`;
-
-const LastSeen = styled(DateTime)`
-  color: ${p => p.theme.tokens.content.secondary};
-  font-size: ${p => p.theme.font.size.xs};
-`;
