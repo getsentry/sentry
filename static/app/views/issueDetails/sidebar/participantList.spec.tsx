@@ -12,6 +12,19 @@ import {
 import {ParticipantList} from './participantList';
 
 describe('ParticipantList', () => {
+  it('opens on a completed tap and dismisses when tapping outside', async () => {
+    const touch = userEvent.setup();
+    render(<ParticipantList teams={[]} participating={[UserFixture()]} viewers={[]} />);
+    const trigger = screen.getByRole('button', {name: 'Participants and viewers'});
+
+    await touch.pointer({keys: '[TouchA>]', target: trigger});
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await touch.pointer('[/TouchA]');
+    expect(screen.getByRole('dialog')).toBeVisible();
+    await touch.pointer({keys: '[TouchA]', target: document.body});
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('shows the flyout while hovering the avatars or the list without moving focus', async () => {
     const pointer = userEvent.setup();
     render(<ParticipantList teams={[]} participating={[UserFixture()]} viewers={[]} />);

@@ -22,8 +22,10 @@ export function PeopleList({participating, teams, viewers}: PeopleListProps) {
   return (
     <Stack
       width="min(280px, calc(100vw - 32px))"
-      maxHeight="min(400px, 60vh)"
+      // Leave room for the trigger and its offset when it is halfway down the screen.
+      maxHeight="min(400px, calc(50dvh - 48px))"
       overflowY="auto"
+      overscrollBehavior="contain"
     >
       {groups.map((group, index) => (
         <Stack
