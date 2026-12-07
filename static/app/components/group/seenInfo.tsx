@@ -104,7 +104,7 @@ const TooltipWrapper = styled('span')`
 
 const StyledTimeSince = styled(TimeSince)`
   font-size: ${p => p.theme.font.size.md};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const StyledHovercard = styled(Hovercard)`

@@ -52,7 +52,7 @@ export function AppSizeInsights({
 
   return (
     <Container background="primary" radius="md" padding="lg" borderColor="secondary">
-      <Flex align="center" justify="between" style={{marginBottom: '16px'}}>
+      <Flex align="center" justify="between" marginBottom="xl">
         <Heading as="h2" size="lg">
           {t('Top insights')}
         </Heading>

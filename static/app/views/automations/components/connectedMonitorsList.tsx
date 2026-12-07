@@ -53,7 +53,7 @@ function Skeletons({canEdit, numberOfRows}: {canEdit: boolean; numberOfRows: num
         <Table.Row key={index}>
           <Table.RowCell>
             <div style={{width: '100%'}}>
-              <Placeholder height="20px" width="50%" style={{marginBottom: '4px'}} />
+              <Placeholder height="20px" width="50%" bottomGutter="xs" />
               <Placeholder height="16px" width="20%" />
             </div>
           </Table.RowCell>

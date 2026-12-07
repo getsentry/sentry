@@ -144,7 +144,7 @@ function SentryTeamsAppIcon() {
 
 const TeamsPreviewContainer = styled(Grid)`
   border: 1px solid #5c5fc7;
-  border-radius: 4px 4px 0 0;
+  border-radius: ${p => p.theme.radius.xs} ${p => p.theme.radius.xs} 0 0;
   background: #f4f2f0;
   cursor: default;
   color: black;
@@ -187,7 +187,7 @@ const TeamsLinkButton = styled('a')`
   display: block;
   font-size: ${p => p.theme.font.size.lg};
   font-weight: bold;
-  border-radius: 4px;
+  border-radius: ${p => p.theme.radius.xs};
   padding: ${p => `${p.theme.space.sm} ${p.theme.space.xl}`};
   border: 1px solid #aaa;
   color: black;

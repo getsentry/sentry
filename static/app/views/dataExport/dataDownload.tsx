@@ -402,7 +402,7 @@ const Header = styled('header')`
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
   padding: ${p => p.theme.space['2xl']} 40px 0;
   h3 {
-    font-size: 24px;
+    font-size: ${p => p.theme.font.size['2xl']};
     margin: 0 0 ${p => p.theme.space['2xl']} 0;
   }
 `;

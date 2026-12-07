@@ -1000,7 +1000,7 @@ const getTooltipStyles = (p: {theme: Theme}) => css`
     position: relative;
     font-weight: ${p.theme.font.weight.sans.medium};
     font-size: ${p.theme.font.size.sm};
-    line-height: 1.4;
+    line-height: ${p.theme.font.lineHeight.comfortable};
     font-family: ${p.theme.font.family.sans};
     max-width: 230px;
     min-width: 230px;

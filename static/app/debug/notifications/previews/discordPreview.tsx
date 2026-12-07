@@ -112,7 +112,7 @@ function SentryDiscordAppIcon() {
 
 const DiscordMessageContainer = styled(Grid)`
   border: 1px solid #5865f2;
-  border-radius: 4px 4px 0 0;
+  border-radius: ${p => p.theme.radius.xs} ${p => p.theme.radius.xs} 0 0;
   background: #1a1a1e;
   cursor: default;
 `;
@@ -131,8 +131,8 @@ const DiscordIconGradient = styled('svg')`
 
 const DiscordAppBadge = styled(Text)`
   background-color: #5865f2;
-  border-radius: 4px;
-  padding: 0 4px;
+  border-radius: ${p => p.theme.radius.xs};
+  padding: 0 ${p => p.theme.space.xs};
   color: #fff;
 `;
 
@@ -144,14 +144,14 @@ const DiscordEmbedContainer = styled(Flex)`
 `;
 
 const DiscordChart = styled(Image)`
-  border-radius: 4px;
+  border-radius: ${p => p.theme.radius.xs};
 `;
 
 const DiscordLinkButton = styled('a')`
   display: block;
-  font-size: 12px;
+  font-size: ${p => p.theme.font.size.sm};
   font-weight: bold;
-  border-radius: 8px;
+  border-radius: ${p => p.theme.radius.lg};
   padding: ${p => `${p.theme.space.sm} ${p.theme.space.md}`};
   background: #242429;
   color: #fff;
@@ -159,5 +159,5 @@ const DiscordLinkButton = styled('a')`
 
 const DiscordTimeText = styled(Text)`
   color: #81828a;
-  font-weight: 500;
+  font-weight: ${p => p.theme.font.weight.sans.medium};
 `;

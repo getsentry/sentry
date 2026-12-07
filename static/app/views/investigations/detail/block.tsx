@@ -1441,11 +1441,11 @@ const BlockHoverSurface = styled(Stack)`
  * prose follows the table, since the card's border no longer closes it off.
  */
 const FlushSimpleTable = styled(Table)`
-  border-width: 1px 0 0;
+  border-width: ${p => p.theme.border.md} 0 0;
   border-radius: 0;
 
   &:not(:last-child) {
-    border-bottom-width: 1px;
+    border-bottom-width: ${p => p.theme.border.md};
   }
 `;
 

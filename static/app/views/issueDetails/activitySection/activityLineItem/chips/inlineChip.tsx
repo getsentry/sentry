@@ -61,7 +61,7 @@ const chipFrameStyles = (p: {theme: Theme}) => css`
   color: ${p.theme.tokens.content.secondary};
   font-weight: ${p.theme.font.weight.sans.regular};
   /* Keeps the text closer to centered on the icon than the inherited 1.4. */
-  line-height: 1;
+  line-height: ${p.theme.font.lineHeight.compressed};
   vertical-align: middle;
   white-space: nowrap;
 
