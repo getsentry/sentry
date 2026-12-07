@@ -286,6 +286,11 @@ export function Onboarding() {
 }
 
 const DescriptionWrapper = styled('div')`
+  /* The introduction renders nothing when the SDK is up to date. */
+  &:empty {
+    display: none;
+  }
+
   code:not([class*='language-']) {
     color: ${p => p.theme.colors.pink500};
   }
