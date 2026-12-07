@@ -176,6 +176,17 @@ class InboxUserRoutingStrategyTest(TestCase):
             (NotificationProviderKey.SLACK, "U123"),
         }
 
+    def test_team_assignments_default_off(self) -> None:
+        assert self._get_targets(NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS) == set()
+
+    def test_team_assignments_on(self) -> None:
+        self._set_option(self.user, NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS, "always")
+
+        assert self._get_targets(NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS) == {
+            (NotificationProviderKey.EMAIL, self.user.email),
+            (NotificationProviderKey.SLACK, "U123"),
+        }
+
     def test_master_setting_off(self) -> None:
         self._set_option(self.user, NotificationSettingEnum.INBOX, "never")
 
