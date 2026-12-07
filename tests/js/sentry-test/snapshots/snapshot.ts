@@ -1,5 +1,5 @@
 /* eslint-disable import/no-nodejs-modules */
-import {existsSync, mkdirSync, readFileSync} from 'node:fs';
+import {existsSync, mkdirSync} from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -15,30 +15,13 @@ import type {
   SnapshotTestMetadata,
 } from 'sentry-test/snapshots/snapshot-image-metadata';
 
+import {APP_STYLESHEET_DIR, APP_STYLESHEET_PATH} from './appStylesheet';
+
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../../../..');
 
-/**
- * The stylesheet the app loads on every page (`entrypoints/sentry.css`), with its
- * imports and fonts inlined because snapshot pages have no origin to load them from.
- */
-function inlineStylesheet(stylesheet: string): string {
-  const dir = path.dirname(stylesheet);
-  return readFileSync(stylesheet, 'utf8')
-    .replaceAll(/url\('([^']+\.woff2)'\)/g, (_match, url: string) => {
-      const font = readFileSync(path.resolve(dir, url));
-      return `url('data:font/woff2;base64,${font.toString('base64')}')`;
-    })
-    .replaceAll(/@import url\('([^']+)'\);/g, (_match, specifier: string) =>
-      inlineStylesheet(
-        // Jest's resolver maps stylesheets to a mock, so resolve imports by path.
-        specifier.startsWith('.')
-          ? path.resolve(dir, specifier)
-          : path.join(PROJECT_ROOT, 'node_modules', specifier)
-      )
-    );
-}
-
-const APP_CSS = inlineStylesheet(path.join(PROJECT_ROOT, 'static/css/sentry.css'));
+// Snapshot pages load from this origin so the built stylesheet and its assets
+// resolve the way they do in production. Requests to it are served from disk.
+const SNAPSHOT_ORIGIN = 'http://snapshots.test';
 
 function renderToHTML(
   element: ReactElement,
@@ -59,7 +42,7 @@ function renderToHTML(
 <head>
   <meta charset="utf-8" />
   <meta name="color-scheme" content="${theme}" />
-  <style>${APP_CSS}</style>
+  <link rel="stylesheet" href="${APP_STYLESHEET_PATH}" />
   ${styleTags}
   <style>
     *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -149,8 +132,18 @@ export async function takeSnapshot({
   });
 
   try {
+    await context.route(`${SNAPSHOT_ORIGIN}/**`, route => {
+      const {pathname} = new URL(route.request().url());
+      if (pathname === '/') {
+        return route.fulfill({contentType: 'text/html', body: fullHTML});
+      }
+      const file = path.join(APP_STYLESHEET_DIR, pathname);
+      return existsSync(file)
+        ? route.fulfill({path: file})
+        : route.fulfill({status: 404});
+    });
     const page = await context.newPage();
-    await page.setContent(fullHTML, {waitUntil: 'load'});
+    await page.goto(`${SNAPSHOT_ORIGIN}/`, {waitUntil: 'load'});
 
     // Wait for fonts to load
     await page.evaluate(() => document.fonts.ready);

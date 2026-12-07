@@ -421,6 +421,7 @@ const config = defineConfig({
         'tests/js/*-transform.*',
         'tests/js/test-*/*',
         'tests/js/sentry-test/testCountReporter.ts',
+        'tests/js/sentry-test/snapshots/buildAppStylesheet.ts',
       ],
       rules: {'@sentry/no-default-exports': 'off'},
     },
