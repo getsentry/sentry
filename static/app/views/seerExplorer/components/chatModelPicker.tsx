@@ -5,25 +5,25 @@ import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {
-  getChatModel,
-  getChatModelSelectionLabel,
+  getSeerModel,
+  getSeerModelSelectionLabel,
   getReasoningEffortLabel,
-  type ChatModel,
-  type ChatModelSelection,
+  type SeerModel,
+  type SeerModelSelection,
 } from 'sentry/views/seerExplorer/chatModels';
 
 const DEFAULT_OPTION = 'default';
 
 interface ChatModelPickerProps {
-  defaultSelection: ChatModelSelection | undefined;
+  defaultSelection: SeerModelSelection | undefined;
   /** Whether the default entry is chosen rather than a model. */
   followsDefault: boolean;
-  models: readonly ChatModel[];
+  models: readonly SeerModel[];
   /** Called with a hand pick, or with null when the user picks the default. */
-  onChange: (selection: ChatModelSelection | null) => void;
+  onChange: (selection: SeerModelSelection | null) => void;
   /** Whether the chat has started, so the picker only shows its model and effort. */
   readOnly: boolean;
-  selection: ChatModelSelection;
+  selection: SeerModelSelection;
 }
 
 /**
@@ -38,7 +38,7 @@ export function ChatModelPicker({
   onChange,
   readOnly,
 }: ChatModelPickerProps) {
-  const model = getChatModel(models, selection.model);
+  const model = getSeerModel(models, selection.model);
   const modelLabel = model?.label ?? selection.model;
   const effortLabel = getReasoningEffortLabel(selection.reasoning_effort);
   const chosenModelOption = followsDefault ? DEFAULT_OPTION : selection.model;
@@ -77,7 +77,7 @@ export function ChatModelPicker({
             onChange(null);
             return;
           }
-          const picked = getChatModel(models, option.value);
+          const picked = getSeerModel(models, option.value);
           if (picked) {
             onChange({model: picked.alias, reasoning_effort: picked.default_effort});
           }
@@ -87,10 +87,10 @@ export function ChatModelPicker({
             value: DEFAULT_OPTION,
             label: t('Org default'),
             details: defaultSelection
-              ? getChatModelSelectionLabel(models, defaultSelection)
+              ? getSeerModelSelectionLabel(models, defaultSelection)
               : undefined,
           },
-          ...models.map(chatModel => ({value: chatModel.alias, label: chatModel.label})),
+          ...models.map(seerModel => ({value: seerModel.alias, label: seerModel.label})),
         ]}
       />
       <CompositeSelect.Region

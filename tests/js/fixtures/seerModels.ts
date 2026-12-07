@@ -1,8 +1,8 @@
-import type {ChatModels, ReasoningEffort} from 'sentry/views/seerExplorer/chatModels';
+import type {SeerModels, ReasoningEffort} from 'sentry/views/seerExplorer/chatModels';
 
 const ALL_EFFORTS: ReasoningEffort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
-export function SeerChatModelsFixture(params: Partial<ChatModels> = {}): ChatModels {
+export function SeerModelsFixture(params: Partial<SeerModels> = {}): SeerModels {
   return {
     models: [
       {
