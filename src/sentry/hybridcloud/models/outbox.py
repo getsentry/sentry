@@ -728,8 +728,16 @@ def get_outbox_flush_override() -> bool | None:
 
 @contextlib.contextmanager
 def outbox_context(
-    inner: Atomic | None = None, flush: bool | None = None
+    inner: Atomic | None = None,
+    flush: bool | None = None,
+    check_constraints: bool = True,
 ) -> Generator[Atomic | None]:
+    """
+    With *inner*, deferred constraints are checked when it exits so callers can catch
+    IntegrityErrors from their own writes. This checks every deferred constraint pending in
+    the whole transaction, not just those from writes in this block; pass
+    ``check_constraints=False`` to leave them to the outer commit.
+    """
     original_in_outbox_context = _outbox_context.in_outbox_context
     original_override = _outbox_context.flush_override
 
@@ -741,7 +749,8 @@ def outbox_context(
 
     if inner:
         assert inner.using is not None
-        with unguarded_write(using=inner.using), enforce_constraints(inner):
+        txn = enforce_constraints(inner) if check_constraints else inner
+        with unguarded_write(using=inner.using), txn:
             _outbox_context.in_outbox_context = True
             _outbox_context.flush_override = flush
             try:
