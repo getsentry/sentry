@@ -230,7 +230,7 @@ describe('TimeSeriesWidgetVisualization', () => {
       expect(plottedLines()[0]?.lineStyle?.opacity).toBeUndefined();
     });
 
-    it('fades low-confidence stretches when more than one line is plotted', () => {
+    it('keeps lines solid and stripes under their low-confidence stretches', () => {
       render(
         <TimeSeriesWidgetVisualization
           plottables={[
@@ -250,21 +250,16 @@ describe('TimeSeriesWidgetVisualization', () => {
         />
       );
 
-      // Faded by blending into the background, so the line stays opaque
       const lines = plottedLines();
-      expect(lines.map(item => item.lineStyle?.opacity)).toEqual([
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-      ]);
-      expect(lines.map(item => defined(item.lineStyle?.color))).toEqual([
-        false,
-        true,
-        false,
-        false,
-      ]);
-      expect(lines[1]?.lineStyle?.color).not.toEqual(lines[1]?.color);
+      expect(lines.map(item => item.lineStyle?.opacity)).toEqual([undefined, undefined]);
+      expect(lines.map(item => defined(item.lineStyle?.color))).toEqual([false, false]);
+
+      const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+      const stripes = series?.filter(
+        item =>
+          item.type === 'custom' && String(item.id).endsWith('__low_confidence_stripes')
+      );
+      expect(stripes?.map(item => (item.data as unknown[]).length)).toEqual([1, 0]);
     });
 
     it('keeps stacked areas stacked when their low-confidence buckets differ', () => {

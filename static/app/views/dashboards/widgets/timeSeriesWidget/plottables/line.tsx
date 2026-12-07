@@ -1,6 +1,6 @@
 // eslint-disable-next-line no-restricted-imports
 import color from 'color';
-import type {LineSeriesOption} from 'echarts';
+import type {CustomSeriesOption, LineSeriesOption} from 'echarts';
 
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
@@ -18,7 +18,9 @@ import {
 import type {Plottable} from './plottable';
 
 export class Line extends ContinuousTimeSeries implements Plottable {
-  toSeries(plottingOptions: ContinuousTimeSeriesPlottingOptions) {
+  toSeries(
+    plottingOptions: ContinuousTimeSeriesPlottingOptions
+  ): Array<LineSeriesOption | CustomSeriesOption> {
     const {config = {}} = this;
     const segmentBy = plottingOptions.segmentBy ?? DEFAULT_SEGMENT_BY;
 
@@ -39,7 +41,7 @@ export class Line extends ContinuousTimeSeries implements Plottable {
 
     const segments = segmentTimeSeriesByDisplayStyle(this.timeSeries, {segmentBy});
 
-    return segments.map(([timeSeries, style]) =>
+    const lineSeries = segments.map(([timeSeries, style]) =>
       createLineSeries({
         ...commonOptions,
         ...styleOptions[style],
@@ -48,6 +50,14 @@ export class Line extends ContinuousTimeSeries implements Plottable {
         ),
       })
     );
+
+    if (!plottingOptions.lowConfidenceStripes || !lineColor) {
+      return lineSeries;
+    }
+
+    // The line stays solid, so crossing lines stay easy to follow. Lines in its
+    // own color under its low confidence stretches mark them instead
+    return [...lineSeries, this.lowConfidenceStripesSeries(plottingOptions, lineColor)];
   }
 }
 

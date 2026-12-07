@@ -885,13 +885,20 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
     // 47 of 49 points, just over 95% of the chart
     const mostlyLowConfidence: LowConfidenceInterval[] = [[2, 48]];
 
+    const denseDuration = densify(sampleDurationTimeSeries, 6);
+    const denseLowConfidence = withLowConfidenceIntervals(denseDuration, [
+      [0, denseDuration.values.length - 1],
+    ]);
+
     return (
       <Fragment>
         <p>
           Data points with <code>confidence: 'low'</code> are estimated from too few
           samples to be reliable. With <code>showConfidence</code>,{' '}
-          <code>TimeSeriesWidgetVisualization</code> hatches over any stretch of time
-          where a visible series has low confidence data, and the tooltip labels them.
+          <code>TimeSeriesWidgetVisualization</code> puts a flat column behind any
+          stretch of time where a visible series has low confidence data. Bars and
+          areas are striped in a darker shade of their color, lines stay solid with
+          stripes in their own color under them, and the tooltip labels them.
         </p>
 
         <Heading as="h3" size="md">
@@ -973,6 +980,17 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
                   stack: 'all',
                 })
             )}
+          />
+        </LargeWidget>
+
+        <Heading as="h3" size="md">
+          Dense bars, all low confidence
+        </Heading>
+        <p>Bars too thin to show stripes stay unmarked over the column behind them.</p>
+        <LargeWidget>
+          <TimeSeriesWidgetVisualization
+            showConfidence
+            plottables={[new Bars(denseLowConfidence)]}
           />
         </LargeWidget>
       </Fragment>
@@ -1625,6 +1643,25 @@ const X_AXIS_TICK_TEST_CASES: Array<{endMs: number; label: string; startMs: numb
  * Inclusive start and end indexes of a run of low-confidence data points.
  */
 type LowConfidenceInterval = [start: number, end: number];
+
+/**
+ * Splits each bucket into `factor` buckets with the same value, for charts with
+ * many thin bars
+ */
+function densify(timeSeries: TimeSeries, factor: number): TimeSeries {
+  const interval = timeSeries.meta.interval / factor;
+
+  return {
+    ...timeSeries,
+    meta: {...timeSeries.meta, interval},
+    values: timeSeries.values.flatMap(value =>
+      Array.from({length: factor}, (_, index) => ({
+        ...value,
+        timestamp: value.timestamp + index * interval,
+      }))
+    ),
+  };
+}
 
 function withLowConfidenceIntervals(
   timeSeries: TimeSeries,

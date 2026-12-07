@@ -45,7 +45,7 @@ describe('HatchAreas', () => {
     );
   }
 
-  it('draws lines under the data, in the gaps between mark stripes', () => {
+  it('draws flat columns under the data and the grid lines', () => {
     const [series] = new HatchAreas([{start: 1_000, end: 3_000}], config).toSeries();
 
     expect(series).toEqual(
@@ -55,7 +55,7 @@ describe('HatchAreas', () => {
         encode: {x: [0, 1]},
         silent: true,
         tooltip: {show: false},
-        z: 1,
+        z: -1,
       })
     );
 
@@ -63,10 +63,7 @@ describe('HatchAreas', () => {
       expect.objectContaining({
         type: 'rect',
         shape: {x: 100, y: 10, width: 200, height: 200},
-        style: expect.objectContaining({
-          fill: 'transparent',
-          decal: expect.objectContaining({color: '#dad9de', dashArrayY: [1, 5]}),
-        }),
+        style: {fill: '#dad9de'},
       })
     );
   });
