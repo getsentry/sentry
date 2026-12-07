@@ -65,7 +65,7 @@ class AnnounceInvestigationTest(AnnouncementTestBase):
 
         (message,) = self.posts()
         assert message["channel"] == CHANNEL_ID
-        assert message["text"] is None
+        assert message["text"] == ""
         assert message["blocks"] is None
         thread = NotificationThread.objects.get(object_id=self.investigation.id)
         assert thread.thread_identifier == ANNOUNCEMENT_TS
@@ -154,7 +154,7 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
         update = self.mock_update.call_args.kwargs
         assert update["channel"] == CHANNEL_ID
         assert update["ts"] == ANNOUNCEMENT_TS
-        assert update["text"] is None
+        assert update["text"] == ""
         assert update["blocks"] == []
         (entity,) = update["metadata"]["entities"]
         assert entity["external_ref"]["id"] == f"{self.organization.id}:{self.investigation.id}"

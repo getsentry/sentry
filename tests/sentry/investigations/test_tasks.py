@@ -141,7 +141,7 @@ class HandleWorkflowRunEventsTest(TestCase):
 
         post.assert_called_once()
         assert post.call_args.kwargs["channel"] == CHANNEL_ID
-        assert post.call_args.kwargs["text"] is None
+        assert post.call_args.kwargs["text"] == ""
         (card,) = post.call_args.kwargs["metadata"].entities
         assert card.to_dict()["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
         thread = NotificationThread.objects.get(object_id=self.investigation.id)
@@ -184,7 +184,7 @@ class HandleWorkflowRunEventsTest(TestCase):
             ALERT_TS,
             "1712345999.222222",
         ]
-        assert {call.kwargs["text"] for call in update.call_args_list} == {None}
+        assert {call.kwargs["text"] for call in update.call_args_list} == {""}
 
     def test_failed_alert_is_posted_when_the_task_retries(self) -> None:
         self.add_supported_report()
@@ -325,7 +325,7 @@ class HandleWorkflowRunEventsTest(TestCase):
             self.finish_report()
 
         assert post.call_count == 2
-        assert post.call_args_list[0].kwargs["text"] is None
+        assert post.call_args_list[0].kwargs["text"] == ""
         self.assert_next_steps_reply(post.call_args_list[1])
 
     def test_next_steps_are_posted_once(self) -> None:
