@@ -36,7 +36,7 @@ import {tryParseJsonRecursive} from 'sentry/views/performance/traceDetails/trace
 import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
 import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
 
-import type {AgentToolCall} from './toolCallQueries';
+import type {ToolCall} from './toolCallQueries';
 
 const ARGUMENT_PREFIXES = [
   `${SEARCH_GEN_AI__TOOL__CALL__ARGUMENTS}.`,
@@ -48,7 +48,7 @@ export function ToolCallDetails({
   project,
   routingHint,
 }: {
-  call: AgentToolCall;
+  call: ToolCall;
   project: Project;
   routingHint?: string;
 }) {

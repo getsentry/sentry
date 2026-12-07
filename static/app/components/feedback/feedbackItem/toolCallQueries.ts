@@ -18,7 +18,7 @@ import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 
 export const TOOL_CALL_LOOKBACK_MINUTES = 10;
-export const TOOL_CALL_FIELDS = [
+const TOOL_CALL_FIELDS = [
   SEARCH_GEN_AI__TOOL__NAME,
   SEARCH_MCP__TOOL__NAME,
   'span.status',
@@ -33,7 +33,7 @@ export const TOOL_CALL_EXPLORE_FIELDS = [
   'timestamp',
 ];
 
-export type AgentToolCall = {
+export type ToolCall = {
   id: string;
   'span.duration': number | null;
   'span.status': string | null;
@@ -73,7 +73,7 @@ function getToolCallScope(event: Event) {
   return user ? {...user, trace} : ({key: 'trace', value: trace, trace} as const);
 }
 
-export function getAgentToolCallSearch(event: Event) {
+export function getToolCallSearch(event: Event) {
   const scope = getToolCallScope(event);
   const submittedAt = Date.parse(event.dateCreated ?? event.dateReceived);
   if (!Number.isFinite(submittedAt)) {
@@ -105,9 +105,9 @@ export function getAgentToolCallSearch(event: Event) {
   };
 }
 
-export type AgentToolCallSearch = NonNullable<ReturnType<typeof getAgentToolCallSearch>>;
+export type ToolCallSearch = NonNullable<ReturnType<typeof getToolCallSearch>>;
 
-export function getCallToolName(call: AgentToolCall) {
+export function getCallToolName(call: ToolCall) {
   return call[SEARCH_GEN_AI__TOOL__NAME] || call[SEARCH_MCP__TOOL__NAME];
 }
 
@@ -116,16 +116,16 @@ export function isFailedCall(status: string | null) {
   return !!status && status !== 'ok' && status !== 'unknown' && status !== 'unset';
 }
 
-export function getAgentToolCallsOptions({
+export function getToolCallsOptions({
   search,
   organizationSlug,
   projectId,
 }: {
   organizationSlug: string;
   projectId: string;
-  search: AgentToolCallSearch | undefined;
+  search: ToolCallSearch | undefined;
 }) {
-  return apiOptions.as<{data: AgentToolCall[]; meta?: EventsMetaType}>()(
+  return apiOptions.as<{data: ToolCall[]; meta?: EventsMetaType}>()(
     '/organizations/$organizationIdOrSlug/events/',
     {
       path: search?.scope.value ? {organizationIdOrSlug: organizationSlug} : skipToken,

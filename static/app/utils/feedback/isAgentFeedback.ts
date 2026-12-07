@@ -1,10 +1,7 @@
 import type {Event} from 'sentry/types/event';
 
-import type {FeedbackIssue, FeedbackIssueListItem} from './types';
+import type {FeedbackIssue} from './types';
 
-export function isAgentFeedback(
-  issue: FeedbackIssue | FeedbackIssueListItem,
-  event?: Event
-): boolean {
+export function isAgentFeedback(issue: FeedbackIssue, event?: Event): boolean {
   return (event?.contexts.feedback?.source ?? issue.metadata.source) === 'mcp_agent';
 }

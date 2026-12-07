@@ -29,15 +29,15 @@ import {getExploreUrl} from 'sentry/views/explore/utils';
 import {FeedbackItemSection} from './feedbackItemSection';
 import {ToolCallDetails} from './toolCallDetails';
 import {
-  getAgentToolCallSearch,
-  getAgentToolCallsOptions,
+  getToolCallSearch,
+  getToolCallsOptions,
   getCallToolName,
   getReportedTool,
   isFailedCall,
   TOOL_CALL_EXPLORE_FIELDS,
   TOOL_CALL_LOOKBACK_MINUTES,
-  type AgentToolCall,
-  type AgentToolCallSearch,
+  type ToolCall,
+  type ToolCallSearch,
 } from './toolCallQueries';
 
 const COLUMNS = [
@@ -53,11 +53,14 @@ interface Props {
 }
 
 export function ToolCallsSection({event, message, project}: Props) {
-  const search = getAgentToolCallSearch(event);
+  const search = getToolCallSearch(event);
 
   return (
     <FeedbackItemSection
-      actions={search && <ExploreButton project={project} search={search} />}
+      actions={
+        // Without a scope the link would search every tool call in the project.
+        search?.scope.value && <ExploreButton project={project} search={search} />
+      }
       collapsible
       icon={<IconCode size="xs" />}
       sectionKey="tool-calls"
@@ -74,13 +77,7 @@ export function ToolCallsSection({event, message, project}: Props) {
   );
 }
 
-function ExploreButton({
-  project,
-  search,
-}: {
-  project: Project;
-  search: AgentToolCallSearch;
-}) {
+function ExploreButton({project, search}: {project: Project; search: ToolCallSearch}) {
   const organization = useOrganization();
   if (!organization.features.includes('visibility-explore-view')) {
     return null;
@@ -125,12 +122,12 @@ function ToolCallTable({
   search,
 }: {
   project: Project;
-  search: AgentToolCallSearch | undefined;
+  search: ToolCallSearch | undefined;
   reportedTool?: string;
 }) {
   const organization = useOrganization();
   const {data, isLoading, isError, refetch} = useQuery(
-    getAgentToolCallsOptions({
+    getToolCallsOptions({
       search,
       organizationSlug: organization.slug,
       projectId: project.id,
@@ -196,7 +193,7 @@ function ToolCallTable({
         <Table.Error message={t('Unable to load tool calls.')} onRetry={refetch} />
       ) : (
         calls.map(call => (
-          <AgentToolCallRow
+          <ToolCallRow
             key={call.id}
             call={call}
             project={project}
@@ -249,14 +246,14 @@ function FeedbackSubmissionRow({date}: {date: string}) {
   );
 }
 
-function AgentToolCallRow({
+function ToolCallRow({
   call,
   project,
   reported,
   routingHint,
   submittedAt,
 }: {
-  call: AgentToolCall;
+  call: ToolCall;
   project: Project;
   reported: boolean;
   submittedAt: string;
