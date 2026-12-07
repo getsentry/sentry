@@ -21,7 +21,7 @@ from sentry.investigations.services.orchestration import (
 from sentry.investigations.services.orchestration_events import schedule_investigation_updates
 from sentry.investigations.tasks import (
     enqueue_workflow_run_events,
-    enqueue_workflow_run_finished,
+    enqueue_workflow_work_objects_update,
 )
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
@@ -393,7 +393,8 @@ def cancel_notebook_workflows(notebook: Notebook) -> None:
         run.update(checkpoint=run.checkpoint, version=run.version + 1)
         # Cancelling records no node events, so the finished run's Slack alert is updated here.
         transaction.on_commit(
-            partial(enqueue_workflow_run_finished, run.id), using=router.db_for_write(WorkflowRun)
+            partial(enqueue_workflow_work_objects_update, run.id),
+            using=router.db_for_write(WorkflowRun),
         )
 
     if (notebook.source_key or "").startswith("v2:metric_open_period:") and (

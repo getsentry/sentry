@@ -1,11 +1,9 @@
 from typing import Any
-from unittest.mock import patch
 from uuid import uuid4
 
 from sentry.integrations.constants import SlackScope
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.investigations.tasks import (
-    finish_workflow_report,
     handle_workflow_run_events,
 )
 from sentry.notebooks.models import NotebookWorkflowRun
@@ -227,7 +225,7 @@ class HandleWorkflowRunEventsTest(TestCase):
         assert "next_steps_sent" not in thread.provider_data
 
 
-class FinishWorkflowReportTest(TestCase):
+class WorkingReactionTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.workflow_run = WorkflowRun.objects.create(
@@ -257,10 +255,12 @@ class FinishWorkflowReportTest(TestCase):
                 "scopes": [SlackScope.REACTIONS_WRITE],
             },
         )
+        self.organization.update_option("sentry:first_class_slack_seer_channel", CHANNEL_ID)
         self.enterContext(self.feature("organizations:investigations-first-class-slack"))
         self.enterContext(
-            mock_slack_response("chat_postMessage", body={"ok": True, "ts": "1712345678.111111"})
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS})
         )
+        self.enterContext(mock_slack_response("chat_update", body={"ok": True}))
         self.mock_add_reaction = self.enterContext(
             mock_slack_response("reactions_add", body={"ok": True})
         )
@@ -296,7 +296,7 @@ class FinishWorkflowReportTest(TestCase):
                     handle_workflow_run_events(self.workflow_run.id)
 
                 self.mock_remove_reaction.assert_called_once_with(
-                    channel=CHANNEL_ID, timestamp="1712345678.111111", name="thought_balloon"
+                    channel=CHANNEL_ID, timestamp=ALERT_TS, name="thought_balloon"
                 )
                 thread.refresh_from_db()
                 assert thread.provider_data["working_reaction"] is False
@@ -304,16 +304,7 @@ class FinishWorkflowReportTest(TestCase):
     def test_running_run_keeps_the_reaction(self) -> None:
         self.add_node_event(status="succeeded")
 
-        with patch.object(finish_workflow_report, "delay") as finish:
+        with self.tasks():
             handle_workflow_run_events(self.workflow_run.id)
-
-        finish.assert_not_called()
-        self.mock_remove_reaction.assert_not_called()
-
-    def test_run_without_an_investigation_is_ignored(self) -> None:
-        NotebookWorkflowRun.objects.filter(run_id=self.workflow_run.uuid).delete()
-        self.workflow_run.update(checkpoint={"status": "succeeded"})
-
-        finish_workflow_report(self.workflow_run.id)
 
         self.mock_remove_reaction.assert_not_called()

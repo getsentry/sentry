@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.investigations.services.workflow_report import notebook_report
 from sentry.investigations.services.workflow_runtime import workflow_launch_request_id
-from sentry.investigations.tasks import finish_workflow_report, handle_workflow_run_events
+from sentry.investigations.tasks import handle_workflow_run_events, update_workflow_work_objects
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services.notebooks import default_notebook_title
 from sentry.service_accounts.services.service_account import service_account_service
@@ -326,7 +326,7 @@ class WorkflowStorageTest(APITestCase):
         run = WorkflowRun.objects.get(uuid=self.run_id)
         notebook = Notebook.objects.get(pk=run.checkpoint["notebook_id"])
         self.login_as(self.user)
-        with patch.object(finish_workflow_report, "delay") as finish:
+        with patch.object(update_workflow_work_objects, "delay") as update_alerts:
             response = self.client.delete(
                 f"/api/0/organizations/{self.organization.slug}/notebooks/{notebook.id}/",
                 {"notebookVersion": notebook.version},
@@ -334,7 +334,7 @@ class WorkflowStorageTest(APITestCase):
             )
         assert response.status_code == 204, response.data
         # Cancelling writes no node events, so it asks for the Slack alert's cleanup itself.
-        finish.assert_called_once_with(run.id)
+        update_alerts.assert_called_once_with(run_id=run.id)
         run.refresh_from_db()
         assert run.checkpoint["status"] == "cancelled"
         child = run.nodes.get()

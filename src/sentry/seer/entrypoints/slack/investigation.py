@@ -584,46 +584,6 @@ def _announce_once(
         install.add_reaction(channel_id=channel_id, message_ts=message_ts, name=WORKING_REACTION)
 
 
-def finish_investigation_announcement(
-    *, investigation_id: int, organization_id: int, workflow_run_id: str
-) -> None:
-    """Removes the working reaction from the run's investigation alert once the run has finished."""
-    with SlackEntrypointEventLifecycleMetric(
-        interaction_type=SlackEntrypointInteractionType.FINISH_INVESTIGATION_ANNOUNCEMENT,
-        integration_id=None,
-        organization_id=organization_id,
-    ).capture() as lifecycle:
-        lifecycle.add_extras(
-            {"investigation_id": investigation_id, "workflow_run_id": workflow_run_id}
-        )
-        # Waits out an announcement in progress; raises UnableToAcquireLock for the task to retry.
-        with _get_announcement_lock(workflow_run_id).blocking_acquire(
-            initial_delay=0.1, timeout=10
-        ):
-            for thread in ThreadingService.get_threads_for_object(
-                object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation_id
-            ):
-                state = thread.provider_data
-                if state.get("announced_run_id") != workflow_run_id or not state.get(
-                    "working_reaction"
-                ):
-                    continue
-                install = (
-                    _get_install(
-                        integration_id=thread.integration_id, organization_id=organization_id
-                    )
-                    if thread.integration_id
-                    else None
-                )
-                if install is not None:
-                    install.remove_reaction(
-                        channel_id=thread.target_id,
-                        message_ts=thread.thread_identifier,
-                        name=WORKING_REACTION,
-                    )
-                thread.update(provider_data={**state, "working_reaction": False})
-
-
 def _is_run_finished(workflow_run_id: str) -> bool:
     return WorkflowRun.objects.filter(
         uuid=workflow_run_id, checkpoint__status__in=WorkflowRun.FINISHED_STATUSES
@@ -676,6 +636,23 @@ def update_investigation_work_object(*, investigation: Notebook) -> None:
                 )
             except IntegrationError as e:
                 lifecycle.record_halt(halt_reason=e)
+            _remove_finished_working_reaction(thread=thread, install=install)
+
+
+def _remove_finished_working_reaction(
+    *, thread: NotificationThread, install: SlackIntegration
+) -> None:
+    """Takes the working reaction off an alert once its run has finished."""
+    state: SlackInvestigationThreadState = thread.provider_data
+    workflow_run_id = state["announced_run_id"]
+    if not state.get("working_reaction") or not _is_run_finished(workflow_run_id):
+        return
+    # Waits out an announcement still adding the reaction; raises UnableToAcquireLock for a retry.
+    with _get_announcement_lock(workflow_run_id).blocking_acquire(initial_delay=0.1, timeout=10):
+        install.remove_reaction(
+            channel_id=thread.target_id, message_ts=thread.thread_identifier, name=WORKING_REACTION
+        )
+        thread.update(provider_data={**state, "working_reaction": False})
 
 
 def _render_announcement(

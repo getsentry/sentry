@@ -14,7 +14,6 @@ from sentry.notebooks.models import Notebook, NotebookWorkflowRun
 from sentry.notifications.platform.templates.seer import SeerInvestigationNextStep
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
-    finish_investigation_announcement,
     reply_with_next_steps,
     update_investigation_work_object,
 )
@@ -36,12 +35,12 @@ def enqueue_workflow_run_events(run_id: int) -> None:
         logger.exception("investigations.workflow_events.enqueue_failed", extra={"run_id": run_id})
 
 
-def enqueue_workflow_run_finished(run_id: int) -> None:
+def enqueue_workflow_work_objects_update(run_id: int) -> None:
     try:
-        finish_workflow_report.delay(run_id)
+        update_workflow_work_objects.delay(run_id=run_id)
     except Exception:
         logger.exception(
-            "investigations.workflow_finished.enqueue_failed", extra={"run_id": run_id}
+            "investigations.workflow_work_objects.enqueue_failed", extra={"run_id": run_id}
         )
 
 
@@ -120,10 +119,6 @@ def handle_workflow_run_events(run_id: int) -> None:
     if NEXT_STEPS_NODE in succeeded:
         reply_with_workflow_next_steps.delay(run_id)
     update_workflow_work_objects.delay(run_id=run_id)
-    if WorkflowRun.objects.filter(
-        id=run_id, checkpoint__status__in=WorkflowRun.FINISHED_STATUSES
-    ).exists():
-        finish_workflow_report.delay(run_id)
 
 
 @instrumented_task(
@@ -181,6 +176,7 @@ def reply_with_workflow_next_steps(run_id: int) -> None:
 @instrumented_task(
     name="sentry.investigations.tasks.update_workflow_work_objects",
     namespace=seer_tasks,
+    retry=Retry(on=(UnableToAcquireLock,), times=3, delay=5),
 )
 def update_workflow_work_objects(run_id: int) -> None:
     """
@@ -201,24 +197,3 @@ def update_workflow_work_objects(run_id: int) -> None:
     if link is None:
         return
     update_investigation_work_object(investigation=link.notebook)
-
-
-@instrumented_task(
-    name="sentry.investigations.tasks.finish_workflow_report",
-    namespace=seer_tasks,
-    retry=Retry(on=(UnableToAcquireLock,), times=3, delay=5),
-)
-def finish_workflow_report(run_id: int) -> None:
-    try:
-        run = WorkflowRun.objects.get(id=run_id)
-    except WorkflowRun.DoesNotExist:
-        return
-    try:
-        link = NotebookWorkflowRun.objects.get(organization_id=run.organization_id, run_id=run.uuid)
-    except NotebookWorkflowRun.DoesNotExist:
-        return
-    finish_investigation_announcement(
-        investigation_id=link.notebook_id,
-        organization_id=run.organization_id,
-        workflow_run_id=str(run.uuid),
-    )
