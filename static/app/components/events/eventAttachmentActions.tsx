@@ -36,7 +36,10 @@ export function EventAttachmentActions({
 }: Props) {
   const organization = useOrganization();
   const hasAttachmentRole = hasEveryAccess(['attachment:read'], {organization});
-  const canDelete = hasEveryAccess(['attachment:write'], {organization});
+  // The DELETE endpoint also checks the attachments role, which attachment:read follows.
+  const canDelete = hasEveryAccess(['attachment:read', 'attachment:write'], {
+    organization,
+  });
   const url = resolveHostname(
     `/api/0/projects/${organization.slug}/${projectSlug}/events/${attachment.event_id}/attachments/${attachment.id}/`
   );
