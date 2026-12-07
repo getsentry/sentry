@@ -24,7 +24,7 @@ def cleanup_inbox_item_events(*, item_id: int) -> None:
 
     event_ids = list(
         InboxItemEvent.objects.filter(inbox_item_id=item_id)
-        .order_by("-date_added", "-id")
+        .order_by(*InboxItemEvent.LATEST_EVENT_ORDERING)
         .values_list("id", flat=True)[MAX_EVENTS_PER_ITEM : MAX_EVENTS_PER_ITEM + DELETE_BATCH_SIZE]
     )
     bulk_delete_objects(model=InboxItemEvent, limit=DELETE_BATCH_SIZE, id__in=event_ids)

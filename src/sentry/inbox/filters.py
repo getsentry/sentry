@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from typing import Literal, TypedDict
 
 from django.db.models import F, OuterRef, Q, QuerySet, Subquery, Value
@@ -80,6 +81,14 @@ class InboxFilterSerializer(serializers.Serializer[InboxFilters]):
         return attrs
 
 
+def _types_for_recipients(recipients: Collection[str]) -> set[str]:
+    return {
+        key
+        for key, event_type in inbox_item_event_type_registry.registrations.items()
+        if event_type.recipient in recipients
+    }
+
+
 def _filter_by_latest_event(
     items: QuerySet[InboxItem], filters: InboxFilters
 ) -> QuerySet[InboxItem]:
@@ -87,26 +96,19 @@ def _filter_by_latest_event(
     recipients = filters.get("recipient")
     excluded_types = set(filters.get("exclude_event_type", []))
     if excluded_recipients := filters.get("exclude_recipient"):
-        excluded_types.update(
-            key
-            for key, event_type in inbox_item_event_type_registry.registrations.items()
-            if event_type.recipient in excluded_recipients
-        )
+        excluded_types.update(_types_for_recipients(excluded_recipients))
     if not (event_types or recipients or excluded_types):
         return items
 
     latest_type = Subquery(
         InboxItemEvent.objects.filter(inbox_item_id=OuterRef("pk"))
-        .order_by("-date_added", "-id")
+        .order_by(*InboxItemEvent.LATEST_EVENT_ORDERING)
         .values("type")[:1]
     )
     if event_types or recipients:
-        matching_types = {
-            key
-            for key, event_type in inbox_item_event_type_registry.registrations.items()
-            if (not event_types or key in event_types)
-            and (not recipients or event_type.recipient in recipients)
-        }
+        matching_types = set(event_types or inbox_item_event_type_registry.registrations)
+        if recipients:
+            matching_types.intersection_update(_types_for_recipients(recipients))
         return items.alias(latest_event_type=latest_type).filter(
             latest_event_type__in=matching_types - excluded_types
         )
