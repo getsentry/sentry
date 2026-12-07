@@ -18,7 +18,7 @@ import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {removeTracingKeysFromSearch} from 'sentry/views/performance/utils';
 
 const relatedIssuesParsers = {query: parseAsString.withDefault('')};

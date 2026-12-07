@@ -19,7 +19,7 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {t, tct} from 'sentry/locale';
+import {t, tct, tn} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {DemoTourElement, DemoTourStep} from 'sentry/utils/demoMode/demoTours';
@@ -48,6 +48,7 @@ import type {BaseNode} from './traceModels/traceTreeNode/baseNode';
 import {
   searchInTraceTreeText,
   searchInTraceTreeTokens,
+  type TraceSearchResults,
 } from './traceSearch/traceSearchEvaluator';
 import {TraceSearchInput} from './traceSearch/traceSearchInput';
 import {parseTraceSearch} from './traceSearch/traceTokenConverter';
@@ -232,8 +233,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
         searchingRaf.current = null;
       }
 
-      // @ts-expect-error TS(7031): Binding element 'matches' implicitly has an 'any' ... Remove this comment to see the full error message
-      function done([matches, lookup, activeNodeSearchResult]) {
+      function done([matches, lookup, activeNodeSearchResult]: TraceSearchResults) {
         // If the previous node is still in the results set, we want to keep it
         if (activeNodeSearchResult) {
           traceDispatch({
@@ -263,7 +263,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
 
         const resultIndex: number | undefined = matches?.[0]?.index;
         const resultIteratorIndex: number | undefined = matches?.[0] ? 0 : undefined;
-        const node: BaseNode | null = matches?.[0]?.value;
+        const node: BaseNode | null = matches?.[0]?.value ?? null;
 
         traceDispatch({
           type: 'set results',
@@ -760,6 +760,30 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     props.organization,
   ]);
 
+  const onClockDriftCorrectionChange = useCallback(() => {
+    const value = !traceState.preferences.clock_drift_correction;
+    const count = props.tree.setClockDriftCorrection(value, {
+      organization: props.organization,
+      preferences: traceState.preferences,
+    });
+
+    toast.success(
+      value
+        ? count > 0
+          ? tn(
+              'Clock drift correction enabled, adjusted %s span',
+              'Clock drift correction enabled, adjusted %s spans',
+              count
+            )
+          : t('Clock drift correction enabled')
+        : t('Clock drift correction disabled')
+    );
+
+    traceAnalytics.trackClockDriftCorrectionPreferenceChange(props.organization, value);
+    props.tree.rebuild();
+    traceDispatch({type: 'set clock drift correction', payload: value});
+  }, [traceDispatch, traceState.preferences, props.tree, props.organization]);
+
   const onCompressedTimelineChange = useCallback(() => {
     const value = !traceState.preferences.compressed_timeline;
 
@@ -817,8 +841,11 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
               traceState.preferences.autogroup.sibling
             }
             compressedTimeline={traceState.preferences.compressed_timeline}
+            clockDriftCorrection={traceState.preferences.clock_drift_correction}
+            clockDriftCorrectionCount={props.tree.clock_drift_correction_count}
             missingInstrumentation={traceState.preferences.missing_instrumentation}
             onAutogroupChange={onAutogroupChange}
+            onClockDriftCorrectionChange={onClockDriftCorrectionChange}
             onCompressedTimelineChange={onCompressedTimelineChange}
             onMissingInstrumentationChange={onMissingInstrumentationChange}
           />

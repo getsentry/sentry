@@ -13,7 +13,6 @@ from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
     OperationStatus,
-    OperationStep,
     StaleOperationBatch,
     UnfinishedIssueOperations,
     unfinished_operations_for_group,
@@ -123,8 +122,7 @@ class IssueMergeOperationTest(TestCase):
         with pytest.raises(RuntimeError, match="interrupted batch"):
             with operation.apply_batch(
                 worker_token=token,
-                expected_cursor={},
-                next_cursor=cursor,
+                next_cursor=operation.batch_cursor,
                 lease_duration=self.lease,
             ) as locked:
                 locked.update(destination_group_id=12)
@@ -136,7 +134,6 @@ class IssueMergeOperationTest(TestCase):
         def apply() -> None:
             with operation.apply_batch(
                 worker_token=token,
-                expected_cursor={},
                 next_cursor=cursor,
                 lease_duration=self.lease,
             ) as locked:
@@ -172,7 +169,6 @@ class IssueMergeOperationTest(TestCase):
         with pytest.raises(StaleOperationBatch):
             with operation.apply_batch(
                 worker_token=first,
-                expected_cursor={},
                 next_cursor={"source": 11},
                 lease_duration=self.lease,
             ):
@@ -180,7 +176,6 @@ class IssueMergeOperationTest(TestCase):
 
         with operation.apply_batch(
             worker_token=second,
-            expected_cursor={},
             next_cursor={"source": 11},
             lease_duration=self.lease,
         ):
@@ -192,10 +187,9 @@ class IssueMergeOperationTest(TestCase):
         operation = self.create_issue_merge_operation(
             [11],
             12,
-            status=OperationStatus.RUNNING,
-            step=OperationStep.WAIT_FOR_SNUBA,
+            status=OperationStatus.WAITING_FOR_SNUBA,
             lease_expires_at=timezone.now() - self.lease,
         )
         assert operation.claim(lease_duration=self.lease) is None
-        operation.update(status=OperationStatus.NEEDS_ATTENTION, step=OperationStep.MOVE)
+        operation.update(status=OperationStatus.NEEDS_ATTENTION)
         assert operation.claim(lease_duration=self.lease) is None

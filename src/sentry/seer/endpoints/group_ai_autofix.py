@@ -138,6 +138,11 @@ AUTOFIX_SETUP_REQUIRED_DETAIL: dict[AutofixSetupCode, str] = {
     ),
 }
 
+SINGLE_RUN_STEP_DETAIL = (
+    "This Autofix run goes from root cause to code changes in one pass, so it can't run "
+    "a separate step. Fetch the run for its result, or leave out the run ID to start a new one."
+)
+
 
 class AutofixConflictResponse(TypedDict):
     detail: Annotated[str, ApiDescription("Why the step can't run")]
@@ -626,6 +631,11 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                                 "sentry_run_id": resolved_sentry_run_id,
                             },
                             status=status.HTTP_409_CONFLICT,
+                        )
+
+                    if is_single_run(run_state):
+                        return Response(
+                            {"detail": SINGLE_RUN_STEP_DETAIL}, status=status.HTTP_409_CONFLICT
                         )
 
                     # A truncating re-run would strand a PR/coding agent (they live

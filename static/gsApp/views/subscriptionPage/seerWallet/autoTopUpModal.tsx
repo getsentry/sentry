@@ -545,7 +545,7 @@ function AutoTopUpForm({
         </Header>
         <Body>
           <Text as="p" size="lg">
-            <TurnOffMessage purchased={purchased} />
+            <TurnOffMessage purchased={purchased} creditPriceCents={creditPriceCents} />
           </Text>
         </Body>
         <Footer>
@@ -602,7 +602,7 @@ function AutoTopUpForm({
                 </Text>
                 <Text>
                   {tct(
-                    'Whenever your credits are at or below [threshold], purchase this amount',
+                    'Whenever your balance is at or below [threshold], purchase this amount',
                     {
                       threshold: displayPrice({
                         cents: autoTopUp.thresholdCredits * creditPriceCents,
@@ -633,13 +633,6 @@ function AutoTopUpForm({
                         <Text bold variant={isSelected ? 'accent' : 'primary'}>
                           {displayPrice({cents})}
                         </Text>
-                        <Text size="sm" variant="muted" align="center">
-                          {tct('[credits] credits', {
-                            credits: Math.floor(
-                              cents / creditPriceCents
-                            ).toLocaleString(),
-                          })}
-                        </Text>
                       </AmountCard>
                     );
                   })}
@@ -657,7 +650,6 @@ function AutoTopUpForm({
                   <DollarInput
                     aria-label={t('Custom credit amount')}
                     cents={amountCents}
-                    creditPriceCents={creditPriceCents}
                     onChange={cents => setAmountCents(cents ?? 0)}
                   />
                 )}
@@ -685,7 +677,6 @@ function AutoTopUpForm({
             <DollarInput
               id="seer-auto-load-daily-limit"
               cents={dailyLimitCents}
-              creditPriceCents={creditPriceCents}
               placeholder={t('No limit')}
               onChange={setDailyLimitCents}
             />
@@ -819,21 +810,27 @@ function PayPendingInvoice({
   );
 }
 
-function TurnOffMessage({purchased}: {purchased: SeerWalletBalance['purchased']}) {
+function TurnOffMessage({
+  purchased,
+  creditPriceCents,
+}: {
+  creditPriceCents: number;
+  purchased: SeerWalletBalance['purchased'];
+}) {
   if (purchased.remaining <= 0) {
     return t('When your included credits run out, Seer pauses until they reset.');
   }
 
-  const credits = purchased.remaining.toLocaleString();
+  const amount = displayPriceWithCents({cents: purchased.remaining * creditPriceCents});
   if (purchased.expiresAt) {
     return tct(
-      'Your [credits] purchased credits will remain, and expire on [date]. When they run out, Seer pauses until your included credits reset.',
-      {credits, date: moment(purchased.expiresAt).format('MMM D, YYYY')}
+      'Your remaining [amount] of purchased credits will stay, and expire on [date]. When they run out, Seer pauses until your included credits reset.',
+      {amount, date: moment(purchased.expiresAt).format('MMM D, YYYY')}
     );
   }
   return tct(
-    'Your [credits] purchased credits will remain. When they run out, Seer pauses until your included credits reset.',
-    {credits}
+    'Your remaining [amount] of purchased credits will stay. When they run out, Seer pauses until your included credits reset.',
+    {amount}
   );
 }
 
@@ -866,12 +863,10 @@ function AmountCard({
 
 function DollarInput({
   cents,
-  creditPriceCents,
   onChange,
   ...inputProps
 }: {
   cents: number | null;
-  creditPriceCents: number;
   /**
    * Called with null when the input is cleared.
    */
@@ -894,15 +889,6 @@ function DollarInput({
           onChange(dollars === null ? null : dollars * 100);
         }}
       />
-      {cents !== null && (
-        <InputGroup.TrailingItems disablePointerEvents>
-          <Text variant="muted">
-            {tct('[credits] credits', {
-              credits: Math.floor(cents / creditPriceCents).toLocaleString(),
-            })}
-          </Text>
-        </InputGroup.TrailingItems>
-      )}
     </InputGroup>
   );
 }
