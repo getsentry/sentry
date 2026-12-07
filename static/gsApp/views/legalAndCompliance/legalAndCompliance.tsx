@@ -3,7 +3,6 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import {
@@ -14,6 +13,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {DATA_STORAGE_DOCS_LINK} from 'sentry/views/organizationCreate';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
+import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {GDPRPanel} from 'getsentry/views/legalAndCompliance/gdprPanel';
 import {TermsAndConditions} from 'getsentry/views/legalAndCompliance/termsAndConditions';
@@ -26,7 +26,7 @@ export default function LegalAndCompliance() {
   const localityData = getLocalityDataFromOrganization(organization);
 
   if (!subscription) {
-    return <LoadingIndicator />;
+    return <SubscriptionLoadingFallback />;
   }
 
   return (
