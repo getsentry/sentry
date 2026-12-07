@@ -9,8 +9,7 @@ from sentry.backup.scopes import ImportScope, RelocationScope
 from sentry.db.models import FlexibleForeignKey, control_silo_model, sane_repr
 from sentry.hybridcloud.models.outbox import ControlOutboxBase
 from sentry.hybridcloud.outbox.base import ControlOutboxProducingModel
-from sentry.hybridcloud.outbox.category import OutboxCategory
-from sentry.types.cell import find_cells_for_user
+from sentry.users.models.user import User
 
 
 @control_silo_model
@@ -46,15 +45,8 @@ class UserPermission(OverwritableConfigMixin, ControlOutboxProducingModel):
         return frozenset(cls.objects.filter(user=user_id).values_list("permission", flat=True))
 
     def outboxes_for_update(self, shard_identifier: int | None = None) -> list[ControlOutboxBase]:
-        cells = find_cells_for_user(self.user_id)
-        return [
-            outbox
-            for outbox in OutboxCategory.USER_UPDATE.as_control_outboxes(
-                cell_names=cells,
-                shard_identifier=self.user_id,
-                object_identifier=self.user_id,
-            )
-        ]
+        involves_staff = User.read_staff_access(self.user_id)
+        return User.outboxes_for_user_update(self.user_id, involves_staff=involves_staff)
 
     def normalize_before_relocation_import(
         self, pk_map: PrimaryKeyMap, scope: ImportScope, flags: ImportFlags
