@@ -1,7 +1,7 @@
-from sentry.seer.agent.model_selection import ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
+from sentry.testutils.helpers.seer_chat_models import CHAT_MODEL_OPTIONS
 from sentry.testutils.silo import cell_silo_test
 
 ALL_EFFORTS = ["low", "medium", "high", "xhigh", "max"]
@@ -15,11 +15,13 @@ class OrganizationSeerChatModelsTest(APITestCase):
         super().setUp()
         self.login_as(self.user)
 
+    @override_options(CHAT_MODEL_OPTIONS)
     def test_requires_token_billing(self) -> None:
         self.get_error_response(self.organization.slug, status_code=404)
 
     @with_feature("organizations:token-billed-seer-enabled")
-    def test_returns_launch_models(self) -> None:
+    @override_options(CHAT_MODEL_OPTIONS)
+    def test_returns_models_from_option(self) -> None:
         response = self.get_success_response(self.organization.slug)
 
         assert response.data == {
@@ -52,10 +54,10 @@ class OrganizationSeerChatModelsTest(APITestCase):
                 },
                 {"alias": "bad-1", "label": "Bad", "efforts": ["turbo"], "default_effort": "turbo"},
             ],
-            "seer.chat.default-selection": {"model": "opus-5.5", "reasoning_effort": "medium"},
+            "seer.chat.default-selection": {"model": "opus-5.5", "reasoning_effort": "max"},
         }
     )
-    def test_returns_valid_models_from_option(self) -> None:
+    def test_returns_only_valid_models(self) -> None:
         response = self.get_success_response(self.organization.slug)
 
         assert response.data == {
@@ -67,24 +69,17 @@ class OrganizationSeerChatModelsTest(APITestCase):
                     "default_effort": "high",
                 }
             ],
-            "default_selection": {"model": "opus-6", "reasoning_effort": "medium"},
+            "default_selection": {"model": "opus-6", "reasoning_effort": "high"},
         }
 
     @with_feature("organizations:token-billed-seer-enabled")
-    def test_default_selection_ignores_org_default(self) -> None:
-        self.organization.update_option(
-            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
-            {"model": "haiku-5.5", "reasoning_effort": "high"},
-        )
-
+    def test_no_models_by_default(self) -> None:
         response = self.get_success_response(self.organization.slug)
 
-        assert response.data["default_selection"] == {
-            "model": "sonnet-5.5",
-            "reasoning_effort": "medium",
-        }
+        assert response.data == {"models": [], "default_selection": None}
 
     @with_feature("organizations:token-billed-seer-enabled")
+    @override_options(CHAT_MODEL_OPTIONS)
     def test_members_can_read(self) -> None:
         member = self.create_user()
         self.create_member(user=member, organization=self.organization, role="member")

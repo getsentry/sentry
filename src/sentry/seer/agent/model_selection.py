@@ -60,17 +60,17 @@ class ChatModels:
         that replaced its alias. The effort stays when that model accepts it, else it's the
         model's default effort.
 
-        None when chat neither offers nor replaced the alias.
+        None when chat neither offers nor replaced the model.
         """
         if not isinstance(selection, Mapping):
             return None
         alias = selection.get("model")
-        effort = selection.get("reasoning_effort")
         model = self.get(alias)
         if model is None and isinstance(alias, str):
             model = self.successors.get(alias)
         if model is None:
             return None
+        effort = selection.get("reasoning_effort")
         return {
             "model": model.alias,
             "reasoning_effort": effort if effort in model.efforts else model.default_effort,
@@ -140,21 +140,22 @@ def _parse_chat_models(entries: object) -> ChatModels:
 
 def get_chat_models() -> ChatModels:
     """The models Seer chat offers. Seer rejects aliases it doesn't know, so the option lists a
-    model only after Seer accepts it."""
-    chat_models = _parse_chat_models(options.get(CHAT_MODELS_OPTION))
-    if not chat_models.models:
-        logger.error("seer.chat_models.none_valid", extra={"option": CHAT_MODELS_OPTION})
-        chat_models = _parse_chat_models(options.lookup_key(CHAT_MODELS_OPTION).default())
-    return chat_models
+    model only after Seer accepts it. Without any, nobody picks the chat model."""
+    return _parse_chat_models(options.get(CHAT_MODELS_OPTION))
 
 
-def get_default_chat_model_selection(chat_models: ChatModels | None = None) -> ModelSelection:
+def get_default_chat_model_selection(
+    chat_models: ChatModels | None = None,
+) -> ModelSelection | None:
     """What chats and Slack conversations run on until the organization sets its own default.
 
-    The first offered model at its default effort when the option names a model chat doesn't
-    offer.
+    The first offered model at its default effort when the option names a model chat neither
+    offers nor replaced, and None when chat offers no models.
     """
-    chat_models = chat_models or get_chat_models()
+    if chat_models is None:
+        chat_models = get_chat_models()
+    if not chat_models.models:
+        return None
     selection = chat_models.resolve(options.get(DEFAULT_CHAT_MODEL_SELECTION_OPTION))
     if selection is not None:
         return selection
@@ -182,12 +183,14 @@ LAST_CHAT_MODEL_SELECTION_KEY = "seer_chat_model_selection"
 def can_pick_chat_model(organization: Organization, actor: RequestPrincipal | None) -> bool:
     """Whether the organization's new chats start on a model it picks.
 
-    Token-billed organizations pay for the model, so only they pick it. The rollout flag lets us
-    turn picking off without touching token billing.
+    Token-billed organizations pay for the model, so only they pick it. The rollout flag, or an
+    empty seer.chat.models, turns picking off without touching token billing.
     """
     if not features.has("organizations:token-billed-seer-enabled", organization, actor=actor):
         return False
-    return features.has("organizations:seer-chat-model-selection", organization, actor=actor)
+    if not features.has("organizations:seer-chat-model-selection", organization, actor=actor):
+        return False
+    return bool(get_chat_models().models)
 
 
 class ModelSelectionSerializer(serializers.Serializer):
@@ -207,11 +210,11 @@ class ModelSelectionSerializer(serializers.Serializer):
         return attrs
 
 
-def get_org_default_chat_model_selection(organization: Organization) -> ModelSelection:
+def get_org_default_chat_model_selection(organization: Organization) -> ModelSelection | None:
     """The model and effort the organization runs chats and Slack conversations on by default.
 
     The default from get_default_chat_model_selection when the organization hasn't set one, or
-    when chat neither offers nor replaced its model.
+    when chat neither offers nor replaced its model. None when chat offers no models.
     """
     chat_models = get_chat_models()
     stored = organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION)
@@ -260,8 +263,8 @@ def set_last_chat_model_selection(
         user_option_service.delete_options(option_ids=[option.id for option in stored])
 
 
-def get_chat_model_selection(organization: Organization, user_id: int) -> ModelSelection:
+def get_chat_model_selection(organization: Organization, user_id: int) -> ModelSelection | None:
     """The model and effort the user's next chat in the organization starts on: the user's last
-    pick there, else the organization's default."""
+    pick there, else the organization's default. None when chat offers no models."""
     last_pick = get_last_chat_model_selection(organization.id, user_id)
     return last_pick or get_org_default_chat_model_selection(organization)

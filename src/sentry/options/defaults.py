@@ -749,33 +749,21 @@ register(
     default=15,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-# The models Seer chat offers, as {alias, label, efforts, default_effort, replaces}. A model goes
-# here only after Seer accepts its alias, and `replaces` lists retired aliases it takes over.
-# src/sentry/seer/agent/model_selection.py reads and checks these.
+# The models Seer chat offers, as {alias, label, efforts, default_effort, replaces}. A model
+# goes here only after Seer accepts its alias, and `replaces` lists retired aliases it takes
+# over. sentry-options-automator sets the list, and without one nobody picks the chat model.
+# src/sentry/seer/agent/model_selection.py reads and checks it.
 register(
     "seer.chat.models",
     type=Sequence,
-    default=[
-        {
-            "alias": alias,
-            "label": label,
-            "efforts": ["low", "medium", "high", "xhigh", "max"],
-            "default_effort": "medium",
-            "replaces": [],
-        }
-        for alias, label in (
-            ("opus-5.5", "Opus 5.5"),
-            ("sonnet-5.5", "Sonnet 5.5"),
-            ("haiku-5.5", "Haiku 5.5"),
-        )
-    ],
+    default=[],
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-# What Seer chats and Slack conversations run on until the organization sets its own default.
+# The {model, reasoning_effort} that Seer chats start on until the user picks one.
 register(
     "seer.chat.default-selection",
     type=Dict,
-    default={"model": "sonnet-5.5", "reasoning_effort": "medium"},
+    default={},
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 

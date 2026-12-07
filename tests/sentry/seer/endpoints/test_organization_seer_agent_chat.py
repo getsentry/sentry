@@ -41,6 +41,10 @@ from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import assert_analytics_events
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
+from sentry.testutils.helpers.seer_chat_models import (
+    CHAT_MODEL_OPTIONS,
+    DEFAULT_CHAT_MODEL_SELECTION,
+)
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.utils import json
@@ -68,6 +72,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         self.organization.save()
         self.login_as(user=self.user)
         self.url = f"/api/0/organizations/{self.organization.slug}/seer/explorer-chat/"
+        self.enterContext(override_options(CHAT_MODEL_OPTIONS))
 
     def test_get_without_run_id_returns_null_session(self) -> None:
         response = self.client.get(self.url)
@@ -368,6 +373,28 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert "model_selection_replaced" not in data
         assert "model_selection" not in data["session"]
         assert data["session"]["status"] == "completed"
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options({"seer.chat.models": [], "seer.chat.default-selection": {}})
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_get_omits_model_fields_without_models(self, mock_client_class: MagicMock) -> None:
+        run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
+        self.create_seer_agent_run(run=run, source="")
+        mock_client_class.return_value.get_run.return_value = SeerRunState.parse_obj(
+            {
+                "run_id": 123,
+                "blocks": [],
+                "status": "completed",
+                "updated_at": "2024-01-01T00:00:00Z",
+                "model_selection": {"model": "opus-5.5", "reasoning_effort": "high"},
+            }
+        )
+
+        response = self.client.get(f"{self.url}123/")
+
+        assert response.status_code == 200
+        assert "is_chat" not in response.data
+        assert "model_selection" not in response.data["session"]
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_get_excludes_private_fields(self, mock_client_class: MagicMock) -> None:
@@ -1753,6 +1780,7 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         self.organization.save()
         self.login_as(user=self.user)
         self.url = f"/api/0/organizations/{self.organization.slug}/seer/explorer-chat/"
+        self.enterContext(override_options(CHAT_MODEL_OPTIONS))
 
     def _start(self, mock_client_class: MagicMock, data: dict[str, Any]) -> Any:
         mock_client_class.return_value.start_run.return_value = MagicMock(
@@ -1829,10 +1857,9 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         response = self._start(mock_client_class, {"query": "q"})
 
         assert response.status_code == 200, response.data
-        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] == {
-            "model": "sonnet-5.5",
-            "reasoning_effort": "medium",
-        }
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] == (
+            DEFAULT_CHAT_MODEL_SELECTION
+        )
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
 
     @with_feature(PICK_MODEL_FEATURES)
@@ -1848,6 +1875,42 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
             == org_default
         )
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @override_options({"seer.chat.models": [], "seer.chat.default-selection": {}})
+    def test_start_without_models_ignores_picks(self, mock_client_class: MagicMock) -> None:
+        set_last_chat_model_selection(
+            self.organization.id, self.user.id, {"model": "haiku-5.5", "reasoning_effort": "low"}
+        )
+
+        response = self._start(
+            mock_client_class,
+            {"query": "q", "model_selection": {"model": "opus-5.5", "reasoning_effort": "max"}},
+        )
+
+        assert response.status_code == 200, response.data
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] is None
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @override_options({"seer.chat.models": [], "seer.chat.default-selection": {}})
+    def test_continue_without_models_ignores_picks(self, mock_client_class: MagicMock) -> None:
+        run = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=789, user_id=self.user.id
+        )
+        self.create_seer_agent_run(run=run, source="")
+
+        response = self.client.post(
+            f"{self.url}{run.seer_run_state_id}/",
+            {
+                "query": "Follow up",
+                "model_selection": {"model": "opus-5.5", "reasoning_effort": "max"},
+            },
+            format="json",
+        )
+
+        assert response.status_code == 200, response.data
+        continue_kwargs = mock_client_class.return_value.continue_run.call_args.kwargs
+        assert continue_kwargs["model_selection"] is None
 
     # Token billing alone: a started chat takes a pick even without the rollout flag, so it can
     # move off a retired model.
@@ -1988,10 +2051,9 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
 
         assert response.status_code == 200, response.data
         mock_get_last.assert_called_once()
-        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] == {
-            "model": "sonnet-5.5",
-            "reasoning_effort": "medium",
-        }
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] == (
+            DEFAULT_CHAT_MODEL_SELECTION
+        )
 
     @with_feature(PICK_MODEL_FEATURES)
     def test_rejects_model_chat_does_not_offer(self, mock_client_class: MagicMock) -> None:
@@ -2008,7 +2070,7 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
     @override_options(
         {
             "seer.chat.models": [
-                {"alias": "tiny-1", "label": "Tiny 1", "efforts": ["low"], "default_effort": "low"}
+                {"alias": "tiny-1", "label": "Tiny", "efforts": ["low"], "default_effort": "low"}
             ]
         }
     )
