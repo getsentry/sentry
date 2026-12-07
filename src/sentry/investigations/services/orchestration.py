@@ -6,13 +6,14 @@ from collections.abc import Set as AbstractSet
 from copy import deepcopy
 from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, assert_never
 from uuid import UUID, uuid5
 
 from django.db import router, transaction
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
+from sentry.anomaly_detection.contracts import ChangeType, Metric, Signal
 from sentry.investigations.models import (
     InvestigationOrchestrationCommand,
     InvestigationOrchestrationCommandStatus,
@@ -38,6 +39,7 @@ from sentry.notebooks.models import (
     NotebookBlockExecutionStatus,
     NotebookSourceType,
     NotebookStatus,
+    NotebookWorkflowRun,
 )
 from sentry.notebooks.services.notebooks import (
     NotebookConflictError,
@@ -579,6 +581,93 @@ class AnomalyInput(TypedDict):
     urgency: str
     detectedAt: str  # ISO 8601, UTC: the start of the minute the detector fired in.
     evidence: AnomalyEvidence
+    notebookId: NotRequired[str]
+
+
+_TITLE_DIMENSION_CHARS = 80
+
+
+def _anomaly_subject(signal: Signal, metric: Metric) -> str:
+    match metric:
+        case Metric.P95_DURATION:
+            return "p95"
+        case Metric.FAILURE_RATE | Metric.FAILED_PER_REQUEST:
+            return "failure rate"
+        case Metric.ERRORS_PER_REQUEST:
+            return "error rate"
+        case Metric.COUNT_UNIQUE_USER:
+            return "affected users"
+        case Metric.COUNT | Metric.COUNT_SAMPLE:
+            pass
+        case _:
+            assert_never(metric)
+    match signal:
+        case Signal.ERRORS | Signal.ERRORS_BY_RELEASE | Signal.ERROR_RATE | Signal.NEW_ISSUE:
+            return "errors"
+        case Signal.REQUESTS | Signal.ENDPOINTS:
+            return "requests"
+        case Signal.FAILED_REQUESTS | Signal.FAILED_RATE:
+            return "failed requests"
+        case Signal.OUTBOUND_DB:
+            return "queries"
+        case Signal.OUTBOUND_HTTP:
+            return "outbound requests"
+        case _:
+            assert_never(signal)
+
+
+def _anomaly_change(change_type: ChangeType) -> str:
+    match change_type:
+        case ChangeType.SPIKE:
+            return "spike"
+        case ChangeType.DROP:
+            return "drop"
+        case ChangeType.SLOWDOWN:
+            return "slowdown"
+        case ChangeType.CHANGE_POINT:
+            return "shift"
+        case ChangeType.FLAG_REGRESSION:
+            return "flag regression"
+        case ChangeType.NEW_FAILURE_MODE:
+            return "new failure"
+        case ChangeType.SILENCE:
+            return "went silent"
+        case _:
+            assert_never(change_type)
+
+
+def _anomaly_value(metric: Metric, value: float) -> str:
+    match metric:
+        case Metric.P95_DURATION:
+            return f"{value / 1000:.1f}s" if value >= 1000 else f"{value:.0f}ms"
+        case Metric.FAILURE_RATE | Metric.ERRORS_PER_REQUEST | Metric.FAILED_PER_REQUEST:
+            return f"{value:.1%}"
+        case Metric.COUNT | Metric.COUNT_SAMPLE | Metric.COUNT_UNIQUE_USER:
+            return f"{value:,.0f}"
+        case _:
+            assert_never(metric)
+
+
+def anomaly_investigation_title(input: AnomalyInput) -> str:
+    """The notebook's title until Seer names it, built from what the detector saw move,
+    e.g. "Investigating p95 slowdown on SELECT ... FROM users: 412ms vs 38ms (production)".
+    """
+    evidence = input["evidence"]
+    metric = Metric(evidence["metric"])
+    title = (
+        f"Investigating {_anomaly_subject(Signal(evidence['signal']), metric)} "
+        f"{_anomaly_change(ChangeType(evidence['change_type']))}"
+    )
+    if dimension := evidence.get("dimension_value"):
+        if len(dimension) > _TITLE_DIMENSION_CHARS:
+            dimension = dimension[: _TITLE_DIMENSION_CHARS - 1] + "…"
+        title += f" on {dimension}"
+    actual, expected = evidence.get("actual"), evidence.get("expected")
+    if actual is not None and expected is not None:
+        title += f": {_anomaly_value(metric, actual)} vs {_anomaly_value(metric, expected)}"
+    if input["environment"]:
+        title += f" ({input['environment']})"
+    return title
 
 
 def start_detector_investigation_workflow(
@@ -599,6 +688,23 @@ def start_detector_investigation_workflow(
     viewer = resolve_investigation_service_account(
         organization=organization, account_id=service_account_id, project_ids=project_ids
     )
+    notebook, _ = get_or_create_source_notebook(
+        organization=organization,
+        source_key=request_id,
+        create=lambda revision: create_notebook(
+            organization=organization,
+            created_by_id=None,
+            created_by_service_account_id=service_account_id,
+            title=anomaly_investigation_title(input),
+            source_type=NotebookSourceType.DETECTOR,
+            source_key=request_id,
+            source=dict(input),
+            source_revision=revision,
+            project_ids=project_ids,
+            filters={},
+        ),
+    )
+    input = {**input, "notebookId": str(notebook.id)}
     with viewer_context_scope(viewer):
         response = forward_workflow_request(
             "POST",
@@ -609,6 +715,9 @@ def start_detector_investigation_workflow(
     if response.status_code >= 500 or response.status_code in (408, 429):
         raise RuntimeError(f"Seer returned {response.status_code}")
     if response.status_code >= 400:
+        # Seer never bound the notebook, so nothing will ever write to it.
+        if not NotebookWorkflowRun.objects.filter(notebook=notebook).exists():
+            notebook.delete()
         logger.warning(
             "investigations.detector_workflow.rejected",
             extra={

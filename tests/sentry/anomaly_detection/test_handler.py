@@ -12,6 +12,7 @@ from sentry.anomaly_detection.detector import (
     MinuteDecisions,
 )
 from sentry.anomaly_detection.evaluation.organization import AnomalyDecision, AnomalyEvidence
+from sentry.notebooks.models import Notebook, NotebookSourceType
 from sentry.testutils.cases import TestCase
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import cell_silo_test
@@ -141,6 +142,12 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         investigation = self.open(self.decision(MINUTE))
 
         self.produce.assert_not_called()
+        notebook = Notebook.objects.get(organization=self.organization)
+        assert notebook.source_type == NotebookSourceType.DETECTOR
+        assert notebook.source_key == investigation.id
+        assert notebook.created_by_service_account_id == self.service_account_id
+        assert notebook.title == "Investigating errors spike: 200 vs 10 (production)"
+        assert list(notebook.projects.all()) == [self.project]
         self.seer.assert_called_once_with(
             "POST",
             "/runs",
@@ -157,6 +164,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                     "urgency": "medium",
                     "detectedAt": MINUTE.isoformat(),
                     "evidence": EVIDENCE,
+                    "notebookId": str(notebook.id),
                 },
             },
         )
@@ -273,6 +281,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             create_detector_investigation(*enqueued.args, **enqueued.kwargs)
         first, retried = self.seer.call_args_list
         assert retried == first
+        assert Notebook.objects.filter(organization=self.organization).count() == 1
         incr.assert_any_call(
             "workflow_engine.seer_investigation.started",
             tags={"detector_type": DetectorType.ANOMALY_DETECTION.value},
@@ -286,6 +295,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             self.open(self.decision(MINUTE))
 
         assert self.seer.call_count == 1
+        assert not Notebook.objects.filter(organization=self.organization).exists()
         incr.assert_any_call(
             "workflow_engine.seer_investigation.skipped",
             tags={"detector_type": DetectorType.ANOMALY_DETECTION.value, "reason": "rejected"},
