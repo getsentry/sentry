@@ -120,9 +120,8 @@ def _parse_seer_models(entries: object) -> SeerModels:
     for entry in entries if isinstance(entries, Sequence) else ():
         model = _parse_seer_model(entry)
         if model is None or model.alias in models:
-            # Chat keeps offering the valid models, so one bad entry doesn't take it down. We
-            # parse on every read, so an error here would report each request.
-            logger.warning(
+            # Chat keeps offering the valid models, so one bad entry doesn't take it down.
+            logger.error(
                 "seer.chat_models.invalid_entry",
                 extra={"entry": entry, "option": CHAT_MODELS_OPTION},
             )
@@ -167,7 +166,7 @@ def get_default_chat_model_selection(
     if selection is not None:
         return selection
     if stored:
-        logger.warning(
+        logger.error(
             "seer.chat_models.default_not_offered",
             extra={"option": DEFAULT_CHAT_MODEL_SELECTION_OPTION},
         )
