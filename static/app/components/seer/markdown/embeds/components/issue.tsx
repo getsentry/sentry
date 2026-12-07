@@ -14,11 +14,14 @@ const LazyGroupList = lazy(async () => {
   return {default: GroupList};
 });
 
-interface IssueEmbedProps {
-  /** The id the issue is linked by: the group ID, or the short ID when that is all there is. */
-  id: string;
-  shortId?: string;
-}
+/**
+ * `id` holds only the numeric group ID and `shortId` only the short ID. At
+ * least one of them is always present.
+ */
+type IssueEmbedProps =
+  | {id: string; shortId: string}
+  | {id: string; shortId?: undefined}
+  | {shortId: string; id?: undefined};
 
 /** A group ID is all digits; a short ID always carries its project slug. */
 function isGroupId(value: string) {
@@ -28,8 +31,9 @@ function isGroupId(value: string) {
 /**
  * Seer is asked for the group ID in `id` and the short ID in `shortId`, and
  * may send either one alone. It has also emitted ids loosely: bare numbers, a
- * short ID under `id`, or the group ID under `shortId`. Settle both once here so
- * nothing downstream has to ask what shape it was handed.
+ * short ID under `id`, or the group ID under `shortId`. Sort each value into
+ * the field its shape belongs to, once, so nothing downstream has to ask what
+ * shape it was handed.
  */
 function normalizeIds({
   id,
@@ -38,22 +42,27 @@ function normalizeIds({
   id?: string | number;
   shortId?: string;
 }): IssueEmbedProps | null {
-  const linkId = id ?? shortId;
-  // The schema requires one of the two, so this only guards the types.
-  if (linkId === undefined) {
-    return null;
+  const fromId = id === undefined ? undefined : String(id);
+  const groupId = [fromId, shortId].find(value => !!value && isGroupId(value));
+  const qualifiedShortId = [shortId, fromId].find(value => !!value && !isGroupId(value));
+
+  if (groupId) {
+    return {id: groupId, shortId: qualifiedShortId};
   }
-  // A numeric `shortId` is the group ID under the wrong name. Dropping it beats
-  // passing it to `issue:`, which resolves short IDs only and would reject it.
-  return {
-    id: String(linkId),
-    shortId: shortId && !isGroupId(shortId) ? shortId : undefined,
-  };
+  if (qualifiedShortId) {
+    return {shortId: qualifiedShortId};
+  }
+  // The schema requires one of the two, so this only guards the types.
+  return null;
 }
 
-/** Shared by the inline link and the block's header link, so the two cannot drift. */
-function getIssueHref(id: string): string {
-  return `/issues/${id}/`;
+/**
+ * Shared by the inline link and the block's header link, so the two cannot
+ * drift. Links by the group ID, or by the short ID when that is all Seer sent;
+ * the issue route resolves either.
+ */
+function getIssueHref(ids: IssueEmbedProps): string {
+  return `/issues/${ids.id === undefined ? ids.shortId : ids.id}/`;
 }
 
 /**
@@ -61,51 +70,49 @@ function getIssueHref(id: string): string {
  * the group ID only as a fallback. Shared so the inline link and the block's
  * heading name the same issue the same way.
  */
-function getIssueTitle({id, shortId}: IssueEmbedProps): string {
-  return shortId ?? id;
+function getIssueTitle(ids: IssueEmbedProps): string {
+  return ids.shortId === undefined ? ids.id : ids.shortId;
 }
 
-function IssueLink({format, id, shortId}: IssueEmbedProps & ResourceLinkFormatProps) {
+function IssueLink(props: IssueEmbedProps & ResourceLinkFormatProps) {
   return (
     <ResourceLink
-      format={format}
+      format={props.format}
       icon={SEER_EMBED_ICONS.issue}
-      href={getIssueHref(id)}
-      title={getIssueTitle({id, shortId})}
+      href={getIssueHref(props)}
+      title={getIssueTitle(props)}
     />
   );
 }
 
 /** `issue:` resolves short IDs only, so a group ID has to go through `issue.id:`. */
-function issueQuery({id, shortId}: IssueEmbedProps) {
-  if (shortId) {
-    return `issue:${shortId}`;
-  }
-  return isGroupId(id) ? `issue.id:${id}` : `issue:${id}`;
+function issueQuery(ids: IssueEmbedProps) {
+  return ids.shortId === undefined ? `issue.id:${ids.id}` : `issue:${ids.shortId}`;
 }
 
-function SingleIssueBlock({id, shortId}: IssueEmbedProps) {
+function SingleIssueBlock(props: IssueEmbedProps) {
+  const query = issueQuery(props);
   const queryParams = useMemo(
     () => ({
-      query: issueQuery({id, shortId}),
+      query,
       // Without a project the endpoint searches only the viewer's team
       // projects, so an issue in any other project would render as empty.
       project: ALL_ACCESS_PROJECTS,
       limit: '1',
     }),
-    [id, shortId]
+    [query]
   );
 
   return (
     // Left expanded, the card's default: one row, with nothing worth hiding
     // behind a closed panel.
     <SeerEmbedBlock
-      href={getIssueHref(id)}
+      href={getIssueHref(props)}
       icon={SEER_EMBED_ICONS.issue}
       linkLabel={t('View Issue')}
       padding="0"
       testId="seer-issue-embed"
-      title={getIssueTitle({id, shortId})}
+      title={getIssueTitle(props)}
     >
       <LazyLoad
         LazyComponent={LazyGroupList}
@@ -130,15 +137,14 @@ export const Issue = defineSeerEmbed({
     if (!ids) {
       return null;
     }
-    const {id, shortId} = ids;
 
     switch (level) {
       case 'block':
-        return <SingleIssueBlock id={id} shortId={shortId} />;
+        return <SingleIssueBlock {...ids} />;
       case 'markdown':
-        return <IssueLink id={id} shortId={shortId} format="markdown" />;
+        return <IssueLink {...ids} format="markdown" />;
       case 'inline':
-        return <IssueLink id={id} shortId={shortId} />;
+        return <IssueLink {...ids} />;
     }
   },
 });
