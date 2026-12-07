@@ -15,6 +15,7 @@ const LazyGroupList = lazy(async () => {
 });
 
 interface IssueEmbedProps {
+  /** The id the issue is linked by: the group ID, or the short ID when that is all there is. */
   id: string;
   shortId?: string;
 }
@@ -25,14 +26,29 @@ function isGroupId(value: string) {
 }
 
 /**
- * Seer is asked for the group ID in `id` and the short ID in `shortId`, but it
- * emits ids loosely: bare numbers, or the group ID under `shortId`. Settle both
- * once here so nothing downstream has to ask what shape it was handed.
+ * Seer is asked for the group ID in `id` and the short ID in `shortId`, and
+ * may send either one alone. It has also emitted ids loosely: bare numbers, a
+ * short ID under `id`, or the group ID under `shortId`. Settle both once here so
+ * nothing downstream has to ask what shape it was handed.
  */
-function normalizeIds({id, shortId}: {id: string | number; shortId?: string}) {
+function normalizeIds({
+  id,
+  shortId,
+}: {
+  id?: string | number;
+  shortId?: string;
+}): IssueEmbedProps | null {
+  const linkId = id ?? shortId;
+  // The schema requires one of the two, so this only guards the types.
+  if (linkId === undefined) {
+    return null;
+  }
   // A numeric `shortId` is the group ID under the wrong name. Dropping it beats
   // passing it to `issue:`, which resolves short IDs only and would reject it.
-  return {id: String(id), shortId: shortId && !isGroupId(shortId) ? shortId : undefined};
+  return {
+    id: String(linkId),
+    shortId: shortId && !isGroupId(shortId) ? shortId : undefined,
+  };
 }
 
 /** Shared by the inline link and the block's header link, so the two cannot drift. */
@@ -110,7 +126,11 @@ function SingleIssueBlock({id, shortId}: IssueEmbedProps) {
 export const Issue = defineSeerEmbed({
   name: 'issue',
   render(props, level) {
-    const {id, shortId} = normalizeIds(props);
+    const ids = normalizeIds(props);
+    if (!ids) {
+      return null;
+    }
+    const {id, shortId} = ids;
 
     switch (level) {
       case 'block':

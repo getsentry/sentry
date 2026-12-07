@@ -206,12 +206,12 @@ export const SEER_EMBED_SCHEMAS = {
   issue: {
     description:
       'The ONLY way to reference a Sentry issue. ' +
-      'Pass BOTH ids the issues API returns for the issue: `id` is the numeric ' +
-      'group ID (e.g. "7716642857") and `shortId` is the short ID (e.g. ' +
-      '"JAVASCRIPT-22SP"). Copy each one from the field of the same name — never ' +
-      'put the numeric ID in `shortId`, and never invent a short ID you have not ' +
-      'seen. Omit `shortId` when you genuinely do not have it; the embed reads ' +
-      'better with it, since it labels the link. ' +
+      'An issue has two ids, and each has its own field: `id` takes only the ' +
+      'numeric group ID (e.g. "7716642857") and `shortId` takes only the short ID ' +
+      '(e.g. "JAVASCRIPT-22SP"). Pass both when you have both. Copy each from the ' +
+      'field of the same name in a tool result, and never write an id you have ' +
+      'not seen there: when you have only one of them, pass that one alone and ' +
+      'omit the other. Never put one kind of id in the other field. ' +
       'Inline: renders a compact link with the short id. ' +
       'Block: renders a full interactive issue row with title, events, ' +
       'assignee, and trend graph — do NOT duplicate any of that data as text. ' +
@@ -219,22 +219,32 @@ export const SEER_EMBED_SCHEMAS = {
       'e.g. `issue:[JAVASCRIPT-22SP,JAVASCRIPT-39HX]`. ' +
       'Never use `docs` or markdown links for issue references.',
     level: ['inline', 'block'],
-    schema: z.object({
-      id: idString.describe(
-        'The issue ID exactly as the issues API returns it in `id` — normally ' +
-          'the numeric group ID (e.g. "7716642857"). A short ID is accepted here ' +
-          'when that is the only id you have.'
-      ),
-      shortId: z
-        .string()
-        .min(1)
-        .optional()
-        .describe(
-          'The issue short ID exactly as the issues API returns it in `shortId` ' +
-            '(e.g. "JAVASCRIPT-22SP"): a project slug, a hyphen, and a short ' +
-            'alphanumeric suffix. Omit it rather than guessing one.'
-        ),
-    }),
+    // The agent is told to keep the two ids apart, but older conversations and
+    // Seer's investigation summaries put a short ID in `id`, or the group ID in
+    // `shortId`, and those still have to render. So the shapes are not enforced.
+    schema: z
+      .object({
+        id: idString
+          .optional()
+          .describe(
+            'The numeric group ID, copied from the `id` field of a tool result ' +
+              '(e.g. "7716642857"). Digits only: never a short ID. Omit it when ' +
+              "no tool result has shown you this issue's group ID."
+          ),
+        shortId: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            'The short ID, copied from the `shortId` field of a tool result ' +
+              '(e.g. "JAVASCRIPT-22SP"): a project slug, a hyphen, and a short ' +
+              'alphanumeric suffix. Never a numeric ID. Omit it when no tool ' +
+              "result has shown you this issue's short ID."
+          ),
+      })
+      .refine(({id, shortId}) => id !== undefined || shortId !== undefined, {
+        message: 'Pass `id`, `shortId`, or both.',
+      }),
     examples: [
       {
         label: 'Inline',

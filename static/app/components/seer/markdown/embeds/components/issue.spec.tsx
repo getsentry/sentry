@@ -61,6 +61,15 @@ describe('issue embed', () => {
     expect(screen.getByRole('link', {name: '7716642857'})).toBeInTheDocument();
   });
 
+  it('links by the short id when Seer has no group id', () => {
+    renderEmbed({name: 'issue', data: {shortId: 'JAVASCRIPT-22SP'}, level: 'inline'});
+
+    expect(screen.getByRole('link', {name: 'JAVASCRIPT-22SP'})).toHaveAttribute(
+      'href',
+      '/issues/JAVASCRIPT-22SP/'
+    );
+  });
+
   describe('block', () => {
     function mockIssuesRequest() {
       MockApiClient.addMockResponse({url: '/organizations/org-slug/users/', body: []});
