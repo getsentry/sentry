@@ -2,7 +2,7 @@ import {useMemo} from 'react';
 import styled from '@emotion/styled';
 
 import {InfoText} from '@sentry/scraps/info';
-import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {TableCore, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {t} from 'sentry/locale';
 import type {DataCategory} from 'sentry/types/core';
@@ -51,8 +51,8 @@ export function ProjectAllocationsTable({
 
   return (
     <AllocationsTable aria-label={t('Project allocations')} columns={COLUMNS}>
-      <Table.Head>
-        <Table.Row>
+      <TableCore.Head>
+        <TableCore.Row>
           <HeaderCell>{t('Project')}</HeaderCell>
           <HeaderCell>
             <InfoText
@@ -73,9 +73,9 @@ export function ProjectAllocationsTable({
             </InfoText>
           </HeaderCell>
           <HeaderCell />
-        </Table.Row>
-      </Table.Head>
-      <Table.Body>
+        </TableCore.Row>
+      </TableCore.Head>
+      <TableCore.Body>
         {filteredMetrics.map(a => (
           <AllocationRow
             key={a.targetId}
@@ -86,14 +86,14 @@ export function ProjectAllocationsTable({
           />
         ))}
         {!filteredMetrics.length && (
-          <Table.Status>{t('No allocations set')}</Table.Status>
+          <TableCore.Status>{t('No allocations set')}</TableCore.Status>
         )}
-      </Table.Body>
+      </TableCore.Body>
     </AllocationsTable>
   );
 }
 
-const AllocationsTable = styled(Table)`
+const AllocationsTable = styled(TableCore)`
   background: ${p => p.theme.tokens.background.primary};
   border-radius: ${p => p.theme.radius.md};
   border: 1px ${p => 'solid ' + p.theme.tokens.border.primary};
@@ -105,7 +105,7 @@ const AllocationsTable = styled(Table)`
   overflow-y: hidden;
 `;
 
-const HeaderCell = styled(Table.HeadCell)`
+const HeaderCell = styled(TableCore.HeadCell)`
   align-items: center;
   color: ${p => p.theme.tokens.content.secondary};
   font-size: ${p => p.theme.font.size.sm};
