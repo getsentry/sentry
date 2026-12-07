@@ -4,13 +4,17 @@ import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Tag} from '@sentry/scraps/badge';
+import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 
 import {DEFAULT_FILTER_KEY_MENU_WIDTH} from 'sentry/components/searchQueryBuilder/context';
+import {tn} from 'sentry/locale';
 
 const PAGE_EDGE_PADDING_PX = 16;
 const MENU_WIDTH_VAR = '--series-filter-menu-width';
 
+const TRAILING_INPUT_SELECTOR =
+  '[data-test-id="query-builder-input"], [data-test-id="arithmetic-builder-input"]';
 const FIELD_SELECTOR =
   '[data-test-id="search-query-builder"], [data-test-id="arithmetic-builder"]';
 const MENU_OPEN = ':has(> [data-query-builder-menu] [data-overlay])';
@@ -84,6 +88,18 @@ export function ExpandableFilterSearchBar({children}: {children: ReactNode}) {
     });
   }, []);
 
+  const focusTrailingInput = () => {
+    const input = ref.current?.querySelector<HTMLInputElement>(TRAILING_INPUT_SELECTOR);
+    if (!input) {
+      return;
+    }
+    // Focus the grid row first so React Aria moves its focused key to the input.
+    // Otherwise it keeps the key on a filter token, which takes focus straight back.
+    input.closest<HTMLElement>('[role="row"]')?.focus();
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  };
+
   return (
     <Wrapper
       ref={ref}
@@ -93,18 +109,24 @@ export function ExpandableFilterSearchBar({children}: {children: ReactNode}) {
     >
       {children}
       {!isOpen && hiddenCount > 0 ? (
-        // Screen readers still read every token in the field, so the count is visual only.
         <Flex
-          aria-hidden="true"
-          data-test-id="hidden-token-count"
           position="absolute"
           top="0"
           right={theme.space.sm}
           height={theme.form.md.minHeight}
           align="center"
-          pointerEvents="none"
         >
-          <Tag variant="muted">+{hiddenCount}</Tag>
+          <Button
+            size="zero"
+            variant="transparent"
+            aria-label={tn('Show %s more filter', 'Show %s more filters', hiddenCount)}
+            data-test-id="hidden-token-count"
+            // Keep focus off the button so it moves straight into the field.
+            onPointerDown={event => event.preventDefault()}
+            onClick={focusTrailingInput}
+          >
+            <Tag variant="muted">+{hiddenCount}</Tag>
+          </Button>
         </Flex>
       ) : null}
     </Wrapper>

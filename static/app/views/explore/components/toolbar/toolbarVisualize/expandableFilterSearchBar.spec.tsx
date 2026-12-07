@@ -81,6 +81,18 @@ describe('ExpandableFilterSearchBar', () => {
     expect(screen.getByTestId('hidden-token-count')).toHaveTextContent('+2');
   });
 
+  it('opens the field at the end of the query when the count is clicked', async () => {
+    mockLines();
+    render(<SearchBarStub />);
+
+    await userEvent.click(screen.getByRole('button', {name: 'Show 2 more filters'}));
+
+    const input = screen.getByTestId('query-builder-input');
+    expect(input).toHaveFocus();
+    expect(isOpen(input)).toBe(true);
+    expect(screen.queryByTestId('hidden-token-count')).not.toBeInTheDocument();
+  });
+
   it('stays open after Enter so the next filter can be typed', async () => {
     render(<SearchBarStub />);
 
