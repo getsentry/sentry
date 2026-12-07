@@ -4,35 +4,35 @@ import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
+import {Table} from '@sentry/scraps/table';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import type {DocIntegration} from 'sentry/types/integrations';
 
 import {DocIntegrationModal} from 'admin/components/docIntegrationModal';
 import {PageHeader} from 'admin/components/pageHeader';
 
 const getRow = (doc: DocIntegration) => [
-  <SimpleTable.RowCell key="name">
+  <Table.RowCell key="name">
     <Flex align="center" gap="md">
       <DocIntegrationAvatar size={16} docIntegration={doc} />
       <strong>
         <Link to={`/_admin/doc-integrations/${doc.slug}/`}>{doc.name}</Link>
       </strong>
     </Flex>
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 
-  <SimpleTable.RowCell key="author" justify="center">
+  <Table.RowCell key="author" justify="center">
     {doc.author}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="popularity" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="popularity" justify="center">
     {doc.popularity}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="status" justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key="status" justify="end">
     <Tag variant={doc.isDraft ? 'warning' : 'success'}>
       {doc.isDraft ? 'draft' : 'published'}
     </Tag>
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 export function DocIntegrations() {

@@ -109,10 +109,7 @@
     },
     {
       "crumbs": "Issues → Autofix → Overview",
-      "path": "/issues/autofix/",
-      "when": {
-        "flag": "seer-night-shift-ui"
-      }
+      "path": "/issues/autofix/"
     },
     {
       "crumbs": "Issues → Autofix → Recently Run",
@@ -964,7 +961,6 @@
       "ourlogs-enabled",
       "preprod-size-monitors-frontend",
       "profiling",
-      "seer-night-shift-ui",
       "seer-primary-nav",
       "session-replay-ui",
       "tracemetrics-enabled",

@@ -2,6 +2,7 @@ import {Fragment, useEffect} from 'react';
 import {css, type Theme} from '@emotion/react';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
@@ -37,7 +38,9 @@ function IssueOwnershipRuleModal({
   return (
     <Fragment>
       <Header closeButton>
-        <h4>{t('Edit Ownership Rules')}</h4>
+        <Heading as="h4" size="xl">
+          {t('Edit Ownership Rules')}
+        </Heading>
       </Header>
       <Body>
         <ProjectOwnershipModal

@@ -50,7 +50,6 @@ from typing import (
 from typing import get_type_hints as _get_type_hints
 
 import drf_spectacular
-from drf_spectacular.drainage import get_override
 from drf_spectacular.plumbing import (
     UnableToProceedError,
     build_basic_type,
@@ -70,7 +69,11 @@ from sentry.apidocs.omission_guard import (
     record_typed_dict,
     record_typed_dict_deprecations,
 )
-from sentry.apidocs.omissions import DEPRECATION_REASONS_OVERRIDE, OMISSION_REASONS_OVERRIDE
+from sentry.apidocs.omissions import (
+    DEPRECATION_REASONS_OVERRIDE,
+    OMISSION_REASONS_OVERRIDE,
+    typed_dict_override,
+)
 from sentry.apidocs.response_coverage import CYCLE, FIELD_SOURCE, JSON_VALUE
 from sentry.apidocs.utils import reload_module_with_type_checking_enabled
 
@@ -404,37 +407,14 @@ def _typed_dict_qualifiers(annotation: Any) -> set[Any]:
     return qualifiers
 
 
-def _typed_dict_override(hint: Any, key: str) -> set[str]:
-    """The fields an override names on a TypedDict or any TypedDict it inherits from
-    `hint` the TypedDict being resolved
-    `key` the override, i.e "exclude_fields" or OMISSION_REASONS_OVERRIDE
-    Returns the field names. A TypedDict subclass doesn't inherit the decorator's override, so
-    each base is read too
-    """
-    names: set[str] = set()
-    seen: set[Any] = set()
-    pending = [hint]
-    while pending:
-        typed_dict = pending.pop()
-        if typed_dict in seen:
-            continue
-        seen.add(typed_dict)
-        names.update(get_override(typed_dict, key, None) or ())
-        for base in getattr(typed_dict, "__orig_bases__", ()):
-            base = typing.get_origin(base) or base
-            if is_typeddict(base):
-                pending.append(base)
-    return names
-
-
 def _typed_dict_exclusions(hint: Any) -> set[str]:
     """The fields a TypedDict leaves out, recording the ones it declares as omissions
     `hint` the TypedDict being resolved
     Returns the field names. With omissions off, the fields with a reason are kept, so the guard
     sees their removal as the only difference between the two builds
     """
-    excluded = _typed_dict_override(hint, "exclude_fields")
-    declared = _typed_dict_override(hint, OMISSION_REASONS_OVERRIDE)
+    excluded = typed_dict_override(hint, "exclude_fields")
+    declared = typed_dict_override(hint, OMISSION_REASONS_OVERRIDE)
     if not omissions_enabled():
         return excluded - declared
     record_typed_dict(hint.__name__, declared)
@@ -448,8 +428,8 @@ def _typed_dict_deprecations(hint: Any, fields: Iterable[str]) -> set[str]:
     Returns the field names. With omissions off, the fields with a reason are left out, so the
     guard sees deprecated: true as the only difference between the two builds
     """
-    marked = _typed_dict_override(hint, "deprecate_fields") & set(fields)
-    declared = _typed_dict_override(hint, DEPRECATION_REASONS_OVERRIDE) & set(fields)
+    marked = typed_dict_override(hint, "deprecate_fields") & set(fields)
+    declared = typed_dict_override(hint, DEPRECATION_REASONS_OVERRIDE) & set(fields)
     if not omissions_enabled():
         return marked - declared
     record_typed_dict_deprecations(hint.__name__, declared)
