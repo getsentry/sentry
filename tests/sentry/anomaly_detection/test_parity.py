@@ -107,6 +107,14 @@ def _assert_transitions(
             "actual": 400.0,
             "expected": 100.0,
             "confidence": 0.99,
+            "metric": "p95",
+            "dimension_value": "/checkout",
+            "series": {
+                "dataset": "spans",
+                "aggregate": "p95(span.duration)",
+                "query": "is_transaction:true",
+                "group_by": "transaction",
+            },
         }
     )
 

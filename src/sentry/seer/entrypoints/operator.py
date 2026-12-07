@@ -1,6 +1,7 @@
 import logging
 from typing import Any, NotRequired, TypedDict
 
+from django.db.models import Q
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS,
     SEER_BILLING_FEATURE_SEER_AGENT_SLACK,
@@ -12,7 +13,6 @@ from sentry.constants import ENABLE_SEER_CODING_DEFAULT
 from sentry.inbox.issue import ISSUE_PR_READY_FOR_REVIEW, IssuePRReadyForReviewData
 from sentry.inbox.types import SYSTEM_ACTOR as INBOX_SYSTEM_ACTOR
 from sentry.inbox.types import InboxActor
-from sentry.investigations.models import InvestigationOrchestrationRun
 from sentry.investigations.services import create_agentic_breached_metric_investigation
 from sentry.investigations.services.breached_metrics import BreachedMetricSource
 from sentry.issues.action_log.publish import action_context_scope
@@ -753,6 +753,7 @@ class SeerInvestigationOperator[CachePayloadT]:
                         resolved_source=resolved_source,
                         project_ids=[resolved_source.project_id],
                         filters={},
+                        workflow_launch="background",
                     )
             except Exception as e:
                 with SeerOperatorEventLifecycleMetric(
@@ -1079,23 +1080,23 @@ def process_autofix_updates(
 )
 def process_investigation_updates(*, investigation_id: int) -> None:
     """
-    Sends the latest orchestration run to each entrypoint with a cache for it.
+    Sends investigation updates to each entrypoint with a cache for the notebook.
     Metric open period runs go to each entrypoint, also without a cache.
     """
     with SeerOperatorEventLifecycleMetric(
         interaction_type=SeerOperatorInteractionType.OPERATOR_PROCESS_INVESTIGATION_UPDATE
     ).capture() as lifecycle:
-        try:
-            run = InvestigationOrchestrationRun.objects.select_related("investigation").get(
-                investigation_id=investigation_id
-            )
-        except InvestigationOrchestrationRun.DoesNotExist:
+        investigation = Notebook.objects.filter(
+            Q(orchestration_run__isnull=False) | Q(source_key__startswith="v2:metric_open_period:"),
+            pk=investigation_id,
+        ).get_or_none()
+        if investigation is None:
             lifecycle.add_extra("investigation_id", investigation_id)
             lifecycle.record_failure(failure_reason="run_not_found")
             return
 
         try:
-            organization = Organization.objects.get_from_cache(id=run.investigation.organization_id)
+            organization = Organization.objects.get_from_cache(id=investigation.organization_id)
         except Organization.DoesNotExist:
             lifecycle.add_extra("investigation_id", investigation_id)
             lifecycle.record_failure(failure_reason="organization_not_found")
@@ -1126,7 +1127,7 @@ def process_investigation_updates(*, investigation_id: int) -> None:
             if cache_payload is None:
                 # Metric investigations started outside Slack have no entrypoint cache, but their
                 # conclusions still need to reach the Slack alert threads found via NotificationThread.
-                if run.investigation.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
+                if investigation.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
                     continue
             elif cache_payload["organization_id"] != organization.id:
                 lifecycle.record_failure(failure_reason="org_mismatch")
@@ -1137,7 +1138,9 @@ def process_investigation_updates(*, investigation_id: int) -> None:
                 entrypoint_key=str(entrypoint_key),
             ).capture() as ept_lifecycle:
                 try:
-                    entrypoint_cls.on_investigation_update(cache_payload=cache_payload, run=run)
+                    entrypoint_cls.on_investigation_update(
+                        cache_payload=cache_payload, investigation=investigation
+                    )
                 except UnableToAcquireLock as e:
                     ept_lifecycle.record_halt(halt_reason=e)
                     lifecycle.record_halt(halt_reason=e)

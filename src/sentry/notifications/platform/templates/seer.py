@@ -499,6 +499,7 @@ class SeerInvestigationAnnouncement(NotificationData):
     """The channel message telling people about an investigation that needs their attention."""
 
     headline: str
+    summary: str
     investigation_url: str
     source: NotificationSource = NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT
 
@@ -509,6 +510,7 @@ class SeerInvestigationAnnouncementTemplate(NotificationTemplate[SeerInvestigati
     example_data = SeerInvestigationAnnouncement(
         organization_id=1,
         headline="Investigating Checkout p95 latency",
+        summary="A render-blocking font slowed the login page",
         investigation_url="https://sentry.io/organizations/example/seer/investigations/1/",
     )
     hide_from_debugger = True
@@ -516,7 +518,7 @@ class SeerInvestigationAnnouncementTemplate(NotificationTemplate[SeerInvestigati
     def render(self, data: SeerInvestigationAnnouncement) -> NotificationRenderedTemplate:
         return NotificationRenderedTemplate(
             subject=data.headline,
-            body=[],
+            body=[ParagraphSection(blocks=[PlainTextBlock(text=data.summary)])],
             actions=[
                 NotificationRenderedAction(label="View investigation", link=data.investigation_url)
             ],
