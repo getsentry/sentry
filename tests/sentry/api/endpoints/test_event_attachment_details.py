@@ -445,6 +445,16 @@ class EventAttachmentDetailsPermissionTest(PermissionTestCase, CreateAttachmentM
         assert response.status_code == 403, response.content
 
     @with_feature("organizations:event-attachments")
+    def test_team_admin_can_delete(self) -> None:
+        # The team admin role grants attachment:write on the team's projects.
+        user = self.create_user()
+        member = self.create_member(user=user, organization=self.organization, role="member")
+        self.create_team_membership(team=self.team, member=member, role="admin")
+        self.login_as(user)
+        response = self.client.delete(self.path)
+        assert response.status_code == 204, response.content
+
+    @with_feature("organizations:event-attachments")
     def test_member_cannot_delete(self) -> None:
         self.assert_member_cannot_access(self.path, method="DELETE")
 
