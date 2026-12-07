@@ -71,8 +71,8 @@ class SeerModelsTest(TestCase):
 
         assert [model.alias for model in seer_models.models] == ["good-1"]
         assert seer_models.models[0].label == "Good-1"
-        assert mock_logger.warning.call_count == len(entries) - 1
-        assert {call.args[0] for call in mock_logger.warning.call_args_list} == {
+        assert mock_logger.error.call_count == len(entries) - 1
+        assert {call.args[0] for call in mock_logger.error.call_args_list} == {
             "seer.chat_models.invalid_entry"
         }
 
@@ -102,7 +102,7 @@ class SeerModelsTest(TestCase):
                 "model": "first-1",
                 "reasoning_effort": "low",
             }
-        mock_logger.warning.assert_called_once_with(
+        mock_logger.error.assert_called_once_with(
             "seer.chat_models.default_not_offered",
             extra={"option": "seer.chat.default-selection"},
         )
@@ -114,7 +114,7 @@ class SeerModelsTest(TestCase):
             "model": "first-1",
             "reasoning_effort": "low",
         }
-        mock_logger.warning.assert_not_called()
+        mock_logger.error.assert_not_called()
 
     def test_resolve(self) -> None:
         with override_options({"seer.chat.models": [_model("haiku-5.5", default_effort="low")]}):
