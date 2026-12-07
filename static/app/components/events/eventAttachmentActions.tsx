@@ -39,7 +39,9 @@ export function EventAttachmentActions({
   const hasAttachmentRole = hasEveryAccess(['attachment:read'], {organization});
   const project = useProjectFromSlug({organization, projectSlug});
   // Team admins hold attachment:write through their team role, so check the project too.
-  const canDelete = hasEveryAccess(['attachment:write'], {organization, project});
+  // Deleting also needs a role that meets the attachments role, which attachment:read shows.
+  const canDelete =
+    hasAttachmentRole && hasEveryAccess(['attachment:write'], {organization, project});
   const url = resolveHostname(
     `/api/0/projects/${organization.slug}/${projectSlug}/events/${attachment.event_id}/attachments/${attachment.id}/`
   );

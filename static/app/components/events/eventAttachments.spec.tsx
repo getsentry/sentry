@@ -306,4 +306,22 @@ describe('EventAttachments', () => {
       'true'
     );
   });
+
+  it('disables delete without attachment:read', async () => {
+    const {organization: orgWithWrite} = initializeOrg({
+      organization: {features: ['event-attachments'], access: ['attachment:write']},
+    });
+    MockApiClient.addMockResponse({
+      url: attachmentsUrl,
+      body: [EventAttachmentFixture({id: '1', name: 'pic_1.png'})],
+    });
+
+    render(<EventAttachments {...props} />, {organization: orgWithWrite});
+
+    expect(await screen.findByText('Attachments (1)')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Delete'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+  });
 });
