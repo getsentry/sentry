@@ -13,6 +13,7 @@ from sentry.notebooks.models import Notebook, NotebookWorkflowRun
 from sentry.notifications.platform.templates.seer import SeerInvestigationNextStep
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
+    has_written_metadata,
     reply_with_next_steps,
     update_investigation_work_object,
 )
@@ -169,7 +170,10 @@ def announce_workflow_report(run_id: int) -> None:
             extra={"run_id": run_id, "organization_id": organization.id},
         )
         return
-    headline, summary = _get_judged_alert(run_id) or (investigation.title, investigation.summary)
+    judged = None
+    if not has_written_metadata(investigation=investigation, workflow_run_id=str(run.uuid)):
+        judged = _get_judged_alert(run_id)
+    headline, summary = judged or (investigation.title, investigation.summary)
     announce_investigation(
         investigation=investigation,
         headline=headline,

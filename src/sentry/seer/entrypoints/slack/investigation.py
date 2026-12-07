@@ -14,7 +14,7 @@ from sentry.issues.action_log.types import ActionSource
 from sentry.locks import locks
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.organization import Organization
-from sentry.notebooks.models import Notebook
+from sentry.notebooks.models import Notebook, NotebookWorkflowRun
 from sentry.notebooks.models.notebook import NotebookSourceType
 from sentry.notifications.models.notificationthread import (
     NotificationThread,
@@ -625,11 +625,15 @@ def update_investigation_work_object(*, investigation: Notebook) -> None:
                 lifecycle.record_halt(halt_reason="integration_not_found")
                 continue
             state: SlackInvestigationThreadState = thread.provider_data
+            if has_written_metadata(
+                investigation=investigation, workflow_run_id=state["announced_run_id"]
+            ):
+                headline, summary = investigation.title, investigation.summary or ""
+            else:
+                headline = state.get("alert_headline") or investigation.title
+                summary = state.get("alert_summary") or investigation.summary or ""
             _data, renderable, _links = _render_announcement(
-                investigation=investigation,
-                install=install,
-                headline=state.get("alert_headline") or investigation.title,
-                summary=state.get("alert_summary") or investigation.summary or "",
+                investigation=investigation, install=install, headline=headline, summary=summary
             )
             try:
                 install.update_message(
@@ -639,6 +643,19 @@ def update_investigation_work_object(*, investigation: Notebook) -> None:
                 )
             except IntegrationError as e:
                 lifecycle.record_halt(halt_reason=e)
+
+
+def has_written_metadata(*, investigation: Notebook, workflow_run_id: str) -> bool:
+    """
+    Whether the workflow run has written the notebook's title and summary. A notebook can keep
+    an earlier run's, so its own fields don't tell.
+    """
+    binding = NotebookWorkflowRun.objects.get_or_none(
+        organization_id=investigation.organization_id,
+        notebook=investigation,
+        run_id=workflow_run_id,
+    )
+    return binding is not None and "metadata" in binding.delivered
 
 
 def _render_announcement(

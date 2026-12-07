@@ -95,8 +95,14 @@ class HandleWorkflowRunEventsTest(TestCase):
             payload={"node_id": node_id, "status": "succeeded"},
         )
 
+    def write_metadata(self) -> None:
+        NotebookWorkflowRun.objects.filter(run_id=self.workflow_run.uuid).update(
+            delivered={"metadata": "revision"}
+        )
+
     def finish_report(self) -> None:
         self.add_supported_report()
+        self.write_metadata()
         self.add_succeeded_event("notebook/metadata")
         handle_workflow_run_events(self.workflow_run.id)
 
@@ -202,6 +208,37 @@ class HandleWorkflowRunEventsTest(TestCase):
         )
         thread = NotificationThread.objects.get(object_id=self.investigation.id)
         assert thread.provider_data["alert_headline"] == "A bad index slowed checkout"
+
+    def test_card_switches_to_the_notebook_once_it_is_written(self) -> None:
+        self.investigation.update(title="Untitled investigation", summary=None)
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}),
+            self.tasks(),
+        ):
+            self.judge(("A bad index slowed checkout", "supported", 0.9))
+            self.investigation.update(
+                title="Checkout is slow", summary="A slow query blocked checkout"
+            )
+            self.finish_report()
+
+        (entity,) = self.update.call_args.kwargs["metadata"]["entities"]
+        payload = entity["entity_payload"]
+        assert payload["attributes"]["title"]["text"] == "Checkout is slow"
+        assert payload["custom_fields"][0]["value"] == "A slow query blocked checkout"
+
+    def test_alert_uses_the_notebook_when_it_is_written_first(self) -> None:
+        self.add_supported_report()
+        self.write_metadata()
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("A bad index slowed checkout", "supported", 0.9))
+
+        (card,) = post.call_args.kwargs["metadata"].entities
+        assert card.to_dict()["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
 
     def test_nothing_is_posted_when_judge_supports_nothing(self) -> None:
         with (
