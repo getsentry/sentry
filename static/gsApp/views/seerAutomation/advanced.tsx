@@ -20,7 +20,7 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 
 import {InvestigationSlackChannelField} from 'getsentry/views/seerAutomation/components/investigationSlackChannelField';
 import {SeerSettingsPageBanners} from 'getsentry/views/seerAutomation/components/seerSettingsPageBanners';
-import {useSeerMissingRepository} from 'getsentry/views/seerAutomation/scmRequired';
+import {useSeerMissingRepository} from 'getsentry/views/seerAutomation/hooks/useSeerMissingRepository';
 
 const schema = z.object({enableSeerCoding: z.boolean()});
 
