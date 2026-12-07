@@ -183,7 +183,12 @@ const Wrapper = styled('div')`
   &:not([data-open]) {
     ${FIELD_SELECTOR} {
       max-height: ${p => p.theme.form.md.minHeight};
+      /* Clip rather than hide, so the field is not a scroll container. Focusing a
+       * filter on a lower line (as the +N count does) would otherwise scroll the
+       * field, and the browser restores that offset each time it closes, leaving a
+       * later line in view and the filters above it out of the count. */
       overflow: hidden;
+      overflow: clip;
     }
 
     /* Rows stay the same width either way, so only the gap between lines changes. A
