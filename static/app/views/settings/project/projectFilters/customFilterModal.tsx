@@ -1,5 +1,6 @@
-import {useMemo, useRef} from 'react';
+import {useMemo, useRef, useState} from 'react';
 import {css} from '@emotion/react';
+import {IconAdd} from '@sentry/icons/add';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -102,6 +103,8 @@ export type CustomInboundFilter = {
   dateUpdated: string;
   id: string;
   name: string | null;
+  // Free-form context about why the filter exists. Absent on an API that predates it.
+  additionalNotes?: string | null;
   // Absent until the API stores the data type on the filter.
   dataType?: FilterDataType;
   // Set once a legacy newline list of the project settings moves into the table: the
@@ -134,7 +137,12 @@ type DataTypeOption = {label: string; value: FilterDataType};
 
 // The modal edits the conditions as one text. See `ConditionEditor` for how the
 // text translates.
-type FilterFormValues = {conditions: string; dataType: FilterDataType; name: string};
+type FilterDraftValues = {conditions: string; dataType: FilterDataType; name: string};
+
+type FilterFormValues = FilterDraftValues & {additionalNotes: string};
+
+// The API rejects notes longer than this.
+const MAX_FILTER_NOTES_LENGTH = 1500;
 
 // Where a draft passed to the modal comes from, which decides how the modal
 // introduces it.
@@ -682,6 +690,13 @@ function getFilterSchema(editor: ConditionEditor) {
       name: z.string().trim().min(1, t('Give the filter a name')),
       dataType: z.enum(FILTER_DATA_TYPES),
       conditions: z.string(),
+      additionalNotes: z
+        .string()
+        .trim()
+        .max(
+          MAX_FILTER_NOTES_LENGTH,
+          t('Keep notes under %s characters', MAX_FILTER_NOTES_LENGTH)
+        ),
     })
     .superRefine((values, ctx) => {
       const {problem} = editor.parse(values.conditions, values.dataType);
@@ -717,6 +732,7 @@ function filterToFormValues(
     name: filter.name ?? '',
     dataType: getFilterDataType(filter),
     conditions: editor.format(filter.conditions),
+    additionalNotes: filter.additionalNotes ?? '',
   };
 }
 
@@ -945,7 +961,7 @@ export const MAX_FILTER_NAME_LENGTH = 256;
 // carries a value for, so the user removes what they do not want instead of
 // typing what they do. Exception types and messages come from the raw values
 // where the event has them, which is what Relay saw before symbolication.
-export function getFilterDraftFromEvent(event: Event): FilterFormValues {
+export function getFilterDraftFromEvent(event: Event): FilterDraftValues {
   const exceptions: ExceptionValue[] =
     event.entries.find(
       (entry): entry is EntryException => entry.type === EntryType.EXCEPTION
@@ -984,7 +1000,7 @@ export function getFilterDraftFromEvent(event: Event): FilterFormValues {
 // A draft filter that drops every data type from one release of the project. It
 // matches the raw version exactly, which is what Relay compares against, so the
 // user widens it in the modal if they want more releases.
-export function getFilterDraftFromRelease(version: string): FilterFormValues {
+export function getFilterDraftFromRelease(version: string): FilterDraftValues {
   return {
     name: t('Release %s', formatVersion(version)).slice(0, MAX_FILTER_NAME_LENGTH),
     dataType: 'all',
@@ -992,7 +1008,7 @@ export function getFilterDraftFromRelease(version: string): FilterFormValues {
   };
 }
 
-export function getFilterDraftFromLog(message: string): FilterFormValues {
+export function getFilterDraftFromLog(message: string): FilterDraftValues {
   return {
     // The name is a single-line text field, so fold any line breaks.
     name: message
@@ -1021,7 +1037,7 @@ function CustomFilterModal({
   // The filter to edit. Absent when the modal creates one.
   filter?: CustomInboundFilter;
   // Starting values of a new filter. Ignored when `filter` is set.
-  initialValues?: FilterFormValues;
+  initialValues?: FilterDraftValues;
   // Why the user cannot edit `filter`. When set, the modal shows the filter with
   // its controls disabled, so someone without write access can still read every
   // condition, and says why in the footer.
@@ -1036,9 +1052,15 @@ function CustomFilterModal({
   const isReadOnly = readOnlyReason !== undefined;
   const editor = useMemo(() => getConditionEditor(legacyCondition), [legacyCondition]);
   const filterSchema = useMemo(() => getFilterSchema(editor), [editor]);
-  const defaultValues = filter
+  const defaultValues: FilterFormValues = filter
     ? filterToFormValues(filter, editor)
-    : (initialValues ?? {name: '', dataType: 'error' as const, conditions: ''});
+    : {
+        additionalNotes: '',
+        ...(initialValues ?? {name: '', dataType: 'error', conditions: ''}),
+      };
+  // Notes stay behind a button until the user asks for them, unless the filter
+  // already has some.
+  const [showNotes, setShowNotes] = useState(defaultValues.additionalNotes !== '');
   const modalDataTypeOptions = getModalDataTypeOptions(
     getAvailableDataTypeOptions(organization),
     filter ? defaultValues.dataType : undefined
@@ -1047,11 +1069,16 @@ function CustomFilterModal({
   const {queryKey} = customFiltersQueryOptions(organization, project);
   const saveMutation = useMutation({
     mutationFn: (values: FilterFormValues) => {
+      const additionalNotes = values.additionalNotes.trim() || null;
       const data = {
         name: values.name.trim(),
         dataType: values.dataType,
         // The schema already refused a text that does not translate.
         conditions: editor.parse(values.conditions, values.dataType).conditions ?? [],
+        // Sent only when it changes, so clearing the notes of a filter removes them.
+        ...(additionalNotes === (filter?.additionalNotes ?? null)
+          ? {}
+          : {additionalNotes}),
       };
       return filter
         ? fetchMutation<CustomInboundFilter>({
@@ -1286,6 +1313,38 @@ function CustomFilterModal({
               )}
             </form.Subscribe>
           )}
+
+          {showNotes ? (
+            <form.AppField name="additionalNotes">
+              {notesField => (
+                <notesField.Layout.Stack label={t('Additional Notes')}>
+                  <notesField.TextArea
+                    readOnly={isReadOnly}
+                    autoFocus={defaultValues.additionalNotes === ''}
+                    placeholder={t(
+                      'e.g. Why this filter exists, or a link to the ticket'
+                    )}
+                    value={notesField.state.value}
+                    onChange={notesField.handleChange}
+                    autosize
+                    rows={2}
+                    maxRows={10}
+                  />
+                </notesField.Layout.Stack>
+              )}
+            </form.AppField>
+          ) : isReadOnly ? null : (
+            <Flex>
+              <Button
+                variant="transparent"
+                size="sm"
+                icon={<IconAdd />}
+                onClick={() => setShowNotes(true)}
+              >
+                {t('Add Note')}
+              </Button>
+            </Flex>
+          )}
         </Stack>
       </Body>
       <Footer>
@@ -1317,7 +1376,7 @@ export function openCustomFilterModal(options: {
   project: Project;
   draftSource?: InboundFilterDraftSource;
   filter?: CustomInboundFilter;
-  initialValues?: FilterFormValues;
+  initialValues?: FilterDraftValues;
   readOnlyReason?: string;
 }) {
   openModal(deps => <CustomFilterModal {...deps} {...options} />, {
