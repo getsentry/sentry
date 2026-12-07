@@ -15,7 +15,11 @@ from rest_framework.status import HTTP_200_OK, HTTP_410_GONE
 
 from sentry import options
 from sentry.api.base import Endpoint
-from sentry.api.helpers.deprecation import DEPRECATED_FIELDS_HEADER, deprecated
+from sentry.api.helpers.deprecation import (
+    DEPRECATED_FIELDS_BROWNOUT_FEATURE,
+    DEPRECATED_FIELDS_HEADER,
+    deprecated,
+)
 from sentry.apidocs.constants import RESPONSE_BAD_REQUEST
 from sentry.apidocs.omissions import DeprecatedField, sentry_schema_serializer
 from sentry.apidocs.utils import inline_sentry_response_serializer
@@ -26,6 +30,7 @@ from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import no_silo_test
+from sentry.utils import json
 
 replacement_api = "sentry-api-0-organization-projects"
 replacement_api_resolved = "/api/0/organizations/:organization_id_or_slug/projects/"
@@ -561,3 +566,152 @@ class TestDeprecatedFieldsHeader(APITestCase):
             resp = deprecated_fields_endpoint(self.make_request(method="GET"))
 
         assert resp[DEPRECATED_FIELDS_HEADER] == 'role;date="2027-03-01", teams'
+
+
+@sentry_schema_serializer(
+    deprecate={
+        "role": DeprecatedField("Use orgRole.", replacement="orgRole", date=test_date.date()),
+        "teams": DeprecatedField("Use teamRoles.", replacement="teamRoles"),
+    }
+)
+class _BrownoutMember(TypedDict):
+    orgRole: str
+    role: str
+    teamRoles: list[str]
+    teams: list[str]
+
+
+_MEMBER = {"orgRole": "member", "role": "member", "teamRoles": ["admin"], "teams": ["a"]}
+_MEMBER_WITHOUT_ROLE = {"orgRole": "member", "teamRoles": ["admin"], "teams": ["a"]}
+
+
+class BrownoutEndpoint(Endpoint):
+    permission_classes = ()
+
+    @extend_schema(
+        responses={200: inline_sentry_response_serializer("BrownoutMember", _BrownoutMember)}
+    )
+    def get(self, request: Request, **kwargs: object) -> Response:
+        return Response(dict(_MEMBER))
+
+    @extend_schema(
+        responses={200: inline_sentry_response_serializer("BrownoutMembers", list[_BrownoutMember])}
+    )
+    def post(self, request: Request, **kwargs: object) -> Response:
+        return Response([dict(_MEMBER), dict(_MEMBER)])
+
+    @extend_schema(
+        responses={200: inline_sentry_response_serializer("SharedMember", _BrownoutMember)}
+    )
+    def put(self, request: Request, **kwargs: object) -> Response:
+        # the same object on every request, like a cached body
+        return Response(_MEMBER)
+
+
+brownout_endpoint = BrownoutEndpoint.as_view()
+brownout_start = next(CronSim("0 12 * * *", test_date))
+
+
+@no_silo_test
+@override_settings(SENTRY_SELF_HOSTED=False)
+class TestDeprecatedFieldsBrownout(APITestCase):
+    def _resolved_request(self, method: str) -> HttpRequest:
+        """A request convert_args has resolved self.organization for, as every endpoint base does
+        `method` the HTTP method
+        Returns the request
+        """
+        request = self.make_request(method=method)
+        request.organization = self.organization
+        return request
+
+    def test_strips_a_dated_field_during_a_brownout(self) -> None:
+        with self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE), freeze_time(brownout_start):
+            resp = brownout_endpoint(self._resolved_request("GET"))
+            resp.render()
+
+        assert resp.status_code == HTTP_200_OK
+        assert json.loads(resp.content) == _MEMBER_WITHOUT_ROLE
+        assert resp[DEPRECATED_FIELDS_HEADER] == 'role;date="2020-01-01", teams'
+
+    def test_keeps_the_field_before_its_date(self) -> None:
+        with (
+            self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE),
+            freeze_time(test_date - timedelta(seconds=1)),
+        ):
+            resp = brownout_endpoint(self._resolved_request("GET"))
+
+        assert resp.data == _MEMBER
+
+    def test_keeps_the_field_after_the_window(self) -> None:
+        with (
+            self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE),
+            freeze_time(brownout_start + timedelta(minutes=1)),
+        ):
+            resp = brownout_endpoint(self._resolved_request("GET"))
+
+        assert resp.data == _MEMBER
+
+    def test_keeps_the_field_without_the_flag(self) -> None:
+        with freeze_time(brownout_start):
+            resp = brownout_endpoint(self._resolved_request("GET"))
+
+        assert resp.data == _MEMBER
+
+    def test_finds_the_organization_when_the_kwargs_only_hold_a_group(self) -> None:
+        with self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE), freeze_time(brownout_start):
+            resp = brownout_endpoint(self._resolved_request("GET"), group=self.group)
+
+        assert resp.data == _MEMBER_WITHOUT_ROLE
+
+    def test_keeps_the_field_without_an_organization(self) -> None:
+        with self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE), freeze_time(brownout_start):
+            resp = brownout_endpoint(self.make_request(method="GET"))
+
+        assert resp.data == _MEMBER
+
+    def test_strips_each_item_of_a_list(self) -> None:
+        with self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE), freeze_time(brownout_start):
+            resp = brownout_endpoint(self._resolved_request("POST"))
+
+        assert resp.data == [_MEMBER_WITHOUT_ROLE, _MEMBER_WITHOUT_ROLE]
+
+    def test_leaves_a_shared_body_alone(self) -> None:
+        with self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE), freeze_time(brownout_start):
+            resp = brownout_endpoint(self._resolved_request("PUT"))
+
+        assert resp.data == _MEMBER_WITHOUT_ROLE
+        assert _MEMBER["role"] == "member"
+
+    def test_self_hosted_keeps_the_field(self) -> None:
+        with (
+            self.settings(SENTRY_SELF_HOSTED=True, ENVIRONMENT="production"),
+            self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE),
+            freeze_time(brownout_start),
+        ):
+            resp = brownout_endpoint(self._resolved_request("GET"))
+
+        assert resp.data == _MEMBER
+
+    @mock.patch("sentry.api.helpers.deprecation.sentry_sdk.metrics.count")
+    def test_records_each_stripped_field(self, mock_count: mock.MagicMock) -> None:
+        with self.feature(DEPRECATED_FIELDS_BROWNOUT_FEATURE), freeze_time(brownout_start):
+            brownout_endpoint(self._resolved_request("GET"))
+
+        mock_count.assert_called_once()
+        attributes = mock_count.call_args.kwargs["attributes"]
+        assert attributes["api.deprecated.action"] == "stripped"
+        assert attributes["api.deprecated.field"] == "role"
+        assert attributes["api.deprecated.organization_id"] == self.organization.id
+
+    @mock.patch(
+        "sentry.api.helpers.deprecation.features.has", side_effect=RuntimeError("flag check failed")
+    )
+    def test_a_failing_brownout_still_returns_the_whole_response(
+        self, mock_has: mock.MagicMock
+    ) -> None:
+        with freeze_time(brownout_start):
+            resp = brownout_endpoint(self._resolved_request("GET"))
+
+        assert resp.status_code == HTTP_200_OK
+        assert resp.data == _MEMBER
+        assert resp[DEPRECATED_FIELDS_HEADER] == 'role;date="2020-01-01", teams'
