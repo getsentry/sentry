@@ -20,7 +20,6 @@ export function parseMetricAggregate(aggregate: string): {
   const metricType = args[2 + offset] ?? '';
   const metricUnit = args[3 + offset] === '-' ? NONE_UNIT : args[3 + offset];
 
-  // An aggregate that reads an attribute stands for that attribute's virtual metric.
   const virtual = findVirtualTraceMetricByAttribute(args[offset] ?? '', {
     name: metricName,
     type: metricType,

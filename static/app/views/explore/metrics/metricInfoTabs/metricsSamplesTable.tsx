@@ -87,7 +87,6 @@ export function MetricsSamplesTable({
     };
   }, [meta, traceMetric?.unit]);
 
-  // A virtual metric's value is the attribute it reads off each sample.
   const attribute = traceMetric && findVirtualTraceMetric(traceMetric)?.attribute;
   const rows = attribute
     ? data?.map(row => ({
