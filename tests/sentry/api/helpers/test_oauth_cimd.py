@@ -7,11 +7,14 @@ from sentry.api.helpers.oauth_cimd import (
     CIMDError,
     CIMDTransientError,
     fetch_metadata,
+    get_cimd_application,
     get_metadata,
     metadata_cache_ttl,
     validate_client_id_url,
     validate_metadata,
 )
+from sentry.testutils.cases import TestCase
+from sentry.testutils.silo import control_silo_test
 from sentry.utils import json
 
 CLIENT_ID = "https://client.example.com/oauth/client.json"
@@ -165,3 +168,33 @@ def test_metadata_cache_does_not_store_failure() -> None:
         with pytest.raises(CIMDTransientError):
             get_metadata(CLIENT_ID)
     cache.set.assert_not_called()
+
+
+@control_silo_test
+class CIMDApplicationTest(TestCase):
+    def test_creates_public_application_with_stable_internal_id(self) -> None:
+        metadata = validate_metadata(CLIENT_ID, DOCUMENT)
+        with patch("sentry.api.helpers.oauth_cimd.get_metadata", return_value=metadata):
+            application = get_cimd_application(CLIENT_ID)
+        assert application.client_id != CLIENT_ID
+        assert len(application.client_id) == 64
+        assert application.oauth_client_id == CLIENT_ID
+        assert application.is_public
+        assert application.version == 1
+
+    def test_refreshes_metadata_on_existing_application(self) -> None:
+        original = validate_metadata(CLIENT_ID, DOCUMENT)
+        updated = validate_metadata(
+            CLIENT_ID,
+            DOCUMENT
+            | {
+                "client_name": "Renamed client",
+                "redirect_uris": ["https://client.example.com/new"],
+            },
+        )
+        with patch("sentry.api.helpers.oauth_cimd.get_metadata", side_effect=[original, updated]):
+            application = get_cimd_application(CLIENT_ID)
+            same_application = get_cimd_application(CLIENT_ID)
+        assert same_application.id == application.id
+        assert same_application.name == "Renamed client"
+        assert same_application.get_redirect_uris() == ["https://client.example.com/new"]

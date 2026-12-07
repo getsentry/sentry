@@ -8,6 +8,7 @@ from requests.exceptions import RequestException, Timeout
 
 from sentry.exceptions import RestrictedIPAddress
 from sentry.http import safe_urlopen
+from sentry.models.apiapplication import ApiApplication
 from sentry.utils import json
 from sentry.utils.cache import cache
 
@@ -193,3 +194,29 @@ def get_metadata(client_id: str) -> CIMDMetadata:
     if ttl is not None:
         cache.set(key, metadata, timeout=ttl)
     return metadata
+
+
+def get_cimd_application(client_id: str) -> ApiApplication:
+    """Materialize validated public-client metadata as an OAuth application."""
+    metadata = get_metadata(client_id)
+    application, created = ApiApplication.objects.get_or_create(
+        cimd_url=client_id,
+        defaults={
+            "name": metadata.client_name,
+            "redirect_uris": "\n".join(metadata.redirect_uris),
+            "client_secret": None,
+            "version": 1,
+        },
+    )
+    if not created:
+        changes = {}
+        if application.name != metadata.client_name:
+            changes["name"] = metadata.client_name
+        redirect_uris = "\n".join(metadata.redirect_uris)
+        if application.redirect_uris != redirect_uris:
+            changes["redirect_uris"] = redirect_uris
+        if changes:
+            application.update(**changes)
+            for field, value in changes.items():
+                setattr(application, field, value)
+    return application

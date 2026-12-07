@@ -153,6 +153,11 @@ class ApiApplication(Model):
         """
         return self.client_secret is None
 
+    @property
+    def oauth_client_id(self) -> str:
+        """The client identifier presented by the application to OAuth endpoints."""
+        return self.cimd_url or self.client_id
+
     def is_allowed_response_type(self, value: object) -> TypeIs[Literal["code", "token"]]:
         return value in ("code", "token")
 
