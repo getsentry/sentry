@@ -8,6 +8,7 @@ import {IconShow} from '@sentry/icons/show';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import startCase from 'lodash/startCase';
 
+import {UserAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
@@ -44,6 +45,7 @@ import type {UsageSeries} from 'sentry/views/organizationStats/types';
 import type {
   CustomInboundFilter,
   CustomInboundFilterCondition,
+  CustomInboundFilterEditor,
 } from './customFilterModal';
 import {
   customFiltersQueryOptions,
@@ -406,6 +408,17 @@ function FilteredVolumeCells({
   );
 }
 
+const CUSTOM_INBOUND_FILTER_EDITOR_SIZE = 16;
+
+// Who last saved a filter, shown before the time of that save.
+function EditorAvatar({editor}: {editor: CustomInboundFilterEditor | null}) {
+  if (editor === null) {
+    return <Container width={`${CUSTOM_INBOUND_FILTER_EDITOR_SIZE}px`} flexShrink={0} />;
+  }
+
+  return <UserAvatar user={editor} size={CUSTOM_INBOUND_FILTER_EDITOR_SIZE} hasTooltip />;
+}
+
 function matchesQuery(filter: CustomInboundFilter, query: string) {
   const needle = query.trim().toLowerCase();
   if (needle === '') {
@@ -469,6 +482,9 @@ export function CustomFilters({project}: {project: Project}) {
   // so an organization that left the plan sees what comes back on upgrade.
   // Without either, a row opens read only, so its conditions can still be read.
   const hasPlanFeature = project.features.includes('custom-inbound-filters');
+  const hasUpdatedByColumns = organization.features.includes(
+    'inbound-filters-updated-by'
+  );
   const hasWriteAccess = hasEveryAccess(['project:write'], {organization, project});
   let addDisabledReason: string | undefined;
   let editDisabledReason: string | undefined;
@@ -582,7 +598,11 @@ export function CustomFilters({project}: {project: Project}) {
         <LoadingIndicator />
       ) : (
         <Container containerType="inline-size">
-          <CustomFiltersTable columns={CUSTOM_FILTER_COLUMNS} customSections scrollable>
+          <CustomFiltersTable
+            columns={hasUpdatedByColumns ? UPDATED_BY_COLUMNS : CUSTOM_FILTER_COLUMNS}
+            customSections
+            scrollable
+          >
             <SimpleTable.Head sticky>
               <SimpleTable.HeaderRow>
                 <SimpleTable.HeaderCell divider={false}>
@@ -673,7 +693,14 @@ export function CustomFilters({project}: {project: Project}) {
                     <TimeSince date={filter.dateCreated} unitStyle="short" />
                   </SimpleTable.RowCell>
                   <SimpleTable.RowCell whiteSpace="nowrap">
-                    <TimeSince date={filter.dateUpdated} unitStyle="short" />
+                    {hasUpdatedByColumns ? (
+                      <Flex gap="sm" align="center">
+                        <EditorAvatar editor={filter.updatedBy} />
+                        <TimeSince date={filter.dateUpdated} unitStyle="short" />
+                      </Flex>
+                    ) : (
+                      <TimeSince date={filter.dateUpdated} unitStyle="short" />
+                    )}
                   </SimpleTable.RowCell>
                   <SimpleTable.RowCell>
                     <Flex gap="sm">
@@ -743,6 +770,10 @@ const CUSTOM_FILTER_COLUMNS: TableColumnConfig[] = [
   {key: 'edited', visible: {'5xl': true}, width: '90px'},
   {key: 'action', width: '110px'},
 ];
+
+const UPDATED_BY_COLUMNS: TableColumnConfig[] = CUSTOM_FILTER_COLUMNS.map(column =>
+  column.key === 'edited' ? {...column, visible: {'2xl': true}, width: '110px'} : column
+);
 
 // A fixed height keeps the search box and the sections below the table in place
 // while a search shrinks or grows the list. The grid would otherwise stretch its
