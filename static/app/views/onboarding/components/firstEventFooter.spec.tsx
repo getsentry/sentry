@@ -13,6 +13,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {OnboardingContextProvider} from 'sentry/components/onboarding/onboardingContext';
+import type {PlatformKey} from 'sentry/types/platform';
 import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 
 import {FirstEventFooter} from './firstEventFooter';
@@ -87,9 +88,9 @@ describe('FirstEventFooter', () => {
       }
     });
 
-    it('offers troubleshooting help after waiting a while', async () => {
+    async function hoverTroubleshootingTip(platform: PlatformKey) {
       const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
-      const project = ProjectFixture({firstEvent: null});
+      const project = ProjectFixture({firstEvent: null, platform});
 
       render(
         <FirstEventFooter
@@ -110,7 +111,21 @@ describe('FirstEventFooter', () => {
       expect(screen.getByText('Still waiting for error')).toBeInTheDocument();
       await user.hover(screen.getByRole('img', {name: 'More information'}));
       act(() => jest.advanceTimersByTime(1000));
+    }
+
+    it('offers browser troubleshooting help for browser SDKs', async () => {
+      await hoverTroubleshootingTip('javascript-react');
+
       expect(screen.getByText(/Ad blockers and privacy extensions/)).toBeInTheDocument();
+    });
+
+    it('offers general troubleshooting help for server SDKs', async () => {
+      await hoverTroubleshootingTip('python');
+
+      expect(
+        screen.getByText(/initialized with the DSN shown above/)
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Ad blockers/)).not.toBeInTheDocument();
     });
 
     it('drops the troubleshooting help once the first event arrives', () => {

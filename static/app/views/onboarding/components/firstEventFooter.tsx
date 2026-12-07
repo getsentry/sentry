@@ -12,6 +12,7 @@ import {Container, Flex, Grid, type GridProps} from '@sentry/scraps/layout';
 import {CreateSampleEventButton} from 'sentry/components/onboarding/createSampleEventButton';
 import {useOnboardingContext} from 'sentry/components/onboarding/onboardingContext';
 import {PeekingBug} from 'sentry/components/peekingBug/peekingBug';
+import {frontend} from 'sentry/data/platformCategories';
 import {t} from 'sentry/locale';
 import {pulsingIndicatorStyles} from 'sentry/styles/pulsingIndicator';
 import type {Group} from 'sentry/types/group';
@@ -43,6 +44,22 @@ function useShowTroubleshootingHint(isWaiting: boolean) {
   }, [isWaiting]);
 
   return isWaiting && delayElapsed;
+}
+
+// `frontend` also lists Dart and Unity, which do not run in a browser, so ad
+// blockers and the devtools console do not apply to them.
+function isBrowserPlatform(platform: Project['platform']) {
+  return !!platform && platform.startsWith('javascript') && frontend.includes(platform);
+}
+
+function getTroubleshootingTip(platform: Project['platform']) {
+  return isBrowserPlatform(platform)
+    ? t(
+        'Not seeing your error? Ad blockers and privacy extensions can block events sent from the browser, so try disabling them for this page. Errors thrown from the browser developer console are not captured; trigger the error from your application code instead.'
+      )
+    : t(
+        'Not seeing your error? Check that your SDK is initialized with the DSN shown above, and that your app keeps running long enough to send the event before it exits. Turning on the SDK debug option logs what it sends.'
+      );
 }
 
 interface FirstEventFooterProps {
@@ -107,9 +124,7 @@ export function FirstEventFooter({
                 <InfoTip
                   size="sm"
                   variant="muted"
-                  title={t(
-                    'Not seeing your error? Ad blockers and privacy extensions can block events sent from the browser, so try disabling them for this page. Errors thrown from the browser developer console are not captured; trigger the error from your application code instead.'
-                  )}
+                  title={getTroubleshootingTip(project.platform)}
                 />
               </Container>
             ) : null}
