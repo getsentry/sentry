@@ -94,9 +94,27 @@ describe('OrganizationCreate', () => {
       });
     });
     expect(testableWindowLocation.assign).toHaveBeenCalledTimes(1);
-    expect(testableWindowLocation.assign).toHaveBeenCalledWith(
-      '/organizations/org-slug/projects/new/?projectCreationOrigin=org_creation'
-    );
+    expect(testableWindowLocation.assign).toHaveBeenCalledWith('/onboarding/org-slug/');
+  });
+
+  it('sends a self-hosted org to the create-project page', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/',
+      host: ConfigStore.get('links').sentryUrl,
+      method: 'POST',
+      body: OrganizationFixture(),
+    });
+    ConfigStore.set('isSelfHosted', true);
+    render(<OrganizationCreate />);
+
+    await userEvent.type(screen.getByPlaceholderText('e.g. My Company'), 'Good Burger');
+    await userEvent.click(screen.getByRole('button', {name: 'Create Organization'}));
+
+    await waitFor(() => {
+      expect(testableWindowLocation.assign).toHaveBeenCalledWith(
+        '/organizations/org-slug/projects/new/'
+      );
+    });
   });
 
   it('creates a new org with customer domain feature', async () => {
@@ -137,7 +155,7 @@ describe('OrganizationCreate', () => {
 
     expect(testableWindowLocation.assign).toHaveBeenCalledTimes(1);
     expect(testableWindowLocation.assign).toHaveBeenCalledWith(
-      'https://org-slug.sentry.io/projects/new/?projectCreationOrigin=org_creation'
+      'https://org-slug.sentry.io/onboarding/'
     );
   });
 
@@ -182,7 +200,7 @@ describe('OrganizationCreate', () => {
 
     expect(testableWindowLocation.assign).toHaveBeenCalledTimes(1);
     expect(testableWindowLocation.assign).toHaveBeenCalledWith(
-      'https://org-slug.sentry.io/projects/new/?projectCreationOrigin=org_creation'
+      'https://org-slug.sentry.io/onboarding/'
     );
   });
 
@@ -224,7 +242,7 @@ describe('OrganizationCreate', () => {
 
     expect(testableWindowLocation.assign).toHaveBeenCalledTimes(1);
     expect(testableWindowLocation.assign).toHaveBeenCalledWith(
-      'https://org-slug.sentry.io/projects/new/?projectCreationOrigin=org_creation'
+      'https://org-slug.sentry.io/onboarding/'
     );
   });
 
@@ -261,7 +279,7 @@ describe('OrganizationCreate', () => {
 
     expect(testableWindowLocation.assign).toHaveBeenCalledTimes(1);
     expect(testableWindowLocation.assign).toHaveBeenCalledWith(
-      'https://org-slug.sentry.io/projects/new/?projectCreationOrigin=org_creation'
+      'https://org-slug.sentry.io/onboarding/'
     );
   });
 
@@ -309,7 +327,7 @@ describe('OrganizationCreate', () => {
 
     expect(testableWindowLocation.assign).toHaveBeenCalledTimes(1);
     expect(testableWindowLocation.assign).toHaveBeenCalledWith(
-      'https://org-slug.sentry.io/projects/new/?projectCreationOrigin=org_creation'
+      'https://org-slug.sentry.io/onboarding/'
     );
   });
 });
