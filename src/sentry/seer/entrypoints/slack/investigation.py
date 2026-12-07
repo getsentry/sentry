@@ -572,6 +572,7 @@ def _announce_once(
     if not message_ts:
         lifecycle.record_halt(halt_reason="announcement_not_sent")
         return
+    # TODO(alexsohn): add back the metrics
     thread = _get_investigation_thread(
         investigation_id=investigation_id,
         integration_id=integration_id,
