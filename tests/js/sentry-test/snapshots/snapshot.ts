@@ -16,18 +16,29 @@ import type {
 } from 'sentry-test/snapshots/snapshot-image-metadata';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../../../..');
-const FONT_CSS = ['static/packages/scraps/fonts.css', 'static/css/icon-font.css']
-  .map(filename => {
-    const stylesheet = path.join(PROJECT_ROOT, filename);
-    return readFileSync(stylesheet, 'utf8').replaceAll(
-      /url\('((?:\.\/|\.\.\/)fonts\/[\w-]+\.woff2)'\)/g,
-      (_match, url: string) => {
-        const font = readFileSync(path.resolve(path.dirname(stylesheet), url));
-        return `url('data:font/woff2;base64,${font.toString('base64')}')`;
-      }
+
+/**
+ * The stylesheet the app loads on every page (`entrypoints/sentry.css`), with its
+ * imports and fonts inlined because snapshot pages have no origin to load them from.
+ */
+function inlineStylesheet(stylesheet: string): string {
+  const dir = path.dirname(stylesheet);
+  return readFileSync(stylesheet, 'utf8')
+    .replaceAll(/url\('([^']+\.woff2)'\)/g, (_match, url: string) => {
+      const font = readFileSync(path.resolve(dir, url));
+      return `url('data:font/woff2;base64,${font.toString('base64')}')`;
+    })
+    .replaceAll(/@import url\('([^']+)'\);/g, (_match, specifier: string) =>
+      inlineStylesheet(
+        // Jest's resolver maps stylesheets to a mock, so resolve imports by path.
+        specifier.startsWith('.')
+          ? path.resolve(dir, specifier)
+          : path.join(PROJECT_ROOT, 'node_modules', specifier)
+      )
     );
-  })
-  .join('\n');
+}
+
+const APP_CSS = inlineStylesheet(path.join(PROJECT_ROOT, 'static/css/sentry.css'));
 
 function renderToHTML(
   element: ReactElement,
@@ -47,16 +58,16 @@ function renderToHTML(
 <html>
 <head>
   <meta charset="utf-8" />
-  <style>${FONT_CSS}</style>
+  <meta name="color-scheme" content="${theme}" />
+  <style>${APP_CSS}</style>
   ${styleTags}
   <style>
-    :root { color-scheme: ${theme}; }
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; animation: none !important; transition: none !important; }
-    body { font-family: 'Rubik', sans-serif; background: transparent; container-type: inline-size; }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    body { background: transparent !important; container-type: inline-size; }
     #root { display: ${rootDisplay}; }
   </style>
 </head>
-<body>
+<body class="theme-${theme}">
   <div id="root">${html}</div>
 </body>
 </html>`;
