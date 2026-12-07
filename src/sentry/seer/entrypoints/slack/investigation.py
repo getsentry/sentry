@@ -692,9 +692,10 @@ def _render_announcement(
         renderable["text"] = f"Seer looked into the {escape_slack_text(monitor['name'])} alert"
     else:
         renderable["text"] = "Seer looked into an alert"
+    # The blocks held the tracked link, so the message no longer has one.
     renderable["blocks"] = []
     renderable["metadata"] = EventAndEntityMetadata(entities=[entity])
-    return data, renderable, links
+    return data, renderable, set()
 
 
 def reply_with_next_steps(
