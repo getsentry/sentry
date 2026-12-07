@@ -14,14 +14,12 @@ const LazyGroupList = lazy(async () => {
   return {default: GroupList};
 });
 
-/**
- * `id` holds only the numeric group ID and `shortId` only the short ID. At
- * least one of them is always present.
- */
-type IssueEmbedProps =
-  | {id: string; shortId: string}
-  | {id: string; shortId?: undefined}
-  | {shortId: string; id?: undefined};
+interface IssueEmbedProps {
+  /** The numeric group ID, never a short ID. */
+  id?: string;
+  /** The short ID, never a numeric ID. `normalizeIds` leaves at least one of the two set. */
+  shortId?: string;
+}
 
 /** A group ID is all digits; a short ID always carries its project slug. */
 function isGroupId(value: string) {
@@ -46,14 +44,11 @@ function normalizeIds({
   const groupId = [fromId, shortId].find(value => !!value && isGroupId(value));
   const qualifiedShortId = [shortId, fromId].find(value => !!value && !isGroupId(value));
 
-  if (groupId) {
-    return {id: groupId, shortId: qualifiedShortId};
+  // The schema requires one of the two, so this only guards against an empty one.
+  if (!groupId && !qualifiedShortId) {
+    return null;
   }
-  if (qualifiedShortId) {
-    return {shortId: qualifiedShortId};
-  }
-  // The schema requires one of the two, so this only guards the types.
-  return null;
+  return {id: groupId, shortId: qualifiedShortId};
 }
 
 /**
@@ -61,8 +56,8 @@ function normalizeIds({
  * drift. Links by the group ID, or by the short ID when that is all Seer sent;
  * the issue route resolves either.
  */
-function getIssueHref(ids: IssueEmbedProps): string {
-  return `/issues/${ids.id === undefined ? ids.shortId : ids.id}/`;
+function getIssueHref({id, shortId}: IssueEmbedProps): string {
+  return `/issues/${id ?? shortId}/`;
 }
 
 /**
@@ -70,49 +65,48 @@ function getIssueHref(ids: IssueEmbedProps): string {
  * the group ID only as a fallback. Shared so the inline link and the block's
  * heading name the same issue the same way.
  */
-function getIssueTitle(ids: IssueEmbedProps): string {
-  return ids.shortId === undefined ? ids.id : ids.shortId;
+function getIssueTitle({id, shortId}: IssueEmbedProps): string {
+  return shortId ?? id ?? '';
 }
 
-function IssueLink(props: IssueEmbedProps & ResourceLinkFormatProps) {
+function IssueLink({format, id, shortId}: IssueEmbedProps & ResourceLinkFormatProps) {
   return (
     <ResourceLink
-      format={props.format}
+      format={format}
       icon={SEER_EMBED_ICONS.issue}
-      href={getIssueHref(props)}
-      title={getIssueTitle(props)}
+      href={getIssueHref({id, shortId})}
+      title={getIssueTitle({id, shortId})}
     />
   );
 }
 
 /** `issue:` resolves short IDs only, so a group ID has to go through `issue.id:`. */
-function issueQuery(ids: IssueEmbedProps) {
-  return ids.shortId === undefined ? `issue.id:${ids.id}` : `issue:${ids.shortId}`;
+function issueQuery({id, shortId}: IssueEmbedProps) {
+  return shortId ? `issue:${shortId}` : `issue.id:${id}`;
 }
 
-function SingleIssueBlock(props: IssueEmbedProps) {
-  const query = issueQuery(props);
+function SingleIssueBlock({id, shortId}: IssueEmbedProps) {
   const queryParams = useMemo(
     () => ({
-      query,
+      query: issueQuery({id, shortId}),
       // Without a project the endpoint searches only the viewer's team
       // projects, so an issue in any other project would render as empty.
       project: ALL_ACCESS_PROJECTS,
       limit: '1',
     }),
-    [query]
+    [id, shortId]
   );
 
   return (
     // Left expanded, the card's default: one row, with nothing worth hiding
     // behind a closed panel.
     <SeerEmbedBlock
-      href={getIssueHref(props)}
+      href={getIssueHref({id, shortId})}
       icon={SEER_EMBED_ICONS.issue}
       linkLabel={t('View Issue')}
       padding="0"
       testId="seer-issue-embed"
-      title={getIssueTitle(props)}
+      title={getIssueTitle({id, shortId})}
     >
       <LazyLoad
         LazyComponent={LazyGroupList}
@@ -137,14 +131,15 @@ export const Issue = defineSeerEmbed({
     if (!ids) {
       return null;
     }
+    const {id, shortId} = ids;
 
     switch (level) {
       case 'block':
-        return <SingleIssueBlock {...ids} />;
+        return <SingleIssueBlock id={id} shortId={shortId} />;
       case 'markdown':
-        return <IssueLink {...ids} format="markdown" />;
+        return <IssueLink id={id} shortId={shortId} format="markdown" />;
       case 'inline':
-        return <IssueLink {...ids} />;
+        return <IssueLink id={id} shortId={shortId} />;
     }
   },
 });
