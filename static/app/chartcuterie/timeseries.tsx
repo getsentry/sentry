@@ -1,4 +1,5 @@
 import type {Theme} from '@emotion/react';
+import type {SeriesOption} from 'echarts';
 
 import {createGridOptions} from 'sentry/components/charts/components/grid';
 import {legend} from 'sentry/components/charts/components/legend';
@@ -9,6 +10,11 @@ import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
 import {assignPlottablesToYAxes} from 'sentry/views/dashboards/widgets/timeSeriesWidget/assignPlottablesToYAxes';
 import {formatTimeSeriesLabel} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesLabel';
 import {formatYAxisValue} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatYAxisValue';
+import {
+  Area,
+  getAreaStackTimestamps,
+  type AreaStack,
+} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/area';
 import type {ContinuousTimeSeriesPlottingOptions} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/continuousTimeSeries';
 import {createPlottableFromTimeSeries} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/createPlottableFromTimeSeries';
 import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
@@ -159,18 +165,45 @@ export function buildTimeseriesChartOption<T extends TimeSeries>({
     : undefined;
   const yAxis = rightYAxis ? [leftYAxis, rightYAxis] : leftYAxis;
 
-  const series = plottableEntries.flatMap(({ts, plottable, color: plottableColor}) => {
+  const areaStackTimestamps = getAreaStackTimestamps(
+    plottables.filter(plottable => plottable instanceof Area),
+    getYAxisPosition
+  );
+  // The overlays that draw areas need the top of the stack under them
+  const areaStacks: Record<'left' | 'right', AreaStack> = {
+    left: new Map(),
+    right: new Map(),
+  };
+
+  const series: SeriesOption[] = [];
+  for (const {ts, plottable, color: plottableColor} of plottableEntries) {
     if (!plottable) {
-      return [];
+      continue;
     }
     const dataType = plottable.dataType ?? FALLBACK_TYPE;
+    const yAxisPosition = getYAxisPosition(plottable);
     const plottingOptions: ContinuousTimeSeriesPlottingOptions = {
       color: plottableColor,
       unit: unitForType[dataType] ?? ts.meta?.valueUnit ?? null,
-      yAxisPosition: getYAxisPosition(plottable),
+      yAxisPosition,
     };
-    return plottable.toSeries(plottingOptions);
-  });
+
+    if (plottable instanceof Area) {
+      series.push(
+        ...plottable.toSeries({
+          ...plottingOptions,
+          stackTimestamps: areaStackTimestamps[yAxisPosition],
+          stackedOn: areaStacks[yAxisPosition],
+        })
+      );
+      areaStacks[yAxisPosition] = plottable.stackOn(
+        areaStacks[yAxisPosition],
+        plottingOptions.unit
+      );
+    } else {
+      series.push(...plottable.toSeries(plottingOptions));
+    }
+  }
 
   const extraSeries = extraPlottables.flatMap(plottable =>
     plottable.toSeries({

@@ -72,7 +72,7 @@ import type {LoadableChartWidgetProps} from 'sentry/views/insights/common/compon
 import {formatTooltipValue} from './formatters/formatTooltipValue';
 import {formatXAxisTimestamp} from './formatters/formatXAxisTimestamp';
 import {formatYAxisValue} from './formatters/formatYAxisValue';
-import {Area, type AreaStack} from './plottables/area';
+import {Area, getAreaStackTimestamps, type AreaStack} from './plottables/area';
 import {
   ContinuousTimeSeries,
   isLowConfidenceDataPoint,
@@ -783,20 +783,10 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       ? FADED_LINE_SEGMENT_BY
       : undefined;
 
-  // ECharts stacks areas on the same Y axis by data index, so every area there
-  // plots the same timestamps
-  const areaTimestamps = {left: new Set<number>(), right: new Set<number>()};
-  for (const plottable of plottables) {
-    if (plottable instanceof Area) {
-      for (const {timestamp} of plottable.timeSeries.values) {
-        areaTimestamps[getYAxisPosition(plottable)].add(timestamp);
-      }
-    }
-  }
-  const areaStackTimestamps = {
-    left: [...areaTimestamps.left].toSorted((a, b) => a - b),
-    right: [...areaTimestamps.right].toSorted((a, b) => a - b),
-  };
+  const areaStackTimestamps = getAreaStackTimestamps(
+    plottables.filter(plottable => plottable instanceof Area),
+    getYAxisPosition
+  );
 
   // The overlays that draw areas need the top of the stack under them
   const areaStacks: Record<'left' | 'right', AreaStack> = {

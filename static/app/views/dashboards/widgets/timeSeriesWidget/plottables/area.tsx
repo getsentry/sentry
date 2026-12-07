@@ -27,6 +27,30 @@ import type {Plottable} from './plottable';
  */
 export type AreaStack = ReadonlyMap<number, number>;
 
+type YAxisPosition = ContinuousTimeSeriesPlottingOptions['yAxisPosition'];
+
+/**
+ * Every timestamp of the areas on each Y axis, sorted. ECharts stacks areas on
+ * the same Y axis by data index, so every area there plots these timestamps,
+ * as `stackTimestamps`
+ */
+export function getAreaStackTimestamps(
+  areas: readonly Area[],
+  getYAxisPosition: (area: Area) => YAxisPosition
+): Record<YAxisPosition, readonly number[]> {
+  const timestamps = {left: new Set<number>(), right: new Set<number>()};
+  for (const area of areas) {
+    for (const {timestamp} of area.timeSeries.values) {
+      timestamps[getYAxisPosition(area)].add(timestamp);
+    }
+  }
+
+  return {
+    left: [...timestamps.left].toSorted((a, b) => a - b),
+    right: [...timestamps.right].toSorted((a, b) => a - b),
+  };
+}
+
 type AreaPlottingOptions = ContinuousTimeSeriesPlottingOptions & {
   /**
    * Every timestamp of the areas stacked on the same Y axis. ECharts stacks
