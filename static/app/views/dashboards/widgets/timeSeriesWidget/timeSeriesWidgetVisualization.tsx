@@ -52,7 +52,6 @@ import {getUserTimezone} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {RangeMap, type Range} from 'sentry/utils/number/rangeMap';
 import {mergeTimeRanges} from 'sentry/utils/timeSeries/mergeTimeRanges';
-import type {TimeSeriesSegmentField} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useWidgetSyncContext} from 'sentry/views/dashboards/contexts/widgetSyncContext';
@@ -73,6 +72,7 @@ import {formatTooltipValue} from './formatters/formatTooltipValue';
 import {formatXAxisTimestamp} from './formatters/formatXAxisTimestamp';
 import {formatYAxisValue} from './formatters/formatYAxisValue';
 import {Area, type AreaStack} from './plottables/area';
+import {Bars} from './plottables/bars';
 import {
   ContinuousTimeSeries,
   isLowConfidenceDataPoint,
@@ -85,6 +85,14 @@ import {createReleaseSeriesOptions} from './createReleaseSeriesOptions';
 import {createTimeSeriesWidgetYAxisOptions} from './createTimeSeriesWidgetYAxisOptions';
 import {generateTimezoneAlignedTicks} from './generateTimezoneAlignedTicks';
 import {FALLBACK_TYPE} from './settings';
+import {
+  areaSeparatorsSeries,
+  barSeparatorsSeries,
+  barTopsSeries,
+  type AreaLayer,
+  type BarStack,
+} from './stackSeparators';
+import {useHairlineBars} from './useHairlineBars';
 
 const {warn} = Sentry.logger;
 
@@ -576,6 +584,15 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     chartContainerRef,
     bandBuckets.length
   );
+  const hairlineBars = useHairlineBars(
+    chartContainerRef,
+    Math.max(
+      0,
+      ...props.plottables.map(plottable =>
+        plottable instanceof Bars ? plottable.timeSeries.values.length : 0
+      )
+    )
+  );
   const annotationBand = useAnnotationBand({
     buckets: bandBuckets,
     barsPerBucket: barsPerAnnotationBucket,
@@ -743,7 +760,16 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         ),
         {
           name: LOW_CONFIDENCE_AREAS_NAME,
-          color: theme.tokens.graphics.neutral.muted,
+          // Muted graphics stand out over the dark theme's column, so the
+          // column there sits a step lighter and the lines a step above it
+          color:
+            theme.type === 'dark'
+              ? theme.tokens.background.primary
+              : theme.tokens.graphics.neutral.muted,
+          fillColor:
+            theme.type === 'dark'
+              ? theme.tokens.background.secondary
+              : theme.tokens.background.tertiary,
           // The first plottable's type always gets the left axis
           dataType: props.plottables[0]?.dataType ?? FALLBACK_TYPE,
         }
@@ -773,22 +799,38 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
   const lowConfidenceStripes = props.showConfidence;
 
-  // Where lines cross, fading their low confidence stretches shows which line
-  // is less certain
-  const lineSegmentBy =
-    props.showConfidence &&
+  // Where several lines share the chart, stripes under a line's low confidence
+  // stretches tell whose they are. A lone line's are told by the hatch behind it
+  const lineStripes =
+    lowConfidenceStripes &&
     plottables.filter(
       plottable => plottable instanceof Line && isShownInLegend(plottable)
-    ).length > 1
-      ? FADED_LINE_SEGMENT_BY
-      : undefined;
+    ).length > 1;
 
-  // Areas on the same Y axis stack, and their low confidence stripes need the
-  // top of the stack under them
+  // Bars in a dense chart, one with more than 200 intervals, and bars too thin
+  // to stripe, stacked or not, are drawn in a solid lighter tint of their color
+  // with a solid line of it along their tops, as stripes on them would break
+  // into dashes and moiré
+  const denseBars = props.plottables.some(
+    plottable =>
+      plottable instanceof Bars &&
+      isShownInLegend(plottable) &&
+      plottable.timeSeries.values.length > DENSE_INTERVAL_COUNT
+  );
+  const tintedBars = lowConfidenceStripes && (hairlineBars || denseBars);
+
+  // Areas on the same Y axis stack, and their low confidence stripes and
+  // separators need the top of the stack under them
   const areaStacks: Record<'left' | 'right', AreaStack> = {
     left: new Map(),
     right: new Map(),
   };
+  const areaLayers: Record<'left' | 'right', AreaLayer[]> = {left: [], right: []};
+
+  // Bars with the same stack name stack, and the rest each take a column of
+  // their own beside them, in the order ECharts lays them out
+  const barStacks = new Map<string, BarStack>();
+  let barsHaveFixedWidth = false;
 
   // Keep track of what color in the chosen palette we're assigning
   let seriesColorIndex = 0;
@@ -804,10 +846,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
     const yAxisPosition = getYAxisPosition(plottable);
     const unit = unitForType[plottable.dataType ?? FALLBACK_TYPE];
-    const stackedOn =
-      lowConfidenceStripes && plottable instanceof Area
-        ? areaStacks[yAxisPosition]
-        : undefined;
+    const stackedOn = plottable instanceof Area ? areaStacks[yAxisPosition] : undefined;
 
     // TODO: Type checking would be welcome here, but `plottingOptions` is unknown, since it depends on the implementation of the `Plottable` interface
     const seriesOfPlottable = plottable.toSeries({
@@ -817,15 +856,34 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       theme,
       maxOffset: thresholdMaxOffset,
       bounds: dataBounds,
-      lowConfidenceStripes,
+      lowConfidenceStripes:
+        plottable instanceof Line
+          ? lineStripes
+          : lowConfidenceStripes && !(plottable instanceof Bars && tintedBars),
+      lowConfidenceTint: plottable instanceof Bars && tintedBars,
       backgroundColor: theme.tokens.background.primary,
       stackedOn,
-      segmentBy: plottable instanceof Line ? lineSegmentBy : undefined,
     });
 
     // ECharts leaves series hidden from the legend out of the stack
     if (plottable instanceof Area && stackedOn && isShownInLegend(plottable)) {
+      areaLayers[yAxisPosition].push({
+        floor: stackedOn,
+        values: plottable.scaleToUnit(unit ?? null).values,
+      });
       areaStacks[yAxisPosition] = plottable.stackOn(stackedOn, unit ?? null);
+    }
+
+    if (plottable instanceof Bars && isShownInLegend(plottable)) {
+      const stackName = plottable.config?.stack ?? plottable.name;
+      const stack = barStacks.get(stackName) ?? {
+        layers: [],
+        yAxisIndex: yAxisPosition === 'left' ? 0 : 1,
+      };
+      stack.layers.push(plottable.scaleToUnit(unit ?? null).values);
+      stack.colors = [...(stack.colors ?? []), color ?? plottable.config?.color];
+      barStacks.set(stackName, stack);
+      barsHaveFixedWidth ||= defined(plottable.config?.barWidth);
     }
 
     seriesIndexToPlottableMapRanges.push({
@@ -840,6 +898,22 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
   const seriesIndexToPlottableRangeMap = new RangeMap<Plottable>(
     seriesIndexToPlottableMapRanges
+  );
+
+  // A line of the background between stacked values, so neighbors never stand
+  // apart by their colors alone. Bars with a fixed width are laid out
+  // differently, so they're left as they are
+  const separatorColor = theme.tokens.background.primary;
+  const barSeparators = barsHaveFixedWidth
+    ? []
+    : barSeparatorsSeries([...barStacks.values()], separatorColor);
+  const barTops =
+    tintedBars && !barsHaveFixedWidth ? barTopsSeries([...barStacks.values()]) : [];
+  seriesFromPlottables.push(
+    ...barSeparators,
+    ...barTops,
+    ...areaSeparatorsSeries(areaLayers.left, areaStacks.left, 0, separatorColor),
+    ...areaSeparatorsSeries(areaLayers.right, areaStacks.right, 1, separatorColor)
   );
 
   // Build legend items by extracting colors from the generated ECharts
@@ -1062,6 +1136,11 @@ function getBandBuckets(plottables: Plottable[]): BandBucket[] {
 
 export const LOW_CONFIDENCE_AREAS_NAME = '__low_confidence__';
 
+/**
+ * A chart with more intervals than this is dense
+ */
+const DENSE_INTERVAL_COUNT = 200;
+
 // Hide every part of the axis so ECharts will remove those elements and also
 const X_AXIS_SPLIT_NUMBER = 10;
 
@@ -1077,8 +1156,3 @@ const HIDDEN_AXIS = {
 
 TimeSeriesWidgetVisualization.LoadingPlaceholder = WidgetLoadingPanel;
 TimeSeriesWidgetVisualization.NoData = WidgetNoDataPanel;
-
-const FADED_LINE_SEGMENT_BY: readonly TimeSeriesSegmentField[] = [
-  'completeness',
-  'confidence',
-];

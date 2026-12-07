@@ -18,6 +18,7 @@ import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {sampleDurationTimeSeries} from './fixtures/sampleDurationTimeSeries';
 import {sampleThroughputTimeSeries} from './fixtures/sampleThroughputTimeSeries';
 import {Area} from './plottables/area';
+import {Bars} from './plottables/bars';
 import {Line} from './plottables/line';
 import {
   LOW_CONFIDENCE_AREAS_NAME,
@@ -230,7 +231,26 @@ describe('TimeSeriesWidgetVisualization', () => {
       expect(plottedLines()[0]?.lineStyle?.opacity).toBeUndefined();
     });
 
-    it('fades low-confidence stretches when more than one line is plotted', () => {
+    function plottedStripes() {
+      const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+      return series?.filter(
+        item =>
+          item.type === 'custom' && String(item.id).endsWith('__low_confidence_stripes')
+      );
+    }
+
+    it('keeps a lone line solid without stripes under it', () => {
+      render(
+        <TimeSeriesWidgetVisualization
+          plottables={lowConfidencePlottables}
+          showConfidence
+        />
+      );
+
+      expect(plottedStripes()).toEqual([]);
+    });
+
+    it('keeps lines solid and stripes under their low-confidence stretches', () => {
       render(
         <TimeSeriesWidgetVisualization
           plottables={[
@@ -250,21 +270,98 @@ describe('TimeSeriesWidgetVisualization', () => {
         />
       );
 
-      // Faded by blending into the background, so the line stays opaque
       const lines = plottedLines();
-      expect(lines.map(item => item.lineStyle?.opacity)).toEqual([
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-      ]);
-      expect(lines.map(item => defined(item.lineStyle?.color))).toEqual([
-        false,
-        true,
-        false,
-        false,
-      ]);
-      expect(lines[1]?.lineStyle?.color).not.toEqual(lines[1]?.color);
+      expect(lines.map(item => item.lineStyle?.opacity)).toEqual([undefined, undefined]);
+      expect(lines.map(item => defined(item.lineStyle?.color))).toEqual([false, false]);
+
+      const stripes = plottedStripes() ?? [];
+      expect(stripes.map(item => (item.data as unknown[]).length)).toEqual([1, 0]);
+    });
+
+    function denseBars(count: number, yAxis?: string, stack?: string) {
+      return new Bars(
+        TimeSeriesFixture({
+          ...(yAxis ? {yAxis} : {}),
+          values: Array.from({length: count}, (_, index) => ({
+            timestamp: 1729796400000 + index * 1_800_000,
+            value: 10,
+            confidence: 'low' as const,
+          })),
+        }),
+        stack ? {stack} : undefined
+      );
+    }
+
+    function plottedSeries() {
+      return jest.mocked(BaseChart).mock.calls.at(-1)![0].series ?? [];
+    }
+
+    function stripedBars() {
+      return plottedSeries()
+        .filter(item => item.type === 'bar')
+        .map(
+          item =>
+            (item.data as Array<{itemStyle?: {decal?: unknown}}>).filter(datum =>
+              defined(datum?.itemStyle?.decal)
+            ).length
+        );
+    }
+
+    function barTops() {
+      return plottedSeries()
+        .filter(item => String(item.id).includes('bar-tops'))
+        .map(item => (item.data as unknown[]).length);
+    }
+
+    it('tints a dense bar series under a solid top', () => {
+      render(
+        <TimeSeriesWidgetVisualization plottables={[denseBars(201)]} showConfidence />
+      );
+
+      expect(stripedBars()).toEqual([0]);
+      expect(barTops()).toEqual([201]);
+    });
+
+    it('stripes a bar series of 200 intervals', () => {
+      render(
+        <TimeSeriesWidgetVisualization plottables={[denseBars(200)]} showConfidence />
+      );
+
+      expect(stripedBars()).toEqual([200]);
+      expect(barTops()).toEqual([]);
+    });
+
+    it('tints dense bars that share the chart', () => {
+      render(
+        <TimeSeriesWidgetVisualization
+          plottables={[denseBars(201), denseBars(201, 'p50(span.duration)')]}
+          showConfidence
+        />
+      );
+
+      expect(stripedBars()).toEqual([0, 0]);
+      expect(barTops()).toEqual([402]);
+    });
+
+    it('stripes stacked bars of 200 intervals', () => {
+      render(
+        <TimeSeriesWidgetVisualization
+          plottables={[
+            denseBars(200, 'p99(span.duration)', 'all'),
+            denseBars(200, 'p50(span.duration)', 'all'),
+          ]}
+          showConfidence
+        />
+      );
+
+      expect(stripedBars()).toEqual([200, 200]);
+      expect(barTops()).toEqual([]);
+    });
+
+    it('leaves dense bars untinted without confidence', () => {
+      render(<TimeSeriesWidgetVisualization plottables={[denseBars(201)]} />);
+
+      expect(barTops()).toEqual([]);
     });
 
     it('keeps stacked areas stacked when their low-confidence buckets differ', () => {

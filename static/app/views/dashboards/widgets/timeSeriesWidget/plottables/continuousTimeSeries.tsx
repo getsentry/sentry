@@ -1,5 +1,6 @@
-import type {SeriesOption} from 'echarts';
+import type {CustomSeriesOption, CustomSeriesRenderItem, SeriesOption} from 'echarts';
 
+import {defined} from 'sentry/utils/defined';
 import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
 import type {TimeSeriesSegmentField} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
@@ -17,6 +18,7 @@ import type {
 import {formatTimeSeriesLabel} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesLabel';
 import {formatTimeSeriesName} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesName';
 import {formatTimeSeriesTransformations} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesTransformations';
+import {hatchLinesDecal} from 'sentry/views/dashboards/widgets/timeSeriesWidget/lowConfidenceStripes';
 import {FALLBACK_TYPE} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
 
 import type {PlottableConfidence, PlottableTimeSeriesValueType} from './plottable';
@@ -63,10 +65,17 @@ export type ContinuousTimeSeriesPlottingOptions = {
    */
   backgroundColor?: string;
   /**
-   * Hatches the plottable's low confidence marks with lines in a contrasting
-   * shade of the plottable's color
+   * Hatches the plottable's low confidence marks. Bars and areas get lines in
+   * a contrasting shade of their color, and lines get lines in their own color
+   * under them, down to zero
    */
   lowConfidenceStripes?: boolean;
+  /**
+   * Draws low confidence bars in a solid lighter tint of their color over
+   * `backgroundColor`, for bars too thin or dense to hatch. The chart draws a
+   * solid line of the color along their tops
+   */
+  lowConfidenceTint?: boolean;
   /**
    * Which item properties get their own visual treatment (e.g., incomplete or low-confidence buckets). Defaults to `['completeness']`
    */
@@ -208,6 +217,101 @@ export abstract class ContinuousTimeSeries<
     return scaleTimeSeriesData(this.timeSeries, destinationUnit);
   }
 
+  /**
+   * Stripes over the low confidence stretches, between the series and
+   * `stackedOn`, so the series stays one series rather than being split into
+   * segments. The stretches' edges can fall between data points, so the
+   * band's edges are interpolated there
+   */
+  protected lowConfidenceStripesSeries(
+    {
+      unit,
+      yAxisPosition,
+      stackedOn = new Map(),
+    }: Pick<ContinuousTimeSeriesPlottingOptions, 'unit' | 'yAxisPosition'> & {
+      stackedOn?: ReadonlyMap<number, number>;
+    },
+    stripeColor: string
+  ): CustomSeriesOption {
+    const points = scaleTimeSeriesData(this.timeSeries, unit).values.filter(
+      item => item.value !== null
+    );
+    const timestamps = points.map(item => item.timestamp);
+    const bottoms: Point[] = points.map(({timestamp}) => [
+      timestamp,
+      stackedOn.get(timestamp) ?? 0,
+    ]);
+    const tops: Point[] = points.map(({timestamp, value}) => [
+      timestamp,
+      (stackedOn.get(timestamp) ?? 0) + (value ?? 0),
+    ]);
+
+    const first = timestamps.at(0);
+    const last = timestamps.at(-1);
+    const ranges: TimeRange[] =
+      defined(first) && defined(last)
+        ? this.lowConfidenceRanges
+            .map(({start, end}) => ({
+              start: Math.max(start, first),
+              end: Math.min(end, last),
+            }))
+            .filter(({start, end}) => start < end)
+        : [];
+
+    const renderItem: CustomSeriesRenderItem = (params, api) => {
+      const range = ranges[params.dataIndex];
+      if (!range) {
+        return null;
+      }
+
+      const edges = [
+        range.start,
+        ...timestamps.filter(
+          timestamp => timestamp > range.start && timestamp < range.end
+        ),
+        range.end,
+      ];
+
+      const topEdge = edges.map(x => api.coord([x, interpolate(tops, x)]));
+      const bottomEdge = edges
+        .map(x => api.coord([x, interpolate(bottoms, x)]))
+        .reverse();
+
+      return {
+        type: 'polygon',
+        silent: true,
+        // Over an area's fill (0), under a line (10)
+        z2: 5,
+        shape: {points: [...topEdge, ...bottomEdge]},
+        style: {
+          // A decal only draws over a fill
+          fill: 'transparent',
+          decal: hatchLinesDecal(stripeColor),
+        },
+      };
+    };
+
+    return {
+      id: `${this.name}${LOW_CONFIDENCE_STRIPES_SUFFIX}`,
+      // The series' own name, so hiding the series from the legend hides its stripes
+      name: this.name,
+      type: 'custom',
+      yAxisIndex: yAxisPosition === 'left' ? 0 : 1,
+      data: ranges.map(({start, end}) => [start, end]),
+      // Mapping only `x` keeps the timestamps out of the Y axis extent
+      encode: {x: [0, 1]},
+      renderItem,
+      // The same `z` as line series, so `z2` places the stripes between an
+      // area's fill and its line
+      z: 3,
+      clip: true,
+      silent: true,
+      animation: false,
+      legendHoverLink: false,
+      tooltip: {show: false},
+    };
+  }
+
   abstract toSeries(plottingOptions: ContinuousTimeSeriesPlottingOptions): SeriesOption[];
 }
 
@@ -242,3 +346,30 @@ function getConfidence(
 ): ContinuousTimeSeriesDataPoint['confidence'] {
   return isLowConfidenceTimeSeriesItem(item) ? 'low' : item.confidence;
 }
+
+type Point = [x: number, y: number];
+
+/**
+ * Linear interpolation of a line through `points` at `x`, clamped to its ends.
+ * `points` must be sorted by `x`
+ */
+function interpolate(points: Point[], x: number): number {
+  const afterIndex = points.findIndex(([pointX]) => pointX >= x);
+  const after = points[afterIndex];
+  const before = points[afterIndex - 1];
+
+  if (!after) {
+    return points.at(-1)?.[1] ?? 0;
+  }
+
+  if (!before || after[0] === x) {
+    return after[1];
+  }
+
+  const [beforeX, beforeY] = before;
+  const [afterX, afterY] = after;
+
+  return beforeY + ((afterY - beforeY) * (x - beforeX)) / (afterX - beforeX);
+}
+
+const LOW_CONFIDENCE_STRIPES_SUFFIX = '__low_confidence_stripes';

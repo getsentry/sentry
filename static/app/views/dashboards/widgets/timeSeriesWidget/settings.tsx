@@ -23,3 +23,9 @@ export const FALLBACK_UNIT_FOR_FIELD_TYPE = {
 
 export const INCOMPLETE_BAR_OPACITY = 0.5;
 export const LOW_CONFIDENCE_OPACITY = 0.3;
+
+/**
+ * Share of its color a low confidence bar keeps over the background, where
+ * it's too thin or dense to hatch
+ */
+export const LOW_CONFIDENCE_TINT = 0.6;
