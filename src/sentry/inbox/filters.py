@@ -102,7 +102,7 @@ def _filter_by_latest_event(
 
     latest_type = Subquery(
         InboxItemEvent.objects.filter(inbox_item_id=OuterRef("pk"))
-        .order_by(*InboxItemEvent.LATEST_EVENT_ORDERING)
+        .order_by("-date_added", "-id")
         .values("type")[:1]
     )
     if event_types or recipients:

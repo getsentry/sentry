@@ -107,7 +107,7 @@ class InboxItemSerializer(Serializer[InboxItemResponse | None]):
         }
         latest_events = list(
             events.select_related("inbox_item")
-            .order_by("inbox_item_id", *InboxItemEvent.LATEST_EVENT_ORDERING)
+            .order_by("inbox_item_id", "-date_added", "-id")
             .distinct("inbox_item_id")
         )
         latest = {

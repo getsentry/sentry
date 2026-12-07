@@ -32,8 +32,6 @@ class InboxItemEvent(DefaultFieldsModel):
 
     __relocation_scope__ = RelocationScope.Excluded
 
-    LATEST_EVENT_ORDERING = ("-date_added", "-id")
-
     # The inbox item that the event belongs to.
     inbox_item = FlexibleForeignKey(
         "notifications.InboxItem",
