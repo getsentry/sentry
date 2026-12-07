@@ -1108,9 +1108,6 @@
   "views/dashboards/widgetBuilder/buildSteps/groupByStep/queryField.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2}
   },
-  "views/dashboards/widgetBuilder/buildSteps/thresholdsStep/thresholds.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1}
-  },
   "views/dashboards/widgetBuilder/buildSteps/thresholdsStep/thresholdsHoverWrapper.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
