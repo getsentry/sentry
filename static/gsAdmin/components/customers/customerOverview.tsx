@@ -21,7 +21,6 @@ import {defined} from 'sentry/utils/defined';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
 import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
-import {ChangeARRAction} from 'admin/components/changeARRAction';
 import {ChangeContractEndDateAction} from 'admin/components/changeContractEndDateAction';
 import {CustomerContact} from 'admin/components/customerContact';
 import {CustomerStatus} from 'admin/components/customerStatus';
@@ -802,15 +801,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
           <DetailLabel title="Projects">
             {customer.totalProjects?.toLocaleString()} / {UNLIMITED}{' '}
           </DetailLabel>
-          <DetailLabel title="ARR">
-            {formatCurrency(customer.acv ?? 0)}
-            {customer.type === 'invoiced' && customer.billingInterval === 'annual' && (
-              <Fragment>
-                {' | '}
-                <ChangeARRAction customer={customer} onAction={runAction} />
-              </Fragment>
-            )}
-          </DetailLabel>
+          <DetailLabel title="ARR">{formatCurrency(customer.acv ?? 0)}</DetailLabel>
         </DescriptionList>
 
         <DetailsHeading>Subscription</DetailsHeading>
@@ -859,7 +850,6 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
             title="Billing Platform"
             yesNo={customer.hasMigratedToBillingPlatform}
           />
-          <DetailLabel title="Channel">{customer.channel || 'n/a'}</DetailLabel>
           <DetailLabel title="Sponsored Type">
             {customer.sponsoredType || 'n/a'}
           </DetailLabel>

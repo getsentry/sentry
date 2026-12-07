@@ -2,6 +2,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from scm.errors import ResourceServiceUnavailable
+from scm.providers.bitbucket.provider import BitbucketProvider
 from scm.providers.cursor_origin.provider import CursorOriginProvider
 from scm.providers.github.provider import GitHubProvider
 from scm.providers.gitlab.provider import GitLabProvider
@@ -381,6 +382,30 @@ class TestFetchServiceProvider(TestCase):
 
         assert isinstance(provider, CursorOriginProvider)
         assert provider.installation_id == "inst_01example"
+
+    def test_bitbucket_returns_bitbucket_provider(self) -> None:
+        integration = self.create_integration(
+            organization=self.organization,
+            provider="bitbucket",
+            name="acme",
+            external_id="connect:1234",
+            metadata={"shared_secret": "secret", "base_url": "https://api.bitbucket.org"},
+        )
+        repository: Repository = {
+            "id": 1,
+            "integration_id": integration.id,
+            "name": "acme/widget",
+            "organization_id": self.organization.id,
+            "is_active": True,
+            "external_id": "{a1b2c3d4-0000-0000-0000-000000000000}",
+            "provider_name": "bitbucket",
+            "web_base_url": None,
+            "installation_id": None,
+        }
+
+        provider = fetch_service_provider(self.organization.id, repository)
+
+        assert isinstance(provider, BitbucketProvider)
 
     def test_github_enterprise_without_integration_returns_none(self) -> None:
         repository: Repository = {

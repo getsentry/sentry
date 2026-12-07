@@ -32,8 +32,8 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useApi} from 'sentry/utils/useApi';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {
   getSessionTermDescription,
   SessionTerm,

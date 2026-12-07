@@ -29,3 +29,9 @@ export interface AnnotationItem {
   pinned?: TimeseriesAnnotation['pinned'];
   severity?: TimeseriesAnnotation['severity'];
 }
+
+export interface AnnotationCount {
+  category: AnnotationCategory;
+  count: number;
+  start: number;
+}

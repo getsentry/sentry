@@ -7,6 +7,7 @@ import {
   useSeerCreditCheck,
   type SeerCreditOperation,
 } from 'sentry/utils/seer/useSeerCreditCheck';
+import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {getAutofixNextStep, type AutofixNextStep} from './getAutofixNextStep';
 import {hasCreatedPullRequests} from './pullRequests';
@@ -45,11 +46,19 @@ export function useAutofixCreditCheck(
   action: AutofixAction | null | undefined,
   {billingFeature, enabled = true}: AutofixCreditCheckOptions = {}
 ) {
+  const organization = useOrganization();
   // The endpoint's default prices new runs as web Autofix. For an existing
   // run with null or UNSPECIFIED attribution, let the backend use its fallback.
   const isUnattributed = billingFeature === null || billingFeature === 0;
+  const startsSingleRunWithCode =
+    action === 'root_cause' &&
+    billingFeature === undefined &&
+    organization.features.includes('autofix-single-run') &&
+    organization.enableSeerCoding !== false;
   const creditCheck = useSeerCreditCheck(
-    AUTOFIX_CREDIT_OPERATIONS[action ?? 'root_cause'],
+    startsSingleRunWithCode
+      ? 'autofix_single_run'
+      : AUTOFIX_CREDIT_OPERATIONS[action ?? 'root_cause'],
     {
       billingFeature: isUnattributed ? undefined : billingFeature,
       enabled: enabled && defined(action) && !isUnattributed,

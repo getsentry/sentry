@@ -28,7 +28,7 @@ import {isDisplayUtc} from 'sentry/views/organizationStats/utils';
 
 import type {SeerUsageStatsResponse, ProductCredits} from './utils';
 import {
-  formatCredits,
+  formatCreditsAsDollars,
   getProductColors,
   groupCreditsByProduct,
   seerUsageStatsOptions,
@@ -68,11 +68,14 @@ function CreditsChart({
       legend={{right: 10, top: 5}}
       yAxis={{
         min: 0,
-        // Fractional ticks would round to repeated whole-credit labels.
+        // Ticks below a cent would round to repeated labels.
         minInterval: 1,
-        axisLabel: {formatter: (value: number) => formatCredits(value)},
+        axisLabel: {formatter: (value: number) => formatCreditsAsDollars(value)},
       }}
-      tooltip={{trigger: 'axis', valueFormatter: (value: number) => formatCredits(value)}}
+      tooltip={{
+        trigger: 'axis',
+        valueFormatter: (value: number) => formatCreditsAsDollars(value),
+      }}
       series={series}
     />
   );
@@ -98,7 +101,7 @@ function SeerCredits() {
     <Fragment>
       <Panel>
         <ChartContainer>
-          <HeaderTitleLegend>{t('Seer Credits')}</HeaderTitleLegend>
+          <HeaderTitleLegend>{t('Seer Spend')}</HeaderTitleLegend>
           {isPending ? (
             <Placeholder height="200px" />
           ) : (
@@ -111,7 +114,7 @@ function SeerCredits() {
         header={
           <Table.HeaderRow>
             <Table.HeaderCell>{t('Feature')}</Table.HeaderCell>
-            <Table.HeaderCell align="right">{t('Credits')}</Table.HeaderCell>
+            <Table.HeaderCell align="right">{t('Spend')}</Table.HeaderCell>
           </Table.HeaderRow>
         }
       >
@@ -119,7 +122,7 @@ function SeerCredits() {
           <Table.Loading />
         ) : products.length === 0 ? (
           <Table.Empty>
-            <Text variant="muted">{t('No Seer credits used in this date range.')}</Text>
+            <Text variant="muted">{t('No Seer spend in this date range.')}</Text>
           </Table.Empty>
         ) : (
           <Fragment>
@@ -127,7 +130,7 @@ function SeerCredits() {
               <Table.Row key={product.label}>
                 <Table.RowCell>{product.label}</Table.RowCell>
                 <Table.RowCell justify="end">
-                  {formatCredits(product.totalCredits)}
+                  {formatCreditsAsDollars(product.totalCredits)}
                 </Table.RowCell>
               </Table.Row>
             ))}
@@ -136,7 +139,7 @@ function SeerCredits() {
                 <Text bold>{t('Total')}</Text>
               </Table.RowCell>
               <Table.RowCell justify="end">
-                <Text bold>{formatCredits(totalCredits)}</Text>
+                <Text bold>{formatCreditsAsDollars(totalCredits)}</Text>
               </Table.RowCell>
             </Table.Row>
           </Fragment>
