@@ -1,6 +1,8 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
 
+import {Text} from '@sentry/scraps/text';
+
 import {useSearchQueryBuilderConfig} from 'sentry/components/searchQueryBuilder/context';
 import type {AggregateFilter} from 'sentry/components/searchSyntax/parser';
 import {getKeyName} from 'sentry/components/searchSyntax/utils';
@@ -32,7 +34,7 @@ export function FunctionDescription({token, parameterIndex}: FunctionDescription
   const parameters = fieldDefinition.parameters ?? [];
 
   return (
-    <Description>
+    <Text as="div" size="sm" align="left">
       <Code>
         <FunctionName>
           {fnName}
@@ -58,14 +60,9 @@ export function FunctionDescription({token, parameterIndex}: FunctionDescription
           <div>{fieldDefinition.desc}</div>
         </Fragment>
       )}
-    </Description>
+    </Text>
   );
 }
-
-const Description = styled('div')`
-  font-size: ${p => p.theme.font.size.sm};
-  text-align: left;
-`;
 
 const Code = styled('div')`
   font-size: ${p => p.theme.font.size.md};

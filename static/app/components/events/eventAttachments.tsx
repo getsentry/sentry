@@ -2,6 +2,7 @@ import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
 
 import {LinkButton} from '@sentry/scraps/button';
+import {Flex} from '@sentry/scraps/layout';
 import type {TableColumnConfig} from '@sentry/scraps/table';
 
 import {
@@ -152,7 +153,9 @@ function EventAttachmentsContent({
                 <Name>{t('File Name')}</Name>
               </SimpleTable.HeaderCell>
               <SimpleTable.HeaderCell>
-                <Size>{t('Size')}</Size>
+                <Flex align="center" justify="end" whiteSpace="nowrap">
+                  {t('Size')}
+                </Flex>
               </SimpleTable.HeaderCell>
               <SimpleTable.HeaderCell>{t('Actions')}</SimpleTable.HeaderCell>
             </SimpleTable.HeaderRow>
@@ -166,9 +169,9 @@ function EventAttachmentsContent({
                 </SimpleTable.RowCell>
 
                 <SimpleTable.RowCell>
-                  <Size>
+                  <Flex align="center" justify="end" whiteSpace="nowrap">
                     <FileSize bytes={attachment.size} />
-                  </Size>
+                  </Flex>
                 </SimpleTable.RowCell>
                 <SimpleTable.RowCell>
                   <EventAttachmentActions
@@ -224,11 +227,4 @@ const Name = styled('div')`
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-`;
-
-const Size = styled('div')`
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  white-space: nowrap;
 `;
