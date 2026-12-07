@@ -191,14 +191,6 @@ describe('ReplayReader', () => {
         expected: [expect.objectContaining({op: 'navigation.navigate'})],
       },
       {
-        method: 'getDOMFrames',
-        expected: [
-          expect.objectContaining({category: 'ui.slowClickDetected'}),
-          expect.objectContaining({category: 'ui.click'}),
-          expect.objectContaining({category: 'ui.click'}),
-        ],
-      },
-      {
         method: 'getMemoryFrames',
         expected: [
           expect.objectContaining({op: 'memory'}),

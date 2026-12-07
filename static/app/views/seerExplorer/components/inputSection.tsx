@@ -54,7 +54,7 @@ interface InputSectionProps {
   runId?: SeerExplorerRunId | null;
   /**
    * Shown in the toolbar under the editor, before the send or interrupt button.
-   * The chat puts the organization's credit usage here.
+   * The chat puts its model picker here.
    */
   toolbarItems?: React.ReactNode;
 }

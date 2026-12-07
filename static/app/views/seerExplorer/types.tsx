@@ -326,6 +326,7 @@ export type SeerExplorerResponse = {
    * Seer runs the chat on the retired model until a message carries the new selection.
    */
   model_selection_replaced?: boolean;
+  owner_only?: boolean;
   sentry_run_id?: string | null;
 };
 

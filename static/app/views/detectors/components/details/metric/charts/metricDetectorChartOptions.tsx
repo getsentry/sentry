@@ -1,13 +1,8 @@
 import type {Theme} from '@emotion/react';
-// eslint-disable-next-line no-restricted-imports
-import color from 'color';
 import type {YAXisComponentOption} from 'echarts';
-import moment from 'moment-timezone';
 
 import type {AreaChartProps, AreaChartSeries} from 'sentry/components/charts/areaChart';
-import {MarkArea} from 'sentry/components/charts/components/markArea';
 import {markLine} from 'sentry/components/charts/components/markLine';
-import {t} from 'sentry/locale';
 import type {Series} from 'sentry/types/echarts';
 import type {GroupOpenPeriod} from 'sentry/types/group';
 import type {SessionApiResponse} from 'sentry/types/organization';
@@ -15,22 +10,15 @@ import {DetectorPriorityLevel} from 'sentry/types/workflowEngine/dataConditions'
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
 import {getCrashFreeRateSeries} from 'sentry/utils/sessions';
 import {Dataset} from 'sentry/views/alerts/rules/metric/types';
-import type {Anomaly} from 'sentry/views/alerts/types';
 import {
   ALERT_CHART_MIN_MAX_BUFFER,
   alertAxisFormatter,
-  alertTooltipValueFormatter,
   SESSION_AGGREGATE_TO_FIELD,
   shouldScaleAlertChart,
 } from 'sentry/views/alerts/utils';
 import {AlertWizardAlertNames} from 'sentry/views/alerts/wizard/options';
 import {getAlertTypeFromAggregateDataset} from 'sentry/views/alerts/wizard/utils';
-import {getAnomalyMarkerSeries} from 'sentry/views/detectors/utils/anomalyChart';
 import {isCrashFreeAlert} from 'sentry/views/detectors/utils/isCrashFreeAlert';
-
-function formatTooltipDate(date: moment.MomentInput, format: string): string {
-  return moment(date).format(format);
-}
 
 function createStatusAreaSeries(
   lineColor: string,
@@ -65,34 +53,9 @@ function createThresholdSeries(lineColor: string, threshold: number): AreaChartS
 }
 
 function createIncidentSeries(
-  openPeriod: GroupOpenPeriod,
   lineColor: string,
-  incidentTimestamp: number,
-  dataPoint?: AreaChartSeries['data'][0],
-  seriesName?: string,
-  aggregate?: string
+  incidentTimestamp: number
 ): AreaChartSeries {
-  const formatter = ({value, marker}: any) => {
-    const time = formatTooltipDate(moment(value), 'MMM D, YYYY LT');
-    return [
-      '<div class="tooltip-series"><div>',
-      `<span class="tooltip-label">${marker} <strong>${t('Alert')} #${
-        openPeriod.id
-      }</strong></span>${
-        dataPoint?.value
-          ? `${seriesName} ${alertTooltipValueFormatter(
-              dataPoint.value,
-              seriesName ?? '',
-              aggregate ?? ''
-            )}`
-          : ''
-      }`,
-      '</div></div>',
-      `<div class="tooltip-footer">${time}</div>`,
-      '<div class="tooltip-arrow"></div>',
-    ].join('');
-  };
-
   return {
     seriesName: 'Incident Line',
     type: 'line',
@@ -102,30 +65,18 @@ function createIncidentSeries(
       data: [{xAxis: incidentTimestamp}],
       // Match the metric detector UI, which doesn't label open period lines
       label: {show: false},
-      tooltip: {formatter},
     }),
     data: [],
-    tooltip: {trigger: 'item', alwaysShowContent: true, formatter},
   };
 }
 
 export type MetricDetectorChartData = {
   detector: MetricDetector;
   timeseriesData: Series[];
-  anomalies?: Anomaly[];
   openPeriods?: GroupOpenPeriod[];
-  selectedOpenPeriod?: GroupOpenPeriod | null;
-  seriesName?: string;
-  showWaitingForData?: boolean;
 };
 
-type MetricDetectorChartOption = {
-  chartOption: AreaChartProps;
-  criticalDuration: number;
-  totalDuration: number;
-  waitingForDataDuration: number;
-  warningDuration: number;
-};
+type MetricDetectorChartOption = {chartOption: AreaChartProps};
 
 /**
  * For now, this function is exclusively used by Chartcuterie to generate images for
@@ -136,15 +87,7 @@ type MetricDetectorChartOption = {
  * rendered in the UI.
  */
 export function getMetricDetectorChartOption(
-  {
-    timeseriesData,
-    detector,
-    seriesName,
-    openPeriods,
-    selectedOpenPeriod,
-    showWaitingForData,
-    anomalies,
-  }: MetricDetectorChartData,
+  {timeseriesData, detector, openPeriods}: MetricDetectorChartData,
   theme: Theme
 ): MetricDetectorChartOption {
   const criticalCondition = detector.conditionGroup?.conditions?.find(
@@ -161,7 +104,6 @@ export function getMetricDetectorChartOption(
   const snubaQuery = dataSource.queryObj.snubaQuery;
 
   const series: AreaChartSeries[] = timeseriesData.map(s => s);
-  const areaSeries: AreaChartSeries[] = [];
   const colors = theme.chart.getColorPalette(0);
   // Ensure series data appears below incident/mark lines
   series[0]!.z = 1;
@@ -200,26 +142,10 @@ export function getMetricDetectorChartOption(
   const endDate = dataArr.length > 1 ? new Date(dataArr.at(-1)!.name) : new Date();
   const firstPoint = startDate.getTime();
   const lastPoint = endDate.getTime();
-  const totalDuration = lastPoint - firstPoint;
-  let waitingForDataDuration = 0;
-  let criticalDuration = 0;
-  let warningDuration = 0;
 
   series.push(
     createStatusAreaSeries(theme.colors.green400, firstPoint, lastPoint, minChartValue)
   );
-
-  if (showWaitingForData) {
-    const {startIndex, endIndex} = getWaitingForDataRange(dataArr);
-    const startTime = new Date(dataArr[startIndex]?.name!).getTime();
-    const endTime = new Date(dataArr[endIndex]?.name!).getTime();
-
-    waitingForDataDuration = Math.abs(endTime - startTime);
-
-    series.push(
-      createStatusAreaSeries(theme.colors.gray200, startTime, endTime, minChartValue)
-    );
-  }
 
   if (openPeriods) {
     openPeriods
@@ -247,22 +173,7 @@ export function getMetricDetectorChartOption(
             : theme.colors.red400;
 
         const incidentStartDate = new Date(openPeriod.start).getTime();
-        const incidentCloseDate = openPeriod.end
-          ? new Date(openPeriod.end).getTime()
-          : lastPoint;
-        const incidentStartValue = dataArr.find(
-          point => new Date(point.name).getTime() >= incidentStartDate
-        );
-        series.push(
-          createIncidentSeries(
-            openPeriod,
-            incidentColor,
-            incidentStartDate,
-            incidentStartValue,
-            seriesName ?? series[0]!.seriesName,
-            snubaQuery.aggregate
-          )
-        );
+        series.push(createIncidentSeries(incidentColor, incidentStartDate));
         const areaStart = Math.max(new Date(openPeriod.start).getTime(), firstPoint);
         const areaEnd = Math.min(
           statusChanges.length && statusChanges[0]!.dateCreated
@@ -276,12 +187,6 @@ export function getMetricDetectorChartOption(
           series.push(
             createStatusAreaSeries(areaColor, areaStart, areaEnd, minChartValue)
           );
-
-          if (areaColor === theme.colors.yellow400) {
-            warningDuration += Math.abs(areaEnd - areaStart);
-          } else {
-            criticalDuration += Math.abs(areaEnd - areaStart);
-          }
         }
 
         statusChanges.forEach((activity, idx) => {
@@ -306,36 +211,9 @@ export function getMetricDetectorChartOption(
                 minChartValue
               )
             );
-            if (statusAreaColor === theme.colors.yellow400) {
-              warningDuration += Math.abs(statusAreaEnd - statusAreaStart);
-            } else {
-              criticalDuration += Math.abs(statusAreaEnd - statusAreaStart);
-            }
           }
         });
-
-        if (openPeriod.id === selectedOpenPeriod?.id) {
-          const selectedIncidentColor =
-            incidentColor === theme.colors.yellow400
-              ? theme.colors.yellow100
-              : theme.colors.red100;
-
-          // Is areaSeries used anywhere?
-          areaSeries.push({
-            seriesName: '',
-            type: 'line',
-            markArea: MarkArea({
-              silent: true,
-              itemStyle: {color: color(selectedIncidentColor).alpha(0.42).rgb().string()},
-              data: [[{xAxis: incidentStartDate}, {xAxis: incidentCloseDate}]],
-            }),
-            data: [],
-          });
-        }
       });
-  }
-  if (anomalies) {
-    series.push(...getAnomalyMarkerSeries(anomalies, {startDate, endDate, theme}));
   }
   let maxThresholdValue = 0;
   if (
@@ -390,10 +268,6 @@ export function getMetricDetectorChartOption(
   };
 
   return {
-    criticalDuration,
-    warningDuration,
-    waitingForDataDuration,
-    totalDuration,
     chartOption: {
       isGroupedByDate: true,
       yAxis,
@@ -406,21 +280,6 @@ export function getMetricDetectorChartOption(
       },
     },
   };
-}
-
-function getWaitingForDataRange(dataArr: any) {
-  if (dataArr[0].value > 0) {
-    return {startIndex: 0, endIndex: 0};
-  }
-
-  for (let i = 0; i < dataArr.length; i++) {
-    const dataPoint = dataArr[i];
-    if (dataPoint.value > 0) {
-      return {startIndex: 0, endIndex: i - 1};
-    }
-  }
-
-  return {startIndex: 0, endIndex: dataArr.length - 1};
 }
 
 export function transformSessionResponseToSeries(
