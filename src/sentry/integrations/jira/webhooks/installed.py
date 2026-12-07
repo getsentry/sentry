@@ -19,6 +19,7 @@ from sentry.integrations.base import IntegrationDomain
 from sentry.integrations.jira.integration import JiraIntegrationProvider
 from sentry.integrations.jira.tasks import sync_metadata
 from sentry.integrations.jira.webhooks.base import JiraWebhookBase
+from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.jira_connect_client_key import (
     JiraConnectClientKey,
     get_jira_integration_by_client_key,
@@ -135,18 +136,22 @@ class JiraSentryInstalledWebhook(JiraWebhookBase):
             client_key = state.get("clientKey")
             if client_key != decoded_claims.get("iss"):
                 client_key = None
-            if client_key and data["external_id"] == client_key:
-                # A site already rekeyed to its cloud ID still installs with its clientKey
-                # (the verified `iss` above), so update that integration instead of
-                # creating a second one keyed by clientKey.
-                existing = get_jira_integration_by_client_key(client_key)
-                if existing is not None:
-                    data["external_id"] = existing.external_id
-            integration = ensure_integration(self.provider, data, merge_metadata=True)
-            if client_key:
-                JiraConnectClientKey.objects.update_or_create(
-                    client_key=client_key, defaults={"integration": integration}
-                )
+            with transaction.atomic(router.db_for_write(Integration)):
+                if client_key and data["external_id"] == client_key:
+                    # A site already rekeyed to its cloud ID still installs with its clientKey
+                    # (the verified `iss` above), so update that integration instead of
+                    # creating a second one keyed by clientKey.
+                    existing = get_jira_integration_by_client_key(client_key)
+                    if existing is not None:
+                        # Lock and re-read it: the rekey job locks the same row, so a rekey
+                        # committing after the lookup can't leave us on the old key.
+                        locked = Integration.objects.select_for_update().get(id=existing.id)
+                        data["external_id"] = locked.external_id
+                integration = ensure_integration(self.provider, data, merge_metadata=True)
+                if client_key:
+                    JiraConnectClientKey.objects.update_or_create(
+                        client_key=client_key, defaults={"integration": integration}
+                    )
 
             # Note: Unlike in all other Jira webhooks, we don't call `bind_org_context_from_integration`
             # here, because at this point the integration hasn't yet been bound to an organization. The

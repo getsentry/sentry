@@ -24,7 +24,7 @@ class Migration(CheckedMigration):
     is_post_deployment = False
 
     dependencies = [
-        ("sentry", "1274_drop_group_inbox_table"),
+        ("sentry", "1278_drop_custominboundfilter_updated_by_service_account"),
     ]
 
     operations = [

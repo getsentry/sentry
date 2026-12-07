@@ -272,6 +272,31 @@ class JiraInstalledTest(APITestCase):
         assert integration.metadata["shared_secret"] == self.shared_secret
 
     @responses.activate
+    def test_reinstall_during_rekey_uses_the_new_key(self) -> None:
+        self.add_response()
+        integration = self.create_provider_integration(
+            provider="jira", external_id=self.external_id, metadata={}
+        )
+        stale = Integration.objects.get(id=integration.id)
+        # The rekey job commits after the webhook's lookup returned the clientKey-keyed row.
+        integration.update(external_id="cloud-id")
+        self.create_jira_connect_client_key(integration=integration, client_key=self.external_id)
+
+        with patch(
+            "sentry.integrations.jira.webhooks.installed.get_jira_integration_by_client_key",
+            return_value=stale,
+        ):
+            self.get_success_response(
+                **self.body(),
+                extra_headers=dict(HTTP_AUTHORIZATION="JWT " + self.jwt_token_cdn()),
+            )
+
+        assert list(Integration.objects.filter(provider="jira")) == [integration]
+        assert (
+            JiraConnectClientKey.objects.get(client_key=self.external_id).integration == integration
+        )
+
+    @responses.activate
     def test_records_client_key(self) -> None:
         self.add_response()
 
