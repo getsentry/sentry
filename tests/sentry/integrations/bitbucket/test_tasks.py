@@ -172,6 +172,40 @@ class UpdateRepositoryWebhookTest(TestCase):
 
         assert self.refresh_integration().metadata[WEBHOOK_SECRET_KEY] == SECRET
 
+    @responses.activate
+    def test_up_to_date_repository_finishes_promotion(self, _: MagicMock) -> None:
+        self.repo.update(
+            config={
+                **self.repo.config,
+                WEBHOOK_SECRET_FINGERPRINT_KEY: webhook_secret_fingerprint(SECRET),
+            }
+        )
+
+        self.run_task()
+
+        assert len(responses.calls) == 0
+        assert self.refresh_integration().metadata[WEBHOOK_SECRET_KEY] == SECRET
+
+    @responses.activate
+    def test_inactive_organization_integration_still_promotes(self, _: MagicMock) -> None:
+        self.repo.update(
+            config={
+                **self.repo.config,
+                WEBHOOK_SECRET_FINGERPRINT_KEY: webhook_secret_fingerprint(SECRET),
+            }
+        )
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.org_integration.update(status=ObjectStatus.PENDING_DELETION)
+
+        self.run_task()
+
+        assert len(responses.calls) == 0
+        assert self.refresh_integration().metadata[WEBHOOK_SECRET_KEY] == SECRET
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            assert WEBHOOK_SECRET_FINGERPRINT_KEY not in (
+                OrganizationIntegration.objects.get(id=self.org_integration.id).config
+            )
+
     def test_does_not_promote_a_replaced_pending_secret(self, _: MagicMock) -> None:
         fingerprint = webhook_secret_fingerprint(SECRET)
         with assume_test_silo_mode(SiloMode.CONTROL):

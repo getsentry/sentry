@@ -177,13 +177,17 @@ def _complete_organization_if_ready(
     org_integration = integration_service.get_organization_integration(
         integration_id=integration_id, organization_id=organization_id
     )
-    if org_integration is None or org_integration.status not in REPAIRABLE_ORG_INTEGRATION_STATUSES:
-        return
-    if org_integration.config.get(WEBHOOK_SECRET_FINGERPRINT_KEY) != fingerprint:
+    if (
+        org_integration is not None
+        and org_integration.status in REPAIRABLE_ORG_INTEGRATION_STATUSES
+        and org_integration.config.get(WEBHOOK_SECRET_FINGERPRINT_KEY) != fingerprint
+    ):
         integration_service.update_organization_integration(
             org_integration_id=org_integration.id,
             config={**org_integration.config, WEBHOOK_SECRET_FINGERPRINT_KEY: fingerprint},
         )
+    # Promotion only waits on active organization integrations, so an organization that
+    # is no longer repairable may be the last one holding it up.
     _promote_pending_secret(integration_id, fingerprint)
 
 
@@ -255,6 +259,10 @@ def update_repository_webhook(
                 return
             if repo.config.get(WEBHOOK_SECRET_FINGERPRINT_KEY) == fingerprint:
                 outcome = "up_to_date"
+                # A retry may land here after the fingerprint was saved but before the
+                # organization finished, so finish it while the secret is still pending.
+                if PENDING_WEBHOOK_SECRET_KEY in integration.metadata:
+                    _complete_organization_if_ready(integration_id, organization_id, fingerprint)
                 return
             repo_name = repo.config.get("name")
             if not repo_name:
