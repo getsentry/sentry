@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import secrets
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from string import ascii_letters, digits
 from typing import Any, ClassVar
 
@@ -58,6 +58,7 @@ MAX_USERNAME_LENGTH = 128
 MAX_EMAIL_LENGTH = 200
 RANDOM_PASSWORD_ALPHABET = ascii_letters + digits
 RANDOM_PASSWORD_LENGTH = 32
+STAFF_ACCESS_FIELDS = frozenset(("is_staff", "is_superuser"))
 
 
 class UserManager(BaseManager["User"], DjangoUserManager["User"]):
@@ -218,8 +219,9 @@ class User(Model, AbstractBaseUser):
             transaction.atomic(using=router.db_for_write(User)),
             flush=False,
         ):
+            staff_before_write = User.read_staff_access(self.pk, written_fields=kwds.keys())
             result = super().update(*args, **kwds)
-            for outbox in self.outboxes_for_update():
+            for outbox in self.outboxes_for_update(staff_before_write=staff_before_write):
                 outbox.save()
             return result
 
@@ -247,8 +249,10 @@ class User(Model, AbstractBaseUser):
                             if User.objects.filter(email=self.email).count() == 1
                             else None
                         )
+                written_fields = kwargs.get("update_fields")
+                staff_before_write = User.read_staff_access(self.pk, written_fields=written_fields)
                 result = super().save(*args, **kwargs)
-                for outbox in self.outboxes_for_update():
+                for outbox in self.outboxes_for_update(staff_before_write=staff_before_write):
                     outbox.save()
                 return result
         except IntegrityError:
@@ -358,7 +362,11 @@ class User(Model, AbstractBaseUser):
             self.send_confirm_email_singular(email, is_new_user)
 
     @staticmethod
-    def read_staff_access(user_id: int) -> bool:
+    def read_staff_access(user_id: int | None, written_fields: Iterable[str] | None = None) -> bool:
+        if user_id is None:
+            return False
+        if written_fields is not None and STAFF_ACCESS_FIELDS.isdisjoint(written_fields):
+            return False
         stored_row = User.objects.filter(pk=user_id).values_list("is_staff", "is_superuser")
         stored_flags = stored_row.first()
         if stored_flags is None:
@@ -366,8 +374,11 @@ class User(Model, AbstractBaseUser):
         is_staff, is_superuser = stored_flags
         return is_staff or is_superuser
 
-    def outboxes_for_update(self, is_user_delete: bool = False) -> list[ControlOutboxBase]:
-        involves_staff = self.is_staff or self.is_superuser
+    def outboxes_for_update(
+        self, is_user_delete: bool = False, staff_before_write: bool = False
+    ) -> list[ControlOutboxBase]:
+        staff_after_write = self.is_staff or self.is_superuser
+        involves_staff = staff_before_write or staff_after_write
         return User.outboxes_for_user_update(
             self.id, is_user_delete=is_user_delete, involves_staff=involves_staff
         )
@@ -381,7 +392,8 @@ class User(Model, AbstractBaseUser):
         # a member of any organizations in that cell.
         if is_user_delete:
             user_cells = set(find_all_cell_names())
-        # Staff can open _admin in any cell, so any cell may cache them.
+        # Staff can open _admin in any cell, so any cell may cache them, including
+        # a user whose staff access this change removes.
         elif involves_staff:
             user_cells = set(find_all_cell_names())
         else:
