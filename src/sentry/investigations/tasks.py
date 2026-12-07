@@ -13,6 +13,7 @@ from sentry.notebooks.models import Notebook, NotebookWorkflowRun
 from sentry.notifications.platform.templates.seer import SeerInvestigationNextStep
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
+    has_written_metadata,
     reply_with_next_steps,
     update_investigation_work_object,
 )
@@ -23,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 REPORT_READY_NODE = "notebook/metadata"
 NEXT_STEPS_NODE = "notebook/next_steps"
+JUDGE_NODE = "judge"
+BROAD_SCAN_NODE = "broad_scan"
 HYPOTHESIS_KEY_PREFIX = "hypothesis-"
 
 
@@ -65,6 +68,35 @@ def _get_next_steps(run_id: int) -> list[SeerInvestigationNextStep]:
     ]
 
 
+def _get_judged_alert(run_id: int) -> tuple[str, str] | None:
+    """
+    The alert's headline and summary once the hypotheses are judged, before the notebook is
+    written: the most confident supported hypothesis and the broad scan's summary. None when
+    nothing was supported.
+    """
+    judgments = WorkflowNodeRun.objects.filter(
+        run_id=run_id,
+        checkpoint__status="succeeded",
+        checkpoint__state__output_schema="HypothesisJudgmentArtifact",
+        checkpoint__state__output__verdict="supported",
+    ).values_list(
+        "checkpoint__state__output__confidence", "checkpoint__state__input__hypothesis__statement"
+    )
+    supported = [
+        (confidence if isinstance(confidence, (int, float)) else 0, statement)
+        for confidence, statement in judgments
+        if isinstance(statement, str) and statement
+    ]
+    summaries = WorkflowNodeRun.objects.filter(
+        run_id=run_id, checkpoint__node_id=BROAD_SCAN_NODE, checkpoint__status="succeeded"
+    ).values_list("checkpoint__state__output__summary", flat=True)[:1]
+    summary = next(iter(summaries), None)
+    if not supported or not isinstance(summary, str) or not summary:
+        return None
+    _, headline = max(supported, key=lambda judgment: judgment[0])
+    return headline, summary
+
+
 def _get_succeeded_nodes(events: list[WorkflowRunEvent]) -> set[str]:
     return {
         event.payload.get("node_id")
@@ -103,7 +135,9 @@ def handle_workflow_run_events(run_id: int) -> None:
             handled_at=timezone.now()
         )
     succeeded = _get_succeeded_nodes(events)
-    if REPORT_READY_NODE in succeeded and _has_supported_primary_hypothesis(run_id):
+    if (JUDGE_NODE in succeeded and _get_judged_alert(run_id)) or (
+        REPORT_READY_NODE in succeeded and _has_supported_primary_hypothesis(run_id)
+    ):
         announce_workflow_report.delay(run_id)
     if NEXT_STEPS_NODE in succeeded:
         reply_with_workflow_next_steps.delay(run_id)
@@ -136,8 +170,14 @@ def announce_workflow_report(run_id: int) -> None:
             extra={"run_id": run_id, "organization_id": organization.id},
         )
         return
+    judged = None
+    if not has_written_metadata(investigation=investigation, workflow_run_id=str(run.uuid)):
+        judged = _get_judged_alert(run_id)
+    headline, summary = judged or (investigation.title, investigation.summary)
     announce_investigation(
         investigation=investigation,
+        headline=headline,
+        summary=summary,
         workflow_run_id=str(run.uuid),
         integration_id=min(integration.id for integration in integrations),
         channel_id=channel_id,
