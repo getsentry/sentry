@@ -62,6 +62,7 @@ from sentry.seer.workflows.base import (
     validate_project_ids,
 )
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
+from sentry.service_accounts.auth import resolve_service_account
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
@@ -307,11 +308,31 @@ def _start_autofix_workflow(
         "execution_id": execution_id,
         "request_id": str(request_id),
     }
+    # The workflow runs as the automation's service account, which also owns the workflow run.
+    config = run.get_run().workflow_config
+    service_account = (
+        resolve_service_account(config.service_account_id, run.organization_id)
+        if config is not None and config.service_account_id is not None
+        else None
+    )
+    if service_account is None:
+        logger.warning("seer.workflow.autofix_no_service_account", extra=log_extra)
+        run.complete_execution(
+            execution_id,
+            error=WorkflowRunError(
+                code="service_account_unavailable",
+                message="The automation has no service account.",
+            ),
+        )
+        return
+    principal, credential = service_account
     try:
-        # TODO: Send the workflow's input and act as the automation's service account.
+        # TODO: Send the workflow's input.
         response = client.post(
             path=f"/organizations/{run.organization_id}/investigation-workflows/runs/",
             data={"workflow": "autofix", "requestId": str(request_id)},
+            user=principal,
+            auth=credential,
         )
     except client.ApiError:
         logger.exception("seer.workflow.autofix_failed", extra=log_extra)
