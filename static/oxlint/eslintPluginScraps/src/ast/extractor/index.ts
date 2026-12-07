@@ -145,7 +145,7 @@ export function createStyleVisitors(
       if (
         checkStatic &&
         ((value.type === 'Literal' && typeof value.value === 'string') ||
-          (value.type === 'TemplateLiteral' && value.expressions.length === 0))
+          value.type === 'TemplateLiteral')
       ) {
         checkStatic(propertyName, {
           kind: 'object',
@@ -163,8 +163,8 @@ export function createStyleVisitors(
       if (!styled) {
         return;
       }
-      const source = context.sourceCode.getText(node.quasi);
-      const declarations = parseCssTemplate(node.quasi, source) ?? [];
+      const declarations =
+        parseCssTemplate(node.quasi, context.sourceCode.getText(node.quasi)) ?? [];
       for (const declaration of declarations) {
         if (isDisabledByCssDirective(declaration, context.id)) {
           continue;
@@ -172,17 +172,13 @@ export function createStyleVisitors(
         for (const {expression} of declaration.interpolations) {
           checkValue(declaration.name, expression);
         }
-        if (checkStatic && declaration.sourceRange) {
-          const colon = source.indexOf(':', declaration.sourceRange[0]);
-          const offset = source.indexOf(declaration.value, colon + 1);
-          if (colon !== -1 && offset !== -1) {
-            checkStatic(declaration.name, {
-              kind: styled.kind,
-              node: node.quasi,
-              start: node.quasi.range[0] + offset,
-              value: declaration.value,
-            });
-          }
+        if (checkStatic && declaration.written) {
+          checkStatic(declaration.name, {
+            kind: styled.kind,
+            node: node.quasi,
+            start: node.quasi.range[0] + declaration.written.start,
+            value: declaration.written.text,
+          });
         }
       }
     },

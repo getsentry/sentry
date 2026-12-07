@@ -152,6 +152,57 @@ ruleTester.run('prefer-tokens', preferTokens, {
       ],
     },
     {
+      name: 'values around a comment',
+      code: `${emotion}const C = styled.div\`
+  padding: 8px /* gap */ 4px;
+\`;`,
+      errors: [
+        {
+          messageId: 'useToken',
+          data: {value: '8px', tokens: '`theme.space.md`'},
+          line: 3,
+          column: 11,
+          endColumn: 14,
+          suggestions: [
+            suggestion(
+              '8px',
+              '${p => p.theme.space.md}',
+              `${emotion}const C = styled.div\`
+  padding: \${p => p.theme.space.md} /* gap */ 4px;
+\`;`
+            ),
+          ],
+        },
+        {
+          messageId: 'useToken',
+          data: {value: '4px', tokens: '`theme.space.xs`'},
+          line: 3,
+          column: 25,
+          endColumn: 28,
+          suggestions: [
+            suggestion(
+              '4px',
+              '${p => p.theme.space.xs}',
+              `${emotion}const C = styled.div\`
+  padding: 8px /* gap */ \${p => p.theme.space.xs};
+\`;`
+            ),
+          ],
+        },
+      ],
+    },
+    {
+      name: 'object style template with an interpolation',
+      code: `${emotion}const C = styled.div({padding: \`8px \${gap}\`});`,
+      errors: [
+        {
+          messageId: 'useToken',
+          data: {value: '8px', tokens: '`theme.space.md`'},
+          suggestions: [],
+        },
+      ],
+    },
+    {
       name: 'css templates and object styles report without suggestions',
       code: `${emotion}const block = css\`
   gap: 8px;

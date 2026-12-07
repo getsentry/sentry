@@ -68,6 +68,12 @@ export const themeVariables = {
     [data-color-scheme='dark'] {
       --scraps-background-primary: #27232d;
     }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --scraps-space-3xl: 32px;
+      }
+    }
   }
 }
 `,
@@ -114,6 +120,22 @@ describe('findMatchingTokens', () => {
     expect(findMatchingTokens('padding', '8px')).toEqual(['space.md']);
     expect(findMatchingTokens('border-radius', '8px')).toEqual(['radius.lg']);
     expect(findMatchingTokens('width', '8px')).toEqual([]);
+  });
+
+  it('lists sans font weights before mono weights', () => {
+    expect(findMatchingTokens('font-weight', '500')).toEqual([
+      'font.weight.sans.medium',
+      'font.weight.mono.medium',
+    ]);
+  });
+
+  it('matches border color tokens', () => {
+    const border = readThemeTokens().find(
+      token => token.path === 'tokens.border.primary'
+    )!;
+    expect(findMatchingTokens('border-color', border.value)).toContain(
+      'tokens.border.primary'
+    );
   });
 
   it('matches color tokens whose category allows the property', () => {

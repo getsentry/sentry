@@ -161,19 +161,28 @@ export function findMatchingTokens(property: string, value: string): string[] {
     normalizeCssValue(token.value)
   );
   const prefix = `${scale.theme.replace(/^theme\./, '')}.`;
-  return (tokensByValue.get(normalizeCssValue(value)) ?? []).flatMap(({path}) => {
-    if (!path.startsWith(prefix)) {
-      return [];
-    }
-    if (prefix === 'tokens.') {
-      const tokenPath = path.slice(prefix.length);
-      if (
-        !SUGGESTED_GROUPS.has(tokenPath.split('.')[0]!) ||
-        !findRuleForToken(tokenPath)?.allowedProperties.has(property)
-      ) {
+  const matches = (tokensByValue.get(normalizeCssValue(value)) ?? []).flatMap(
+    ({path}) => {
+      if (!path.startsWith(prefix)) {
         return [];
       }
+      if (prefix === 'tokens.') {
+        const tokenPath = path.slice(prefix.length);
+        if (
+          !SUGGESTED_GROUPS.has(tokenPath.split('.')[0]!) ||
+          !findRuleForToken(tokenPath)?.allowedProperties.has(property)
+        ) {
+          return [];
+        }
+      }
+      return [path];
     }
-    return [path];
-  });
+  );
+  // Most text is set in the sans font, so its weights come first. Editors and
+  // --fix-suggestions apply the first suggestion.
+  return matches.sort((a, b) => Number(isMono(a)) - Number(isMono(b)));
+}
+
+function isMono(path: string) {
+  return path.startsWith('font.weight.mono.');
 }

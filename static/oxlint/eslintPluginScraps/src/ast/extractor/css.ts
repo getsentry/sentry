@@ -12,7 +12,13 @@ type CssNode = {
   nodes?: CssNode[];
   params?: string;
   prop?: string;
-  raws?: {afterName?: string; before?: string; between?: string; params?: {raw?: string}};
+  raws?: {
+    afterName?: string;
+    before?: string;
+    between?: string;
+    params?: {raw?: string};
+    value?: {raw?: string};
+  };
   selector?: string;
   source?: {
     end?: {line?: number; offset?: number};
@@ -41,6 +47,8 @@ export interface ParsedCssDeclaration {
   root: boolean;
   sourceRange: [number, number] | null;
   value: string;
+  /** The value as written, including comments, and its offset in the template source. */
+  written: {start: number; text: string} | null;
 }
 
 export interface ParsedCssAtRule {
@@ -281,6 +289,10 @@ export function parseCssTemplate(
           root: isRoot,
           sourceRange,
           value: node.value,
+          written:
+            start === undefined
+              ? null
+              : {start: start - PREFIX.length, text: node.raws?.value?.raw ?? node.value},
         });
       } else if (node.nodes) {
         walk(
