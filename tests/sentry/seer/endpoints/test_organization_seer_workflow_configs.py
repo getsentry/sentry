@@ -2030,9 +2030,18 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
 
         assert response.data["actionSettings"] == {"prompt": "Check checkout latency"}
 
-    def test_scheduled_investigation_requires_a_prompt_or_a_skill(self) -> None:
+    def test_scheduled_investigation_without_action_settings(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            projectIds=[self.project.id],
+            status_code=201,
+        )
+
+        assert not response.data["actionSettings"]
+
+    def test_scheduled_investigation_rejects_invalid_action_settings(self) -> None:
         invalid: list[dict[str, Any]] = [
-            {},
             {"actionSettings": {}},
             {"actionSettings": {**PROMPT, "skill": "agentic_triage"}},
         ]
