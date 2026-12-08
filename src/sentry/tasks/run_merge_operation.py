@@ -1,5 +1,4 @@
 from datetime import timedelta
-from functools import partial
 from uuid import UUID
 
 from django.utils import timezone
@@ -102,35 +101,43 @@ def send_end_merge(operation: IssueMergeOperation, token: UUID) -> bool:
 
 
 def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> None:
+    """Sample all sources, move one batch of related rows, or finish the current source.
+
+    Each call commits its changes together with the cursor the next task will read.
+    """
     cursor = operation.batch_cursor
-    state = cursor["eventstream_state"]
-    advance = partial(operation.apply_batch, worker_token=token, lease_duration=LEASE)
+    eventstream_state = cursor["eventstream_state"]
     project_id = operation.project_id
     if not operation.sample_event_ids_by_source:
         samples = get_merge_samples(project_id, operation.source_group_ids)
         if len(samples) != len(operation.source_group_ids):
             raise Group.DoesNotExist("A merge source disappeared before sampling")
-        with advance(next_cursor={**cursor, "source_index": 0}) as locked:
-            locked.update(sample_event_ids_by_source=samples)
+        with operation.apply_batch(
+            worker_token=token, lease_duration=LEASE, next_cursor={**cursor, "source_index": 0}
+        ) as locked_operation:
+            locked_operation.update(sample_event_ids_by_source=samples)
         metrics.incr("merge.started")
         return
 
-    index = cursor["source_index"]
+    source_index = cursor["source_index"]
+    source_id = operation.source_group_ids[source_index]
     groups = Group.objects.filter(project_id=project_id).select_related("project")
-    source = groups.get(id=operation.source_group_ids[index])
+    source = groups.get(id=source_id)
     destination = groups.get(id=operation.destination_group_id)
     batch = next_merge_object_batch(source, destination)
     if batch:
-        with advance(next_cursor={**cursor, **batch.position}):
-            batch.move(destination, state.get("transaction_id"))
+        with operation.apply_batch(
+            worker_token=token, lease_duration=LEASE, next_cursor={**cursor, **batch.position}
+        ):
+            batch.move(destination, eventstream_state.get("transaction_id"))
         return
 
-    next_cursor = {"eventstream_state": state, "source_index": index + 1}
-    with advance(next_cursor=next_cursor):
+    next_cursor = {"eventstream_state": eventstream_state, "source_index": source_index + 1}
+    with operation.apply_batch(worker_token=token, lease_duration=LEASE, next_cursor=next_cursor):
         # Reload both issues under lock so overlapping contributions use the survivor's
         # latest counts and dates. Deleting the source commits with the cursor advance.
         locked_groups = groups.select_for_update(of=("self",))
-        source = locked_groups.get(id=source.id)
+        source = locked_groups.get(id=source_id)
         destination = locked_groups.get(id=destination.id)
         # Ingestion can attach a fingerprint between the last batch scan and this lock.
         GroupHash.objects.filter(project_id=project_id, group=source).update(group=destination)
@@ -146,8 +153,8 @@ def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> None:
     delete_logger.info(
         "object.delete.executed",
         extra={
-            "object_id": operation.source_group_ids[index],
-            "transaction_id": state.get("transaction_id"),
+            "object_id": source_id,
+            "transaction_id": eventstream_state.get("transaction_id"),
             "model": Group.__name__,
         },
     )
