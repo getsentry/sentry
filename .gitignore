@@ -95,8 +95,7 @@ agents.lock
 .agents/skills/iterate-pr/
 .agents/skills/security-review/
 .agents/skills/skill-creator/
-.agents/skills/skil
-l-scanner/
+.agents/skills/skill-scanner/
 .agents/skills/sred-project-organizer/
 .agents/skills/sred-work-summary/
 .agents/skills/warden/
