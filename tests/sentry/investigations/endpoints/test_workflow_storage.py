@@ -111,7 +111,7 @@ class WorkflowStorageTest(APITestCase):
             source_type=NotebookSourceType.DETECTOR,
             source_key=self.checkpoint["request_id"],
             source_revision=1,
-            title="Investigating errors spike: 200 vs 10 (production)",
+            title="Investigating errors spike (production)",
         )
         self.payload["destination"] = {"projectIds": [], "notebookId": str(notebook.id)}
         response = self.client.post(self.url, self.payload, format="json", **self.system)

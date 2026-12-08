@@ -151,8 +151,8 @@ def _anomaly(evidence: AnomalyEvidence, environment: str = "production") -> Anom
                 "series": {"dataset": "spans", "aggregate": "p95(span.duration)", "query": ""},
             },
             "production",
-            "Investigating p95 slowdown on SELECT * FROM sentry_organization WHERE id = %s: "
-            "2.1s vs 38ms (production)",
+            "Investigating p95 slowdown on SELECT * FROM sentry_organization WHERE id = %s "
+            "(production)",
         ),
         (
             {
@@ -166,7 +166,7 @@ def _anomaly(evidence: AnomalyEvidence, environment: str = "production") -> Anom
                 "series": {"dataset": "spans", "aggregate": "failure_rate()", "query": ""},
             },
             "",
-            f"Investigating failure rate spike on /api/{'x' * 74}…: 4.2% vs 0.8%",
+            f"Investigating failure rate spike on /api/{'x' * 74}…",
         ),
         (
             {

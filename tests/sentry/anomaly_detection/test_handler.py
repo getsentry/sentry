@@ -152,7 +152,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             "occurrenceId": notebook.source_key,
         }
         assert notebook.created_by_service_account_id == self.service_account_id
-        assert notebook.title == "Investigating errors spike: 200 vs 10 (production)"
+        assert notebook.title == "Investigating errors spike (production)"
         assert list(notebook.projects.all()) == [self.project]
         self.seer.assert_called_once_with(
             "POST",

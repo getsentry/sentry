@@ -636,21 +636,10 @@ def _anomaly_change(change_type: ChangeType) -> str:
             assert_never(change_type)
 
 
-def _anomaly_value(metric: Metric, value: float) -> str:
-    match metric:
-        case Metric.P95_DURATION:
-            return f"{value / 1000:.1f}s" if value >= 1000 else f"{value:.0f}ms"
-        case Metric.FAILURE_RATE | Metric.ERRORS_PER_REQUEST | Metric.FAILED_PER_REQUEST:
-            return f"{value:.1%}"
-        case Metric.COUNT | Metric.COUNT_SAMPLE | Metric.COUNT_UNIQUE_USER:
-            return f"{value:,.0f}"
-        case _:
-            assert_never(metric)
-
-
 def anomaly_investigation_title(input: AnomalyInput) -> str:
     """The notebook's title until Seer names it, built from what the detector saw move,
-    e.g. "Investigating p95 slowdown on SELECT ... FROM users: 412ms vs 38ms (production)".
+    e.g. "Investigating p95 slowdown on SELECT ... FROM users (production)". Values are left
+    out because the evidence does not say what unit they are in.
     """
     evidence = input["evidence"]
     metric = Metric(evidence["metric"])
@@ -662,9 +651,6 @@ def anomaly_investigation_title(input: AnomalyInput) -> str:
         if len(dimension) > _TITLE_DIMENSION_CHARS:
             dimension = dimension[: _TITLE_DIMENSION_CHARS - 1] + "…"
         title += f" on {dimension}"
-    actual, expected = evidence.get("actual"), evidence.get("expected")
-    if actual is not None and expected is not None:
-        title += f": {_anomaly_value(metric, actual)} vs {_anomaly_value(metric, expected)}"
     if input["environment"]:
         title += f" ({input['environment']})"
     return title
