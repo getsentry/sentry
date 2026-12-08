@@ -349,8 +349,9 @@ export function SeerExplorerContent({
   const showQuestionBar = isQuestionPending && !!currentQuestion;
 
   // - Credits ----------------------------------------------------------------
-  // Checked only while the composer is up. The approval and question bars
-  // replace it while Seer waits on an answer to a message it already has.
+  // Checked only while the composer is up. A read-only or failed chat takes no
+  // message, and the approval and question bars replace the composer while Seer
+  // waits on an answer to a message it already has.
   const isComposerShown =
     !readOnly && !showLoadError && !showFileApprovalBar && !showQuestionBar;
   const {
@@ -365,9 +366,10 @@ export function SeerExplorerContent({
     requestError,
     sessionData,
   });
-  // A forwarded question waits for the check (see the auto-submit below) and goes
-  // first. The user's own sends wait too, or one would land ahead of it and the
-  // forwarded question would be dropped, or sent after it.
+  // A question forwarded from elsewhere waits for that check (see the
+  // auto-submit below) and goes first. Until it does, the user's own sends wait
+  // too, or one would land ahead of it and the forwarded question would be
+  // dropped, or sent after it.
   const isForwardedQueryWaiting =
     !hasCheckedSinceMount &&
     !!initialQuery?.trim() &&
@@ -376,9 +378,10 @@ export function SeerExplorerContent({
   // `/investigate`, and the autofix embeds.
   const isSendBlocked = !hasEnoughCredits || isForwardedQueryWaiting;
   // An autofix card that can't afford its next step keeps its buttons, disabled,
-  // and leaves the notice to the composer. The chat's own notice wins, so the
-  // card's waits for the chat's check to answer. While an approval or question
-  // bar replaces the composer, the card shows its own.
+  // and leaves the notice to the composer, where it stays in view. The chat's
+  // own notice wins, so the card's waits for the chat's check to answer. While
+  // the approval or question bar stands in for the composer, there's nowhere to
+  // put it, so cards show their own.
   const {isAutofixOutOfCredits, autofixDenialReason, reportOutOfCredits} =
     useAutofixOutOfCreditsEmbeds();
 
