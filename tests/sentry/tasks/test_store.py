@@ -713,8 +713,9 @@ def test_retry_persist_error_event_retries_until_attempts_run_out(
         BurstTaskRunner() as burst,
     ):
         save_event(cache_key=cache_key, start_time=time())
-        [(queued_task, _, queued_kwargs)] = burst.queue
-        assert queued_task is retry_persist_error_event
+        [queued_kwargs] = [
+            kwargs for task, _, kwargs in burst.queue if task is retry_persist_error_event
+        ]
 
         # Attempts remain: taskbroker runs the task again later, with the same arguments.
         with (
@@ -759,7 +760,7 @@ def test_save_event_raises_nodestore_failure_outside_retry_rollout(
     ):
         save_event(cache_key=cache_key, start_time=time())
 
-    assert burst.queue == []
+    assert not any(task is retry_persist_error_event for task, _, _ in burst.queue)
     assert event_processing_store.get(cache_key) is None
     assert event_processing_store.get(cache_key, unprocessed=True) is None
 

@@ -582,8 +582,9 @@ def _save_event_nodestore_timeout(
     timeout_seconds: float,
 ) -> contextlib.AbstractContextManager[object]:
     """
-    Bounds nodestore calls so a stuck write is retried, or fails, before the task's
-    processing deadline is exceeded.
+    Applies the existing nodestore time limit (`cap_bigtable_operation_timeout`) unless
+    its kill switch option is set. Bounds nodestore calls so a stuck write is retried,
+    or fails, before the task's processing deadline is exceeded.
     """
     if options.get("store.save-event.bigtable-operation-timeout.disabled"):
         return contextlib.nullcontext()
