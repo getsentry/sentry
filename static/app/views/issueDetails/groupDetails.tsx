@@ -24,7 +24,6 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {TourContextProvider} from 'sentry/components/tours/components';
 import {useAssistant} from 'sentry/components/tours/useAssistant';
 import {t} from 'sentry/locale';
-import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';
 import {GroupStore} from 'sentry/stores/groupStore';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
@@ -726,14 +725,12 @@ function GroupDetailsContentInner({
     return (
       <Navigate
         replace
-        to={legacyLocationDescriptorToTo(
-          makeSeerLocation({
-            organization,
-            groupId: group.id,
-            action: seerRedirectQuery.seerDrawerAction ?? undefined,
-            query: location.query,
-          })
-        )}
+        to={makeSeerLocation({
+          organization,
+          groupId: group.id,
+          action: seerRedirectQuery.seerDrawerAction ?? undefined,
+          query: location.query,
+        })}
       />
     );
   }
