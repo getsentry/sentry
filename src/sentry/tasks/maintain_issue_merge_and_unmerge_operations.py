@@ -25,6 +25,8 @@ from sentry.taskworker.namespaces import issues_merge_tasks
 from sentry.types.cell import get_local_cell
 from sentry.utils import metrics
 
+logger = logging.getLogger(__name__)
+
 MAX_WAIT_FOR_SNUBA = timedelta(hours=25)
 # Give a dispatched task time to start before counting another missed delivery.
 DISPATCH_GRACE = timedelta(minutes=10)
@@ -119,9 +121,9 @@ def recover_stalled_operations(
         eligible |= REFRESH_READY_TO_CLAIM
     stalled = model.objects.filter(eligible, date_updated__lte=Now() - DISPATCH_GRACE)
     rows = stalled.values_list(
-        "id", "project_id", "status", "retries_without_progress", "batch_cursor"
+        "id", "project_id", "status", "retries_without_progress", "batch_cursor", "lease_expires_at"
     )
-    for operation_id, project_id, status, retries, cursor in operation_page(
+    for operation_id, project_id, status, retries, cursor, lease_expires_at in operation_page(
         rows, f"issue-merge-recovery:before-id:{kind}", size
     ):
         if killswitch_matches_context(f"{kind}.killswitch-projects", {"project_id": project_id}):
@@ -130,6 +132,18 @@ def recover_stalled_operations(
         # The worker may have renewed its lease or committed a batch since the scan.
         # Only retry or mark it as needing attention if the row is still stalled.
         still_stalled = stalled.filter(id=operation_id)
+        fields = {
+            "kind": kind,
+            "operation_id": operation_id,
+            "project_id": project_id,
+            "status": status,
+            "batch_cursor": {
+                k: cursor[k]
+                for k in ("source_index", "model", "last_object_id", "position")
+                if k in cursor
+            },
+            "lease_expires_at": lease_expires_at.isoformat() if lease_expires_at else None,
+        }
         if retries >= MAX_RECOVERY_ATTEMPTS:
             if still_stalled.update(
                 status=OperationStatus.NEEDS_ATTENTION,
@@ -138,15 +152,10 @@ def recover_stalled_operations(
                 date_updated=Now(),
             ):
                 logger.error(
-                    "issue_merge.recovery.exhausted",
+                    "issue_move.needs_attention",
                     extra={
-                        "kind": kind,
-                        "operation_id": operation_id,
-                        "project_id": project_id,
-                        "status": status,
-                        "batch_cursor": {
-                            k: v for k, v in cursor.items() if k != "eventstream_state"
-                        },
+                        **fields,
+                        "reason": "retries_exhausted",
                         "retries_without_progress": retries,
                     },
                 )
@@ -154,12 +163,18 @@ def recover_stalled_operations(
         # Record the attempt before dispatch so a missed delivery also counts.
         if not still_stalled.update(retries_without_progress=retries + 1, date_updated=Now()):
             continue
-        if status == OperationStatus.REFRESHING_SOURCE:
-            refresh_unmerge_source_group_records.delay(project_id, operation_id)
-        elif model is IssueMergeOperation:
-            run_merge_operation.delay(project_id, operation_id)
-        else:
-            run_unmerge_operation.delay(project_id, operation_id)
+        attempt = {**fields, "retries_without_progress": retries + 1}
+        logger.info("issue_move.recovery_retry_requested", extra=attempt)
+        try:
+            if status == OperationStatus.REFRESHING_SOURCE:
+                refresh_unmerge_source_group_records.delay(project_id, operation_id)
+            elif model is IssueMergeOperation:
+                run_merge_operation.delay(project_id, operation_id)
+            else:
+                run_unmerge_operation.delay(project_id, operation_id)
+        except Exception:
+            logger.exception("issue_move.recovery_dispatch_failed", extra=attempt)
+            raise
 
 
 @instrumented_task(

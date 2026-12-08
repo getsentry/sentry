@@ -2,6 +2,7 @@ from datetime import timedelta
 from unittest.mock import call, patch
 from uuid import uuid4
 
+import pytest
 from django.utils import timezone
 
 from sentry.issues.models.issuemergeoperation import (
@@ -196,6 +197,9 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
             date_updated=overdue,
         )
         with (
+            self.assertLogs(
+                "sentry.tasks.maintain_issue_merge_and_unmerge_operations", level="INFO"
+            ) as logs,
             self.options({"issues.merge-recovery.batch-size": 5}),
             patch.object(run_merge_operation, "delay") as run_merge,
             patch.object(run_unmerge_operation, "delay") as run_unmerge,
@@ -204,6 +208,18 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
             maintain_issue_merge_and_unmerge_operations()
         run_merge.assert_called_once_with(merge.project_id, merge.id)
         run_unmerge.assert_called_once_with(unmerge.project_id, unmerge.id)
+        assert [r.msg for r in logs.records] == ["issue_move.recovery_retry_requested"] * 2
+        merge_retry, unmerge_retry = (vars(r) for r in logs.records)
+        assert (merge_retry["kind"], merge_retry["operation_id"]) == ("merge", merge.id)
+        assert merge_retry["batch_cursor"] == {}
+        assert merge_retry["lease_expires_at"] is None
+        assert (unmerge_retry["kind"], unmerge_retry["operation_id"]) == ("unmerge", unmerge.id)
+        assert unmerge_retry["lease_expires_at"] == overdue.isoformat()
+        assert (
+            merge_retry["retries_without_progress"]
+            == unmerge_retry["retries_without_progress"]
+            == 1
+        )
         merge.refresh_from_db()
         unmerge.refresh_from_db()
         assert merge.retries_without_progress == unmerge.retries_without_progress == 1
@@ -218,6 +234,26 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
             pass
         unmerge.refresh_from_db()
         assert unmerge.retries_without_progress == 0
+
+    def test_recovery_logs_a_failed_dispatch_for_the_same_attempt(self) -> None:
+        operation = self.create_issue_unmerge_operation(3, ["a" * 32])
+        operation.update(date_updated=before_now(minutes=20))
+        with (
+            self.options({"issues.merge-recovery.batch-size": 1}),
+            self.assertLogs("sentry.tasks.maintain_issue_merge_and_unmerge_operations") as logs,
+            patch.object(
+                run_unmerge_operation, "delay", side_effect=RuntimeError("enqueue failed")
+            ),
+            pytest.raises(RuntimeError, match="enqueue failed"),
+        ):
+            maintain_issue_merge_and_unmerge_operations()
+        requested, failed = logs.records
+        assert requested.msg == "issue_move.recovery_retry_requested"
+        assert failed.msg == "issue_move.recovery_dispatch_failed"
+        assert failed.exc_info
+        for record in (requested, failed):
+            assert vars(record)["operation_id"] == operation.id
+            assert vars(record)["retries_without_progress"] == 1
 
     def test_recovers_queued_unmerge_with_empty_cursor(self) -> None:
         unmerge = self.create_issue_unmerge_operation(3, ["a" * 32])
@@ -343,13 +379,15 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
 
         dispatch.assert_not_called()
         alert.assert_called_once_with(
-            "issue_merge.recovery.exhausted",
+            "issue_move.needs_attention",
             extra={
                 "kind": "unmerge",
                 "operation_id": operation.id,
                 "project_id": operation.project_id,
                 "status": OperationStatus.MOVING,
                 "batch_cursor": {},
+                "lease_expires_at": expired.isoformat(),
+                "reason": "retries_exhausted",
                 "retries_without_progress": MAX_RECOVERY_ATTEMPTS,
             },
         )
