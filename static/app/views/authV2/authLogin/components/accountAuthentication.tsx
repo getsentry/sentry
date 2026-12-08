@@ -93,8 +93,13 @@ function AccountAuthenticationRoot({
   );
   const authProviderButtons = [...builtInProviderButtons, ...socialProviderButtons];
   const hasAuthProviderButtons = authProviderButtons.length > 0;
+  // More than three buttons in one row truncates their labels on the narrow
+  // login card, so wrap into rows of at most three, balanced across rows.
+  const authProviderColumns = Math.ceil(
+    authProviderButtons.length / Math.ceil(authProviderButtons.length / 3)
+  );
   const authProviderGrid = hasAuthProviderButtons ? (
-    <Grid columns={`repeat(${authProviderButtons.length}, minmax(0, 1fr))`} gap="sm">
+    <Grid columns={`repeat(${authProviderColumns}, minmax(0, 1fr))`} gap="sm">
       {authProviderButtons.map(button => (
         <LinkButton key={button.id} href={button.href} icon={button.icon} size="sm">
           {button.label}
