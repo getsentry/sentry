@@ -47,6 +47,7 @@ from sentry.seer.entrypoints.slack.messaging import (
     edit_thread_message,
     get_latest_thread_per_channel,
     schedule_all_thread_updates,
+    send_all_thread_updates_in_order,
     send_thread_update,
     update_existing_message,
 )
@@ -444,13 +445,19 @@ class SlackAutofixEntrypoint(
                 continue
             if message is not None:
                 messages.append((event_type, message))
-        if messages:
+        if len(messages) == 1:
             schedule_all_thread_updates(
                 threads=cache_payload["threads"],
                 integration_id=cache_payload["integration_id"],
                 organization_id=cache_payload["organization_id"],
                 data=messages[0][1],
-                then=[message for _, message in messages[1:]],
+            )
+        elif messages:
+            send_all_thread_updates_in_order(
+                threads=cache_payload["threads"],
+                integration_id=cache_payload["integration_id"],
+                organization_id=cache_payload["organization_id"],
+                updates=[message for _, message in messages],
             )
         for event_type, message in messages:
             logging_ctx = {

@@ -101,6 +101,7 @@ from sentry.seer.entrypoints.slack.messaging import (
     process_thread_update,
     replace_investigation_buttons,
     schedule_all_thread_updates,
+    send_all_thread_updates_in_order,
     send_thread_update,
     update_existing_message,
 )
@@ -325,7 +326,6 @@ class SlackAutofixEntrypointTest(TestCase):
                 integration_id=cache_payload["integration_id"],
                 organization_id=cache_payload["organization_id"],
                 data=ANY,
-                then=[],
             )
 
     @patch("sentry.seer.entrypoints.slack.entrypoint.schedule_all_thread_updates")
@@ -355,7 +355,6 @@ class SlackAutofixEntrypointTest(TestCase):
         mock_schedule_all_thread_updates.assert_called_once()
         kwargs = mock_schedule_all_thread_updates.call_args.kwargs
         assert kwargs["data"].current_point == AutofixStoppingPoint.OPEN_PR
-        assert kwargs["then"] == []
 
     def _update_for(self, event_type: SentryAppEventType) -> SeerAutofixUpdate:
         ep = self._get_entrypoint()
@@ -845,19 +844,6 @@ class SlackAutofixEntrypointTest(TestCase):
         assert mock_process_thread_update.apply_async.call_count == len(threads)
 
     @patch("sentry.seer.entrypoints.slack.messaging.process_thread_update")
-    def test_schedule_all_thread_updates_omits_then_when_empty(
-        self, mock_process_thread_update: MagicMock
-    ) -> None:
-        schedule_all_thread_updates(
-            threads=[SlackThreadDetails(thread_ts="1234567890.123456", channel_id="C1234567890")],
-            integration_id=self.integration.id,
-            organization_id=self.organization.id,
-            data=self._create_update(AutofixStoppingPoint.SOLUTION),
-        )
-
-        assert "then" not in mock_process_thread_update.apply_async.call_args.kwargs["kwargs"]
-
-    @patch("sentry.seer.entrypoints.slack.messaging.process_thread_update")
     def test_schedule_all_thread_updates_one_thread_per_channel(
         self, mock_process_thread_update: MagicMock
     ) -> None:
@@ -911,56 +897,22 @@ class SlackAutofixEntrypointTest(TestCase):
             renderable=ANY,
         )
 
-    @patch("sentry.seer.entrypoints.slack.messaging.process_thread_update.apply_async")
-    @patch("sentry.integrations.slack.integration.SlackIntegration.send_threaded_message")
-    def test_process_thread_update_schedules_the_next_update_after_slack_answers(
-        self, mock_send_threaded_message: MagicMock, mock_apply_async: MagicMock
-    ) -> None:
-        mock_send_threaded_message.side_effect = (
-            lambda **kwargs: mock_apply_async.assert_not_called()
-        )
-        first, second, third = (
-            serialize_notification_data(self._create_update(point))
-            for point in (
-                AutofixStoppingPoint.ROOT_CAUSE,
-                AutofixStoppingPoint.CODE_CHANGES,
-                AutofixStoppingPoint.OPEN_PR,
-            )
-        )
-
-        process_thread_update(
-            integration_id=self.integration.id,
-            organization_id=self.organization.id,
-            thread=self.thread,
-            serialized_data=first,
-            then=[second, third],
-        )
-
-        mock_send_threaded_message.assert_called_once()
-        mock_apply_async.assert_called_once()
-        assert mock_apply_async.call_args.kwargs["kwargs"]["serialized_data"] == second
-        assert mock_apply_async.call_args.kwargs["kwargs"]["then"] == [third]
-
     @patch(
         "sentry.integrations.slack.integration.SlackIntegration.send_threaded_message",
         side_effect=[IntegrationError("slack is down"), {"ok": True, "ts": "1234567890.000200"}],
     )
-    def test_process_thread_update_posts_the_next_update_after_a_failed_one(
+    def test_send_all_thread_updates_in_order_posts_the_next_update_after_a_failed_one(
         self, mock_send_threaded_message: MagicMock
     ) -> None:
-        first, second = (
-            serialize_notification_data(self._create_update(point))
-            for point in (AutofixStoppingPoint.ROOT_CAUSE, AutofixStoppingPoint.CODE_CHANGES)
+        send_all_thread_updates_in_order(
+            threads=[self.thread],
+            integration_id=self.integration.id,
+            organization_id=self.organization.id,
+            updates=[
+                self._create_update(AutofixStoppingPoint.ROOT_CAUSE),
+                self._create_update(AutofixStoppingPoint.CODE_CHANGES),
+            ],
         )
-
-        with self.tasks(), pytest.raises(IntegrationError):
-            process_thread_update(
-                integration_id=self.integration.id,
-                organization_id=self.organization.id,
-                thread=self.thread,
-                serialized_data=first,
-                then=[second],
-            )
 
         assert mock_send_threaded_message.call_count == 2
 

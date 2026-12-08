@@ -222,46 +222,12 @@ def process_thread_update(
     thread: SlackThreadDetails,
     serialized_data: dict[str, Any],
     ephemeral_user_id: str | None = None,
-    then: list[dict[str, Any]] | None = None,
 ) -> None:
     """
     Wraps 'send_thread_update' to get a SlackIntegration, so both the task and function can use the same
     sending logic.
-
-    `then` holds serialized updates to post after this one, in order. The next one is scheduled only
-    once Slack has answered for this one, so a thread always shows them in that order.
     """
-    try:
-        _process_thread_update(
-            integration_id=integration_id,
-            organization_id=organization_id,
-            thread=thread,
-            serialized_data=serialized_data,
-            ephemeral_user_id=ephemeral_user_id,
-        )
-    finally:
-        # Also after a failed post: the updates after it still belong in the thread.
-        if then:
-            process_thread_update.apply_async(
-                kwargs={
-                    "integration_id": integration_id,
-                    "organization_id": organization_id,
-                    "thread": thread,
-                    "serialized_data": then[0],
-                    "ephemeral_user_id": ephemeral_user_id,
-                    **({"then": then[1:]} if len(then) > 1 else {}),
-                },
-            )
 
-
-def _process_thread_update(
-    *,
-    integration_id: int,
-    organization_id: int,
-    thread: SlackThreadDetails,
-    serialized_data: dict[str, Any],
-    ephemeral_user_id: str | None,
-) -> None:
     from sentry.integrations.slack.integration import SlackIntegration
 
     with SlackEntrypointEventLifecycleMetric(
@@ -299,19 +265,14 @@ def schedule_all_thread_updates(
     organization_id: int,
     data: NotificationData,
     ephemeral_user_id: str | None = None,
-    then: Sequence[NotificationData] = (),
 ) -> None:
-    """
-    Schedules a task for each thread update to allow retries. Each thread gets the updates in
-    `then` after `data`, in order.
-    """
+    """Schedules a task for each thread update to allow retries."""
     with SlackEntrypointEventLifecycleMetric(
         interaction_type=SlackEntrypointInteractionType.SCHEDULE_ALL_THREAD_UPDATES,
         integration_id=integration_id,
         organization_id=organization_id,
     ).capture() as lifecycle:
         serialized_data = serialize_notification_data(data)
-        serialized_then = [serialize_notification_data(update) for update in then]
         # Bound here too, so an already oversized cache entry can't fan out.
         latest_threads = get_latest_thread_per_channel(threads)
         lifecycle.add_extra("thread_count", len(latest_threads))
@@ -324,9 +285,49 @@ def schedule_all_thread_updates(
                     "thread": thread,
                     "serialized_data": serialized_data,
                     "ephemeral_user_id": ephemeral_user_id,
-                    **({"then": serialized_then} if serialized_then else {}),
                 },
             )
+
+
+def send_all_thread_updates_in_order(
+    *,
+    threads: list[SlackThreadDetails],
+    integration_id: int,
+    organization_id: int,
+    updates: Sequence[NotificationData],
+) -> None:
+    """
+    Posts the updates to each thread now, in order: each post waits for Slack to answer the one
+    before it. Use it for updates that happen at once, which separate tasks could post out of order.
+    """
+    from sentry.integrations.slack.integration import SlackIntegration
+
+    with SlackEntrypointEventLifecycleMetric(
+        interaction_type=SlackEntrypointInteractionType.SEND_ALL_THREAD_UPDATES_IN_ORDER,
+        integration_id=integration_id,
+        organization_id=organization_id,
+    ).capture() as lifecycle:
+        integration = integration_service.get_integration(
+            integration_id=integration_id,
+            organization_id=organization_id,
+            status=ObjectStatus.ACTIVE,
+        )
+        if not integration:
+            lifecycle.record_failure(failure_reason="integration_not_found")
+            return
+        latest_threads = get_latest_thread_per_channel(threads)
+        lifecycle.add_extra("thread_count", len(latest_threads))
+        lifecycle.add_extra("update_count", len(updates))
+
+    install = SlackIntegration(model=integration, organization_id=organization_id)
+    for thread in latest_threads:
+        for data in updates:
+            try:
+                send_thread_update(install=install, thread=thread, data=data)
+            except IntegrationError:
+                # send_thread_update records the failure. The updates after it still belong in
+                # the thread, so a failed root cause post doesn't drop the PR link.
+                continue
 
 
 def _transform_block_actions(

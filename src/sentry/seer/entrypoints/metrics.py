@@ -63,6 +63,7 @@ class SlackEntrypointInteractionType(StrEnum):
     EDIT_THREAD_MESSAGE = "edit_thread_message"
     PROCESS_THREAD_UPDATE = "process_thread_update"
     SCHEDULE_ALL_THREAD_UPDATES = "schedule_all_thread_updates"
+    SEND_ALL_THREAD_UPDATES_IN_ORDER = "send_all_thread_updates_in_order"
     UPDATE_EXISTING_MESSAGE = "update_existing_message"
     PROCESS_MENTION = "process_mention"
     PROCESS_REACTION = "process_reaction"
