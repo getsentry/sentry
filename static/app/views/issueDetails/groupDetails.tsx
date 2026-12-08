@@ -47,7 +47,6 @@ import {useDisableRouteAnalytics} from 'sentry/utils/routeAnalytics/useDisableRo
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import * as qs from 'sentry/utils/url/qs';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -182,7 +181,7 @@ function getReprocessingNewRoute({
 
     return {
       pathname: normalizeUrl(`/organizations/${orgSlug}/issues/${nextGroupId}/`),
-      search: `?${qs.stringify(location.query)}`,
+      search: location.search,
     };
   }
 
@@ -190,7 +189,7 @@ function getReprocessingNewRoute({
     reprocessingStatus === ReprocessingStatus.REPROCESSING &&
     currentTab !== Tab.DETAILS
   ) {
-    return {pathname: baseUrl, search: `?${qs.stringify(location.query)}`};
+    return {pathname: baseUrl, search: location.search};
   }
 
   if (
