@@ -873,6 +873,37 @@ describe('Onboarding', () => {
       }
     );
 
+    it('ends the flow on a completed agent run', async () => {
+      const run = AgenticProgressRunFixture({
+        runStatus: 'completed',
+        stages: [{stage: 'connect_mcp', status: null, eventNote: null, extra: null}],
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${scmOrganization.slug}/onboarding/agent/runs/${run.runId}/`,
+        body: run,
+      });
+
+      const {router} = renderOnboarding('welcome');
+      expect(screen.getByRole('button', {name: 'Skip setup'})).toBeInTheDocument();
+
+      act(resolveAgenticRunRequest);
+
+      expect(
+        await screen.findByRole('heading', {name: "You're All Set"})
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Skip setup'})).not.toBeInTheDocument();
+      expect(agenticRunRequestMock).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.getItem('onboarding')).not.toBeNull();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Go to Sentry'}));
+
+      expect(router.location.pathname).toBe(
+        `/organizations/${scmOrganization.slug}/issues/`
+      );
+      expect(router.location.query.referrer).toBe('onboarding-agent-setup-complete');
+      expect(sessionStorage.getItem('onboarding')).toBeNull();
+    });
+
     it('fires SCM welcome and agentic setup view events on welcome mount', () => {
       renderOnboarding('welcome');
 

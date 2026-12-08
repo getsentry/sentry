@@ -16,6 +16,7 @@ import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {SCM_STEP_CONTENT_WIDTH} from 'sentry/components/onboarding/consts';
+import {useOnboardingContext} from 'sentry/components/onboarding/onboardingContext';
 import {PeekingBug} from 'sentry/components/peekingBug/peekingBug';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -130,6 +131,7 @@ function getAgentHeading({
 
 export function NewWelcomeUI(props: StepProps) {
   const organization = useOrganization();
+  const {discardOnboardingSession} = useOnboardingContext();
   const showAgentSetup = organization.features.includes('onboarding-agentic-setup');
   const {
     run,
@@ -240,6 +242,29 @@ export function NewWelcomeUI(props: StepProps) {
                     )
                   }
                 />
+                {isSetupComplete ? (
+                  <Flex justify="center" paddingTop="3xl">
+                    <LinkButton
+                      variant="primary"
+                      to={`/organizations/${organization.slug}/issues/?referrer=onboarding-agent-setup-complete`}
+                      onClick={event => {
+                        // A modified click opens a new tab and leaves this one in
+                        // onboarding, so only a plain click ends the session.
+                        if (
+                          event.metaKey ||
+                          event.altKey ||
+                          event.ctrlKey ||
+                          event.shiftKey
+                        ) {
+                          return;
+                        }
+                        discardOnboardingSession();
+                      }}
+                    >
+                      {t('Go to Sentry')}
+                    </LinkButton>
+                  </Flex>
+                ) : null}
               </MotionContainer>
             ) : (
               <MotionStack key="products" gap="3xl" width="100%" {...ONBOARDING_STAGGER}>

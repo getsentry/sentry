@@ -31,6 +31,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
 
+import {useOnboardingAgentSetupRun} from './agenticProgress/useOnboardingAgentSetupRun';
 import {FOOTER_HEIGHT} from './components/genericFooter';
 import {NewWelcomeUI} from './components/newWelcome';
 import {OnboardingSkipButton} from './components/onboardingSkipButton';
@@ -310,6 +311,17 @@ export function OnboardingWithoutContext() {
     [organization.slug, navigate, stepObj]
   );
 
+  // Welcome becomes "You're All Set" once the agent run completes, and then
+  // there is nothing left to skip. Welcome starts the run; waiting for the
+  // session id it stores keeps this read from starting a second run.
+  const isAgentSetupWelcome =
+    stepObj?.id === OnboardingStepId.WELCOME &&
+    organization.features.includes('onboarding-agentic-setup');
+  const {isSetupComplete: isAgentSetupComplete} = useOnboardingAgentSetupRun({
+    enabled: isAgentSetupWelcome && defined(onboardingContext.agenticProgressClientRunId),
+  });
+  const showSkipButton = !(isAgentSetupWelcome && isAgentSetupComplete);
+
   const {handleGoBack} = useBackActions({
     stepIndex,
     onboardingSteps,
@@ -402,7 +414,7 @@ export function OnboardingWithoutContext() {
       >
         <LogoSentry showWordmark={false} height="24px" />
         <Flex align="center" justify="end">
-          <OnboardingSkipButton stepId={stepObj.id} />
+          {showSkipButton && <OnboardingSkipButton stepId={stepObj.id} />}
         </Flex>
       </Grid>
       <Stack
