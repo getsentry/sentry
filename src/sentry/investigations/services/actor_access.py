@@ -56,8 +56,10 @@ def resolve_investigation_service_account(
 ) -> ViewerContext:
     """Resolve the saved account and validate its current investigation project access."""
     access = _investigation_service_account_access(organization, account_id)
-    if access is None or not service_account_reaches(
-        access, _validate_project_ids(organization.id, project_ids)
+    if (
+        access is None
+        or not access.has_scope("seer:write")
+        or not service_account_reaches(access, _validate_project_ids(organization.id, project_ids))
     ):
         raise PermissionDenied
     return ViewerContext(
