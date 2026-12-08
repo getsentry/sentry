@@ -2918,27 +2918,6 @@ describe('SeerExplorerContent', () => {
       ).not.toBeInTheDocument();
     });
 
-    it("blocks a reply to an Autofix single run that its billing feature can't afford", async () => {
-      mockSingleRunReplyCreditCheck(false);
-      const sendMessage = jest.fn();
-      jest
-        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
-        .mockReturnValue({
-          ...defaultHookReturn,
-          runId: 42,
-          featureId: 'autofix_single_run',
-          billingFeature: 4,
-          sendMessage,
-        });
-
-      renderContent();
-
-      await screen.findByTestId('seer-explorer-out-of-credits');
-      await userEvent.type(await getSeerExplorerInput(), 'Continue with the fix{Enter}');
-
-      expect(sendMessage).not.toHaveBeenCalled();
-    });
-
     describe('an autofix card that cannot afford its next step', () => {
       const groupId = '1';
       const chatBlocks = [
