@@ -37,4 +37,5 @@ def build_template(
         footer=footer,
         email_headers=data.email_headers,
         email_subject_prefix=data.email_subject_prefix,
+        email_subject=data.email_subject,
     )

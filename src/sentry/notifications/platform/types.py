@@ -366,6 +366,10 @@ class NotificationRenderedTemplate:
     """Additional headers to include when this notification is rendered as email."""
     email_subject_prefix: str | None = None
     """A prefix to prepend when this notification is rendered as email."""
+    email_subject: str | None = None
+    """
+    Replaces the subject in the email's Subject header. The email body still opens with the subject.
+    """
 
     # The following are optional, as omitting them will use a default email template which expects
     # the required fields above to be present instead.

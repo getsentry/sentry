@@ -55,11 +55,12 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
         txt_body_blocks = cls.render_body_blocks_to_txt_string(rendered_template.body)
 
         # Email doesn't support rich text in subjects (obviously, lol)
-        subject = rendered_template.subject_text
-        if rendered_template.email_subject_prefix is not None:
-            subject = f"{rendered_template.email_subject_prefix}{subject}"
-        # Avoid BadHeaderError while preserving text from multi-line subjects.
-        subject = strip_control_chars(" ".join(subject.splitlines()))
+        subject = cls._format_subject(rendered_template.subject_text, rendered_template)
+        email_subject = (
+            subject
+            if rendered_template.email_subject is None
+            else cls._format_subject(rendered_template.email_subject, rendered_template)
+        )
         footer_html = mark_safe(
             cls.render_text_blocks_to_html_string(rendered_template.footer_blocks)
         )
@@ -92,7 +93,7 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
             headers["Reply-To"] = headers["X-Sentry-Reply-To"]
 
         email = EmailMultiAlternatives(
-            subject=subject,
+            subject=email_subject,
             body=txt_body,
             # TODO(ecosystem): Potentially allow templates to configure more attributes of emails
             from_email=options.get("mail.from"),
@@ -105,6 +106,13 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
         )
         email.attach_alternative(html_body, "text/html")
         return email
+
+    @classmethod
+    def _format_subject(cls, subject: str, rendered_template: NotificationRenderedTemplate) -> str:
+        if rendered_template.email_subject_prefix is not None:
+            subject = f"{rendered_template.email_subject_prefix}{subject}"
+        # Avoid BadHeaderError while preserving text from multi-line subjects.
+        return strip_control_chars(" ".join(subject.splitlines()))
 
     @classmethod
     def render_body_blocks_to_html_string(cls, body: list[NotificationSection]) -> str:

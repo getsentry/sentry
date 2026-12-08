@@ -103,6 +103,7 @@ class ActivityNotificationData(NotificationData):
     user_settings_url: str | None = None
     email_headers: dict[str, str] | None = None
     email_subject_prefix: str | None = None
+    email_subject: str | None = None
     enhanced_privacy: bool = False
 
 
@@ -156,12 +157,24 @@ def get_activity_user_name(user: RpcUser, organization_id: int) -> str | None:
 
 
 def build_subject_prefix(data: ActivityNotificationData) -> NotificationTextBlock:
-    if data.issue_title and data.issue_short_id and not data.enhanced_privacy:
-        return PlainTextBlock(text=f"{data.issue_short_id} - {data.issue_title}")
-    elif data.issue_short_id:
-        return PlainTextBlock(text=data.issue_short_id)
+    return PlainTextBlock(
+        text=_get_issue_label(
+            issue_short_id=data.issue_short_id,
+            issue_title=data.issue_title,
+            enhanced_privacy=data.enhanced_privacy,
+        )
+    )
+
+
+def _get_issue_label(
+    *, issue_short_id: str | None, issue_title: str, enhanced_privacy: bool
+) -> str:
+    if issue_title and issue_short_id and not enhanced_privacy:
+        return f"{issue_short_id} - {issue_title}"
+    elif issue_short_id:
+        return issue_short_id
     else:
-        return PlainTextBlock(text="An Issue")
+        return "An Issue"
 
 
 def build_footer(data: ActivityNotificationData) -> list[NotificationTextBlock]:
@@ -220,6 +233,7 @@ def build_activity_email_headers(
     project: Project,
     organization: Organization,
     target: NotificationTarget,
+    use_group_email_thread: bool,
 ) -> dict[str, str] | None:
     legacy_category = ACTIVITY_TYPE_TO_LEGACY_EMAIL_CATEGORY.get(activity_type)
     if legacy_category is None or target.provider_key != NotificationProviderKey.EMAIL:
@@ -237,6 +251,9 @@ def build_activity_email_headers(
     list_id_label = f"{project.slug}.{organization.slug}"
     if is_valid_dot_atom(list_id_label):
         headers["List-Id"] = f"<{list_id_label}.{settings.SENTRY_MAIL_LIST_NAMESPACE}>"
+
+    if not use_group_email_thread:
+        return headers
 
     email = target.resource_id
     if GroupEmailThread.can_track_email(email):
@@ -292,6 +309,8 @@ def build_activity_notification_data(
         project=project,
         organization=organization,
         target=target,
+        # Inbox emails thread with each other through the notification platform instead.
+        use_group_email_thread=inbox_url is None,
     )
     email_subject_prefix = (
         f"{build_subject_prefix(project).rstrip()} "
@@ -325,14 +344,28 @@ def build_activity_notification_data(
     if inbox_url is not None:
         issue_url = add_params_to_url(inbox_url, {"referrer": ACTIVITY_NOTIFICATION_REFERRER})
 
+    issue_title = build_attachment_title(group) or ""
+    enhanced_privacy = bool(organization.flags.enhanced_privacy)
+    # Every inbox email about an issue gets the same subject, because mail clients such as Gmail
+    # only thread emails whose subjects match.
+    email_subject = (
+        _get_issue_label(
+            issue_short_id=group.qualified_short_id,
+            issue_title=issue_title,
+            enhanced_privacy=enhanced_privacy,
+        )
+        if inbox_url is not None and target.provider_key == NotificationProviderKey.EMAIL
+        else None
+    )
+
     action_data = dict(
         source=source,
         organization_id=organization.id,
         activity_type=activity.type,
         issue_short_id=group.qualified_short_id,
         issue_url=absolute_uri(issue_url),
-        issue_title=build_attachment_title(group) or "",
-        enhanced_privacy=bool(organization.flags.enhanced_privacy),
+        issue_title=issue_title,
+        enhanced_privacy=enhanced_privacy,
         issue_culprit=group.culprit,
         issue_description=build_attachment_text(group),
         project_slug=project.slug,
@@ -344,6 +377,7 @@ def build_activity_notification_data(
         activity_user_name=None,
         email_headers=email_headers,
         email_subject_prefix=email_subject_prefix,
+        email_subject=email_subject,
     )
 
     if workflow:
