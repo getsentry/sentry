@@ -1000,7 +1000,11 @@ describe('InboxPage', () => {
     mockSuccessfulSections();
     mockIssuePreview();
 
-    const {router} = render(<InboxPage />, {organization, initialRouterConfig});
+    const query = {...initialRouterConfig.location.query, source: ['first', 'second']};
+    const {router} = render(<InboxPage />, {
+      organization,
+      initialRouterConfig: {location: {...initialRouterConfig.location, query}},
+    });
     const preview = screen.getByRole('complementary', {name: 'Issue preview'});
     expect(
       within(preview).queryByRole('button', {name: 'Open Issue'})
@@ -1010,9 +1014,15 @@ describe('InboxPage', () => {
     const issueLink = await within(fixSection).findByRole('link', {
       name: /Fix proposed issue/,
     });
+    const issueUrl = new URL(issueLink.getAttribute('href')!, window.location.origin);
+    expect(issueUrl.pathname).toBe(initialRouterConfig.location.pathname);
+    expect(issueUrl.searchParams.get('preview')).toBe(fixProposedGroup.id);
+    expect(issueUrl.searchParams.getAll('source')).toEqual(query.source);
+
     await userEvent.click(issueLink);
 
-    expect(router.location.query.preview).toBe(fixProposedGroup.id);
+    expect(router.location.query).toEqual({...query, preview: fixProposedGroup.id});
+    expect(router.historyAction).toBe('PUSH');
     expect(issueLink).toHaveAttribute('aria-current', 'true');
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
     expect(
@@ -1036,7 +1046,8 @@ describe('InboxPage', () => {
     );
 
     await userEvent.click(await screen.findByRole('button', {name: 'Back to inbox'}));
-    expect(router.location.query.preview).toBeUndefined();
+    expect(router.location.query).toEqual(query);
+    expect(router.historyAction).toBe('REPLACE');
     expect(
       within(preview).queryByRole('heading', {name: 'Fix proposed issue'})
     ).not.toBeInTheDocument();
