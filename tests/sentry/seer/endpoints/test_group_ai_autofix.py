@@ -1958,7 +1958,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
 
                 assert response.status_code == 402, response.data
                 assert response.data == {
-                    "detail": "Your organization does not have enough credits to continue your Autofix run.",
+                    "detail": "Your organization does not have enough credit to continue your Autofix run.",
                     "code": "seer_out_of_credits",
                     "denialReason": expected,
                 }
@@ -2163,7 +2163,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
 
         assert response.status_code == 402, response.data
         assert response.data == {
-            "detail": "Your organization does not have enough credits to start an Autofix run.",
+            "detail": "Your organization does not have enough credit to start an Autofix run.",
             "code": "seer_out_of_credits",
             "denialReason": "not_enough_credits",
         }
@@ -2193,7 +2193,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
 
         assert response.status_code == 402, response.data
         assert response.data == {
-            "detail": "Your organization does not have enough credits to continue your Autofix run.",
+            "detail": "Your organization does not have enough credit to continue your Autofix run.",
             "code": "seer_out_of_credits",
             "denialReason": None,
         }
@@ -2442,7 +2442,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
 
                 assert response.status_code == 402, response.data
                 assert response.data == {
-                    "detail": "Your organization does not have enough credits to continue your Autofix run.",
+                    "detail": "Your organization does not have enough credit to continue your Autofix run.",
                     "code": "seer_out_of_credits",
                     "denialReason": expected,
                 }
