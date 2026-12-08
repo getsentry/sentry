@@ -954,6 +954,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.integrations.tasks.update_comment",
     "sentry.integrations.vsts.tasks.kickoff_subscription_check",
     "sentry.integrations.vsts.tasks.subscription_check",
+    "sentry.investigations.tasks",
     "sentry.issues.action_log.tasks",
     "sentry.issues.derived.tasks",
     "sentry.issues.escalating.forecasts",
@@ -993,6 +994,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.seer.entrypoints.slack.tasks",
     "sentry.seer.workflows.scheduled",
     "sentry.seer.workflows.slack",
+    "sentry.seer.workflows.tasks",
     "sentry.seer_workflow_outputs.tasks",
     "sentry.snuba.query_subscriptions.run",
     "sentry.snuba.tasks",
@@ -1035,10 +1037,12 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.ping",
     "sentry.tasks.post_process",
     "sentry.tasks.process_buffer",
+    "sentry.tasks.refresh_unmerge_source",
     "sentry.tasks.relay",
     "sentry.tasks.ai_agent_monitoring",
     "sentry.tasks.release_registry",
     "sentry.tasks.reprocessing2",
+    "sentry.tasks.run_unmerge_operation",
     "sentry.tasks.scim.privilege_sync",
     "sentry.tasks.statistical_detectors",
     "sentry.tasks.store",
@@ -1237,6 +1241,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "statistical-detectors-detect-function-change-points": {
         "task": "profiling:sentry.tasks.statistical_detectors.detect_function_change_points",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
+    },
+    "seer-expire-automation-executions": {
+        "task": "seer:sentry.seer.workflows.tasks.expire_automation_executions",
+        "schedule": crontab("*/15", "*", "*", "*", "*"),
     },
     "seer-explorer-index": {
         "task": "seer:sentry.tasks.seer_explorer_index.schedule_explorer_index",
@@ -1550,8 +1558,8 @@ if os.environ.get("OPENAPIGENERATE", False):
         # it's identical to the choice value by monkey patching build_choice_description_list.
         "ENUM_GENERATE_CHOICE_DESCRIPTION": True,
         "LICENSE": {
-            "name": "Apache 2.0",
-            "url": "http://www.apache.org/licenses/LICENSE-2.0.html",
+            "name": "FSL-1.1-Apache-2.0",
+            "url": "https://github.com/getsentry/sentry-api-schema?tab=License-1-ov-file",
         },
         "PARSER_WHITELIST": ["rest_framework.parsers.JSONParser"],
         "POSTPROCESSING_HOOKS": [
@@ -2119,8 +2127,6 @@ GRANULAR_SCOPES = frozenset(
     [
         "dashboard:read",
         "dashboard:write",
-        "saved_query:read",
-        "saved_query:write",
         "telemetry:read",
         # Accepted by endpoints, but not granted by any role yet.
         "membership:read",

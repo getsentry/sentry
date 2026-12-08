@@ -404,7 +404,7 @@ class ConfigUpdate:
         if not self.definition.takes_action_settings:
             raise WorkflowUpdateError(f"{self.definition.strategy} automations take no settings")
         if not action_settings:
-            raise WorkflowUpdateError("Set a prompt or a skill")
+            return
         action = self._investigation_action()
         data = dict(action_settings)
         if action.data != data:

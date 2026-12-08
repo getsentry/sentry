@@ -3,6 +3,8 @@ import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
 import {useQuery} from '@tanstack/react-query';
 
+import {Table} from '@sentry/scraps/table';
+
 import type {BarChartSeries} from 'sentry/components/charts/barChart';
 import {BarChart} from 'sentry/components/charts/barChart';
 import type {DateTimeObject} from 'sentry/components/charts/utils';
@@ -10,7 +12,6 @@ import {COLLAPSE_COUNT, CollapsePanel} from 'sentry/components/collapsePanel';
 import {LoadingError} from 'sentry/components/loadingError';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {Organization} from 'sentry/types/organization';
@@ -178,25 +179,25 @@ export function TeamIssuesBreakdown({
             <StyledSimpleTable
               numActions={statuses.length}
               header={
-                <SimpleTable.HeaderRow>
-                  <SimpleTable.HeaderCell>{t('Project')}</SimpleTable.HeaderCell>
+                <Table.HeaderRow>
+                  <Table.HeaderCell>{t('Project')}</Table.HeaderCell>
                   {statuses
                     .map(action => action.replace('ignore', 'archive'))
                     .map(action => (
-                      <SimpleTable.HeaderCell key={action}>
+                      <Table.HeaderCell key={action}>
                         <AlignRight>{action}</AlignRight>
-                      </SimpleTable.HeaderCell>
+                      </Table.HeaderCell>
                     ))}
-                  <SimpleTable.HeaderCell>
+                  <Table.HeaderCell>
                     <AlignRight>
                       {t('total')}{' '}
                       <IconArrow direction="down" size="xs" variant="muted" />
                     </AlignRight>
-                  </SimpleTable.HeaderCell>
-                </SimpleTable.HeaderRow>
+                  </Table.HeaderCell>
+                </Table.HeaderRow>
               }
             >
-              {isPending && <SimpleTable.Loading />}
+              {isPending && <Table.Loading />}
               {!isPending &&
                 sortedProjectIds.map(({projectId}, idx) => {
                   const project = projects.find(p => p.id === projectId);
@@ -206,21 +207,21 @@ export function TeamIssuesBreakdown({
                   }
 
                   return (
-                    <SimpleTable.Row key={projectId}>
-                      <SimpleTable.RowCell>
+                    <Table.Row key={projectId}>
+                      <Table.RowCell>
                         <ProjectBadgeContainer>
                           {project && <ProjectBadge avatarSize={18} project={project} />}
                         </ProjectBadgeContainer>
-                      </SimpleTable.RowCell>
+                      </Table.RowCell>
                       {statuses.map(action => (
-                        <SimpleTable.RowCell key={action} justify="end">
+                        <Table.RowCell key={action} justify="end">
                           {projectTotals[projectId]![action]}
-                        </SimpleTable.RowCell>
+                        </Table.RowCell>
                       ))}
-                      <SimpleTable.RowCell justify="end">
+                      <Table.RowCell justify="end">
                         {projectTotals[projectId]!.total}
-                      </SimpleTable.RowCell>
-                    </SimpleTable.Row>
+                      </Table.RowCell>
+                    </Table.Row>
                   );
                 })}
             </StyledSimpleTable>

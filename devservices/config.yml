@@ -108,7 +108,7 @@ x-sentry-service-config:
     memcached:
       description: Memcached used for caching
     spotlight:
-      description: Spotlight server for local debugging
+      description: Sentry Local receiver (`sentry local serve`) for local debugging
     # Local Relays used only by the `cell-routing` mode to exercise Relay's
     # advertised-upstream routing without touching the relay repo or the default
     # `relay` config. relay-cell replaces the plain `relay` in this mode.
@@ -512,11 +512,10 @@ services:
     labels:
       - orchestrator=devservices
   spotlight:
-    image: ghcr.io/getsentry/spotlight:7640f9ff4be79a934e5cac8b255d2a2055ceeb28
-    healthcheck:
-      interval: 1s
-      timeout: 1s
-      retries: 3
+    image: getsentry/sentry-cli@sha256:3e37557ec0abfedd9c8e6443bb67f8ee803ce7d3b15c71f6d9e9b21578712cc4
+    command: [local, serve, --host, 0.0.0.0, --port, '8969', --quiet]
+    environment:
+      SENTRY_CLI_NO_TELEMETRY: '1'
     restart: unless-stopped
     ports:
       - '127.0.0.1:8969:8969/tcp'

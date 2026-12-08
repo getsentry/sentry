@@ -4,6 +4,9 @@ from unittest.mock import ANY, MagicMock, Mock, patch
 
 import pytest
 from django.test import override_settings
+from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
+    SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
+)
 from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_seer_credits_pb2 import (
     CheckSeerCreditsResponse,
 )
@@ -85,19 +88,23 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         mock_client.get_run.assert_called_once_with(run_id=123)
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
-    def test_get_reports_single_run_feature_id(self, mock_client_class: MagicMock) -> None:
+    def test_get_reports_single_run_feature_id_and_billing_feature(
+        self, mock_client_class: MagicMock
+    ) -> None:
         mock_client_class.return_value.get_run.return_value = SeerRunState(
             run_id=123,
             blocks=[],
             status="completed",
             updated_at="2024-01-01T00:00:00Z",
             metadata={"feature_id": "autofix_single_run"},
+            billing_feature=SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
         )
 
         response = self.client.get(f"{self.url}123/")
 
         assert response.status_code == 200
         assert response.data["feature_id"] == "autofix_single_run"
+        assert response.data["billing_feature"] == SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE
 
     def _step_prompt_state(self) -> SeerRunState:
         return SeerRunState(
@@ -730,6 +737,51 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert not any(
             c.args[0] == "seer.run.manual_continuation" for c in mock_count.call_args_list
         )
+
+    @patch("sentry.seer.autofix.feature.dispatch.SeerAgentClient")
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_retry_of_single_run_reply_sends_the_retry_to_seer(
+        self, mock_client_class: MagicMock, mock_dispatch_client_class: MagicMock
+    ) -> None:
+        run = self._single_run(user_id=self.user.id)
+
+        response = self.client.post(
+            f"{self.url}{run.seer_run_state_id}/",
+            {
+                "query": "make a code fix",
+                "insert_index": 2,
+                "retry_block_id": "reply",
+                "retry_input_revision": 3,
+            },
+            format="json",
+        )
+
+        assert response.status_code == 200
+        payload = mock_dispatch_client_class.return_value.continue_feature_run.call_args.kwargs[
+            "payload"
+        ]
+        assert payload["reply"] == "make a code fix"
+        assert payload["retry_block_id"] == "reply"
+        assert payload["retry_input_revision"] == 3
+
+    @patch("sentry.seer.autofix.feature.dispatch.SeerAgentClient")
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_stale_retry_of_single_run_reply_is_409(
+        self, mock_client_class: MagicMock, mock_dispatch_client_class: MagicMock
+    ) -> None:
+        run = self._single_run(user_id=self.user.id)
+        mock_dispatch_client_class.return_value.continue_feature_run.side_effect = SeerApiError(
+            "Seer request failed", 409
+        )
+
+        response = self.client.post(
+            f"{self.url}{run.seer_run_state_id}/",
+            {"query": "make a code fix", "retry_block_id": "reply"},
+            format="json",
+        )
+
+        assert response.status_code == 409
+        assert response.data == {"detail": "This message can't be retried."}
 
     @with_feature("organizations:token-billed-seer-enabled")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
