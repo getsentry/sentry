@@ -10,7 +10,9 @@ Worked examples:
 
 - Sentry: [Supabase](https://github.com/getsentry/sentry/tree/master/src/sentry/integrations/supabase),
   and PlanetScale in [#133640](https://github.com/getsentry/sentry/pull/133640) (backend) and
-  [#133641](https://github.com/getsentry/sentry/pull/133641) (setup UI).
+  [#133641](https://github.com/getsentry/sentry/pull/133641) (setup UI). Both are built on the shared
+  OAuth code in `src/sentry/integrations/seer_context/`
+  ([#133791](https://github.com/getsentry/sentry/pull/133791)).
 - Seer: the `supabase` and `planetscale` entries in `src/seer/experimental/mcp/provider_registry.py`
   in getsentry/seer, which also documents the Seer side in `src/seer/experimental/mcp/AGENTS.md`.
 
@@ -62,38 +64,54 @@ name: `<SLUG>_FOR_SEER_CLIENT_ID`.
 
 ### Sentry backend
 
-| File                                                                                                                                                                         | Change                                                                                                                                                |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/sentry/integrations/<slug>/`                                                                                                                                            | `client.py` (token exchange, refresh, revoke, API client), `integration.py` (OAuth pipeline step, installation, `OrgMonitoringProvider`), `README.md` |
-| `src/sentry/integrations/types.py`                                                                                                                                           | Add the provider slug                                                                                                                                 |
-| `src/sentry/conf/server.py`                                                                                                                                                  | Empty `<SLUG>_FOR_SEER_CLIENT_ID` and `_CLIENT_SECRET`, and the provider in `INTEGRATION_PROVIDERS`                                                   |
-| `src/sentry/features/temporary.py`                                                                                                                                           | `organizations:integrations-<slug>`                                                                                                                   |
-| `src/sentry/integrations/services/integration/impl.py`                                                                                                                       | Add the slug to the access token providers and to the `force_refresh` check                                                                           |
-| `src/sentry/seer/agent/monitoring_providers.py`                                                                                                                              | Add the slug to the providers Seer may ask to refresh                                                                                                 |
-| `tests/sentry/integrations/<slug>/`, `tests/sentry/seer/agent/test_monitoring_providers.py` and `tests/sentry/seer/endpoints/test_organization_seer_monitoring_providers.py` | Tests                                                                                                                                                 |
+A connector that fits the OAuth flow above is built on `src/sentry/integrations/seer_context/`,
+which handles the PKCE pipeline step, token storage, rotation and revocation, sharing a grant
+between Sentry organizations, and the connection Seer gets. Its
+[README](seer_context/README.md) lists every backend step and file; follow it rather than copying
+an existing connector's code. In short, the connector's own code is:
 
-The provider class sets `features=frozenset([IntegrationFeatures.SEER_CONTEXT])`,
-`requires_feature_flag = True` and `allow_multiple = False`. Validate the granted scopes, and reject
-a grant that covers more than one organization unless you build a way to choose one; PlanetScale's
-`validate_planetscale_access_token` does this when the code is exchanged.
+- `src/sentry/integrations/<slug>/client.py`: a `SeerContextOAuthApp` subclass with the
+  provider's URLs, scopes and settings names, and the hooks that describe how it differs:
+  how client credentials are sent (`token_request`), which scopes a token must have
+  (`scope_is_valid`), how organizations are read from its API (`organizations`,
+  `parse_organization`, `organization_metadata`) and the revoke request (`revoke_request`).
+  Override `max_token_lifetime` or the success statuses only if the provider needs it.
+- `src/sentry/integrations/<slug>/integration.py`: the integration, integration provider and
+  monitoring provider, each a few lines that set `app`, plus the `IntegrationMetadata`.
+- `src/sentry/integrations/<slug>/README.md`: the OAuth app's configuration and anything
+  specific to the provider.
 
-The `OrgMonitoringProvider` is what hands the connection to Seer. Register it with
-`@org_monitoring_provider_registry.register(<slug>)` and implement `build_connection`: return `None`
-unless the feature flag is on and the integration and organization integration are active, then
-return a `HeaderAuthConnectionData` with the provider's API URL, the `Authorization` header encrypted
-with `encrypt_access_token_for_seer`, and `refreshable=True`. Seer sends credentials only to the
-`api_base_url` in its own registry, never to the URL on the connection, so keep the two the same.
-Copy Supabase's or PlanetScale's.
+Elsewhere in Sentry, as the README describes:
+
+| File                                                  | Change                                                                                                                                                                                |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/sentry/integrations/types.py`                    | Add the slug to `IntegrationProviderSlug` and to `REFRESHABLE_ORG_MONITORING_PROVIDERS`. Without the second, Sentry gives Seer no token and can't refresh one                         |
+| `src/sentry/conf/server.py`                           | Empty `<SLUG>_FOR_SEER_CLIENT_ID` and `_CLIENT_SECRET`, and the provider in `SENTRY_DEFAULT_INTEGRATIONS`                                                                             |
+| `src/sentry/features/temporary.py`                    | `organizations:integrations-<slug>`                                                                                                                                                   |
+| `tests/sentry/integrations/seer_context/test_base.py` | A `ProviderSpec` appended to `SPECS`, and a subclass of each shared case class in the other `seer_context` test modules. The shared tests skip a provider that is missing from either |
+| `tests/sentry/integrations/<slug>/`                   | Tests of what only this provider does, such as its scope rules and URLs                                                                                                               |
+
+Validate the granted scopes in `scope_is_valid`. Sentry doesn't request scopes; they are configured
+on the provider's OAuth app, so the check is what stops a misconfigured app from giving Seer write
+access. The shared code rejects a grant that covers more than one organization; set
+`multiple_organizations_error` to tell the user how to pick one on the provider's consent screen.
+
+Seer sends credentials only to the `api_base_url` in its own registry, never to the URL on the
+connection, so keep `api_url` and Seer's `api_base_url` the same.
+
+If the provider doesn't fit (no PKCE, no refresh tokens, a grant tied to a Sentry user), extend
+`seer_context` in its own PR first, or write the integration by hand; the README's steps still
+list the wiring Seer needs.
 
 ### Sentry frontend
 
-| File                                                                                          | Change                                                                                                                                           |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `static/app/components/pipeline/integration<Provider>/`                                       | The OAuth setup step and its tests                                                                                                               |
-| `static/app/components/pipeline/registry.tsx`                                                 | Register the pipeline. Without it, adding the integration fails with "There was a problem rendering the dialog"                                  |
-| `static/app/views/settings/organizationIntegrations/configureIntegration.tsx` and its spec    | The "Reconnect <Provider>" button. Supabase and Linear are hardcoded; PlanetScale's PR replaces that with a map of labels, so add an entry to it |
-| `static/app/views/seerExplorer/callRecords.tsx`                                               | The provider's name on Seer's tool calls                                                                                                         |
-| `static/app/icons/pluginIcon.tsx` and `src/sentry/static/sentry/images/logos/logo-<slug>.svg` | The logo. Use the provider's official file and check its brand guidelines                                                                        |
+| File                                                                                          | Change                                                                                                               |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `static/app/components/pipeline/integration<Provider>/`                                       | The OAuth setup step, its tests and its stories. Copy `integrationPlanetScale/`                                      |
+| `static/app/components/pipeline/registry.tsx`                                                 | Register the pipeline. Without it, adding the integration fails with "There was a problem rendering the dialog"      |
+| `static/app/views/settings/organizationIntegrations/configureIntegration.tsx` and its spec    | The "Reconnect <Provider>" button: add a case to `getReconnectLabel`, and the provider to the spec's reconnect cases |
+| `static/app/views/seerExplorer/callRecords.tsx`                                               | The provider's name on Seer's tool calls                                                                             |
+| `static/app/icons/pluginIcon.tsx` and `src/sentry/static/sentry/images/logos/logo-<slug>.svg` | The logo. Use the provider's official file and check its brand guidelines                                            |
 
 ### Seer and getsentry
 
