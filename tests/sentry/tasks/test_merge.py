@@ -2,6 +2,7 @@ from threading import Barrier
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 import pytest
 from django.db import connections
@@ -177,6 +178,32 @@ class ResumableMergeTest(TestCase):
         operation.refresh_from_db()
         assert operation.status == OperationStatus.COMPLETE
         assert operation.batch_cursor == {}
+
+    def test_redelivered_continuation_does_not_move_the_next_source(self) -> None:
+        first, second = self.create_group(), self.create_group()
+        operation = self.create_issue_merge_operation(
+            [first.id, second.id],
+            self.create_group().id,
+            sample_event_ids_by_source={str(first.id): None, str(second.id): None},
+            batch_cursor={"source_index": 0, "eventstream_state": {}},
+        )
+        token = operation.claim(lease_duration=LEASE)
+        assert token is not None
+        with (
+            patch(
+                "sentry.tasks.run_merge_operation.current_task",
+                return_value=SimpleNamespace(id=uuid4().hex),
+            ),
+            patch.object(run_merge_operation, "delay") as dispatch,
+        ):
+            run_merge_operation(self.project.id, operation.id, str(token))
+            run_merge_operation(self.project.id, operation.id, str(token))
+
+        dispatch.assert_called_once_with(self.project.id, operation.id, str(token))
+        operation.refresh_from_db()
+        assert operation.batch_cursor["source_index"] == 1
+        assert not Group.objects.filter(id=first.id).exists()
+        assert Group.objects.filter(id=second.id).exists()
 
     def test_missing_source_reports_failure_once(self) -> None:
         source = self.create_group()

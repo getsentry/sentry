@@ -2,6 +2,7 @@ from datetime import timedelta
 from uuid import UUID
 
 from django.utils import timezone
+from taskbroker_client.state import current_task
 
 from sentry import eventstream
 from sentry.db.models.fields.bounded import I32_MAX
@@ -22,9 +23,11 @@ from sentry.tasks.base import instrumented_task, track_group_async_operation
 from sentry.tasks.merge import delete_logger, next_merge_object_batch
 from sentry.tasks.post_process import fetch_buffered_group_stats
 from sentry.taskworker.namespaces import issues_merge_tasks
+from sentry.taskworker.selfchain_idempotency import already_spawned, mark_spawned
 from sentry.utils import metrics
 
 LEASE = timedelta(minutes=10)
+_TASK_KEY = "run_merge_operation"
 
 
 @instrumented_task(
@@ -38,6 +41,11 @@ def run_merge_operation(
     project_id: int, operation_id: int, worker_token: str | None = None
 ) -> bool:
     """Return False when this task marks the merge as needing attention."""
+    task = current_task()
+    if task and already_spawned(_TASK_KEY, task.id):
+        metrics.incr("taskworker.selfchain.duplicate_skipped", tags={"task": _TASK_KEY})
+        return True
+
     operation = IssueMergeOperation.objects.get_or_none(
         project_id=project_id,
         id=operation_id,
@@ -73,6 +81,8 @@ def run_merge_operation(
         marked_failed = release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
         return not marked_failed
     run_merge_operation.delay(project_id, operation_id, str(token))
+    if task:
+        mark_spawned(_TASK_KEY, task.id)
     return True
 
 
@@ -103,7 +113,9 @@ def send_end_merge(operation: IssueMergeOperation, token: UUID) -> bool:
 def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> None:
     """Sample all sources, move one batch of related rows, or finish the current source.
 
-    Each call commits its changes together with the cursor the next task will read.
+    Finishing a source commits its redirect, deletion, and survivor counts with the cursor.
+    Related rows on other databases can commit earlier. A retry selects only rows
+    that still point to the source.
     """
     cursor = operation.batch_cursor
     eventstream_state = cursor["eventstream_state"]
