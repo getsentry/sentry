@@ -195,6 +195,7 @@ def _data_overrides(resolve: Callable[[Any], dict[str, Any]]) -> dict[str, dict[
     from sentry.api.serializers.models.activity import ResolvedMention
     from sentry.api.serializers.models.commit import CommitSerializerResponseWithReleases
     from sentry.api.serializers.models.group import BaseGroupSerializerResponse
+    from sentry.api.serializers.models.groupactionlogentry import SuggestedActionResponse
     from sentry.api.serializers.models.pullrequest import PullRequestSerializerResponse
 
     commit = _nullable(resolve(CommitSerializerResponseWithReleases), "The commit")
@@ -211,8 +212,34 @@ def _data_overrides(resolve: Callable[[Any], dict[str, Any]]) -> dict[str, dict[
                 "enum": ["active", "archived"],
                 "description": "Whether the investigation is archived",
             },
+            "runStatus": _nullable(
+                {"type": "string"},
+                "Current run status, such as pending, processing, or completed. Null without a run.",
+            ),
+            "runPhase": _nullable(
+                {"type": "string"},
+                "Current run phase, such as planning or investigating. Null without a run.",
+            ),
+            "summary": _nullable({"type": "string"}, "The investigation's one-line conclusion"),
+            "summaryDescription": _nullable(
+                {"type": "string"}, "A longer summary of the investigation, if available"
+            ),
+            "suggestedActions": {
+                "type": "array",
+                "items": resolve(SuggestedActionResponse),
+                "description": "Current suggestions, with the primary action first",
+            },
         },
-        required=("id", "title", "status"),
+        required=(
+            "id",
+            "title",
+            "status",
+            "runStatus",
+            "runPhase",
+            "summary",
+            "summaryDescription",
+            "suggestedActions",
+        ),
     )
     return {
         "note": _object(

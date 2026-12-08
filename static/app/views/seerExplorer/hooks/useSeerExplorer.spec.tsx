@@ -1411,6 +1411,29 @@ describe('useSeerExplorer', () => {
       expect(result.current.sessionData?.blocks).toEqual([]);
     });
 
+    it.each([
+      {owner_only: undefined, expected: true},
+      {owner_only: false, expected: false},
+    ])(
+      'returns ownerOnly $expected when owner_only is $owner_only',
+      async ({owner_only, expected}) => {
+        MockApiClient.addMockResponse({
+          url: `/organizations/${organization.slug}/seer/explorer-chat/123/`,
+          method: 'GET',
+          body: {session: {blocks: [], status: 'completed'}, owner_only},
+        });
+        const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+          organization,
+          additionalWrapper: SeerExplorerChatStateProvider,
+        });
+
+        act(() => result.current.switchToRun(123));
+
+        await waitFor(() => expect(result.current.sessionData).not.toBeNull());
+        expect(result.current.ownerOnly).toBe(expected);
+      }
+    );
+
     it('URL-encodes the runId when building explorer-update URLs', async () => {
       // A runId carrying path separators must be encoded so the same-origin
       // POST can't traverse to another endpoint.
@@ -1664,7 +1687,7 @@ describe('useSeerExplorer', () => {
       await act(() => jest.advanceTimersByTimeAsync(500));
       await waitFor(() =>
         expect(errorSpy).toHaveBeenCalledWith(
-          "Seer couldn't open a pull request in acme/web because your organization does not have enough credits."
+          "Seer couldn't open a pull request in acme/web because your organization does not have enough credit."
         )
       );
     });

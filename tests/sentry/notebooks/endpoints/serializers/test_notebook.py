@@ -57,7 +57,6 @@ class NotebookSerializerTest(TestCase):
             "version": 1,
             "blockCount": 0,
             "isFavorited": False,
-            "titleGeneration": {"status": None},
             "orchestration": None,
         }
 
@@ -236,7 +235,6 @@ class NotebookDetailsSerializerTest(TestCase):
 
         assert detail["template"] is None
         assert detail["source"]["type"] == "manual"
-        assert detail["titleGeneration"] == {"status": None}
 
     def test_includes_block_output(self) -> None:
         execution = self.create_notebook_block_execution(
@@ -624,6 +622,9 @@ class NotebookActionRequestSerializationTest(TestCase):
             applied_details={"fields": ["highThreshold"]},
         )
         self.add_request("connect", action={"kind": "connect_telemetry", "provider": "datadog"})
+        # Warm per-organization caches, such as organization options, so both captures
+        # count only the queries that the serializer runs per request.
+        self.serialize_requests()
         with CaptureQueriesContext(connection) as one:
             self.serialize_requests()
 

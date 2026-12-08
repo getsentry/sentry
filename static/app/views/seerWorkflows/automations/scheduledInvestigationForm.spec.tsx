@@ -161,9 +161,9 @@ describe('ScheduledInvestigationForm', () => {
       const crontab = screen.getByRole('textbox', {name: 'Crontab Schedule'});
       await userEvent.clear(crontab);
       await userEvent.type(crontab, '30 9 * * 1-5');
-      await selectEvent.select(
+      await userEvent.type(
         screen.getByRole('combobox', {name: 'Timezone'}),
-        'New York'
+        'New York{Enter}'
       );
       await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
 
@@ -554,9 +554,9 @@ describe('ScheduledInvestigationForm', () => {
       const crontab = screen.getByRole('textbox', {name: 'Crontab Schedule'});
       await userEvent.clear(crontab);
       await userEvent.type(crontab, '30 9 * * 1-5');
-      await selectEvent.select(
+      await userEvent.type(
         screen.getByRole('combobox', {name: 'Timezone'}),
-        'New York'
+        'New York{Enter}'
       );
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 

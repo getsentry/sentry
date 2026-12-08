@@ -13,7 +13,7 @@ from sentry.apidocs.formats import (
     JsonValue,
     Url,
 )
-from sentry.apidocs.omissions import sentry_schema_serializer
+from sentry.apidocs.omissions import DeprecatedField, sentry_schema_serializer
 from sentry.apidocs.spectacular_ports import resolve_type_hint
 
 
@@ -73,7 +73,7 @@ def test_annotated_field_descriptions() -> None:
     )
 
 
-@sentry_schema_serializer(deprecate={"old": "Use new instead."})
+@sentry_schema_serializer(deprecate={"old": DeprecatedField("Use new instead.", replacement="new")})
 class DeprecatingBase(TypedDict):
     old: Annotated[str, ApiDescription("Deprecated, use new")]
     new: str
@@ -88,6 +88,43 @@ def test_a_deprecated_field_is_marked_on_subclasses() -> None:
 
     assert schema["properties"] == {
         "old": {"type": "string", "description": "Deprecated, use new", "deprecated": True},
+        "new": {"type": "string"},
+        "extra": {"type": "integer"},
+    }
+
+
+@sentry_schema_serializer(omit_from_public_schema={"secret": "Internal."})
+class OmittingBase(TypedDict):
+    name: str
+    secret: str
+
+
+class OmittingResponse(OmittingBase):
+    extra: int
+
+
+def test_an_omitted_field_is_left_out_of_subclasses() -> None:
+    schema = resolve_type_hint(OmittingResponse)
+
+    assert schema["properties"] == {"name": {"type": "string"}, "extra": {"type": "integer"}}
+    assert sorted(schema["required"]) == ["extra", "name"]
+
+
+class PlainBase(TypedDict):
+    old: str
+    new: str
+
+
+@sentry_schema_serializer(deprecate={"old": DeprecatedField("Use new instead.", replacement="new")})
+class DeprecatesAnInheritedField(PlainBase):
+    extra: int
+
+
+def test_a_subclass_can_deprecate_a_field_it_inherits() -> None:
+    schema = resolve_type_hint(DeprecatesAnInheritedField)
+
+    assert schema["properties"] == {
+        "old": {"type": "string", "deprecated": True},
         "new": {"type": "string"},
         "extra": {"type": "integer"},
     }

@@ -1,9 +1,10 @@
+import {useNavigate} from 'react-router';
+
 import {Button} from '@sentry/scraps/button';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useCanEditClassifier} from 'sentry/views/classifiers/hooks/useCanEditClassifier';
 import {useDeleteClassifier} from 'sentry/views/classifiers/hooks/useClassifier';

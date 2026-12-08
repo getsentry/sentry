@@ -9,7 +9,7 @@ import moment from 'moment-timezone';
 import {Container} from '@sentry/scraps/layout';
 
 import {BarChart} from 'sentry/components/charts/barChart';
-import ChartZoom from 'sentry/components/charts/chartZoom';
+import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {legend as makeLegend} from 'sentry/components/charts/components/legend';
 import {MarkArea} from 'sentry/components/charts/components/markArea';
 import type {TooltipSubLabel} from 'sentry/components/charts/components/tooltip';

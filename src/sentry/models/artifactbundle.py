@@ -43,6 +43,14 @@ logger = logging.getLogger(__name__)
 
 
 def artifact_bundle_retention() -> timedelta:
+    """
+    How long an artifact bundle is kept after its `date_added`.
+
+    Bundles are documented to stay for 90 days after their last use. A lookup renews a bundle
+    only once it is older than `system.debug-files-renewal-age-threshold-days`, so the bundle
+    must be kept for 90 days plus that threshold. The `cleanup` command and Objectstore's
+    time-to-idle both use this value.
+    """
     return timedelta(days=90 + options.get("system.debug-files-renewal-age-threshold-days"))
 
 

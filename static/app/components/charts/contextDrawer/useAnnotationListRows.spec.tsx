@@ -122,4 +122,19 @@ describe('useAnnotationListRows', () => {
       'annotation-0',
     ]);
   });
+
+  it('pages within the selected annotations, starting on the first page', () => {
+    const items = Array.from({length: 20}, (_, index) =>
+      annotation(`annotation-${index}`, index)
+    );
+    const isSelected = (item: AnnotationItem) => item.start >= 4;
+
+    const {result} = renderHookWithProviders(() =>
+      useAnnotationListRows(items, isSelected)
+    );
+
+    expect(result.current.page).toBe(0);
+    expect(result.current.pageCount).toBe(2);
+    expect(result.current.rows[0]!.id).toBe('annotation-19');
+  });
 });

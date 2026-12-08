@@ -68,16 +68,18 @@ The `ViewerContext` contextvar carries the current viewer's identity. When the v
 
 Use the actor type that matches who initiated the work.
 
-| Actor type        | Meaning and use                                                                                                                                                                              |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `USER`            | A user acting directly. Request principal resolution stores the user's ID in `actor_id`.                                                                                                     |
-| `AGENT`           | A Seer agent token acting on behalf of a user. The user's ID is in `delegated_user_id`. Preserve this type when propagating the context so downstream code can identify delegated activity.  |
-| `SERVICE_ACCOUNT` | A service account acting under its own identity. `actor_id` is the service account ID, and there is no acting user.                                                                          |
-| `INTEGRATION`     | An external integration acting within an organization. For example, GitHub webhook handlers use `webhook_viewer_context()` to establish this context.                                        |
-| `SYSTEM`          | Work Sentry initiates itself, such as scheduled background work or cleanup that users have no control over. Preserve the originating actor when a job continues work on that actor's behalf. |
-| `UNKNOWN`         | The caller's identity could not be resolved, such as an anonymous request or an internal RPC with no propagated viewer context.                                                              |
+| Actor type        | Meaning and use                                                                                                                                                                                                        |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `USER`            | A user acting directly. Request principal resolution stores the user's ID in `actor_id`.                                                                                                                               |
+| `AGENT`           | A Seer agent token acting on behalf of a user. The user's ID is in `delegated_user_id`. Preserve this type when propagating the context so downstream code can identify delegated activity.                            |
+| `SERVICE_ACCOUNT` | A service account acting under its own identity. `actor_id` is the service account ID, and there is no acting user.                                                                                                    |
+| `INTEGRATION`     | An external integration acting within an organization. For example, GitHub webhook handlers use `webhook_viewer_context()` to establish this context.                                                                  |
+| `SYSTEM`          | Work Sentry initiates itself, such as internal maintenance or cleanup that users have no control over. Currently all system scoped work is never billed to a customer, even when scoped to an organization or project. |
+| `UNKNOWN`         | The caller's identity could not be resolved, such as an anonymous request or an internal RPC with no propagated viewer context. Not a substitute for `SYSTEM`; rejected by LLM proxy authentication.                   |
 
 Use `get_acting_user_id(ctx)` when you need the user behind a `USER` or `AGENT` context. Organization and project IDs describe the context's scope.
+
+Preserve the originating actor across background tasks, retries, and service calls. Running asynchronously or on a schedule does not make work `SYSTEM`.
 
 ### Request Principals
 
@@ -128,6 +130,8 @@ New scopes in `SENTRY_SCOPES` (`src/sentry/conf/server.py`) use `<resource>:<act
 - `<resource>` is the singular snake_case object being accessed, such as `saved_query` or `project_key`. Do not put the object in the action under a parent resource: `project_key:write`, not `project:keys`.
 - `<action>` is `read`, `write`, `admin`, or `create`, such as `project_key:create`. Use another verb only when those don't fit, and add it to `SCOPE_ACTIONS` in `tests/sentry/conf/test_scopes.py`.
 - `test_scope_names_follow_resource_action` enforces this. Older scopes that break it are listed in `LEGACY_SCOPE_NAMES` there; do not add to that list.
+
+Scope bundles, such as `bundle:read_only`, are the exception: `bundle:<name>` names a set of scopes in `SENTRY_SCOPE_BUNDLES`, which tokens holding it get at request time. Add a scope to `bundle:read_only` only when it reliably means read-only: every endpoint method that accepts it reads and changes nothing. A `:read` name isn't enough, since many read scopes also allow writes. The only exceptions are non-safe methods an endpoint adds to `read_only_methods`, which only write metadata. `tests/sentry/auth/test_scope_bundles.py` checks every endpoint.
 
 ### Logging, Tracing, Metrics, Options
 
@@ -210,10 +214,4 @@ Add an integration under `src/sentry/integrations/{name}/`. Subclass `Integratio
 
 ## Python Typing
 
-Use abstract types for input parameters (e.g. `Sequence` over `list`) and specific return types (e.g. `list` over `Sequence`). Import from `collections.abc`, not `typing`, when available (`from collections.abc import Sequence`).
-
-```python
-# Good: Abstract input types, specific return types
-def process_items(items: Sequence[Item]) -> list[ProcessedItem]:
-    return [process(item) for item in items]
-```
+Follow the [Python typing guidelines](../docs/python-typing.md).

@@ -82,7 +82,6 @@ import {
   calculateColumnDepths,
   getDashboardLayout,
 } from './layoutUtils';
-import {DashboardSkipCacheProvider} from './skipTimeseriesCache';
 import type {
   DashboardDetails,
   DashboardFilters,
@@ -320,7 +319,6 @@ class DashboardDetail extends Component<Props, State> {
         openWidgetViewerModal({
           organization,
           widget,
-          widgetLegendState: this.state.widgetLegendState,
           dashboardFilters: getMergedDashboardFilters(dashboard.filters, location),
           dashboardPermissions: dashboard.permissions,
           dashboardCreator: dashboard.createdBy,
@@ -1306,13 +1304,11 @@ class DashboardDetail extends Component<Props, State> {
           }}
         />
 
-        <DashboardSkipCacheProvider>
-          {this.isEmbedded ? (
-            pageContent
-          ) : (
-            <DashboardPageFilters skipLoadLastUsed>{pageContent}</DashboardPageFilters>
-          )}
-        </DashboardSkipCacheProvider>
+        {this.isEmbedded ? (
+          pageContent
+        ) : (
+          <DashboardPageFilters skipLoadLastUsed>{pageContent}</DashboardPageFilters>
+        )}
       </SentryDocumentTitle>
     );
   }

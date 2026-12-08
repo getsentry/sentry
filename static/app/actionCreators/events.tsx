@@ -202,6 +202,25 @@ export function fetchTotalCount(
     .then((res: Response) => res.count);
 }
 
+export function eventsMetaApiOptions({
+  orgSlug,
+  query,
+  staleTime,
+}: {
+  orgSlug: string;
+  query: EventQuery & LocationQuery;
+  staleTime: number;
+}) {
+  return apiOptions.as<{count: number}>()(
+    '/organizations/$organizationIdOrSlug/events-meta/',
+    {
+      path: {organizationIdOrSlug: orgSlug},
+      query: {...pick(query, PERFORMANCE_URL_PARAM), query: query.query},
+      staleTime,
+    }
+  );
+}
+
 type FetchEventAttachmentParameters = {
   eventId: string;
   orgSlug: string;

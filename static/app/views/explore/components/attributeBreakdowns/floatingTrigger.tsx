@@ -6,16 +6,14 @@ import {updateDateTime} from 'sentry/components/pageFilters/actions';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getUtcDateString} from 'sentry/utils/dates';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {applyQueryParamsUpdates} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {Tab} from 'sentry/views/explore/hooks/useTab';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
-import {
-  applyQueryParamsUpdates,
-  parseAsMode,
-  parseAsScalar,
-} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsMode} from 'sentry/views/explore/queryParams/parsers';
 
 import {parseAsChartSelection} from './chartSelectionContext';
 

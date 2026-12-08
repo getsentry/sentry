@@ -102,6 +102,7 @@ class OutboxCategory(IntEnum):
     SERVICE_ACCOUNT_CREATE = 52
     SERVICE_ACCOUNT_TOKEN_UPDATE = 53
     SERVICE_ACCOUNT_GRANT_UPDATE = 54
+    SERVICE_ACCOUNT_TOKEN_UPDATE_USED = 55
 
     @classmethod
     def as_choices(cls) -> Sequence[tuple[int, int]]:
@@ -392,7 +393,11 @@ class OutboxScope(IntEnum):
     GROUP_SCOPE = scope_categories(14, {OutboxCategory.GROUP_ACTION_LOG_EVENT})
     SERVICE_ACCOUNT_SCOPE = scope_categories(
         15,
-        {OutboxCategory.SERVICE_ACCOUNT_CREATE, OutboxCategory.SERVICE_ACCOUNT_GRANT_UPDATE},
+        {
+            OutboxCategory.SERVICE_ACCOUNT_CREATE,
+            OutboxCategory.SERVICE_ACCOUNT_GRANT_UPDATE,
+            OutboxCategory.SERVICE_ACCOUNT_TOKEN_UPDATE_USED,
+        },
     )
 
     def __str__(self) -> str:

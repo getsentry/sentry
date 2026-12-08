@@ -15,8 +15,40 @@ import {getHandoffGuideUrl, getHandoffPrompt} from './handoffPrompt';
 import {AgentHandoffFlow, type AgentHandoffContext} from './types';
 import {useHandoffPromptInteractions} from './useHandoffPromptInteractions';
 
-export function HandoffPromptError({error}: {error: Error | null}) {
-  return error && <Alert variant="danger">{error.message}</Alert>;
+interface HandoffPromptErrorProps {
+  /**
+   * False while the context is still loading. A retry then fails with the same
+   * error, so the button is hidden until a copy can succeed.
+   */
+  canRetry: boolean;
+  error: Error | null;
+  isRetrying: boolean;
+  onRetry: () => void;
+}
+
+export function HandoffPromptError({
+  canRetry,
+  error,
+  isRetrying,
+  onRetry,
+}: HandoffPromptErrorProps) {
+  if (!error) {
+    return null;
+  }
+  return (
+    <Alert
+      variant="danger"
+      trailingItems={
+        canRetry && (
+          <Alert.Button busy={isRetrying} variant="secondary" onClick={onRetry}>
+            {t('Retry')}
+          </Alert.Button>
+        )
+      }
+    >
+      {error.message}
+    </Alert>
+  );
 }
 
 interface HandoffPromptBoxProps<Flow extends AgentHandoffFlow> {

@@ -1,3 +1,4 @@
+import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ReplayListFixture} from 'sentry-fixture/replayList';
 import {UserFixture} from 'sentry-fixture/user';
@@ -8,6 +9,7 @@ import {resetMockDate, setMockDate} from 'sentry-test/utils';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import type {Scope} from 'sentry/types/core';
 import {
   SPAN_OP_BREAKDOWN_FIELDS,
   SPAN_OP_RELATIVE_BREAKDOWN_FIELD,
@@ -18,11 +20,7 @@ import TransactionReplays from 'sentry/views/performance/transactionSummary/tran
 
 type InitializeOrgProps = {
   location?: {pathname?: string; query?: Record<string, string>};
-  organizationProps?: {
-    features?: string[];
-    hasGranularReplayPermissions?: boolean;
-    replayAccessMembers?: number[];
-  };
+  organizationProps?: {access?: Scope[]; features?: string[]};
 };
 
 const mockEventsUrl = '/organizations/org-slug/events/';
@@ -266,8 +264,7 @@ describe('TransactionReplays', () => {
     renderComponent({
       organizationProps: {
         features: ['session-replay'],
-        hasGranularReplayPermissions: true,
-        replayAccessMembers: [999], // User ID 1 is not in this list
+        access: OrganizationFixture().access.filter(scope => scope !== 'replay:read'),
       },
     });
 
