@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from rest_framework.exceptions import PermissionDenied
 from taskbroker_client.retry import Retry
+from taskbroker_client.state import current_task
 
 from sentry.constants import ObjectStatus
 from sentry.silo.base import SiloMode
@@ -44,6 +45,11 @@ def record_investigation_skipped(detector_type: str, reason: SkipReason) -> None
         tags={"detector_type": detector_type, "reason": reason},
         sample_rate=1,
     )
+
+
+def _is_final_attempt() -> bool:
+    task_state = current_task()
+    return task_state is not None and not task_state.retries_remaining
 
 
 @instrumented_task(
@@ -93,6 +99,7 @@ def create_detector_investigation(
             workflow=investigation_workflow,
             input=source,
             request_id=occurrence_id,
+            final_attempt=_is_final_attempt(),
         )
 
     except (PermissionDenied, NotebookValidationError) as error:

@@ -4,11 +4,13 @@ import logging
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, assert_never
 from uuid import UUID
 
+from django.db import router, transaction
+
 from sentry.anomaly_detection.contracts import ChangeType, Metric, Signal
 from sentry.investigations.services.actor_access import resolve_investigation_service_account
 from sentry.investigations.services.workflow_client import start_workflow_run
 from sentry.models.organization import Organization
-from sentry.notebooks.models import NotebookSourceType, NotebookWorkflowRun
+from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services.notebooks import create_notebook, get_or_create_source_notebook
 from sentry.viewer_context import viewer_context_scope
 
@@ -40,12 +42,14 @@ def start_detector_investigation_workflow(
     workflow: str,
     input: AnomalyInput,
     request_id: str,
+    final_attempt: bool = False,
 ) -> bool:
     """Start Seer's `workflow` for one detector trigger, as the detector's service account.
 
     `request_id` is the trigger's occurrence UUID, so Seer answers a repeated call (task
     retries, redelivery) with the run it already started. Returns False when Seer rejects
-    the run, and raises when a retry could succeed.
+    the run, and raises when a retry could succeed. On the `final_attempt` a notebook Seer
+    never bound is deleted before raising.
     """
     viewer = resolve_investigation_service_account(
         organization=organization, account_id=service_account_id, project_ids=project_ids
@@ -78,11 +82,11 @@ def start_detector_investigation_workflow(
             {"workflow": workflow, "requestId": request_id, "input": input}
         )
     if response.status_code >= 500 or response.status_code in (408, 429):
+        if final_attempt:
+            _delete_unbound_notebook(notebook)
         raise RuntimeError(f"Seer returned {response.status_code}")
     if response.status_code >= 400:
-        # Nothing will ever write to a notebook Seer never bound.
-        if not NotebookWorkflowRun.objects.filter(notebook=notebook).exists():
-            notebook.delete()
+        _delete_unbound_notebook(notebook)
         logger.warning(
             "investigations.detector_workflow.rejected",
             extra={
@@ -111,6 +115,15 @@ def anomaly_investigation_title(input: AnomalyInput) -> str:
 
 
 _TITLE_DIMENSION_CHARS = 80
+
+
+def _delete_unbound_notebook(notebook: Notebook) -> None:
+    """Nothing will ever write to a notebook Seer never bound."""
+    # Binding a run locks the notebook too, so a run can't bind between check and delete.
+    with transaction.atomic(using=router.db_for_write(Notebook)):
+        locked = Notebook.objects.select_for_update().filter(pk=notebook.pk).get_or_none()
+        if locked and not NotebookWorkflowRun.objects.filter(notebook=locked).exists():
+            locked.delete()
 
 
 def _anomaly_subject(signal: Signal, metric: Metric) -> str:

@@ -310,6 +310,24 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             sample_rate=1,
         )
 
+    def test_final_seer_failure_deletes_the_unbound_notebook(self) -> None:
+        with patch.object(create_detector_investigation, "delay") as enqueue:
+            self.process(self.decision(MINUTE))
+        [enqueued] = enqueue.call_args_list
+        self.seer.return_value = Response(status=502)
+
+        with (
+            patch.object(
+                seer_investigation,
+                "current_task",
+                return_value=MagicMock(retries_remaining=0),
+            ),
+            pytest.raises(RuntimeError),
+        ):
+            create_detector_investigation(*enqueued.args, **enqueued.kwargs)
+
+        assert not Notebook.objects.filter(organization=self.organization).exists()
+
     def test_rejected_input_is_skipped_without_retrying(self) -> None:
         self.seer.return_value = Response(status=422)
 
