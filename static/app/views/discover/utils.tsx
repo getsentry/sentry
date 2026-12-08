@@ -585,9 +585,10 @@ export function handleAddQueryToDashboard({
         start: eventView.start!,
         end: eventView.end!,
         period: eventView.statsPeriod!,
-        utc: defined(eventView.utc)
-          ? eventView.utc === true || eventView.utc === 'true'
-          : null,
+        utc:
+          eventView.utc === undefined
+            ? null
+            : eventView.utc === true || eventView.utc === 'true',
       },
     },
     widgets: [
