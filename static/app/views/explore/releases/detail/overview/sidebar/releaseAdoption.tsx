@@ -7,7 +7,7 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import ChartZoom from 'sentry/components/charts/chartZoom';
+import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import type {LineChartProps} from 'sentry/components/charts/lineChart';
 import {LineChart} from 'sentry/components/charts/lineChart';
