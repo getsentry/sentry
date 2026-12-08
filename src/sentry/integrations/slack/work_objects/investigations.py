@@ -262,8 +262,8 @@ def build_investigation_entity(
 ) -> EntityMetadata:
     """
     The Work Object for a v2 investigation. Unfurls pass the shared link as `app_unfurl_url`;
-    messages that carry or update the Work Object leave it out. Messages posted before the
-    notebook is written pass their own `title` and `summary`.
+    messages that carry or update the Work Object leave it out, which hides the card's refresh
+    button. Messages posted before the notebook is written pass their own `title` and `summary`.
     """
     binding, run = _latest_workflow(notebook)
     next_step = get_next_step(binding=binding)
@@ -309,6 +309,10 @@ def build_investigation_entity(
             ),
         ],
         display_order=["summary", "chart", "next_step", "status", "participants"],
+        # The card's refresh button asks the app to unfurl the message's link again, but Slack
+        # never asks an app to unfurl its own messages. Changes reach the cards we post through
+        # update_investigation_work_object instead.
+        is_refreshable=None if app_unfurl_url else False,
     )
 
 

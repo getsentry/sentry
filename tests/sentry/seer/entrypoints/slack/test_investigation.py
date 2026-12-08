@@ -117,6 +117,7 @@ class AnnounceInvestigationTest(AnnouncementTestBase):
             "type": "investigation",
         }
         assert entity["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
+        assert entity["is_refreshable"] is False
 
 
 class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
@@ -141,6 +142,7 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
         (entity,) = update["metadata"]["entities"]
         assert entity["external_ref"]["id"] == f"{self.organization.id}:{self.investigation.id}"
         assert entity["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
+        assert entity["is_refreshable"] is False
 
     def test_every_announcement_is_edited(self) -> None:
         self.announce()
