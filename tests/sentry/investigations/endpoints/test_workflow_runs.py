@@ -106,6 +106,10 @@ class OrganizationWorkflowRunsTest(APITestCase):
                 "POST",
                 f"/v1/automation/investigation-workflows/runs/{run_id}/commands",
             )
+            assert orjson.loads(pool.urlopen.call_args.kwargs["body"]) == {
+                "command": "cancel",
+                "monitoringProviders": [],
+            }
 
     @override_settings(SEER_API_SHARED_SECRET=SECRET)
     @with_feature("organizations:service-accounts")
