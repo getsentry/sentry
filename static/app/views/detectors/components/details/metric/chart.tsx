@@ -19,6 +19,7 @@ import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import type {Series} from 'sentry/types/echarts';
 import type {GroupOpenPeriod} from 'sentry/types/group';
+import type {EventsStatsData} from 'sentry/types/organization';
 import type {MetricDetector, SnubaQuery} from 'sentry/types/workflowEngine/detectors';
 import {axisLabelFormatterUsingAggregateOutputType} from 'sentry/utils/discover/charts';
 import {decodeScalar} from 'sentry/utils/queryString';
@@ -151,7 +152,7 @@ type UseMetricDetectorChartResult =
   | {
       chartProps: AreaChartProps;
       error: null;
-      hasData: boolean;
+      eventStats: EventsStatsData | undefined;
       isAnomalyThresholdCutOff: boolean;
       isLoading: false;
     }
@@ -178,6 +179,7 @@ export function useMetricQueryChart({
   end,
   detector,
   enabled = true,
+  disableZoom,
   openPeriods,
   highlightedOpenPeriodId,
   onOpenPeriodClick,
@@ -187,6 +189,7 @@ export function useMetricQueryChart({
   projectId: string;
   snubaQuery: Omit<SnubaQuery, 'id'>;
   detector?: MetricDetector;
+  disableZoom?: boolean;
 }): UseMetricDetectorChartResult {
   const detectionType = detector?.config.detectionType ?? 'static';
   const comparisonDelta =
@@ -206,7 +209,7 @@ export function useMetricQueryChart({
   const {
     series,
     comparisonSeries,
-    hasData,
+    eventStats,
     isLoading,
     error,
     unit,
@@ -297,7 +300,7 @@ export function useMetricQueryChart({
     onClick: handleIncidentMarkerClick,
   });
 
-  const chartZoomProps = useChartZoom({usePageDate: true, onZoom});
+  const chartZoomProps = useChartZoom({usePageDate: true, onZoom, disabled: disableZoom});
 
   const {maxValue, minValue} = useDetectorChartAxisBounds({
     series,
@@ -504,7 +507,13 @@ export function useMetricQueryChart({
   ]);
 
   if (chartProps) {
-    return {chartProps, hasData, error: null, isAnomalyThresholdCutOff, isLoading: false};
+    return {
+      chartProps,
+      eventStats,
+      error: null,
+      isAnomalyThresholdCutOff,
+      isLoading: false,
+    };
   }
 
   if (error) {

@@ -37,11 +37,25 @@ export function InvestigationHighlight({
     start,
     end,
     openPeriods,
+    disableZoom: true,
   });
-  if (!chart.chartProps || !chart.hasData) {
+  // The chart fills empty buckets with zero. A measured zero is still a sample.
+  if (
+    !chart.chartProps ||
+    !chart.eventStats?.some(([, bucket]) =>
+      bucket.some(({count}) => Number.isFinite(count))
+    )
+  ) {
     return null;
   }
-  const scope = {organization, projectId, start, end, detectorName: title};
+  const scope = {
+    organization,
+    projectId,
+    start,
+    end,
+    detectorName: title,
+    aggregateOnly: true,
+  };
   const destination = getDetectorOpenInDestination({...scope, snubaQuery});
   const requests =
     query.requestsQuery &&

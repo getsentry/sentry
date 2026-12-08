@@ -539,10 +539,13 @@ describe('Investigation detail', () => {
     });
     const {queryClient} = renderView();
     expect(await screen.findByRole('heading', {name: /Error count/})).toBeVisible();
-    expect(screen.getByRole('button', {name: 'Errors'})).toHaveAttribute(
-      'href',
-      expect.stringContaining('/errors/results/')
+    const errors = new URL(
+      screen.getByRole('button', {name: 'Errors'}).getAttribute('href')!,
+      'https://example.org'
     );
+    expect(errors.pathname).toContain('/errors/results/');
+    expect(errors.searchParams.getAll('field')).toEqual(['count()']);
+    expect(errors.searchParams.get('yAxis')).toBe('count()');
     const href = screen.getByRole('button', {name: 'Requests'}).getAttribute('href')!;
     const url = new URL(href, 'https://example.org');
     expect(url.searchParams.get('project')).toBe('7');
