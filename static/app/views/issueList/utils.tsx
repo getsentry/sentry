@@ -1,4 +1,5 @@
 import type {Location, LocationDescriptorObject} from 'history';
+import pick from 'lodash/pick';
 
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
@@ -133,6 +134,9 @@ export function createIssueLink({
       // This adds sort to the query if one was selected from the
       // issues list page
       ...(location.query.sort === undefined ? {} : {sort: location.query.sort}),
+      // Page filters only write the time range to the URL when the user picked or
+      // pinned one, so issue details keeps its "since first seen" default otherwise.
+      ...pick(location.query, ['statsPeriod', 'start', 'end', 'utc']),
       // This appends _allp to the URL parameters if they have no
       // project selected ("all" projects included in results). This is
       // so that when we enter the issue details page and lock them to

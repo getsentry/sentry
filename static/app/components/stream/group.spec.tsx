@@ -132,6 +132,41 @@ describe('StreamGroup', () => {
     });
   });
 
+  it('carries the selected time range to the issue', async () => {
+    const {router} = render(<StreamGroupInTable group={group1} query="is:unresolved" />, {
+      initialRouterConfig: {
+        location: {
+          pathname: '/organizations/org-slug/issues/',
+          query: {statsPeriod: '7d', utc: 'true'},
+        },
+      },
+    });
+
+    await userEvent.click(screen.getByTestId('group'));
+
+    expect(router.location.query).toEqual(
+      expect.objectContaining({statsPeriod: '7d', utc: 'true'})
+    );
+  });
+
+  it('carries an absolute time range to the issue', async () => {
+    const {router} = render(<StreamGroupInTable group={group1} query="is:unresolved" />, {
+      initialRouterConfig: {
+        location: {
+          pathname: '/organizations/org-slug/issues/',
+          query: {start: '2026-11-01T00:00:00', end: '2026-11-02T00:00:00'},
+        },
+      },
+    });
+
+    await userEvent.click(screen.getByTestId('group'));
+
+    expect(router.location.query).toEqual(
+      expect.objectContaining({start: '2026-11-01T00:00:00', end: '2026-11-02T00:00:00'})
+    );
+    expect(router.location.query).not.toHaveProperty('statsPeriod');
+  });
+
   it('displays unread indicator when issue is unread', async () => {
     const unreadGroup = GroupFixture({id: '1337', hasSeen: false});
 
