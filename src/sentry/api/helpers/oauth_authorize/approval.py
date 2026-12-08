@@ -11,6 +11,10 @@ from sentry.api.helpers.oauth_consent import (
     persist_authorization,
     resolve_organization,
 )
+from sentry.api.helpers.oauth_service_account import (
+    InvalidServiceAccountSelection,
+    resolve_service_account_selection,
+)
 from sentry.hybridcloud.models.outbox import OutboxDatabaseError, OutboxFlushError, outbox_context
 from sentry.models.apigrant import ApiGrant
 from sentry.models.apitoken import ApiToken
@@ -29,16 +33,32 @@ def approve_authorization(
     authorization: AuthorizationRequest,
     user_id: int,
     selected_organization_id: str | None = None,
+    selected_service_account_id: str | None = None,
 ) -> str:
     try:
         organization_id = resolve_organization(
             authorization.application, user_id, selected_organization_id
+        )
+        service_account_id = resolve_service_account_selection(
+            authorization.application,
+            user_id,
+            organization_id,
+            selected_service_account_id,
+            authorization.scopes,
         )
     except InvalidOrganizationSelection as exc:
         raise authorization_error(
             response_type=authorization.response_type,
             redirect_uri=authorization.redirect_uri,
             name=ORGANIZATION_SELECTION_OAUTH_ERRORS[exc.reason],
+            state=authorization.state,
+            client_id=authorization.application.client_id,
+        ) from exc
+    except InvalidServiceAccountSelection as exc:
+        raise authorization_error(
+            response_type=authorization.response_type,
+            redirect_uri=authorization.redirect_uri,
+            name="access_denied",
             state=authorization.state,
             client_id=authorization.application.client_id,
         ) from exc
@@ -50,13 +70,16 @@ def approve_authorization(
     )
 
     if authorization.response_type == "code":
-        return issue_authorization_code(authorization, user_id, organization_id)
+        return issue_authorization_code(authorization, user_id, organization_id, service_account_id)
 
-    return issue_implicit_token(authorization, user_id, organization_id)
+    return issue_implicit_token(authorization, user_id, organization_id, service_account_id)
 
 
 def issue_authorization_code(
-    authorization: AuthorizationRequest, user_id: int, organization_id: int | None
+    authorization: AuthorizationRequest,
+    user_id: int,
+    organization_id: int | None,
+    service_account_id: int | None,
 ) -> str:
     grant = ApiGrant.objects.create(
         user_id=user_id,
@@ -64,6 +87,7 @@ def issue_authorization_code(
         redirect_uri=authorization.redirect_uri,
         scope_list=authorization.scopes,
         organization_id=organization_id,
+        service_account_id=service_account_id,
         code_challenge=authorization.code_challenge,
         code_challenge_method=authorization.code_challenge_method,
     )
@@ -83,7 +107,10 @@ def issue_authorization_code(
 
 
 def issue_implicit_token(
-    authorization: AuthorizationRequest, user_id: int, organization_id: int | None
+    authorization: AuthorizationRequest,
+    user_id: int,
+    organization_id: int | None,
+    service_account_id: int | None,
 ) -> str:
     token: ApiToken | None = None
     try:
@@ -97,6 +124,7 @@ def issue_implicit_token(
                 refresh_token=None,
                 scope_list=authorization.scopes,
                 scoping_organization_id=organization_id,
+                service_account_id=service_account_id,
             )
     except (OutboxDatabaseError, OutboxFlushError):
         if token is None:

@@ -86,6 +86,7 @@ def serialize_api_token(at: ApiToken) -> RpcApiToken:
         application_id=at.application_id,
         organization_id=at.organization_id,
         scoping_organization_id=at.scoping_organization_id,
+        service_account_id=at.service_account_id,
         application_is_active=at.application is None or at.application.is_active,
         token=at.token,
         hashed_token=at.hashed_token,

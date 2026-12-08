@@ -11,6 +11,7 @@ from sentry.api.helpers.oauth_consent import (
 )
 from sentry.api.serializers import Serializer, serialize
 from sentry.models.apiapplication import ApiApplication
+from sentry.service_accounts.models import ServiceAccount
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
 
@@ -39,6 +40,27 @@ class OAuthApplicationSerializer(Serializer[OAuthApplicationResponse]):
             "privacyUrl": obj.privacy_url,
             "termsUrl": obj.terms_url,
             "requiresOrgLevelAccess": obj.requires_org_level_access,
+        }
+
+
+class OAuthServiceAccountOptionResponse(TypedDict):
+    id: str
+    name: str
+    organizationId: str
+
+
+class OAuthServiceAccountOptionSerializer(Serializer[OAuthServiceAccountOptionResponse]):
+    def serialize(
+        self,
+        obj: ServiceAccount,
+        attrs: Mapping[str, Any],
+        user: User | RpcUser | AnonymousUser,
+        **kwargs: Any,
+    ) -> OAuthServiceAccountOptionResponse:
+        return {
+            "id": str(obj.id),
+            "name": obj.name,
+            "organizationId": str(obj.organization_id),
         }
 
 

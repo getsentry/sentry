@@ -52,6 +52,7 @@ from sentry.sentry_apps.token_exchange.util import GrantTypes
 from sentry.service_accounts.auth import authenticate_service_account, resolve_service_account
 from sentry.service_accounts.models import ServiceAccountToken, ServiceAccountTokenReplica
 from sentry.service_accounts.outbox import record_token_use
+from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.service_accounts.tokens import SERVICE_ACCOUNT_TOKEN_PREFIX
 from sentry.silo.base import SiloLimit, SiloMode
 from sentry.types.superuser import from_viewer_context_superuser
@@ -502,6 +503,24 @@ class JWTClientSecretAuthentication(QuietBasicAuthentication):
         return self.transform_auth(installation.sentry_app.proxy_user_id, None)
 
 
+def _check_organization_url(request: Request, organization_id: int) -> None:
+    """
+    Fail a service account request whose URL names another org. Access already denies other
+    orgs, but failing here gives a clear 401 and covers endpoints that never build access.
+    """
+    try:
+        target = resolve(request.path_info).kwargs.get("organization_id_or_slug")
+    except Resolver404:
+        return
+    if target is None or str(target) == str(organization_id):
+        return
+    org_context = organization_service.get_organization_by_id(
+        id=organization_id, include_projects=False, include_teams=False
+    )
+    if org_context is None or org_context.organization.slug != target:
+        raise AuthenticationFailed("Unauthorized organization access.")
+
+
 @AuthenticationSiloLimit(SiloMode.CELL, SiloMode.CONTROL)
 class UserAuthTokenAuthentication(StandardAuthentication):
     token_name = b"bearer"
@@ -571,6 +590,38 @@ class UserAuthTokenAuthentication(StandardAuthentication):
 
         return not agent_token.is_agent_token_string(token_str)
 
+    def _authenticate_as_service_account(
+        self, request: Request, token: ApiToken | ApiTokenReplica, service_account_id: int
+    ) -> tuple[ServiceAccountPrincipal, AuthenticatedToken]:
+        """
+        An OAuth token issued to a service account acts as the account, never as the person
+        who approved it, with its scopes capped by the account's current scopes. It skips the
+        user checks, so it doesn't depend on the approver staying active.
+        """
+        if token.is_expired():
+            raise AuthenticationFailed("Token expired")
+
+        if isinstance(token, ApiTokenReplica):
+            application_is_active = token.application_is_active
+        else:
+            application_is_active = token.application is None or token.application.is_active
+        if not application_is_active:
+            raise AuthenticationFailed("UserApplication inactive or deleted")
+
+        # Approval only issues these for org-scoped applications.
+        organization_id = token.scoping_organization_id
+        if organization_id is None:
+            raise AuthenticationFailed("Invalid token")
+
+        resolved = resolve_service_account(service_account_id, organization_id)
+        if resolved is None:
+            raise AuthenticationFailed("Invalid token")
+        principal, account_auth = resolved
+
+        _check_organization_url(request, organization_id)
+        scopes = sorted(set(token.get_scopes()) & set(account_auth.scopes))
+        return principal, account_auth.copy(update={"scopes": scopes})
+
     def authenticate_token(self, request: Request, token_str: str) -> tuple[Any, Any]:
         user: AnonymousUser | User | RpcUser | None = AnonymousUser()
 
@@ -582,6 +633,10 @@ class UserAuthTokenAuthentication(StandardAuthentication):
 
         if not token:
             token = self._find_or_update_token_by_hash(token_str)
+            if token.service_account_id is not None:
+                return self._authenticate_as_service_account(
+                    request, token, token.service_account_id
+                )
             if isinstance(token, ApiTokenReplica):  # we're running as a CELL silo
                 user = user_service.get_user(user_id=token.user_id)
                 application_is_inactive = not token.application_is_active
@@ -834,28 +889,13 @@ class ServiceAccountTokenAuthentication(StandardAuthentication):
             raise AuthenticationFailed("Invalid service account token")
         principal, account_auth = resolved
 
-        # Access already denies other orgs, but failing here gives a clear 401 and covers
-        # endpoints that never build access.
-        self._check_organization_url(request, token.organization_id)
+        _check_organization_url(request, token.organization_id)
 
         # Token scopes are fixed at creation, so narrowing the account narrows the token,
         # but widening the account doesn't widen it.
         scopes = sorted(set(token.scope_list) & set(account_auth.scopes))
         record_token_use(organization_id=token.organization_id, token_id=token_id)
         return principal, account_auth.copy(update={"scopes": scopes})
-
-    def _check_organization_url(self, request: Request, organization_id: int) -> None:
-        try:
-            target = resolve(request.path_info).kwargs.get("organization_id_or_slug")
-        except Resolver404:
-            return
-        if target is None or str(target) == str(organization_id):
-            return
-        org_context = organization_service.get_organization_by_id(
-            id=organization_id, include_projects=False, include_teams=False
-        )
-        if org_context is None or org_context.organization.slug != target:
-            raise AuthenticationFailed("Unauthorized organization access.")
 
 
 @AuthenticationSiloLimit(SiloMode.CELL)

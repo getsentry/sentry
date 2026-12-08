@@ -47,6 +47,7 @@ class RpcApiToken(RpcModel):
     allowed_origins: list[str] = Field(default_factory=list)
     scope_list: list[str] = Field(default_factory=list)
     scoping_organization_id: int | None = None
+    service_account_id: int | None = None
 
 
 class RpcMemberSsoState(RpcModel):

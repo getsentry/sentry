@@ -50,6 +50,7 @@ class OAuthAuthorizeGetTest(APITestCase):
             "transactionId": response.data["transactionId"],
             "hasExistingConsent": False,
             "organizationOptions": [],
+            "serviceAccountOptions": [],
         }
         payload = self.client.session[f"oa2:{response.data['transactionId']}"]
         assert payload["uid"] == self.user.id
@@ -341,6 +342,62 @@ class OAuthAuthorizePostTest(APITestCase):
         assert parse_qs(urlsplit(response.data["redirectUrl"]).query)["error"] == [
             "unauthorized_client"
         ]
+        assert not ApiGrant.objects.filter(application=self.application).exists()
+
+    def test_service_account_selection(self) -> None:
+        organization = self.create_organization(owner=self.user)
+        service_account = self.create_service_account(
+            organization=organization, scope_list=["project:read"]
+        )
+        self.application.update(requires_org_level_access=True, scopes=["project:read"])
+        with self.feature("organizations:service-accounts"):
+            consent = self.get_success_response(method="get", **self.query)
+            assert consent.data["serviceAccountOptions"] == [
+                {
+                    "id": str(service_account.id),
+                    "name": service_account.name,
+                    "organizationId": str(organization.id),
+                }
+            ]
+            approved = self.get_success_response(
+                transactionId=consent.data["transactionId"],
+                op="approve",
+                selectedOrganizationId=str(organization.id),
+                selectedServiceAccountId=str(service_account.id),
+            )
+
+        code = parse_qs(urlsplit(approved.data["redirectUrl"]).query)["code"][0]
+        exchanged = self.client.post(
+            reverse("sentry-oauth-token"),
+            {
+                "grant_type": "authorization_code",
+                "client_id": self.application.client_id,
+                "client_secret": self.application.client_secret,
+                "code": code,
+                "redirect_uri": self.application.get_default_redirect_uri(),
+            },
+            format="multipart",
+        )
+        assert exchanged.status_code == 200
+        token = ApiToken.objects.get(application=self.application)
+        assert token.user_id == self.user.id
+        assert token.scoping_organization_id == organization.id
+        assert token.service_account_id == service_account.id
+
+    def test_service_account_selection_requires_feature(self) -> None:
+        organization = self.create_organization(owner=self.user)
+        service_account = self.create_service_account(
+            organization=organization, scope_list=["project:read"]
+        )
+        self.application.update(requires_org_level_access=True, scopes=["project:read"])
+        transaction = self.prepare()
+        response = self.get_success_response(
+            transactionId=transaction,
+            op="approve",
+            selectedOrganizationId=str(organization.id),
+            selectedServiceAccountId=str(service_account.id),
+        )
+        assert parse_qs(urlsplit(response.data["redirectUrl"]).query)["error"] == ["access_denied"]
         assert not ApiGrant.objects.filter(application=self.application).exists()
 
     def test_invalid_decision_preserves_transaction(self) -> None:

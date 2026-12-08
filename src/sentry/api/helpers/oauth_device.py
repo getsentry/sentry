@@ -10,6 +10,7 @@ from sentry.api.helpers.oauth_consent import (
     persist_authorization,
     resolve_organization,
 )
+from sentry.api.helpers.oauth_service_account import resolve_service_account_selection
 from sentry.models.apiapplication import ApiApplicationStatus
 from sentry.models.apidevicecode import (
     USER_CODE_GROUP_LENGTH,
@@ -97,7 +98,24 @@ def complete_device_request(
     user_id: int,
     decision: OAuthDecision,
     selected_organization_id: str | None = None,
+    selected_service_account_id: str | None = None,
 ) -> Literal["approved", "denied"]:
+    service_account_id = None
+    if decision == "approve" and selected_service_account_id is not None:
+        # Checking the selection calls other silos, so it can't run in the transaction below.
+        # A request's application and scopes never change, so checking it first is safe.
+        try:
+            pending = ApiDeviceCode.objects.select_related("application").get(id=device_id)
+        except ApiDeviceCode.DoesNotExist:
+            raise InvalidDeviceRequest(DeviceRequestErrorCode.INVALID_CODE)
+        service_account_id = resolve_service_account_selection(
+            pending.application,
+            user_id,
+            resolve_organization(pending.application, user_id, selected_organization_id),
+            selected_service_account_id,
+            pending.get_scopes(),
+        )
+
     # Hold the pending request until both its decision and authorization commit.
     with transaction.atomic(router.db_for_write(ApiDeviceCode)):
         try:
@@ -122,6 +140,7 @@ def complete_device_request(
             status=status,
             user_id=user_id if decision == "approve" else None,
             organization_id=organization_id,
+            service_account_id=service_account_id,
         )
 
     if decision == "approve":
@@ -137,6 +156,7 @@ def complete_device_request(
                 "application_id": device.application_id,
                 "user_id": user_id,
                 "organization_id": organization_id,
+                "service_account_id": service_account_id,
             },
         )
     else:

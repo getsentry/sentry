@@ -629,6 +629,7 @@ class OAuthTokenView(View):
                             user_id=device_code.user.id,
                             scope_list=device_code.scope_list,
                             scoping_organization_id=device_code.organization_id,
+                            service_account_id=device_code.service_account_id,
                         )
 
                         # Delete the device code (one-time use)

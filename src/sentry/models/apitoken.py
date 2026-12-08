@@ -197,6 +197,11 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
     scoping_organization_id = HybridCloudForeignKey(
         "sentry.Organization", null=True, on_delete="CASCADE"
     )
+    # Set for an OAuth token issued to a service account. Requests made with it act as the
+    # account, never as `user`, who is the person that approved it.
+    service_account_id = HybridCloudForeignKey(
+        "service_accounts.ServiceAccount", null=True, on_delete="CASCADE"
+    )
     name = models.CharField(max_length=255, null=True)
     token = models.CharField(max_length=71, unique=True, default=generate_token)
     hashed_token = models.CharField(max_length=128, unique=True, null=True)
@@ -452,6 +457,7 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
                             user=grant.user,
                             scope_list=grant.get_scopes(),
                             scoping_organization_id=grant.organization_id,
+                            service_account_id=grant.service_account_id,
                         )
 
                         # Remove the ApiGrant from the database to prevent reuse of the same
