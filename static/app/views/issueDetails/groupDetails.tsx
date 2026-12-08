@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {Navigate, Outlet} from 'react-router';
+import {Navigate, Outlet, useNavigate} from 'react-router';
 import * as Sentry from '@sentry/react';
 import {useQueryClient} from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
@@ -48,11 +48,11 @@ import {useDisableRouteAnalytics} from 'sentry/utils/routeAnalytics/useDisableRo
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useMemoWithPrevious} from 'sentry/utils/useMemoWithPrevious';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -181,17 +181,17 @@ function getReprocessingNewRoute({
       });
     }
 
-    return normalizeUrl({
-      pathname: `/organizations/${orgSlug}/issues/${nextGroupId}/`,
-      query: location.query,
-    });
+    return {
+      pathname: normalizeUrl(`/organizations/${orgSlug}/issues/${nextGroupId}/`),
+      search: `?${qs.stringify(location.query)}`,
+    };
   }
 
   if (
     reprocessingStatus === ReprocessingStatus.REPROCESSING &&
     currentTab !== Tab.DETAILS
   ) {
-    return {pathname: baseUrl, query: location.query};
+    return {pathname: baseUrl, search: `?${qs.stringify(location.query)}`};
   }
 
   if (
