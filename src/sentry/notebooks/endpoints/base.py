@@ -121,6 +121,10 @@ def request_creator_actor(request: Request) -> ActorId:
     return creator
 
 
+_READ_SCOPES = tuple(NOTEBOOK_SCOPES)
+_WRITE_SCOPES = tuple(NOTEBOOK_WRITE_SCOPES)
+
+
 class NotebookPermission(OrganizationPermission):
     """
     Members of open-membership organizations can read and manage investigations
@@ -129,11 +133,11 @@ class NotebookPermission(OrganizationPermission):
     """
 
     scope_map = {
-        "GET": sorted(NOTEBOOK_SCOPES),
-        "PATCH": sorted(NOTEBOOK_WRITE_SCOPES),
-        "POST": sorted(NOTEBOOK_WRITE_SCOPES),
-        "PUT": sorted(NOTEBOOK_WRITE_SCOPES),
-        "DELETE": sorted(NOTEBOOK_WRITE_SCOPES),
+        "GET": _READ_SCOPES,
+        "PATCH": _WRITE_SCOPES,
+        "POST": _WRITE_SCOPES,
+        "PUT": _WRITE_SCOPES,
+        "DELETE": _WRITE_SCOPES,
     }
 
 
