@@ -82,7 +82,8 @@ function InjectedPanel({children, extraActions}: SelectableContainerPanelProps) 
 export function SelectableContainer({dropdownPrefix, sections, panelTitle}: Props) {
   const [sectionKey, setSection] = useState(sections[0]?.key ?? '');
 
-  const section = sections.find(s => s.key === sectionKey);
+  // Sections can change after mount, such as when an org migrates billing systems.
+  const section = sections.find(s => s.key === sectionKey) ?? sections[0];
 
   if (section === undefined) {
     return null;
@@ -93,7 +94,7 @@ export function SelectableContainer({dropdownPrefix, sections, panelTitle}: Prop
       trigger={triggerProps => (
         <OverlayTrigger.Button {...triggerProps} size="xs" prefix={dropdownPrefix} />
       )}
-      value={sectionKey}
+      value={section.key}
       options={sections.map(s => ({value: s.key, label: s.name}))}
       onChange={opt => setSection(opt.value)}
     />

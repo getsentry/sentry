@@ -440,6 +440,17 @@ export function CustomerDetails() {
   ];
 
   const billingSections = [
+    ...(subscription.hasMigratedToBillingPlatform
+      ? [
+          {
+            key: 'contracts',
+            name: 'Contracts',
+            content: ({Panel}: any) => (
+              <CustomerContracts key={contractsKey} inPanel={Panel} orgId={orgId} />
+            ),
+          },
+        ]
+      : []),
     {
       key: 'usage',
       name: 'Usage',
@@ -1033,11 +1044,6 @@ export function CustomerDetails() {
           {noPanel: true, content: <CustomerMembers orgId={orgId} />},
           {noPanel: true, content: <CustomerProjects orgId={orgId} />},
           {noPanel: true, content: <CustomerIntegrationDebugDetails orgId={orgId} />},
-          {
-            noPanel: true,
-            visible: subscription.hasMigratedToBillingPlatform,
-            content: <CustomerContracts key={contractsKey} orgId={orgId} />,
-          },
           {noPanel: true, content: billingDetails},
           {noPanel: true, content: <CustomerPolicies orgId={orgId} />},
           {

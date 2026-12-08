@@ -1601,6 +1601,40 @@ describe('Customer Details', () => {
     });
   });
 
+  describe('billing details', () => {
+    const billingOrg = OrganizationFixture({slug: 'billing-org'});
+
+    function renderBillingOrg() {
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${billingOrg.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization: billingOrg,
+      });
+    }
+
+    it('opens on contracts for orgs on the billing platform', async () => {
+      setUpMocks(billingOrg, {hasMigratedToBillingPlatform: true});
+      renderBillingOrg();
+
+      expect(
+        await screen.findByRole('button', {name: 'Billing Contracts'})
+      ).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Billing Contracts'}));
+      expect(screen.getByRole('option', {name: 'Usage'})).toBeInTheDocument();
+    });
+
+    it('has no contracts section for orgs on legacy billing', async () => {
+      setUpMocks(billingOrg, {hasMigratedToBillingPlatform: false});
+      renderBillingOrg();
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Billing Usage'}));
+      expect(screen.queryByRole('option', {name: 'Contracts'})).not.toBeInTheDocument();
+    });
+  });
+
   describe('close account', () => {
     it('closes an account', async () => {
       setUpMocks(organization);
