@@ -1,5 +1,4 @@
 import {ThemeProvider} from '@emotion/react';
-import moment from 'moment-timezone';
 import {ConfigFixture} from 'sentry-fixture/config';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ThemeFixture} from 'sentry-fixture/theme';
@@ -1066,6 +1065,7 @@ describe('Customer Details', () => {
     ).not.toBeInTheDocument();
   });
 
+  // Tests run at 2017-10-17T02:41:20Z (resetMockDate in tests/js/setup.ts).
   describe('billing platform trials', () => {
     function renderTrialOrg(trialEnd: string, overrides: Partial<MockSubscription> = {}) {
       setUpMocks(organization, {
@@ -1093,7 +1093,7 @@ describe('Customer Details', () => {
     }
 
     it('explains that ending a platform trial early takes effect at 00:00 UTC', async () => {
-      renderTrialOrg(moment.utc().add(3, 'days').startOf('day').toISOString());
+      renderTrialOrg('2017-10-20T00:00:00Z');
 
       await openCustomerActions();
 
@@ -1101,30 +1101,54 @@ describe('Customer Details', () => {
         'aria-disabled',
         'true'
       );
-      expect(screen.getByText(/at 00:00 UTC tonight/)).toBeInTheDocument();
-      expect(screen.getByTestId('startEnterpriseTrial')).toHaveAttribute(
-        'aria-disabled',
-        'true'
+      expect(
+        screen.getByText(
+          'End the current trial at the next 00:00 UTC. Billing platform trials cannot end sooner.'
+        )
+      ).toBeInTheDocument();
+      await expectDisabledReason(
+        'startEnterpriseTrial',
+        'Start Enterprise Trial',
+        'Another trial runs until Oct 20, 2017 00:00 UTC, in 2 days 21 hours 19 minutes. End it early, then start the enterprise trial after the next 00:00 UTC.'
       );
     });
 
     it('disables ending a platform trial that already stops tonight', async () => {
-      renderTrialOrg(moment.utc().add(1, 'day').startOf('day').toISOString());
+      renderTrialOrg('2017-10-18T00:00:00Z');
 
       await openCustomerActions();
 
-      expect(screen.getByTestId('endTrialEarly')).toHaveAttribute(
-        'aria-disabled',
-        'true'
+      await expectDisabledReason(
+        'endTrialEarly',
+        'End Trial Early',
+        'This trial already stops at Oct 18, 2017 00:00 UTC, in 21 hours 19 minutes.'
       );
-      expect(screen.getByTestId('startEnterpriseTrial')).toHaveAttribute(
-        'aria-disabled',
-        'true'
+      await expectDisabledReason(
+        'startEnterpriseTrial',
+        'Start Enterprise Trial',
+        'Available once the current trial stops at Oct 18, 2017 00:00 UTC, in 21 hours 19 minutes.'
+      );
+    });
+
+    it('asks for a reload when the platform trial stopped after the page loaded', async () => {
+      renderTrialOrg('2017-10-17T00:00:00Z');
+
+      await openCustomerActions();
+
+      await expectDisabledReason(
+        'endTrialEarly',
+        'End Trial Early',
+        'This trial stopped at Oct 17, 2017 00:00 UTC. Reload the page.'
+      );
+      await expectDisabledReason(
+        'startEnterpriseTrial',
+        'Start Enterprise Trial',
+        'The current trial stopped at Oct 17, 2017 00:00 UTC. Reload the page to start the enterprise trial.'
       );
     });
 
     it('lets staff end a platform trial whose last day is tomorrow', async () => {
-      renderTrialOrg(moment.utc().add(2, 'days').startOf('day').toISOString());
+      renderTrialOrg('2017-10-19T00:00:00Z');
 
       await openCustomerActions();
 
@@ -1135,9 +1159,7 @@ describe('Customer Details', () => {
     });
 
     it('says a platform enterprise trial is already an enterprise trial', async () => {
-      renderTrialOrg(moment.utc().add(3, 'days').startOf('day').toISOString(), {
-        isEnterpriseTrial: true,
-      });
+      renderTrialOrg('2017-10-20T00:00:00Z', {isEnterpriseTrial: true});
 
       await openCustomerActions();
 
@@ -1149,9 +1171,7 @@ describe('Customer Details', () => {
     });
 
     it('names the third party before the running platform trial', async () => {
-      renderTrialOrg(moment.utc().add(3, 'days').startOf('day').toISOString(), {
-        isPartner: true,
-      });
+      renderTrialOrg('2017-10-20T00:00:00Z', {isPartner: true});
 
       await openCustomerActions();
 
@@ -1163,9 +1183,7 @@ describe('Customer Details', () => {
     });
 
     it('keeps legacy trials ending immediately', async () => {
-      renderTrialOrg(moment.utc().add(3, 'days').toISOString(), {
-        hasMigratedToBillingPlatform: false,
-      });
+      renderTrialOrg('2017-10-20T02:41:20Z', {hasMigratedToBillingPlatform: false});
 
       await openCustomerActions();
 

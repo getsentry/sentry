@@ -18,6 +18,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {getLocalities} from 'sentry/utils/cells';
 import {defined} from 'sentry/utils/defined';
+import {getExactDuration} from 'sentry/utils/duration/getExactDuration';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
@@ -483,28 +484,44 @@ export function CustomerDetails() {
 
   // Billing platform trials run in whole UTC days: ending one early stops it at the next
   // 00:00 UTC, and no other subscription trial can start while it runs.
+  const now = moment.utc();
   const isPlatformTrial =
     subscription.hasMigratedToBillingPlatform && isTrial(subscription);
   const trialStopsAt = subscription.trialEnd ? moment.utc(subscription.trialEnd) : null;
   const trialStopsAtLabel = trialStopsAt
-    ? `${trialStopsAt.format('MMM D, YYYY HH:mm')} UTC (${trialStopsAt.fromNow()})`
+    ? `${trialStopsAt.format('MMM D, YYYY HH:mm')} UTC`
     : 'the end of its last day';
+  // An exact duration, because a rounded one ("in a day") can't tell tonight from
+  // tomorrow night.
+  const timeUntilTrialStops = trialStopsAt
+    ? getExactDuration(Math.ceil(trialStopsAt.diff(now, 'seconds') / 60) * 60)
+    : null;
   const platformTrialEndsTonight =
     isPlatformTrial &&
     trialStopsAt !== null &&
-    !trialStopsAt.isAfter(moment.utc().add(1, 'day').startOf('day'));
+    !trialStopsAt.isAfter(now.clone().add(1, 'day').startOf('day'));
+  // The page was loaded before 00:00 UTC, and the trial has stopped since.
+  const platformTrialHasStopped =
+    platformTrialEndsTonight && trialStopsAt !== null && !trialStopsAt.isAfter(now);
 
-  const endTrialEarlyDisabledReason = platformTrialEndsTonight
-    ? `This trial already stops at ${trialStopsAtLabel}.`
-    : 'This account is not on trial.';
+  let endTrialEarlyDisabledReason = 'This account is not on trial.';
+  if (platformTrialHasStopped) {
+    endTrialEarlyDisabledReason = `This trial stopped at ${trialStopsAtLabel}. Reload the page.`;
+  } else if (platformTrialEndsTonight) {
+    endTrialEarlyDisabledReason = `This trial already stops at ${trialStopsAtLabel}, in ${timeUntilTrialStops}.`;
+  }
 
   let startEnterpriseTrialDisabledReason = 'Already on an enterprise trial.';
   if (subscription.isPartner) {
     startEnterpriseTrialDisabledReason = 'This account is managed by a third-party.';
   } else if (isPlatformTrial && !subscription.isEnterpriseTrial) {
-    startEnterpriseTrialDisabledReason = platformTrialEndsTonight
-      ? `Available once the current trial stops at ${trialStopsAtLabel}.`
-      : `Another trial runs until ${trialStopsAtLabel}. End it early, then start the enterprise trial after 00:00 UTC.`;
+    if (platformTrialHasStopped) {
+      startEnterpriseTrialDisabledReason = `The current trial stopped at ${trialStopsAtLabel}. Reload the page to start the enterprise trial.`;
+    } else if (platformTrialEndsTonight) {
+      startEnterpriseTrialDisabledReason = `Available once the current trial stops at ${trialStopsAtLabel}, in ${timeUntilTrialStops}.`;
+    } else {
+      startEnterpriseTrialDisabledReason = `Another trial runs until ${trialStopsAtLabel}, in ${timeUntilTrialStops}. End it early, then start the enterprise trial after the next 00:00 UTC.`;
+    }
   }
 
   return (
@@ -525,7 +542,7 @@ export function CustomerDetails() {
             key: 'endTrialEarly',
             name: 'End Trial Early',
             help: subscription.hasMigratedToBillingPlatform
-              ? 'End the current trial at 00:00 UTC tonight. Billing platform trials cannot end sooner.'
+              ? 'End the current trial at the next 00:00 UTC. Billing platform trials cannot end sooner.'
               : 'End the current trial immediately.',
             disabled: !isTrial(subscription) || platformTrialEndsTonight,
             disabledReason: endTrialEarlyDisabledReason,
