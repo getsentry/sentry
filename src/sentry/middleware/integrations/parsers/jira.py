@@ -45,6 +45,7 @@ from sentry.integrations.utils.atlassian_connect import (
 )
 from sentry.shared_integrations.exceptions import ApiError
 from sentry.silo.util import WEBHOOK_DELIVERY_SIGNATURE_HEADER, encode_webhook_delivery_signature
+from sentry.utils import metrics
 
 logger = logging.getLogger(__name__)
 
@@ -121,10 +122,14 @@ class JiraRequestParser(BaseRequestParser):
             return JiraSentryIssueDetailsControlView.as_view()(self.request, **self.match.kwargs)
 
         if self.view_class in self.outbox_response_cell_classes:
-            if self.view_class == JiraIssueUpdatedWebhook and forge_applies_issue_changes(
-                integration
-            ):
-                return HttpResponse(status=202)
+            if self.view_class == JiraIssueUpdatedWebhook:
+                applies = not forge_applies_issue_changes(integration)
+                metrics.incr(
+                    "jira.issue_updated.feed",
+                    tags={"source": "connect", "applied": str(applies).lower()},
+                )
+                if not applies:
+                    return HttpResponse(status=202)
             return self.get_response_from_webhookpayload(
                 cells=cells,
                 mailbox=self.get_mailbox(integration, self.get_request_body()),
@@ -161,7 +166,11 @@ class JiraRequestParser(BaseRequestParser):
         # Only the installation that owns the integration may update its issues.
         if integration is None or forge.get("installation_id") != invocation.installation_id:
             return HttpResponse(status=202)
-        if not forge_applies_issue_changes(integration):
+        applies = forge_applies_issue_changes(integration)
+        metrics.incr(
+            "jira.issue_updated.feed", tags={"source": "forge", "applied": str(applies).lower()}
+        )
+        if not applies:
             return HttpResponse(status=202)
 
         organizations = self.get_organizations_from_integration(integration)

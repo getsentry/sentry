@@ -207,6 +207,25 @@ class JiraRequestParserTest(TestCase):
             mailbox_name=f"jira:{integration.id}", cell_names=[cell.name], request=request
         )
 
+    @override_settings(SILO_MODE=SiloMode.CONTROL)
+    @override_cells(cell_config)
+    def test_keeps_connect_webhook_for_rekeyed_integrations_not_listed(self) -> None:
+        request = self.factory.post(path=f"{self.path_base}/issue-updated/")
+        parser = JiraRequestParser(request, self.get_response)
+        integration = self.get_integration()
+        # Rekeyed, so its Forge events are found, but not switched to them.
+        integration.update(
+            external_id="cloud-id",
+            metadata={**integration.metadata, "forge": {"cloud_id": "cloud-id"}},
+        )
+
+        with patch.object(parser, "get_integration_from_request", return_value=integration):
+            parser.get_response()
+
+        assert_webhook_payloads_for_mailbox(
+            mailbox_name=f"jira:{integration.id}", cell_names=[cell.name], request=request
+        )
+
     @responses.activate
     @override_settings(SILO_MODE=SiloMode.CONTROL)
     @override_cells(cell_config)
