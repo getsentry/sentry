@@ -70,6 +70,7 @@ from sentry.seer.entrypoints.types import (
     SeerInvestigationEntrypoint,
     SeerOperatorCacheResult,
 )
+from sentry.seer.models import SeerPermissionError
 from sentry.sentry_apps.event_types import SentryAppEventType
 from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.testutils.asserts import assert_failure_metric, assert_halt_metric
@@ -394,6 +395,29 @@ class SeerOperatorTest(TestCase):
             "email": "583231+octocat@users.noreply.github.com",
             "scm_login": "octocat",
         }
+
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    @patch(
+        "sentry.seer.autofix.autofix_agent.get_autofix_agent_state",
+        side_effect=SeerPermissionError("AI features are disabled for this organization."),
+    )
+    @patch("sentry.seer.autofix.autofix_agent.trigger_autofix_agent")
+    def test_trigger_autofix_without_seer_access_halts(
+        self,
+        mock_trigger_autofix: MagicMock,
+        _mock_get_autofix_state: MagicMock,
+        mock_record: MagicMock,
+    ) -> None:
+        self.operator.trigger_autofix(
+            group=self.group, user=self.user, stopping_point=AutofixStoppingPoint.ROOT_CAUSE
+        )
+
+        mock_trigger_autofix.assert_not_called()
+        assert self.entrypoint.autofix_errors == ["AI features are disabled for this organization."]
+        assert self.entrypoint.autofix_run_ids == []
+        outcomes = [call.args[0] for call in mock_record.call_args_list]
+        assert EventLifecycleOutcome.HALTED in outcomes
+        assert EventLifecycleOutcome.FAILURE not in outcomes
 
     @patch("sentry.seer.autofix.autofix_agent.get_autofix_agent_state", return_value=None)
     @patch(

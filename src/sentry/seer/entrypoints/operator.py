@@ -13,6 +13,7 @@ from sentry.constants import ENABLE_SEER_CODING_DEFAULT
 from sentry.inbox.issue import ISSUE_PR_READY_FOR_REVIEW, IssuePRReadyForReviewData
 from sentry.inbox.types import SYSTEM_ACTOR as INBOX_SYSTEM_ACTOR
 from sentry.inbox.types import InboxActor
+from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.investigations.services import create_agentic_breached_metric_investigation
 from sentry.investigations.services.breached_metrics import BreachedMetricSource
 from sentry.issues.action_log.publish import action_context_scope
@@ -207,6 +208,21 @@ class SeerAutofixOperator[CachePayloadT]:
             return False
         return True
 
+    def _handle_trigger_autofix_permission_error(
+        self, *, lifecycle: EventLifecycle, error: SeerPermissionError
+    ) -> None:
+        """
+        The organization lost Seer access (e.g. AI features were disabled) after the
+        entrypoint offered autofix. This is an expected state, so tell the user why and
+        halt instead of reporting a failure.
+        """
+        with SeerOperatorEventLifecycleMetric(
+            interaction_type=SeerOperatorInteractionType.ENTRYPOINT_ON_TRIGGER_AUTOFIX_ERROR,
+            entrypoint_key=self.entrypoint.key,
+        ).capture():
+            self.entrypoint.on_trigger_autofix_error(error=str(error))
+        lifecycle.record_halt(halt_reason=error)
+
     def trigger_autofix(
         self,
         *,
@@ -272,6 +288,9 @@ class SeerAutofixOperator[CachePayloadT]:
                     if run_id is None
                     else None
                 )
+            except SeerPermissionError as e:
+                self._handle_trigger_autofix_permission_error(lifecycle=lifecycle, error=e)
+                return
             except Exception as e:
                 with SeerOperatorEventLifecycleMetric(
                     interaction_type=SeerOperatorInteractionType.ENTRYPOINT_ON_TRIGGER_AUTOFIX_ERROR,
@@ -379,6 +398,9 @@ class SeerAutofixOperator[CachePayloadT]:
                         started=run_id is not None, denial_reason=e.denial_reason
                     )
                 lifecycle.record_halt(halt_reason="not_enough_seer_credits")
+                return
+            except SeerPermissionError as e:
+                self._handle_trigger_autofix_permission_error(lifecycle=lifecycle, error=e)
                 return
             except Exception as e:
                 with SeerOperatorEventLifecycleMetric(
