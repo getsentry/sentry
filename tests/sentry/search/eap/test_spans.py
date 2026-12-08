@@ -273,6 +273,109 @@ class SearchResolverQueryTest(TestCase):
         )
         assert having is None
 
+    def test_in_filter_with_some_wildcards(self) -> None:
+        where, having, _ = self.resolver.resolve_query(r"span.description:[foo,bar*,baz,a\*b,*qux]")
+        key = AttributeKey(name="sentry.raw_description", type=AttributeKey.Type.TYPE_STRING)
+        assert where == TraceItemFilter(
+            or_filter=OrFilter(
+                filters=[
+                    TraceItemFilter(
+                        comparison_filter=ComparisonFilter(
+                            key=key,
+                            op=ComparisonFilter.OP_IN,
+                            value=AttributeValue(
+                                val_str_array=StrArray(values=["foo", "baz", "a*b"])
+                            ),
+                        )
+                    ),
+                    TraceItemFilter(
+                        comparison_filter=ComparisonFilter(
+                            key=key,
+                            op=ComparisonFilter.OP_LIKE,
+                            value=AttributeValue(val_str="bar%"),
+                        )
+                    ),
+                    TraceItemFilter(
+                        comparison_filter=ComparisonFilter(
+                            key=key,
+                            op=ComparisonFilter.OP_LIKE,
+                            value=AttributeValue(val_str="%qux"),
+                        )
+                    ),
+                ]
+            )
+        )
+        assert having is None
+
+    def test_not_in_filter_with_some_wildcards(self) -> None:
+        where, having, _ = self.resolver.resolve_query("!span.description:[foo,bar*,baz]")
+        key = AttributeKey(name="sentry.raw_description", type=AttributeKey.Type.TYPE_STRING)
+        assert where == TraceItemFilter(
+            and_filter=AndFilter(
+                filters=[
+                    TraceItemFilter(
+                        comparison_filter=ComparisonFilter(
+                            key=key,
+                            op=ComparisonFilter.OP_NOT_IN,
+                            value=AttributeValue(val_str_array=StrArray(values=["foo", "baz"])),
+                        )
+                    ),
+                    TraceItemFilter(
+                        comparison_filter=ComparisonFilter(
+                            key=key,
+                            op=ComparisonFilter.OP_NOT_LIKE,
+                            value=AttributeValue(val_str="bar%"),
+                        )
+                    ),
+                ]
+            )
+        )
+        assert having is None
+
+    def test_array_in_filter_with_some_wildcards(self) -> None:
+        resolver = SearchResolver(
+            params=SnubaParams(), config=SearchResolverConfig(), definitions=OCCURRENCE_DEFINITIONS
+        )
+        where, having, _ = resolver.resolve_query(r"error.type:[TypeError,Reference*,a\*b]")
+        key = AttributeKey(name="stack_types", type=AttributeKey.Type.TYPE_ARRAY)
+        assert where == TraceItemFilter(
+            or_filter=OrFilter(
+                filters=[
+                    TraceItemFilter(
+                        comparison_filter=ComparisonFilter(
+                            key=key,
+                            op=ComparisonFilter.OP_LIKE,
+                            value=AttributeValue(val_str=value),
+                        )
+                    )
+                    for value in ["TypeError", "a*b", "Reference%"]
+                ]
+            )
+        )
+        assert having is None
+
+    def test_array_not_in_filter_with_some_wildcards(self) -> None:
+        resolver = SearchResolver(
+            params=SnubaParams(), config=SearchResolverConfig(), definitions=OCCURRENCE_DEFINITIONS
+        )
+        where, having, _ = resolver.resolve_query(r"!error.type:[TypeError,Reference*,a\*b]")
+        key = AttributeKey(name="stack_types", type=AttributeKey.Type.TYPE_ARRAY)
+        assert where == TraceItemFilter(
+            and_filter=AndFilter(
+                filters=[
+                    TraceItemFilter(
+                        comparison_filter=ComparisonFilter(
+                            key=key,
+                            op=ComparisonFilter.OP_NOT_LIKE,
+                            value=AttributeValue(val_str=value),
+                        )
+                    )
+                    for value in ["TypeError", "a*b", "Reference%"]
+                ]
+            )
+        )
+        assert having is None
+
     def test_percentage_in_filter(self) -> None:
         where, having, _ = self.resolver.resolve_query("app.vitals.stall.percentage:[0,1]")
         assert where == TraceItemFilter(
