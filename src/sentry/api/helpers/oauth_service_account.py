@@ -10,7 +10,9 @@ token is also a credential handed to the caller.
 from collections.abc import Sequence
 from enum import Enum
 
-from sentry import features
+from django.http import HttpRequest
+
+from sentry import audit_log, features
 from sentry.auth import access
 from sentry.auth.access import Access
 from sentry.models.apiapplication import ApiApplication
@@ -18,12 +20,14 @@ from sentry.organizations.services.organization import (
     RpcUserOrganizationContext,
     organization_service,
 )
+from sentry.service_accounts.audit import oauth_token_audit_log_data
 from sentry.service_accounts.endpoints.organization_service_accounts import (
     FEATURE_FLAG,
     hidden_project_ids,
 )
 from sentry.service_accounts.models import ServiceAccount
 from sentry.users.services.user.service import user_service
+from sentry.utils.audit import create_audit_entry
 
 
 class ServiceAccountSelectionError(Enum):
@@ -113,3 +117,29 @@ def resolve_service_account_selection(
         raise InvalidServiceAccountSelection(ServiceAccountSelectionError.SCOPES_NOT_GRANTABLE)
 
     return service_account.id
+
+
+def audit_service_account_authorization(
+    request: HttpRequest,
+    application: ApiApplication,
+    selected_organization_id: str | None,
+    selected_service_account_id: str | None,
+    scopes: Sequence[str],
+) -> None:
+    """
+    Record that the approver handed a service account to an application. Call it once the
+    approval succeeded, which means the selection was valid.
+    """
+    if selected_organization_id is None or selected_service_account_id is None:
+        return
+    organization_id = int(selected_organization_id)
+    service_account = ServiceAccount.objects.get(
+        id=int(selected_service_account_id), organization_id=organization_id
+    )
+    create_audit_entry(
+        request,
+        organization_id=organization_id,
+        target_object=service_account.id,
+        event=audit_log.get_event_id("SERVICE_ACCOUNT_TOKEN_ADD"),
+        data=oauth_token_audit_log_data(service_account, application, scopes),
+    )

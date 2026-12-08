@@ -43,13 +43,14 @@ from sentry.hybridcloud.models.outbox import (
     OutboxFlushError,
     outbox_context,
 )
+from sentry.models.apitoken import ApiToken
 from sentry.models.organizationmapping import OrganizationMapping
 from sentry.organizations.services.organization import (
     RpcOrganization,
     RpcUserOrganizationContext,
 )
 from sentry.seer.agent_token import is_agent_auth
-from sentry.service_accounts.audit import token_audit_log_data
+from sentry.service_accounts.audit import oauth_token_audit_log_data, token_audit_log_data
 from sentry.service_accounts.endpoints.organization_service_accounts import (
     SERVICE_ACCOUNT_ID,
     ServiceAccountPermission,
@@ -360,5 +361,91 @@ class OrganizationServiceAccountTokenDetailsEndpoint(ServiceAccountTokenEndpoint
             target_object=token.id,
             event=audit_log.get_event_id("SERVICE_ACCOUNT_TOKEN_REMOVE"),
             data=token_audit_log_data(service_account, token),
+        )
+        return Response(status=204)
+
+
+class ServiceAccountOAuthTokenResponse(TypedDict):
+    id: str
+    applicationName: str
+    scopes: list[str]
+    dateCreated: datetime
+
+
+class ServiceAccountOAuthTokenSerializer(Serializer[ServiceAccountOAuthTokenResponse]):
+    def serialize(
+        self, obj: ApiToken, attrs: Mapping[str, Any], user: Any, **kwargs: Any
+    ) -> ServiceAccountOAuthTokenResponse:
+        return {
+            "id": str(obj.id),
+            "applicationName": obj.application.name if obj.application is not None else "",
+            "scopes": sorted(obj.get_scopes()),
+            "dateCreated": obj.date_added,
+        }
+
+
+@control_silo_endpoint
+class OrganizationServiceAccountOAuthTokenIndexEndpoint(ServiceAccountTokenEndpointBase):
+    publish_status = {"GET": ApiPublishStatus.PRIVATE}
+
+    def get(
+        self,
+        request: Request,
+        organization_context: RpcUserOrganizationContext,
+        organization: RpcOrganization,
+        service_account: ServiceAccount,
+    ) -> Response:
+        """
+        Return the OAuth tokens issued to the account, newest first, without their values.
+        Each is an application someone authorized to act as the account.
+        """
+        return self.paginate(
+            request=request,
+            queryset=ApiToken.objects.filter(
+                service_account_id=service_account.id,
+                scoping_organization_id=organization.id,
+            ).select_related("application"),
+            order_by="-id",
+            paginator_cls=OffsetPaginator,
+            on_results=lambda results: serialize(
+                results, request.user, serializer=ServiceAccountOAuthTokenSerializer()
+            ),
+        )
+
+
+@control_silo_endpoint
+class OrganizationServiceAccountOAuthTokenDetailsEndpoint(ServiceAccountTokenEndpointBase):
+    publish_status = {"DELETE": ApiPublishStatus.PRIVATE}
+
+    def delete(
+        self,
+        request: Request,
+        organization_context: RpcUserOrganizationContext,
+        organization: RpcOrganization,
+        service_account: ServiceAccount,
+        token_id: str,
+    ) -> Response:
+        """
+        Revoke an OAuth token issued to the account, whoever approved it. It stops working
+        once the deletion reaches the org's cell.
+        """
+        try:
+            token = ApiToken.objects.select_related("application").get(
+                id=to_valid_int_id("token_id", token_id, raise_404=True),
+                service_account_id=service_account.id,
+                scoping_organization_id=organization.id,
+            )
+        except ApiToken.DoesNotExist:
+            raise ResourceDoesNotExist
+        data = oauth_token_audit_log_data(service_account, token.application, token.get_scopes())
+        with outbox_context(transaction.atomic(using=router.db_for_write(ApiToken)), flush=False):
+            token.delete()
+
+        self.create_audit_entry(
+            request,
+            organization=organization,
+            target_object=service_account.id,
+            event=audit_log.get_event_id("SERVICE_ACCOUNT_TOKEN_REMOVE"),
+            data=data,
         )
         return Response(status=204)

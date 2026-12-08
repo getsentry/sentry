@@ -25,7 +25,10 @@ from sentry.api.helpers.oauth_device import (
     get_prepared_device_request,
     prepare_device_consent,
 )
-from sentry.api.helpers.oauth_service_account import InvalidServiceAccountSelection
+from sentry.api.helpers.oauth_service_account import (
+    InvalidServiceAccountSelection,
+    audit_service_account_authorization,
+)
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
 from sentry.api.serializers.models.organization import (
@@ -196,6 +199,15 @@ class OAuthDeviceEndpoint(Endpoint):
             raise ValidationError({"selectedOrganizationId": exc.public_message}) from exc
         except InvalidServiceAccountSelection as exc:
             raise ValidationError({"selectedServiceAccountId": exc.public_message}) from exc
+
+        if status == "approved":
+            audit_service_account_authorization(
+                request,
+                device.application,
+                decision["selected_organization_id"],
+                decision["selected_service_account_id"],
+                device.get_scopes(),
+            )
 
         request.session.pop(f"oa2:{device.user_code}", None)
         return Response(

@@ -10,6 +10,7 @@ from rest_framework.request import Request
 from sentry import audit_log
 from sentry.auth.access import RpcBackedAccess
 from sentry.auth.services.auth import AuthenticatedToken
+from sentry.models.apitoken import ApiToken
 from sentry.models.auditlogentry import AuditLogEntry
 from sentry.seer.agent_token import AGENT_TOKEN_KIND
 from sentry.service_accounts.auth import SERVICE_ACCOUNT_TOKEN_KIND
@@ -630,3 +631,46 @@ class DisallowAgentTokenWritesTest(TestCase):
     def test_allows_agent_reads_and_other_writes(self) -> None:
         assert self.check("GET", AGENT_TOKEN_KIND)
         assert self.check("POST", "api_token")
+
+
+@control_silo_test
+class OrganizationServiceAccountOAuthTokensTest(ServiceAccountTokenTestCase):
+    def test_another_manager_lists_and_revokes(self) -> None:
+        approver = self.create_user()
+        self.create_member(organization=self.organization, user=approver, role="owner")
+        application = self.create_api_application(name="Deploy Bot")
+        token = self.create_user_auth_token(
+            approver,
+            scope_list=["project:read"],
+            application=application,
+            scoping_organization_id=self.organization.id,
+            service_account_id=self.service_account.id,
+        )
+        other_account = self.create_service_account(organization=self.organization, name="other")
+        index = reverse(
+            "sentry-api-0-organization-service-account-oauth-tokens",
+            args=[self.organization.slug, self.service_account.id],
+        )
+        with self.feature(FEATURE_FLAG):
+            listed = self.client.get(index)
+            wrong_account = self.client.delete(
+                reverse(
+                    "sentry-api-0-organization-service-account-oauth-token-details",
+                    args=[self.organization.slug, other_account.id, token.id],
+                )
+            )
+            revoked = self.client.delete(f"{index}{token.id}/")
+
+        assert [(row["id"], row["applicationName"]) for row in listed.data] == [
+            (str(token.id), "Deploy Bot")
+        ]
+        assert "token" not in listed.data[0]
+        assert wrong_account.status_code == 404
+        assert revoked.status_code == 204
+        assert not ApiToken.objects.filter(id=token.id).exists()
+        entry = AuditLogEntry.objects.get(
+            organization_id=self.organization.id,
+            event=audit_log.get_event_id("SERVICE_ACCOUNT_TOKEN_REMOVE"),
+        )
+        assert entry.actor_id == self.user.id
+        assert entry.target_object == self.service_account.id
