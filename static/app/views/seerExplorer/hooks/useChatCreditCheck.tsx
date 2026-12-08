@@ -69,7 +69,7 @@ export function useChatCreditCheck({
   return {
     hasEnoughCredits: check.hasEnoughCredits,
     hasCheckedSinceMount: check.hasCheckedSinceMount,
-    isChatOutOfCredits: !check.hasEnoughCredits || isUnchecked,
+    showOutOfCreditsNotice: !check.hasEnoughCredits || isUnchecked,
     chatDenialReason: isUnchecked
       ? refusal
         ? (refusal.creditDenialReason ?? null)

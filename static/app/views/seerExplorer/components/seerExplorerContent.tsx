@@ -353,14 +353,18 @@ export function SeerExplorerContent({
   // replace it while Seer waits on an answer to a message it already has.
   const isComposerShown =
     !readOnly && !showLoadError && !showFileApprovalBar && !showQuestionBar;
-  const {hasEnoughCredits, hasCheckedSinceMount, isChatOutOfCredits, chatDenialReason} =
-    useChatCreditCheck({
-      enabled: isComposerShown,
-      featureId,
-      isRestartPending: !!pendingRestart,
-      requestError,
-      sessionData,
-    });
+  const {
+    hasEnoughCredits,
+    hasCheckedSinceMount,
+    showOutOfCreditsNotice,
+    chatDenialReason,
+  } = useChatCreditCheck({
+    enabled: isComposerShown,
+    featureId,
+    isRestartPending: !!pendingRestart,
+    requestError,
+    sessionData,
+  });
   // A forwarded question waits for the check (see the auto-submit below) and goes
   // first. The user's own sends wait too, or one would land ahead of it and the
   // forwarded question would be dropped, or sent after it.
@@ -843,7 +847,7 @@ export function SeerExplorerContent({
           readOnly,
         }),
     isComposerShown,
-    isOutOfCredits: isChatOutOfCredits,
+    isOutOfCredits: showOutOfCreditsNotice,
     isAutofixOutOfCredits: isAutofixOutOfCredits && hasCheckedSinceMount,
     isRestartPending: !!pendingRestart,
     // A send refused for credits shows no error of its own. The recheck brings up the
