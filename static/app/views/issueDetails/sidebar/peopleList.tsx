@@ -2,7 +2,7 @@ import {css} from '@emotion/react';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {Grid, Stack} from '@sentry/scraps/layout';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
@@ -38,9 +38,9 @@ export function PeopleList({participating, viewers}: PeopleListProps) {
           gap="md"
           borderTopColor={index > 0 ? 'primary' : undefined}
         >
-          <Text size="sm" variant="muted">
+          <Heading as="h3" size="sm">
             {group.label}
-          </Text>
+          </Heading>
           {group.users.map(user => (
             <Grid
               key={user.id}
