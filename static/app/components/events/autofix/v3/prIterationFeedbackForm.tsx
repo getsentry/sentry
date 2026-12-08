@@ -58,7 +58,7 @@ export function PrIterationFeedbackForm({
   const submitButtonRef = useRef<HTMLButtonElement>(null);
 
   const prompt = resumesStoppedIteration
-    ? t('Seer can pick up where it stopped. Add anything else you want it to do.')
+    ? t('Seer can pick up where it stopped. Anything else you want to see on your PR?')
     : t('Anything else you want to see on your PR?');
   const placeholder = resumesStoppedIteration
     ? t(

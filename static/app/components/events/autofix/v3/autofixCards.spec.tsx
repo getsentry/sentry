@@ -3400,7 +3400,7 @@ describe('out of credits', () => {
 
     expect(
       screen.getByText(
-        'Seer can pick up where it stopped. Add anything else you want it to do.'
+        'Seer can pick up where it stopped. Anything else you want to see on your PR?'
       )
     ).toBeInTheDocument();
     await userEvent.type(screen.getByRole('textbox'), 'Keep going');
