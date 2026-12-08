@@ -1585,6 +1585,14 @@ register(
     default=0.10,
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Share of smart assignment runs that use Seer's Code Mode tools instead of the classic tools.
+# Each run is sampled at dispatch and records its mode, so accuracy can be compared by mode.
+register(
+    "seer.smart_assignment.code_mode_sample_rate",
+    type=Float,
+    default=0.0,
+    flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Impact assessments equal to or above this score will trigger smart assignment
 register(
     "seer.smart_assignment.min_impact_score",
