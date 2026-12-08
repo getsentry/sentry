@@ -86,7 +86,8 @@ describe('GroupHeaderRow', () => {
     render(<GroupHeaderRow data={groupDefault} />, {
       initialRouterConfig: {
         location: {
-          pathname: `${baseIssuesPath}?environment=prod&environment=dev&sort=freq`,
+          pathname: baseIssuesPath,
+          query: {environment: ['prod', 'dev'], sort: 'freq'},
         },
       },
     });
