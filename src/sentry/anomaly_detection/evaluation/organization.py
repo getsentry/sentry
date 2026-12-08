@@ -13,9 +13,10 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from math import isfinite
-from typing import NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from sentry.anomaly_detection.contracts import (
+    MAX_RELATED_CHANGES,
     AnomalyKey,
     ChangeType,
     Episode,
@@ -82,6 +83,23 @@ class AnomalyEvidence(TypedDict):
     series: SeriesQuery
 
 
+class RelatedChange(AnomalyEvidence):
+    """Another change the correlator grouped with the root, in any service of the organization."""
+
+    project_id: int
+    environment: str  # Empty means no environment.
+    # Routine members supply context without counting as independent evidence.
+    novelty: Literal["unusual", "routine"]
+
+
+class ProjectEvidence(TypedDict):
+    project_id: int
+    # Each class has the same ID across projects in this snapshot. Keep every ID for the
+    # omitted count. Only the top six per project can reach Seer after access filtering.
+    changes_by_class: dict[str, tuple[int, RelatedChange] | None]
+    issue_ids: list[int]
+
+
 @dataclass(frozen=True)
 class AnomalyDecision:
     group_key: AnomalyKey
@@ -93,6 +111,13 @@ class AnomalyDecision:
     title: str
     evidence: AnomalyEvidence
     env: str  # Empty means no environment.
+    project_evidence: list[ProjectEvidence] = field(default_factory=list)
+
+    @property
+    def related_count(self) -> int:
+        return len(
+            {key for project in self.project_evidence for key in project["changes_by_class"]}
+        )
 
 
 @dataclass(frozen=True)
@@ -224,10 +249,11 @@ class Admission:
         new_episodes: Sequence[Episode],
         new_failures: Sequence[Episode],
         known_issues: Sequence[Episode],
-    ) -> list[EpisodeAction]:
+    ) -> tuple[list[EpisodeAction], dict[EpisodeKey, tuple[int, ...]]]:
         if not self.state.routine:
-            return []
+            return [], {}
         actions: list[EpisodeAction] = []
+        vouched_by: dict[EpisodeKey, tuple[int, ...]] = {}
         new_harm = [episode for episode in (*new_episodes, *new_failures) if _is_harm(episode)]
         vouches: dict[Service, list[Episode]] = defaultdict(list)
         for episode in known_issues:
@@ -240,16 +266,21 @@ class Admission:
             ):
                 actions.append(self._promote(episode, minute))
                 continue
-            if (
-                episode.key.signal in _VOUCHABLE_SIGNALS
-                and not episode.key.dim_value
-                and any(
-                    abs(issue.start - episode.start) <= _VOUCH_WINDOW
-                    for issue in vouches.get(service_of(episode.key), ())
+            if episode.key.signal not in _VOUCHABLE_SIGNALS or episode.key.dim_value:
+                continue
+            matching = [
+                issue
+                for issue in vouches.get(service_of(episode.key), ())
+                if abs(issue.start - episode.start) <= _VOUCH_WINDOW
+            ]
+            if matching:
+                # A low-impact issue can make a recurring error spike worth investigating
+                # without becoming an anomaly member itself. Keep its IDs with that spike.
+                vouched_by[episode_key(episode)] = tuple(
+                    sorted({issue_id for issue in matching for issue_id in issue.issue_ids})
                 )
-            ):
                 actions.append(self._promote(episode, minute))
-        return actions
+        return actions, vouched_by
 
     def prune(self, context_start: datetime) -> None:
         harm = self.state.harm
@@ -591,9 +622,10 @@ class OrgEvaluator:
                 continue
             actions.append(("open", episode))
             insort(state.point_closes, (closes_at, episode), key=lambda item: item[0])
-        actions.extend(
-            self.admission.promote(minute, opened, standalone_failures, state.known_issues)
+        promotions, vouched_by = self.admission.promote(
+            minute, opened, standalone_failures, state.known_issues
         )
+        actions.extend(promotions)
         # Record opens only after judging them, so every judgment this minute sees the same
         # prior, even for peers whose opens are backdated. Promotions aren't recorded again.
         for episode in opened:
@@ -607,7 +639,9 @@ class OrgEvaluator:
             actions.append(("close", episode))
         del state.point_closes[:due_close_count]
 
-        return self.decision_log.record(self.correlator.step(minute, actions))
+        return self.decision_log.record(
+            self.correlator.step(minute, actions, vouched_by=vouched_by)
+        )
 
     def _evaluate_measurements(
         self, minute: datetime, rows: Sequence[SeriesRow]
@@ -685,21 +719,6 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
     title = _PUBLIC_TITLES.get(root.key.signal, "Unexpected change detected")
     if root.key.metric == Metric.FAILURE_RATE:
         title = "More requests failed"
-    evidence = AnomalyEvidence(
-        signal=root.key.signal,
-        change_type=root.change_type,
-        started_at=root.start.isoformat(),
-        metric=root.key.metric,
-        series=series_query(root.key),
-    )
-    if isfinite(root.actual):
-        evidence["actual"] = root.actual
-    if isfinite(root.expected):
-        evidence["expected"] = root.expected
-    if isfinite(root.confidence):
-        evidence["confidence"] = root.confidence
-    if root.key.dim_value:
-        evidence["dimension_value"] = root.key.dim_value
     return AnomalyDecision(
         group_key=action.anomaly.id,
         project_id=root.key.project_id,
@@ -707,9 +726,72 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
         urgency=action.anomaly.urgency,
         is_resolved=False,
         title=title,
-        evidence=evidence,
+        evidence=_evidence(root),
         env=root.key.env,
+        project_evidence=_project_evidence(action, root),
     )
+
+
+def _project_evidence(action: AnomalyAction, root: Episode) -> list[ProjectEvidence]:
+    """Keep each project's best candidates until the worker resolves the account's grants."""
+    members = action.anomaly.members
+    issues_by_project: dict[int, set[int]] = defaultdict(set)
+    for member in members.values():
+        issues_by_project[member.episode.key.project_id].update(member.driving_issue_ids)
+    projects = {
+        project_id: ProjectEvidence(
+            project_id=project_id, changes_by_class={}, issue_ids=sorted(issue_ids)
+        )
+        for project_id, issue_ids in issues_by_project.items()
+    }
+    root_key = episode_key(root)
+    root_class = (
+        Correlator.representative(action.anomaly, members[root_key])
+        if root_key in members
+        else root_key
+    )
+    # The representative identifies aliases by episode key. A routine change can represent
+    # an unusual one, so rank the actual signals before picking one per class and project.
+    ranked = sorted(members.values(), key=lambda member: (member.routine, -size_of(member.ratio)))
+    class_ids: dict[EpisodeKey, str] = {}
+    for rank, member in enumerate(ranked):
+        representative = Correlator.representative(action.anomaly, member)
+        if representative == root_class:
+            continue
+        class_id = class_ids.setdefault(representative, str(rank))
+        changes = projects[member.episode.key.project_id]["changes_by_class"]
+        if class_id in changes:
+            continue
+        change = None
+        if len(changes) < MAX_RELATED_CHANGES:
+            evidence = RelatedChange(
+                **_evidence(member.episode),
+                project_id=member.episode.key.project_id,
+                environment=member.episode.key.env,
+                novelty="routine" if member.routine else "unusual",
+            )
+            change = (rank, evidence)
+        changes[class_id] = change
+    return list(projects.values())
+
+
+def _evidence(episode: Episode) -> AnomalyEvidence:
+    evidence = AnomalyEvidence(
+        signal=episode.key.signal,
+        change_type=episode.change_type,
+        started_at=episode.start.isoformat(),
+        metric=episode.key.metric,
+        series=series_query(episode.key),
+    )
+    if isfinite(episode.actual):
+        evidence["actual"] = episode.actual
+    if isfinite(episode.expected):
+        evidence["expected"] = episode.expected
+    if isfinite(episode.confidence):
+        evidence["confidence"] = episode.confidence
+    if episode.key.dim_value:
+        evidence["dimension_value"] = episode.key.dim_value
+    return evidence
 
 
 _PUBLIC_TITLES = {

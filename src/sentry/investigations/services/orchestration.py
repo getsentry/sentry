@@ -6,6 +6,7 @@ from collections.abc import Set as AbstractSet
 from copy import deepcopy
 from dataclasses import dataclass
 from functools import partial
+from operator import itemgetter
 from typing import TYPE_CHECKING, Any, Literal, TypedDict
 from uuid import UUID, uuid5
 
@@ -13,6 +14,7 @@ from django.db import router, transaction
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
+from sentry.anomaly_detection.contracts import MAX_RELATED_CHANGES
 from sentry.investigations.models import (
     InvestigationOrchestrationCommand,
     InvestigationOrchestrationCommandStatus,
@@ -51,10 +53,15 @@ from sentry.notebooks.services.notebooks import (
     update_notebook_row,
 )
 from sentry.users.services.user.service import user_service
+from sentry.utils import metrics
 from sentry.viewer_context import ActorId, ActorType, viewer_context_scope
 
 if TYPE_CHECKING:
-    from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
+    from sentry.anomaly_detection.evaluation.organization import (
+        AnomalyEvidence,
+        ProjectEvidence,
+        RelatedChange,
+    )
 
 logger = logging.getLogger(__name__)
 
@@ -568,8 +575,8 @@ def create_agentic_manual_investigation(
     )
 
 
-class AnomalyInput(TypedDict):
-    """The anomaly Seer's verification workflow investigates."""
+class AnomalySource(TypedDict):
+    """The firing series in the detector's project."""
 
     type: Literal["anomaly"]
     detectorId: int
@@ -581,13 +588,20 @@ class AnomalyInput(TypedDict):
     evidence: AnomalyEvidence
 
 
+class AnomalyInput(AnomalySource):
+    related: list[RelatedChange]
+    relatedOmitted: int
+    issueIds: list[int]
+
+
 def start_detector_investigation_workflow(
     *,
     organization: Organization,
     service_account_id: int,
     project_ids: list[int],
     workflow: str,
-    input: AnomalyInput,
+    source: AnomalySource,
+    project_evidence: list[ProjectEvidence],
     request_id: str,
 ) -> bool:
     """Start Seer's `workflow` for one detector trigger, as the detector's service account.
@@ -596,12 +610,19 @@ def start_detector_investigation_workflow(
     retries, redelivery) with the run it already started. Returns False when Seer rejects
     the run, and raises when a retry could succeed.
     """
-    viewer = resolve_investigation_service_account(
+    viewer, access = resolve_investigation_service_account(
         organization=organization, account_id=service_account_id, project_ids=project_ids
     )
+    # TODO: Decide how to tell users when granting the service account access would add evidence.
+    readable = [
+        project
+        for project in project_evidence
+        if project["project_id"] in access.accessible_project_ids
+    ]
+    workflow_input = _anomaly_input(source, readable)
     with viewer_context_scope(viewer):
         response = start_workflow_run(
-            {"workflow": workflow, "requestId": request_id, "input": input}
+            {"workflow": workflow, "requestId": request_id, "input": workflow_input}
         )
     if response.status_code >= 500 or response.status_code in (408, 429):
         raise RuntimeError(f"Seer returned {response.status_code}")
@@ -615,7 +636,42 @@ def start_detector_investigation_workflow(
             },
         )
         return False
+
+    filtered_project_count = len(project_evidence) - len(readable)
+    metrics.distribution(
+        "workflow_engine.seer_investigation.filtered_projects",
+        filtered_project_count,
+        tags={"access_filtered": "true" if filtered_project_count else "false"},
+        sample_rate=1,
+    )
+    if filtered_project_count:
+        logger.info(
+            "investigations.detector_workflow.projects_filtered",
+            extra={"request_id": request_id, "filtered_project_count": filtered_project_count},
+        )
     return True
+
+
+def _anomaly_input(source: AnomalySource, projects: list[ProjectEvidence]) -> AnomalyInput:
+    # An alias can span projects. Choose its best readable example before applying the cap,
+    # so a private project can neither hide a readable signal nor take its place.
+    best_by_class: dict[str, tuple[int, RelatedChange] | None] = {}
+    for project in projects:
+        for class_id, candidate in project["changes_by_class"].items():
+            best = best_by_class.get(class_id)
+            if best is None or (candidate is not None and candidate[0] < best[0]):
+                best_by_class[class_id] = candidate
+    ranked = sorted(
+        (candidate for candidate in best_by_class.values() if candidate is not None),
+        key=itemgetter(0),
+    )
+    related = [change for _, change in ranked[:MAX_RELATED_CHANGES]]
+    return {
+        **source,
+        "related": related,
+        "relatedOmitted": len(best_by_class) - len(related),
+        "issueIds": [issue_id for project in projects for issue_id in project["issue_ids"]],
+    }
 
 
 def breached_metric_orchestration_source(source: dict[str, Any]) -> dict[str, Any]:

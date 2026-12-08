@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from sentry.anomaly_detection.inputs.query import utc
+from sentry.utils import metrics
 from sentry.workflow_engine.handlers.detector_outcome.base import DetectorOutcomeHandler
 from sentry.workflow_engine.handlers.detector_outcome.supported_outcomes import (
     DetectorOutcome,
@@ -19,7 +20,7 @@ from sentry.workflow_engine.types import DetectorInvestigation
 
 if TYPE_CHECKING:
     from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
-    from sentry.investigations.services.orchestration import AnomalyInput
+    from sentry.investigations.services.orchestration import AnomalySource
 
 # The detector config key naming the service account that creates investigations.
 SERVICE_ACCOUNT_CONFIG_KEY = "service_account_id"
@@ -53,17 +54,25 @@ class SeerInvestigationOutcomeHandler(DetectorOutcomeHandler):
             record_investigation_skipped(detector.type, SkipReason.NO_SERVICE_ACCOUNT)
             return
 
+        decision = investigation.decision
+        metrics.distribution(
+            "workflow_engine.seer_investigation.related_changes",
+            decision.related_count,
+            tags={"detector_type": detector.type},
+            sample_rate=1,
+        )
         create_detector_investigation.delay(
             detector_id=detector.id,
             detector_type=detector.type,
             service_account_id=service_account_id,
             investigation_workflow=ANOMALY_INVESTIGATION_WORKFLOW,
-            source=_investigation_source(detector.id, investigation.decision),
+            source=_investigation_source(detector.id, decision),
             occurrence_id=investigation.id,
+            project_evidence=decision.project_evidence,
         )
 
 
-def _investigation_source(detector_id: int, decision: AnomalyDecision) -> AnomalyInput:
+def _investigation_source(detector_id: int, decision: AnomalyDecision) -> AnomalySource:
     return {
         "type": "anomaly",
         "detectorId": detector_id,

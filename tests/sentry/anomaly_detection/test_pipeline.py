@@ -18,7 +18,12 @@ from sentry.anomaly_detection.contracts import (
     Signal,
     Urgency,
 )
-from sentry.anomaly_detection.correlation.correlator import Anomaly, AnomalyAction
+from sentry.anomaly_detection.correlation.correlator import (
+    Anomaly,
+    AnomalyAction,
+    MemberState,
+    episode_key,
+)
 from sentry.anomaly_detection.evaluation.deviations import FrozenBaseline, SeriesState
 from sentry.anomaly_detection.evaluation.novelty import Novelty, Verdict
 from sentry.anomaly_detection.evaluation.organization import (
@@ -367,6 +372,82 @@ def test_first_qualification_pins_the_owner_through_reroot_and_merge() -> None:
     assert resolved == replace(updated, timestamp=T0 + 3 * MINUTE, is_resolved=True)
 
 
+def _endpoint(name: str, *, project: int = PROJECT, issue_ids: tuple[int, ...] = ()) -> Episode:
+    return Episode(
+        SeriesKey(project, "prod", Signal.ENDPOINTS, Metric.FAILURE_RATE, name),
+        ChangeType.SPIKE,
+        T0,
+        actual=0.2,
+        expected=0.01,
+        confidence=0.9,
+        issue_ids=issue_ids,
+    )
+
+
+def test_first_decision_carries_the_largest_unusual_related_changes() -> None:
+    root = _endpoint("/root", issue_ids=(7,))
+    routine = _endpoint("/routine")
+    alias = _endpoint("/alias")
+    # A drop to a tenth is as large as a tenfold rise.
+    ratios = {"/x2": 2.0, "/x3": 3.0, "/x4": 4.0, "/x5": 5.0, "/x6": 6.0, "/x7": 7.0, "/drop": 0.1}
+    unusual = {name: _endpoint(name, project=93, issue_ids=(8,)) for name in ratios}
+    anomaly = Anomaly(AnomalyKey("anomaly"), T0, root=root, last_activity=T0, localization="")
+    anomaly.members = {
+        episode_key(root): MemberState(root, 20.0),
+        episode_key(routine): MemberState(routine, 50.0, routine=True),
+        episode_key(alias): MemberState(alias, 90.0, alias_parent=episode_key(root)),
+        **{episode_key(e): MemberState(e, ratios[name]) for name, e in unusual.items()},
+    }
+    evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT, 93))
+
+    (opened,) = evaluator.decision_log.record(
+        [AnomalyAction(T0, "open", anomaly, root=root, independent_count=2)]
+    )
+
+    root_project, other_project = opened.project_evidence
+    other_changes = [entry[1] for entry in other_project["changes_by_class"].values() if entry]
+    assert [change["dimension_value"] for change in other_changes] == [
+        "/drop",
+        "/x7",
+        "/x6",
+        "/x5",
+        "/x4",
+        "/x3",
+    ]
+    assert opened.related_count == 8
+    assert other_project["issue_ids"] == [8]
+    assert root_project["issue_ids"] == [7]
+    [support] = [entry[1] for entry in root_project["changes_by_class"].values() if entry]
+    assert support["novelty"] == "routine"
+    first = other_changes[0]
+    assert (first["project_id"], first["environment"], first["novelty"]) == (93, "prod", "unusual")
+
+
+def test_related_changes_skip_the_aliased_root_class() -> None:
+    representative, root, other = _endpoint("/a"), _endpoint("/b"), _endpoint("/c")
+    routine = _endpoint("/background")
+    assert episode_key(representative) < episode_key(root)
+    anomaly = Anomaly(AnomalyKey("anomaly"), T0, root=root, last_activity=T0, localization="")
+    anomaly.members = {
+        episode_key(representative): MemberState(representative, 9.0),
+        episode_key(root): MemberState(root, 5.0, alias_parent=episode_key(representative)),
+        episode_key(routine): MemberState(routine, 10.0, routine=True),
+        episode_key(other): MemberState(other, 2.0, alias_parent=episode_key(routine)),
+    }
+    evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
+
+    (opened,) = evaluator.decision_log.record(
+        [AnomalyAction(T0, "open", anomaly, root=root, independent_count=2)]
+    )
+
+    (project,) = opened.project_evidence
+    [candidate] = project["changes_by_class"].values()
+    assert candidate is not None
+    assert candidate[1]["dimension_value"] == "/c"
+    assert candidate[1]["novelty"] == "unusual"
+    assert opened.related_count == 1
+
+
 def _new_issue(
     lead: str, *, detected_at: datetime | None = None, project: int = PROJECT
 ) -> Episode:
@@ -379,6 +460,34 @@ def _new_issue(
         confidence=0.9,
         detected_at=detected_at,
     )
+
+
+def test_routine_error_promoted_by_a_new_issue_carries_its_issue_ids() -> None:
+    key = SeriesKey(PROJECT, "prod", Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST)
+    error = Episode(key, ChangeType.SPIKE, T0, actual=0.2, expected=0.1, confidence=0.9)
+    evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT, PROJECT + 1))
+    evaluator.state.admission.routine[episode_key(error)] = error
+    evaluator.correlator.step(T0, [("routine", error)])
+
+    # None of these issues reached the standalone threshold. Two vouch for this spike.
+    first = _new_issue("1").replace(actual=2, issue_ids=(1, 2))
+    second = _new_issue("2").replace(actual=2, issue_ids=(2, 3))
+    other_project = _new_issue("4", project=PROJECT + 1).replace(actual=2, issue_ids=(4,))
+    earlier = _new_issue("5").replace(
+        actual=2, issue_ids=(5,), start=T0 - 31 * MINUTE, detected_at=T0
+    )
+    (opened,) = evaluator.advance(
+        rows=[],
+        shapes={},
+        start=T0,
+        end=T0 + MINUTE,
+        new_issues=[first, second, other_project, earlier],
+    )
+
+    (project,) = opened.project_evidence
+    assert opened.evidence["signal"] == Signal.ERROR_RATE
+    assert project["issue_ids"] == [1, 2, 3]
+    assert error.issue_ids == ()  # The spike still has no direct issue match for correlation.
 
 
 def test_cold_start_does_not_publish_an_anomaly_that_closes_on_the_boundary() -> None:

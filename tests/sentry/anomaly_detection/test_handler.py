@@ -5,13 +5,31 @@ from unittest.mock import MagicMock, patch
 import pytest
 from rest_framework.response import Response
 
-from sentry.anomaly_detection.contracts import AnomalyKey, ChangeType, Metric, Signal, Urgency
+from sentry.anomaly_detection.contracts import (
+    AnomalyKey,
+    ChangeType,
+    Episode,
+    Metric,
+    SeriesKey,
+    Signal,
+    Urgency,
+)
+from sentry.anomaly_detection.correlation.correlator import (
+    Anomaly,
+    AnomalyAction,
+    MemberState,
+    episode_key,
+)
 from sentry.anomaly_detection.detector import (
     TRIGGERED,
     AnomalyDetectionDetectorHandler,
     MinuteDecisions,
 )
-from sentry.anomaly_detection.evaluation.organization import AnomalyDecision, AnomalyEvidence
+from sentry.anomaly_detection.evaluation.organization import (
+    AnomalyDecision,
+    AnomalyEvidence,
+    DecisionLog,
+)
 from sentry.seer.sentry_data_models import GcpSaImpersonationConnectionData
 from sentry.testutils.cases import TestCase
 from sentry.testutils.outbox import outbox_runner
@@ -172,10 +190,92 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                     "urgency": "medium",
                     "detectedAt": MINUTE.isoformat(),
                     "evidence": EVIDENCE,
+                    "related": [],
+                    "relatedOmitted": 0,
+                    "issueIds": [],
                 },
                 "monitoringProviders": [gcp.dict()],
             },
         )
+
+    def test_only_readable_projects_contribute_related_signals_and_issues(self) -> None:
+        readable = self.create_project(organization=self.organization)
+        private = self.create_project(organization=self.organization)
+        account = self.service_account("checkout", [self.project.id, readable.id])
+        self.detector.update(config={"service_account_id": account})
+
+        def change(project_id: int, ratio: int, issue_id: int) -> Episode:
+            key = SeriesKey(
+                project_id, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, f"/route-{ratio}"
+            )
+            return Episode(
+                key,
+                ChangeType.SLOWDOWN,
+                MINUTE,
+                actual=ratio,
+                expected=1,
+                confidence=0.9,
+                open_ratio=ratio,
+                issue_ids=(issue_id,),
+            )
+
+        root = change(self.project.id, 2, 12)
+        routine_alias = change(self.project.id, 30, 12)
+        readable_alias = change(readable.id, 8, 11)
+        private_alias = change(private.id, 26, 10)
+        episodes = [
+            root,
+            *(change(private.id, ratio, 10) for ratio in range(20, 26)),
+            *(change(readable.id, ratio, 11) for ratio in range(3, 8)),
+            change(self.project.id, 9, 12),
+            routine_alias,
+            readable_alias,
+            private_alias,
+        ]
+        anomaly = Anomaly(
+            AnomalyKey("group"),
+            MINUTE,
+            root,
+            MINUTE,
+            localization="",
+            urgency=Urgency.MEDIUM,
+            members={episode_key(e): MemberState(e, e.open_ratio) for e in episodes},
+        )
+        # The routine member represents all three aliases. The strongest unusual alias is
+        # private, so the investigation should receive the readable 8x change exactly once.
+        representative = episode_key(routine_alias)
+        anomaly.members[representative].routine = True
+        anomaly.members[episode_key(readable_alias)].alias_parent = representative
+        anomaly.members[episode_key(private_alias)].alias_parent = representative
+        (decision,) = DecisionLog({}).record([AnomalyAction(MINUTE, "open", anomaly, root=root)])
+        with (
+            patch.object(metrics, "distribution") as distribution,
+            patch("sentry.investigations.services.orchestration.logger.info") as log_info,
+        ):
+            investigation = self.open(decision)
+
+        distribution.assert_any_call(
+            "workflow_engine.seer_investigation.filtered_projects",
+            1,
+            tags={"access_filtered": "true"},
+            sample_rate=1,
+        )
+        log_info.assert_called_once_with(
+            "investigations.detector_workflow.projects_filtered",
+            extra={"request_id": investigation.id, "filtered_project_count": 1},
+        )
+        sent = self.seer.call_args.kwargs["data"]["input"]
+        assert sent["projectIds"] == [self.project.id]
+        assert [change["dimension_value"] for change in sent["related"]] == [
+            "/route-9",
+            "/route-8",
+            "/route-7",
+            "/route-6",
+            "/route-5",
+            "/route-4",
+        ]
+        assert sent["relatedOmitted"] == 1
+        assert set(sent["issueIds"]) == {11, 12}
 
     def test_urgency_change_does_not_start_another_investigation(self) -> None:
         self.open(self.decision(MINUTE))
@@ -280,6 +380,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         assert isinstance(evaluations["group"].result, DetectorInvestigation)
         assert DetectorState.objects.get(detector=self.detector).is_triggered
         [enqueued] = enqueue.call_args_list
+        distribution = self.enterContext(patch.object(metrics, "distribution"))
         self.seer.return_value = Response(status=502)
         with pytest.raises(RuntimeError):
             create_detector_investigation(*enqueued.args, **enqueued.kwargs)
@@ -289,6 +390,12 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             create_detector_investigation(*enqueued.args, **enqueued.kwargs)
         first, retried = self.seer.call_args_list
         assert retried == first
+        distribution.assert_called_once_with(
+            "workflow_engine.seer_investigation.filtered_projects",
+            0,
+            tags={"access_filtered": "false"},
+            sample_rate=1,
+        )
         incr.assert_any_call(
             "workflow_engine.seer_investigation.started",
             tags={"detector_type": DetectorType.ANOMALY_DETECTION.value},

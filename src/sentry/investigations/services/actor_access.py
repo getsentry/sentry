@@ -54,7 +54,7 @@ def _investigation_service_account_access(
 
 def resolve_investigation_service_account(
     *, organization: Organization, account_id: int | None, project_ids: Iterable[int]
-) -> ViewerContext:
+) -> tuple[ViewerContext, ServiceAccountAccess]:
     """Resolve the saved account and validate its current investigation project access."""
     access = _investigation_service_account_access(organization, account_id)
     if (
@@ -63,10 +63,11 @@ def resolve_investigation_service_account(
         or not service_account_reaches(access, _validate_project_ids(organization.id, project_ids))
     ):
         raise PermissionDenied
-    return ViewerContext(
+    viewer = ViewerContext(
         organization_id=organization.id,
         actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=account_id),
     )
+    return viewer, access
 
 
 def workflow_owner_has_project_access(organization: Organization, run: WorkflowRun) -> bool:

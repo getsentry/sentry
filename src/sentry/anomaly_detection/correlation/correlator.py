@@ -90,6 +90,12 @@ class MemberState:
     alias_parent: EpisodeKey | None = None
     # Supporting evidence only; never counts toward the independent count.
     routine: bool = False
+    # Direct episode issue IDs can link anomalies. These IDs only explain a promotion.
+    vouching_issue_ids: tuple[int, ...] = ()
+
+    @property
+    def driving_issue_ids(self) -> tuple[int, ...]:
+        return self.episode.issue_ids + self.vouching_issue_ids
 
 
 @dataclass
@@ -111,7 +117,9 @@ class Anomaly:
 
     @property
     def driving_issues(self) -> list[int]:
-        issues = (issue for episode in self.episodes for issue in sorted(episode.issue_ids))
+        issues = (
+            issue for member in self.members.values() for issue in sorted(member.driving_issue_ids)
+        )
         return list(dict.fromkeys(issues))
 
     @property
@@ -180,7 +188,13 @@ class Correlator:
     def shared(self, value: SharedDependencies) -> None:
         self.state.shared = value
 
-    def step(self, t: datetime, actions: Sequence[EpisodeAction]) -> list[AnomalyAction]:
+    def step(
+        self,
+        t: datetime,
+        actions: Sequence[EpisodeAction],
+        *,
+        vouched_by: Mapping[EpisodeKey, tuple[int, ...]] | None = None,
+    ) -> list[AnomalyAction]:
         """Consume detector actions in event time, including empty ticks for quiet close."""
         self._emitted, self._independent_counts = [], {}
         opened: list[MemberState] = []
@@ -266,6 +280,10 @@ class Correlator:
                 del self.state.open_anomalies[anomaly.id]
                 self.state.closed_anomalies[anomaly.id] = anomaly
                 self._emit(t, anomaly, "close", detail="all changes ended")
+
+        if vouched_by:
+            for key, issue_ids in vouched_by.items():
+                self.by_episode[key].members[key].vouching_issue_ids = issue_ids
 
         for emitted in self._emitted:
             anomaly = emitted.anomaly

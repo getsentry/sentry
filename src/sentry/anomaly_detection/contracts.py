@@ -22,6 +22,8 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any, Literal, NamedTuple, NewType
 
+MAX_RELATED_CHANGES = 6
+
 
 class Signal(StrEnum):
     """The population a series measures within a project and environment."""
