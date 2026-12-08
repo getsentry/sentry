@@ -70,6 +70,8 @@ def _can_authorize(
     return (
         requested <= set(service_account.scope_list)
         and requested <= user_access.scopes
+        # The token reaches every project the account does, so the approver must too.
+        and (user_access.has_global_access or not service_account.all_projects)
         and not hidden_project_ids(user_access, service_account)
     )
 

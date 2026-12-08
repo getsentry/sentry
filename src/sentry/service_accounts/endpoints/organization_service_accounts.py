@@ -392,7 +392,8 @@ class OrganizationAuthorizableServiceAccountsEndpoint(OrganizationServiceAccount
                 [
                     service_account
                     for service_account in results
-                    if not hidden_project_ids(request.access, service_account)
+                    if (request.access.has_global_access or not service_account.all_projects)
+                    and not hidden_project_ids(request.access, service_account)
                 ],
                 request.user,
                 serializer=ServiceAccountSerializer(),

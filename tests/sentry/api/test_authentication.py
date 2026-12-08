@@ -41,8 +41,8 @@ from sentry.sentry_apps.token_exchange.util import GrantTypes
 from sentry.service_accounts.auth import is_service_account_auth
 from sentry.service_accounts.models import ServiceAccountToken
 from sentry.service_accounts.principal import ServiceAccountPrincipal
+from sentry.service_accounts.tokens import SERVICE_ACCOUNT_TOKEN_PREFIX, stored_token_fields
 from sentry.service_accounts.tokens import generate_token as generate_service_account_token
-from sentry.service_accounts.tokens import stored_token_fields
 from sentry.silo.base import SiloMode
 from sentry.testutils.auth import generate_service_request_signature
 from sentry.testutils.cases import TestCase
@@ -745,7 +745,7 @@ class TestOrgScopedAppTokenAuthentication(TestCase):
 class TestServiceAccountOAuthTokenAuthentication(TestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.auth = UserAuthTokenAuthentication()
+        self.auth = ServiceAccountTokenAuthentication()
         self.service_account = self.create_service_account(
             organization=self.organization, scope_list=["org:read", "event:read"]
         )
@@ -793,6 +793,15 @@ class TestServiceAccountOAuthTokenAuthentication(TestCase):
                 self.request(path=f"/api/0/organizations/{other_org.slug}/projects/")
             )
 
+    def test_user_token_authentication_declines(self) -> None:
+        # Code that predates these tokens only has user token authentication. The prefix
+        # keeps the token away from it, so it can't authenticate as the approver.
+        assert self.api_token.token.startswith(SERVICE_ACCOUNT_TOKEN_PREFIX)
+        assert self.api_token.refresh_token is not None
+        assert self.api_token.refresh_token.startswith(SERVICE_ACCOUNT_TOKEN_PREFIX)
+        assert not UserAuthTokenAuthentication().accepts_auth(
+            [b"bearer", self.api_token.token.encode()]
+        )
 
 
 @django_db_all

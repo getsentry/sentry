@@ -590,38 +590,6 @@ class UserAuthTokenAuthentication(StandardAuthentication):
 
         return not agent_token.is_agent_token_string(token_str)
 
-    def _authenticate_as_service_account(
-        self, request: Request, token: ApiToken | ApiTokenReplica, service_account_id: int
-    ) -> tuple[ServiceAccountPrincipal, AuthenticatedToken]:
-        """
-        An OAuth token issued to a service account acts as the account, never as the person
-        who approved it, with its scopes capped by the account's current scopes. It skips the
-        user checks, so it doesn't depend on the approver staying active.
-        """
-        if token.is_expired():
-            raise AuthenticationFailed("Token expired")
-
-        if isinstance(token, ApiTokenReplica):
-            application_is_active = token.application_is_active
-        else:
-            application_is_active = token.application is None or token.application.is_active
-        if not application_is_active:
-            raise AuthenticationFailed("UserApplication inactive or deleted")
-
-        # Approval only issues these for org-scoped applications.
-        organization_id = token.scoping_organization_id
-        if organization_id is None:
-            raise AuthenticationFailed("Invalid token")
-
-        resolved = resolve_service_account(service_account_id, organization_id)
-        if resolved is None:
-            raise AuthenticationFailed("Invalid token")
-        principal, account_auth = resolved
-
-        _check_organization_url(request, organization_id)
-        scopes = sorted(set(token.get_scopes()) & set(account_auth.scopes))
-        return principal, account_auth.copy(update={"scopes": scopes})
-
     def authenticate_token(self, request: Request, token_str: str) -> tuple[Any, Any]:
         user: AnonymousUser | User | RpcUser | None = AnonymousUser()
 
@@ -634,9 +602,9 @@ class UserAuthTokenAuthentication(StandardAuthentication):
         if not token:
             token = self._find_or_update_token_by_hash(token_str)
             if token.service_account_id is not None:
-                return self._authenticate_as_service_account(
-                    request, token, token.service_account_id
-                )
+                # These carry the service account prefix and authenticate as the account
+                # in ServiceAccountTokenAuthentication. They never act as the approver.
+                raise AuthenticationFailed("Invalid token")
             if isinstance(token, ApiTokenReplica):  # we're running as a CELL silo
                 user = user_service.get_user(user_id=token.user_id)
                 application_is_inactive = not token.application_is_active
@@ -846,9 +814,10 @@ class OrgAuthTokenAuthentication(StandardAuthentication):
 @AuthenticationSiloLimit(SiloMode.CONTROL, SiloMode.CELL)
 class ServiceAccountTokenAuthentication(StandardAuthentication):
     """
-    Authenticates a service account token. The request acts as the token's service account,
-    never as the person who created the token, with the token's scopes capped by the
-    account's current scopes.
+    Authenticates a service account token, minted by hand or issued to the account by an
+    OAuth approval. The request acts as the token's service account, never as the person
+    who created or approved the token, with the token's scopes capped by the account's
+    current scopes.
     """
 
     token_name = b"bearer"
@@ -857,6 +826,52 @@ class ServiceAccountTokenAuthentication(StandardAuthentication):
         if not super().accepts_auth(auth) or len(auth) != 2:
             return False
         return force_str(auth[1]).startswith(SERVICE_ACCOUNT_TOKEN_PREFIX)
+
+    def _authenticate_oauth_token(
+        self, request: Request, token_str: str
+    ) -> tuple[ServiceAccountPrincipal, AuthenticatedToken]:
+        """
+        An OAuth token issued to a service account acts as the account, never as the person
+        who approved it, with its scopes capped by the account's current scopes. It skips the
+        user checks, so it doesn't depend on the approver staying active.
+        """
+        hashed_token = hashlib.sha256(token_str.encode()).hexdigest()
+        token: ApiToken | ApiTokenReplica | None
+        if SiloMode.get_current_mode() == SiloMode.CELL:
+            token = ApiTokenReplica.objects.get_or_none(
+                hashed_token=hashed_token, service_account_id__isnull=False
+            )
+        else:
+            token = ApiToken.objects.select_related("application").get_or_none(
+                hashed_token=hashed_token, service_account_id__isnull=False
+            )
+        # Approval only issues these for org-scoped applications.
+        if (
+            token is None
+            or token.service_account_id is None
+            or token.scoping_organization_id is None
+        ):
+            raise AuthenticationFailed("Invalid service account token")
+        organization_id = token.scoping_organization_id
+
+        if token.is_expired():
+            raise AuthenticationFailed("Token expired")
+
+        if isinstance(token, ApiTokenReplica):
+            application_is_active = token.application_is_active
+        else:
+            application_is_active = token.application is None or token.application.is_active
+        if not application_is_active:
+            raise AuthenticationFailed("UserApplication inactive or deleted")
+
+        resolved = resolve_service_account(token.service_account_id, organization_id)
+        if resolved is None:
+            raise AuthenticationFailed("Invalid service account token")
+        principal, account_auth = resolved
+
+        _check_organization_url(request, organization_id)
+        scopes = sorted(set(token.get_scopes()) & set(account_auth.scopes))
+        return principal, account_auth.copy(update={"scopes": scopes})
 
     def authenticate_token(self, request: Request, token_str: str) -> tuple[Any, Any]:
         token_hashed = hash_token(token_str)
@@ -868,7 +883,7 @@ class ServiceAccountTokenAuthentication(StandardAuthentication):
                     token_hashed=token_hashed, date_deactivated__isnull=True
                 )
             except ServiceAccountToken.DoesNotExist:
-                raise AuthenticationFailed("Invalid service account token")
+                return self._authenticate_oauth_token(request, token_str)
             service_account_id = token.service_account_id
             token_id = token.id
         else:
@@ -877,7 +892,7 @@ class ServiceAccountTokenAuthentication(StandardAuthentication):
                     token_hashed=token_hashed, date_deactivated__isnull=True
                 )
             except ServiceAccountTokenReplica.DoesNotExist:
-                raise AuthenticationFailed("Invalid service account token")
+                return self._authenticate_oauth_token(request, token_str)
             service_account_id = token.service_account.service_account_id
             token_id = token.token_id
 
