@@ -110,7 +110,7 @@ from sentry.models.eventattachment import (
     PendingEventAttachment,
     get_crashreport_key,
 )
-from sentry.models.group import Group, GroupStatus
+from sentry.models.group import Group, GroupStatus, get_group_with_redirect
 from sentry.models.groupenvironment import GroupEnvironment
 from sentry.models.grouphash import GroupHash
 from sentry.models.grouphistory import GroupHistoryStatus, record_group_history
@@ -680,14 +680,15 @@ def _persist_retry_state(job: Job, group_info: GroupInfo) -> PersistRetryState:
 
 
 @traces.trace
-def resume_persist_error_event(
-    project: Project, state: PersistRetryState, persist_failure: PersistFailure | None = None
-) -> Event:
+def resume_persist_error_event(project: Project, state: PersistRetryState) -> Event:
     """
     Store and publish an error event whose earlier nodestore write failed, using the group
-    it was assigned to then. Fills in `persist_failure` if the write fails again.
+    it was assigned to then. If that group has since been merged, the event goes to the
+    group it was merged into, as in post_process.
     """
-    group = Group.objects.get(id=state["group_id"], project_id=project.id)
+    group, _ = get_group_with_redirect(
+        state["group_id"], queryset=Group.objects.filter(project_id=project.id)
+    )
     group_info = GroupInfo(
         group=group,
         is_new=state["is_new"],
@@ -721,7 +722,6 @@ def resume_persist_error_event(
         attachments=[],
         is_reprocessed=is_reprocessed_event(job["data"]),
         cache_key=state["cache_key"],
-        persist_failure=persist_failure,
     )
 
 

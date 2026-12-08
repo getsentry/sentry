@@ -12,7 +12,7 @@ import orjson
 from sentry_relay.processing import StoreNormalizer
 from sentry_sdk import traces
 from taskbroker_client.constants import CompressionType
-from taskbroker_client.retry import Retry, RetryTaskError
+from taskbroker_client.retry import Retry
 from taskbroker_client.state import current_task
 
 from sentry import features, options, reprocessing2
@@ -785,21 +785,24 @@ def save_event(
     processing_deadline_duration=65,
     silo_mode=SiloMode.CELL,
     compression_type=CompressionType.ZSTD,
-    retry=Retry(times=PERSIST_RETRY_ATTEMPTS, delay=PERSIST_RETRY_DELAY_SECONDS),
+    retry=Retry(
+        times=PERSIST_RETRY_ATTEMPTS,
+        delay=PERSIST_RETRY_DELAY_SECONDS,
+        on=(BigtableTransientError,),
+    ),
 )
 def retry_persist_error_event(state: PersistRetryState, **kwargs: Any) -> None:
     """
     Finishes saving an error event whose nodestore write failed with a transient
     Bigtable error in `save_event`, without grouping it again. If the write fails the
-    same way and attempts remain, the task is retried.
+    same way and attempts remain, taskworker retries the task.
     """
-    from sentry.event_manager import PersistFailure, resolve_project, resume_persist_error_event
+    from sentry.event_manager import resolve_project, resume_persist_error_event
 
     project_id = state["project_id"]
     set_current_event_project(project_id)
 
     task = current_task()
-    persist_failure = PersistFailure()
     retrying = False
     result = "failure"
     try:
@@ -814,15 +817,15 @@ def retry_persist_error_event(state: PersistRetryState, **kwargs: Any) -> None:
             ),
             _save_event_nodestore_timeout(PERSIST_RETRY_NODESTORE_TIMEOUT_SECONDS),
         ):
-            resume_persist_error_event(project, state, persist_failure)
+            resume_persist_error_event(project, state)
         result = "success"
     except BigtableTransientError:
-        if persist_failure.state is not None and task is not None and task.retries_remaining:
-            retrying = True
-            raise RetryTaskError()
+        # Taskworker retries this error while attempts remain (see `Retry(on=...)`).
+        retrying = task is not None and task.retries_remaining
         raise
     finally:
-        # A retry runs with the same `state` and still needs the unprocessed backup.
+        # Clean up once, after the last attempt: a retry still needs the unprocessed
+        # backup, and reprocessing shouldn't count the event as done before then.
         if not retrying:
             metrics.incr(
                 "events.save_event.persist_retry.result",

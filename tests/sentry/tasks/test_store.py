@@ -7,7 +7,6 @@ from unittest.mock import MagicMock
 import orjson
 import pytest
 from django.test import override_settings
-from taskbroker_client.retry import RetryTaskError
 from taskbroker_client.state import CurrentTaskState
 from urllib3.response import HTTPResponse
 
@@ -17,6 +16,7 @@ from sentry.event_manager import EventManager
 from sentry.exceptions import HashDiscarded
 from sentry.ingest.types import ConsumerType
 from sentry.models.group import Group
+from sentry.models.groupredirect import GroupRedirect
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.services.eventstore.models import Event
@@ -33,6 +33,7 @@ from sentry.tasks.store import (
     save_event_transaction,
     should_process,
 )
+from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
@@ -49,6 +50,8 @@ from sentry.viewer_context import (
 )
 
 EVENT_ID = "cc3e6c2bb6b6498097f336d1e6979f4b"
+# Queued tasks are recorded by name: `instrumented_task` returns a wrapper, not the task.
+RETRY_TASK_NAME = "sentry.tasks.store.retry_persist_error_event"
 
 
 def _remove_extra(data: dict[str, Any]) -> Any:
@@ -659,7 +662,7 @@ def _task_state(retries_remaining: bool) -> CurrentTaskState:
     return CurrentTaskState(
         id="test",
         namespace="ingest.errors",
-        taskname="sentry.tasks.store.retry_persist_error_event",
+        taskname=RETRY_TASK_NAME,
         attempt=0,
         processing_deadline_duration=65,
         retries_remaining=retries_remaining,
@@ -696,6 +699,32 @@ def test_save_event_retries_transient_nodestore_failure(default_project: Project
 
 
 @django_db_all
+def test_retry_persist_error_event_follows_merged_group(default_project: Project) -> None:
+    cache_key = _store_error_event(default_project)
+
+    with (
+        override_options({"store.save-event.persist-retry.rollout": 1.0}),
+        mock.patch("sentry.event_manager.eventstream.backend.insert") as mock_insert,
+        BurstTaskRunner() as burst,
+    ):
+        with mock.patch.object(NodeData, "save", side_effect=_time_out_write):
+            save_event(cache_key=cache_key, start_time=time())
+
+        # The event's group is merged away before the retry runs, as `merge_groups` does it.
+        group = Group.objects.get(project=default_project)
+        destination = Factories.create_group(project=default_project)
+        GroupRedirect.create_for_group(group, destination)
+        group.delete()
+
+        burst()
+
+    mock_insert.assert_called_once()
+    assert mock_insert.call_args.kwargs["group_states"][0]["id"] == destination.id
+    node_id = Event.generate_node_id(default_project.id, EVENT_ID)
+    assert nodestore.backend.get(node_id)["event_id"] == EVENT_ID
+
+
+@django_db_all
 def test_retry_persist_error_event_retries_until_attempts_run_out(
     default_project: Project,
 ) -> None:
@@ -714,7 +743,7 @@ def test_retry_persist_error_event_retries_until_attempts_run_out(
     ):
         save_event(cache_key=cache_key, start_time=time())
         [queued_kwargs] = [
-            kwargs for task, _, kwargs in burst.queue if task is retry_persist_error_event
+            kwargs for task, _, kwargs in burst.queue if task.name == RETRY_TASK_NAME
         ]
 
         # Attempts remain: taskbroker runs the task again later, with the same arguments.
@@ -722,12 +751,12 @@ def test_retry_persist_error_event_retries_until_attempts_run_out(
             mock.patch(
                 "sentry.tasks.store.current_task", return_value=_task_state(retries_remaining=True)
             ),
-            pytest.raises(RetryTaskError),
+            pytest.raises(BigtableTransientError),
         ):
             retry_persist_error_event(**queued_kwargs)
         assert event_processing_store.get(cache_key, unprocessed=True) is not None
 
-        # The last attempt fails with the original error.
+        # The last attempt cleans up.
         with (
             mock.patch(
                 "sentry.tasks.store.current_task", return_value=_task_state(retries_remaining=False)
@@ -760,7 +789,7 @@ def test_save_event_raises_nodestore_failure_outside_retry_rollout(
     ):
         save_event(cache_key=cache_key, start_time=time())
 
-    assert not any(task is retry_persist_error_event for task, _, _ in burst.queue)
+    assert not any(task.name == RETRY_TASK_NAME for task, _, _ in burst.queue)
     assert event_processing_store.get(cache_key) is None
     assert event_processing_store.get(cache_key, unprocessed=True) is None
 
