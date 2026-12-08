@@ -4,6 +4,7 @@ import {IconWarning} from '@sentry/icons/warning';
 import * as Sentry from '@sentry/react';
 import type {SeriesOption, XAXisComponentOption, YAXisComponentOption} from 'echarts';
 import type {
+  CallbackDataParams,
   TooltipFormatterCallback,
   TopLevelFormatterParams,
 } from 'echarts/types/dist/shared';
@@ -73,12 +74,14 @@ import type {LoadableChartWidgetProps} from 'sentry/views/insights/common/compon
 import {formatTooltipValue} from './formatters/formatTooltipValue';
 import {formatXAxisTimestamp} from './formatters/formatXAxisTimestamp';
 import {formatYAxisValue} from './formatters/formatYAxisValue';
+import type {Anomalies} from './plottables/anomalies';
 import {
   ContinuousTimeSeries,
   isLowConfidenceDataPoint,
 } from './plottables/continuousTimeSeries';
 import {HatchAreas} from './plottables/hatchAreas';
-import type {Plottable} from './plottables/plottable';
+import type {Plottable, PlottableTimeSeriesValueType} from './plottables/plottable';
+import {renderAnomalyDelta, renderAnomalyDetails} from './anomalyTooltip';
 import {assignPlottablesToYAxes} from './assignPlottablesToYAxes';
 import {createReleaseSeriesOptions} from './createReleaseSeriesOptions';
 import {createTimeSeriesWidgetYAxisOptions} from './createTimeSeriesWidgetYAxisOptions';
@@ -99,6 +102,12 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * annotations.
    */
   annotationCounts?: AnnotationCount[];
+
+  /**
+   * Seer anomaly detection results. Includes both the predicted band and anomalies.
+   * The band is drawn as a shaded area, and anomalies are drawn as rectangular regions
+   */
+  anomalies?: Anomalies;
 
   /**
    * Sets the range of the Y axis.
@@ -364,6 +373,37 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     props.plottables.map(plottable => [plottable.name, plottable])
   );
 
+  // The anomaly area darkened while the tooltip shows it
+  const highlightedAnomalyRef = useRef<{dataIndex: number; seriesId: string} | null>(
+    null
+  );
+  const highlightAnomaly = useCallback(
+    (dataIndex: number | null) => {
+      const seriesId = props.anomalies?.areasSeriesId;
+      const previous = highlightedAnomalyRef.current;
+      if (previous?.dataIndex === dataIndex && previous?.seriesId === seriesId) {
+        return;
+      }
+      const chart = chartRef.current?.getEchartsInstance?.();
+      if (!chart || chart.isDisposed()) {
+        highlightedAnomalyRef.current = null;
+        return;
+      }
+      if (previous) {
+        chart.dispatchAction({type: 'downplay', ...previous});
+      }
+      highlightedAnomalyRef.current =
+        dataIndex !== null && seriesId ? {dataIndex, seriesId} : null;
+      if (highlightedAnomalyRef.current) {
+        chart.dispatchAction({type: 'highlight', ...highlightedAnomalyRef.current});
+      }
+    },
+    [props.anomalies]
+  );
+
+  const formatValueOfType = (value: number, type: PlottableTimeSeriesValueType) =>
+    formatTooltipValue(value, type, unitForType[type] ?? undefined);
+
   // Create tooltip formatter
   const formatTooltip: TooltipFormatterCallback<TopLevelFormatterParams> = (
     params,
@@ -372,8 +412,18 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     // Only show the tooltip of the current chart. Otherwise, all tooltips
     // in the chart group appear.
     if (!isChartHovered(chartRef?.current)) {
+      highlightAnomaly(null);
       return '';
     }
+
+    const hoveredTimestamp = getParamTimestamp(
+      Array.isArray(params) ? params[0] : params
+    );
+    highlightAnomaly(
+      hoveredTimestamp !== undefined && props.anomalies
+        ? (props.anomalies.getAt(hoveredTimestamp)?.anomaly?.index ?? null)
+        : null
+    );
 
     let deDupedParams = params;
 
@@ -394,6 +444,14 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
         // Filter null values from tooltip
         if (param.value[1] === null) {
+          return false;
+        }
+
+        // Plottables the chart creates itself, like anomalies, have no rows
+        const owner = defined(param.seriesIndex)
+          ? seriesIndexToPlottableRangeMap.get(param.seriesIndex)
+          : undefined;
+        if (owner && !plottablesByName[owner.name]) {
           return false;
         }
 
@@ -471,24 +529,35 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
         const fieldType = correspondingPlottable?.dataType ?? FALLBACK_TYPE;
 
-        const formattedValue = formatTooltipValue(
-          value,
-          fieldType,
-          unitForType[fieldType] ?? undefined
-        );
+        const formattedValue = formatValueOfType(value, fieldType);
+
+        // Anomalies are detected on the chart's first series
+        const pointTimestamp = getParamTimestamp(valueFormatterParams);
+        const anomalyDelta =
+          props.anomalies &&
+          correspondingPlottable === props.plottables[0] &&
+          pointTimestamp !== undefined
+            ? renderAnomalyDelta(value, props.anomalies.getAt(pointTimestamp), {
+                formatValue: delta => formatValueOfType(delta, fieldType),
+                renderToString,
+              })
+            : '';
 
         if (props.showConfidence && isLowConfidenceDataPoint(valueFormatterParams.data)) {
-          return renderToString(
-            // Trimming the text box, or laying the icon out in a flex row, moves
-            // the value's baseline and makes the row taller than its neighbours
-            <Text variant="inherit" wrap="nowrap" trim={false}>
-              <IconWarning size="xs" aria-hidden style={{verticalAlign: '-0.125em'}} />{' '}
-              {formattedValue}
-            </Text>
+          return (
+            anomalyDelta +
+            renderToString(
+              // Trimming the text box, or laying the icon out in a flex row, moves
+              // the value's baseline and makes the row taller than its neighbours
+              <Text variant="inherit" wrap="nowrap" trim={false}>
+                <IconWarning size="xs" aria-hidden style={{verticalAlign: '-0.125em'}} />{' '}
+                {formattedValue}
+              </Text>
+            )
           );
         }
 
-        return escape(formattedValue);
+        return anomalyDelta + escape(formattedValue);
       },
       renderHeader: seriesParams =>
         props.showConfidence &&
@@ -509,7 +578,18 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
               </Flex>
             )
           : '',
-      renderSeriesDetails: props.renderTooltipSeriesDetails,
+      renderSeriesDetails: props.anomalies
+        ? (seriesNames, timestamp) =>
+            renderAnomalyDetails(props.anomalies?.getAt(timestamp) ?? null, {
+              formatValue: anomalyValue =>
+                formatValueOfType(
+                  anomalyValue,
+                  props.anomalies?.dataType ?? FALLBACK_TYPE
+                ),
+              renderToString,
+              utc: utc ?? false,
+            }) + (props.renderTooltipSeriesDetails?.(seriesNames, timestamp) ?? '')
+        : props.renderTooltipSeriesDetails,
       limit: props.tooltipLimit,
       truncate: false,
       utc: utc ?? false,
@@ -661,8 +741,10 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         const zr = instance.getZr();
         zr.on('mousemove', () => zr.setCursorStyle(cursor));
       }
+      // The tooltip formatter stops running when the cursor leaves the chart
+      instance.on('globalout', () => highlightAnomaly(null));
     },
-    [onChartReadyZoom, registerWithWidgetSyncContext, cursor]
+    [onChartReadyZoom, registerWithWidgetSyncContext, cursor, highlightAnomaly]
   );
 
   const showXAxisProp = props.showXAxis ?? 'auto';
@@ -754,10 +836,11 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
   // Plottables the chart creates itself go last, so they stay out of the
   // legend and the Y axis assignment, which only read `props.plottables`
-  const plottables: Plottable[] =
-    lowConfidenceAreas && !lowConfidenceAreas.isEmpty
-      ? [...props.plottables, lowConfidenceAreas]
-      : props.plottables;
+  const plottables: Plottable[] = [
+    ...props.plottables,
+    ...(props.anomalies && !props.anomalies.isEmpty ? [props.anomalies] : []),
+    ...(lowConfidenceAreas && !lowConfidenceAreas.isEmpty ? [lowConfidenceAreas] : []),
+  ];
 
   // Keep track of which `Series[]` indexes correspond to which `Plottable` so
   // we can look up the types in the tooltip. We need this so we can find the
@@ -987,6 +1070,16 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       </Container>
     </Stack>
   );
+}
+
+/**
+ * The timestamp of a tooltip param's data point, if it has one
+ */
+function getParamTimestamp(
+  param: Pick<CallbackDataParams, 'value'> | undefined
+): number | undefined {
+  const timestamp = Array.isArray(param?.value) ? param.value[0] : undefined;
+  return typeof timestamp === 'number' ? timestamp : undefined;
 }
 
 /**
