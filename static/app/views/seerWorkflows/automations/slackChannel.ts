@@ -21,7 +21,7 @@ export const slackChannelSchema = z
   )
   .refine(
     value => !value?.integrationId || !!(value.channelName || value.channelId),
-    t('Choose a Slack channel or enter a channel or user.')
+    t('Enter a name or ID for the Slack channel or user.')
   )
   .refine(
     value =>

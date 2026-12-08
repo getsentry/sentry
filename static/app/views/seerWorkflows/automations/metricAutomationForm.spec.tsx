@@ -149,10 +149,6 @@ describe('MetricAutomationForm', () => {
       url: integrationsUrl,
       body: [OrganizationIntegrationsFixture({id: '15', name: 'Engineering'})],
     });
-    MockApiClient.addMockResponse({
-      url: `${integrationsUrl}15/channels/`,
-      body: {results: [{id: 'C123', display: '#deploys'}]},
-    });
     const create = MockApiClient.addMockResponse({
       url: configsUrl,
       method: 'POST',
@@ -191,12 +187,11 @@ describe('MetricAutomationForm', () => {
       'true'
     );
     await userEvent.click(screen.getByRole('option', {name: 'Read & Write'}));
+    expect(
+      await screen.findByRole('combobox', {name: 'Slack workspace'})
+    ).toHaveAccessibleDescription('Selected: Engineering');
     const destination = await screen.findByLabelText('Slack channel or user name');
     await userEvent.type(destination, '#deploys');
-    await userEvent.type(
-      screen.getByRole('textbox', {name: 'Slack channel or user ID'}),
-      'C123'
-    );
     await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
 
     await waitFor(() =>
@@ -212,7 +207,7 @@ describe('MetricAutomationForm', () => {
           name: 'Checkout errors',
           enabled: false,
           monitorIds: [1],
-          slackChannel: {integrationId: '15', channelId: 'C123', channelName: '#deploys'},
+          slackChannel: {integrationId: '15', channelName: '#deploys'},
           serviceAccount: {
             scopes: [
               ...serviceAccount.scopes,

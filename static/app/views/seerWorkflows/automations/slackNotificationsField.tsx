@@ -1,16 +1,14 @@
 import {useId, useState, type ReactNode, type Ref} from 'react';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {IconClose} from '@sentry/icons/close';
-import {skipToken, useInfiniteQuery, useQuery} from '@tanstack/react-query';
+import {skipToken, useInfiniteQuery} from '@tanstack/react-query';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
-import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {DisplayField, withFieldGroup} from '@sentry/scraps/form';
 import {Input, InputGroup} from '@sentry/scraps/input';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Select} from '@sentry/scraps/select';
 import {Text} from '@sentry/scraps/text';
 
@@ -82,6 +80,7 @@ function SlackNotificationsControl({
 }) {
   const organization = useOrganization();
   const [workspaceId, setWorkspaceId] = useState<string>();
+  const [showIdInput, setShowIdInput] = useState(false);
   const errorId = useId();
   const workspacesQuery = useInfiniteQuery(
     apiOptions.asInfinite<OrganizationIntegration[]>()(
@@ -105,6 +104,7 @@ function SlackNotificationsControl({
           integration.status === 'active' &&
           integration.organizationIntegrationStatus === 'active'
       ) ?? [];
+  const hasWorkspaces = workspaces.length > 0;
   const workspacesLoaded = workspacesQuery.isSuccess && !workspacesQuery.hasNextPage;
   const workspace =
     workspaces.find(
@@ -118,11 +118,6 @@ function SlackNotificationsControl({
     (draft?.integrationId === savedDestination?.integrationId &&
       draft?.channelId === savedDestination?.channelId);
   const savedName = showsSavedRecipient ? savedDestination?.channelName : undefined;
-  const workspaceLabel = workspaces.length > 1 ? savedWorkspace?.name : undefined;
-  const workspaceUnavailable = !savedWorkspace && workspacesLoaded;
-  const workspaceDetail = workspaceUnavailable
-    ? t('Workspace unavailable')
-    : workspaceLabel;
   const recipientDraft = draft?.integrationId === workspace?.id ? draft : null;
   const removeButton = !readOnly && draft && (
     <Button
@@ -132,6 +127,7 @@ function SlackNotificationsControl({
       aria-label={t('Remove destination')}
       onClick={() => {
         setWorkspaceId(workspace?.id);
+        setShowIdInput(false);
         onChange(null);
       }}
     />
@@ -142,20 +138,27 @@ function SlackNotificationsControl({
       {(readOnly || (savedName && !savedWorkspace)) && (
         <Flex align="center" gap="sm" wrap="wrap">
           {savedName ? (
-            <AlertTargetTag target={{type: ActionType.SLACK, label: savedName}} />
+            <AlertTargetTag
+              target={{type: ActionType.SLACK, label: savedName}}
+              detail={savedWorkspace?.name}
+            />
           ) : (
             <Tag variant="muted">{t('Off')}</Tag>
           )}
-          {savedName && workspaceDetail && (
+          {savedName && !savedWorkspace && workspacesLoaded && (
             <Text size="sm" variant="muted">
-              {workspaceDetail}
+              {t('Workspace unavailable')}
             </Text>
           )}
         </Flex>
       )}
       {!readOnly && (
-        <Stack gap="sm">
-          {workspaces.length > 1 && (
+        <Grid
+          align="start"
+          columns={hasWorkspaces ? 'minmax(0, 1fr) minmax(0, 2fr)' : 'minmax(0, 1fr)'}
+          gap="sm"
+        >
+          {hasWorkspaces && (
             <Select
               aria-label={t('Slack workspace')}
               aria-invalid={!!error && !workspace}
@@ -172,6 +175,7 @@ function SlackNotificationsControl({
                   return;
                 }
                 setWorkspaceId(value);
+                setShowIdInput(false);
                 if (draft) {
                   onChange({integrationId: value, channelName: '', channelId: ''});
                 }
@@ -185,22 +189,25 @@ function SlackNotificationsControl({
               draft={recipientDraft}
               hasSavedDestination={savedDestination !== null}
               errorId={error ? errorId : undefined}
+              showIdInput={showIdInput}
+              onShowIdInputChange={setShowIdInput}
               onChange={onChange}
               removeButton={removeButton}
             />
           ) : (
             <Flex align="center" gap="sm">
-              {workspaces.length > 1 && (
+              {hasWorkspaces && (
                 <Input
                   aria-label={t('Slack channel or user name')}
                   placeholder={t('Choose a workspace first')}
+                  size="sm"
                   disabled
                 />
               )}
               {removeButton}
             </Flex>
           )}
-          {workspacesLoaded && workspaces.length === 0 && (
+          {workspacesLoaded && !hasWorkspaces && (
             <Text size="sm">
               <Link
                 to={`/settings/${organization.slug}/integrations/slack/?tab=configurations`}
@@ -210,7 +217,7 @@ function SlackNotificationsControl({
             </Text>
           )}
           {workspacesQuery.isError && (
-            <Flex>
+            <Flex column="1 / -1">
               <Button
                 size="zero"
                 variant="link"
@@ -220,104 +227,86 @@ function SlackNotificationsControl({
               </Button>
             </Flex>
           )}
-        </Stack>
+        </Grid>
       )}
       {error && <VisuallyHidden id={errorId}>{error}</VisuallyHidden>}
     </Stack>
   );
 }
 
-type SlackChannelOption = {display: string; id: string};
-
 function SlackRecipientInput({
   draft,
   errorId,
   hasSavedDestination,
   onChange,
+  onShowIdInputChange,
   removeButton,
+  showIdInput,
   workspaceId,
 }: {
   draft: SlackChannelDraft;
   errorId: string | undefined;
   hasSavedDestination: boolean;
   onChange: (draft: SlackChannelDraft) => void;
+  onShowIdInputChange: (show: boolean) => void;
   removeButton: ReactNode;
+  showIdInput: boolean;
   workspaceId: string;
 }) {
-  const {slug} = useOrganization();
-  const channels = useQuery(
-    apiOptions.as<{results: SlackChannelOption[]}>()(
-      '/organizations/$organizationIdOrSlug/integrations/$integrationId/channels/',
-      {path: {organizationIdOrSlug: slug, integrationId: workspaceId}, staleTime: 0}
-    )
-  );
-  const channelOptions = channels.data?.results ?? [];
-  const channelId = draft?.channelId ?? '';
   const channelName = draft?.channelName ?? '';
-  const selectedChannel = channelOptions.find(option => option.id === channelId);
+  const channelId = draft?.channelId ?? '';
 
-  function updateRecipient(nextName: string, nextId: string) {
+  function updateRecipient(recipient: string) {
     onChange(
-      nextName || nextId || hasSavedDestination
-        ? {integrationId: workspaceId, channelName: nextName, channelId: nextId}
+      recipient || hasSavedDestination
+        ? {
+            integrationId: workspaceId,
+            channelName: showIdInput ? '' : recipient,
+            channelId: showIdInput ? recipient : '',
+          }
         : null
     );
+  }
+
+  function toggleIdInput() {
+    const nextRecipient = showIdInput ? channelName : channelId;
+    if (draft && !nextRecipient) {
+      updateRecipient('');
+    }
+    onShowIdInputChange(!showIdInput);
   }
 
   return (
     <Stack gap="xs" width="100%">
       <InputGroup>
         <InputGroup.Input
-          aria-label={t('Slack channel or user name')}
+          key={showIdInput ? 'id' : 'name'}
+          autoFocus={showIdInput}
+          aria-label={
+            showIdInput ? t('Slack channel or user ID') : t('Slack channel or user name')
+          }
           aria-invalid={!!errorId}
           aria-describedby={errorId}
           autoComplete="off"
           spellCheck={false}
-          placeholder={selectedChannel?.display ?? t('Enter a channel or user name')}
-          value={channelName}
-          onChange={event => updateRecipient(event.target.value, channelId)}
+          size="sm"
+          placeholder={
+            showIdInput
+              ? t('Paste a Slack channel or user ID')
+              : t('Enter a channel or user name')
+          }
+          value={showIdInput ? channelId : channelName}
+          onChange={event => updateRecipient(event.target.value)}
         />
-        {(channelOptions.length > 0 || removeButton) && (
-          <InputGroup.TrailingItems>
-            {channelOptions.length > 0 && (
-              <CompactSelect
-                options={channelOptions.map(({display, id}) => ({
-                  label: display,
-                  value: id,
-                }))}
-                value={channelName ? undefined : selectedChannel?.id}
-                onChange={({value}) => updateRecipient('', value)}
-                search
-                trigger={triggerProps => (
-                  <OverlayTrigger.Button
-                    {...triggerProps}
-                    size="xs"
-                    variant="transparent"
-                  >
-                    {t('Browse channels')}
-                  </OverlayTrigger.Button>
-                )}
-              />
-            )}
-            {removeButton}
-          </InputGroup.TrailingItems>
+        {removeButton && (
+          <InputGroup.TrailingItems>{removeButton}</InputGroup.TrailingItems>
         )}
       </InputGroup>
-      <Input
-        aria-label={t('Slack channel or user ID')}
-        aria-invalid={!!errorId}
-        aria-describedby={errorId}
-        autoComplete="off"
-        spellCheck={false}
-        placeholder={t('Channel or user ID (optional)')}
-        value={channelId}
-        onChange={event => updateRecipient(channelName, event.target.value)}
-      />
-      {channels.isError && (
-        <Text size="sm" variant="muted" role="status">
-          {t('Could not load channels. Enter a name or ID to continue.')}
-        </Text>
-      )}
+      <Flex>
+        <Button size="zero" variant="link" onClick={toggleIdInput}>
+          {showIdInput ? t('Use a Slack name') : t('Use a Slack ID')}
+        </Button>
+      </Flex>
     </Stack>
   );
 }

@@ -78,14 +78,6 @@ describe('SlackNotificationsField', () => {
         OrganizationIntegrationsFixture({id: '2', name: 'Support'}),
       ],
     });
-    MockApiClient.addMockResponse({
-      url: `${integrationsUrl}1/channels/`,
-      body: {results: []},
-    });
-    MockApiClient.addMockResponse({
-      url: `${integrationsUrl}2/channels/`,
-      statusCode: 503,
-    });
     const onSubmit = jest.fn();
 
     render(<TestForm onSubmit={onSubmit} />, {organization});
@@ -93,7 +85,7 @@ describe('SlackNotificationsField', () => {
     const workspace = await screen.findByLabelText('Slack workspace');
     expect(screen.getByLabelText('Slack channel or user name')).toBeDisabled();
     await selectEvent.select(workspace, 'Engineering');
-    await userEvent.type(screen.getByLabelText('Slack channel or user name'), '#deploys');
+    await userEvent.click(screen.getByRole('button', {name: 'Use a Slack ID'}));
     await userEvent.type(
       screen.getByRole('textbox', {name: 'Slack channel or user ID'}),
       'C123'
@@ -101,9 +93,7 @@ describe('SlackNotificationsField', () => {
     await selectEvent.select(workspace, 'Support');
     expect(screen.getByLabelText('Slack channel or user name')).toHaveValue('');
 
-    expect(
-      await screen.findByText('Could not load channels. Enter a name or ID to continue.')
-    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Use a Slack ID'}));
     const recipient = screen.getByRole('textbox', {name: 'Slack channel or user ID'});
     expect(recipient).toHaveValue('');
     await userEvent.type(recipient, 'U456');
@@ -116,71 +106,58 @@ describe('SlackNotificationsField', () => {
     );
   });
 
-  it('keeps a typed name distinct from picking a channel with that name', async () => {
+  it('accepts a channel name on its own', async () => {
     MockApiClient.addMockResponse({
       url: integrationsUrl,
       body: [OrganizationIntegrationsFixture({id: '1', name: 'Engineering'})],
     });
-    MockApiClient.addMockResponse({
-      url: `${integrationsUrl}1/channels/`,
-      body: {results: [{id: 'C123', display: '#deploys'}]},
-    });
     const onSubmit = jest.fn();
     render(<TestForm onSubmit={onSubmit} />, {organization});
 
-    const browse = await screen.findByRole('button', {name: 'Browse channels'});
     await userEvent.type(
-      screen.getByRole('textbox', {name: 'Slack channel or user name'}),
+      await screen.findByRole('textbox', {name: 'Slack channel or user name'}),
       '#deploys'
     );
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
-    expect(onSubmit).toHaveBeenLastCalledWith({
+    expect(onSubmit).toHaveBeenCalledWith({
       slackChannel: {integrationId: '1', channelName: '#deploys', channelId: ''},
     });
-
-    await userEvent.click(browse);
-    await userEvent.click(await screen.findByRole('option', {name: '#deploys'}));
-    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
-    expect(onSubmit).toHaveBeenLastCalledWith({
-      slackChannel: {integrationId: '1', channelName: '', channelId: 'C123'},
-    });
   });
 
-  it('lets editors enter and clear a name and ID independently', async () => {
+  it('requires a visible recipient after switching away from an edited name', async () => {
     MockApiClient.addMockResponse({
       url: integrationsUrl,
       body: [OrganizationIntegrationsFixture({id: '1', name: 'Engineering'})],
-    });
-    MockApiClient.addMockResponse({
-      url: `${integrationsUrl}1/channels/`,
-      body: {results: []},
     });
     const onSubmit = jest.fn();
-    render(<TestForm onSubmit={onSubmit} />, {organization});
+    render(
+      <TestForm
+        onSubmit={onSubmit}
+        savedDestination={{integrationId: '1', channelId: 'U123', channelName: '@Riley'}}
+      />,
+      {organization}
+    );
 
     const name = await screen.findByRole('textbox', {name: 'Slack channel or user name'});
-    const id = screen.getByRole('textbox', {name: 'Slack channel or user ID'});
-    await userEvent.type(name, '@Riley');
-    await userEvent.type(id, 'U123');
-    expect(name).toHaveValue('@Riley');
     await userEvent.clear(name);
     await userEvent.type(name, 'Riley Example');
-    expect(id).toHaveValue('U123');
+    await userEvent.click(screen.getByRole('button', {name: 'Use a Slack ID'}));
 
+    const id = screen.getByRole('textbox', {name: 'Slack channel or user ID'});
+    expect(id).toHaveValue('');
+    expect(id).toHaveFocus();
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
-    expect(onSubmit).toHaveBeenCalledWith({
-      slackChannel: {integrationId: '1', channelName: 'Riley Example', channelId: 'U123'},
-    });
+
+    expect(id).toHaveAccessibleDescription(
+      'Enter a name or ID for the Slack channel or user.'
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('shows the saved label and ID when a live suggestion has a different label', async () => {
+  it('shows the saved name and ID in their respective modes', async () => {
     MockApiClient.addMockResponse({
       url: integrationsUrl,
       body: [OrganizationIntegrationsFixture({id: '1', name: 'Engineering'})],
-    });
-    MockApiClient.addMockResponse({
-      url: `${integrationsUrl}1/channels/`,
-      body: {results: [{id: 'C123', display: '#release-updates'}]},
     });
     render(
       <TestForm
@@ -189,12 +166,16 @@ describe('SlackNotificationsField', () => {
       {organization}
     );
 
-    await screen.findByRole('button', {name: 'Browse channels'});
-    expect(screen.getByRole('textbox', {name: 'Slack channel or user name'})).toHaveValue(
-      'deploys'
-    );
+    expect(
+      await screen.findByRole('textbox', {name: 'Slack channel or user name'})
+    ).toHaveValue('deploys');
+    await userEvent.click(screen.getByRole('button', {name: 'Use a Slack ID'}));
     expect(screen.getByRole('textbox', {name: 'Slack channel or user ID'})).toHaveValue(
       'C123'
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Use a Slack name'}));
+    expect(screen.getByRole('textbox', {name: 'Slack channel or user name'})).toHaveValue(
+      'deploys'
     );
   });
 
@@ -211,14 +192,10 @@ describe('SlackNotificationsField', () => {
     expect(screen.getByText('@Riley')).toBeInTheDocument();
   });
 
-  it('can remove a saved recipient absent from channel suggestions', async () => {
+  it('can remove a saved recipient', async () => {
     MockApiClient.addMockResponse({
       url: integrationsUrl,
       body: [OrganizationIntegrationsFixture({id: '1', name: 'Engineering'})],
-    });
-    MockApiClient.addMockResponse({
-      url: `${integrationsUrl}1/channels/`,
-      body: {results: []},
     });
     const onSubmit = jest.fn();
     render(
