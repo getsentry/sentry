@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from collections import defaultdict
 from concurrent.futures import Executor
 from datetime import timedelta
 from typing import Any
@@ -57,29 +56,26 @@ def expire_automation_executions(**kwargs: Any) -> None:
         .select_related("run__workflow_config")
         .order_by("run__date_added", "id")[:EXPIRY_BATCH_SIZE]
     )
-    by_organization: defaultdict[int, dict[int, SeerWorkflowRunExecution]] = defaultdict(dict)
-    for execution in executions:
-        by_organization[execution.run.organization_id][execution.id] = execution
+    stuck = {execution.id: execution for execution in executions}
+    # The IDs come from the query above, not a request, so no organization filter is needed.
+    completed = {
+        execution.id
+        for execution in complete_executions_bulk(
+            list(stuck),
+            error=WorkflowRunError(
+                code="timed_out", message="The automation did not finish in time."
+            ),
+        )
+    }
     with ContextPropagatingThreadPoolExecutor(max_workers=CANCEL_WORKERS) as pool:
-        for organization_id, stuck in by_organization.items():
-            completed = {
-                execution.id
-                for execution in complete_executions_bulk(
-                    organization_id,
-                    list(stuck),
-                    error=WorkflowRunError(
-                        code="timed_out", message="The automation did not finish in time."
-                    ),
+        for execution_id, execution in stuck.items():
+            if execution_id not in completed:
+                logger.info(
+                    "seer.workflow.execution_completion_conflict",
+                    extra={"execution_id": execution_id},
                 )
-            }
-            for execution_id, execution in stuck.items():
-                if execution_id not in completed:
-                    logger.info(
-                        "seer.workflow.execution_completion_conflict",
-                        extra={"execution_id": execution_id},
-                    )
-                    continue
-                cancel_investigations(execution, pool)
+                continue
+            cancel_investigations(execution, pool)
 
 
 def cancel_investigations(execution: SeerWorkflowRunExecution, pool: Executor) -> None:

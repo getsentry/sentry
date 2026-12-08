@@ -164,16 +164,18 @@ class ExpireAutomationExecutionsTest(TestCase):
         self.link_investigation(first, service_account_id=service_account.id)
 
         def racing(
-            organization_id: int,
             execution_ids: list[int],
             *,
+            organization_id: int | None = None,
             error: WorkflowRunError | None = None,
         ) -> list[SeerWorkflowRunExecution]:
             # The callback for first lands after the sweep selected it.
             SeerWorkflowRunLifecycle(
-                run_id=first.run_id, organization_id=organization_id
+                run_id=first.run_id, organization_id=self.organization.id
             ).complete_execution(first.id)
-            return complete_executions_bulk(organization_id, execution_ids, error=error)
+            return complete_executions_bulk(
+                execution_ids, organization_id=organization_id, error=error
+            )
 
         with (
             patch("sentry.seer.workflows.tasks.complete_executions_bulk", side_effect=racing),

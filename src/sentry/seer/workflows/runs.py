@@ -274,53 +274,69 @@ class SeerWorkflowRunLifecycle:
 
 
 def complete_executions_bulk(
-    organization_id: int, execution_ids: Sequence[int], *, error: WorkflowRunError | None = None
+    execution_ids: Sequence[int],
+    *,
+    organization_id: int | None = None,
+    error: WorkflowRunError | None = None,
 ) -> list[SeerWorkflowRunExecution]:
     """Finish many executions at once, like ``complete_execution`` with one shared error.
 
-    Executions that already finished, or whose run is not running, are skipped. The
-    executions are updated without their runs' locks, so each affected run is then locked
-    and closed if none of its executions are left unfinished; a callback that finished a
-    sibling concurrently may otherwise have seen this execution still running.
+    Pass ``organization_id`` whenever the IDs come from a request; without it, executions
+    of any organization are finished. Executions that already finished, whose run is not
+    running, or whose extras do not parse are skipped. The executions are updated without
+    their runs' locks, so each affected run is then locked and closed if none of its
+    executions are left unfinished; a callback that finished a sibling concurrently may
+    otherwise have seen this execution still running.
     Returns the executions this call finished.
     """
     database = router.db_for_write(SeerWorkflowRunExecution)
+    queryset = SeerWorkflowRunExecution.objects.using(database).filter(
+        id__in=execution_ids,
+        run__status=SeerWorkflowRunStatus.RUNNING,
+        status__in=[SeerWorkflowExecutionStatus.QUEUED, SeerWorkflowExecutionStatus.RUNNING],
+    )
+    if organization_id is not None:
+        queryset = queryset.filter(run__organization_id=organization_id)
     with transaction.atomic(database):
         executions = list(
-            SeerWorkflowRunExecution.objects.using(database)
-            .filter(
-                id__in=execution_ids,
-                run__organization_id=organization_id,
-                run__status=SeerWorkflowRunStatus.RUNNING,
-                status__in=[
-                    SeerWorkflowExecutionStatus.QUEUED,
-                    SeerWorkflowExecutionStatus.RUNNING,
-                ],
-            )
+            queryset.select_related("run")
             # Lock only the executions: callbacks lock the run first, then write the execution.
             .select_for_update(of=("self",))
         )
+        completed = []
         for execution in executions:
-            execution_extras = SeerWorkflowExecutionExtras.parse_obj(execution.extras)
+            try:
+                execution_extras = SeerWorkflowExecutionExtras.parse_obj(execution.extras)
+            except ValidationError:
+                logger.exception(
+                    "seer.workflow.invalid_execution_extras",
+                    extra={
+                        "execution_id": execution.id,
+                        "organization_id": execution.run.organization_id,
+                    },
+                )
+                continue
             execution_extras.error = error
             execution.status = (
                 SeerWorkflowExecutionStatus.FAILED
                 if error
                 else SeerWorkflowExecutionStatus.COMPLETE
             )
-            execution.extras = json.loads(execution_extras.json())
+            execution.extras = execution_extras.dict()
             completed_at = timezone.now()
             execution.date_completed = completed_at
             execution.date_updated = completed_at
+            completed.append(execution)
         SeerWorkflowRunExecution.objects.using(database).bulk_update(
-            executions, ["status", "extras", "date_completed", "date_updated"]
+            completed, ["status", "extras", "date_completed", "date_updated"]
         )
 
-    for run_id in sorted({execution.run_id for execution in executions}):
+    run_organizations = {execution.run_id: execution.run.organization_id for execution in completed}
+    for run_id, run_organization_id in sorted(run_organizations.items()):
         SeerWorkflowRunLifecycle(
-            run_id=run_id, organization_id=organization_id
+            run_id=run_id, organization_id=run_organization_id
         ).complete_if_executions_finished()
-    return executions
+    return completed
 
 
 def create_workflow_run(
