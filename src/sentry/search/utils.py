@@ -215,7 +215,12 @@ DATE_FORMAT = "%Y-%m-%d"
 
 
 def parse_unix_timestamp(value: str) -> datetime:
-    return datetime.fromtimestamp(float(value), timezone.utc)
+    try:
+        return datetime.fromtimestamp(float(value), timezone.utc)
+    except (OverflowError, OSError) as e:
+        # fromtimestamp reports out-of-range values as ValueError, OverflowError,
+        # or OSError depending on magnitude and platform.
+        raise ValueError(f"{value} is out of range for a unix timestamp") from e
 
 
 def parse_iso_timestamp(value: str) -> datetime:

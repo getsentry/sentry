@@ -1,5 +1,6 @@
 """Sentry owns the checkpoint. Workers evaluate the graph against a versioned snapshot."""
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
@@ -18,13 +19,16 @@ from sentry.investigations.services.breached_metrics import resolve_investigatio
 from sentry.investigations.services.orchestration import (
     get_or_create_metric_workflow_notebook,
 )
-from sentry.investigations.services.orchestration_events import schedule_investigation_updates
 from sentry.investigations.tasks import enqueue_workflow_run_events
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services import NotebookSourceNotFound, NotebookValidationError
 from sentry.notebooks.services.workflow import open_workflow_notebook
+from sentry.seer.entrypoints.operator import process_investigation_updates
+from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
 from sentry.viewer_context import ActorId, ActorType
+
+logger = logging.getLogger(__name__)
 
 PAUSED_RECOVERY_INTERVAL = timedelta(hours=1)
 RECOVERY_CLAIM_TTL = timedelta(minutes=1)
@@ -389,10 +393,18 @@ def cancel_notebook_workflows(notebook: Notebook) -> None:
         run.checkpoint.update(status="cancelled", finished_at=now.isoformat(), next_check_at=None)
         run.update(checkpoint=run.checkpoint, version=run.version + 1)
 
-    if (notebook.source_key or "").startswith("v2:metric_open_period:") and (
-        runs or notebook.workflow_launch
-    ):
-        schedule_investigation_updates(notebook.id, router.db_for_write(WorkflowRun))
+    if runs or notebook.workflow_launch:
+        notebook_id = notebook.id
+        using = router.db_for_write(WorkflowRun)
+        if (notebook.source_key or "").startswith("v2:metric_open_period:"):
+            transaction.on_commit(
+                lambda: process_investigation_updates.delay(investigation_id=notebook_id),
+                using=using,
+            )
+        transaction.on_commit(
+            lambda: finish_investigation_executions.delay(investigation_id=notebook_id),
+            using=using,
+        )
 
 
 def worker_snapshot(run: WorkflowRun) -> dict[str, Any]:
@@ -474,13 +486,24 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
         if events:
             WorkflowRunEvent.objects.using(using).bulk_create(events)
             transaction.on_commit(partial(enqueue_workflow_run_events, run.id), using=using)
-        if (
-            previous.get("notebook_id")
-            and run.definition.get("name") == "breached_metrics"
-            and run.checkpoint.get("input", {}).get("type") != "manual"
-            and (events or previous["status"] != run.checkpoint["status"])
+        if previous.get("notebook_id") and (
+            events or previous["status"] != run.checkpoint["status"]
         ):
-            schedule_investigation_updates(int(previous["notebook_id"]), using)
+            notebook_id = int(previous["notebook_id"])
+            if (
+                # For now, only update Slack and other entrypoints for alert-started breached metric investigations.
+                # Matches Notebook query in process_investigation_updates
+                run.definition.get("name") == "breached_metrics"
+                and run.checkpoint.get("input", {}).get("type") != "manual"
+            ):
+                transaction.on_commit(
+                    lambda: process_investigation_updates.delay(investigation_id=notebook_id),
+                    using=using,
+                )
+            transaction.on_commit(
+                lambda: finish_investigation_executions.delay(investigation_id=notebook_id),
+                using=using,
+            )
 
 
 def public_snapshot(run: WorkflowRun, *, activity: bool) -> dict[str, Any]:

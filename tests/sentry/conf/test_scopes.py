@@ -17,6 +17,7 @@ SERVICE_ACCOUNT_SCOPES = {"service_account:read", "service_account:write"}
 # Resources whose scopes are explicit, so write does not imply read.
 EXPLICIT_SCOPE_RESOURCES = {
     "attachment",
+    "inbox",
     "replay",
     "saved_query",
     "service_account",
@@ -151,3 +152,12 @@ class ScopesTest(TestCase):
         assert SERVICE_ACCOUNT_SCOPES <= SENTRY_SCOPES
         assert SERVICE_ACCOUNT_SCOPES.isdisjoint(GRANTABLE_SCOPES)
         assert SERVICE_ACCOUNT_SCOPES.isdisjoint(ApiScopes())
+
+    def test_inbox_scopes_are_granted_to_member_roles(self) -> None:
+        inbox_scopes = {"inbox:read", "inbox:write"}
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            assert all(
+                inbox_scopes <= role["scopes"] for role in roles if "org:read" in role["scopes"]
+            )
+        assert inbox_scopes.isdisjoint(GRANTABLE_SCOPES)
+        assert inbox_scopes.isdisjoint(ApiScopes())

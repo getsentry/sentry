@@ -28,11 +28,15 @@ from sentry.integrations.slack.work_objects.base import (
     text_field,
     users_field,
 )
-from sentry.investigations.models import WorkflowRun
+from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.investigations.services.workflow_report import notebook_report
+from sentry.investigations.types import (
+    PARTICIPANTS_NODE,
+    InvestigationParticipant,
+    parse_participants_artifact,
+)
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.organization import Organization
-from sentry.models.organizationmember import OrganizationMember
 from sentry.notebooks.access import has_notebooks_access
 from sentry.notebooks.models import Notebook, NotebookActionRequest, NotebookWorkflowRun
 from sentry.notebooks.models.notebook import NotebookSourceType, NotebookStatus
@@ -102,17 +106,15 @@ def _latest_workflow(notebook: Notebook) -> tuple[NotebookWorkflowRun | None, Wo
     return binding, run
 
 
-def _viewer_ids(notebook: Notebook) -> list[int]:
-    # Viewer rows outlive org membership, so drop people who have left the org.
-    return list(
-        notebook.seen_by.filter(
-            user_id__in=OrganizationMember.objects.filter(
-                organization_id=notebook.organization_id
-            ).values("user_id")
-        )
-        .order_by("-last_seen")
-        .values_list("user_id", flat=True)
-    )
+def get_participants(run: WorkflowRun | None) -> list[InvestigationParticipant]:
+    """The people Seer found to tag for the run, strongest match first."""
+    if run is None:
+        return []
+    outputs = WorkflowNodeRun.objects.filter(
+        run_id=run.id, checkpoint__node_id=PARTICIPANTS_NODE, checkpoint__status="succeeded"
+    ).values_list("checkpoint__state__output", flat=True)[:1]
+    artifact = parse_participants_artifact(next(iter(outputs), None))
+    return artifact["participants"] if artifact else []
 
 
 def get_status(*, notebook: Notebook, run: WorkflowRun | None) -> str:
@@ -255,10 +257,13 @@ def build_investigation_entity(
     notebook: Notebook,
     integration: Integration | RpcIntegration,
     app_unfurl_url: str | None = None,
+    title: str | None = None,
+    summary: str | None = None,
 ) -> EntityMetadata:
     """
     The Work Object for a v2 investigation. Unfurls pass the shared link as `app_unfurl_url`;
-    messages that carry or update the Work Object leave it out.
+    messages that carry or update the Work Object leave it out, which hides the card's refresh
+    button. Messages posted before the notebook is written pass their own `title` and `summary`.
     """
     binding, run = _latest_workflow(notebook)
     next_step = get_next_step(binding=binding)
@@ -271,7 +276,7 @@ def build_investigation_entity(
         display_type=DISPLAY_TYPE,
         url=notebook.get_absolute_url(),
         app_unfurl_url=app_unfurl_url,
-        title=notebook.title,
+        title=title or notebook.title,
         last_modified=max(notebook.date_updated, run.date_updated)
         if run
         else notebook.date_updated,
@@ -280,7 +285,7 @@ def build_investigation_entity(
         ),
         custom_fields=[
             # Slack labels the standard description field, so the summary is a custom field.
-            text_field(key="summary", label="", value=notebook.summary),
+            text_field(key="summary", label="", value=summary or notebook.summary),
             # Only breached metrics notebooks get a chart; the field is left out for the rest.
             image_field(
                 key="chart",
@@ -296,10 +301,18 @@ def build_investigation_entity(
             users_field(
                 key="participants",
                 label="Participants",
-                users=slack_users(integration=integration, user_ids=_viewer_ids(notebook)),
+                users=slack_users(
+                    integration=integration,
+                    organization_id=notebook.organization_id,
+                    people=get_participants(run),
+                ),
             ),
         ],
         display_order=["summary", "chart", "next_step", "status", "participants"],
+        # The card's refresh button asks the app to unfurl the message's link again, but Slack
+        # never asks an app to unfurl its own messages. Changes reach the cards we post through
+        # update_investigation_work_object instead.
+        is_refreshable=None if app_unfurl_url else False,
     )
 
 
@@ -355,7 +368,9 @@ def build_investigation_details(
         fields=IncidentEntityFields(
             status=EntityStringField(value=status, tag_color=STATUS_COLORS[status]),
             date_created=EntityTimestampField(value=int(notebook.date_added.timestamp())),
-            description=EntityStringField(value=description) if description else None,
+            description=EntityStringField(value=description, format="markdown")
+            if description
+            else None,
         ),
         custom_fields=[
             text_field(
@@ -385,7 +400,8 @@ def build_investigation_details(
                 label="Participants",
                 users=slack_users(
                     integration=integration,
-                    user_ids=_viewer_ids(notebook),
+                    organization_id=notebook.organization_id,
+                    people=get_participants(run),
                     limit=MAX_DETAIL_USERS,
                 ),
             ),

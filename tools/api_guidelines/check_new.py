@@ -219,8 +219,18 @@ def write_findings(file: Path, new: list[Finding]) -> None:
     rows: list[dict[str, object]] = []
     for path, violation in new:
         rule = RULES[violation.rule]
+        signature = BaselineSignature(
+            rule=violation.rule, path=path, scope=violation.scope, key=violation.key
+        )
         rows.append(
             {
+                # the comment step compares these as opaque strings, so it never rebuilds one.
+                # compact and unescaped, to match JSON.stringify in case a TS test builds one
+                "signature": json.dumps(
+                    [signature.rule, signature.path, signature.scope, signature.key],
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                ),
                 "path": path,
                 "line": violation.line,
                 "rule": violation.rule,
