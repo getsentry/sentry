@@ -100,6 +100,13 @@ describe('seerEmbedsToJsonSchemas', () => {
     });
   });
 
+  it('requires one of the issue ids from the agent', () => {
+    const issue = seerEmbedsToJsonSchemas().find(widget => widget.name === 'issue');
+
+    expect(issue?.body.required).toBeUndefined();
+    expect(issue?.body.anyOf).toEqual([{required: ['id']}, {required: ['shortId']}]);
+  });
+
   it('offers the autofix embeds to every Seer plan', () => {
     const autofixWidgets = seerEmbedsToJsonSchemas().filter(widget =>
       ['autofix', 'autofixRef'].includes(widget.name)

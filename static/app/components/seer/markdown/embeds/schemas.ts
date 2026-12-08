@@ -223,7 +223,8 @@ export const SEER_EMBED_SCHEMAS = {
     // Seer's investigation summaries put a short ID in `id`, or the group ID in
     // `shortId`, and those still have to render. So the shapes are not enforced.
     // An embed with neither id still parses, so the embed can show its own
-    // error for it instead of rendering nothing.
+    // error for it instead of rendering nothing. New writes still need one of
+    // the two: `seerEmbedsToJsonSchemas` adds that rule for the agent only.
     schema: z.object({
       id: idString
         .optional()
@@ -1204,6 +1205,12 @@ export function seerEmbedsToJsonSchemas(): Array<{
           },
         },
       ];
+    }
+    if (name === 'issue') {
+      // Either id alone is enough, but not neither. The reader still parses a
+      // body with neither, so older conversations render; only Seer's
+      // `embed()` and the notebook writer, which validate against this, reject it.
+      body.anyOf = [{required: ['id']}, {required: ['shortId']}];
     }
     return {
       name,

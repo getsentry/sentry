@@ -170,7 +170,8 @@
           "type": "string",
           "minLength": 1
         }
-      }
+      },
+      "anyOf": [{ "required": ["id"] }, { "required": ["shortId"] }]
     },
     "examples": [
       {
