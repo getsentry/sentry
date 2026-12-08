@@ -998,9 +998,9 @@ importers:
       '@oxlint/plugins':
         specifier: 1.96.0
         version: 1.96.0
-      typescript:
-        specifier: npm:@typescript/typescript6@6.0.2
-        version: '@typescript/typescript6@6.0.2'
+      tsrs:
+        specifier: 7.1.0-beta.tsrs9
+        version: 7.1.0-beta.tsrs9
     devDependencies:
       oxlint:
         specifier: 1.96.0
