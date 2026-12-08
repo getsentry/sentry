@@ -496,8 +496,8 @@ export function CustomerDetails() {
           },
           {
             key: 'endTrialEarly',
-            name: 'End Trial Early',
-            help: 'End the current trial immediately.',
+            name: 'End Trial Tomorrow',
+            help: 'End the current trial tomorrow.',
             disabled: !isTrial(subscription),
             disabledReason: 'This account is not on on trial.',
             onAction: params => onUpdateMutation.mutate({...params, endTrialEarly: true}),

@@ -1988,7 +1988,7 @@ describe('Customer Details', () => {
   });
 
   describe('early end', () => {
-    it('can end trial early', async () => {
+    it('can end trial tomorrow', async () => {
       const trialOrg = OrganizationFixture();
 
       setUpMocks(trialOrg, {trialPlan: 'am1_t'});
@@ -2013,7 +2013,7 @@ describe('Customer Details', () => {
 
       renderGlobalModal();
 
-      await userEvent.click(screen.getByText('End Trial Early'));
+      await userEvent.click(screen.getByText('End Trial Tomorrow'));
 
       await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
 
