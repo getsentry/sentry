@@ -138,6 +138,15 @@ describe('findMatchingTokens', () => {
     );
   });
 
+  it.each([
+    ['color', 'tokens.content.primary'],
+    ['outline-color', 'tokens.focus.default'],
+    ['fill', 'tokens.graphics.accent.vibrant'],
+  ])('matches %s against %s', (property, path) => {
+    const token = readThemeTokens().find(candidate => candidate.path === path)!;
+    expect(findMatchingTokens(property, token.value)).toContain(path);
+  });
+
   it('matches color tokens whose category allows the property', () => {
     expect(findMatchingTokens('background', '#FFF')).toContain(
       'tokens.background.primary'
