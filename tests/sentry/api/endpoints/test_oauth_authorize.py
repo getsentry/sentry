@@ -50,7 +50,6 @@ class OAuthAuthorizeGetTest(APITestCase):
             "transactionId": response.data["transactionId"],
             "hasExistingConsent": False,
             "organizationOptions": [],
-            "serviceAccountOptions": [],
         }
         payload = self.client.session[f"oa2:{response.data['transactionId']}"]
         assert payload["uid"] == self.user.id
@@ -352,13 +351,6 @@ class OAuthAuthorizePostTest(APITestCase):
         self.application.update(requires_org_level_access=True, scopes=["project:read"])
         with self.feature("organizations:service-accounts"):
             consent = self.get_success_response(method="get", **self.query)
-            assert consent.data["serviceAccountOptions"] == [
-                {
-                    "id": str(service_account.id),
-                    "name": service_account.name,
-                    "organizationId": str(organization.id),
-                }
-            ]
             approved = self.get_success_response(
                 transactionId=consent.data["transactionId"],
                 op="approve",

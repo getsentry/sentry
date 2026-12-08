@@ -363,6 +363,43 @@ class OrganizationServiceAccountIndexEndpoint(OrganizationServiceAccountEndpoint
         return Response(response, status=201)
 
 
+class ServiceAccountAuthorizePermission(OrganizationPermission):
+    scope_map = {"GET": ["service_account:write"]}
+
+
+@control_silo_endpoint
+class OrganizationAuthorizableServiceAccountsEndpoint(OrganizationServiceAccountEndpointBase):
+    """
+    Service accounts the caller may hand to an application, as an OAuth approval does.
+    The OAuth consent page loads it when the approver chooses a service account.
+    """
+
+    publish_status = {"GET": ApiPublishStatus.PRIVATE}
+    permission_classes = (ServiceAccountAuthorizePermission,)
+
+    def get(
+        self,
+        request: Request,
+        organization_context: RpcUserOrganizationContext,
+        organization: RpcOrganization,
+    ) -> Response:
+        return self.paginate(
+            request=request,
+            queryset=ServiceAccount.objects.filter(organization_id=organization.id, is_active=True),
+            order_by="name",
+            paginator_cls=OffsetPaginator,
+            on_results=lambda results: serialize(
+                [
+                    service_account
+                    for service_account in results
+                    if not hidden_project_ids(request.access, service_account)
+                ],
+                request.user,
+                serializer=ServiceAccountSerializer(),
+            ),
+        )
+
+
 class ServiceAccountScopedEndpointBase(OrganizationServiceAccountEndpointBase):
     """Resolves `service_account_id` to an active account in the URL's organization."""
 

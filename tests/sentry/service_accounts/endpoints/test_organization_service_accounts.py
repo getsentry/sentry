@@ -495,6 +495,34 @@ class OrganizationServiceAccountIndexTest(APITestCase):
 
 
 @control_silo_test
+class OrganizationAuthorizableServiceAccountsTest(APITestCase):
+    endpoint = "sentry-api-0-organization-authorizable-service-accounts"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.login_as(self.user)
+
+    def test_owner_lists_accounts(self) -> None:
+        second = self.create_service_account(organization=self.organization, name="second")
+        first = self.create_service_account(organization=self.organization, name="first")
+        self.create_service_account(organization=self.organization, name="gone", is_active=False)
+
+        with self.feature(FEATURE_FLAG):
+            response = self.get_success_response(self.organization.slug)
+
+        assert [row["id"] for row in response.data] == [str(first.id), str(second.id)]
+
+    def test_member_is_refused(self) -> None:
+        self.create_service_account(organization=self.organization)
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, role="member")
+        self.login_as(member)
+
+        with self.feature(FEATURE_FLAG):
+            self.get_error_response(self.organization.slug, status_code=403)
+
+
+@control_silo_test
 class OrganizationServiceAccountDetailsTest(APITestCase):
     endpoint = "sentry-api-0-organization-service-account-details"
 

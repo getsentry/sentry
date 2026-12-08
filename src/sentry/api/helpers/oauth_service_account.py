@@ -74,31 +74,6 @@ def _can_authorize(
     )
 
 
-def get_service_account_options(
-    application: ApiApplication,
-    user_id: int,
-    organization_ids: Sequence[int],
-    scopes: Sequence[str],
-) -> list[ServiceAccount]:
-    """Service accounts the user may authorize for this request, across their orgs."""
-    if not application.requires_org_level_access:
-        return []
-
-    options: list[ServiceAccount] = []
-    for organization_id in organization_ids:
-        user_access = _get_manager_access(user_id, organization_id)
-        if user_access is None:
-            continue
-        options.extend(
-            service_account
-            for service_account in ServiceAccount.objects.filter(
-                organization_id=organization_id, is_active=True
-            ).order_by("name")
-            if _can_authorize(user_access, service_account, scopes)
-        )
-    return options
-
-
 def resolve_service_account_selection(
     application: ApiApplication,
     user_id: int,
@@ -108,7 +83,7 @@ def resolve_service_account_selection(
 ) -> int | None:
     """
     Return the service account the approver chose, or None when they authorize themselves.
-    Call it after the organization is resolved, inside the approval transaction.
+    It calls other silos, so call it outside a transaction.
     """
     if selected_service_account_id is None:
         return None

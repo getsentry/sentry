@@ -4,7 +4,6 @@ from sentry.api.helpers.oauth_device import complete_device_request
 from sentry.api.helpers.oauth_service_account import (
     InvalidServiceAccountSelection,
     ServiceAccountSelectionError,
-    get_service_account_options,
     resolve_service_account_selection,
 )
 from sentry.testutils.cases import TestCase
@@ -81,15 +80,6 @@ class ResolveServiceAccountSelectionTest(TestCase):
             scopes=["org:read"],
             organization_id=other_org.id,
         )
-
-    def test_options_list_grantable_accounts(self) -> None:
-        self.create_service_account(
-            organization=self.organization, name="narrow", scope_list=["org:read"]
-        )
-        options = get_service_account_options(
-            self.application, self.user.id, [self.organization.id], ["event:read"]
-        )
-        assert [account.id for account in options] == [self.service_account.id]
 
     def test_device_approval_records_account(self) -> None:
         device = self.create_api_device_code(

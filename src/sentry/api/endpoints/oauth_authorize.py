@@ -28,15 +28,12 @@ from sentry.api.helpers.oauth_authorize.transactions import (
     save_authorization_transaction,
 )
 from sentry.api.helpers.oauth_consent import get_organization_options, has_existing_consent
-from sentry.api.helpers.oauth_service_account import get_service_account_options
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
 from sentry.api.serializers.models.oauth_consent import (
     OAuthRedirect,
     OAuthRedirectResponse,
     OAuthRedirectSerializer,
-    OAuthServiceAccountOptionResponse,
-    OAuthServiceAccountOptionSerializer,
 )
 from sentry.api.serializers.models.organization import (
     ControlSiloOrganizationSerializer,
@@ -50,10 +47,8 @@ from sentry.api.serializers.rest_framework.oauth_consent import (
     ConsentDecisionSerializer,
 )
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.auth.principal import require_user
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.ratelimits.config import RateLimitConfig
-from sentry.service_accounts.models import ServiceAccount
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
@@ -67,15 +62,12 @@ class OAuthAuthorizeConsentResponse(TypedDict):
     # decision POST, which validates the bound transaction and current access.
     hasExistingConsent: bool
     organizationOptions: list[ControlSiloOrganizationSerializerResponse]
-    # Service accounts the user may authorize instead of themselves, each with its org.
-    serviceAccountOptions: list[OAuthServiceAccountOptionResponse]
 
 
 @dataclass(frozen=True, eq=False)
 class OAuthAuthorizeConsent:
     transaction_id: str = field(repr=False)
     organizations: Sequence[RpcOrganizationMapping]
-    service_accounts: Sequence[ServiceAccount]
     has_existing_consent: bool
 
 
@@ -93,9 +85,6 @@ class OAuthAuthorizeConsentSerializer(Serializer[OAuthAuthorizeConsentResponse])
             "hasExistingConsent": obj.has_existing_consent,
             "organizationOptions": serialize(
                 obj.organizations, serializer=ControlSiloOrganizationSerializer()
-            ),
-            "serviceAccountOptions": serialize(
-                obj.service_accounts, serializer=OAuthServiceAccountOptionSerializer()
             ),
         }
 
@@ -166,12 +155,6 @@ class OAuthAuthorizeEndpoint(Endpoint):
                 request.session, authorization, request.user.id
             ),
             organizations=organizations,
-            service_accounts=get_service_account_options(
-                application,
-                require_user(request).id,
-                [organization.id for organization in organizations],
-                authorization.scopes,
-            ),
             has_existing_consent=has_existing_consent(
                 application, request.user.id, authorization.scopes
             ),
