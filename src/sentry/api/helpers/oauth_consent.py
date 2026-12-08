@@ -237,7 +237,7 @@ _PERMISSION_RESOURCES = (
         "Telemetry",
         ("telemetry:read",),
         access_descriptions={
-            "read": "View spans, logs, trace metrics, and profiles.",
+            "read": "View errors, spans, logs, trace metrics, and profiles.",
         },
     ),
     OAuthPermissionResource(
