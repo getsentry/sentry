@@ -6,9 +6,15 @@ import path from 'node:path';
 import {defineRule, type ESTree, type FixFn} from '@oxlint/plugins';
 
 interface Options {
-  /** Import prefixes and the directories they stand for, such as `{sentry: 'static/app'}`. */
+  /**
+   * Import prefixes and the directories they stand for, such as
+   * `{sentry: 'static/app'}`.
+   */
   aliases?: Record<string, string>;
-  /** Files whose `import('…')` calls load routes. Those modules keep their default export. */
+  /**
+   * Files whose `import('…')` calls load routes. Those modules keep their
+   * default export.
+   */
   routeFiles?: string[];
 }
 
