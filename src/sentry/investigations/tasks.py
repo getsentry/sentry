@@ -179,17 +179,12 @@ def record_participant_inbox_items(run_id: int) -> None:
     run = WorkflowRun.objects.get_or_none(id=run_id)
     if run is None:
         return
-    binding = (
-        NotebookWorkflowRun.objects.filter(
-            organization_id=run.organization_id,
-            notebook_id=run.checkpoint.get("notebook_id"),
-            notebook__status=NotebookStatus.ACTIVE,
-        )
-        .select_related("notebook__organization")
-        .order_by("-id")
-        .first()
+    binding = NotebookWorkflowRun.objects.select_related("notebook__organization").get_or_none(
+        organization_id=run.organization_id,
+        run_id=run.uuid,
+        notebook__status=NotebookStatus.ACTIVE,
     )
-    if binding is None or binding.run_id != run.uuid:
+    if binding is None:
         return
     emails = [
         email for person in get_participants(run) if (email := person.get("email", "").strip())

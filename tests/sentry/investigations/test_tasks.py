@@ -48,7 +48,7 @@ class HandleWorkflowRunEventsTest(TestCase):
             user_id=self.user.id,
             request_id=uuid4(),
             definition={},
-            checkpoint={"notebook_id": self.investigation.id},
+            checkpoint={},
         )
         NotebookWorkflowRun.objects.create(
             organization=self.organization, run_id=run.uuid, notebook=self.investigation
@@ -124,21 +124,21 @@ class HandleWorkflowRunEventsTest(TestCase):
     def test_participant_inbox_event_is_recorded_once_per_investigation_run(self) -> None:
         output = {"participants": [{"name": "Participant", "email": self.user.email}]}
         first_run = self.workflow_run
+        self.add_node("participants", output=output)
+        self.workflow_run = self.create_run()
+        self.add_node("participants", output=output)
+
         with self.feature(
             ["organizations:investigations", "organizations:universal-inbox-recording"]
         ):
-            self.add_node("participants", output=output)
-            record_participant_inbox_items(first_run.id)
-            record_participant_inbox_items(first_run.id)
-
-            self.workflow_run = self.create_run()
-            self.add_node("participants", output=output)
             record_participant_inbox_items(self.workflow_run.id)
+            record_participant_inbox_items(first_run.id)
+            record_participant_inbox_items(first_run.id)
 
         item = InboxItem.objects.get(user_id=self.user.id)
         assert list(item.events.order_by("id").values_list("data", flat=True)) == [
-            {"investigation_run_id": str(first_run.uuid)},
             {"investigation_run_id": str(self.workflow_run.uuid)},
+            {"investigation_run_id": str(first_run.uuid)},
         ]
 
     def test_finished_summary_with_a_supported_hypothesis_is_posted_to_slack(self) -> None:
