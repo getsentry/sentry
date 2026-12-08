@@ -852,3 +852,34 @@ def test_timeseries_caps_filter_end_at_now_when_end_is_in_the_future() -> None:
         now.timestamp()
     )
     assert params.end == now.replace(minute=0, tzinfo=None) + timedelta(hours=1)
+
+
+def test_record_table_result_size_with_page_token() -> None:
+    from sentry_protos.snuba.v1.request_common_pb2 import PageToken
+
+    from sentry.snuba import rpc_dataset_common
+
+    query = TableQuery(
+        query_string="",
+        selected_columns=["id"],
+        orderby=None,
+        offset=0,
+        limit=10,
+        referrer="api.explore.logs-table",
+        sampling_mode=None,
+        resolver=MagicMock(),
+    )
+    result: Any = {
+        "data": [{"id": "abc"}],
+        "meta": {"fields": {}},
+        "confidence": [{}],
+        "page_token": PageToken(end_pagination=True),
+    }
+    with (
+        mock.patch.object(rpc_dataset_common.logger, "exception") as mock_exception,
+        mock.patch.object(rpc_dataset_common.sentry_sdk.metrics, "distribution") as mock_dist,
+    ):
+        rpc_dataset_common.record_table_result_size("OurLogs", query, result)
+    mock_exception.assert_not_called()
+    mock_dist.assert_called_once()
+    assert mock_dist.call_args.args[1] > 0
