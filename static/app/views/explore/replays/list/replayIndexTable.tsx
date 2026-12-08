@@ -1,6 +1,7 @@
-import {Fragment, useMemo, useRef} from 'react';
-import styled from '@emotion/styled';
+import {Fragment, useMemo} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
+
+import {Text} from '@sentry/scraps/text';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {
@@ -59,8 +60,7 @@ export function ReplayIndexTable({
     selection: {projects},
   } = usePageFilters();
 
-  const tableRef = useRef<HTMLTableElement>(null);
-  const tableDimensions = useDimensions({elementRef: tableRef});
+  const {ref: tableRef, ...tableDimensions} = useDimensions();
 
   const {onSortClick, sortType} = useReplayTableSort();
 
@@ -103,12 +103,12 @@ export function ReplayIndexTable({
         {needsSDKUpdateForClickSearch ? (
           <Fragment>
             {t('Unindexed search field')}
-            <EmptyStateSubheading>
+            <Text as="div" variant="muted" size="md">
               {tct('Field [field] requires an [sdkPrompt]', {
                 field: <strong>'click'</strong>,
                 sdkPrompt: <strong>{t('SDK version >= 7.44.0')}</strong>,
               })}
-            </EmptyStateSubheading>
+            </Text>
           </Fragment>
         ) : (
           <ReplayTable
@@ -170,8 +170,3 @@ function useNeedsSDKUpdateForClickSearch({search}: {search: undefined | string})
     return needsUpdate && isSearchingForClicks;
   }, [needsUpdate, search]);
 }
-
-const EmptyStateSubheading = styled('div')`
-  color: ${p => p.theme.tokens.content.secondary};
-  font-size: ${p => p.theme.font.size.md};
-`;

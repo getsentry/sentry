@@ -4,7 +4,7 @@ import logging
 import re
 import uuid
 from collections import defaultdict, namedtuple
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import datetime, timedelta
 from enum import Enum
 from functools import reduce
@@ -268,6 +268,26 @@ class EventOrdering(Enum):
 
 def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, str]]:
     """Return the project and latest event IDs for a collection of groups."""
+    return {
+        group_id: (project_id, row["event_id"])
+        for group_id, project_id, row in _latest_event_rows(groups)
+    }
+
+
+def bulk_get_latest_event_samples(groups: Sequence[Group]) -> dict[int, dict[str, str]]:
+    """Return the latest event ID and its UTC day for each group with events."""
+    event_day = Function(
+        "formatDateTime", [Function("max", [Column("timestamp")]), "%F", "UTC"], "event_day"
+    )
+    return {
+        group_id: {"event_id": row["event_id"].replace("-", ""), "event_day": row["event_day"]}
+        for group_id, _, row in _latest_event_rows(groups, [event_day])
+    }
+
+
+def _latest_event_rows(
+    groups: Sequence[Group], extra_columns: Sequence[Function] = ()
+) -> Iterator[tuple[int, int, Mapping[str, Any]]]:
     # Imported here because sentry.utils.snuba imports Group.
     from sentry.utils.snuba import bulk_snuba_queries
 
@@ -306,6 +326,7 @@ def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, s
                         ],
                         "event_id",
                     ),
+                    *extra_columns,
                 ],
                 groupby=[Column("group_id")],
                 where=[
@@ -323,9 +344,8 @@ def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, s
         request_contexts.append((request, project_ids_by_group))
 
     if not request_contexts:
-        return {}
+        return
 
-    latest_event_ids = {}
     results = bulk_snuba_queries(
         [request for request, _ in request_contexts],
         referrer=Referrer.GROUP_GET_LATEST_BULK.value,
@@ -333,9 +353,7 @@ def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, s
     for (_request, project_ids_by_group), result in zip(request_contexts, results, strict=True):
         for row in result["data"]:
             group_id = int(row["group_id"])
-            latest_event_ids[group_id] = (project_ids_by_group[group_id], row["event_id"])
-
-    return latest_event_ids
+            yield group_id, project_ids_by_group[group_id], row
 
 
 def get_oldest_or_latest_event(
@@ -530,6 +548,12 @@ def _select_event_with_existing_replay(
 
 class GroupManager(BaseManager["Group"]):
     use_for_related_fields = True
+
+    def post_delete(self, instance: Group, **kwargs: Any) -> None:
+        # Deletion tasks depend on Group, so import after model initialization.
+        from sentry.seer.supergroups.deletion import schedule_seer_embedding_deletion
+
+        schedule_seer_embedding_deletion(instance, using=kwargs["using"])
 
     def get_queryset(self) -> BaseQuerySet[Group, Group]:
         return super().get_queryset().with_post_update_signal(True)
@@ -1158,18 +1182,6 @@ class Group(Model):
             start=start,
             end=end,
         )
-
-    def get_oldest_event_for_environments(
-        self, environments: Sequence[str] = ()
-    ) -> GroupEvent | None:
-        """
-        Legacy special case of `self.get_oldest_event` for environments and no date range.
-        Kept for compatability, but it's advised to use `self.get_oldest_event` directly.
-        """
-        conditions = (
-            [Condition(Column("environment"), Op.IN, environments)] if len(environments) > 0 else []
-        )
-        return self.get_oldest_event(conditions=conditions)
 
     def get_recommended_event(
         self,

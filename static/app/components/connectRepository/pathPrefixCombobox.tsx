@@ -138,7 +138,6 @@ export function PathPrefixCombobox({
       // Options are filtered on the debounced input above.
       filterOption={null}
       formatCreateLabel={(input: string) => tct('Use "[path]"', {path: input})}
-      virtualized
       maxMenuHeight={maxMenuHeight}
       menuAlign={menuAlign}
       styles={menuWidth ? {menu: base => ({...base, width: menuWidth})} : undefined}

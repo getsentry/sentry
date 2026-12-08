@@ -173,7 +173,7 @@ describe('NativeFrameRow', () => {
 
   // The image's combined debug/unwind status wins over the frame's
   // symbolicatorStatus. combineStatus treats an image without statuses as
-  // unused, which the legacy renderer flagged with a warning.
+  // unused, which gets a warning.
   it.each([
     {
       case: 'missing debug files',

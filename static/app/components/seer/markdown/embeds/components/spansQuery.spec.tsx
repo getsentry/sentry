@@ -1,3 +1,6 @@
+import {OrganizationFixture} from 'sentry-fixture/organization';
+import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
+
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {SeerMarkdown} from 'sentry/components/seer/markdown';
@@ -21,6 +24,81 @@ function renderEmbed({
 }
 
 describe('spans query embed', () => {
+  it('uses events-timeseries for transformed spans instead of a raw chart', async () => {
+    const timeseries = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: [TimeSeriesFixture({yAxis: 'count(span.duration)'})]},
+    });
+    const stats = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      body: {data: SERIES},
+    });
+    const data = {
+      mode: 'aggregate',
+      query: 'span.op:http.server',
+      transformations: [['fill(locf)', 'smooth(sma,3)']],
+      interval: '5m',
+      statsPeriod: '24h',
+    };
+
+    render(
+      <SeerMarkdown raw={`{% spansQuery %}${JSON.stringify(data)}{% /spansQuery %}`} />,
+      {
+        organization: OrganizationFixture({
+          features: ['explore-interpolation-and-smoothing'],
+        }),
+      }
+    );
+
+    expect(await screen.findByTestId('seer-chart-content')).toBeInTheDocument();
+    expect(timeseries).toHaveBeenCalledWith(
+      '/organizations/org-slug/events-timeseries/',
+      expect.objectContaining({
+        query: expect.objectContaining({
+          dataset: 'spans',
+          yAxis: ['count(span.duration)'],
+          'transformations[0]': ['fill(locf)', 'smooth(sma,3)'],
+          interval: '5m',
+          query: 'span.op:http.server',
+        }),
+      })
+    );
+    expect(stats).not.toHaveBeenCalled();
+  });
+
+  it('warns without fetching a transformed or raw chart when transformations are unavailable', async () => {
+    const timeseries = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: []},
+    });
+    const stats = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      body: {data: SERIES},
+    });
+    const table = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: [{'span.op': 'http.server'}]},
+    });
+    const data = {
+      mode: 'aggregate',
+      groupBy: ['span.op'],
+      transformations: [['fill(zero)']],
+    };
+
+    render(
+      <SeerMarkdown raw={`{% spansQuery %}${JSON.stringify(data)}{% /spansQuery %}`} />,
+      {organization: OrganizationFixture({features: []})}
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Chart transformations are not available for this organization'
+    );
+    expect(await screen.findByText('http.server')).toBeInTheDocument();
+    expect(table).toHaveBeenCalled();
+    expect(timeseries).not.toHaveBeenCalled();
+    expect(stats).not.toHaveBeenCalled();
+  });
+
   it('previews five span samples under a count timeseries', async () => {
     const request = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
@@ -297,7 +375,8 @@ describe('spans query embed', () => {
     // The grouping column has to reach events-stats: `field` is what makes the
     // endpoint break the result into a series per group, and `topEvents` is
     // what caps how many come back. This is the split Explore's own chart
-    // shows, and it lines the series up with the table's rows.
+    // shows, and it lines the series up with the table's rows. The interval is
+    // the one Explore's chart starts on for a day.
     await waitFor(() => {
       expect(statsRequest).toHaveBeenCalledWith(
         '/organizations/org-slug/events-stats/',
@@ -306,6 +385,7 @@ describe('spans query embed', () => {
             dataset: 'spans',
             excludeOther: '1',
             field: ['span.op', 'p95(span.duration)'],
+            interval: '5m',
             query: 'span.op:http.server',
             sort: '-p95_span_duration',
             statsPeriod: '24h',
@@ -317,7 +397,7 @@ describe('spans query embed', () => {
     });
   });
 
-  it('ranks top groups by the charted aggregate when the sort names another', async () => {
+  it('ranks top groups by the table sort when it names an uncharted aggregate', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
       body: {data: [{'span.op': 'http.server', count_span_duration: 12}]},
@@ -333,7 +413,7 @@ describe('spans query embed', () => {
         mode: 'aggregate',
         groupBy: ['span.op'],
         // Grouping already spends a series per group, so only the first y-axis
-        // is charted — and the sort naming the second cannot rank it.
+        // is charted, while the table is sorted by the second.
         yAxes: ['count(span.duration)', 'p95(span.duration)'],
         sort: '-p95_span_duration',
         statsPeriod: '24h',
@@ -347,12 +427,45 @@ describe('spans query embed', () => {
         '/organizations/org-slug/events-stats/',
         expect.objectContaining({
           query: expect.objectContaining({
-            field: ['span.op', 'count(span.duration)'],
-            sort: '-count_span_duration',
+            field: ['span.op', 'count(span.duration)', 'p95(span.duration)'],
+            sort: '-p95_span_duration',
             topEvents: '5',
             yAxis: ['count(span.duration)'],
           }),
         })
+      );
+    });
+  });
+
+  it('picks an interval that fits a window shorter than the default', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: [{'db.name': 'primary', p95_span_duration: 80}]},
+    });
+    const statsRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      body: {primary: {data: SERIES, order: 0}},
+    });
+
+    renderEmbed({
+      data: {
+        query: 'span.category:db',
+        mode: 'aggregate',
+        groupBy: ['db.name'],
+        yAxes: ['p95(span.duration)'],
+        start: '2024-01-01T10:00:00Z',
+        end: '2024-01-01T10:03:00Z',
+      },
+    });
+
+    expect(await screen.findByTestId('seer-chart-content')).toBeInTheDocument();
+
+    // With no interval, events-stats falls back to 15m for this range and
+    // rejects it for being longer than the three minutes it covers.
+    await waitFor(() => {
+      expect(statsRequest).toHaveBeenCalledWith(
+        '/organizations/org-slug/events-stats/',
+        expect.objectContaining({query: expect.objectContaining({interval: '1m'})})
       );
     });
   });
@@ -373,6 +486,7 @@ describe('spans query embed', () => {
         mode: 'aggregate',
         yAxes: ['count(span.duration)'],
         statsPeriod: '1h',
+        interval: '5m',
         title: 'Span count',
       },
     });
@@ -389,6 +503,7 @@ describe('spans query embed', () => {
         expect.objectContaining({
           query: expect.objectContaining({
             dataset: 'spans',
+            interval: '5m',
             query: 'span.op:http.server',
             statsPeriod: '1h',
             yAxis: ['count(span.duration)'],

@@ -86,7 +86,12 @@ function StoryLayout() {
   return (
     <Container minHeight="0">
       {tabLayoutProps => (
-        <Tabs {...tabLayoutProps} value={tab} onChange={setTab}>
+        <Tabs
+          aria-label={t('Component documentation')}
+          {...tabLayoutProps}
+          value={tab}
+          onChange={setTab}
+        >
           {({TabList, TabPanels}) => (
             <Container
               ref={storyScrollRef}

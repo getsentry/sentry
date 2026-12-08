@@ -12,11 +12,13 @@ import type {
 import max from 'lodash/max';
 import min from 'lodash/min';
 
+import {useResolvedTheme} from '@sentry/scraps/theme';
+
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
 import {BarChart} from 'sentry/components/charts/barChart';
 import {BaseChart} from 'sentry/components/charts/baseChart';
-import ChartZoom, {type ZoomRenderProps} from 'sentry/components/charts/chartZoom';
+import {ChartZoom, type ZoomRenderProps} from 'sentry/components/charts/chartZoom';
 import type {FormatterOptions} from 'sentry/components/charts/components/tooltip';
 import {getFormatter} from 'sentry/components/charts/components/tooltip';
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
@@ -227,7 +229,7 @@ export function Chart({
   tooltipFormatterOptions = {},
   error,
 }: Props) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const pageFilters = usePageFilters();
   const {start, end, period, utc} = pageFilters.selection.datetime;
   const {projects, environments} = pageFilters.selection;

@@ -3,36 +3,36 @@ import moment from 'moment-timezone';
 import {Button} from '@sentry/scraps/button';
 import {Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import {CreateBroadcastModal} from 'admin/components/createBroadcastModal';
 import {PageHeader} from 'admin/components/pageHeader';
 
 const getRow = (row: any) => [
-  <SimpleTable.RowCell key="title" direction="column" align="start" gap="xs">
+  <Table.RowCell key="title" direction="column" align="start" gap="xs">
     <strong>
       <Link to={`/_admin/broadcasts/${row.id}/`}>{row.title}</Link>
     </strong>
     <Text size="xs">
       <a href={row.link}>{row.link}</a>
     </Text>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="users" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="users" justify="center">
     {row.userCount >= 0 ? row.userCount.toLocaleString() : ''}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="status" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="status" justify="center">
     {row.isActive ? 'Active' : 'Inactive'}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="expires" justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key="expires" justify="end">
     {row.dateExpires ? moment(row.dateExpires).fromNow() : '∞'}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="created" justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key="created" justify="end">
     {moment(row.dateCreated).fromNow()}
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 export function Broadcasts() {

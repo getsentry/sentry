@@ -344,7 +344,7 @@ export enum IssueTitle {
   LOW_VALUE_SPAN_CONFIGURATION = 'AI Detected Low-Value Span',
 }
 
-const ISSUE_TYPE_TO_ISSUE_TITLE = {
+const ISSUE_TYPE_TO_ISSUE_TITLE: Partial<Record<string, IssueTitle>> = {
   error: IssueTitle.ERROR,
 
   performance_consecutive_db_queries: IssueTitle.PERFORMANCE_CONSECUTIVE_DB_QUERIES,
@@ -398,11 +398,9 @@ const ISSUE_TYPE_TO_ISSUE_TITLE = {
 };
 
 export function getIssueTitleFromType(issueType: string): IssueTitle | undefined {
-  if (issueType in ISSUE_TYPE_TO_ISSUE_TITLE) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    return ISSUE_TYPE_TO_ISSUE_TITLE[issueType];
-  }
-  return undefined;
+  return Object.hasOwn(ISSUE_TYPE_TO_ISSUE_TITLE, issueType)
+    ? ISSUE_TYPE_TO_ISSUE_TITLE[issueType]
+    : undefined;
 }
 
 const OCCURRENCE_TYPE_TO_ISSUE_TYPE = {
@@ -1093,10 +1091,22 @@ export interface GroupActivityImpactAssessment extends GroupActivityBase {
   type: GroupActivityType.IMPACT_ASSESSMENT;
 }
 
-interface LinkedInvestigation {
+export interface LinkedInvestigation {
   id: string;
   status: 'active' | 'archived';
   title: string;
+  runPhase?: string | null;
+  runStatus?: string | null;
+  suggestedActions?: Array<{
+    id: string;
+    impact: string | null;
+    kind: string | null;
+    primary: boolean;
+    rationale: string;
+    title: string;
+  }>;
+  summary?: string | null;
+  summaryDescription?: string | null;
 }
 
 export interface GroupActivityInvestigationLinked extends GroupActivityBase {
@@ -1121,7 +1131,7 @@ export interface GroupActivityInvestigationLinked extends GroupActivityBase {
 /**
  * An investigation was started from this issue, by a user or a Seer automation.
  */
-interface GroupActivityInvestigationStarted extends GroupActivityBase {
+export interface GroupActivityInvestigationStarted extends GroupActivityBase {
   data: {
     /**
      * Null once the investigation is deleted.
@@ -1230,12 +1240,8 @@ interface ReprocessingStatusDetails {
   pendingEvents: number;
 }
 
-export interface UserParticipant extends User {
+interface UserParticipant extends User {
   type: 'user';
-}
-
-export interface TeamParticipant extends Team {
-  type: 'team';
 }
 
 /**
@@ -1317,7 +1323,7 @@ export interface BaseGroup {
   logger: string | null;
   metadata: EventMetadata;
   numComments: number;
-  participants: Array<UserParticipant | TeamParticipant>;
+  participants: UserParticipant[];
   permalink: string;
   platform: PlatformKey;
   priority: PriorityLevel;

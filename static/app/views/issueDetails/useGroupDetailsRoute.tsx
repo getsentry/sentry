@@ -1,6 +1,7 @@
 import {useMatches, type UIMatch} from 'react-router';
 
 import type {Organization} from 'sentry/types/organization';
+import {getRoutePattern} from 'sentry/utils/getRouteStringFromRoutes';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
@@ -9,8 +10,7 @@ import {useGroupId} from './groupIdContext';
 import {Tab, TabPaths} from './types';
 
 function getCurrentTab(matches: UIMatch[]) {
-  const currentMatch = matches[matches.length - 1];
-  const currentPath = (currentMatch?.handle as {path?: string} | undefined)?.path;
+  const currentPath = getRoutePattern(matches.at(-1));
 
   return Object.values(Tab).find(tab => currentPath === TabPaths[tab]) ?? Tab.DETAILS;
 }

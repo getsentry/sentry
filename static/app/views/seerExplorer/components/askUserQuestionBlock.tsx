@@ -78,12 +78,12 @@ export function AskUserQuestionBlock({
                             name={`question-${questionIndex}`}
                             size="sm"
                           />
-                          <OptionContent>
+                          <Stack gap="2xs" flex="1" paddingTop="2xs">
                             <Text size="sm">{option.label}</Text>
                             <Text variant="muted" size="sm">
                               {option.description}
                             </Text>
-                          </OptionContent>
+                          </Stack>
                         </OptionRow>
                       ))}
                       {/* Custom text input option (always visible) */}
@@ -143,14 +143,6 @@ const OptionRow = styled('div')<{isSelected: boolean}>`
   &:hover {
     background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
   }
-`;
-
-const OptionContent = styled('div')`
-  display: flex;
-  flex-direction: column;
-  gap: ${p => p.theme.space['2xs']};
-  flex: 1;
-  padding-top: 2px;
 `;
 
 const CustomInput = styled(Input)`
