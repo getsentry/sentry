@@ -1242,12 +1242,8 @@ interface ReprocessingStatusDetails {
   pendingEvents: number;
 }
 
-export interface UserParticipant extends User {
+interface UserParticipant extends User {
   type: 'user';
-}
-
-export interface TeamParticipant extends Team {
-  type: 'team';
 }
 
 /**
@@ -1329,7 +1325,7 @@ export interface BaseGroup {
   logger: string | null;
   metadata: EventMetadata;
   numComments: number;
-  participants: Array<UserParticipant | TeamParticipant>;
+  participants: UserParticipant[];
   permalink: string;
   platform: PlatformKey;
   priority: PriorityLevel;
