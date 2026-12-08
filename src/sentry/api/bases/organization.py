@@ -222,11 +222,15 @@ ISSUE_DATASETS = frozenset({"issuePlatform", SupportedTraceItemType.OCCURRENCES.
 ISSUE_DATA_SCOPES = frozenset({"org:read", "org:write", "org:admin"})
 
 
+def token_has_issue_scope(request: Request) -> bool:
+    """Whether the request's token, if any, holds a scope that covers issue data."""
+    return request.auth is None or not ISSUE_DATA_SCOPES.isdisjoint(request.auth.get_scopes())
+
+
 def can_read_issue_data(request: Request) -> bool:
-    """Whether a request that passed `OrganizationTelemetryPermission` may also read issue data."""
-    if request.auth is not None and ISSUE_DATA_SCOPES.isdisjoint(request.auth.get_scopes()):
-        return False
-    return any(request.access.has_scope(scope) for scope in ISSUE_DATA_SCOPES)
+    """Whether both the request's token and its member access cover issue data."""
+    has_issues_scope = any(request.access.has_scope(scope) for scope in ISSUE_DATA_SCOPES)
+    return token_has_issue_scope(request) and has_issues_scope
 
 
 class OrganizationTelemetryPermission(OrganizationPermission):
@@ -248,9 +252,7 @@ class OrganizationTelemetryPermission(OrganizationPermission):
             return False
         # The token's scopes, here, and the member's scopes, in `get_allowed_scopes`, must
         # both allow issue data.
-        if request.auth is None or request.GET.get("dataset") not in ISSUE_DATASETS:
-            return True
-        if not ISSUE_DATA_SCOPES.isdisjoint(request.auth.get_scopes()):
+        if request.GET.get("dataset") not in ISSUE_DATASETS or token_has_issue_scope(request):
             return True
         setattr(request, INSUFFICIENT_SCOPE_ATTR, set(ISSUE_DATA_SCOPES))
         return False
