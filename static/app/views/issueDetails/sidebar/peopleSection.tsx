@@ -1,6 +1,6 @@
 import styled from '@emotion/styled';
 
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
 import type {TeamParticipant, UserParticipant} from 'sentry/types/group';
@@ -29,21 +29,14 @@ export function PeopleSection({
     >
       <Stack gap="md">
         {hasParticipants && (
-          <Flex gap="xs" align="center">
-            <ParticipantList
-              users={userParticipants}
-              teams={teamParticipants}
-              hideTimestamp
-            />
-            {t('participating')}
-          </Flex>
+          <ParticipantList
+            users={userParticipants}
+            teams={teamParticipants}
+            hideTimestamp
+            label={t('participating')}
+          />
         )}
-        {hasViewers && (
-          <Flex gap="xs" align="center">
-            <ParticipantList users={viewers} />
-            {t('viewed')}
-          </Flex>
-        )}
+        {hasViewers && <ParticipantList users={viewers} label={t('viewed')} />}
       </Stack>
     </SidebarFoldSection>
   );
