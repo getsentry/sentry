@@ -43,6 +43,7 @@ function toProjectIds(projects: ConversationData['projects']): number[] | undefi
  * conversation reads the same whether the model named it on its own or it came
  * back in a list.
  */
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function ConversationBlock({data}: {data: ConversationData}) {
   const organization = useOrganization();
   const {stats, nodes, isLoading, error, title} = useConversation({

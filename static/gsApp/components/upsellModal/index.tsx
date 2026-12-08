@@ -16,6 +16,7 @@ import {Details} from './details';
 
 type Props = ModalRenderProps & {organization: Organization; source: string};
 
+// oxlint-disable-next-line /no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function UpsellModal({source, organization}: Props) {
   const subscription = useSubscription({organization});
 

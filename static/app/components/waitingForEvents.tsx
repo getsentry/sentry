@@ -29,6 +29,7 @@ type Props = {
   sampleIssueId?: string;
 };
 
+// oxlint-disable-next-line /no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function WaitingForEvents({
   org,
   project,
