@@ -749,6 +749,39 @@ def test_retry_persist_error_event_drops_event_of_deleted_group(
 
 @django_db_all
 @override_options({"store.save-event-error.persist-retry.rollout": 1.0})
+@mock.patch("sentry.tasks.store.metrics.incr")
+@mock.patch("sentry.event_manager.eventstream.backend.insert")
+def test_retry_persist_error_event_drops_queued_event_when_killswitched(
+    mock_insert: MagicMock, mock_incr: MagicMock, default_project: Project
+) -> None:
+    cache_key = _store_error_event(default_project)
+
+    with BurstTaskRunner() as burst:
+        with mock.patch.object(NodeData, "save", side_effect=_time_out_write):
+            save_event(cache_key=cache_key, start_time=time())
+
+        # The killswitch is set after the retry was queued.
+        with override_options(
+            {
+                "store.save-event-error.persist-retry.killswitch-projects": [
+                    {"project_id": str(default_project.id)}
+                ]
+            }
+        ):
+            burst()
+
+    mock_insert.assert_not_called()
+    mock_incr.assert_any_call(
+        "events.save_event.persist_retry.result",
+        tags={"result": "killswitched", "attempt": 1, "event_type": "default"},
+    )
+    assert not nodestore.backend.get(Event.generate_node_id(default_project.id, EVENT_ID))
+    assert event_processing_store.get(cache_key) is None
+    assert event_processing_store.get(cache_key, unprocessed=True) is None
+
+
+@django_db_all
+@override_options({"store.save-event-error.persist-retry.rollout": 1.0})
 @mock.patch("sentry.event_manager.eventstream.backend.insert")
 def test_retry_persist_error_event_retries_until_attempts_run_out(
     mock_insert: MagicMock, default_project: Project
