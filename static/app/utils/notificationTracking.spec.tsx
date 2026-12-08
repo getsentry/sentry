@@ -1,18 +1,14 @@
-import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
+import {render, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {
-  useNotificationUuid,
-  useStripNotificationTrackingParams,
-} from './notificationTracking';
+import {useStripNotificationTrackingParams} from './notificationTracking';
 
 function LandingPage() {
   useStripNotificationTrackingParams();
-  const notificationUuid = useNotificationUuid();
-  return <div>notification: {notificationUuid ?? 'none'}</div>;
+  return null;
 }
 
 describe('useStripNotificationTrackingParams', () => {
-  it('moves the notification UUID from the URL into history state', async () => {
+  it('removes notification tracking params from the URL', async () => {
     const {router} = render(<LandingPage />, {
       initialRouterConfig: {
         location: {
@@ -30,11 +26,9 @@ describe('useStripNotificationTrackingParams', () => {
       expect(router.location.query).toEqual({alert_type: 'issue'});
     });
     expect(router.location.pathname).toBe('/organizations/org-slug/issues/1/');
-    expect(router.location.state).toEqual({notificationUuid: 'notification-uuid'});
-    expect(screen.getByText('notification: notification-uuid')).toBeInTheDocument();
   });
 
-  it('keeps a referrer that does not come from a notification', async () => {
+  it('keeps a referrer that does not come from a notification', () => {
     const {router} = render(<LandingPage />, {
       initialRouterConfig: {
         location: {
@@ -44,7 +38,6 @@ describe('useStripNotificationTrackingParams', () => {
       },
     });
 
-    expect(await screen.findByText('notification: none')).toBeInTheDocument();
     expect(router.location.query).toEqual({referrer: 'next-event'});
   });
 });

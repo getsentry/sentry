@@ -1,53 +1,26 @@
 import {useEffect} from 'react';
+import {parseAsString, useQueryStates} from 'nuqs';
 
-import {useLocation} from './useLocation';
-import {useNavigate} from './useNavigate';
-
-type NotificationTrackingState = {notificationUuid?: string};
+const notificationTrackingParsers = {
+  notification_uuid: parseAsString,
+  referrer: parseAsString,
+};
 
 /**
  * Notification links carry `referrer` and `notification_uuid` so the backend can record the page
  * load as an engagement with the notification. Many links copy the current query into their target,
  * so leaving them in the URL would carry them onto every page reached from the landing page and
- * count each full page load there as another engagement. The UUID moves into the history entry's
- * state so the landing page can still attribute its own analytics to the notification.
+ * count each full page load there as another engagement.
  */
 export function useStripNotificationTrackingParams() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const notificationUuid = location.query.notification_uuid;
+  const [{notification_uuid: notificationUuid}, setParams] = useQueryStates(
+    notificationTrackingParsers,
+    {history: 'replace'}
+  );
 
   useEffect(() => {
-    if (typeof notificationUuid !== 'string') {
-      return;
+    if (notificationUuid !== null) {
+      setParams({notification_uuid: null, referrer: null});
     }
-    const {
-      referrer: _referrer,
-      notification_uuid: _notificationUuid,
-      ...query
-    } = location.query;
-    const state: NotificationTrackingState = {...location.state, notificationUuid};
-    navigate({...location, query}, {replace: true, state});
-  }, [location, navigate, notificationUuid]);
-}
-
-/**
- * The UUID of the notification that the current page was opened from.
- */
-export function useNotificationUuid(): string | undefined {
-  const location = useLocation();
-  const fromQuery = location.query.notification_uuid;
-  if (typeof fromQuery === 'string') {
-    return fromQuery;
-  }
-  const state: unknown = location.state;
-  if (
-    typeof state === 'object' &&
-    state !== null &&
-    'notificationUuid' in state &&
-    typeof state.notificationUuid === 'string'
-  ) {
-    return state.notificationUuid;
-  }
-  return undefined;
+  }, [notificationUuid, setParams]);
 }
