@@ -190,19 +190,7 @@
     },
     {
       "crumbs": "Settings → Account → General",
-      "path": "/settings/account/details/",
-      "when": {
-        "flag": "settings-v3"
-      }
-    },
-    {
-      "crumbs": "Settings → Account → Account Details",
-      "path": "/settings/account/details/",
-      "when": {
-        "not": {
-          "flag": "settings-v3"
-        }
-      }
+      "path": "/settings/account/details/"
     },
     {
       "crumbs": "Settings → Account → Appearance",
@@ -241,19 +229,7 @@
     },
     {
       "crumbs": "Settings → Organization → General",
-      "path": "/settings/",
-      "when": {
-        "flag": "settings-v3"
-      }
-    },
-    {
-      "crumbs": "Settings → Organization → General Settings",
-      "path": "/settings/",
-      "when": {
-        "not": {
-          "flag": "settings-v3"
-        }
-      }
+      "path": "/settings/"
     },
     {
       "crumbs": "Settings → Organization → Stats & Usage",
@@ -466,19 +442,7 @@
     },
     {
       "crumbs": "Settings → Organization → Projects → <project> → Project → General",
-      "path": "/settings/projects/{project_slug}/",
-      "when": {
-        "flag": "settings-v3"
-      }
-    },
-    {
-      "crumbs": "Settings → Organization → Projects → <project> → Project → General Settings",
-      "path": "/settings/projects/{project_slug}/",
-      "when": {
-        "not": {
-          "flag": "settings-v3"
-        }
-      }
+      "path": "/settings/projects/{project_slug}/"
     },
     {
       "crumbs": "Settings → Organization → Projects → <project> → Project → Project Teams",
