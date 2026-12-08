@@ -22,6 +22,7 @@ from sentry.outage_detector.keys import (
     count_field,
     volume_key,
 )
+from sentry.dependency_health.outcomes import Outcome
 from sentry.utils import metrics, redis
 
 if TYPE_CHECKING:
@@ -290,14 +291,38 @@ def count_span(
         counts.skipped[call] += 1
         return
 
-    bucket = bucket_start(span.end_timestamp, config.window_seconds)
+    class_name = call.client_class.name
+    bucket = add_call(
+        counts,
+        config,
+        span.end_timestamp,
+        now,
+        class_name,
+        call.dependency,
+        span.organization_id,
+        span.project_id,
+        call.outcome,
+        call.weight,
+    )
+    counts.volume[volume_key(config.window_seconds, class_name, bucket)] += 1
+
+
+def add_call(
+    counts: BatchCounts,
+    config: CollectConfig,
+    timestamp: float,
+    now: float,
+    client_class: str,
+    dependency: str,
+    org_id: int,
+    project_id: int,
+    outcome: Outcome,
+    weight: int,
+) -> int:
+    """Count one call in its window, and return the window's start."""
+    bucket = bucket_start(timestamp, config.window_seconds)
     if now - (bucket + config.window_seconds) > LATE_AFTER_SECONDS:
         counts.late += 1
-    class_name = call.client_class.name
-    counts.fields[
-        (
-            bucket_key(config.window_seconds, class_name, call.dependency, bucket),
-            count_field(span.organization_id, span.project_id, call.outcome, call.weight),
-        )
-    ] += 1
-    counts.volume[volume_key(config.window_seconds, class_name, bucket)] += 1
+    key = bucket_key(config.window_seconds, client_class, dependency, bucket)
+    counts.fields[(key, count_field(org_id, project_id, outcome, weight))] += 1
+    return bucket

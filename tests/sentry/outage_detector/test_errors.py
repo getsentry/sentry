@@ -435,6 +435,15 @@ class CountErrorEventTest(TestCase):
         assert self.flusher._pending.skipped == {"too_old": 1}
         assert self._stored(self._key(event)) == {}
 
+    def test_counts_late_events(self) -> None:
+        event = self._store(REQUESTS_CONNECT_CHAIN, age_seconds=4 * 60)
+        with override_options(COLLECT_OPTIONS):
+            self._post_process(event)
+        assert self.flusher._pending.late == 1
+        assert self._stored(self._key(event)) == {
+            f"{self.organization.id}:{self.project.id}:error:1": "1"
+        }
+
     def test_missing_cluster_doesnt_fail_post_process(self) -> None:
         event = self._store(REQUESTS_CONNECT_CHAIN)
         with (

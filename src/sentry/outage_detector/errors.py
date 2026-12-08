@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import re
 import time
-from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -11,12 +10,12 @@ from sentry.dependency_health.classify import MAX_HOST_LENGTH
 from sentry.dependency_health.client_classes import client_class_for
 from sentry.dependency_health.collect import (
     BatchCounts,
+    add_call,
     age_skip_reason,
     collect_config,
     count_flusher,
 )
 from sentry.dependency_health.dependencies import match_dependency
-from sentry.dependency_health.keys import bucket_key, bucket_start, count_field
 from sentry.dependency_health.outcomes import Outcome
 from sentry.utils.safe import get_path
 
@@ -158,12 +157,24 @@ def count_error_event(event: GroupEvent) -> None:
         return
 
     timestamp = event.datetime.timestamp()
-    age_skip = age_skip_reason(timestamp, time.time())
+    now = time.time()
+    counts = BatchCounts()
+    age_skip = age_skip_reason(timestamp, now)
     if age_skip is not None:
-        count_flusher.add(BatchCounts(skipped=Counter({age_skip: 1})), config)
-        return
-    bucket = bucket_start(timestamp, config.window_seconds)
-    key = bucket_key(config.window_seconds, client_class.name, dependency, bucket)
-    field = count_field(event.project.organization_id, event.project_id, Outcome.ERROR_EVENT, 1)
+        counts.skipped[age_skip] += 1
+    else:
+        # Error events aren't a sample of all calls, so they don't add to volume.
+        add_call(
+            counts,
+            config,
+            timestamp,
+            now,
+            client_class.name,
+            dependency,
+            event.project.organization_id,
+            event.project_id,
+            Outcome.ERROR_EVENT,
+            1,
+        )
     # Let the flush thread write it so post_process never waits on Redis.
-    count_flusher.add(BatchCounts(fields=Counter({(key, field): 1})), config)
+    count_flusher.add(counts, config)
