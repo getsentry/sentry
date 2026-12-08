@@ -15,6 +15,7 @@ from slack_sdk.models.metadata import (
     EntityCustomField,
     EntityMetadata,
     EntityPayload,
+    EntityStringField,
     EntityTitle,
     EntityUserField,
     EntityUserIDField,
@@ -264,6 +265,22 @@ def text_field(
     return LabelledCustomField(
         key=key, label=label, type="string", long=long or None, tag_color=tag_color, value=value
     )
+
+
+# Code spans and fenced code blocks, which Slack shows as literal text.
+_MARKDOWN_CODE = re.compile(r"(```.*?```|`[^`\n]*`)", re.DOTALL)
+
+
+def markdown_field(value: str) -> EntityStringField:
+    """
+    A string field Slack renders as markdown. Slack also reads `<@U…>`, `<!here>` and `<#C…>` in
+    markdown fields, so `<` outside code is escaped: generated text must not mention anyone.
+    """
+    parts = _MARKDOWN_CODE.split(value)
+    escaped = "".join(
+        part if index % 2 else part.replace("<", "&lt;") for index, part in enumerate(parts)
+    )
+    return EntityStringField(value=escaped, format="markdown")
 
 
 def users_field(

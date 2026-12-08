@@ -24,6 +24,7 @@ from sentry.integrations.slack.work_objects.base import (
     SlackWorkObjectLinkType,
     build_entity,
     image_field,
+    markdown_field,
     slack_users,
     text_field,
     users_field,
@@ -368,7 +369,7 @@ def build_investigation_details(
         fields=IncidentEntityFields(
             status=EntityStringField(value=status, tag_color=STATUS_COLORS[status]),
             date_created=EntityTimestampField(value=int(notebook.date_added.timestamp())),
-            description=EntityStringField(value=description) if description else None,
+            description=markdown_field(description) if description else None,
         ),
         custom_fields=[
             text_field(
