@@ -973,19 +973,17 @@ describe('desktop navigation', () => {
       const primaryNav = screen.getByRole('navigation', {name: 'Primary Navigation'});
       const links = within(primaryNav).getAllByRole('link');
 
-      expect(links).toHaveLength(6);
+      expect(links).toHaveLength(5);
       expect(links[0]).toHaveAccessibleName('Issues');
       expect(links[1]).toHaveAccessibleName('Explore');
       expect(links[2]).toHaveAccessibleName('Dashboards');
       expect(links[3]).toHaveAccessibleName('Insights');
       expect(links[4]).toHaveAccessibleName('Monitors');
-      expect(links[5]).toHaveAccessibleName('Settings');
 
       expect(links[0]).toHaveAttribute('href', '/organizations/org-slug/issues/');
       expect(links[2]).toHaveAttribute('href', '/organizations/org-slug/dashboards/');
       expect(links[3]).toHaveAttribute('href', '/organizations/org-slug/insights/');
       expect(links[4]).toHaveAttribute('href', '/organizations/org-slug/monitors/');
-      expect(links[5]).toHaveAttribute('href', '/settings/org-slug/');
     });
 
     it('hides Insights nav item when insights-to-dashboards-ui-rollout is enabled', () => {
@@ -1159,10 +1157,10 @@ describe('desktop navigation', () => {
           [`${ORG}/monitors/crons/`, 'Monitors', 'Cron'],
           [`${ORG}/monitors/alerts/`, 'Monitors', 'Alerts'],
           // Settings
-          ['/settings/org-slug/', 'Settings', 'General Settings'],
+          ['/settings/org-slug/', 'Org', 'General Settings'],
           [
             '/settings/org-slug/projects/project-slug/teams/',
-            'Settings',
+            'Project',
             'Project Teams',
             '/settings/:orgId/projects/:projectId/teams/',
           ],
@@ -1250,10 +1248,10 @@ describe('desktop navigation', () => {
           ['/monitors/', 'Monitors', 'All Monitors'],
           ['/monitors/my-monitors/', 'Monitors', 'My Monitors'],
           // Settings
-          ['/settings/organization/', 'Settings', 'General Settings'],
+          ['/settings/organization/', 'Org', 'General Settings'],
           [
             '/settings/projects/project-slug/',
-            'Settings',
+            'Project',
             'General Settings',
             '/settings/projects/:projectId/',
           ],
@@ -1764,9 +1762,7 @@ describe('desktop navigation', () => {
             <PrimaryNavigationContextProvider>
               <Navigation />
             </PrimaryNavigationContextProvider>,
-            navigationContext({
-              organization: {features: [...ALL_AVAILABLE_FEATURES, 'settings-v3']},
-            })
+            navigationContext()
           );
 
           await screen.findByTestId('collapsed-secondary-sidebar');
