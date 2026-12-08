@@ -9,7 +9,7 @@ import {resolveTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
-import ChartZoom from 'sentry/components/charts/chartZoom';
+import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {StackedAreaChart} from 'sentry/components/charts/stackedAreaChart';
 import {HeaderTitleLegend, HeaderValue} from 'sentry/components/charts/styles';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';

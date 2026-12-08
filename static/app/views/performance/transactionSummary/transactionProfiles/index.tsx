@@ -114,7 +114,7 @@ const StyledMain = styled(Layout.Main)`
   flex: 1;
 `;
 
-function ProfilesIndex() {
+export default function ProfilesIndex() {
   const organization = useOrganization();
   const location = useLocation();
   const navigate = useNavigate();
@@ -127,5 +127,3 @@ function ProfilesIndex() {
 
   return <Profiles transaction={transaction} />;
 }
-
-export default ProfilesIndex;

@@ -2814,7 +2814,7 @@ describe('ArtifactCard', () => {
 
 describe('out of credits', () => {
   const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
-  const retryTooltip = 'Your organization does not have enough Seer credit for this.';
+  const retryTooltip = 'Your organization does not have enough Seer credits for this.';
 
   function mockCreditCheck(operation: string, hasEnoughCredits: boolean) {
     return MockApiClient.addMockResponse({
@@ -3332,50 +3332,85 @@ describe('out of credits', () => {
     expect(creditCheck).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [false, 'true'],
-    [true, 'false'],
-  ])(
-    'says a PR iteration stopped for credits and gates its retry (enough credits: %s)',
-    async (hasEnoughCredits, ariaDisabled) => {
-      const creditCheck = mockCreditCheck('autofix_pr_iteration', hasEnoughCredits);
-      render(
-        <CodeChangesCard
-          autofix={{
-            ...mockAutofix,
-            runState: {...stoppedRunState, repo_pr_states: {'org/repo': makePR()}},
-          }}
-          groupId="1"
-          section={makeOutOfCreditsSection(
-            'code_changes',
-            [
-              makeBlock('block-1', 'Applied the fix.', {step: 'code_changes'}),
-              makePrIterationBlock(0, {text: 'Please add a test'}),
-              seerErrorBlock,
-            ],
-            [[makePatch('org/repo', 'src/cart.py')]]
-          )}
-        />,
-        {organization}
-      );
+  it('says a PR iteration stopped for credits and disables Continue without credits', async () => {
+    const creditCheck = mockCreditCheck('autofix_pr_iteration', false);
+    render(
+      <CodeChangesCard
+        autofix={{
+          ...mockAutofix,
+          runState: {...stoppedRunState, repo_pr_states: {'org/repo': makePR()}},
+        }}
+        groupId="1"
+        section={makeOutOfCreditsSection(
+          'code_changes',
+          [
+            makeBlock('block-1', 'Applied the fix.', {step: 'code_changes'}),
+            makePrIterationBlock(0, {text: 'Please add a test'}),
+            seerErrorBlock,
+          ],
+          [[makePatch('org/repo', 'src/cart.py')]]
+        )}
+      />,
+      {organization}
+    );
 
-      expect(
-        screen.getByText(
-          'Seer stopped before updating the pull request because your organization does not have enough credit.'
-        )
-      ).toBeInTheDocument();
-      // Only the iteration that stopped is replayed, not the original step.
-      expect(screen.queryByText('Applied the fix.')).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Seer stopped before updating the pull request because your organization does not have enough credit.'
+      )
+    ).toBeInTheDocument();
+    // Only the iteration that stopped is replayed, not the original step.
+    expect(screen.queryByText('Applied the fix.')).not.toBeInTheDocument();
 
-      await waitFor(() => expect(creditCheck).toHaveBeenCalled());
-      await waitFor(() =>
-        expect(screen.getByRole('button', {name: 'Add context & retry'})).toHaveAttribute(
-          'aria-disabled',
-          ariaDisabled
-        )
-      );
-    }
-  );
+    await waitFor(() => expect(creditCheck).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.getByRole('button', {name: 'Continue'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
+    );
+  });
+
+  it('continues a PR iteration that stopped for credits once the organization can afford it', async () => {
+    mockCreditCheck('autofix_pr_iteration', true);
+    const startStep = jest.fn();
+    render(
+      <CodeChangesCard
+        autofix={{
+          ...mockAutofix,
+          startStep,
+          runState: {...stoppedRunState, repo_pr_states: {'org/repo': makePR()}},
+        }}
+        groupId="1"
+        section={makeOutOfCreditsSection('code_changes', [
+          makePrIterationBlock(0, {text: 'Please add a test'}),
+          seerErrorBlock,
+        ])}
+      />,
+      {organization}
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', {name: 'Continue'})).toHaveAttribute(
+        'aria-disabled',
+        'false'
+      )
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+    expect(
+      screen.getByText(
+        'Seer can pick up where it stopped. Anything else you want to see on your PR?'
+      )
+    ).toBeInTheDocument();
+    await userEvent.type(screen.getByRole('textbox'), 'Keep going');
+    await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+
+    expect(startStep).toHaveBeenCalledWith('pr_iteration', {
+      runId: 123,
+      userContext: 'Keep going',
+    });
+  });
 
   it('shows only the stop line when a stopped PR iteration has queued feedback too', () => {
     mockCreditCheck('autofix_pr_iteration', false);
