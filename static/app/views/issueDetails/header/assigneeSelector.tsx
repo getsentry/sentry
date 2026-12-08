@@ -75,10 +75,12 @@ function getAssignmentSource(
   }
 }
 
-function getAssignmentDetails(
-  group: Group,
-  activity: GroupActivityAssigned | undefined
-): AssignmentDetails | undefined {
+/**
+ * Who assigned the group and why, from its latest assignment activity.
+ * Shown in the assignee tooltip.
+ */
+export function getGroupAssignmentDetails(group: Group): AssignmentDetails | undefined {
+  const activity = getCurrentAssignmentActivity(group);
   const source = getAssignmentSource(activity);
 
   if (activity?.user) {
@@ -110,8 +112,7 @@ export function GroupHeaderAssigneeSelector({
     organization,
     group,
   });
-  const assignmentActivity = getCurrentAssignmentActivity(group);
-  const assignmentDetails = getAssignmentDetails(group, assignmentActivity);
+  const assignmentDetails = getGroupAssignmentDetails(group);
   const {data: eventOwners} = useIssueEventOwners({
     eventId: event?.id ?? '',
     projectSlug: project.slug,

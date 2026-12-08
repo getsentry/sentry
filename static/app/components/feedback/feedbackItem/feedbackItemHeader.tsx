@@ -2,10 +2,10 @@ import {IconArrow} from '@sentry/icons/arrow';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
-import {Text} from '@sentry/scraps/text';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {ExternalIssueList} from 'sentry/components/group/externalIssuesList';
+import {useGroupExternalIssues} from 'sentry/components/group/externalIssuesList/hooks/useGroupExternalIssues';
+import {LinkedIssueRows} from 'sentry/components/group/externalIssuesList/linkedIssueRows';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
@@ -14,7 +14,6 @@ import {useDimensions, type Dimensions} from 'sentry/utils/useDimensions';
 
 import {FeedbackActions} from './feedbackActions';
 import {FeedbackShortId} from './feedbackShortId';
-import {FeedbackViewers} from './feedbackViewers';
 
 interface Props {
   eventData: Event | undefined;
@@ -23,13 +22,7 @@ interface Props {
 }
 
 function dimensionsToSize({width}: Dimensions) {
-  if (width < 600) {
-    return 'small';
-  }
-  if (width < 800) {
-    return 'medium';
-  }
-  return 'large';
+  return width < 480 ? 'small' : 'large';
 }
 
 export function FeedbackItemHeader({eventData, feedbackItem, onBackToList}: Props) {
@@ -37,7 +30,7 @@ export function FeedbackItemHeader({eventData, feedbackItem, onBackToList}: Prop
 
   return (
     <Stack gap="md" padding="md xl" borderBottomColor="secondary" ref={wrapperRef}>
-      <Flex wrap="wrap" flex="1 1 auto" gap="md" justify="between">
+      <Flex wrap="wrap" flex="1 1 auto" gap="md" justify="between" align="center">
         <Flex gap="md" align="center">
           {onBackToList && (
             <Container display={{zero: 'block', '3xl': 'none'}}>
@@ -62,26 +55,38 @@ export function FeedbackItemHeader({eventData, feedbackItem, onBackToList}: Prop
 
       {eventData && feedbackItem.project ? (
         <ErrorBoundary mini>
-          <Flex wrap="wrap" justify="between" align="center" gap="md">
-            <Flex direction="row" gap="md" flex="1 1 auto">
-              <ExternalIssueList
-                group={feedbackItem as unknown as Group}
-                event={eventData}
-              />
-            </Flex>
-            {feedbackItem.seenBy.length ? (
-              <Flex justify="end">
-                <Flex gap="md" align="center">
-                  <Text variant="muted" size="sm">
-                    {t('Seen by')}
-                  </Text>
-                  <FeedbackViewers feedbackItem={feedbackItem} />
-                </Flex>
-              </Flex>
-            ) : null}
-          </Flex>
+          <FeedbackLinkedIssues eventData={eventData} feedbackItem={feedbackItem} />
         </ErrorBoundary>
       ) : null}
     </Stack>
+  );
+}
+
+function FeedbackLinkedIssues({
+  eventData,
+  feedbackItem,
+}: {
+  eventData: Event;
+  feedbackItem: FeedbackIssue;
+}) {
+  const {linkedIssues} = useGroupExternalIssues({
+    group: feedbackItem as unknown as Group,
+    event: eventData,
+  });
+
+  if (linkedIssues.length === 0) {
+    return null;
+  }
+
+  // One bordered item per issue, sized to its content, so they sit side by
+  // side instead of stretching across the header.
+  return (
+    <Flex wrap="wrap" gap="md">
+      {linkedIssues.map(linkedIssue => (
+        <Container key={linkedIssue.key} width="max-content" maxWidth="100%">
+          <LinkedIssueRows linkedIssues={[linkedIssue]} />
+        </Container>
+      ))}
+    </Flex>
   );
 }

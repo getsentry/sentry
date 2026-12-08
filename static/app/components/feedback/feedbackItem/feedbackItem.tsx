@@ -6,6 +6,8 @@ import {IconSpan} from '@sentry/icons/span';
 import {IconTag} from '@sentry/icons/tag';
 
 import {InfoTip} from '@sentry/scraps/info';
+import {Flex} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
@@ -33,6 +35,7 @@ import {FeedbackItemHeader} from './feedbackItemHeader';
 import {FeedbackItemSection} from './feedbackItemSection';
 import {FeedbackReplay} from './feedbackReplay';
 import {FeedbackUrl} from './feedbackUrl';
+import {FeedbackViewers} from './feedbackViewers';
 import {MessageSection} from './messageSection';
 import {MessageTitle} from './messageTitle';
 
@@ -155,6 +158,16 @@ export function FeedbackItem({feedbackItem, eventData, onBackToList}: Props) {
 
           {feedbackItem.project ? (
             <FeedbackItemSection
+              actions={
+                feedbackItem.seenBy.length ? (
+                  <Flex gap="sm" align="center">
+                    <Text variant="muted" size="sm">
+                      {t('Seen by')}
+                    </Text>
+                    <FeedbackViewers feedbackItem={feedbackItem} />
+                  </Flex>
+                ) : null
+              }
               collapsible
               icon={<IconChat size="xs" />}
               sectionKey="activity"

@@ -10,7 +10,6 @@ import {GroupStatus} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {FeedbackIssue} from 'sentry/utils/feedback/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 
 interface Props {
   feedbackItem: FeedbackIssue;
@@ -35,13 +34,11 @@ export function useFeedbackActions({feedbackItem}: Props) {
     [refetchFeedbackList]
   );
 
-  const {markAsRead, resolve} = useMutateFeedback({
+  const {resolve} = useMutateFeedback({
     feedbackIds: [feedbackItem.id],
     organization,
     projectIds: feedbackItem.project ? [feedbackItem.project.id] : [],
   });
-  const project = useProjectFromId({project_id: feedbackItem.project?.id});
-  const enableMarkAsRead = project?.isMember;
 
   const onDelete = useDeleteFeedback([feedbackItem.id], projectId);
   const enableDelete = organization.access.includes('event:admin');
@@ -65,21 +62,5 @@ export function useFeedbackActions({feedbackItem}: Props) {
     }
   }, [isSpam, organization, resolve, mutationOptions]);
 
-  const hasSeen = feedbackItem.hasSeen;
-  const onMarkAsReadClick = useCallback(() => {
-    toast.loading(t('Updating feedback...'));
-    markAsRead(!hasSeen, mutationOptions);
-  }, [hasSeen, markAsRead, mutationOptions]);
-
-  return {
-    enableDelete,
-    onDelete,
-    isResolved,
-    onResolveClick,
-    isSpam,
-    onSpamClick,
-    hasSeen,
-    enableMarkAsRead,
-    onMarkAsReadClick,
-  };
+  return {enableDelete, onDelete, isResolved, onResolveClick, isSpam, onSpamClick};
 }

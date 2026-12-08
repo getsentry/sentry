@@ -1,15 +1,15 @@
 import type {CSSProperties} from 'react';
-import {Fragment, useCallback} from 'react';
-import {IconCopy} from '@sentry/icons/copy';
+import {useCallback} from 'react';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 
 import {Button} from '@sentry/scraps/button';
-import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
+import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
+import {useGroupExternalIssues} from 'sentry/components/group/externalIssuesList/hooks/useGroupExternalIssues';
+import {IssueTrackerActionDropdown} from 'sentry/components/group/externalIssuesList/issueTrackerActions';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
@@ -24,7 +24,7 @@ import {useFeedbackActions} from './useFeedbackActions';
 interface Props {
   eventData: Event | undefined;
   feedbackItem: FeedbackIssue;
-  size: 'small' | 'medium' | 'large';
+  size: 'small' | 'large';
   className?: string;
   style?: CSSProperties;
 }
@@ -75,244 +75,81 @@ export function FeedbackActions({
       errorMessage: t('Failed to copy feedback'),
     });
   }, [copy, eventData, feedbackItem, organization]);
+  const {integrations, linkedIssues, isLoading} = useGroupExternalIssues({
+    group: feedbackItem as unknown as Group,
+    event: eventData,
+  });
+
+  const {enableDelete, onDelete, isResolved, onResolveClick, isSpam, onSpamClick} =
+    useFeedbackActions({feedbackItem});
+
   if (!eventData) {
     return null;
   }
 
+  const showResolveButton = size === 'large';
+
+  const menuItems: MenuItemProps[] = [
+    {key: 'copy', label: t('Copy as Markdown'), onAction: handleCopyToClipboard},
+    {
+      key: 'resolve',
+      label: isResolved ? t('Unresolve') : t('Resolve'),
+      onAction: onResolveClick,
+      hidden: showResolveButton,
+    },
+    {
+      key: 'spam',
+      label: isSpam ? t('Move to Inbox') : t('Mark as Spam'),
+      onAction: onSpamClick,
+    },
+    {
+      key: 'setup-issue-tracking',
+      label: t('Set Up Issue Tracking'),
+      hidden: isLoading || integrations.length > 0 || linkedIssues.length > 0,
+      to: `/settings/${organization.slug}/integrations/?category=issue%20tracking`,
+    },
+    {
+      key: 'delete',
+      priority: 'danger',
+      label: t('Delete'),
+      disabled: !enableDelete,
+      onAction: onDelete,
+      tooltip: enableDelete ? undefined : t('You must be an admin to delete feedback'),
+    },
+  ];
+
   return (
     <Flex gap="md" align="center" className={className} style={style}>
+      <ErrorBoundary mini>
+        <IssueTrackerActionDropdown integrations={integrations} isLoading={isLoading} />
+      </ErrorBoundary>
       <ErrorBoundary mini>
         <FeedbackAssignedTo
           feedbackIssue={feedbackItem as any as Group}
           feedbackEvent={eventData}
         />
       </ErrorBoundary>
-
-      {size === 'large' ? (
-        <LargeWidth
-          feedbackItem={feedbackItem}
-          onCopyToClipboard={handleCopyToClipboard}
-        />
-      ) : null}
-      {size === 'medium' ? (
-        <MediumWidth
-          feedbackItem={feedbackItem}
-          onCopyToClipboard={handleCopyToClipboard}
-        />
-      ) : null}
-      {size === 'small' ? (
-        <SmallWidth
-          feedbackItem={feedbackItem}
-          onCopyToClipboard={handleCopyToClipboard}
-        />
-      ) : null}
-    </Flex>
-  );
-}
-
-function LargeWidth({
-  feedbackItem,
-  onCopyToClipboard,
-}: {
-  feedbackItem: FeedbackIssue;
-  onCopyToClipboard: () => void;
-}) {
-  const {
-    enableDelete,
-    onDelete,
-    isResolved,
-    onResolveClick,
-    isSpam,
-    onSpamClick,
-    hasSeen,
-    enableMarkAsRead,
-    onMarkAsReadClick,
-  } = useFeedbackActions({feedbackItem});
-
-  return (
-    <Fragment>
-      <Button
-        size="xs"
-        variant={isResolved ? 'danger' : 'primary'}
-        onClick={onResolveClick}
-      >
-        {isResolved ? t('Unresolve') : t('Resolve')}
-      </Button>
-      <Button size="xs" variant="secondary" onClick={onSpamClick}>
-        {isSpam ? t('Move to Inbox') : t('Mark as Spam')}
-      </Button>
-      <Tooltip
-        disabled={enableMarkAsRead}
-        title={t('You must be a member of the project')}
-      >
-        <Button size="xs" onClick={onMarkAsReadClick} disabled={!enableMarkAsRead}>
-          {hasSeen ? t('Mark Unread') : t('Mark Read')}
-        </Button>
-      </Tooltip>
-      <Tooltip title={t('Copy feedback as markdown')}>
+      {showResolveButton ? (
         <Button
           size="xs"
-          variant="secondary"
-          icon={<IconCopy />}
-          onClick={onCopyToClipboard}
-          aria-label={t('Copy feedback as markdown')}
-        />
-      </Tooltip>
-      <Tooltip
-        disabled={enableDelete}
-        title={t('You must be an admin to delete feedback')}
-      >
-        <Button size="xs" onClick={onDelete} disabled={!enableDelete}>
-          {t('Delete')}
+          variant={isResolved ? 'secondary' : 'primary'}
+          onClick={onResolveClick}
+        >
+          {isResolved ? t('Unresolve') : t('Resolve')}
         </Button>
-      </Tooltip>
-    </Fragment>
-  );
-}
-
-function MediumWidth({
-  feedbackItem,
-  onCopyToClipboard,
-}: {
-  feedbackItem: FeedbackIssue;
-  onCopyToClipboard: () => void;
-}) {
-  const {
-    enableDelete,
-    onDelete,
-    isResolved,
-    onResolveClick,
-    isSpam,
-    onSpamClick,
-    hasSeen,
-    enableMarkAsRead,
-    onMarkAsReadClick,
-  } = useFeedbackActions({feedbackItem});
-
-  return (
-    <Fragment>
-      <Button
-        size="xs"
-        variant={isResolved ? 'danger' : 'primary'}
-        onClick={onResolveClick}
-      >
-        {isResolved ? t('Unresolve') : t('Resolve')}
-      </Button>
-
+      ) : null}
       <DropdownMenu
         position="bottom-end"
         trigger={triggerProps => (
           <OverlayTrigger.IconButton
             {...triggerProps}
-            aria-label={t('Action Menu')}
+            aria-label={t('More feedback actions')}
             icon={<IconEllipsis />}
             size="xs"
           />
         )}
-        items={[
-          {
-            key: 'spam',
-            label: isSpam ? t('Move to Inbox') : t('Mark as Spam'),
-            onAction: onSpamClick,
-          },
-          {
-            key: 'read',
-            label: hasSeen ? t('Mark Unread') : t('Mark Read'),
-            disabled: !enableMarkAsRead,
-            onAction: onMarkAsReadClick,
-            tooltip: enableMarkAsRead
-              ? undefined
-              : t('You must be a member of the project'),
-          },
-          {
-            key: 'copy',
-            label: t('Copy as markdown'),
-            onAction: onCopyToClipboard,
-            tooltip: t('Copy feedback as markdown'),
-          },
-          {
-            key: 'delete',
-            priority: 'danger' as const,
-            label: t('Delete'),
-            disabled: !enableDelete,
-            onAction: onDelete,
-            tooltip: enableDelete
-              ? undefined
-              : t('You must be an admin to delete feedback'),
-          },
-        ]}
+        items={menuItems}
       />
-    </Fragment>
-  );
-}
-
-function SmallWidth({
-  feedbackItem,
-  onCopyToClipboard,
-}: {
-  feedbackItem: FeedbackIssue;
-  onCopyToClipboard: () => void;
-}) {
-  const {
-    enableDelete,
-    onDelete,
-    isResolved,
-    onResolveClick,
-    isSpam,
-    onSpamClick,
-    hasSeen,
-    enableMarkAsRead,
-    onMarkAsReadClick,
-  } = useFeedbackActions({feedbackItem});
-
-  return (
-    <DropdownMenu
-      position="bottom-end"
-      trigger={triggerProps => (
-        <OverlayTrigger.IconButton
-          {...triggerProps}
-          aria-label={t('Action Menu')}
-          icon={<IconEllipsis />}
-          size="xs"
-        />
-      )}
-      items={[
-        {
-          key: 'resolve',
-          label: isResolved ? t('Unresolve') : t('Resolve'),
-          onAction: onResolveClick,
-        },
-        {
-          key: 'spam',
-          label: isSpam ? t('Move to Inbox') : t('Mark as Spam'),
-          onAction: onSpamClick,
-        },
-        {
-          key: 'copy',
-          label: t('Copy as markdown'),
-          onAction: onCopyToClipboard,
-          tooltip: t('Copy feedback as markdown'),
-        },
-        {
-          key: 'read',
-          label: hasSeen ? t('Mark Unread') : t('Mark Read'),
-          disabled: !enableMarkAsRead,
-          onAction: onMarkAsReadClick,
-          tooltip: enableMarkAsRead
-            ? undefined
-            : t('You must be a member of the project'),
-        },
-        {
-          key: 'delete',
-          priority: 'danger' as const,
-          label: t('Delete'),
-          disabled: !enableDelete,
-          onAction: onDelete,
-          tooltip: enableDelete
-            ? undefined
-            : t('You must be an admin to delete feedback'),
-        },
-      ]}
-    />
+    </Flex>
   );
 }
