@@ -1,4 +1,4 @@
-{% load sentry_helpers %}
+{% load sentry_helpers %}{% autoescape off %}
 Seems like your team could use some new tools. {{ requester_name|sanitize_periods }} from {{ organization_name|sanitize_periods }} requested {{ requested|sanitize_periods }}.
 {% if message %}
 They’ve included some additional context:
@@ -13,5 +13,4 @@ You can learn more about the wonderful world of permissions in our docs: https:/
 
 Let’s get integrated.
 
-You are receiving this email because you’re listed as an organization Owner or Manager.
-Requests to join your organization can be disabled in Organization Settings: {{ settings_link }}.
+You are receiving this email because you’re listed as an organization Owner or Manager.{% endautoescape %}
