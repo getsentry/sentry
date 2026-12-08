@@ -26,7 +26,6 @@ from sentry.notebooks.models import (
     NotebookBlockExecutor,
     NotebookBlockKind,
     NotebookEvidenceProject,
-    NotebookSourceType,
     NotebookWorkflowRun,
     WorkflowEvidenceScope,
 )
@@ -99,17 +98,9 @@ def open_workflow_notebook(
                 binding.update(preserve_title=False)
         if notebook.status != "active":
             raise ConflictError("Archived notebooks are read-only.")
-        # A monitor launch creates its draft before the workflow starts. Only that launch
-        # may replace the untouched placeholder, even if the open is retried. A detector
-        # draft's title is generated, so any run may replace it until someone edits it.
-        if (
-            created
-            and notebook.version == 1
-            and (
-                (generate_placeholder_title and has_default_notebook_title(notebook))
-                or notebook.source_type == NotebookSourceType.DETECTOR
-            )
-        ):
+        # A monitor or detector launch creates its draft before the workflow starts, so
+        # the run may replace the draft's placeholder title until someone edits it.
+        if created and generate_placeholder_title and has_default_notebook_title(notebook):
             binding.update(preserve_title=False)
         evidence = _validate_project_ids(organization.id, project_ids)
         validate_evidence_scope(list(notebook.projects.values_list("id", flat=True)), evidence)
