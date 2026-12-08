@@ -50,7 +50,7 @@ def start_detector_investigation_workflow(
     viewer = resolve_investigation_service_account(
         organization=organization, account_id=service_account_id, project_ids=project_ids
     )
-    # Detectors hand over the UUID as hex; the run stores it hyphenated.
+    # Detectors send hex; the run's request ID is hyphenated.
     source_key = str(UUID(request_id))
     notebook, _ = get_or_create_source_notebook(
         organization=organization,
@@ -62,8 +62,6 @@ def start_detector_investigation_workflow(
             title=anomaly_investigation_title(input),
             source_type=NotebookSourceType.DETECTOR,
             source_key=source_key,
-            # Same shape as other source-backed notebooks: what it is about, and the
-            # anomaly as Sentry saw it when the investigation started.
             source={
                 "type": NotebookSourceType.DETECTOR,
                 "ref": {"detectorId": input["detectorId"], "occurrenceId": source_key},
@@ -82,7 +80,7 @@ def start_detector_investigation_workflow(
     if response.status_code >= 500 or response.status_code in (408, 429):
         raise RuntimeError(f"Seer returned {response.status_code}")
     if response.status_code >= 400:
-        # Seer never bound the notebook, so nothing will ever write to it.
+        # Nothing will ever write to a notebook Seer never bound.
         if not NotebookWorkflowRun.objects.filter(notebook=notebook).exists():
             notebook.delete()
         logger.warning(
@@ -98,9 +96,8 @@ def start_detector_investigation_workflow(
 
 
 def anomaly_investigation_title(input: AnomalyInput) -> str:
-    """The notebook's title until Seer names it, built from what the detector saw move,
-    e.g. "Investigating p95 slowdown on SELECT ... FROM users (production)". Values are left
-    out because the evidence does not say what unit they are in.
+    """Placeholder title until Seer names the notebook, e.g. "Investigating p95 slowdown on
+    SELECT ... FROM users (production)". No values: the evidence doesn't give their units.
     """
     evidence = input["evidence"]
     subject = _anomaly_subject(Signal(evidence["signal"]), Metric(evidence["metric"]))
