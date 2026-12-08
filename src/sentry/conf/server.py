@@ -1558,8 +1558,8 @@ if os.environ.get("OPENAPIGENERATE", False):
         # it's identical to the choice value by monkey patching build_choice_description_list.
         "ENUM_GENERATE_CHOICE_DESCRIPTION": True,
         "LICENSE": {
-            "name": "FSL-1.1-Apache-2.0",
-            "url": "https://github.com/getsentry/sentry-api-schema?tab=License-1-ov-file",
+            "name": "Apache 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.html",
         },
         "PARSER_WHITELIST": ["rest_framework.parsers.JSONParser"],
         "POSTPROCESSING_HOOKS": [
