@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import path from 'node:path';
 /* eslint-enable import/no-nodejs-modules */
 
-import {defineRule, type ESTree} from '@oxlint/plugins';
+import {defineRule, type ESTree, type FixFn} from '@oxlint/plugins';
 
 interface Options {
   /** Import prefixes and the directories they stand for, such as `{sentry: 'static/app'}`. */
@@ -12,7 +12,8 @@ interface Options {
   routeFiles?: string[];
 }
 
-const importCallPattern = /\bimport\s*\(\s*(['"])([^'"]+)\1/gu;
+// Matches the specifier in `import('sentry/views/foo')`.
+const importCallPattern = /(?<=\bimport\s*\(\s*['"])[^'"]+/gu;
 
 // `views/foo/index.tsx`, `views/foo.tsx` and `views/foo` name the same module.
 function toModulePath(fileName: string): string {
@@ -27,6 +28,23 @@ function readFile(fileName: string): string {
   }
 }
 
+function resolveSpecifier(
+  specifier: string,
+  routePath: string,
+  cwd: string,
+  aliases: Map<string, string>
+): string | undefined {
+  if (specifier.startsWith('.')) {
+    return path.resolve(path.dirname(routePath), specifier);
+  }
+  const [prefix = '', ...rest] = specifier.split('/');
+  const aliasPath = aliases.get(prefix);
+  if (aliasPath === undefined) {
+    return undefined;
+  }
+  return path.resolve(cwd, aliasPath, ...rest);
+}
+
 /**
  * Whether a route file lazy-loads this file. Route files are read on each call,
  * so an edit to one applies to the next file linted, also in the LSP.
@@ -37,21 +55,15 @@ function isRouteModule(
   {aliases = {}, routeFiles = []}: Options
 ): boolean {
   const modulePath = toModulePath(path.resolve(cwd, fileName));
+  const aliasPaths = new Map(Object.entries(aliases));
   return routeFiles.some(routeFile => {
     const routePath = path.resolve(cwd, routeFile);
-    for (const match of readFile(routePath).matchAll(importCallPattern)) {
-      const specifier = match[2]!;
-      const [prefix = '', ...rest] = specifier.split('/');
-      const target = specifier.startsWith('.')
-        ? path.resolve(path.dirname(routePath), specifier)
-        : Object.hasOwn(aliases, prefix)
-          ? path.resolve(cwd, aliases[prefix]!, ...rest)
-          : undefined;
-      if (target !== undefined && toModulePath(target) === modulePath) {
-        return true;
-      }
-    }
-    return false;
+    return readFile(routePath)
+      .matchAll(importCallPattern)
+      .some(([specifier]) => {
+        const target = resolveSpecifier(specifier, routePath, cwd, aliasPaths);
+        return target !== undefined && toModulePath(target) === modulePath;
+      });
   });
 }
 
@@ -73,6 +85,12 @@ function findTopLevelDeclaration(body: ESTree.Program['body'], name: string) {
         return false;
     }
   });
+}
+
+// Back up over the statement's indentation and the newline before it, so removing
+// the statement removes its whole line.
+function lineStart(text: string, start: number): number {
+  return text.slice(0, start).search(/\n?[ \t]*$/u);
 }
 
 export const noDefaultExportsOutsideRoutes = defineRule({
@@ -98,79 +116,55 @@ export const noDefaultExportsOutsideRoutes = defineRule({
 
   create(context) {
     const options = (context.options[0] ?? {}) as Options;
+    let exempt: boolean | undefined;
+    const isExempt = () =>
+      (exempt ??= isRouteModule(context.filename, context.cwd, options));
 
-    function visitDeclaration(
+    function getFix(
       exported: ESTree.Node,
       declaration: ESTree.ExportDefaultDeclaration
-    ) {
+    ): FixFn | undefined {
       switch (exported.type) {
-        case 'ClassDeclaration':
-        case 'FunctionDeclaration': {
-          context.report({
-            node: declaration,
-            messageId: 'forbidden',
-            fix: exported.id
-              ? fixer => [
-                  fixer.replaceTextRange(
-                    [declaration.range[0], exported.range[0]],
-                    'export '
-                  ),
-                ]
-              : undefined,
-          });
-          return;
-        }
+        // `export default x as T` fixes the same way as `export default x`.
+        case 'TSAsExpression':
+          return getFix(exported.expression, declaration);
 
+        // `export default function foo() {}` becomes `export function foo() {}`.
+        case 'ClassDeclaration':
+        case 'FunctionDeclaration':
+          if (!exported.id) {
+            return undefined;
+          }
+          return fixer =>
+            fixer.replaceTextRange([declaration.range[0], exported.range[0]], 'export ');
+
+        // `function foo() {}` + `export default foo` becomes `export function foo() {}`.
         case 'Identifier': {
-          const declarationToExport = findTopLevelDeclaration(
+          const target = findTopLevelDeclaration(
             context.sourceCode.ast.body,
             exported.name
           );
-
-          context.report({
-            node: declaration,
-            messageId: 'forbidden',
-            fix: declarationToExport
-              ? fixer => {
-                  const text = context.sourceCode.getText();
-                  let removeStart = declaration.range[0];
-                  while (removeStart > 0 && ' \t'.includes(text[removeStart - 1]!)) {
-                    removeStart--;
-                  }
-                  if (removeStart > 0 && text[removeStart - 1] === '\n') {
-                    removeStart--;
-                  }
-                  return [
-                    fixer.insertTextBefore(declarationToExport, 'export '),
-                    fixer.removeRange([removeStart, declaration.range[1]]),
-                  ];
-                }
-              : undefined,
-          });
-          return;
+          if (!target) {
+            return undefined;
+          }
+          const start = lineStart(context.sourceCode.getText(), declaration.range[0]);
+          return fixer => [
+            fixer.insertTextBefore(target, 'export '),
+            fixer.removeRange([start, declaration.range[1]]),
+          ];
         }
 
-        case 'TSAsExpression':
-          visitDeclaration(exported.expression, declaration);
-          return;
-
         default:
-          context.report({node: declaration, messageId: 'forbidden'});
+          return undefined;
       }
-    }
-
-    let exempt: boolean | undefined;
-    function isExempt() {
-      exempt ??= isRouteModule(context.filename, context.cwd, options);
-      return exempt;
     }
 
     function reportExportedDefault(
       node: ESTree.ExportAllDeclaration | ESTree.ExportSpecifier,
       exported: ESTree.ModuleExportName | null
     ) {
-      const exportedName = exported?.type === 'Literal' ? exported.value : exported?.name;
-      if (exportedName === 'default' && !isExempt()) {
+      const name = exported?.type === 'Literal' ? exported.value : exported?.name;
+      if (name === 'default' && !isExempt()) {
         context.report({node, messageId: 'forbidden'});
       }
     }
@@ -181,7 +175,11 @@ export const noDefaultExportsOutsideRoutes = defineRule({
       },
       ExportDefaultDeclaration(node) {
         if (!isExempt()) {
-          visitDeclaration(node.declaration, node);
+          context.report({
+            node,
+            messageId: 'forbidden',
+            fix: getFix(node.declaration, node),
+          });
         }
       },
       ExportSpecifier(node) {

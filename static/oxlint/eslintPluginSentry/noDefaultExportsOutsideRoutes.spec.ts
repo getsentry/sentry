@@ -38,30 +38,29 @@ ruleTester.run(
   noDefaultExportsOutsideRoutes,
   {
     valid: [
-      ['aliased route', 'app/views/issues.tsx'],
-      ['folder route', 'app/views/issues/index.tsx'],
-      ['explicit index route', 'app/views/settings/index.tsx'],
-      ['multiline import', 'app/views/multiline.ts'],
-      ['double-quoted relative route', 'app/router/doubleQuoted.tsx'],
-      ['parent-relative route', 'app/relative/view.jsx'],
-    ]
-      .map(([_name, filename]) => ({code: routeModule, filename: filename!, options}))
-      .concat(
-        [
-          'function View() { return null; } export {View as default};',
-          "export * as default from './view';",
-          "export {default} from './view';",
-        ].map(code => ({code, filename: 'app/views/issues.tsx', options}))
-      ),
+      ...[
+        'app/views/issues.tsx', // aliased
+        'app/views/issues/index.tsx', // folder index
+        'app/views/settings/index.tsx', // explicit `/index` in the import
+        'app/views/multiline.ts', // import split over lines
+        'app/router/doubleQuoted.tsx', // double-quoted relative import
+        'app/relative/view.jsx', // parent-relative import
+      ].map(filename => ({code: routeModule, filename, options})),
+      ...[
+        'function View() { return null; } export {View as default};',
+        "export * as default from './view';",
+        "export {default} from './view';",
+      ].map(code => ({code, filename: 'app/views/issues.tsx', options})),
+    ],
     invalid: [
-      ['not a route', 'app/views/other.tsx'],
-      ['sibling of a route', 'app/views/issuesList.tsx'],
-      ['route file itself', 'app/router/routes.tsx'],
-      ['unknown alias', 'unknown/views/unaliased.tsx'],
-      ['route path outside the alias', 'views/issues.tsx'],
-    ].map(([_name, filename]) => ({
+      'app/views/other.tsx', // not a route
+      'app/views/issuesList.tsx', // sibling of a route
+      'app/router/routes.tsx', // the route file itself
+      'unknown/views/unaliased.tsx', // unknown alias
+      'views/issues.tsx', // route path outside the alias
+    ].map(filename => ({
       code: routeModule,
-      filename: filename!,
+      filename,
       options,
       errors: 1,
       output: 'export function View() { return null; }',
