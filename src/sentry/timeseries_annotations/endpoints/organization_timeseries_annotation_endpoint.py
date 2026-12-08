@@ -3,11 +3,11 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Sequence
 from datetime import UTC, datetime
 from functools import cmp_to_key
-from typing import Any
+from typing import Annotated, Any, NotRequired, TypedDict, cast
 
 from django.db.models import Q
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -21,6 +21,15 @@ from sentry.api.exceptions import ConflictError, ResourceDoesNotExist
 from sentry.api.paginator import SequencePaginator
 from sentry.api.serializers import serialize
 from sentry.api.utils import get_date_range_from_params
+from sentry.apidocs.descriptions import ApiDescription
+from sentry.apidocs.formats import JsonValue
+from sentry.apidocs.parameters import (
+    CursorQueryParam,
+    GlobalParams,
+    OrganizationParams,
+    VisibilityParams,
+)
+from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import resolve_actor
 from sentry.db.models.manager.base_query_set import BaseQuerySet
 from sentry.models.organization import Organization
@@ -70,18 +79,234 @@ def _external_writes_enabled(request: Request, organization: Organization) -> bo
     )
 
 
+class TimeseriesAnnotationActor(TypedDict):
+    type: Annotated[
+        str,
+        ApiDescription("user when a member created the annotation, or service_account."),
+    ]
+    id: Annotated[str, ApiDescription("The ID of the user or service account that created it.")]
+
+
+class TimeseriesAnnotationListItem(TypedDict):
+    """Fields shared by stored annotations and release rows."""
+
+    id: Annotated[str, ApiDescription("The annotation ID, or the release ID for a release row.")]
+    organizationId: Annotated[str, ApiDescription("The organization ID.")]
+    startTimestamp: Annotated[
+        datetime,
+        ApiDescription("When the annotation starts. For a release, this is the release date."),
+    ]
+    endTimestamp: Annotated[
+        datetime | None,
+        ApiDescription("When a range annotation ends. Null for a point annotation or a release."),
+    ]
+    intervalType: Annotated[
+        str,
+        ApiDescription("point for one timestamp, or range when endTimestamp is set."),
+    ]
+    annotationType: Annotated[
+        str,
+        ApiDescription(
+            "custom, feature_flag_change, inbound_filter_change, infrastructure_change, "
+            "releases, sdk_config_change_experimental, sdk_update, or sentry_outage."
+        ),
+    ]
+    pinned: Annotated[bool, ApiDescription("Whether the annotation is pinned. Releases are not.")]
+    title: Annotated[str, ApiDescription("Short label for the annotation or release.")]
+    description: Annotated[str, ApiDescription("Longer text for the annotation or release.")]
+    dateAdded: Annotated[
+        datetime,
+        ApiDescription("When the annotation was created. For a release, this is the release date."),
+    ]
+
+
+class StoredTimeseriesAnnotationListItem(TimeseriesAnnotationListItem):
+    projectId: Annotated[
+        str | None,
+        ApiDescription(
+            "The project this annotation belongs to. Null when it applies to the whole organization."
+        ),
+    ]
+    environmentId: Annotated[
+        str | None,
+        ApiDescription("The environment this annotation belongs to. Null when it is not limited."),
+    ]
+    scope: Annotated[
+        str,
+        ApiDescription("global, spans, logs, tracemetrics, errors, or occurrences."),
+    ]
+    severity: Annotated[str, ApiDescription("low, medium, or high.")]
+    tags: Annotated[
+        JsonValue | None,
+        ApiDescription("Caller-defined tags stored on the annotation. Null when it has none."),
+    ]
+    createdBy: Annotated[
+        TimeseriesAnnotationActor | None,
+        ApiDescription("Who created the annotation. Null when no actor was recorded."),
+    ]
+    createdByLabel: Annotated[
+        str | None,
+        ApiDescription("Display name stored for the creator. Null when none was stored."),
+    ]
+    dateUpdated: Annotated[datetime, ApiDescription("When the annotation was last updated.")]
+    rarityScore: Annotated[
+        float,
+        ApiDescription(
+            "How rare this annotation type is in the organization's retention window. "
+            "Higher means rarer, and the value is in the range (0, 1]."
+        ),
+    ]
+    rarityWindowDays: Annotated[
+        int,
+        ApiDescription("Days in the window used to compute rarityScore."),
+    ]
+
+
+TimeseriesAnnotationRow = TimeseriesAnnotationListItem | StoredTimeseriesAnnotationListItem
+
+
+class TimeseriesAnnotationKeysetPage(TypedDict):
+    data: Annotated[
+        list[TimeseriesAnnotationRow],
+        ApiDescription("Annotations and releases on this page, in list order."),
+    ]
+    annotationCursor: NotRequired[
+        Annotated[
+            str,
+            ApiDescription(
+                "Pass this back as annotationCursor, with the same sort and pin, to read the next page of stored annotations. Omitted when that source is finished."
+            ),
+        ]
+    ]
+    releaseCursor: NotRequired[
+        Annotated[
+            str,
+            ApiDescription(
+                "Pass this back as releaseCursor, with the same sort and pin, to read the next page of releases. Omitted when that source is finished."
+            ),
+        ]
+    ]
+
+
+TimeseriesAnnotationListBody = list[TimeseriesAnnotationRow] | TimeseriesAnnotationKeysetPage
+
+_SCOPE_PARAM = OpenApiParameter(
+    name="scope",
+    location="query",
+    required=False,
+    type=str,
+    many=True,
+    enum=["global", "spans", "logs", "tracemetrics", "errors", "occurrences"],
+    description="Limit stored annotations to these scopes. Repeat the parameter for more than one. Does not filter releases.",
+)
+_ANNOTATION_TYPE_PARAM = OpenApiParameter(
+    name="annotationType",
+    location="query",
+    required=False,
+    type=str,
+    many=True,
+    enum=[
+        "custom",
+        "feature_flag_change",
+        "inbound_filter_change",
+        "infrastructure_change",
+        "releases",
+        "sdk_config_change_experimental",
+        "sdk_update",
+        "sentry_outage",
+    ],
+    description="Limit the list to these types. Include releases to add release markers. Repeat the parameter for more than one. Omit it to return every stored type and releases.",
+)
+_SEVERITY_PARAM = OpenApiParameter(
+    name="severity",
+    location="query",
+    required=False,
+    type=str,
+    many=True,
+    enum=["low", "medium", "high"],
+    description="Limit stored annotations to these severities. Repeat the parameter for more than one. Does not filter releases.",
+)
+_SORT_PARAM = OpenApiParameter(
+    name="sort",
+    location="query",
+    required=False,
+    type=str,
+    enum=["timestamp", "-timestamp", "annotationType", "-annotationType"],
+    description="Order the list by this attribute. A leading - is descending. The default is timestamp, oldest first. Send the same value with the cursors.",
+)
+_PIN_PARAM = OpenApiParameter(
+    name="pin",
+    location="query",
+    required=False,
+    type=str,
+    enum=["pinned"],
+    description="Send pin=pinned to list pinned annotations before the others. Without it, pinned does not change order. Send the same value with the cursors.",
+)
+_PAGE_SIZE_PARAM = OpenApiParameter(
+    name="pageSize",
+    location="query",
+    required=False,
+    type=int,
+    description="Rows in one keyset page. The default and the maximum are 100. Sending pageSize, annotationCursor, or releaseCursor selects keyset pagination instead of cursor and per_page.",
+)
+_ANNOTATION_CURSOR_PARAM = OpenApiParameter(
+    name="annotationCursor",
+    location="query",
+    required=False,
+    type=str,
+    description="Cursor for stored annotations from the previous keyset page. Omit it on the first page. Omit it on a later page when the previous response had no annotationCursor.",
+)
+_RELEASE_CURSOR_PARAM = OpenApiParameter(
+    name="releaseCursor",
+    location="query",
+    required=False,
+    type=str,
+    description="Cursor for releases from the previous keyset page. Omit it on the first page. Omit it on a later page when the previous response had no releaseCursor.",
+)
+
+
 @extend_schema(tags=["Timeseries Annotations"])
 @cell_silo_endpoint
 class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
     owner = ApiOwner.DATA_BROWSING
     publish_status = {
-        "GET": ApiPublishStatus.EXPERIMENTAL,
+        "GET": ApiPublishStatus.PUBLIC,
         "POST": ApiPublishStatus.EXPERIMENTAL,
         "PUT": ApiPublishStatus.EXPERIMENTAL,
     }
     permission_classes = (TimeseriesAnnotationPermission,)
 
-    def get(self, request: Request, organization: Organization) -> Response:
+    @extend_schema(
+        operation_id="listOrganizationTimeseriesAnnotations",
+        summary="List an Organization's Timeseries Annotations",
+        parameters=[
+            GlobalParams.ORG_ID_OR_SLUG,
+            GlobalParams.STATS_PERIOD,
+            GlobalParams.START,
+            GlobalParams.END,
+            GlobalParams.ENVIRONMENT,
+            OrganizationParams.PROJECT,
+            _SCOPE_PARAM,
+            _ANNOTATION_TYPE_PARAM,
+            _SEVERITY_PARAM,
+            _SORT_PARAM,
+            _PIN_PARAM,
+            _PAGE_SIZE_PARAM,
+            _ANNOTATION_CURSOR_PARAM,
+            _RELEASE_CURSOR_PARAM,
+            CursorQueryParam,
+            VisibilityParams.PER_PAGE,
+        ],
+        responses={
+            200: inline_sentry_response_serializer(
+                "OrganizationTimeseriesAnnotationListResponse",
+                TimeseriesAnnotationListBody,
+            ),
+        },
+    )
+    def get(
+        self, request: Request, organization: Organization
+    ) -> Response[TimeseriesAnnotationListBody]:
         """
         List an organization's timeseries annotations overlapping a time window.
 
@@ -117,19 +342,22 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
         sort = _parse_sort(request)
 
         if _uses_keyset(request):
-            return _keyset_page(
-                request,
-                organization,
-                projects=projects,
-                project_ids=project_ids,
-                environment_ids=environment_ids,
-                start=start,
-                end=end,
-                scopes=scopes,
-                types=types,
-                severities=severities,
-                include_releases=include_releases,
-                sort=sort,
+            return cast(
+                "Response[TimeseriesAnnotationListBody]",
+                _keyset_page(
+                    request,
+                    organization,
+                    projects=projects,
+                    project_ids=project_ids,
+                    environment_ids=environment_ids,
+                    start=start,
+                    end=end,
+                    scopes=scopes,
+                    types=types,
+                    severities=severities,
+                    include_releases=include_releases,
+                    sort=sort,
+                ),
             )
 
         annotations: list[TimeseriesAnnotation] = []
@@ -175,15 +403,18 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
 
         # Rarity is computed in context of retention period, hardcoded to max 90d.
         counts, window_days = annotation_type_counts(organization)
-        return self.paginate(
-            request=request,
-            paginator=SequencePaginator(list(enumerate(rows))),
-            on_results=lambda page: _serialize_page(
-                page,
-                request.user,
-                organization.id,
-                rarity_counts=counts,
-                rarity_window_days=window_days,
+        return cast(
+            "Response[TimeseriesAnnotationListBody]",
+            self.paginate(
+                request=request,
+                paginator=SequencePaginator(list(enumerate(rows))),
+                on_results=lambda page: _serialize_page(
+                    page,
+                    request.user,
+                    organization.id,
+                    rarity_counts=counts,
+                    rarity_window_days=window_days,
+                ),
             ),
         )
 
@@ -381,7 +612,7 @@ def _keyset_page(
     severities: Sequence[int],
     include_releases: bool,
     sort: ListSort,
-) -> Response:
+) -> Response[TimeseriesAnnotationKeysetPage]:
     """One merged page. Each source is limited, then the two slices share one order."""
     page_size = _page_size(request)
     # A continuation sends at least one cursor. A missing cursor on that request means
@@ -459,7 +690,7 @@ def _keyset_page(
         )
         if release_cursor is not None:
             body["releaseCursor"] = _format_cursor(release_cursor, sort)
-    return Response(body)
+    return cast("Response[TimeseriesAnnotationKeysetPage]", Response(body))
 
 
 def _annotation_slice(

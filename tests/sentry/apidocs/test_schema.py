@@ -8,6 +8,7 @@ from rest_framework.request import Request
 
 import sentry.apidocs.extensions  # noqa: F401
 from sentry.agent_handoff.endpoints.claim_agent_handoff import ClaimAgentHandoffEndpoint
+from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint
 from sentry.api.endpoints.organization_events import OrganizationEventsEndpoint
 from sentry.api.endpoints.organization_events_timeseries import OrganizationEventsTimeseriesEndpoint
@@ -23,6 +24,9 @@ from sentry.core.endpoints.organization_member_details import OrganizationMember
 from sentry.core.endpoints.organization_member_index import OrganizationMemberIndexEndpoint
 from sentry.dashboards.endpoints.organization_dashboards import OrganizationDashboardsEndpoint
 from sentry.replays.endpoints.organization_replay_index import OrganizationReplayIndexEndpoint
+from sentry.timeseries_annotations.endpoints.organization_timeseries_annotation_endpoint import (
+    OrganizationTimeseriesAnnotationEndpoint,
+)
 from sentry.workflow_engine.endpoints.organization_detector_index import (
     OrganizationDetectorIndexEndpoint,
 )
@@ -299,3 +303,76 @@ def test_timeseries_transformation_parameter_serialization() -> None:
         0: [SmaSmoothTransformation(mode="sma", window_size=3), FillTransformation(mode="locf")],
         1: [FillTransformation(mode="zero")],
     }
+
+
+def test_timeseries_annotation_list_get_is_public() -> None:
+    import os
+
+    assert OrganizationTimeseriesAnnotationEndpoint.publish_status == {
+        "GET": ApiPublishStatus.PUBLIC,
+        "POST": ApiPublishStatus.EXPERIMENTAL,
+        "PUT": ApiPublishStatus.EXPERIMENTAL,
+    }
+    # Pytest does not install the OpenAPI hooks. These are the ones
+    # `make build-api-docs` runs, limited to this endpoint.
+    os.environ["OPENAPIGENERATE"] = "1"
+    try:
+        _assert_public_annotation_list_schema()
+    finally:
+        os.environ.pop("OPENAPIGENERATE", None)
+
+
+def _assert_public_annotation_list_schema() -> None:
+    from unittest.mock import patch
+
+    from drf_spectacular.drainage import GENERATOR_STATS, reset_generator_stats
+    from drf_spectacular.settings import patched_settings
+
+    with (
+        patch("sentry.apidocs.hooks.__write_ownership_data"),
+        patched_settings(
+            {
+                "PREPROCESSING_HOOKS": ["sentry.apidocs.hooks.custom_preprocessing_hook"],
+                "POSTPROCESSING_HOOKS": [
+                    "sentry.apidocs.hooks.custom_postprocessing_hook",
+                    "drf_spectacular.hooks.postprocess_schema_enum_id_removal",
+                    "sentry.apidocs.hooks.relative_paths_hook",
+                ],
+                "SERVERS": [{"url": "https://sentry.io/api/0"}],
+                "AUTHENTICATION_WHITELIST": [
+                    "sentry.api.authentication.UserAuthTokenAuthentication"
+                ],
+            }
+        ),
+    ):
+        reset_generator_stats()
+        schema = generate_schema(
+            "api/0/organizations/<str:organization_id_or_slug>/timeseries-annotations/",
+            view=OrganizationTimeseriesAnnotationEndpoint,
+        )
+    assert not GENERATOR_STATS, list(GENERATOR_STATS._warn_cache) + list(
+        GENERATOR_STATS._error_cache
+    )
+    path, path_item = next(iter(schema["paths"].items()))
+    assert path.endswith("/organizations/{organization_id_or_slug}/timeseries-annotations/")
+    assert set(path_item) == {"get"}
+    operation = path_item["get"]
+    assert operation["operationId"] == "listOrganizationTimeseriesAnnotations"
+    assert operation["summary"] == "List an Organization's Timeseries Annotations"
+    assert operation["tags"] == ["Timeseries Annotations"]
+    assert operation["x-sentry-project-scope"] == "filter"
+    parameter_names = {parameter["name"] for parameter in operation["parameters"]}
+    assert {
+        "organization_id_or_slug",
+        "project",
+        "sort",
+        "pin",
+        "pageSize",
+        "annotationCursor",
+        "releaseCursor",
+    } <= parameter_names
+    assert all(parameter.get("description") for parameter in operation["parameters"])
+    assert operation["responses"]["200"]["content"]["application/json"]["schema"]
+    from sentry.apidocs.response_coverage import find_violations
+
+    assert not find_violations(schema)
