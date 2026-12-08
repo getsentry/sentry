@@ -29,7 +29,6 @@ from sentry.lang.native.utils import Backoff
 from sentry.models.project import Project
 from sentry.net.http import Session
 from sentry.objectstore import UsecaseId, get_internal_download_url, get_session
-from sentry.symbolicator.tools import ToolInvokeError
 from sentry.utils import metrics
 
 MAX_ATTEMPTS = 3
@@ -135,6 +134,12 @@ def pool_for_function(function: SymbolicatorFunction) -> SymbolicatorPools:
             return SymbolicatorPools.default
         case SymbolicatorFunction.tool:
             return SymbolicatorPools.tool
+
+
+class ToolInvokeError(Enum):
+    NOT_FOUND = "not_found"
+    UNAVAILABLE = "unavailable"
+    UNKNOWN = "unknown"
 
 
 class Symbolicator:

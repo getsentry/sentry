@@ -9,23 +9,19 @@ from sentry.lang.native.symbolicator import (
     Symbolicator,
     SymbolicatorFunction,
     SymbolicatorTaskKind,
+    ToolInvokeError,
 )
 from sentry.models.eventattachment import V2_PREFIX, EventAttachment
 from sentry.models.project import Project
 from sentry.services import eventstore
 
 
-class ToolInvokeError(Enum):
-    NOT_FOUND = "not_found"
-    UNAVAILABLE = "unavailable"
-    UNKNOWN = "unknown"
-
-    def to_response(self) -> Response:
-        if self == ToolInvokeError.NOT_FOUND:
-            return Response({"detail": "Symbolicator not found"}, status=404)
-        elif self == ToolInvokeError.UNAVAILBLE:
-            return Response({"detail": "Symbolicator not found"}, status=503)
-        return Response({"detail": "Unknown symbolication error"}, status=500)
+def tool_invoke_error_to_response(resp) -> Response:
+    if resp == ToolInvokeError.NOT_FOUND:
+        return Response({"detail": "Symbolicator not found"}, status=404)
+    elif resp == ToolInvokeError.UNAVAILBLE:
+        return Response({"detail": "Symbolicator not found"}, status=503)
+    return Response({"detail": "Unknown symbolication error"}, status=500)
 
 
 class GetBlobPathError(Enum):
@@ -93,7 +89,7 @@ def get_minidump_metadata(user: RequestPrincipal, project: Project, event_id: st
     response = symbolicator.get_minidump_metadata(blob_path.removeprefix(V2_PREFIX))
 
     if isinstance(response, ToolInvokeError):
-        return response.to_response()
+        return tool_invoke_error_to_response(response)
 
     if response is None or response.get("status") == "failed":
         return Response({"detail": "Symbolicator failed to read the minidump"}, status=502)
