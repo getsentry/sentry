@@ -23,7 +23,7 @@ from sentry.similarity import _make_index_backend, features
 from sentry.tasks.maintain_issue_merge_and_unmerge_operations import advance_if_events_moved
 from sentry.tasks.merge import merge_groups, start_merge_groups
 from sentry.tasks.post_process import fetch_buffered_group_stats
-from sentry.tasks.run_merge_operation import run_merge_operation
+from sentry.tasks.run_merge_operation import LEASE, run_merge_operation
 from sentry.taskworker.selfchain_idempotency import already_spawned, mark_spawned
 from sentry.testutils.cases import SnubaTestCase, TestCase, TransactionTestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
@@ -248,6 +248,7 @@ class ResumableMergeTest(TestCase):
             patch.object(run_merge_operation, "delay") as dispatch,
         ):
             run_merge_operation(self.project.id, operation.id)
+            operation.update(lease_expires_at=before_now(minutes=1))
             with patch(
                 "sentry.tasks.run_merge_operation.killswitch_matches_context", return_value=True
             ):
@@ -255,11 +256,29 @@ class ResumableMergeTest(TestCase):
                 operation.refresh_from_db()
                 assert operation.status == OperationStatus.QUEUED
                 assert operation.worker_token is None
+                assert operation.lease_expires_at is None
                 run_merge_operation(self.project.id, operation.id)
                 assert Group.objects.filter(id=source.id).exists()
             run_merge_operation(self.project.id, operation.id)
         sample.assert_called_once()
         assert not Group.objects.filter(id=source.id).exists()
+
+    def test_paused_task_cannot_release_a_replacement_workers_claim(self) -> None:
+        operation = self.create_merge([self.create_group()], self.create_group())
+        first_token = operation.claim(lease_duration=LEASE)
+        assert first_token is not None
+        operation.update(lease_expires_at=before_now(minutes=1))
+        replacement_token = operation.claim(lease_duration=LEASE)
+        assert replacement_token is not None
+
+        with patch(
+            "sentry.tasks.run_merge_operation.killswitch_matches_context", return_value=True
+        ):
+            run_merge_operation(self.project.id, operation.id, str(first_token))
+
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.MOVING
+        assert operation.worker_token == replacement_token
 
 
 class ConcurrentMergeTest(TransactionTestCase):

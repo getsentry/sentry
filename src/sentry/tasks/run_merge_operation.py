@@ -48,10 +48,12 @@ def run_merge_operation(
     )
     if operation is None:
         return True
-    paused = killswitch_matches_context("merge.killswitch-projects", {"project_id": project_id})
+    if killswitch_matches_context("merge.killswitch-projects", {"project_id": project_id}):
+        if worker_token is not None:
+            release_claim(operation, UUID(worker_token), OperationStatus.QUEUED)
+        return True
+
     if worker_token is None:
-        if paused:
-            return True
         token = operation.claim(lease_duration=LEASE)
         if token is None:
             return True
@@ -62,9 +64,6 @@ def run_merge_operation(
         token = UUID(worker_token)
         if not operation.renew_move_lease(token, LEASE):
             return True
-    if paused:
-        release_claim(operation, token, OperationStatus.QUEUED)
-        return True
     try:
         if operation.batch_cursor.get("source_index") == len(operation.source_group_ids):
             return send_end_merge(operation, token)

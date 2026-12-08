@@ -231,19 +231,22 @@ class IssueUnmergeOperation(BaseIssueOperation):
 def release_claim(
     operation: IssueMergeOperation | IssueUnmergeOperation, token: UUID, status: OperationStatus
 ) -> bool:
-    """Return whether the worker still owned this batch and released its claim."""
-    updated = (
-        type(operation)
-        .objects.filter(
-            project_id=operation.project_id,
-            id=operation.id,
-            status=OperationStatus.MOVING,
-            worker_token=token,
+    """Return whether this worker released its claim."""
+    owned = type(operation).objects.filter(
+        project_id=operation.project_id,
+        id=operation.id,
+        status=OperationStatus.MOVING,
+        worker_token=token,
+    )
+    # Pausing just gives up ownership. A failure must still apply to the current batch.
+    if status != OperationStatus.QUEUED:
+        owned = owned.filter(
             lease_expires_at__gt=Now(),
             batch_cursor=operation.batch_cursor,
             destination_group_id=operation.destination_group_id,
         )
-        .update(status=status, worker_token=None, lease_expires_at=None, date_updated=Now())
+    updated = owned.update(
+        status=status, worker_token=None, lease_expires_at=None, date_updated=Now()
     )
     return updated == 1
 
