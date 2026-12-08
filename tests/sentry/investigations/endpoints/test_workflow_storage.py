@@ -1,5 +1,5 @@
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 from django.db import router, transaction
@@ -13,8 +13,16 @@ from sentry.investigations.services.workflow_runtime import workflow_launch_requ
 from sentry.investigations.tasks import handle_workflow_run_events
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services.notebooks import default_notebook_title
+from sentry.seer.models.workflow import (
+    SeerWorkflowExecutionStatus,
+    SeerWorkflowRun,
+    SeerWorkflowRunExecution,
+    SeerWorkflowRunStatus,
+    SeerWorkflowStrategy,
+)
 from sentry.service_accounts.services.service_account import service_account_service
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
@@ -75,6 +83,35 @@ class WorkflowStorageTest(APITestCase):
             "destination": {"projectIds": []},
         }
 
+    def finish_run(self, status: str = "succeeded") -> None:
+        update = {
+            "version": 1,
+            "run": {"status": status},
+            "nodes": [{**self.leaf, "status": status}],
+        }
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.put(self.url, update, format="json", **self.system)
+        assert response.status_code == 204, response.data
+
+    def start_scheduled_investigation(self) -> tuple[SeerWorkflowRun, SeerWorkflowRunExecution]:
+        """Start a scheduled investigation whose output is this run's notebook."""
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        config = Factories.create_seer_workflow_config(
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+        )
+        automation_run = Factories.create_seer_workflow_run(
+            self.organization, workflow_config=config, status=SeerWorkflowRunStatus.RUNNING
+        )
+        execution = Factories.create_seer_workflow_run_execution(
+            automation_run, status=SeerWorkflowExecutionStatus.RUNNING
+        )
+        Factories.create_seer_workflow_output_link(
+            execution,
+            notebook_id=WorkflowRun.objects.get(uuid=self.run_id).checkpoint["notebook_id"],
+        )
+        return automation_run, execution
+
     def test_manual_seed_with_metric_references_opens_its_own_notebook(self) -> None:
         self.payload["definition"]["name"] = "breached_metrics"
         self.checkpoint["input"] = {
@@ -88,6 +125,118 @@ class WorkflowStorageTest(APITestCase):
             NotebookWorkflowRun.objects.get(run_id=self.run_id).notebook.source_type
             != NotebookSourceType.METRIC_OPEN_PERIOD
         )
+
+    def test_successful_run_completes_automation_execution(self) -> None:
+        automation_run, execution = self.start_scheduled_investigation()
+
+        with self.tasks():
+            self.finish_run()
+
+        execution.refresh_from_db()
+        automation_run.refresh_from_db()
+        assert execution.status == SeerWorkflowExecutionStatus.COMPLETE
+        assert execution.extras == {}
+        assert automation_run.status == SeerWorkflowRunStatus.COMPLETE
+
+    def test_failed_run_fails_automation_execution(self) -> None:
+        automation_run, execution = self.start_scheduled_investigation()
+
+        with self.tasks():
+            self.finish_run("failed")
+
+        execution.refresh_from_db()
+        automation_run.refresh_from_db()
+        assert execution.status == SeerWorkflowExecutionStatus.FAILED
+        assert execution.extras["error"]["code"] == "investigation_failed"
+        assert automation_run.status == SeerWorkflowRunStatus.FAILED
+
+    def test_cancelled_run_fails_automation_execution(self) -> None:
+        _, execution = self.start_scheduled_investigation()
+
+        with self.tasks():
+            self.finish_run("cancelled")
+
+        execution.refresh_from_db()
+        assert execution.status == SeerWorkflowExecutionStatus.FAILED
+        assert execution.extras["error"]["code"] == "investigation_cancelled"
+
+    def test_automation_execution_waits_for_every_linked_run(self) -> None:
+        _, execution = self.start_scheduled_investigation()
+        other_run_id = str(uuid4())
+        other_url = reverse(self.endpoint, args=[self.organization.slug, other_run_id])
+        other = {
+            **self.payload,
+            "run": {**self.checkpoint, "id": other_run_id, "request_id": str(uuid4())},
+            "nodes": [{**self.leaf, "id": str(uuid4()), "workflow_run_id": other_run_id}],
+        }
+        response = self.client.post(other_url, other, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        Factories.create_seer_workflow_output_link(
+            execution,
+            notebook_id=WorkflowRun.objects.get(uuid=other_run_id).checkpoint["notebook_id"],
+        )
+
+        with self.tasks():
+            self.finish_run()
+
+        execution.refresh_from_db()
+        assert execution.status == SeerWorkflowExecutionStatus.RUNNING
+
+    @patch("sentry.seer_workflow_outputs.tasks.finish_investigation_executions.delay")
+    @patch("sentry.seer.entrypoints.operator.process_investigation_updates.delay")
+    def test_investigation_updates_on_finished_run(
+        self, update_entrypoints: MagicMock, finish_executions: MagicMock
+    ) -> None:
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        notebook_id = WorkflowRun.objects.get(uuid=self.run_id).checkpoint["notebook_id"]
+
+        self.finish_run()
+
+        finish_executions.assert_called_once_with(investigation_id=notebook_id)
+        # Only called for non-manual breached metric runs
+        update_entrypoints.assert_not_called()
+
+    @patch("sentry.seer_workflow_outputs.tasks.finish_investigation_executions.delay")
+    @patch("sentry.seer.entrypoints.operator.process_investigation_updates.delay")
+    def test_investigation_updates_on_manual_breached_metric_run(
+        self, update_entrypoints: MagicMock, finish_executions: MagicMock
+    ) -> None:
+        self.payload["definition"]["name"] = "breached_metrics"
+        self.checkpoint["input"] = {"type": "manual", "prompt": "Compare these incidents"}
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        notebook_id = WorkflowRun.objects.get(uuid=self.run_id).checkpoint["notebook_id"]
+
+        self.finish_run()
+
+        finish_executions.assert_called_once_with(investigation_id=notebook_id)
+        # Only called for non-manual breached metric runs
+        update_entrypoints.assert_not_called()
+
+    @patch("sentry.seer_workflow_outputs.tasks.finish_investigation_executions.delay")
+    @patch("sentry.seer.entrypoints.operator.process_investigation_updates.delay")
+    def test_investigation_updates_on_archive_notebook(
+        self, update_entrypoints: MagicMock, finish_executions: MagicMock
+    ) -> None:
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        notebook = Notebook.objects.get(
+            pk=WorkflowRun.objects.get(uuid=self.run_id).checkpoint["notebook_id"]
+        )
+        self.login_as(self.user)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.delete(
+                f"/api/0/organizations/{self.organization.slug}/notebooks/{notebook.id}/",
+                {"notebookVersion": notebook.version},
+                format="json",
+            )
+        assert response.status_code == 204, response.data
+
+        finish_executions.assert_called_once_with(investigation_id=notebook.id)
+        # Only called for non-manual breached metric runs
+        update_entrypoints.assert_not_called()
 
     def test_monitor_launch_can_name_its_preallocated_draft(self) -> None:
         notebook = self.create_notebook(
@@ -578,6 +727,35 @@ class WorkflowStorageTest(APITestCase):
         assert detail.data["workflowReport"]["primaryHypothesisId"] == card["id"]
         assert card["agentVerdict"]["supportingEvidenceIds"] == [card["evidence"][0]["id"]]
         assert card["verificationSteps"][0]["evidence"][0]["url"] == evidence["url"]
+
+    def test_report_exposes_people_from_the_completed_participants_node(self) -> None:
+        output = {
+            "participants": [
+                {"name": "Alex Chen", "email": "alex@example.com", "extra": "ignored"},
+                {"name": "Sam Lee"},
+                {"email": "nameless@example.com"},
+            ]
+        }
+        self.leaf.update(
+            node_id="participants",
+            state={"output_schema": "ParticipantsArtifact", "output": output},
+        )
+        assert (
+            self.client.post(self.url, self.payload, format="json", **self.system).status_code
+            == 200
+        )
+        notebook = NotebookWorkflowRun.objects.get(run_id=self.run_id).notebook
+        self.login_as(self.user)
+        detail = f"/api/0/organizations/{self.organization.slug}/notebooks/{notebook.id}/"
+        assert "participants" not in self.client.get(detail).data["workflowReport"]
+
+        update = {"version": 1, "run": {}, "nodes": [{**self.leaf, "status": "succeeded"}]}
+        response = self.client.put(self.url, update, format="json", **self.system)
+        assert response.status_code == 204, response.data
+        assert self.client.get(detail).data["workflowReport"]["participants"] == [
+            {"name": "Alex Chen", "email": "alex@example.com"},
+            {"name": "Sam Lee"},
+        ]
 
     def test_unrelated_workflow_does_not_promise_hypotheses(self) -> None:
         self.leaf.update(

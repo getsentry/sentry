@@ -74,7 +74,7 @@ function getSortOptions({isOnlyPrebuilt}: {isOnlyPrebuilt: boolean}) {
   return options;
 }
 
-function ManageDashboards() {
+export default function ManageDashboards() {
   const organization = useOrganization();
   useAutoOpenSeerExplorer();
   const queryClient = useQueryClient();
@@ -386,5 +386,3 @@ function ManageDashboards() {
 const PaginationRow = styled(Pagination)`
   margin-bottom: ${p => p.theme.space['2xl']};
 `;
-
-export default ManageDashboards;

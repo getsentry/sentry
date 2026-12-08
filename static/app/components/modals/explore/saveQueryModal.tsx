@@ -28,7 +28,7 @@ export type SaveQueryModalProps = {
 
 type Props = ModalRenderProps & SaveQueryModalProps;
 
-function SaveQueryModal({
+export function SaveQueryModal({
   Header,
   Body,
   Footer,
@@ -155,8 +155,6 @@ function SaveQueryModal({
     </Fragment>
   );
 }
-
-export default SaveQueryModal;
 
 const StarredWrapper = styled('div')`
   display: flex;

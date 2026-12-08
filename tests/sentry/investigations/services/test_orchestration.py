@@ -322,6 +322,7 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
         self.creator = self.account_creator(id=910001, project_ids=[self.project.id])
 
     def account_creator(self, organization: Organization | None = None, **kwargs: Any) -> ActorId:
+        kwargs.setdefault("scope_list", ["org:read", "seer:write"])
         with outbox_runner():
             account = self.create_service_account(
                 organization=organization or self.organization, **kwargs
@@ -405,6 +406,9 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
         other_organization = self.create_organization()
         foreign_creator = self.account_creator(organization=other_organization)
         unprivileged_creator = self.account_creator(name="no-access", scope_list=["event:read"])
+        read_only_creator = self.account_creator(
+            name="read-only", scope_list=["org:read"], project_ids=[self.project.id]
+        )
         inactive_project = self.create_project(
             organization=self.organization, status=ObjectStatus.PENDING_DELETION
         )
@@ -428,6 +432,7 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
             ({"creator": ActorId(ActorType.USER, True)}, NotebookValidationError),
             ({"creator": foreign_creator}, PermissionDenied),
             ({"creator": unprivileged_creator}, PermissionDenied),
+            ({"creator": read_only_creator}, PermissionDenied),
             ({"project_ids": [unlinked_project.id]}, PermissionDenied),
             ({"creator": ActorId(ActorType.USER, self.create_user().id)}, PermissionDenied),
             ({"creator": ActorId(ActorType.USER, inactive_user.id)}, PermissionDenied),

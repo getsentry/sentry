@@ -17,6 +17,7 @@ from slack_sdk.models.metadata import (
     EntityPayload,
     EntityTitle,
     EntityUserField,
+    EntityUserIDField,
     ExternalRef,
     FileEntityFields,
     IncidentEntityFields,
@@ -25,10 +26,13 @@ from slack_sdk.models.metadata import (
 
 from sentry import features
 from sentry.constants import ObjectStatus
+from sentry.identity.services.identity import identity_service
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration import RpcIntegration, integration_service
+from sentry.investigations.types import InvestigationParticipant
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.notebooks.models import Notebook
+from sentry.users.services.user.service import user_service
 
 WORK_OBJECTS_FEATURE = "organizations:investigations-first-class-slack"
 USER_TYPE = "slack#/types/user"
@@ -50,6 +54,20 @@ class LabelledCustomField(EntityCustomField):
 
     def to_dict(self) -> dict[str, Any]:
         return {"label": self.label, **super().to_dict()}
+
+
+class RefreshableEntityMetadata(EntityMetadata):
+    """slack_sdk has no `is_refreshable` yet, so this sends it when it's set."""
+
+    def __init__(self, *, is_refreshable: bool | None = None, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.is_refreshable = is_refreshable
+
+    def to_dict(self) -> dict[str, Any]:
+        data = super().to_dict()
+        if self.is_refreshable is not None:
+            data["is_refreshable"] = self.is_refreshable
+        return data
 
 
 def _org_link_regexes(path: str) -> list[re.Pattern[str]]:
@@ -188,14 +206,52 @@ def create_external_ref(
     return ExternalRef(id=f"{organization_id}:{object_id}", type=link_type.value)
 
 
-def named_users(names: Sequence[str], limit: int = MAX_USERS) -> list[EntityArrayItemField]:
+def slack_users(
+    *,
+    integration: Integration | RpcIntegration,
+    organization_id: int,
+    people: Sequence[InvestigationParticipant],
+    limit: int = MAX_USERS,
+) -> list[EntityArrayItemField]:
     """
-    The first `limit` names, then "+N more". Always plain names, even for people who've linked
-    Slack, so every card reads the same.
+    The first `limit` people, then "+N more". A person whose email belongs to a verified org
+    member with a linked Slack identity is tagged as that Slack user; anyone else shows by name.
     """
-    users = [EntityUserField(text=name) for name in names[:limit]]
-    if len(names) > limit:
-        users.append(EntityUserField(text=f"+{len(names) - limit} more"))
+    total = len(people)
+    people = people[:limit]
+    emails = [person["email"] for person in people if "email" in person]
+    user_ids = {
+        useremail.email.lower(): user.id
+        for user in (
+            user_service.get_many_by_email(emails=emails, organization_id=organization_id)
+            if emails
+            else []
+        )
+        for useremail in user.useremails
+        if useremail.is_verified
+    }
+    users: list[EntityUserIDField | EntityUserField] = []
+    for person in people:
+        user_id = user_ids.get(person.get("email", "").lower())
+        # TODO(Leander): We can't replace this with one RPC call yet, since `get_identities` expects
+        # one user, so looping this for now.
+        identity = (
+            identity_service.get_identity(
+                filter={
+                    "user_id": user_id,
+                    "provider_type": integration.provider,
+                    "provider_ext_id": integration.external_id,
+                }
+            )
+            if user_id is not None
+            else None
+        )
+        if identity is not None:
+            users.append(EntityUserIDField(user_id=identity.external_id))
+        else:
+            users.append(EntityUserField(text=person["name"]))
+    if total > limit:
+        users.append(EntityUserField(text=f"+{total - limit} more"))
     return [EntityArrayItemField(type=USER_TYPE, user=user) for user in users]
 
 
@@ -243,15 +299,17 @@ def build_entity(
     fields: EntityFields,
     custom_fields: Sequence[EntityCustomField | None],
     display_order: Sequence[str],
+    is_refreshable: bool | None = None,
 ) -> EntityMetadata:
     """
     A Work Object entity, sent as `metadata=EventAndEntityMetadata(entities=[...])` to
     `chat.unfurl` or `chat.postMessage`, or as the flexpane's `metadata` to
-    `entity.presentDetails`.
+    `entity.presentDetails`. `is_refreshable=False` hides the card's refresh button.
     """
     present_custom_fields = [field for field in custom_fields if field is not None]
     present = {*fields.to_dict(), *(field.key for field in present_custom_fields)}
-    return EntityMetadata(
+    return RefreshableEntityMetadata(
+        is_refreshable=is_refreshable,
         url=url,
         app_unfurl_url=app_unfurl_url or None,
         external_ref=create_external_ref(
