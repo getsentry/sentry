@@ -211,7 +211,7 @@ class SlackIntegration(
                 channel=channel_id,
                 ts=message_ts,
                 text=renderable["text"],
-                # Slack refuses an edit with no text and no blocks, unless blocks is an empty list.
+                # Send an empty list if there's a Work Object, or Slack errors with no_text.
                 blocks=renderable["blocks"] if renderable["blocks"] or metadata else None,
                 attachments=renderable.get("attachments"),
                 # slack_sdk serializes EventAndEntityMetadata itself, but chat_update's type hint
