@@ -1,7 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
-from uuid import UUID
 
 import pytest
 from rest_framework.response import Response
@@ -160,7 +159,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         self.produce.assert_not_called()
         notebook = Notebook.objects.get(organization=self.organization)
         assert notebook.source_type == NotebookSourceType.DETECTOR
-        assert notebook.source_key == str(UUID(investigation.id))
+        assert notebook.source_key == investigation.id
         assert notebook.source["type"] == "detector"
         assert notebook.source["ref"] == {
             "detectorId": self.detector.id,

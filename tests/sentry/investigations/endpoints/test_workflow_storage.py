@@ -258,7 +258,7 @@ class WorkflowStorageTest(APITestCase):
         notebook = self.create_notebook(
             organization=self.organization,
             source_type=NotebookSourceType.DETECTOR,
-            source_key=self.checkpoint["request_id"],
+            source_key=uuid4().hex,
             source_revision=1,
             title="Investigating errors spike (production)",
         )
@@ -273,7 +273,7 @@ class WorkflowStorageTest(APITestCase):
         notebook = self.create_notebook(
             organization=self.organization,
             source_type=NotebookSourceType.DETECTOR,
-            source_key=self.checkpoint["request_id"],
+            source_key=uuid4().hex,
             source_revision=1,
             title="Checkout outage",
         )

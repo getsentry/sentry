@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, assert_never
-from uuid import UUID
 
 from django.db import router, transaction
 
@@ -54,21 +53,19 @@ def start_detector_investigation_workflow(
     viewer = resolve_investigation_service_account(
         organization=organization, account_id=service_account_id, project_ids=project_ids
     )
-    # Detectors send hex; the run's request ID is hyphenated.
-    source_key = str(UUID(request_id))
     notebook, _ = get_or_create_source_notebook(
         organization=organization,
-        source_key=source_key,
+        source_key=request_id,
         create=lambda revision: create_notebook(
             organization=organization,
             created_by_id=None,
             created_by_service_account_id=service_account_id,
             title=anomaly_investigation_title(input),
             source_type=NotebookSourceType.DETECTOR,
-            source_key=source_key,
+            source_key=request_id,
             source={
                 "type": NotebookSourceType.DETECTOR,
-                "ref": {"detectorId": input["detectorId"], "occurrenceId": source_key},
+                "ref": {"detectorId": input["detectorId"], "occurrenceId": request_id},
                 "snapshot": dict(input),
             },
             source_revision=revision,
@@ -119,9 +116,6 @@ def anomaly_investigation_title(input: AnomalyInput) -> str:
     return " ".join(words)
 
 
-_TITLE_DIMENSION_CHARS = 80
-
-
 def _delete_unbound_notebook(notebook: Notebook) -> None:
     """Nothing will ever write to a notebook Seer never bound."""
     # Binding a run locks the notebook too, so a run can't bind between check and delete.
@@ -129,6 +123,9 @@ def _delete_unbound_notebook(notebook: Notebook) -> None:
         locked = Notebook.objects.select_for_update().filter(pk=notebook.pk).get_or_none()
         if locked and not NotebookWorkflowRun.objects.filter(notebook=locked).exists():
             locked.delete()
+
+
+_TITLE_DIMENSION_CHARS = 80
 
 
 def _anomaly_subject(signal: Signal, metric: Metric) -> str:

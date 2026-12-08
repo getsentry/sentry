@@ -22,7 +22,7 @@ class NotebookStatus(models.TextChoices):
 class NotebookSourceType(models.TextChoices):
     MANUAL = "manual", "Manual"
     METRIC_OPEN_PERIOD = "metric_open_period", "Metric open period"
-    # A detector trigger. The source is its anomaly input; the key is the occurrence's UUID.
+    # A detector trigger. The source is its anomaly input; the key is the occurrence ID.
     DETECTOR = "detector", "Detector"
 
 
