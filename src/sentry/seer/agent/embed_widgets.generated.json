@@ -171,7 +171,6 @@
           "minLength": 1
         }
       },
-      "additionalProperties": {},
       "anyOf": [{ "required": ["id"] }, { "required": ["shortId"] }]
     },
     "examples": [

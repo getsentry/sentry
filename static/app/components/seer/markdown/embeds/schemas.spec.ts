@@ -104,6 +104,7 @@ describe('seerEmbedsToJsonSchemas', () => {
     const issue = seerEmbedsToJsonSchemas().find(widget => widget.name === 'issue');
 
     expect(issue?.body.required).toBeUndefined();
+    expect(issue?.body.additionalProperties).toBeUndefined();
     expect(issue?.body.anyOf).toEqual([{required: ['id']}, {required: ['shortId']}]);
   });
 

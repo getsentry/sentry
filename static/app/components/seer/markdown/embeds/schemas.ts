@@ -1214,6 +1214,10 @@ export function seerEmbedsToJsonSchemas(): Array<{
       // body with neither, so older conversations render; only Seer's
       // `embed()` and the notebook writer, which validate against this, reject it.
       body.anyOf = [{required: ['id']}, {required: ['shortId']}];
+      // The reader is loose only so its missing-id report keeps the keys it
+      // got. With `anyOf` set, Seer prints this body to the agent as raw JSON
+      // schema, so don't tell the agent that extra keys are welcome.
+      delete body.additionalProperties;
     }
     return {
       name,
