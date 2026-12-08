@@ -615,6 +615,178 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             status_code=400,
         )
 
+    def test_pinned_rows_lead_and_share_the_page(self) -> None:
+        older = self._annotation(start_timestamp=before_now(days=5))
+        middle = self._annotation(start_timestamp=before_now(days=3))
+        pinned = self._annotation(start_timestamp=before_now(days=1), pinned=True)
+        listed = self.get_success_response(self.organization.slug, statsPeriod="14d")
+        assert [row["id"] for row in listed.data] == [
+            str(pinned.id),
+            str(older.id),
+            str(middle.id),
+        ]
+
+        first = self.get_success_response(self.organization.slug, statsPeriod="14d", per_page=1)
+        assert [row["id"] for row in first.data] == [str(pinned.id)]
+        second = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            per_page=1,
+            cursor=self.get_cursor_headers(first)[1],
+        )
+        assert [row["id"] for row in second.data] == [str(older.id)]
+
+        page = self.get_success_response(self.organization.slug, statsPeriod="14d", pageSize=1)
+        assert [row["id"] for row in page.data["data"]] == [str(pinned.id)]
+        assert page.data["annotationCursor"].startswith("1,")
+        nxt = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            annotationCursor=page.data["annotationCursor"],
+        )
+        assert [row["id"] for row in nxt.data["data"]] == [str(older.id)]
+        last = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            annotationCursor=nxt.data["annotationCursor"],
+        )
+        assert [row["id"] for row in last.data["data"]] == [str(middle.id)]
+
+    def test_pinned_rows_keep_the_list_filters(self) -> None:
+        self._annotation(pinned=True, scope=AnnotationScope.LOGS)
+        spans = self._annotation(scope=AnnotationScope.SPANS)
+        response = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", scope="spans"
+        )
+        assert [row["id"] for row in response.data] == [str(spans.id)]
+
+    def test_timestamp_descending_pages_without_skipping(self) -> None:
+        older = self._annotation(start_timestamp=before_now(days=4))
+        release = self.create_release(self.project, version="1.0.0", date_added=before_now(days=2))
+        newer = self._annotation(start_timestamp=before_now(days=1))
+        listed = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", sort="-timestamp"
+        )
+        assert [row["id"] for row in listed.data] == [
+            str(newer.id),
+            str(release.id),
+            str(older.id),
+        ]
+        first = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", pageSize=1, sort="-timestamp"
+        )
+        assert [row["id"] for row in first.data["data"]] == [str(newer.id)]
+        second = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            sort="-timestamp",
+            annotationCursor=first.data["annotationCursor"],
+            releaseCursor=first.data["releaseCursor"],
+        )
+        assert [row["id"] for row in second.data["data"]] == [str(release.id)]
+        third = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            sort="-timestamp",
+            releaseCursor=second.data["releaseCursor"],
+            **(
+                {"annotationCursor": second.data["annotationCursor"]}
+                if "annotationCursor" in second.data
+                else {}
+            ),
+        )
+        assert [row["id"] for row in third.data["data"]] == [str(older.id)]
+
+    def test_kind_sort_pins_then_type_then_pages(self) -> None:
+        custom = self._annotation(
+            annotation_type=AnnotationType.CUSTOM, start_timestamp=before_now(days=1)
+        )
+        inbound = self._annotation(
+            annotation_type=AnnotationType.INBOUND_FILTER_CHANGE,
+            start_timestamp=before_now(days=4),
+        )
+        release = self.create_release(self.project, version="1.0.0", date_added=before_now(days=2))
+        pinned = self._annotation(
+            annotation_type=AnnotationType.SENTRY_OUTAGE,
+            start_timestamp=before_now(days=3),
+            pinned=True,
+        )
+        listed = self.get_success_response(self.organization.slug, statsPeriod="14d", sort="kind")
+        assert [row["id"] for row in listed.data] == [
+            str(pinned.id),
+            str(custom.id),
+            str(inbound.id),
+            str(release.id),
+        ]
+        descending = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", sort="-kind"
+        )
+        assert [row["id"] for row in descending.data] == [
+            str(pinned.id),
+            str(release.id),
+            str(inbound.id),
+            str(custom.id),
+        ]
+
+        first = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", pageSize=1, sort="kind"
+        )
+        assert [row["id"] for row in first.data["data"]] == [str(pinned.id)]
+        assert first.data["annotationCursor"].startswith("1,sentry_outage,")
+        second = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            sort="kind",
+            annotationCursor=first.data["annotationCursor"],
+            releaseCursor=first.data["releaseCursor"],
+        )
+        assert [row["id"] for row in second.data["data"]] == [str(custom.id)]
+        third = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            sort="kind",
+            annotationCursor=second.data["annotationCursor"],
+            releaseCursor=second.data["releaseCursor"],
+        )
+        assert [row["id"] for row in third.data["data"]] == [str(inbound.id)]
+        fourth = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            sort="kind",
+            annotationCursor=third.data["annotationCursor"],
+            releaseCursor=third.data["releaseCursor"],
+        )
+        assert [row["id"] for row in fourth.data["data"]] == [str(release.id)]
+
+    def test_legacy_timestamp_cursor_still_pages(self) -> None:
+        older = self._annotation(start_timestamp=before_now(days=3))
+        newer = self._annotation(start_timestamp=before_now(days=1))
+        first = self.get_success_response(self.organization.slug, statsPeriod="14d", pageSize=1)
+        assert [row["id"] for row in first.data["data"]] == [str(older.id)]
+        legacy = first.data["annotationCursor"].split(",", 1)[1]
+        second = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            annotationCursor=legacy,
+        )
+        assert [row["id"] for row in second.data["data"]] == [str(newer.id)]
+
+    def test_rejects_invalid_sort(self) -> None:
+        self.get_error_response(
+            self.organization.slug, statsPeriod="14d", sort="title", status_code=400
+        )
+        self.get_error_response(
+            self.organization.slug, statsPeriod="14d", sort="-nope", status_code=400
+        )
+
 
 @with_feature(
     [

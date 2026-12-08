@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Sequence
 from datetime import UTC, datetime
+from functools import cmp_to_key
 from typing import Any
 
 from django.db.models import Q
@@ -38,7 +39,10 @@ from sentry.timeseries_annotations.models import (
 )
 from sentry.timeseries_annotations.rarity import annotation_type_counts
 from sentry.timeseries_annotations.service import (
+    KIND_RANK,
     RELEASES_ANNOTATION_TYPE,
+    ListCursor,
+    ListSort,
     ReleaseAnnotation,
     TimeseriesAnnotationData,
     create_timeseries_annotation,
@@ -84,6 +88,11 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
         ``pageSize``, ``annotationCursor``, or ``releaseCursor`` reads one limited
         slice from each source and merges that page. A request with none of those
         params keeps the single ``cursor``.
+
+        ``sort`` is ``timestamp`` or ``kind``, with a leading ``-`` for descending.
+        Pinned rows always lead that order. They use the same filters and the same
+        page as every other row. Dashboards opt into the same leading key with
+        ``pin=favorites``; this list always pins.
         """
         if not features.has(
             "organizations:timeseries-annotations", organization, actor=request.user
@@ -104,6 +113,7 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
         annotation_type_labels = request.GET.getlist("annotationType")
         include_releases, types = _annotation_types(annotation_type_labels)
         severities = _parse_labels(request.GET.getlist("severity"), Severity, "severity")
+        sort = _parse_sort(request)
 
         if _uses_keyset(request):
             return _keyset_page(
@@ -118,6 +128,7 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
                 types=types,
                 severities=severities,
                 include_releases=include_releases,
+                sort=sort,
             )
 
         annotations: list[TimeseriesAnnotation] = []
@@ -155,17 +166,11 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
             else []
         )
 
-        # Order stored, derived, and release rows together by start time, id as a stable
-        # tiebreaker. The paginator scores by list position so equal-timestamp rows never fall
-        # back to comparing model instances (which aren't orderable).
+        # The paginator scores by list position so equal keys never fall back to
+        # comparing model instances (which aren't orderable). Annotations are listed
+        # first, and the sort is stable, so a full tie keeps the annotation.
         rows: list[TimeseriesAnnotation | ReleaseAnnotation] = [*annotations, *releases]
-        rows.sort(
-            key=lambda row: (
-                (row.start_timestamp, row.id)
-                if isinstance(row, TimeseriesAnnotation)
-                else (row.date_added, row.id)
-            )
-        )
+        rows.sort(key=cmp_to_key(lambda left, right: _cmp_rows(left, right, sort)))
 
         # Rarity is computed in context of retention period, hardcoded to max 90d.
         counts, window_days = annotation_type_counts(organization)
@@ -352,7 +357,8 @@ def _serialize_page(
 _DEFAULT_PAGE_SIZE = 100
 _MAX_PAGE_SIZE = 100
 _KEYSET_PARAMS = ("pageSize", "annotationCursor", "releaseCursor")
-_Cursor = tuple[datetime, int]
+_TYPE_LABELS = dict(AnnotationType.as_choices())
+_SORT_FIELDS = ("timestamp", "kind")
 
 
 def _uses_keyset(request: Request) -> bool:
@@ -372,6 +378,7 @@ def _keyset_page(
     types: list[int] | None,
     severities: Sequence[int],
     include_releases: bool,
+    sort: ListSort,
 ) -> Response:
     """One merged page. Each source is limited, then the two slices share one order."""
     page_size = _page_size(request)
@@ -380,12 +387,12 @@ def _keyset_page(
     # at the window.
     continuation = "annotationCursor" in request.GET or "releaseCursor" in request.GET
     annotation_after = (
-        _parse_cursor(request.GET.get("annotationCursor"), "annotationCursor")
+        _parse_cursor(request.GET.get("annotationCursor"), "annotationCursor", sort, releases=False)
         if "annotationCursor" in request.GET
         else None
     )
     release_after = (
-        _parse_cursor(request.GET.get("releaseCursor"), "releaseCursor")
+        _parse_cursor(request.GET.get("releaseCursor"), "releaseCursor", sort, releases=True)
         if "releaseCursor" in request.GET
         else None
     )
@@ -406,6 +413,7 @@ def _keyset_page(
             severities=severities,
             after=annotation_after,
             limit=page_size,
+            sort=sort,
         )
         if read_annotations
         else []
@@ -419,11 +427,14 @@ def _keyset_page(
             end,
             after=release_after,
             limit=page_size,
+            sort=sort,
         )
         if read_releases
         else []
     )
-    page, annotations_consumed, releases_consumed = _merge_slices(annotations, releases, page_size)
+    page, annotations_consumed, releases_consumed = _merge_slices(
+        annotations, releases, page_size, sort
+    )
     counts, window_days = annotation_type_counts(organization)
     body: dict[str, Any] = {
         "data": _serialize_page(
@@ -436,14 +447,16 @@ def _keyset_page(
     }
     if read_annotations:
         annotation_cursor = _advance_cursor(
-            annotations, annotations_consumed, page_size, annotation_after
+            annotations, annotations_consumed, page_size, annotation_after, sort
         )
         if annotation_cursor is not None:
-            body["annotationCursor"] = _format_cursor(annotation_cursor)
+            body["annotationCursor"] = _format_cursor(annotation_cursor, sort)
     if read_releases:
-        release_cursor = _advance_cursor(releases, releases_consumed, page_size, release_after)
+        release_cursor = _advance_cursor(
+            releases, releases_consumed, page_size, release_after, sort
+        )
         if release_cursor is not None:
-            body["releaseCursor"] = _format_cursor(release_cursor)
+            body["releaseCursor"] = _format_cursor(release_cursor, sort)
     return Response(body)
 
 
@@ -459,8 +472,9 @@ def _annotation_slice(
     scopes: Sequence[int],
     types: list[int] | None,
     severities: Sequence[int],
-    after: _Cursor | None,
+    after: ListCursor | None,
     limit: int,
+    sort: ListSort,
 ) -> list[TimeseriesAnnotation]:
     stored = get_annotations(
         organization,
@@ -473,6 +487,7 @@ def _annotation_slice(
         severities=severities,
         after=after,
         limit=limit,
+        sort=sort,
     )
     if not features.has(
         "organizations:timeseries-annotations-usecase-sdk-config-experimental",
@@ -492,12 +507,12 @@ def _annotation_slice(
             annotation_types=types,
             severities=severities,
         )
-        if _is_after(row.start_timestamp, row.id, after)
+        if _is_after(row, after, sort)
     ]
     if not derived:
         return stored
     stored.extend(derived)
-    stored.sort(key=lambda row: (row.start_timestamp, row.id))
+    stored.sort(key=cmp_to_key(lambda left, right: _cmp_rows(left, right, sort)))
     return stored[:limit]
 
 
@@ -505,11 +520,12 @@ def _merge_slices(
     annotations: Sequence[TimeseriesAnnotation],
     releases: Sequence[ReleaseAnnotation],
     page_size: int,
+    sort: ListSort,
 ) -> tuple[list[TimeseriesAnnotation | ReleaseAnnotation], int, int]:
-    """Take ``page_size`` rows in ``(startTimestamp, id)`` order.
+    """Take ``page_size`` rows in list order.
 
-    Equal keys keep the annotation first, matching the single-cursor sort (annotations
-    are listed before releases, and that sort is stable).
+    Equal keys keep the annotation first. The cursor is the last row of that source
+    that landed on the page, not the last row the query fetched.
     """
     page: list[TimeseriesAnnotation | ReleaseAnnotation] = []
     annotation_index = 0
@@ -519,8 +535,7 @@ def _merge_slices(
     ):
         annotation_is_next = release_index >= len(releases) or (
             annotation_index < len(annotations)
-            and _annotation_position(annotations[annotation_index])
-            <= _release_position(releases[release_index])
+            and _cmp_rows(annotations[annotation_index], releases[release_index], sort) <= 0
         )
         if annotation_is_next:
             page.append(annotations[annotation_index])
@@ -535,8 +550,9 @@ def _advance_cursor(
     rows: Sequence[TimeseriesAnnotation | ReleaseAnnotation],
     consumed: int,
     page_size: int,
-    incoming: _Cursor | None,
-) -> _Cursor | None:
+    incoming: ListCursor | None,
+    sort: ListSort,
+) -> ListCursor | None:
     """Cursor for the next read, or None when this source is finished.
 
     A short slice that was fully consumed is finished. A slice that contributed no
@@ -548,30 +564,68 @@ def _advance_cursor(
     if consumed == 0:
         if incoming is not None:
             return incoming
-        start, row_id = _position(rows[0])
-        return (start, row_id - 1)
-    return _position(rows[consumed - 1])
+        return _predecessor(_row_cursor(rows[0]), sort)
+    return _row_cursor(rows[consumed - 1])
 
 
-def _annotation_position(row: TimeseriesAnnotation) -> _Cursor:
-    return (row.start_timestamp, row.id)
+def _predecessor(cursor: ListCursor, sort: ListSort) -> ListCursor:
+    # The next filter is exclusive. Step the id so this row is still included.
+    row_id = cursor.row_id + 1 if sort.descending else cursor.row_id - 1
+    return ListCursor(
+        pinned=cursor.pinned,
+        timestamp=cursor.timestamp,
+        row_id=row_id,
+        kind=cursor.kind,
+    )
 
 
-def _release_position(row: ReleaseAnnotation) -> _Cursor:
-    return (row.date_added, row.id)
-
-
-def _position(row: TimeseriesAnnotation | ReleaseAnnotation) -> _Cursor:
+def _row_cursor(row: TimeseriesAnnotation | ReleaseAnnotation) -> ListCursor:
     if isinstance(row, TimeseriesAnnotation):
-        return _annotation_position(row)
-    return _release_position(row)
+        return ListCursor(
+            pinned=bool(row.pinned),
+            timestamp=row.start_timestamp,
+            row_id=row.id,
+            kind=_TYPE_LABELS[row.annotation_type],
+        )
+    return ListCursor(
+        pinned=False,
+        timestamp=row.date_added,
+        row_id=row.id,
+        kind=RELEASES_ANNOTATION_TYPE,
+    )
 
 
-def _is_after(start: datetime, row_id: int, cursor: _Cursor | None) -> bool:
+def _cmp_rows(
+    left: TimeseriesAnnotation | ReleaseAnnotation,
+    right: TimeseriesAnnotation | ReleaseAnnotation,
+    sort: ListSort,
+) -> int:
+    return _cmp_cursors(_row_cursor(left), _row_cursor(right), sort)
+
+
+def _cmp_cursors(left: ListCursor, right: ListCursor, sort: ListSort) -> int:
+    """Pinned rows lead. Direction flips kind, time, and id, and leaves pinned put."""
+    if left.pinned != right.pinned:
+        return -1 if left.pinned else 1
+    if sort.field == "kind":
+        kind_order = KIND_RANK[left.kind or ""] - KIND_RANK[right.kind or ""]
+        if sort.descending:
+            kind_order = -kind_order
+        if kind_order != 0:
+            return -1 if kind_order < 0 else 1
+    if left.timestamp != right.timestamp:
+        earlier = left.timestamp < right.timestamp
+        return -1 if earlier != sort.descending else 1
+    if left.row_id != right.row_id:
+        smaller = left.row_id < right.row_id
+        return -1 if smaller != sort.descending else 1
+    return 0
+
+
+def _is_after(row: TimeseriesAnnotation, cursor: ListCursor | None, sort: ListSort) -> bool:
     if cursor is None:
         return True
-    cursor_timestamp, cursor_id = cursor
-    return start > cursor_timestamp or (start == cursor_timestamp and row_id > cursor_id)
+    return _cmp_cursors(cursor, _row_cursor(row), sort) < 0
 
 
 def _page_size(request: Request) -> int:
@@ -587,26 +641,65 @@ def _page_size(request: Request) -> int:
     return min(size, _MAX_PAGE_SIZE)
 
 
-def _parse_cursor(raw: str | None, param: str) -> _Cursor:
+def _parse_sort(request: Request) -> ListSort:
+    raw = request.GET.get("sort")
+    if not raw:
+        return ListSort("timestamp", False)
+    descending = raw.startswith("-")
+    field = raw[1:] if descending else raw
+    if field not in _SORT_FIELDS:
+        raise ParseError(detail="Invalid sort: must be timestamp or kind")
+    return ListSort(field, descending)
+
+
+def _parse_cursor(raw: str | None, param: str, sort: ListSort, *, releases: bool) -> ListCursor:
     if not raw:
         raise ParseError(detail=f"Invalid {param}")
-    timestamp_text, separator, id_text = raw.rpartition(",")
-    if not separator:
-        raise ParseError(detail=f"Invalid {param}")
     try:
+        pinned, kind, timestamp_text, id_text = _cursor_parts(raw.split(","), sort)
         row_id = int(id_text)
         moment = datetime.fromisoformat(timestamp_text.replace("Z", "+00:00"))
-    except ValueError:
+    except (KeyError, ValueError):
+        raise ParseError(detail=f"Invalid {param}")
+    if kind is not None and kind not in KIND_RANK:
+        raise ParseError(detail=f"Invalid {param}")
+    if releases and (pinned or kind not in (None, RELEASES_ANNOTATION_TYPE)):
+        raise ParseError(detail=f"Invalid {param}")
+    if not releases and kind == RELEASES_ANNOTATION_TYPE:
         raise ParseError(detail=f"Invalid {param}")
     if timezone.is_naive(moment):
         moment = timezone.make_aware(moment, UTC)
-    return moment, row_id
+    return ListCursor(pinned=pinned, timestamp=moment, row_id=row_id, kind=kind)
 
 
-def _format_cursor(cursor: _Cursor) -> str:
-    moment, row_id = cursor
+def _cursor_parts(parts: list[str], sort: ListSort) -> tuple[bool, str | None, str, str]:
+    # ``timestamp,id`` is the cursor from the first two-cursor list. It names an
+    # unpinned row. Newer cursors lead with the pinned bit.
+    if sort.field == "timestamp" and len(parts) == 2:
+        return False, None, parts[0], parts[1]
+    if sort.field == "timestamp" and len(parts) == 3:
+        return _pinned_bit(parts[0]), None, parts[1], parts[2]
+    if sort.field == "kind" and len(parts) == 4:
+        return _pinned_bit(parts[0]), parts[1], parts[2], parts[3]
+    raise ValueError
+
+
+def _pinned_bit(raw: str) -> bool:
+    if raw == "1":
+        return True
+    if raw == "0":
+        return False
+    raise ValueError
+
+
+def _format_cursor(cursor: ListCursor, sort: ListSort) -> str:
+    moment = cursor.timestamp
     if timezone.is_naive(moment):
         moment = timezone.make_aware(moment, UTC)
     else:
         moment = moment.astimezone(UTC)
-    return f"{moment.strftime('%Y-%m-%dT%H:%M:%S.%fZ')},{row_id}"
+    stamp = moment.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    pinned = "1" if cursor.pinned else "0"
+    if sort.field == "kind":
+        return f"{pinned},{cursor.kind},{stamp},{cursor.row_id}"
+    return f"{pinned},{stamp},{cursor.row_id}"
