@@ -778,7 +778,7 @@ class WorkflowStorageTest(APITestCase):
             NotebookWorkflowRun.objects.get(run_id=self.run_id).notebook_id
         )
         assert event.type == "notebook.participant_added"
-        assert event.data == {"investigation_run_id": self.run_id}
+        assert event.data == {"investigation_run_uuid": self.run_id}
         assert event.actor_type == InboxActorType.SYSTEM
         assert event.actor_id is None
 

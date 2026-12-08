@@ -83,7 +83,7 @@ class NotebookMentionedData(InboxEventData):
 
 @dataclass(frozen=True, kw_only=True)
 class NotebookParticipantAddedData(InboxEventData):
-    investigation_run_id: str | None = None
+    investigation_run_uuid: str | None = None  # investigations.WorkflowRun.uuid
 
     def serialize(self) -> NotebookParticipantAddedDataResponse:
         return {}

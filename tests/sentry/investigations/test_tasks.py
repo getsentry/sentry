@@ -137,8 +137,8 @@ class HandleWorkflowRunEventsTest(TestCase):
 
         item = InboxItem.objects.get(user_id=self.user.id)
         assert list(item.events.order_by("id").values_list("data", flat=True)) == [
-            {"investigation_run_id": str(self.workflow_run.uuid)},
-            {"investigation_run_id": str(first_run.uuid)},
+            {"investigation_run_uuid": str(self.workflow_run.uuid)},
+            {"investigation_run_uuid": str(first_run.uuid)},
         ]
 
     def test_finished_summary_with_a_supported_hypothesis_is_posted_to_slack(self) -> None:

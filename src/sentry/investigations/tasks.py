@@ -195,7 +195,7 @@ def record_participant_inbox_items(run_id: int) -> None:
     create_inbox_items(
         event_type=NOTEBOOK_PARTICIPANT_ADDED,
         subject=binding.notebook,
-        data=NotebookParticipantAddedData(investigation_run_id=str(run.uuid)),
+        data=NotebookParticipantAddedData(investigation_run_uuid=str(run.uuid)),
         user_ids=[user.id for user in users],
         actor=SYSTEM_ACTOR,
     )
