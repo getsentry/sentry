@@ -82,7 +82,7 @@ class SymbolicatorFunction(Enum):
                 return process_applecrashreport
             case SymbolicatorFunction.tool:
                 logger.exception("Tool cannot be called via symbolication pipeline.")
-                return None
+                raise Exception("Tool cannot be called via symbolication pipeline.")
 
 
 class FrameOrder(Enum):

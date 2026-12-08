@@ -1,4 +1,5 @@
 from enum import Enum
+from typing import Any
 
 from rest_framework.response import Response
 
@@ -16,10 +17,10 @@ from sentry.models.project import Project
 from sentry.services import eventstore
 
 
-def tool_invoke_error_to_response(resp) -> Response:
+def tool_invoke_error_to_response(resp: ToolInvokeError) -> Response:
     if resp == ToolInvokeError.NOT_FOUND:
         return Response({"detail": "Symbolicator not found"}, status=404)
-    elif resp == ToolInvokeError.UNAVAILBLE:
+    elif resp == ToolInvokeError.UNAVAILABLE:
         return Response({"detail": "Symbolicator not found"}, status=503)
     return Response({"detail": "Unknown symbolication error"}, status=500)
 
@@ -38,10 +39,9 @@ class GetBlobPathError(Enum):
             )
         elif self == GetBlobPathError.NO_MINIDUMP_ATTACHMENT:
             return Response({"detail": "Event has no minidump attachment"}, status=404)
-        return Response({"detail": "Unknown blob path error"}, status=400)
 
 
-def _get_blob_path(project_id, event_id) -> str | GetBlobPathError:
+def _get_blob_path(project_id: Any, event_id: str) -> str | GetBlobPathError:
     event = eventstore.backend.get_event_by_id(project_id, event_id)
     if event is None:
         return GetBlobPathError.EVENT_NOT_FOUND
