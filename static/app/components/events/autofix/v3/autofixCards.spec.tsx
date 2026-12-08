@@ -2814,7 +2814,7 @@ describe('ArtifactCard', () => {
 
 describe('out of credits', () => {
   const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
-  const retryTooltip = 'Your organization does not have enough Seer credits for this.';
+  const retryTooltip = 'Your organization does not have enough Seer credit for this.';
 
   function mockCreditCheck(operation: string, hasEnoughCredits: boolean) {
     return MockApiClient.addMockResponse({
