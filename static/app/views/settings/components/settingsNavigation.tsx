@@ -1,5 +1,6 @@
 import {cloneElement, Fragment} from 'react';
 import {matchPath, useParams as useRouteParams} from 'react-router';
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {mergeProps} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
@@ -133,6 +134,7 @@ function SettingsNavigationHeader() {
 }
 
 function SettingsProjectSelector() {
+  const overlayOffset = useHeaderSelectOverlayOffset();
   const navigate = useNavigate();
   const location = useLocation();
   const subpage = matchPath('/settings/:orgId?/projects/:projectId/*', location.pathname)
@@ -154,6 +156,7 @@ function SettingsProjectSelector() {
           position="bottom-start"
           // Same max width as the environment page filter menu
           menuWidth="24em"
+          offset={overlayOffset}
           preventOverflowOptions={{boundary: 'clippingAncestors'}}
           value={projectId}
           trigger={triggerProps => (
@@ -249,6 +252,18 @@ function SettingsHeaderSelectTrigger({
   );
 }
 
+/**
+ * The menu is positioned against the trigger's box, which reaches the header
+ * edges. Shift it to line up with the inset surface instead: the surface is
+ * `xs` in from the left and `md` up from the bottom, and `md` matches the
+ * default gap below a trigger, so the menu needs no gap of its own.
+ */
+function useHeaderSelectOverlayOffset(): [number, number] | undefined {
+  const theme = useTheme();
+  const {layout} = usePrimaryNavigation();
+  return layout === 'mobile' ? undefined : [Number.parseFloat(theme.space.xs), 0];
+}
+
 // The desktop header has `xs` padding on its sides and none above or below.
 // The negative margin cancels that padding and the height fills the header
 // above its bottom border, so the whole header is clickable. The extra padding
@@ -334,6 +349,7 @@ function useOrganizationSettingsSection(): string | undefined {
 }
 
 function SettingsOrganizationSelector() {
+  const overlayOffset = useHeaderSelectOverlayOffset();
   const organization = useOrganization();
   const organizations = useOrganizations();
   const {switchTo} = useOrganizationSwitcher();
@@ -348,6 +364,7 @@ function SettingsOrganizationSelector() {
           size="sm"
           position="bottom-start"
           menuWidth="24em"
+          offset={overlayOffset}
           preventOverflowOptions={{boundary: 'clippingAncestors'}}
           value={organization.slug}
           trigger={triggerProps => (
