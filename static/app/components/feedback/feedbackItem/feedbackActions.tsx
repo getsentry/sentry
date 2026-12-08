@@ -90,13 +90,13 @@ export function FeedbackActions({
   const showResolveButton = size === 'large';
 
   const menuItems: MenuItemProps[] = [
-    {key: 'copy', label: t('Copy as Markdown'), onAction: handleCopyToClipboard},
     {
       key: 'resolve',
       label: isResolved ? t('Unresolve') : t('Resolve'),
       onAction: onResolveClick,
       hidden: showResolveButton,
     },
+    {key: 'copy', label: t('Copy as Markdown'), onAction: handleCopyToClipboard},
     {
       key: 'spam',
       label: isSpam ? t('Move to Inbox') : t('Mark as Spam'),
