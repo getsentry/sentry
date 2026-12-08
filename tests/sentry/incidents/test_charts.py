@@ -2,6 +2,7 @@ import datetime
 from collections.abc import Collection
 from unittest.mock import MagicMock, patch
 
+import pytest
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -9,6 +10,7 @@ from sentry.constants import ObjectStatus
 from sentry.incidents.charts import (
     build_metric_alert_chart,
     fetch_metric_issue_open_periods,
+    get_session_field_for_aggregate,
     incident_date_range,
 )
 from sentry.incidents.grouptype import MetricIssue
@@ -47,6 +49,26 @@ ALERT_CONTEXT = AlertContext(
     alert_threshold=None,
     resolve_threshold=None,
 )
+
+
+@pytest.mark.parametrize(
+    ("aggregate", "expected"),
+    [
+        ("percentage(sessions_crashed, sessions) AS _crash_rate_alert_aggregate", "sum(session)"),
+        ("percentage(users_crashed, users) AS _crash_rate_alert_aggregate", "count_unique(user)"),
+        ("percentage(sessions_crashed, sessions) AS crash_free_rate", "sum(session)"),
+        ("percentage(users_crashed, users) AS crash_free_rate", "count_unique(user)"),
+        ("percentage(sessions_crashed, sessions)", "sum(session)"),
+        ("percentage(users_crashed, users)", "count_unique(user)"),
+    ],
+)
+def test_get_session_field_for_aggregate(aggregate: str, expected: str) -> None:
+    assert get_session_field_for_aggregate(aggregate) == expected
+
+
+def test_get_session_field_for_aggregate_unsupported() -> None:
+    with pytest.raises(KeyError):
+        get_session_field_for_aggregate("count()")
 
 
 class IncidentDateRangeTest(TestCase):

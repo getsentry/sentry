@@ -1,3 +1,4 @@
+import re
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from functools import reduce
@@ -16,7 +17,10 @@ from sentry.incidents.typings.metric_detector import AlertContext, OpenPeriodCon
 from sentry.models.apikey import ApiKey
 from sentry.models.organization import Organization
 from sentry.snuba.dataset import Dataset
-from sentry.snuba.entity_subscription import apply_dataset_query_conditions
+from sentry.snuba.entity_subscription import (
+    CRASH_RATE_ALERT_AGGREGATE_RE,
+    apply_dataset_query_conditions,
+)
 from sentry.snuba.models import QuerySubscription, SnubaQuery, SnubaQueryEventType
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.utils import build_query_strings
@@ -32,6 +36,25 @@ SESSION_AGGREGATE_TO_FIELD = {
     CRASH_FREE_SESSIONS: "sum(session)",
     CRASH_FREE_USERS: "count_unique(user)",
 }
+# Maps the count column of a crash rate aggregate to the sessions API field.
+SESSION_COUNT_COLUMN_TO_FIELD = {
+    "sessions": "sum(session)",
+    "users": "count_unique(user)",
+}
+
+
+def get_session_field_for_aggregate(rule_aggregate: str) -> str:
+    """
+    Resolve the sessions API field for a crash rate alert aggregate.
+
+    Crash rate aggregates can be stored with any alias (or none), e.g.
+    `percentage(sessions_crashed, sessions) AS crash_free_rate`, so match on the
+    aggregate function itself rather than the exact string.
+    """
+    match = re.match(CRASH_RATE_ALERT_AGGREGATE_RE, rule_aggregate.strip())
+    if not match:
+        raise KeyError(rule_aggregate)
+    return SESSION_COUNT_COLUMN_TO_FIELD[match.group(2)]
 
 
 API_INTERVAL_POINTS_LIMIT = 10000
@@ -76,7 +99,7 @@ def fetch_metric_alert_sessions_data(
             user=user,
             path=f"/organizations/{organization.slug}/sessions/",
             params={
-                "field": SESSION_AGGREGATE_TO_FIELD[rule_aggregate],
+                "field": get_session_field_for_aggregate(rule_aggregate),
                 "groupBy": "session.status",
                 **query_params,
             },
