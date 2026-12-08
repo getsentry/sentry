@@ -12,7 +12,7 @@ import math
 import statistics
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import NamedTuple
 
 from sentry.anomaly_detection.contracts import (
@@ -20,12 +20,14 @@ from sentry.anomaly_detection.contracts import (
     Episode,
     EpisodeAction,
     Metric,
+    Minute,
     SeriesKey,
     Signal,
+    hour_of,
 )
 from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.distributions import MAD_TO_SIGMA, MEDIAN_SE_FACTOR
-from sentry.anomaly_detection.evaluation.series import Series, rate_parts, uses_trials
+from sentry.anomaly_detection.evaluation.series import MinuteSeries, rate_parts, uses_trials
 
 MINUTE = timedelta(minutes=1)
 RATE_FLOOR = 1e-6
@@ -35,7 +37,7 @@ RATES = frozenset({Signal.ERROR_RATE, Signal.FAILED_RATE})
 class Observation(NamedTuple):
     """One usable minute of a watched rate series, with what the gates need to judge it."""
 
-    minute: datetime
+    minute: Minute
     # Numerator: errors, or for failed-request rates the failures scaled to sampled requests.
     events: float
     # Denominator: requests, or for failed-request rates the sampled requests behind the rate.
@@ -93,12 +95,12 @@ class RateShiftSeriesState:
     level_before: float = 0.0
     # While an episode is open, the minute it expires without observed recovery. After a
     # recovery close, the end of the cooldown before detection resumes.
-    hold_until: datetime | None = None
+    hold_until: Minute | None = None
     # Minutes covered by open spikes on this series, excluded from its windows.
-    spike_minutes: set[datetime] = field(default_factory=set)
+    spike_minutes: set[Minute] = field(default_factory=set)
     # Last minute a spike episode was open on this series. Checks on that minute are skipped,
     # since the spike detector already reports the change.
-    spike_seen: datetime | None = None
+    spike_seen: Minute | None = None
 
 
 @dataclass(frozen=True)
@@ -110,7 +112,7 @@ class RateShiftTracker:
     """
 
     # Minute series by key, shared with the evaluator. Rates are rebuilt from their count parts.
-    series: dict[SeriesKey, Series]
+    series: dict[SeriesKey, MinuteSeries]
     # Hourly seasonal shapes used to remove the daily pattern before comparing windows.
     baseline: Baseline
     cfg: RateShiftTrackerConfig = field(default_factory=RateShiftTrackerConfig)
@@ -133,7 +135,7 @@ class RateShiftTracker:
             self.state[key] = RateShiftSeriesState()
         return len(new)
 
-    def note_spike(self, episode: Episode, minute: datetime) -> None:
+    def note_spike(self, episode: Episode, minute: Minute) -> None:
         """Mark minutes covered by an open spike episode on a watched series."""
         state = self.state.get(episode.key)
         if state is None:
@@ -144,7 +146,7 @@ class RateShiftTracker:
         state.spike_minutes.update(_minutes(max(episode.start - MINUTE, window_start), minute))
         state.spike_seen = minute
 
-    def step(self, minute: datetime, *, project_id: int | None = None) -> list[EpisodeAction]:
+    def step(self, minute: Minute, *, project_id: int | None = None) -> list[EpisodeAction]:
         if minute.minute % self.cfg.every:
             return []
         actions = []
@@ -159,7 +161,7 @@ class RateShiftTracker:
     def open_keys(self) -> set[SeriesKey]:
         return {key for key, state in self.state.items() if state.open}
 
-    def expire(self, key: SeriesKey, at: datetime) -> Episode | None:
+    def expire(self, key: SeriesKey, at: Minute) -> Episode | None:
         """End the series' open shift without observing recovery, and reset its state."""
         state = self.state.get(key)
         if state is None or state.open is None:
@@ -178,7 +180,7 @@ class RateShiftTracker:
     def drop_projects(self, keep: set[int]) -> None:
         self.forget([key for key in self.state if key.project_id not in keep])
 
-    def _step(self, key: SeriesKey, minute: datetime) -> EpisodeAction | None:
+    def _step(self, key: SeriesKey, minute: Minute) -> EpisodeAction | None:
         config, state = self.cfg, self.state[key]
         recent_boundary = minute - config.after_min * MINUTE
         history_start = recent_boundary - config.before_min * MINUTE
@@ -284,7 +286,7 @@ class RateShiftTracker:
         state.hold_until = minute + config.hold * MINUTE
         return "open", episode
 
-    def _observations(self, key: SeriesKey, start: datetime, end: datetime) -> list[Observation]:
+    def _observations(self, key: SeriesKey, start: Minute, end: Minute) -> list[Observation]:
         parts = rate_parts(key)
         assert parts is not None
         numerator, denominator, samples = (self.series.get(part, {}) for part in parts)
@@ -310,7 +312,7 @@ class RateShiftTracker:
                     minute,
                     events,
                     requests,
-                    self.baseline.shape(key, minute),
+                    self.baseline.shape(key, hour_of(minute)),
                     total_traffic.get(minute) or requests,
                 )
             )
@@ -333,14 +335,14 @@ def _seasonal_rate(points: list[Observation], prior: float) -> float:
     )
 
 
-def _minutes(start: datetime, end: datetime) -> Iterator[datetime]:
+def _minutes(start: Minute, end: Minute) -> Iterator[Minute]:
     minute = start + MINUTE
     while minute <= end:
         yield minute
         minute += MINUTE
 
 
-def _split(values: list[tuple[datetime, float]]) -> datetime | None:
+def _split(values: list[tuple[Minute, float]]) -> Minute | None:
     """Find the upward split maximizing the difference in means, weighted by sample sizes."""
     sample_count = len(values)
     if sample_count < 10:

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
@@ -6,9 +6,11 @@ from sentry.anomaly_detection.contracts import (
     ChangeType,
     EpisodeAction,
     Metric,
+    Minute,
     SeriesKey,
     SeriesRow,
     Signal,
+    utc_minute,
 )
 from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.deviations import (
@@ -18,28 +20,28 @@ from sentry.anomaly_detection.evaluation.deviations import (
 )
 from sentry.anomaly_detection.evaluation.organization import OrgEvaluator
 from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftTracker
-from sentry.anomaly_detection.evaluation.series import Series, samples_key
+from sentry.anomaly_detection.evaluation.series import MinuteSeries, samples_key
 from tests.sentry.anomaly_detection.test_helpers import NoFootprints
 
-START = datetime(2024, 1, 8, 12, tzinfo=UTC)
+START = utc_minute(2024, 1, 8, 12)
 REQUESTS = SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT)
 ERRORS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT)
 LATENCY = SeriesKey(1, "prod", Signal.OUTBOUND_DB, Metric.P95_DURATION, "catalog-db")
 FAILURES = SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.FAILURE_RATE, "/api/task")
 
 
-def minute(i: int) -> datetime:
+def minute(i: int) -> Minute:
     return START + timedelta(minutes=i)
 
 
-def points(start: int, end: int, value: float | None) -> Series:
+def points(start: int, end: int, value: float | None) -> MinuteSeries:
     return dict.fromkeys((minute(i) for i in range(start, end)), value)
 
 
 class MeasurementStream:
     def __init__(
         self,
-        series: dict[SeriesKey, Series],
+        series: dict[SeriesKey, MinuteSeries],
         baseline: Baseline,
         config: DeviationTrackerConfig | None = None,
     ) -> None:
@@ -56,7 +58,7 @@ class MeasurementStream:
         self.deviations = self.evaluator.deviations
         self.change_points = self.evaluator.rate_shifts
 
-    def step(self, ts: datetime) -> list[EpisodeAction]:
+    def step(self, ts: Minute) -> list[EpisodeAction]:
         rows = [
             SeriesRow(
                 ts,
