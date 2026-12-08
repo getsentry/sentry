@@ -199,33 +199,35 @@ def update_timeseries_annotation(
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class ListSort:
-    """List order. ``field`` is ``timestamp`` or ``kind``.
+    """List order. ``field`` is ``timestamp`` or ``annotationType``.
 
-    Pinned rows always lead. ``descending`` flips the field, the start time, and
-    the id. It does not flip pinned.
+    ``descending`` flips that field, the start time, and the id. ``pin`` leads
+    with pinned rows and is not flipped by direction.
     """
 
     field: str
     descending: bool
+    pin: bool = False
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class ListCursor:
     """Exclusive position in :class:`ListSort` order.
 
-    ``kind`` is the annotation type label. It is set when the sort field is kind.
+    ``annotation_type`` is the type label. It is set when the sort field is
+    ``annotationType``. ``pinned`` is set when the request opted into ``pin``.
     """
 
     pinned: bool
     timestamp: datetime
     row_id: int
-    kind: str | None = None
+    annotation_type: str | None = None
 
 
 # Alphabetical type labels, including the release category. The annotation query
 # and the in-memory merge both use this rank so a limited slice is a prefix of
 # the merged order.
-_KIND_LABELS = (
+_ANNOTATION_TYPE_LABELS = (
     "custom",
     "feature_flag_change",
     "inbound_filter_change",
@@ -235,7 +237,7 @@ _KIND_LABELS = (
     "sdk_update",
     "sentry_outage",
 )
-KIND_RANK = {label: index for index, label in enumerate(_KIND_LABELS)}
+ANNOTATION_TYPE_RANK = {label: index for index, label in enumerate(_ANNOTATION_TYPE_LABELS)}
 _DEFAULT_SORT = ListSort("timestamp", False)
 
 
@@ -259,8 +261,8 @@ def get_annotations(
     filter still includes org-wide rows (null project or environment). Pinned rows
     use those same filters.
 
-    ``after`` is an exclusive keyset in ``sort`` order, pinned first. ``limit``
-    reads that many rows in that order and stops there.
+    ``after`` is an exclusive keyset in ``sort`` order. ``limit`` reads that many
+    rows in that order and stops there. Pinned rows lead only when ``sort.pin``.
     """
     queryset = (
         TimeseriesAnnotation.objects.within_retention(organization)
@@ -278,8 +280,8 @@ def get_annotations(
         queryset = queryset.filter(annotation_type__in=annotation_types)
     if severities:
         queryset = queryset.filter(severity__in=severities)
-    if sort.field == "kind" and (after is not None or limit is not None):
-        queryset = queryset.annotate(_kind_rank=_kind_rank_expression())
+    if sort.field == "annotationType" and (after is not None or limit is not None):
+        queryset = queryset.annotate(_annotation_type_rank=_annotation_type_rank_expression())
     if after is not None:
         queryset = queryset.filter(_annotation_after(after, sort))
     if limit is not None:
@@ -295,40 +297,41 @@ def get_annotations(
     return annotations
 
 
-def _kind_rank_expression() -> Case:
+def _annotation_type_rank_expression() -> Case:
     return Case(
         *[
-            When(annotation_type=value, then=Value(KIND_RANK[label]))
+            When(annotation_type=value, then=Value(ANNOTATION_TYPE_RANK[label]))
             for value, label in AnnotationType.as_choices()
         ],
-        default=Value(len(KIND_RANK)),
+        default=Value(len(ANNOTATION_TYPE_RANK)),
         output_field=IntegerField(),
     )
 
 
 def _annotation_order(sort: ListSort) -> list[str]:
     direction = "-" if sort.descending else ""
-    if sort.field == "kind":
-        return [
-            "-pinned",
-            f"{direction}_kind_rank",
-            f"{direction}start_timestamp",
-            f"{direction}id",
-        ]
-    return ["-pinned", f"{direction}start_timestamp", f"{direction}id"]
+    order: list[str] = ["-pinned"] if sort.pin else []
+    if sort.field == "annotationType":
+        order.append(f"{direction}_annotation_type_rank")
+    order.extend([f"{direction}start_timestamp", f"{direction}id"])
+    return order
 
 
 def _annotation_after(cursor: ListCursor, sort: ListSort) -> Q:
-    """Rows strictly after ``cursor`` when pinned rows lead."""
+    """Rows strictly after ``cursor`` in ``sort`` order."""
     time_lookup = "start_timestamp__lt" if sort.descending else "start_timestamp__gt"
     id_lookup = "id__lt" if sort.descending else "id__gt"
     later_in_group = Q(**{time_lookup: cursor.timestamp}) | (
         Q(start_timestamp=cursor.timestamp) & Q(**{id_lookup: cursor.row_id})
     )
-    if sort.field == "kind":
-        rank = KIND_RANK[cursor.kind or ""]
-        rank_lookup = "_kind_rank__lt" if sort.descending else "_kind_rank__gt"
-        later_in_group = Q(**{rank_lookup: rank}) | (Q(_kind_rank=rank) & later_in_group)
+    if sort.field == "annotationType":
+        rank = ANNOTATION_TYPE_RANK[cursor.annotation_type or ""]
+        rank_lookup = (
+            "_annotation_type_rank__lt" if sort.descending else "_annotation_type_rank__gt"
+        )
+        later_in_group = Q(**{rank_lookup: rank}) | (Q(_annotation_type_rank=rank) & later_in_group)
+    if not sort.pin:
+        return later_in_group
     if cursor.pinned:
         return (Q(pinned=True) & later_in_group) | Q(pinned=False)
     return Q(pinned=False) & later_in_group
@@ -466,7 +469,7 @@ def get_releases(
     project or project-environment through table. Deploy environment names are a
     second primary-key lookup, not a join and not a per-release query.
 
-    Every release is unpinned and has kind ``releases``, so ``after`` moves only the
+    Every release has type ``releases`` and is unpinned, so ``after`` moves only the
     ``(date_added, id)`` position. ``descending`` reads that pair newest first.
     ``limit`` keeps the SELECT from reading the rest of the window.
     """

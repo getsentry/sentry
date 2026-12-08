@@ -615,34 +615,48 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             status_code=400,
         )
 
-    def test_pinned_rows_lead_and_share_the_page(self) -> None:
+    def test_pin_is_opt_in_and_pages_in_that_order(self) -> None:
         older = self._annotation(start_timestamp=before_now(days=5))
         middle = self._annotation(start_timestamp=before_now(days=3))
         pinned = self._annotation(start_timestamp=before_now(days=1), pinned=True)
         listed = self.get_success_response(self.organization.slug, statsPeriod="14d")
         assert [row["id"] for row in listed.data] == [
+            str(older.id),
+            str(middle.id),
+            str(pinned.id),
+        ]
+
+        pinned_first = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", pin="pinned"
+        )
+        assert [row["id"] for row in pinned_first.data] == [
             str(pinned.id),
             str(older.id),
             str(middle.id),
         ]
-
-        first = self.get_success_response(self.organization.slug, statsPeriod="14d", per_page=1)
+        first = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", per_page=1, pin="pinned"
+        )
         assert [row["id"] for row in first.data] == [str(pinned.id)]
         second = self.get_success_response(
             self.organization.slug,
             statsPeriod="14d",
             per_page=1,
+            pin="pinned",
             cursor=self.get_cursor_headers(first)[1],
         )
         assert [row["id"] for row in second.data] == [str(older.id)]
 
-        page = self.get_success_response(self.organization.slug, statsPeriod="14d", pageSize=1)
+        page = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", pageSize=1, pin="pinned"
+        )
         assert [row["id"] for row in page.data["data"]] == [str(pinned.id)]
         assert page.data["annotationCursor"].startswith("1,")
         nxt = self.get_success_response(
             self.organization.slug,
             statsPeriod="14d",
             pageSize=1,
+            pin="pinned",
             annotationCursor=page.data["annotationCursor"],
         )
         assert [row["id"] for row in nxt.data["data"]] == [str(older.id)]
@@ -650,6 +664,7 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             self.organization.slug,
             statsPeriod="14d",
             pageSize=1,
+            pin="pinned",
             annotationCursor=nxt.data["annotationCursor"],
         )
         assert [row["id"] for row in last.data["data"]] == [str(middle.id)]
@@ -658,7 +673,7 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         self._annotation(pinned=True, scope=AnnotationScope.LOGS)
         spans = self._annotation(scope=AnnotationScope.SPANS)
         response = self.get_success_response(
-            self.organization.slug, statsPeriod="14d", scope="spans"
+            self.organization.slug, statsPeriod="14d", scope="spans", pin="pinned"
         )
         assert [row["id"] for row in response.data] == [str(spans.id)]
 
@@ -701,7 +716,7 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         )
         assert [row["id"] for row in third.data["data"]] == [str(older.id)]
 
-    def test_kind_sort_pins_then_type_then_pages(self) -> None:
+    def test_annotation_type_sort_pages_and_pin_is_separate(self) -> None:
         custom = self._annotation(
             annotation_type=AnnotationType.CUSTOM, start_timestamp=before_now(days=1)
         )
@@ -715,15 +730,17 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             start_timestamp=before_now(days=3),
             pinned=True,
         )
-        listed = self.get_success_response(self.organization.slug, statsPeriod="14d", sort="kind")
+        listed = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", sort="annotationType"
+        )
         assert [row["id"] for row in listed.data] == [
-            str(pinned.id),
             str(custom.id),
             str(inbound.id),
             str(release.id),
+            str(pinned.id),
         ]
         descending = self.get_success_response(
-            self.organization.slug, statsPeriod="14d", sort="-kind"
+            self.organization.slug, statsPeriod="14d", sort="-annotationType"
         )
         assert [row["id"] for row in descending.data] == [
             str(pinned.id),
@@ -731,9 +748,22 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             str(inbound.id),
             str(custom.id),
         ]
+        pinned_first = self.get_success_response(
+            self.organization.slug, statsPeriod="14d", sort="annotationType", pin="pinned"
+        )
+        assert [row["id"] for row in pinned_first.data] == [
+            str(pinned.id),
+            str(custom.id),
+            str(inbound.id),
+            str(release.id),
+        ]
 
         first = self.get_success_response(
-            self.organization.slug, statsPeriod="14d", pageSize=1, sort="kind"
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            sort="annotationType",
+            pin="pinned",
         )
         assert [row["id"] for row in first.data["data"]] == [str(pinned.id)]
         assert first.data["annotationCursor"].startswith("1,sentry_outage,")
@@ -741,7 +771,8 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             self.organization.slug,
             statsPeriod="14d",
             pageSize=1,
-            sort="kind",
+            sort="annotationType",
+            pin="pinned",
             annotationCursor=first.data["annotationCursor"],
             releaseCursor=first.data["releaseCursor"],
         )
@@ -750,7 +781,8 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             self.organization.slug,
             statsPeriod="14d",
             pageSize=1,
-            sort="kind",
+            sort="annotationType",
+            pin="pinned",
             annotationCursor=second.data["annotationCursor"],
             releaseCursor=second.data["releaseCursor"],
         )
@@ -759,32 +791,36 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             self.organization.slug,
             statsPeriod="14d",
             pageSize=1,
-            sort="kind",
+            sort="annotationType",
+            pin="pinned",
             annotationCursor=third.data["annotationCursor"],
             releaseCursor=third.data["releaseCursor"],
         )
         assert [row["id"] for row in fourth.data["data"]] == [str(release.id)]
 
-    def test_legacy_timestamp_cursor_still_pages(self) -> None:
+    def test_timestamp_cursor_is_time_and_id(self) -> None:
         older = self._annotation(start_timestamp=before_now(days=3))
-        newer = self._annotation(start_timestamp=before_now(days=1))
+        newer = self._annotation(start_timestamp=before_now(days=1), pinned=True)
         first = self.get_success_response(self.organization.slug, statsPeriod="14d", pageSize=1)
         assert [row["id"] for row in first.data["data"]] == [str(older.id)]
-        legacy = first.data["annotationCursor"].split(",", 1)[1]
+        assert first.data["annotationCursor"].count(",") == 1
         second = self.get_success_response(
             self.organization.slug,
             statsPeriod="14d",
             pageSize=1,
-            annotationCursor=legacy,
+            annotationCursor=first.data["annotationCursor"],
         )
         assert [row["id"] for row in second.data["data"]] == [str(newer.id)]
 
-    def test_rejects_invalid_sort(self) -> None:
+    def test_rejects_invalid_sort_and_pin(self) -> None:
         self.get_error_response(
-            self.organization.slug, statsPeriod="14d", sort="title", status_code=400
+            self.organization.slug, statsPeriod="14d", sort="kind", status_code=400
         )
         self.get_error_response(
             self.organization.slug, statsPeriod="14d", sort="-nope", status_code=400
+        )
+        self.get_error_response(
+            self.organization.slug, statsPeriod="14d", pin="favorites", status_code=400
         )
 
 

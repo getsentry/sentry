@@ -39,7 +39,7 @@ from sentry.timeseries_annotations.models import (
 )
 from sentry.timeseries_annotations.rarity import annotation_type_counts
 from sentry.timeseries_annotations.service import (
-    KIND_RANK,
+    ANNOTATION_TYPE_RANK,
     RELEASES_ANNOTATION_TYPE,
     ListCursor,
     ListSort,
@@ -89,10 +89,11 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
         slice from each source and merges that page. A request with none of those
         params keeps the single ``cursor``.
 
-        ``sort`` is ``timestamp`` or ``kind``, with a leading ``-`` for descending.
-        Pinned rows always lead that order. They use the same filters and the same
-        page as every other row. Dashboards opt into the same leading key with
-        ``pin=favorites``; this list always pins.
+        ``sort`` is ``timestamp`` or ``annotationType``, with a leading ``-`` for
+        descending. The default is ``timestamp``. ``pin=pinned`` leads with pinned
+        rows, the same idea as dashboards' ``pin=favorites``. Without ``pin``, the
+        pinned flag does not change order. Pinned rows still use the same filters
+        and the same page.
         """
         if not features.has(
             "organizations:timeseries-annotations", organization, actor=request.user
@@ -358,7 +359,8 @@ _DEFAULT_PAGE_SIZE = 100
 _MAX_PAGE_SIZE = 100
 _KEYSET_PARAMS = ("pageSize", "annotationCursor", "releaseCursor")
 _TYPE_LABELS = dict(AnnotationType.as_choices())
-_SORT_FIELDS = ("timestamp", "kind")
+_SORT_FIELDS = ("timestamp", "annotationType")
+_PIN_VALUE = "pinned"
 
 
 def _uses_keyset(request: Request) -> bool:
@@ -575,7 +577,7 @@ def _predecessor(cursor: ListCursor, sort: ListSort) -> ListCursor:
         pinned=cursor.pinned,
         timestamp=cursor.timestamp,
         row_id=row_id,
-        kind=cursor.kind,
+        annotation_type=cursor.annotation_type,
     )
 
 
@@ -585,13 +587,13 @@ def _row_cursor(row: TimeseriesAnnotation | ReleaseAnnotation) -> ListCursor:
             pinned=bool(row.pinned),
             timestamp=row.start_timestamp,
             row_id=row.id,
-            kind=_TYPE_LABELS[row.annotation_type],
+            annotation_type=_TYPE_LABELS[row.annotation_type],
         )
     return ListCursor(
         pinned=False,
         timestamp=row.date_added,
         row_id=row.id,
-        kind=RELEASES_ANNOTATION_TYPE,
+        annotation_type=RELEASES_ANNOTATION_TYPE,
     )
 
 
@@ -604,15 +606,18 @@ def _cmp_rows(
 
 
 def _cmp_cursors(left: ListCursor, right: ListCursor, sort: ListSort) -> int:
-    """Pinned rows lead. Direction flips kind, time, and id, and leaves pinned put."""
-    if left.pinned != right.pinned:
+    """Direction flips type, time, and id. ``pin`` leads with pinned rows and stays put."""
+    if sort.pin and left.pinned != right.pinned:
         return -1 if left.pinned else 1
-    if sort.field == "kind":
-        kind_order = KIND_RANK[left.kind or ""] - KIND_RANK[right.kind or ""]
+    if sort.field == "annotationType":
+        type_order = (
+            ANNOTATION_TYPE_RANK[left.annotation_type or ""]
+            - ANNOTATION_TYPE_RANK[right.annotation_type or ""]
+        )
         if sort.descending:
-            kind_order = -kind_order
-        if kind_order != 0:
-            return -1 if kind_order < 0 else 1
+            type_order = -type_order
+        if type_order != 0:
+            return -1 if type_order < 0 else 1
     if left.timestamp != right.timestamp:
         earlier = left.timestamp < right.timestamp
         return -1 if earlier != sort.descending else 1
@@ -643,45 +648,64 @@ def _page_size(request: Request) -> int:
 
 def _parse_sort(request: Request) -> ListSort:
     raw = request.GET.get("sort")
+    pin = _parse_pin(request)
     if not raw:
-        return ListSort("timestamp", False)
+        return ListSort("timestamp", False, pin)
     descending = raw.startswith("-")
     field = raw[1:] if descending else raw
     if field not in _SORT_FIELDS:
-        raise ParseError(detail="Invalid sort: must be timestamp or kind")
-    return ListSort(field, descending)
+        raise ParseError(detail="Invalid sort: must be timestamp or annotationType")
+    return ListSort(field, descending, pin)
+
+
+def _parse_pin(request: Request) -> bool:
+    if "pin" not in request.GET:
+        return False
+    if request.GET.get("pin") == _PIN_VALUE:
+        return True
+    raise ParseError(detail="Invalid pin: must be pinned")
 
 
 def _parse_cursor(raw: str | None, param: str, sort: ListSort, *, releases: bool) -> ListCursor:
     if not raw:
         raise ParseError(detail=f"Invalid {param}")
     try:
-        pinned, kind, timestamp_text, id_text = _cursor_parts(raw.split(","), sort)
+        pinned, annotation_type, timestamp_text, id_text = _cursor_parts(raw.split(","), sort)
         row_id = int(id_text)
         moment = datetime.fromisoformat(timestamp_text.replace("Z", "+00:00"))
     except (KeyError, ValueError):
         raise ParseError(detail=f"Invalid {param}")
-    if kind is not None and kind not in KIND_RANK:
+    if annotation_type is not None and annotation_type not in ANNOTATION_TYPE_RANK:
         raise ParseError(detail=f"Invalid {param}")
-    if releases and (pinned or kind not in (None, RELEASES_ANNOTATION_TYPE)):
+    if releases and (pinned or annotation_type not in (None, RELEASES_ANNOTATION_TYPE)):
         raise ParseError(detail=f"Invalid {param}")
-    if not releases and kind == RELEASES_ANNOTATION_TYPE:
+    if not releases and annotation_type == RELEASES_ANNOTATION_TYPE:
         raise ParseError(detail=f"Invalid {param}")
     if timezone.is_naive(moment):
         moment = timezone.make_aware(moment, UTC)
-    return ListCursor(pinned=pinned, timestamp=moment, row_id=row_id, kind=kind)
+    return ListCursor(
+        pinned=pinned,
+        timestamp=moment,
+        row_id=row_id,
+        annotation_type=annotation_type,
+    )
 
 
 def _cursor_parts(parts: list[str], sort: ListSort) -> tuple[bool, str | None, str, str]:
-    # ``timestamp,id`` is the cursor from the first two-cursor list. It names an
-    # unpinned row. Newer cursors lead with the pinned bit.
-    if sort.field == "timestamp" and len(parts) == 2:
-        return False, None, parts[0], parts[1]
-    if sort.field == "timestamp" and len(parts) == 3:
-        return _pinned_bit(parts[0]), None, parts[1], parts[2]
-    if sort.field == "kind" and len(parts) == 4:
-        return _pinned_bit(parts[0]), parts[1], parts[2], parts[3]
-    raise ValueError
+    """Cursor fields follow the order: pin, then annotationType, then time and id."""
+    expected = 2 + int(sort.pin) + int(sort.field == "annotationType")
+    if len(parts) != expected:
+        raise ValueError
+    index = 0
+    pinned = False
+    annotation_type = None
+    if sort.pin:
+        pinned = _pinned_bit(parts[index])
+        index += 1
+    if sort.field == "annotationType":
+        annotation_type = parts[index]
+        index += 1
+    return pinned, annotation_type, parts[index], parts[index + 1]
 
 
 def _pinned_bit(raw: str) -> bool:
@@ -699,7 +723,11 @@ def _format_cursor(cursor: ListCursor, sort: ListSort) -> str:
     else:
         moment = moment.astimezone(UTC)
     stamp = moment.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-    pinned = "1" if cursor.pinned else "0"
-    if sort.field == "kind":
-        return f"{pinned},{cursor.kind},{stamp},{cursor.row_id}"
-    return f"{pinned},{stamp},{cursor.row_id}"
+    parts: list[str] = []
+    if sort.pin:
+        parts.append("1" if cursor.pinned else "0")
+    if sort.field == "annotationType":
+        parts.append(cursor.annotation_type or "")
+    parts.append(stamp)
+    parts.append(str(cursor.row_id))
+    return ",".join(parts)
