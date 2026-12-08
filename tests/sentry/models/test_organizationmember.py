@@ -18,7 +18,9 @@ from sentry.models.authidentity import AuthIdentity
 from sentry.models.authprovider import AuthProvider
 from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.organizationmember import INVITE_DAYS_VALID, InviteStatus, OrganizationMember
-from sentry.replays.models import OrganizationMemberReplayAccess
+from sentry.models.organizationmemberteam import OrganizationMemberTeam
+from sentry.models.team import TeamStatus
+from sentry.replays.models import OrganizationMemberReplayAccess, TeamReplayAccess
 from sentry.replays.permissions import REPLAY_SCOPES
 from sentry.silo.base import SiloMode
 from sentry.silo.safety import unguarded_write
@@ -483,6 +485,32 @@ class OrganizationMemberTest(TestCase, HybridCloudTestMixin):
         self.organization.update_option("sentry:granular-replay-permissions", False)
 
         assert REPLAY_SCOPES <= denied.get_scopes()
+
+    def test_replay_scopes_with_granular_replay_permissions_and_team_grant(self) -> None:
+        self.organization.update_option("sentry:granular-replay-permissions", True)
+        team = self.create_team(organization=self.organization)
+        on_team = self.create_member(
+            organization=self.organization, role="admin", email="on-team@example.com"
+        )
+        off_team = self.create_member(
+            organization=self.organization, role="admin", email="off-team@example.com"
+        )
+        self.create_team_membership(team=team, member=on_team)
+        TeamReplayAccess.objects.create(team=team)
+
+        assert REPLAY_SCOPES <= on_team.get_scopes()
+        assert not REPLAY_SCOPES & off_team.get_scopes()
+
+        OrganizationMemberTeam.objects.filter(team=team, organizationmember=on_team).update(
+            is_active=False
+        )
+        assert not REPLAY_SCOPES & on_team.get_scopes()
+
+        OrganizationMemberTeam.objects.filter(team=team, organizationmember=on_team).update(
+            is_active=True
+        )
+        team.update(status=TeamStatus.PENDING_DELETION)
+        assert not REPLAY_SCOPES & on_team.get_scopes()
 
     def test_get_contactable_members_for_org(self) -> None:
         organization = self.create_organization()

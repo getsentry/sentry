@@ -52,25 +52,31 @@ def has_replay_permission(request: HttpRequest, organization: Organization) -> b
     if not member:
         return False
 
-    if OrganizationMemberReplayAccess.objects.filter(organizationmember=member).exists():
-        return True
-
-    return TeamReplayAccess.objects.filter(
-        team__organization_id=organization.id,
-        team__status=TeamStatus.ACTIVE,
-        team__organizationmemberteam__organizationmember=member,
-        team__organizationmemberteam__is_active=True,
-    ).exists()
+    return member_is_granted_replay_access(member)
 
 
 def member_has_replay_access(member: OrganizationMember) -> bool:
     """
     Whether the organization's replay permissions let the member see replays. When granular
-    replay permissions are on, only members on the allowlist can; an empty allowlist means no one.
+    replay permissions are on, only members on the allowlist or on a granted team can; with
+    no grants, no one can.
     """
     if not member.organization.get_option("sentry:granular-replay-permissions"):
         return True
-    return OrganizationMemberReplayAccess.objects.filter(organizationmember_id=member.id).exists()
+    return member_is_granted_replay_access(member)
+
+
+def member_is_granted_replay_access(member: OrganizationMember) -> bool:
+    """Whether the member is on the replay allowlist or is an active member of a granted team."""
+    if OrganizationMemberReplayAccess.objects.filter(organizationmember_id=member.id).exists():
+        return True
+
+    return TeamReplayAccess.objects.filter(
+        team__organization_id=member.organization_id,
+        team__status=TeamStatus.ACTIVE,
+        team__organizationmemberteam__organizationmember_id=member.id,
+        team__organizationmemberteam__is_active=True,
+    ).exists()
 
 
 def is_sentry_app_with_permission(user: Any, organization: Organization) -> bool:
