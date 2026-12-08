@@ -8,7 +8,6 @@ import {EventView} from 'sentry/utils/discover/eventView';
 import {getAggregateAlias, parseFunction} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {Dataset} from 'sentry/views/alerts/rules/metric/types';
 import {getDatasetConfig} from 'sentry/views/detectors/datasetConfig/getDatasetConfig';
 import {getDetectorDataset} from 'sentry/views/detectors/datasetConfig/getDetectorDataset';
 import {DetectorDataset} from 'sentry/views/detectors/datasetConfig/types';
@@ -18,12 +17,11 @@ import {parseAggregateExpression} from 'sentry/views/explore/metrics/parseAggreg
 import {getMetricsUrl} from 'sentry/views/explore/metrics/utils';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
-import {DEFAULT_PROJECT_THRESHOLD} from 'sentry/views/performance/data';
 
 interface GetDetectorDestinationOptions {
   organization: Organization;
   projectId: string | number;
-  snubaQuery: SnubaQuery;
+  snubaQuery: Omit<SnubaQuery, 'id'>;
   detectorName?: string | null;
   end?: string | null;
   start?: string | null;
@@ -63,25 +61,14 @@ function getDetectorDiscoverUrl({
       ? {range: statsPeriod}
       : {start: start ?? undefined, end: end ?? undefined};
 
-  const fields =
-    snubaQuery.dataset === Dataset.ERRORS
-      ? ['issue', 'count()', 'count_unique(user)']
-      : [
-          'transaction',
-          'project',
-          snubaQuery.aggregate,
-          'count_unique(user)',
-          `user_misery(${DEFAULT_PROJECT_THRESHOLD})`,
-        ];
-
   const eventView = EventView.fromSavedQuery({
     id: undefined,
-    name: detectorName || 'Transactions',
-    dataset:
-      snubaQuery.dataset === Dataset.ERRORS
-        ? DiscoverDatasets.ERRORS
-        : DiscoverDatasets.TRANSACTIONS,
-    fields,
+    name: detectorName || 'Errors',
+    dataset: DiscoverDatasets.ERRORS,
+    fields: Array.from(
+      new Set(['issue', 'count()', 'count_unique(user)', snubaQuery.aggregate])
+    ),
+    yAxis: [snubaQuery.aggregate],
     orderby: `-${aggregateAlias}`,
     query: datasetConfig.toSnubaQueryString(snubaQuery),
     version: 2,

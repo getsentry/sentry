@@ -20,6 +20,7 @@ import {Button} from '@sentry/scraps/button';
 import {toast} from '@sentry/scraps/toast';
 
 import {ConfigStore} from 'sentry/stores/configStore';
+import {Dataset, EventTypes} from 'sentry/views/alerts/rules/metric/types';
 import {
   getInvestigationDetailQueryOptions,
   investigationExecutionDetailQueryOptions,
@@ -494,6 +495,57 @@ describe('Investigation detail', () => {
 
     expect(await screen.findByText('Manual investigation')).toBeInTheDocument();
     expect(screen.queryByRole('link', {name: 'View issue'})).not.toBeInTheDocument();
+  });
+
+  it('charts errors and links both rate inputs before the notebook has a report', async () => {
+    const stats = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      body: {data: []},
+    });
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      body: InvestigationDetailFixture({
+        blocks: [],
+        source: {
+          type: 'manual',
+          ref: {},
+          revision: null,
+          highlightQuery: {
+            title: 'Error count · detector fired on errors per request',
+            projectId: '7',
+            start: '2026-01-01T09:00:00Z',
+            end: '2026-01-01T10:10:00Z',
+            snubaQuery: {
+              dataset: Dataset.ERRORS,
+              eventTypes: [],
+              environment: 'prod',
+              aggregate: 'count()',
+              query: '',
+              timeWindow: 60,
+            },
+            requestsQuery: {
+              dataset: Dataset.EVENTS_ANALYTICS_PLATFORM,
+              eventTypes: [EventTypes.TRACE_ITEM_SPAN],
+              environment: 'prod',
+              aggregate: 'count()',
+              query: 'is_transaction:true',
+              timeWindow: 60,
+            },
+          },
+        },
+      }),
+    });
+    renderView();
+    expect(await screen.findByRole('heading', {name: /Error count/})).toBeVisible();
+    expect(screen.getByRole('button', {name: 'Errors'})).toHaveAttribute(
+      'href',
+      expect.stringContaining('/errors/results/')
+    );
+    const href = screen.getByRole('button', {name: 'Requests'}).getAttribute('href')!;
+    const url = new URL(href, 'https://example.org');
+    expect(url.searchParams.get('project')).toBe('7');
+    expect(url.searchParams.get('query')).toBe('is_transaction:true');
+    await waitFor(() => expect(stats).toHaveBeenCalledTimes(1));
   });
 
   it('renders the summary as one paragraph above the investigation details', async () => {
