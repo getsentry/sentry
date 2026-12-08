@@ -27,7 +27,7 @@ import {handleXhrErrorResponse} from 'sentry/utils/handleXhrErrorResponse';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
 
-type Props = {organization?: Organization; projectId?: string};
+type Props = {projectId: string; organization?: Organization};
 
 type ProjectConfig = {configs: Record<string, DSNConfig | null>};
 
@@ -183,10 +183,6 @@ export function DynamicSamplingPanel({projectId, organization}: Props) {
   }
 
   useEffect(() => {
-    if (!projectId) {
-      return;
-    }
-
     async function fetchProjectConfig() {
       try {
         const response: ProjectConfig = await api.requestPromise(
