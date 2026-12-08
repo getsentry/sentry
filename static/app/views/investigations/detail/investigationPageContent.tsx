@@ -737,14 +737,14 @@ function isInvestigationRunDone(investigation: InvestigationDetail) {
 
 const RUN_DONE_STATUSES = new Set<string>(['completed', 'failed', 'cancelled']);
 
+const SOURCE_TYPE_LABELS: Partial<Record<string, string>> = {
+  detector: t('Detector'),
+  manual: t('Manual investigation'),
+  metric_open_period: t('Breached metric'),
+};
+
 function formatSourceType(sourceType: string) {
-  if (sourceType === 'metric_open_period') {
-    return t('Breached metric');
-  }
-  if (sourceType === 'manual') {
-    return t('Manual investigation');
-  }
-  return sourceType.replaceAll('_', ' ');
+  return SOURCE_TYPE_LABELS[sourceType] ?? sourceType.replaceAll('_', ' ');
 }
 
 /**
