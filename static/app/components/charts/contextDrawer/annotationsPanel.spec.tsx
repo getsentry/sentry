@@ -137,6 +137,22 @@ describe('AnnotationsPanel', () => {
     expect(await screen.findByText('annotation-0')).toBeInTheDocument();
   });
 
+  it('labels the type and sort controls', () => {
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[change('deploy')]}
+      />
+    );
+
+    expect(screen.getByRole('button', {name: 'Annotation types'})).toHaveTextContent(
+      'All'
+    );
+    expect(screen.getByRole('button', {name: /^Sort By/})).toBeInTheDocument();
+  });
+
   it('selects only the clicked type', async () => {
     const {router} = render(
       <AnnotationsPanel
@@ -147,7 +163,7 @@ describe('AnnotationsPanel', () => {
       />
     );
 
-    await userEvent.click(screen.getByRole('button', {name: 'All Annotations'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Annotation types'}));
     await userEvent.click(
       within(screen.getByRole('grid')).getByRole('row', {name: /Custom/})
     );
@@ -174,7 +190,7 @@ describe('AnnotationsPanel', () => {
       {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'release'}}}}
     );
 
-    await userEvent.click(screen.getByRole('button', {name: 'Release'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Annotation types'}));
     await userEvent.click(screen.getByRole('checkbox', {name: 'Select Custom'}));
     await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
 
@@ -192,7 +208,7 @@ describe('AnnotationsPanel', () => {
       {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'custom'}}}}
     );
 
-    await userEvent.click(screen.getByRole('button', {name: 'Custom'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Annotation types'}));
     await userEvent.click(screen.getByRole('button', {name: 'Reset'}));
 
     expect(router.location.query.contextTypes).toBeUndefined();
@@ -224,7 +240,7 @@ describe('AnnotationsPanel', () => {
       }
     );
 
-    await userEvent.click(screen.getByRole('button', {name: 'Custom'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Annotation types'}));
     await userEvent.click(document.body);
 
     expect(router.location.query.contextTypes).toBe('custom');
@@ -277,7 +293,7 @@ describe('AnnotationsPanel', () => {
       {initialRouterConfig: {location: selectedStretch}}
     );
 
-    await userEvent.click(screen.getByRole('button', {name: 'All Annotations'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Annotation types'}));
 
     expect(
       within(screen.getByRole('grid')).getByRole('row', {name: /Custom/})
@@ -348,7 +364,7 @@ describe('AnnotationsPanel', () => {
       />
     );
 
-    await userEvent.click(screen.getByRole('button', {name: /Sort by/}));
+    await userEvent.click(screen.getByRole('button', {name: /Sort By/}));
     await userEvent.click(screen.getByRole('option', {name: 'Kind'}));
 
     expect(router.location.query.contextSort).toBe('kind');
@@ -390,6 +406,40 @@ describe('AnnotationsPanel', () => {
 
     expect(screen.getByText('inside')).toBeInTheDocument();
     expect(screen.queryByText('outside')).not.toBeInTheDocument();
+  });
+
+  it('shows when each annotation started, relative to now', () => {
+    const start = Date.now() - 40 * 60 * 1000;
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[change('deploy', start)]}
+      />
+    );
+
+    const time = screen.getByText('40min ago');
+    expect(time.tagName).toBe('TIME');
+    expect(time).toHaveAttribute('dateTime', new Date(start).toISOString());
+  });
+
+  it('shows how long a range annotation lasted, or that it is ongoing', () => {
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          {...change('incident'), end: 45 * 60 * 1000},
+          {...change('outage', 1), end: 'ongoing'},
+        ]}
+      />
+    );
+
+    expect(screen.getByText('for 45m')).toBeInTheDocument();
+    expect(screen.getByText('Ongoing')).toBeInTheDocument();
   });
 
   it('says when there are no annotations', () => {

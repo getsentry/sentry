@@ -230,10 +230,8 @@ export function AnnotationsPanel({
               ) : null
             }
             trigger={triggerProps => (
-              <OverlayTrigger.Button {...triggerProps}>
-                {typeSelect.value.length === 0
-                  ? t('All Annotations')
-                  : triggerProps.children}
+              <OverlayTrigger.Button {...triggerProps} aria-label={t('Annotation types')}>
+                {typeSelect.value.length === 0 ? t('All') : triggerProps.children}
               </OverlayTrigger.Button>
             )}
           />
@@ -247,7 +245,7 @@ export function AnnotationsPanel({
               ]}
               onChange={option => changeSort(option.value, direction)}
               trigger={triggerProps => (
-                <OverlayTrigger.Button {...triggerProps} prefix={t('Sort by')} />
+                <OverlayTrigger.Button {...triggerProps} prefix={t('Sort By')} />
               )}
             />
             <Container data-sort-direction>

@@ -2,7 +2,7 @@ import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconPin} from '@sentry/icons/pin';
 
-import {useTimezone} from '@sentry/scraps/dateTime';
+import {getDuration} from '@sentry/scraps/duration';
 import {Stack} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
@@ -10,10 +10,10 @@ import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
-import {formatAnnotationTime} from 'sentry/components/charts/annotations/summarizeAnnotation';
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
-import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
+import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
+import {defined} from 'sentry/utils/defined';
 
 import type {AnnotationCategoryColors} from './annotationCategoryColors';
 
@@ -39,10 +39,6 @@ export function AnnotationsList({
   pageCount,
   onPageChange,
 }: AnnotationsListProps) {
-  const {selection} = usePageFilters();
-  const userTimezone = useTimezone();
-  const timezone = selection.datetime.utc ? 'UTC' : userTimezone;
-
   return (
     <Stack>
       <Table aria-label={t('Annotations')} columns={COLUMNS}>
@@ -63,7 +59,7 @@ export function AnnotationsList({
                 <AnnotationText item={item} />
               </Table.RowCell>
               <Table.RowCell>
-                <Text variant="muted">{formatAnnotationTime(item, timezone)}</Text>
+                <AnnotationTime item={item} />
               </Table.RowCell>
               <Table.RowCell>
                 {item.pinned ? (
@@ -92,6 +88,32 @@ function AnnotationText({item: {title, description}}: {item: AnnotationItem}) {
       {description && description !== title ? (
         <Text variant="muted" wordBreak="break-word">
           {description}
+        </Text>
+      ) : null}
+    </Stack>
+  );
+}
+
+function AnnotationTime({item: {start, end}}: {item: AnnotationItem}) {
+  const rangeLabel =
+    end === 'ongoing'
+      ? t('Ongoing')
+      : defined(end) && end > start
+        ? t('for %s', getDuration((end - start) / 1000, {style: 'narrow'}))
+        : undefined;
+  return (
+    <Stack align="end" gap="2xs">
+      <Text variant="muted">
+        <TimeSince
+          date={start}
+          unitStyle="short"
+          tooltipShowSeconds
+          tooltipPrefix={rangeLabel ? t('Started') : undefined}
+        />
+      </Text>
+      {rangeLabel ? (
+        <Text variant="muted" size="sm">
+          {rangeLabel}
         </Text>
       ) : null}
     </Stack>
