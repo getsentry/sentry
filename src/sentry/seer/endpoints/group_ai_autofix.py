@@ -598,7 +598,13 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                         )
 
                     in_flight_detail = "An autofix run is already running for this issue"
-                    latest_state = get_autofix_agent_state(group.organization, group.id)
+                    try:
+                        latest_state = get_autofix_agent_state(group.organization, group.id)
+                    except Exception:
+                        logger.exception(
+                            "autofix.new_run.in_flight_check_failed", extra={"group_id": group.id}
+                        )
+                        latest_state = None
                     if latest_state is not None and latest_state.status == "processing":
                         return Response(
                             {
