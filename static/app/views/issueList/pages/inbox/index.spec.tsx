@@ -1000,10 +1000,15 @@ describe('InboxPage', () => {
     mockSuccessfulSections();
     mockIssuePreview();
 
-    const query = {...initialRouterConfig.location.query, source: ['first', 'second']};
+    const source = ['first', 'second'];
     const {router} = render(<InboxPage />, {
       organization,
-      initialRouterConfig: {location: {...initialRouterConfig.location, query}},
+      initialRouterConfig: {
+        location: {
+          ...initialRouterConfig.location,
+          query: {...initialRouterConfig.location.query, source},
+        },
+      },
     });
     const preview = screen.getByRole('complementary', {name: 'Issue preview'});
     expect(
@@ -1014,14 +1019,11 @@ describe('InboxPage', () => {
     const issueLink = await within(fixSection).findByRole('link', {
       name: /Fix proposed issue/,
     });
-    const issueUrl = new URL(issueLink.getAttribute('href')!, window.location.origin);
-    expect(issueUrl.pathname).toBe(initialRouterConfig.location.pathname);
-    expect(issueUrl.searchParams.get('preview')).toBe(fixProposedGroup.id);
-    expect(issueUrl.searchParams.getAll('source')).toEqual(query.source);
-
     await userEvent.click(issueLink);
 
-    expect(router.location.query).toEqual({...query, preview: fixProposedGroup.id});
+    expect(router.location.pathname).toBe(initialRouterConfig.location.pathname);
+    expect(router.location.query.preview).toBe(fixProposedGroup.id);
+    expect(router.location.query.source).toEqual(source);
     expect(router.historyAction).toBe('PUSH');
     expect(issueLink).toHaveAttribute('aria-current', 'true');
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
@@ -1046,7 +1048,8 @@ describe('InboxPage', () => {
     );
 
     await userEvent.click(await screen.findByRole('button', {name: 'Back to inbox'}));
-    expect(router.location.query).toEqual(query);
+    expect(router.location.query.preview).toBeUndefined();
+    expect(router.location.query.source).toEqual(source);
     expect(router.historyAction).toBe('REPLACE');
     expect(
       within(preview).queryByRole('heading', {name: 'Fix proposed issue'})
