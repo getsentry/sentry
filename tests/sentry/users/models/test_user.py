@@ -189,6 +189,9 @@ class UserUpdateCellsTest(TestCase):
         return user
 
     def cells_cleared_by(self, change: Callable[[], object]) -> set[str]:
+        # drain outboxes queued by setup, or their cells count as cleared by the change
+        with outbox_runner():
+            pass
         with patch.object(caching_module, "cell_caching_service") as mock_caching_service:
             with outbox_runner():
                 change()
@@ -209,11 +212,12 @@ class UserUpdateCellsTest(TestCase):
         staff = self.create_na_member(is_staff=True)
         superuser = self.create_na_member(is_superuser=True)
 
-        def log_out() -> None:
-            staff.refresh_session_nonce()
-            staff.save(update_fields=["session_nonce"])
+        def log_out(user: User) -> None:
+            user.refresh_session_nonce()
+            user.save(update_fields=["session_nonce"])
 
-        assert self.cells_cleared_by(log_out) == {"na", "eu"}
+        assert self.cells_cleared_by(lambda: log_out(staff)) == {"na", "eu"}
+        assert self.cells_cleared_by(lambda: log_out(superuser)) == {"na", "eu"}
         assert self.cells_cleared_by(lambda: TotpInterface().enroll(staff)) == {"na", "eu"}
         assert self.cells_cleared_by(
             lambda: self.add_user_permission(superuser, "users.admin")
