@@ -30,7 +30,11 @@ from sentry.integrations.slack.work_objects.base import (
 )
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.investigations.services.workflow_report import notebook_report
-from sentry.investigations.types import InvestigationParticipant, parse_participants_artifact
+from sentry.investigations.types import (
+    PARTICIPANTS_NODE,
+    InvestigationParticipant,
+    parse_participants_artifact,
+)
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.organization import Organization
 from sentry.notebooks.access import has_notebooks_access
@@ -62,7 +66,6 @@ DETAIL_CHART_SIZE: ChartSize = {"width": 1200, "height": 400}
 THRESHOLD_SYMBOLS = {"gt": ">", "gte": "≥", "lt": "<", "lte": "≤"}
 ENTITY_TYPE = "slack#/entities/incident"
 DISPLAY_TYPE = "Investigation"
-PARTICIPANTS_NODE = "participants"
 # The flexpane has room for more people than the unfurl card.
 MAX_DETAIL_USERS = 10
 

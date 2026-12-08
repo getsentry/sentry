@@ -1,6 +1,5 @@
 from datetime import timedelta
 from math import log1p
-from unittest.mock import patch
 
 from django.utils import timezone
 
@@ -18,12 +17,7 @@ from sentry.timeseries_annotations.models import (
 from sentry.utils.cache import cache
 
 
-@with_feature(
-    [
-        "organizations:timeseries-annotations",
-        "organizations:timeseries-annotations-include-releases",
-    ]
-)
+@with_feature("organizations:timeseries-annotations")
 class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
     endpoint = "sentry-api-0-organization-timeseries-annotations"
 
@@ -483,27 +477,6 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             cursor=self.get_cursor_headers(first)[1],
         )
         assert [row["id"] for row in second.data] == [str(release.id)]
-
-    @with_feature({"organizations:timeseries-annotations-include-releases": False})
-    def test_include_releases_flag_off_skips_the_release_scan(self) -> None:
-        annotation = self._annotation()
-        self.create_release(self.project, version="hidden@1.0.0", date_added=before_now(days=1))
-        with patch(
-            "sentry.timeseries_annotations.endpoints."
-            "organization_timeseries_annotation_endpoint.get_releases"
-        ) as get_releases:
-            response = self.get_success_response(self.organization.slug, statsPeriod="14d")
-        assert get_releases.call_count == 0
-        assert [row["id"] for row in response.data] == [str(annotation.id)]
-
-    @with_feature({"organizations:timeseries-annotations-include-releases": False})
-    def test_include_releases_flag_off_rejects_releases_annotation_type(self) -> None:
-        self.get_error_response(
-            self.organization.slug,
-            statsPeriod="14d",
-            annotationType="releases",
-            status_code=400,
-        )
 
 
 @with_feature(

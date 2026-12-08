@@ -6,7 +6,7 @@ from django.test import override_settings
 from django.urls import reverse
 
 from sentry.integrations.linear.client import LINEAR_TOKEN_URL
-from sentry.integrations.supabase.client import SUPABASE_TOKEN_URL
+from sentry.integrations.supabase.client import SUPABASE
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import cell_silo_test
@@ -301,7 +301,7 @@ class TestOrganizationSeerMonitoringIntegrationToken(SeerMonitoringProviderEndpo
         )
         responses.add(
             responses.POST,
-            SUPABASE_TOKEN_URL,
+            SUPABASE.token_url,
             status=201,
             json={
                 "access_token": "supabase-access-token",
@@ -350,7 +350,7 @@ class TestOrganizationSeerMonitoringIntegrationToken(SeerMonitoringProviderEndpo
             external_id="org-slug",
             metadata={"refresh_token": "supabase-refresh-token"},
         )
-        responses.add(responses.POST, SUPABASE_TOKEN_URL, status=503)
+        responses.add(responses.POST, SUPABASE.token_url, status=503)
 
         response = self.client.post(
             self._url(supabase.id),

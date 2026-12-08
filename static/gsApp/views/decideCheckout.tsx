@@ -10,7 +10,7 @@ import {AMCheckout} from 'getsentry/views/amCheckout';
 // The checkout tier is resolved server-side (the billing-config endpoint
 // resolves `tier=checkout`), so this view no longer needs to pick a tier — it
 // just renders the checkout.
-function DecideCheckout() {
+export default function DecideCheckout() {
   const navigate = useNavigate();
   const location = useLocation();
   const organization = useOrganization();
@@ -23,5 +23,3 @@ function DecideCheckout() {
     </Container>
   );
 }
-
-export default DecideCheckout;

@@ -19,7 +19,7 @@ const TextWrapper = styled('div')`
   width: 550px;
 `;
 
-function DisabledDiscover2Page({
+export default function DisabledDiscover2Page({
   organization,
   children: _children,
   features,
@@ -104,5 +104,3 @@ const FeatureList = styled(List)`
   display: grid;
   grid-template-columns: 1fr 1fr;
 `;
-
-export default DisabledDiscover2Page;

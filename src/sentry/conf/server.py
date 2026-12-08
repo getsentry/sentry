@@ -994,6 +994,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.seer.entrypoints.slack.tasks",
     "sentry.seer.workflows.scheduled",
     "sentry.seer.workflows.slack",
+    "sentry.seer.workflows.tasks",
     "sentry.seer_workflow_outputs.tasks",
     "sentry.snuba.query_subscriptions.run",
     "sentry.snuba.tasks",
@@ -1240,6 +1241,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "statistical-detectors-detect-function-change-points": {
         "task": "profiling:sentry.tasks.statistical_detectors.detect_function_change_points",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
+    },
+    "seer-expire-automation-executions": {
+        "task": "seer:sentry.seer.workflows.tasks.expire_automation_executions",
+        "schedule": crontab("*/15", "*", "*", "*", "*"),
     },
     "seer-explorer-index": {
         "task": "seer:sentry.tasks.seer_explorer_index.schedule_explorer_index",
@@ -1553,8 +1558,8 @@ if os.environ.get("OPENAPIGENERATE", False):
         # it's identical to the choice value by monkey patching build_choice_description_list.
         "ENUM_GENERATE_CHOICE_DESCRIPTION": True,
         "LICENSE": {
-            "name": "Apache 2.0",
-            "url": "http://www.apache.org/licenses/LICENSE-2.0.html",
+            "name": "FSL-1.1-Apache-2.0",
+            "url": "https://github.com/getsentry/sentry-api-schema?tab=License-1-ov-file",
         },
         "PARSER_WHITELIST": ["rest_framework.parsers.JSONParser"],
         "POSTPROCESSING_HOOKS": [

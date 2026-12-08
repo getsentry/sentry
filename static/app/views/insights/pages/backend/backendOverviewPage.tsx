@@ -40,7 +40,7 @@ function BackendOverviewPage({datePageFilterProps}: BackendOverviewPageProps) {
   return <Am1BackendOverviewPage datePageFilterProps={datePageFilterProps} />;
 }
 
-function BackendOverviewPageWithProviders() {
+export default function BackendOverviewPageWithProviders() {
   const maxPickableDays = useMaxPickableDays({dataCategories: [DataCategory.SPANS]});
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
 
@@ -50,5 +50,3 @@ function BackendOverviewPageWithProviders() {
     </DomainOverviewPageProviders>
   );
 }
-
-export default BackendOverviewPageWithProviders;
