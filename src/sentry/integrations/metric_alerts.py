@@ -51,7 +51,11 @@ def _format_trace_metric_function(function_call: str) -> str:
     arguments = parse_arguments(function, match.group("columns"))
     if len(arguments) < 4 or arguments[-2] not in get_args(TraceMetricType):
         return function_call
-    return f"{function}({','.join([*arguments[:-4], arguments[-3]])})"
+    name = arguments[-3]
+    # A web vital score is an attribute on its metric. Users pick it as `<metric>.score`.
+    if arguments[-4].startswith("tags[score.ratio."):
+        name = f"{name}.score"
+    return f"{function}({','.join([*arguments[:-4], name])})"
 
 
 def _format_trace_metric_aggregate(aggregate: str) -> str:
