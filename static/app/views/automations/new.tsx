@@ -1,10 +1,10 @@
-import {useCallback, useMemo} from 'react';
+import {useCallback, useMemo, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 import {useQueryClient} from '@tanstack/react-query';
 import orderBy from 'lodash/orderBy';
 import {Observer} from 'mobx-react-lite';
-import {parseAsBoolean, parseAsNativeArrayOf, parseAsString, useQueryState} from 'nuqs';
+import {parseAsNativeArrayOf, parseAsString, useQueryState} from 'nuqs';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
@@ -26,10 +26,15 @@ import {useProjects} from 'sentry/utils/useProjects';
 
 import {
   AutomationBuilderContext,
-  feedbackAutomationBuilderState,
   useAutomationBuilderReducer,
 } from './components/automationBuilderContext';
 import {AutomationBuilderErrorContext} from './components/automationBuilderErrorContext';
+import {
+  getDraftBuilderState,
+  useInitialAutomationDraft,
+  useSyncAutomationDraft,
+  type AutomationDraft,
+} from './components/automationDraft';
 import {AutomationFeedbackButton} from './components/automationFeedbackButton';
 import {AutomationForm} from './components/automationForm';
 import type {AutomationFormData} from './components/automationFormData';
@@ -67,15 +72,14 @@ const INITIAL_FORM_DATA_DEFAULTS = {
   detectorIds: [],
 };
 
-function useInitialFormData() {
+function useInitialFormData(draft: AutomationDraft | null) {
   const organization = useOrganization();
   const {selection} = usePageFilters();
   const [connectedIds] = useQueryState(
     'connectedIds',
     parseAsNativeArrayOf(parseAsString)
   );
-  const [projectIds] = useQueryState('project', parseAsNativeArrayOf(parseAsString));
-  const [allProjects] = useQueryState('allProjects', parseAsBoolean);
+  const [projectId] = useQueryState('project', parseAsString);
   const {projects} = useProjects();
   const writableProjects = projects.filter(project =>
     hasAutomationWriteAccess({organization, project})
@@ -83,22 +87,25 @@ function useInitialFormData() {
 
   const defaults = {
     ...INITIAL_FORM_DATA_DEFAULTS,
-    // Only a single environment can be picked, so ignore multi-environment selections.
-    environment: selection.environments.length === 1 ? selection.environments[0]! : null,
+    environment: draft?.environment ?? null,
+    frequency: draft?.frequency ?? INITIAL_FORM_DATA_DEFAULTS.frequency,
   };
 
-  // If URL params are passed, use them
-  if (connectedIds.length > 0) {
-    return {...defaults, detectorIds: connectedIds};
+  // If URL params or a draft are passed, use them
+  const detectorIds = draft?.detectorIds?.length ? draft.detectorIds : connectedIds;
+  if (detectorIds.length > 0) {
+    return {...defaults, detectorIds};
   }
-  if (allProjects && hasAllProjectsAutomationWriteAccess(organization)) {
+  if (draft?.allProjects && hasAllProjectsAutomationWriteAccess(organization)) {
     return {...defaults, allProjects: true};
   }
-  const writableUrlProjectIds = writableProjects
-    .filter(project => projectIds.includes(project.id))
+  // Anyone can share these links, so their projects still need write access.
+  const requestedProjectIds = [...(draft?.projectIds ?? []), projectId];
+  const urlProjectIds = writableProjects
+    .filter(project => requestedProjectIds.includes(project.id))
     .map(project => project.id);
-  if (writableUrlProjectIds.length > 0) {
-    return {...defaults, projectIds: writableUrlProjectIds};
+  if (urlProjectIds.length > 0) {
+    return {...defaults, projectIds: urlProjectIds};
   }
 
   // If any specific projects are selected, use the first one
@@ -124,13 +131,13 @@ export default function AutomationNewSettings() {
   const queryClient = useQueryClient();
   const organization = useOrganization();
   const model = useMemo(() => new FormModel(), []);
-  const [template] = useQueryState('template', parseAsString);
-  const {state, actions} = useAutomationBuilderReducer(
-    template === 'feedback' ? feedbackAutomationBuilderState : undefined
-  );
+  const draft = useInitialAutomationDraft();
+  const [initialBuilderState] = useState(() => getDraftBuilderState(draft));
+  const {state, actions} = useAutomationBuilderReducer(initialBuilderState);
+  const syncDraftToUrl = useSyncAutomationDraft(model, state);
   const theme = useTheme();
   const maxWidth = theme.breakpoints.lg;
-  const initialData = useInitialFormData();
+  const initialData = useInitialFormData(draft);
 
   const {
     errors: automationBuilderErrors,
@@ -236,6 +243,7 @@ export default function AutomationNewSettings() {
       initialData={initialData}
       onSubmit={handleSubmit}
       model={model}
+      onFieldChange={syncDraftToUrl}
       mapFormErrors={mapAutomationFormErrors}
     >
       <AutomationFormProvider>

@@ -23,18 +23,40 @@ import {toast} from '@sentry/scraps/toast';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import {GroupCategory} from 'sentry/types/group';
 import type {Action} from 'sentry/types/workflowEngine/actions';
 import {ActionGroup, ActionType} from 'sentry/types/workflowEngine/actions';
 import {
+  DataConditionGroupLogicType,
   DataConditionHandlerGroupType,
   DataConditionHandlerSubgroupType,
   DataConditionType,
 } from 'sentry/types/workflowEngine/dataConditions';
 import {trackAnalytics} from 'sentry/utils/analytics';
 
+import {parseAsAutomationDraft, type AutomationDraft} from './components/automationDraft';
 import AutomationNewSettings from './new';
 
 jest.mock('sentry/utils/analytics');
+
+const feedbackDraftConditions = {
+  triggers: {
+    logicType: DataConditionGroupLogicType.ANY_SHORT_CIRCUIT,
+    conditions: [{type: DataConditionType.FIRST_SEEN_EVENT, comparison: true}],
+  },
+  actionFilters: [
+    {
+      logicType: DataConditionGroupLogicType.ALL,
+      conditions: [
+        {
+          type: DataConditionType.ISSUE_CATEGORY,
+          comparison: {value: GroupCategory.FEEDBACK, include: true},
+        },
+      ],
+      actions: [],
+    },
+  ],
+} satisfies AutomationDraft;
 
 describe('AutomationNewSettings', () => {
   const organization = OrganizationFixture();
@@ -631,34 +653,53 @@ describe('AutomationNewSettings', () => {
     expect(screen.queryByText('filter-project')).not.toBeInTheDocument();
   });
 
-  it('pre-selects every project from repeated project query params', async () => {
-    const firstProject = ProjectFixture({id: '2', slug: 'first-project', isMember: true});
-    const secondProject = ProjectFixture({
-      id: '3',
-      slug: 'second-project',
+  it('opens a draft with its projects, environment and conditions', async () => {
+    const firstProject = ProjectFixture({
+      id: '2',
+      slug: 'first-project',
       isMember: true,
+      environments: ['production', 'staging'],
     });
+    const secondProject = ProjectFixture({id: '3', slug: 'second-project'});
     ProjectsStore.loadInitialData([firstProject, secondProject]);
 
     render(<AutomationNewSettings />, {
       organization,
       initialRouterConfig: {
-        location: {pathname: '/', query: {project: [firstProject.id, secondProject.id]}},
+        location: {
+          pathname: '/',
+          query: {
+            draft: parseAsAutomationDraft.serialize({
+              ...feedbackDraftConditions,
+              projectIds: [firstProject.id, secondProject.id],
+              environment: 'production',
+            }),
+          },
+        },
       },
     });
 
     expect(await screen.findByText('first-project')).toBeInTheDocument();
     expect(screen.getByText('second-project')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'production'})).toBeInTheDocument();
+    expect(screen.getByText('A new issue is created')).toBeInTheDocument();
+    expect(screen.queryByText('An issue is resolved')).not.toBeInTheDocument();
+    expect(screen.getByText('feedback')).toBeInTheDocument();
   });
 
-  it('starts on all projects from the allProjects query param', async () => {
+  it('opens a draft on all projects', async () => {
     ProjectsStore.loadInitialData([
       ProjectFixture({id: '2', slug: 'my-project', isMember: true}),
     ]);
 
     render(<AutomationNewSettings />, {
       organization,
-      initialRouterConfig: {location: {pathname: '/', query: {allProjects: 'true'}}},
+      initialRouterConfig: {
+        location: {
+          pathname: '/',
+          query: {draft: parseAsAutomationDraft.serialize({allProjects: true})},
+        },
+      },
     });
 
     expect(
@@ -667,19 +708,32 @@ describe('AutomationNewSettings', () => {
     expect(screen.queryByText('my-project')).not.toBeInTheDocument();
   });
 
-  it('ignores the allProjects query param without org:write', async () => {
+  it('ignores draft projects the user cannot alert on', async () => {
     const project = ProjectFixture({
       id: '2',
       slug: 'my-project',
       isMember: true,
       access: ['project:read', 'alerts:write'],
     });
-    ProjectsStore.loadInitialData([project]);
+    const readOnlyProject = ProjectFixture({
+      id: '3',
+      slug: 'read-only-project',
+      access: ['project:read'],
+    });
+    ProjectsStore.loadInitialData([project, readOnlyProject]);
 
     render(<AutomationNewSettings />, {
       organization: OrganizationFixture({access: ['org:read', 'alerts:read']}),
       initialRouterConfig: {
-        location: {pathname: '/', query: {allProjects: 'true', project: project.id}},
+        location: {
+          pathname: '/',
+          query: {
+            draft: parseAsAutomationDraft.serialize({
+              allProjects: true,
+              projectIds: [project.id, readOnlyProject.id],
+            }),
+          },
+        },
       },
     });
 
@@ -687,36 +741,100 @@ describe('AutomationNewSettings', () => {
       await screen.findByRole('radio', {name: 'Alert on all issues in selected projects'})
     ).toBeChecked();
     expect(screen.getByText('my-project')).toBeInTheDocument();
+    expect(screen.queryByText('read-only-project')).not.toBeInTheDocument();
   });
 
-  it('pre-selects the environment when one is selected in page filters', async () => {
-    const project = ProjectFixture({
-      id: '2',
-      slug: 'my-project',
-      isMember: true,
-      environments: ['production', 'staging'],
+  it('writes changes to the draft param', async () => {
+    const {router} = render(<AutomationNewSettings />, {
+      organization,
+      initialRouterConfig: {location: {pathname: '/', query: {connectedIds: '123'}}},
     });
-    ProjectsStore.loadInitialData([project]);
-    PageFiltersStore.onInitializeUrlState(
-      PageFiltersFixture({projects: [Number(project.id)], environments: ['production']})
+
+    await selectEvent.select(
+      await screen.findByRole('combobox', {name: 'Add action'}),
+      'Slack'
     );
+    await userEvent.click(screen.getByRole('textbox', {name: 'Target'}));
+    await userEvent.paste('#alerts');
 
-    render(<AutomationNewSettings />, {organization});
-
-    expect(await screen.findByRole('button', {name: 'production'})).toBeInTheDocument();
+    await waitFor(() =>
+      expect(parseAsAutomationDraft.parse(router.location.query.draft as string)).toEqual(
+        expect.objectContaining({
+          detectorIds: ['123'],
+          actionFilters: [
+            expect.objectContaining({
+              actions: [
+                expect.objectContaining({
+                  type: 'slack',
+                  config: expect.objectContaining({targetDisplay: '#alerts'}),
+                }),
+              ],
+            }),
+          ],
+        })
+      )
+    );
   });
 
-  it('starts from the feedback template', async () => {
+  it('creates an alert from a draft', async () => {
+    const post = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/workflows/`,
+      method: 'POST',
+      body: AutomationFixture({id: '123'}),
+    });
+
     render(<AutomationNewSettings />, {
       organization,
       initialRouterConfig: {
-        location: {pathname: '/', query: {connectedIds: '123', template: 'feedback'}},
+        location: {
+          pathname: '/',
+          query: {
+            draft: parseAsAutomationDraft.serialize({
+              ...feedbackDraftConditions,
+              detectorIds: ['123'],
+            }),
+          },
+        },
       },
     });
 
-    expect(await screen.findByText('A new issue is created')).toBeInTheDocument();
-    expect(screen.queryByText('An issue is resolved')).not.toBeInTheDocument();
-    expect(screen.getByText('feedback')).toBeInTheDocument();
+    await selectEvent.select(
+      await screen.findByRole('combobox', {name: 'Add action'}),
+      'Slack'
+    );
+    await userEvent.click(screen.getByRole('textbox', {name: 'Target'}));
+    await userEvent.paste('#alerts');
+    await userEvent.click(screen.getByRole('button', {name: 'Create Alert'}));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: expect.objectContaining({
+            detectorIds: ['123'],
+            triggers: {
+              logicType: 'any-short',
+              conditions: [
+                {type: 'first_seen_event', comparison: true, conditionResult: true},
+              ],
+              actions: [],
+            },
+            actionFilters: [
+              expect.objectContaining({
+                conditions: [
+                  {
+                    type: 'issue_category',
+                    comparison: {value: GroupCategory.FEEDBACK, include: true},
+                    conditionResult: true,
+                  },
+                ],
+                actions: [expect.objectContaining({type: 'slack'})],
+              }),
+            ],
+          }),
+        })
+      )
+    );
   });
 
   it('pre-selects the first member project when "my projects" is selected', async () => {
