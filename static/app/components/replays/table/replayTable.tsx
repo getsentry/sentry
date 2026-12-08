@@ -4,9 +4,9 @@ import type {Query} from 'history';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Pagination} from '@sentry/scraps/pagination';
+import {Table} from '@sentry/scraps/table';
 
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {getPaginationProps} from 'sentry/utils/pagination';
@@ -70,7 +70,7 @@ export function ReplayTable({
         ref={ref}
         style={{gridTemplateColumns}}
       >
-        <SimpleTable.Loading />
+        <Table.Loading />
       </StyledSimpleTable>
     );
   }
@@ -91,12 +91,12 @@ export function ReplayTable({
         ref={ref}
         style={{gridTemplateColumns}}
       >
-        <SimpleTable.Empty>
+        <Table.Empty>
           <Alert variant="danger">
             {t('Sorry, the list of replays could not be loaded. ')}
             {getErrorMessage(error)}
           </Alert>
-        </SimpleTable.Empty>
+        </Table.Empty>
       </StyledSimpleTable>
     );
   }
@@ -116,9 +116,7 @@ export function ReplayTable({
       ref={ref}
       style={{gridTemplateColumns}}
     >
-      {replays.length === 0 && (
-        <SimpleTable.Empty>{t('No replays found')}</SimpleTable.Empty>
-      )}
+      {replays.length === 0 && <Table.Empty>{t('No replays found')}</Table.Empty>}
       {replays.map((replay, rowIndex) => (
         <RowWithScrollIntoView
           scrollIntoView={highlightedRowIndex === rowIndex}
@@ -148,9 +146,9 @@ export function ReplayTable({
         </RowWithScrollIntoView>
       ))}
       {pageLinks ? (
-        <SimpleTable.FullWidthRow>
+        <Table.FullWidthRow>
           <StyledPagination {...getPaginationProps(pageLinks)} />
-        </SimpleTable.FullWidthRow>
+        </Table.FullWidthRow>
       ) : null}
     </StyledSimpleTable>
   );
@@ -161,7 +159,7 @@ function RowWithScrollIntoView({
   scrollIntoView,
   ...props
 }: {children: React.ReactNode; scrollIntoView: boolean} & React.ComponentProps<
-  typeof SimpleTable.Row
+  typeof Table.Row
 >) {
   const rowRef = useRef<HTMLTableRowElement>(null);
   useEffect(() => {
@@ -170,13 +168,13 @@ function RowWithScrollIntoView({
     }
   }, [scrollIntoView]);
   return (
-    <SimpleTable.Row {...props} ref={rowRef}>
+    <Table.Row {...props} ref={rowRef}>
       {children}
-    </SimpleTable.Row>
+    </Table.Row>
   );
 }
 
-const StyledSimpleTable = styled(SimpleTable)`
+const StyledSimpleTable = styled(Table)`
   overflow: auto;
   grid-auto-rows: min-content;
 
@@ -210,7 +208,7 @@ function getErrorMessage(fetchError: Error | string) {
   );
 }
 
-const RowCell = styled(SimpleTable.RowCell)`
+const RowCell = styled(Table.RowCell)`
   /* Used for cell menu items that are hidden by default */
   &:hover [data-visible-on-hover='true'] {
     opacity: 1;

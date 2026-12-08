@@ -67,7 +67,6 @@ export function SortableWidget(props: Props) {
     onDuplicate,
     isEmbedded,
     isPreview,
-    isMobile,
     windowWidth,
     index,
     dashboardFilters,
@@ -139,7 +138,6 @@ export function SortableWidget(props: Props) {
     index,
     dashboardFilters,
     widgetLegendState,
-    isMobile,
     windowWidth,
     tableItemLimit:
       widget.displayType === DisplayType.TABLE
