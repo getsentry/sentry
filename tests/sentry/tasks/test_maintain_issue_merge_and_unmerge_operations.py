@@ -160,6 +160,29 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
             maintain_issue_merge_and_unmerge_operations()
         dispatch.assert_not_called()
 
+    def test_polling_does_not_retry_refreshes_when_recovery_is_off(self) -> None:
+        waiting = self.create_merge_for_polling()
+        refresh = self.create_issue_unmerge_operation(
+            1, [], status=OperationStatus.REFRESHING_SOURCE
+        )
+        refresh.update(date_updated=before_now(minutes=20))
+        for size in (0, -1):
+            with (
+                self.options(
+                    {
+                        "issues.merge-recovery.batch-size": size,
+                        "issues.merge-completion.poll-batch-size": 1,
+                    }
+                ),
+                patch.object(poll_issue_merge_operation, "delay") as poll,
+                patch.object(refresh_unmerge_source_group_records, "delay") as retry,
+            ):
+                maintain_issue_merge_and_unmerge_operations()
+            poll.assert_called_once_with("merge", waiting.id, waiting.project_id)
+            retry.assert_not_called()
+        refresh.refresh_from_db()
+        assert refresh.retries_without_progress == 0
+
     def test_recover_missed_dispatch_and_expired_lease(self) -> None:
         overdue = before_now(minutes=20)
         merge = self.create_issue_merge_operation([1], 2, batch_cursor={"eventstream_state": {}})

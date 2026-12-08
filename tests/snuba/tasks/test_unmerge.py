@@ -222,8 +222,10 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         second.refresh_from_db()
         assert second.status == OperationStatus.REFRESHING_SOURCE
         assert second.worker_token is None
+        for operation in (first, second):
+            operation.update(date_updated=before_now(minutes=20))
         with (
-            self.options({"issues.merge-completion.poll-batch-size": 5}),
+            self.options({"issues.merge-recovery.batch-size": 5}),
             self.tasks(),
             patch("sentry.issues.merge_completion.raw_snql_query") as historical_check,
         ):
@@ -683,8 +685,10 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         assert operation.status == OperationStatus.REFRESHING_SOURCE
         assert source.times_seen == 100
         assert GroupEnvironment.objects.filter(group=source, environment=old_env).exists()
-        operation.update(lease_expires_at=before_now(minutes=1))
-        with self.options({"issues.merge-completion.poll-batch-size": 1}), self.tasks():
+        operation.update(
+            date_updated=before_now(minutes=20), lease_expires_at=before_now(minutes=1)
+        )
+        with self.options({"issues.merge-recovery.batch-size": 1}), self.tasks():
             maintain_issue_merge_and_unmerge_operations()
         operation.refresh_from_db()
         assert operation.status == OperationStatus.COMPLETE
@@ -783,7 +787,8 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         assert operation.worker_token is None
         assert operation.lease_expires_at is None
 
-        with self.options({"issues.merge-completion.poll-batch-size": 1}), self.tasks():
+        operation.update(date_updated=before_now(minutes=20))
+        with self.options({"issues.merge-recovery.batch-size": 1}), self.tasks():
             maintain_issue_merge_and_unmerge_operations()
         operation.refresh_from_db()
         assert operation.status == OperationStatus.COMPLETE
@@ -810,8 +815,9 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         assert source.times_seen == 15
         assert operation.status == OperationStatus.REFRESHING_SOURCE
         assert operation.worker_token is not None
+        operation.update(date_updated=before_now(minutes=20))
         with (
-            self.options({"issues.merge-completion.poll-batch-size": 1}),
+            self.options({"issues.merge-recovery.batch-size": 1}),
             patch.object(refresh_unmerge_source_group_records, "delay") as dispatch,
             patch("sentry.tasks.refresh_unmerge_source.raw_query") as query,
         ):

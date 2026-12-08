@@ -77,28 +77,20 @@ def maintain_issue_merge_and_unmerge_operations() -> None:
     cell = get_local_cell().name
     for kind, model in OPERATION_MODELS.items():
         record_operation_counts(model, kind, cell)
-        if recovery_size > 0:
-            recover_stalled_operations(kind, model, recovery_size)
-        if poll_size <= 0:
-            continue
-        eligible = WAITING_FOR_SNUBA
-        if model is IssueUnmergeOperation and recovery_size <= 0:
-            # With recovery enabled, stalled refreshes use the same retry budget as moves.
-            eligible |= REFRESH_READY_TO_CLAIM
-        waiting = model.objects.filter(eligible).values_list("id", "project_id", "status")
-        for operation_id, project_id, status in operation_page(
+        recover_stalled_operations(kind, model, recovery_size)
+        waiting = model.objects.filter(WAITING_FOR_SNUBA).values_list("id", "project_id")
+        for operation_id, project_id in operation_page(
             waiting, f"issue-merge-poll:before-id:{kind}", poll_size
         ):
-            if status == OperationStatus.REFRESHING_SOURCE:
-                refresh_unmerge_source_group_records.delay(project_id, operation_id)
-            else:
-                poll_issue_merge_operation.delay(kind, operation_id, project_id)
+            poll_issue_merge_operation.delay(kind, operation_id, project_id)
 
 
 def operation_page[T: tuple[object, ...]](
     operations: QuerySet[Model, T], key: str, size: int
 ) -> Iterator[T]:
     """Page newest first without starving older rows. The first selected field must be the ID."""
+    if size <= 0:
+        return
     before_id = cache.get(key)
     if before_id is not None:
         operations = operations.filter(id__lt=before_id)
