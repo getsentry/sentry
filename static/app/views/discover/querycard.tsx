@@ -1,4 +1,3 @@
-import {PureComponent} from 'react';
 import styled from '@emotion/styled';
 
 import {Flex, Container} from '@sentry/scraps/layout';
@@ -22,62 +21,55 @@ type Props = {
   title?: string;
 };
 
-export class QueryCard extends PureComponent<Props> {
-  handleClick = () => {
-    const {onEventClick} = this.props;
-    onEventClick?.();
-  };
-
-  render() {
-    const {
-      title,
-      subtitle,
-      queryDetail,
-      renderContextMenu,
-      renderGraph,
-      createdBy,
-      dateStatus,
-    } = this.props;
-
-    return (
-      <Link data-test-id={`card-${title}`} onClick={this.handleClick} to={this.props.to}>
-        <StyledQueryCard interactive>
-          <Flex padding="lg xl">
-            <Container flexGrow={1} marginRight="md" overflow="hidden">
-              <QueryTitle>{title}</QueryTitle>
-              <QueryDetail>{queryDetail}</QueryDetail>
-            </Container>
-            <AvatarWrapper>
-              {createdBy ? (
-                <ActivityAvatar type="user" user={createdBy} size={34} />
-              ) : (
-                <ActivityAvatar type="system" size={34} />
-              )}
-            </AvatarWrapper>
-          </Flex>
-          <Container
-            background="secondary"
-            height="100%"
-            maxHeight="150px"
-            overflow="hidden"
-          >
-            <StyledErrorBoundary mini>{renderGraph()}</StyledErrorBoundary>
+export function QueryCard({
+  title,
+  subtitle,
+  queryDetail,
+  renderContextMenu,
+  renderGraph,
+  createdBy,
+  dateStatus,
+  onEventClick,
+  to,
+}: Props) {
+  return (
+    <Link data-test-id={`card-${title}`} onClick={() => onEventClick?.()} to={to}>
+      <StyledQueryCard interactive>
+        <Flex padding="lg xl">
+          <Container flexGrow={1} marginRight="md" overflow="hidden">
+            <QueryTitle>{title}</QueryTitle>
+            <QueryDetail>{queryDetail}</QueryDetail>
           </Container>
-          <Flex justify="between" align="center" padding="md xl">
-            <DateSelected>
-              {subtitle}
-              {dateStatus ? (
-                <DateStatus>
-                  {t('Edited')} {dateStatus}
-                </DateStatus>
-              ) : null}
-            </DateSelected>
-            {renderContextMenu?.()}
-          </Flex>
-        </StyledQueryCard>
-      </Link>
-    );
-  }
+          <AvatarWrapper>
+            {createdBy ? (
+              <ActivityAvatar type="user" user={createdBy} size={34} />
+            ) : (
+              <ActivityAvatar type="system" size={34} />
+            )}
+          </AvatarWrapper>
+        </Flex>
+        <Container
+          background="secondary"
+          height="100%"
+          maxHeight="150px"
+          overflow="hidden"
+        >
+          <StyledErrorBoundary mini>{renderGraph()}</StyledErrorBoundary>
+        </Container>
+        <Flex justify="between" align="center" padding="md xl">
+          <DateSelected>
+            {subtitle}
+            {dateStatus ? (
+              <DateStatus>
+                {t('Edited')} {dateStatus}
+              </DateStatus>
+            ) : null}
+          </DateSelected>
+          {renderContextMenu?.()}
+        </Flex>
+      </StyledQueryCard>
+    </Link>
+  );
 }
 
 const AvatarWrapper = styled('span')`
