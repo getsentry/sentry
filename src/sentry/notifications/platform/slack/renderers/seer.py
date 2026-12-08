@@ -172,10 +172,12 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             raise ValueError(f"SeerSlackRenderer does not support {data.__class__.__name__}")
 
     @classmethod
-    def _render_section(cls, text: str) -> SectionBlock:
+    def _render_section(cls, text: str, expand: bool | None = None) -> SectionBlock:
         # Slack rejects blocks >3000 characters, truncate anything exceeding that
         return SectionBlock(
-            text=MarkdownTextObject(text=truncatechars(text, SectionBlock.text_max_length))
+            text=MarkdownTextObject(text=truncatechars(text, SectionBlock.text_max_length)),
+            # Without expand, Slack hides long text behind "Show more"
+            expand=expand,
         )
 
     @classmethod
@@ -468,7 +470,7 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
                 f"*Suggested next step:* {escape_slack_text(data.next_step['title'])}\n"
                 f"{escape_slack_text(data.next_step['rationale'])}"
             )
-            blocks.append(cls._render_section(next_step))
+            blocks.append(cls._render_section(next_step, expand=True))
         blocks.append(DividerBlock())
         blocks.append(
             ActionsBlock(
@@ -494,7 +496,8 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             blocks.append(
                 cls._render_section(
                     f"*{index}. {escape_slack_text(step['title'])}*\n"
-                    f"{escape_slack_text(step['rationale'])}"
+                    f"{escape_slack_text(step['rationale'])}",
+                    expand=True,
                 )
             )
         return SlackRenderable(blocks=blocks, text=text)
