@@ -1,6 +1,5 @@
 import type {ReactNode} from 'react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {useNavigate} from 'react-router';
 import {IconRefresh} from '@sentry/icons/refresh';
 import * as Sentry from '@sentry/react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
@@ -51,6 +50,7 @@ import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
+import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {usePrevious} from 'sentry/utils/usePrevious';
@@ -405,10 +405,7 @@ function IssueListOverviewInner({
   const resetNewViewQueryParam = useCallback(() => {
     if (location.query.new) {
       navigate(
-        {
-          pathname: location.pathname,
-          search: `?${qs.stringify({...location.query, new: undefined})}`,
-        },
+        {pathname: location.pathname, query: {...location.query, new: undefined}},
         {replace: true, preventScrollReset: true}
       );
     }
@@ -686,7 +683,7 @@ function IssueListOverviewInner({
       ...getEndpointParams(),
       ...newParams,
     };
-    navigate({pathname: location.pathname, search: `?${qs.stringify(queryData)}`});
+    navigate({pathname: location.pathname, query: queryData});
   };
 
   const onSearch = (newQuery: string) => {

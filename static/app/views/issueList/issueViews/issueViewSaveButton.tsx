@@ -1,4 +1,3 @@
-import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 
@@ -14,8 +13,8 @@ import {Hovercard} from 'sentry/components/hovercard';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import * as qs from 'sentry/utils/url/qs';
 import {useLocation} from 'sentry/utils/useLocation';
+import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useUser} from 'sentry/utils/useUser';
@@ -49,10 +48,7 @@ function SegmentedIssueViewSaveButton({
   const discardUnsavedChanges = () => {
     if (view) {
       trackAnalytics('issue_views.reset.clicked', {organization});
-      navigate({
-        pathname: location.pathname,
-        search: `?${qs.stringify(getIssueViewQueryParams({view}))}`,
-      });
+      navigate({pathname: location.pathname, query: getIssueViewQueryParams({view})});
     }
   };
 
