@@ -12,7 +12,8 @@ import type {LogsInfiniteQueryKey} from './useLogsApiOptions';
 interface AutoFetchWindowOptions {
   canAutoFetchNextPage: boolean;
   fetchNextPage: () => unknown;
-  isFetchingNextPage: boolean;
+  isError: boolean;
+  isFetching: boolean;
   nextPageCursor: string | null | undefined;
   queryKey: LogsInfiniteQueryKey;
 }
@@ -41,7 +42,8 @@ function getAutoFetchWindowDeadlineMs(
 export function useAutoFetchWindow({
   queryKey,
   canAutoFetchNextPage,
-  isFetchingNextPage,
+  isError,
+  isFetching,
   nextPageCursor,
   fetchNextPage,
 }: AutoFetchWindowOptions) {
@@ -49,6 +51,7 @@ export function useAutoFetchWindow({
   const [resumeCount, setResumeCount] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const timesFetched = useRef(0);
+  const reportedDeadlineMs = useRef<number | undefined>(undefined);
   const deadlineMs = getAutoFetchWindowDeadlineMs(resumeCount, windowStartMs);
 
   const queryKeyHash = useMemo(() => {
@@ -65,7 +68,7 @@ export function useAutoFetchWindow({
   }, [queryKeyHash]);
 
   useEffect(() => {
-    if (!canAutoFetchNextPage || isFetchingNextPage) {
+    if (!canAutoFetchNextPage || isFetching || isError) {
       return;
     }
 
@@ -79,11 +82,14 @@ export function useAutoFetchWindow({
     }
 
     if (deadlineMs && currentNowMs >= deadlineMs) {
-      Sentry.metrics.distribution(
-        'explore.logs.flex_time_pages_before_data',
-        timesFetched.current,
-        {attributes: {status: 'out_of_time'}}
-      );
+      if (reportedDeadlineMs.current !== deadlineMs) {
+        reportedDeadlineMs.current = deadlineMs;
+        Sentry.metrics.distribution(
+          'explore.logs.flex_time_pages_before_data',
+          timesFetched.current,
+          {attributes: {status: 'out_of_time'}}
+        );
+      }
       return;
     }
 
@@ -99,7 +105,8 @@ export function useAutoFetchWindow({
     canAutoFetchNextPage,
     deadlineMs,
     fetchNextPage,
-    isFetchingNextPage,
+    isError,
+    isFetching,
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
     nextPageCursor,
     resumeCount,

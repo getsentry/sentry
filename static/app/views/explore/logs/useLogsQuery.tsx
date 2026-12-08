@@ -350,7 +350,8 @@ export function useInfiniteLogsQuery({
   const {shouldAutoFetchNextPage, resumeAutoFetch} = useAutoFetchWindow({
     queryKey: queryKeyWithInfinite,
     canAutoFetchNextPage,
-    isFetchingNextPage,
+    isError,
+    isFetching,
     nextPageCursor,
     fetchNextPage: _fetchNextPage,
   });
