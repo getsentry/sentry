@@ -22,6 +22,16 @@ ruleTester.run('no-legacy-colors', noLegacyColors, {
       code: 'export const darkTheme = {colors: darkColors}; const c = lightTheme.colors;',
       filename: '/static/packages/scraps/src/theme/theme.tsx',
     },
+    {
+      name: 'other computed keys and other calls',
+      code: "const t = theme['tokens'].content; const c = getPalette().colors;",
+      filename,
+    },
+    {
+      name: 'destructuring colors from something that is not a theme',
+      code: 'const {colors} = flamegraph; const f = ({config: {colors}}) => colors;',
+      filename,
+    },
   ],
   invalid: [
     {
@@ -53,6 +63,18 @@ const d = ThemeFixture().colors.gray400;`,
         {messageId: 'forbidden'},
         {messageId: 'forbidden'},
         {messageId: 'forbidden'},
+      ],
+    },
+    {
+      name: 'destructured from a theme',
+      code: `const {colors} = useTheme();
+const {colors: palette} = props.theme;
+const Swatch = ({theme: {colors}}) => colors.gray500;`,
+      filename,
+      errors: [
+        {messageId: 'forbidden', line: 1},
+        {messageId: 'forbidden', line: 2},
+        {messageId: 'forbidden', line: 3},
       ],
     },
   ],
