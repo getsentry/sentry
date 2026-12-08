@@ -20,7 +20,7 @@ from sentry.workflow_engine.types import DetectorInvestigation
 
 if TYPE_CHECKING:
     from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
-    from sentry.investigations.services.orchestration import AnomalyInput
+    from sentry.investigations.services.orchestration import AnomalySource
 
 # The detector config key naming the service account that creates investigations.
 SERVICE_ACCOUNT_CONFIG_KEY = "service_account_id"
@@ -57,7 +57,7 @@ class SeerInvestigationOutcomeHandler(DetectorOutcomeHandler):
         decision = investigation.decision
         metrics.distribution(
             "workflow_engine.seer_investigation.related_changes",
-            len(decision.related) + decision.related_omitted,
+            sum(project["related_count"] for project in decision.project_evidence),
             tags={"detector_type": detector.type},
             sample_rate=1,
         )
@@ -68,10 +68,11 @@ class SeerInvestigationOutcomeHandler(DetectorOutcomeHandler):
             investigation_workflow=ANOMALY_INVESTIGATION_WORKFLOW,
             source=_investigation_source(detector.id, decision),
             occurrence_id=investigation.id,
+            project_evidence=decision.project_evidence,
         )
 
 
-def _investigation_source(detector_id: int, decision: AnomalyDecision) -> AnomalyInput:
+def _investigation_source(detector_id: int, decision: AnomalyDecision) -> AnomalySource:
     return {
         "type": "anomaly",
         "detectorId": detector_id,
@@ -81,7 +82,4 @@ def _investigation_source(detector_id: int, decision: AnomalyDecision) -> Anomal
         "urgency": decision.urgency,
         "detectedAt": utc(decision.timestamp).isoformat(),
         "evidence": decision.evidence,
-        "related": decision.related,
-        "relatedOmitted": decision.related_omitted,
-        "issueIds": decision.issue_ids,
     }

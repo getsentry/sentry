@@ -16,6 +16,7 @@ from math import isfinite
 from typing import Literal, NotRequired, TypedDict
 
 from sentry.anomaly_detection.contracts import (
+    MAX_RELATED_CHANGES,
     AnomalyKey,
     ChangeType,
     Episode,
@@ -64,7 +65,6 @@ CONTEXT_HORIZON = timedelta(hours=6)
 _MIN_INDEPENDENT_EVIDENCE = 2
 _HARM_PROMOTABLE_SIGNALS = frozenset({Signal.OUTBOUND_DB, Signal.OUTBOUND_HTTP})
 _VOUCHABLE_SIGNALS = frozenset({Signal.ERROR_RATE, Signal.FAILED_RATE, Signal.ERRORS})
-MAX_RELATED_CHANGES = 6
 
 
 class AnomalyEvidence(TypedDict):
@@ -92,6 +92,14 @@ class RelatedChange(AnomalyEvidence):
     novelty: Literal["unusual", "routine"]
 
 
+class ProjectEvidence(TypedDict):
+    project_id: int
+    # Overall rank preserves ordering when combining the projects the investigator can read.
+    ranked_changes: list[tuple[int, RelatedChange]]
+    related_count: int
+    issue_ids: list[int]
+
+
 @dataclass(frozen=True)
 class AnomalyDecision:
     group_key: AnomalyKey
@@ -103,10 +111,7 @@ class AnomalyDecision:
     title: str
     evidence: AnomalyEvidence
     env: str  # Empty means no environment.
-    # The anomaly's other changes when it opened, largest unusual ones first.
-    related: list[RelatedChange] = field(default_factory=list)
-    related_omitted: int = 0
-    issue_ids: list[int] = field(default_factory=list)
+    project_evidence: list[ProjectEvidence] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -699,8 +704,31 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
     title = _PUBLIC_TITLES.get(root.key.signal, "Unexpected change detected")
     if root.key.metric == Metric.FAILURE_RATE:
         title = "More requests failed"
-    # One member per alias class, since aliases are the same evidence, and none from the root's.
+    return AnomalyDecision(
+        group_key=action.anomaly.id,
+        project_id=root.key.project_id,
+        timestamp=action.t,
+        urgency=action.anomaly.urgency,
+        is_resolved=False,
+        title=title,
+        evidence=_evidence(root),
+        env=root.key.env,
+        project_evidence=_project_evidence(action, root),
+    )
+
+
+def _project_evidence(action: AnomalyAction, root: Episode) -> list[ProjectEvidence]:
+    """Keep each project's best candidates until the worker resolves the account's grants."""
     members = action.anomaly.members
+    issues_by_project: dict[int, set[int]] = defaultdict(set)
+    for member in members.values():
+        issues_by_project[member.episode.key.project_id].update(member.episode.issue_ids)
+    projects = {
+        project_id: ProjectEvidence(
+            project_id=project_id, ranked_changes=[], related_count=0, issue_ids=sorted(issue_ids)
+        )
+        for project_id, issue_ids in issues_by_project.items()
+    }
     root_key = episode_key(root)
     root_class = (
         Correlator.representative(action.anomaly, members[root_key])
@@ -715,27 +743,18 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
         ),
         key=lambda member: (member.routine, -size_of(member.ratio)),
     )
-    return AnomalyDecision(
-        group_key=action.anomaly.id,
-        project_id=root.key.project_id,
-        timestamp=action.t,
-        urgency=action.anomaly.urgency,
-        is_resolved=False,
-        title=title,
-        evidence=_evidence(root),
-        env=root.key.env,
-        related=[
-            RelatedChange(
+    for rank, member in enumerate(others):
+        project = projects[member.episode.key.project_id]
+        project["related_count"] += 1
+        if project["related_count"] <= MAX_RELATED_CHANGES:
+            change = RelatedChange(
                 **_evidence(member.episode),
                 project_id=member.episode.key.project_id,
                 environment=member.episode.key.env,
                 novelty="routine" if member.routine else "unusual",
             )
-            for member in others[:MAX_RELATED_CHANGES]
-        ],
-        related_omitted=max(0, len(others) - MAX_RELATED_CHANGES),
-        issue_ids=action.anomaly.driving_issues,
-    )
+            project["ranked_changes"].append((rank, change))
+    return list(projects.values())
 
 
 def _evidence(episode: Episode) -> AnomalyEvidence:

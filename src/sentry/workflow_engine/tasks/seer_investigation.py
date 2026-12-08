@@ -16,7 +16,8 @@ from sentry.workflow_engine.models import Detector
 from sentry.workflow_engine.types import DetectorId
 
 if TYPE_CHECKING:
-    from sentry.investigations.services.orchestration import AnomalyInput
+    from sentry.anomaly_detection.evaluation.organization import ProjectEvidence
+    from sentry.investigations.services.orchestration import AnomalySource
 
 logger = logging.getLogger(__name__)
 
@@ -58,8 +59,9 @@ def create_detector_investigation(
     detector_type: str,
     service_account_id: int,
     investigation_workflow: str,
-    source: AnomalyInput,
+    source: AnomalySource,
     occurrence_id: str,
+    project_evidence: list[ProjectEvidence] | None = None,
 ) -> None:
     """
     Start the Seer investigation for a detector trigger.
@@ -91,7 +93,8 @@ def create_detector_investigation(
             service_account_id=service_account_id,
             project_ids=[project.id],
             workflow=investigation_workflow,
-            input=source,
+            source=source,
+            project_evidence=project_evidence or [],
             request_id=occurrence_id,
         )
 

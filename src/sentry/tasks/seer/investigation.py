@@ -343,7 +343,7 @@ def _dispatch_viewer_scope(
         return nullcontext()
     if actor.type == ActorType.SERVICE_ACCOUNT:
         try:
-            context = resolve_investigation_service_account(
+            context, _ = resolve_investigation_service_account(
                 organization=investigation.organization,
                 account_id=actor.id,
                 project_ids=investigation.projects.values_list("id", flat=True),

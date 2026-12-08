@@ -404,7 +404,8 @@ def test_first_decision_carries_the_largest_unusual_related_changes() -> None:
         [AnomalyAction(T0, "open", anomaly, root=root, independent_count=2)]
     )
 
-    assert [change["dimension_value"] for change in opened.related] == [
+    root_project, other_project = opened.project_evidence
+    assert [change["dimension_value"] for _, change in other_project["ranked_changes"]] == [
         "/drop",
         "/x7",
         "/x6",
@@ -412,9 +413,12 @@ def test_first_decision_carries_the_largest_unusual_related_changes() -> None:
         "/x4",
         "/x3",
     ]
-    assert opened.related_omitted == 2
-    assert opened.issue_ids == [7, 8]
-    first = opened.related[0]
+    assert other_project["related_count"] == 7
+    assert other_project["issue_ids"] == [8]
+    assert root_project["issue_ids"] == [7]
+    [(_, support)] = root_project["ranked_changes"]
+    assert support["novelty"] == "routine"
+    _, first = other_project["ranked_changes"][0]
     assert (first["project_id"], first["environment"], first["novelty"]) == (93, "prod", "unusual")
 
 
@@ -433,8 +437,9 @@ def test_related_changes_skip_the_aliased_root_class() -> None:
         [AnomalyAction(T0, "open", anomaly, root=root, independent_count=2)]
     )
 
-    assert [change["dimension_value"] for change in opened.related] == ["/c"]
-    assert opened.related_omitted == 0
+    (project,) = opened.project_evidence
+    assert [change["dimension_value"] for _, change in project["ranked_changes"]] == ["/c"]
+    assert project["related_count"] == 1
 
 
 def _new_issue(
