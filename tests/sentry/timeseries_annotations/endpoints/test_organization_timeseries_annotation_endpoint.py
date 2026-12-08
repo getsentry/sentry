@@ -615,6 +615,7 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             status_code=400,
         )
 
+
 @with_feature(
     [
         "organizations:timeseries-annotations",
