@@ -55,9 +55,8 @@ export type RenderDescriptor<D extends string = string> = {
    */
   width: number;
   /**
-   * How many image pixels to draw for each pixel of width and height. The
-   * chart is laid out at width by height, and the produced image is that size
-   * multiplied by this ratio. Defaults to 1.
+   * An optional value that tells the echart rendered how many pixels to draw for each pixel of height and width
+   * This value defaults to 1 and can be set to 2 for a higher resolution image that uses twice the number of pixels
    */
   devicePixelRatio?: number;
 };

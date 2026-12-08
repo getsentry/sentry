@@ -148,7 +148,12 @@ function makeMetricDetectorChartVariant(
 export function makeMetricDetectorCharts(
   theme: Theme
 ): Array<RenderDescriptor<ChartType>> {
-  return [STANDARD_VARIANT, HIGHER_RESOLUTION_VARIANT].flatMap(variant =>
+  const metricDetectorChartVariants: MetricDetectorChartVariant[] = [
+    STANDARD_VARIANT,
+    HIGHER_RESOLUTION_VARIANT,
+  ];
+
+  return metricDetectorChartVariants.flatMap(variant =>
     makeMetricDetectorChartVariant(theme, variant)
   );
 }
