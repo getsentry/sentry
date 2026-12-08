@@ -6,7 +6,6 @@ from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.models.team import TeamStatus
-from sentry.organizations.services.organization import organization_service
 from sentry.replays.models import OrganizationMemberReplayAccess, TeamReplayAccess
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
@@ -528,7 +527,7 @@ class TestReplayGranularPermissions(APITestCase):
         return self.client.get(f"/api/0/organizations/{self.organization.slug}/replays/")
 
     def test_team_member_has_access(self) -> None:
-        team = self.create_team(organization=self.organization, idp_provisioned=True)
+        team = self.create_team(organization=self.organization)
         self.create_team_membership(team=team, member=self.member_with_access)
         TeamReplayAccess.objects.create(team=team)
 
@@ -541,7 +540,7 @@ class TestReplayGranularPermissions(APITestCase):
             assert self._get_replays().status_code == 403
 
     def test_removing_member_from_team_revokes_access(self) -> None:
-        team = self.create_team(organization=self.organization, idp_provisioned=True)
+        team = self.create_team(organization=self.organization)
         self.create_team_membership(team=team, member=self.member_with_access)
         TeamReplayAccess.objects.create(team=team)
 
@@ -556,7 +555,7 @@ class TestReplayGranularPermissions(APITestCase):
             assert self._get_replays().status_code == 403
 
     def test_inactive_team_membership_has_no_access(self) -> None:
-        team = self.create_team(organization=self.organization, idp_provisioned=True)
+        team = self.create_team(organization=self.organization)
         omt = self.create_team_membership(team=team, member=self.member_with_access)
         omt.update(is_active=False)
         TeamReplayAccess.objects.create(team=team)
@@ -567,7 +566,7 @@ class TestReplayGranularPermissions(APITestCase):
             assert self._get_replays().status_code == 403
 
     def test_team_pending_deletion_has_no_access(self) -> None:
-        team = self.create_team(organization=self.organization, idp_provisioned=True)
+        team = self.create_team(organization=self.organization)
         self.create_team_membership(team=team, member=self.member_with_access)
         TeamReplayAccess.objects.create(team=team)
         team.update(status=TeamStatus.PENDING_DELETION)
@@ -578,7 +577,7 @@ class TestReplayGranularPermissions(APITestCase):
             assert self._get_replays().status_code == 403
 
     def test_member_allowlist_and_team_grants_combine(self) -> None:
-        team = self.create_team(organization=self.organization, idp_provisioned=True)
+        team = self.create_team(organization=self.organization)
         self.create_team_membership(team=team, member=self.member_with_access)
         TeamReplayAccess.objects.create(team=team)
         OrganizationMemberReplayAccess.objects.create(organizationmember=self.member_without_access)
@@ -590,28 +589,3 @@ class TestReplayGranularPermissions(APITestCase):
 
             self.login_as(self.user_without_access)
             assert self._get_replays().status_code == 200
-
-    def test_team_not_provisioned_by_idp_has_no_access(self) -> None:
-        team = self.create_team(organization=self.organization)
-        self.create_team_membership(team=team, member=self.member_with_access)
-        TeamReplayAccess.objects.create(team=team)
-
-        with self.feature("organizations:session-replay"):
-            self._enable_granular_permissions()
-            self.login_as(self.user_with_access)
-            assert self._get_replays().status_code == 403
-
-    def test_resetting_idp_flags_revokes_team_access(self) -> None:
-        team = self.create_team(organization=self.organization, idp_provisioned=True)
-        self.create_team_membership(team=team, member=self.member_with_access)
-        TeamReplayAccess.objects.create(team=team)
-
-        with self.feature("organizations:session-replay"):
-            self._enable_granular_permissions()
-            self.login_as(self.user_with_access)
-            assert self._get_replays().status_code == 200
-
-            organization_service.reset_idp_flags(organization_id=self.organization.id)
-
-            assert not TeamReplayAccess.objects.filter(team=team).exists()
-            assert self._get_replays().status_code == 403

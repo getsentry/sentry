@@ -93,7 +93,6 @@ from sentry.organizations.services.organization_actions.impl import (
     mark_organization_as_pending_deletion_with_outbox_message,
 )
 from sentry.projects.services.project import RpcProjectFlags
-from sentry.replays.models import TeamReplayAccess
 from sentry.sentry_apps.services.app import app_service
 from sentry.silo.safety import unguarded_write
 from sentry.tasks.auth.auth import email_unlink_notifications
@@ -803,10 +802,6 @@ class DatabaseBackedOrganizationService(OrganizationService):
 
         with unguarded_write(using=router.db_for_write(Team)):
             Team.objects.filter(organization_id=organization_id).update(idp_provisioned=False)
-
-        # Team replay grants rely on the IdP owning team membership. Once it no longer
-        # does, drop them so they don't come back if a team is provisioned again later.
-        TeamReplayAccess.objects.filter(team__organization_id=organization_id).delete()
 
     def update_cell_user(
         self,
