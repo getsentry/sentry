@@ -471,6 +471,10 @@ function setUpMocks(
   subscription?: Partial<MockSubscription>
 ) {
   MockApiClient.addMockResponse({
+    url: `/_admin/customers/${organization.slug}/pauses/`,
+    body: [],
+  });
+  MockApiClient.addMockResponse({
     url: `/organizations/${organization.slug}/`,
     body: organization,
   });
@@ -559,6 +563,10 @@ describe('Customer Details', () => {
 
   beforeEach(() => {
     ConfigStore.set('user', mockUser);
+    MockApiClient.addMockResponse({
+      url: `/_admin/customers/${organization.slug}/pauses/`,
+      body: [],
+    });
   });
 
   afterEach(() => {

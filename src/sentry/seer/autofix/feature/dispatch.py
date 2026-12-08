@@ -189,6 +189,14 @@ def will_hand_off_to_coding_agent(
     )
 
 
+def single_run_writes_code(group: Group, requested: AutofixStoppingPoint | None) -> bool:
+    return (
+        single_run_stopping_point(group.project, requested) in _CODING_STOPPING_POINTS
+        and not will_hand_off_to_coding_agent(group, requested)
+        and _org_allows_coding(group)
+    )
+
+
 def _org_allows_coding(group: Group) -> bool:
     return bool(
         group.organization.get_option(
@@ -243,6 +251,8 @@ def continue_single_run(
     billing_feature: int,
     user: User | RpcUser,
     can_publish: bool,
+    retry_block_id: str | None = None,
+    retry_input_revision: int | None = None,
 ) -> SeerRun:
     # A run handing off to the project's coding agent never gets code tools, so Seer doesn't
     # write a fix the agent is also writing.
@@ -260,6 +270,8 @@ def continue_single_run(
         referrer=referrer,
         billing_feature=billing_feature,
         operation=SeerOperation.AUTOFIX_SINGLE_RUN_REPLY,
+        retry_block_id=retry_block_id,
+        retry_input_revision=retry_input_revision,
     )
 
 
@@ -309,6 +321,8 @@ def _continue_single_run(
     billing_feature: int,
     operation: SeerOperation,
     pr_feedback: PrIterationStepArgs | None = None,
+    retry_block_id: str | None = None,
+    retry_input_revision: int | None = None,
 ) -> SeerRun:
     from sentry.seer.autofix.on_completion_hook import AutofixOnCompletionHook
 
@@ -339,6 +353,8 @@ def _continue_single_run(
         should_run_repo_checks=True,
         existing_run_id=agent_run.run.seer_run_state_id,
         reply=reply,
+        retry_block_id=retry_block_id,
+        retry_input_revision=retry_input_revision,
         pr_internal_settings=pr_internal_settings,
         coding_agent_handoff=hands_off_to_coding_agent(agent_run),
         pr_feedback=pr_feedback,
@@ -411,9 +427,7 @@ def trigger_autofix_feature(
         # Only automated runs, which pass the project's stopping point, hand off to the coding
         # agent. A manual run names none, so Seer writes the fix and follows the project's Open PRs.
         hand_off = will_hand_off_to_coding_agent(group, args.stopping_point)
-        enable_coding = (
-            stopping_point in _CODING_STOPPING_POINTS and not hand_off and _org_allows_coding(group)
-        )
+        enable_coding = single_run_writes_code(group, args.stopping_point)
     else:
         hand_off = False
         enable_coding = args.step in (AutofixStep.CODE_CHANGES, AutofixStep.PR_ITERATION)
@@ -547,6 +561,9 @@ def trigger_autofix_feature(
             title=f"Autofix — {short_id}" if single_run else f"Autofix RCA — {short_id}",
             flush=args.flush,
             extras=extras,
+            enable_turn_queue=features.has(
+                "organizations:seer-explorer-turn-queue", group.organization, actor=args.user
+            ),
         )
     elif existing_agent_run is not None:
         run = client.continue_feature_run(

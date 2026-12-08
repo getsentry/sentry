@@ -40,10 +40,11 @@ TOKEN_TYPE_LABELS: dict[str, str] = {
     AuthTokenType.USER: "Personal Token",
 }
 
+# Match the settings page titles, so the email doubles as directions without its links.
 MANAGE_LABELS: dict[str, str] = {
-    AuthTokenType.ORG: "Organization tokens",
-    AuthTokenType.SERVICE_ACCOUNT: "Service accounts",
-    AuthTokenType.USER: "Personal tokens",
+    AuthTokenType.ORG: "Organization Tokens",
+    AuthTokenType.SERVICE_ACCOUNT: "Service Accounts",
+    AuthTokenType.USER: "Personal Tokens",
 }
 
 # Org paths name the org, so they work with and without customer domains.
@@ -233,6 +234,7 @@ def _build_notice(rows: Sequence[ExposedTokenRevocation]) -> _Notice:
         recipients=[email for email in recipients if email],
         context={
             "organization_name": org_name,
+            "audit_log_url": absolute_uri(f"/settings/{org_slug}/audit-log/") if org_slug else None,
             "tokens": tokens,
             "manage_links": [
                 {
@@ -252,9 +254,18 @@ def _project_slug(organization_id: int, project_id: int) -> str | None:
     return project.slug if project else None
 
 
+def _subject(context: dict[str, Any]) -> str:
+    plural = "s" if len(context["tokens"]) > 1 else ""
+    if context["organization_name"]:
+        # Naming the org shows the mail is about the recipient's own account.
+        org_name = " ".join(context["organization_name"].split())
+        return f"Sentry revoked exposed auth token{plural} for {org_name}"
+    return f"Sentry revoked exposed personal auth token{plural}"
+
+
 def _message(notice: _Notice) -> MessageBuilder:
     return MessageBuilder(
-        subject=f"{settings.EMAIL_SUBJECT_PREFIX}Action Required: Exposed Sentry tokens revoked",
+        subject=f"{settings.EMAIL_SUBJECT_PREFIX}{_subject(notice.context)}",
         template="sentry/emails/exposed-tokens/body.txt",
         html_template="sentry/emails/exposed-tokens/body.html",
         type="user.exposed-tokens-revoked",

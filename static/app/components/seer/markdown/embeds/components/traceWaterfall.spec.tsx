@@ -1,4 +1,13 @@
-import {screen, waitFor} from 'sentry-test/reactTestingLibrary';
+import {Fragment} from 'react';
+import {OrganizationFixture} from 'sentry-fixture/organization';
+
+import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
+
+import {SeerMarkdown} from 'sentry/components/seer/markdown';
+import {
+  makeEAPSpan,
+  makeEAPTrace,
+} from 'sentry/views/performance/traceDetails/traceModels/traceTreeTestUtils';
 
 import {renderEmbed, renderEmbedMarkdown} from './resourceEmbedTestUtils';
 import {TraceWaterfall} from './traceWaterfall';
@@ -8,9 +17,11 @@ describe('traceWaterfall embed', () => {
   const timestamp = '2026-08-25T16:37:12Z';
 
   const originalSearch = window.location.search;
+  const originalResizeObserver = globalThis.ResizeObserver;
 
   afterEach(() => {
     window.history.replaceState({}, '', `/${originalSearch}`);
+    globalThis.ResizeObserver = originalResizeObserver;
   });
 
   function mockTraceRequests() {
@@ -66,6 +77,37 @@ describe('traceWaterfall embed', () => {
     });
   });
 
+  it('requests web vitals from trace metrics when flagged', async () => {
+    mockTraceRequests();
+    const metricsRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      match: [MockApiClient.matchQuery({dataset: 'tracemetrics'})],
+      body: {data: []},
+    });
+
+    render(
+      <SeerMarkdown
+        raw={`{% traceWaterfall %}${JSON.stringify({traceId, timestamp})}{% /traceWaterfall %}`}
+      />,
+      {
+        organization: OrganizationFixture({
+          features: ['dashboards-web-vitals-trace-metrics'],
+        }),
+      }
+    );
+
+    await waitFor(() => expect(metricsRequest).toHaveBeenCalled());
+
+    expect(metricsRequest).toHaveBeenCalledWith(
+      '/organizations/org-slug/events/',
+      expect.objectContaining({
+        query: expect.objectContaining({
+          query: expect.stringContaining(`trace:${traceId}`),
+        }),
+      })
+    );
+  });
+
   it('does not let the host page query string steer the trace fetch', async () => {
     // `useTrace`/`useTraceMeta` parse `location.search` themselves, so opting the waterfall out of
     // URL sync is not enough — the fetches need their own opt-out or the host page's event and
@@ -115,6 +157,73 @@ describe('traceWaterfall embed', () => {
         query: expect.not.objectContaining({timestamp: '1111111111'}),
       })
     );
+  });
+
+  it('does not take focus from the host page when it scrolls to a span on load', async () => {
+    // The virtualized list only renders rows once it has measured its container.
+    globalThis.ResizeObserver = class {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(target: Element) {
+        setTimeout(() =>
+          this.callback(
+            [{target, contentRect: new DOMRect(0, 0, 1000, 400)} as ResizeObserverEntry],
+            this as unknown as ResizeObserver
+          )
+        );
+      }
+      unobserve() {}
+      disconnect() {}
+    };
+
+    const spanId = 'target-span';
+    mockTraceRequests();
+    MockApiClient.addMockResponse({
+      url: `/organizations/org-slug/trace/${traceId}/`,
+      body: makeEAPTrace([
+        makeEAPSpan({
+          event_id: 'root-span',
+          description: 'root span',
+          is_transaction: true,
+          start_timestamp: 1,
+          end_timestamp: 3,
+          children: [
+            makeEAPSpan({
+              event_id: spanId,
+              description: 'target span',
+              start_timestamp: 2,
+              end_timestamp: 3,
+            }),
+          ],
+        }),
+      ]),
+    });
+    MockApiClient.addMockResponse({
+      url: `/projects/org-slug/project_slug/trace-items/${spanId}/`,
+      body: {itemId: spanId, links: null, meta: {}, timestamp, attributes: []},
+    });
+    // Scrolling to the span also opens its lazy-loaded details, which fetch the span's average
+    // duration once they mount.
+    const avgDurationRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      match: [MockApiClient.matchQuery({field: ['avg(span.duration)']})],
+      body: {data: []},
+    });
+
+    render(
+      <Fragment>
+        <input aria-label="Comment" />
+        <SeerMarkdown
+          raw={`{% traceWaterfall %}${JSON.stringify({traceId, timestamp, spanId})}{% /traceWaterfall %}`}
+        />
+      </Fragment>
+    );
+    const input = screen.getByRole('textbox', {name: 'Comment'});
+    input.focus();
+
+    const targetRow = (await screen.findByText('target span')).closest('.TraceRow');
+    await waitFor(() => expect(targetRow).toHaveAttribute('tabindex', '0'));
+    await waitFor(() => expect(avgDurationRequest).toHaveBeenCalled());
+    expect(input).toHaveFocus();
   });
 
   it('does not seed the embed search box from the host page query string', async () => {

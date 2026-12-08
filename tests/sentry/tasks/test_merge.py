@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 from sentry import buffer, eventstream
 from sentry.issues.models.groupderiveddata import GroupDerivedData
-from sentry.issues.models.issuemergeoperation import OperationStatus, OperationStep
+from sentry.issues.models.issuemergeoperation import OperationStatus
 from sentry.models.group import Group
 from sentry.models.groupenvironment import GroupEnvironment
 from sentry.models.groupmeta import GroupMeta
@@ -58,7 +58,7 @@ class MergeGroupTest(TestCase, SnubaTestCase):
         sample.assert_called_once()
         send.assert_called_once_with(state)
         operation.refresh_from_db()
-        assert operation.step == OperationStep.WAIT_FOR_SNUBA
+        assert operation.status == OperationStatus.WAITING_FOR_SNUBA
         assert operation.historical_cutoff == cutoff
         assert operation.sample_event_ids_by_source == {}
 
@@ -71,7 +71,7 @@ class MergeGroupTest(TestCase, SnubaTestCase):
         send.assert_not_called()
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
-        assert operation.step == OperationStep.MOVE
+
         assert operation.historical_cutoff is None
 
     def test_missing_destination_marks_merge_as_needing_attention(self) -> None:

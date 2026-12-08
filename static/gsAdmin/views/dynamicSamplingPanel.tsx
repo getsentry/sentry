@@ -12,7 +12,7 @@ import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -21,7 +21,6 @@ import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {SearchInput} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {handleXhrErrorResponse} from 'sentry/utils/handleXhrErrorResponse';
@@ -358,20 +357,20 @@ function DynamicSamplingRulesTable({
       <DSRulesTable
         columns={DS_RULE_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>Name</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>Type</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>Value</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>Target</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>Name</Table.HeaderCell>
+            <Table.HeaderCell>Type</Table.HeaderCell>
+            <Table.HeaderCell>Value</Table.HeaderCell>
+            <Table.HeaderCell>Target</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {dynamicSamplingRules.length === 0 && (
-          <SimpleTable.Empty>No dynamic sampling rules to display</SimpleTable.Empty>
+          <Table.Empty>No dynamic sampling rules to display</Table.Empty>
         )}
         {dynamicSamplingRules.map(row => (
-          <SimpleTable.Row key={row.id}>
-            <SimpleTable.RowCell direction="column" align="start" gap="xs">
+          <Table.Row key={row.id}>
+            <Table.RowCell direction="column" align="start" gap="xs">
               {row.type}
               {defined(row.timeRange) && (
                 <div data-test-id="timerange">
@@ -389,9 +388,9 @@ function DynamicSamplingRulesTable({
                   </NameColumnDetail>
                 </div>
               )}
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>{row.formattedRateType}</SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end" paddingRight="3xl" gap="md">
+            </Table.RowCell>
+            <Table.RowCell>{row.formattedRateType}</Table.RowCell>
+            <Table.RowCell justify="end" paddingRight="3xl" gap="md">
               <Tooltip title={row.samplingValue.value}>{row.formattedRateValue}</Tooltip>
               <Tooltip
                 title={`This rule ${
@@ -404,9 +403,9 @@ function DynamicSamplingRulesTable({
                   size="xs"
                 />
               </Tooltip>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>{row.target}</SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+            <Table.RowCell>{row.target}</Table.RowCell>
+          </Table.Row>
         ))}
       </DSRulesTable>
     </Fragment>
@@ -432,7 +431,7 @@ const BaseSampleRateWrapper = styled(Alert)`
   flex-basis: 50%;
 `;
 
-const DSRulesTable = styled(SimpleTable)`
+const DSRulesTable = styled(Table)`
   border: none;
   border-radius: 0 0 4px 4px;
   margin-bottom: 0;

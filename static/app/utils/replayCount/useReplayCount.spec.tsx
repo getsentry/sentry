@@ -170,8 +170,7 @@ describe('useReplayCount', () => {
   describe('replay access gating', () => {
     it('does not request counts when the viewer lacks replay access', async () => {
       const deniedOrg = OrganizationFixture({
-        hasGranularReplayPermissions: true,
-        replayAccessMembers: [],
+        access: OrganizationFixture().access.filter(scope => scope !== 'replay:read'),
       });
       const mockRequest = MockApiClient.addMockResponse({
         url: `/organizations/${deniedOrg.slug}/replay-count/`,
@@ -190,11 +189,8 @@ describe('useReplayCount', () => {
       expect(mockRequest).not.toHaveBeenCalled();
     });
 
-    it('requests counts when the viewer is on the replay allowlist', async () => {
-      const allowedOrg = OrganizationFixture({
-        hasGranularReplayPermissions: true,
-        replayAccessMembers: [1],
-      });
+    it('requests counts when the viewer has replay access', async () => {
+      const allowedOrg = OrganizationFixture();
       const mockRequest = MockApiClient.addMockResponse({
         url: `/organizations/${allowedOrg.slug}/replay-count/`,
         body: {'1111': 5},

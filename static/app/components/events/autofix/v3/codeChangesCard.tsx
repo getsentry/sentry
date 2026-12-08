@@ -244,6 +244,7 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
       groupId={groupId}
       runId={getAutofixRunId(autofix.runState)}
       referrer="code_changes_card_reset"
+      resumesStoppedIteration={stoppedStep === 'pr_iteration'}
       onClose={() => setShouldShowReset(false)}
     />
   );
@@ -353,21 +354,21 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
         </Flex>
       ) : null;
     } else if (isResetAvailable) {
-      // An iteration is retried with feedback, through the PR iteration form.
-      // TODO(CW-3102): Retry the stopped iteration's own feedback once the
-      // organization has credits, instead of asking for it again.
+      // A stopped iteration is continued through the PR iteration form.
+      // TODO(CW-3102): Continue the stopped iteration once the organization has
+      // credits, without the form.
       retry = (
         <Flex>
           <Button
             variant="primary"
-            icon={<IconRefresh />}
+            icon={stoppedStep === 'pr_iteration' ? undefined : <IconRefresh />}
             disabled={!canReset}
             tooltipProps={{title: outOfCreditsRetry.tooltip}}
             onClick={() =>
               stoppedStep === 'pr_iteration' ? setShouldShowReset(true) : handleReset()
             }
           >
-            {stoppedStep === 'pr_iteration' ? t('Add context & retry') : t('Re-run')}
+            {stoppedStep === 'pr_iteration' ? t('Continue') : t('Re-run')}
           </Button>
         </Flex>
       );

@@ -8,13 +8,14 @@ from typing import Any
 
 import sentry_sdk
 from django.db import connections
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_sdk import traces
 
-from sentry import features, quotas
+from sentry import features, options, quotas
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
@@ -78,9 +79,6 @@ from sentry.snuba import (
     discover,
     errors,
     functions,
-    metrics_enhanced_performance,
-    metrics_performance,
-    spans_metrics,
     transactions,
 )
 from sentry.snuba.enrichment_attributes_rpc import EnrichmentAttributes
@@ -103,9 +101,6 @@ TOP_EVENTS_DATASETS = {
     discover,
     EnrichmentAttributes,
     functions,
-    metrics_performance,
-    metrics_enhanced_performance,
-    spans_metrics,
     Spans,
     OurLogs,
     PreprodSize,
@@ -151,6 +146,15 @@ def record_dashboard_timeseries_result_size(
 
 
 INGESTION_DELAY_TIMEOUT = 1.0  # p99 returns in less than 1 second
+# Windows that ended longer ago than this have finished ingesting, so the lookup is skipped.
+INGESTION_DELAY_MAX_WINDOW_AGE = timedelta(hours=24)
+
+
+def _window_needs_ingestion_delay(snuba_params: SnubaParams) -> bool:
+    if not options.get("ingestion-delay.skip-for-past-windows"):
+        return True
+    end = snuba_params.end_date
+    return end >= timezone.now() - INGESTION_DELAY_MAX_WINDOW_AGE
 
 
 def _get_ingestion_delay_status_in_thread(
@@ -324,14 +328,8 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 if dataset not in TOP_EVENTS_DATASETS:
                     raise ParseError(detail=f"{dataset} doesn't support topEvents yet")
 
-            metrics_enhanced = dataset in {
-                metrics_performance,
-                metrics_enhanced_performance,
-            }
             use_rpc = dataset in RPC_DATASETS
 
-            sentry_sdk.set_tag("performance.metrics_enhanced", metrics_enhanced)
-            sentry_sdk.set_attribute("performance.metrics_enhanced", metrics_enhanced)
             try:
                 snuba_params = self.get_snuba_params(
                     request,
@@ -365,6 +363,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     if include_measured_ingestion_delay_metadata
                     and isinstance(dataset, type)
                     and issubclass(dataset, RPCBase)
+                    and _window_needs_ingestion_delay(snuba_params)
                     else None
                 )
                 # Memoized so the cache write and the response share one wait and one answer,
@@ -671,7 +670,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         # request. Logging allowlisted (unblocked) orgs too lets us see who
         # still relies on these datasets before shrinking the allowlist.
         is_external_api_request = request.auth and referrer == Referrer.API_AUTH_TOKEN_EVENTS
-        is_legacy_dataset = dataset in {transactions, discover, metrics_enhanced_performance}
+        is_legacy_dataset = dataset in {transactions, discover}
         is_blocked = features.has(
             "organizations:events-endpoint-transactions-discover-blocked",
             organization,

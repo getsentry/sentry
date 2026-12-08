@@ -37,9 +37,9 @@ import {useSeerTopUpRequest} from 'getsentry/components/ai/useSeerTopUpRequest';
 import {AuthenticatePayment} from 'getsentry/components/authenticatePayment';
 import {CreditCardForm} from 'getsentry/components/creditCardEdit/form';
 import {StripeWrapper} from 'getsentry/components/stripeWrapper';
-import {withSubscription} from 'getsentry/components/withSubscription';
+import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
 import {usePaymentIntentData} from 'getsentry/hooks/useIntentData';
-import type {Subscription} from 'getsentry/types';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {displayPrice, displayPriceWithCents} from 'getsentry/utils/billing';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 import {
@@ -233,13 +233,14 @@ function useSeerStatus(
  * Loads the subscription itself, so the modal doesn't depend on the page having
  * loaded it. Who the member can ask depends on it.
  */
-const ContactAdminContent = withSubscription(function ContactAdminContent({
+function ContactAdminContent({
   Body,
   Footer,
   closeModal,
   organization,
   denialReason: linkDenialReason,
-}: AutoTopUpModalProps & {subscription: Subscription}) {
+}: AutoTopUpModalProps) {
+  const subscription = useSubscription({organization});
   const {escalation, isLoading, hasRequested, isRequesting, requestCredits} =
     useSeerTopUpRequest(organization);
   const {denialReason, isAvailable, isPending, recheck} = useSeerStatus(
@@ -247,6 +248,10 @@ const ContactAdminContent = withSubscription(function ContactAdminContent({
     linkDenialReason
   );
   const [isRechecking, setIsRechecking] = useState(false);
+
+  if (!subscription) {
+    return <SubscriptionLoadingFallback organization={organization} />;
+  }
 
   async function handleContactAdmin() {
     setIsRechecking(true);
@@ -301,7 +306,7 @@ const ContactAdminContent = withSubscription(function ContactAdminContent({
       </Footer>
     </Fragment>
   );
-});
+}
 
 /**
  * Members without billing access can't read or change auto-reload. Members of
@@ -545,7 +550,7 @@ function AutoTopUpForm({
         </Header>
         <Body>
           <Text as="p" size="lg">
-            <TurnOffMessage purchased={purchased} />
+            <TurnOffMessage purchased={purchased} creditPriceCents={creditPriceCents} />
           </Text>
         </Body>
         <Footer>
@@ -602,7 +607,7 @@ function AutoTopUpForm({
                 </Text>
                 <Text>
                   {tct(
-                    'Whenever your credits are at or below [threshold], purchase this amount',
+                    'Whenever your balance is at or below [threshold], purchase this amount',
                     {
                       threshold: displayPrice({
                         cents: autoTopUp.thresholdCredits * creditPriceCents,
@@ -633,13 +638,6 @@ function AutoTopUpForm({
                         <Text bold variant={isSelected ? 'accent' : 'primary'}>
                           {displayPrice({cents})}
                         </Text>
-                        <Text size="sm" variant="muted" align="center">
-                          {tct('[credits] credits', {
-                            credits: Math.floor(
-                              cents / creditPriceCents
-                            ).toLocaleString(),
-                          })}
-                        </Text>
                       </AmountCard>
                     );
                   })}
@@ -657,7 +655,6 @@ function AutoTopUpForm({
                   <DollarInput
                     aria-label={t('Custom credit amount')}
                     cents={amountCents}
-                    creditPriceCents={creditPriceCents}
                     onChange={cents => setAmountCents(cents ?? 0)}
                   />
                 )}
@@ -685,7 +682,6 @@ function AutoTopUpForm({
             <DollarInput
               id="seer-auto-load-daily-limit"
               cents={dailyLimitCents}
-              creditPriceCents={creditPriceCents}
               placeholder={t('No limit')}
               onChange={setDailyLimitCents}
             />
@@ -819,21 +815,27 @@ function PayPendingInvoice({
   );
 }
 
-function TurnOffMessage({purchased}: {purchased: SeerWalletBalance['purchased']}) {
+function TurnOffMessage({
+  purchased,
+  creditPriceCents,
+}: {
+  creditPriceCents: number;
+  purchased: SeerWalletBalance['purchased'];
+}) {
   if (purchased.remaining <= 0) {
     return t('When your included credits run out, Seer pauses until they reset.');
   }
 
-  const credits = purchased.remaining.toLocaleString();
+  const amount = displayPriceWithCents({cents: purchased.remaining * creditPriceCents});
   if (purchased.expiresAt) {
     return tct(
-      'Your [credits] purchased credits will remain, and expire on [date]. When they run out, Seer pauses until your included credits reset.',
-      {credits, date: moment(purchased.expiresAt).format('MMM D, YYYY')}
+      'Your remaining [amount] of purchased credits will stay, and expire on [date]. When they run out, Seer pauses until your included credits reset.',
+      {amount, date: moment(purchased.expiresAt).format('MMM D, YYYY')}
     );
   }
   return tct(
-    'Your [credits] purchased credits will remain. When they run out, Seer pauses until your included credits reset.',
-    {credits}
+    'Your remaining [amount] of purchased credits will stay. When they run out, Seer pauses until your included credits reset.',
+    {amount}
   );
 }
 
@@ -866,12 +868,10 @@ function AmountCard({
 
 function DollarInput({
   cents,
-  creditPriceCents,
   onChange,
   ...inputProps
 }: {
   cents: number | null;
-  creditPriceCents: number;
   /**
    * Called with null when the input is cleared.
    */
@@ -894,15 +894,6 @@ function DollarInput({
           onChange(dollars === null ? null : dollars * 100);
         }}
       />
-      {cents !== null && (
-        <InputGroup.TrailingItems disablePointerEvents>
-          <Text variant="muted">
-            {tct('[credits] credits', {
-              credits: Math.floor(cents / creditPriceCents).toLocaleString(),
-            })}
-          </Text>
-        </InputGroup.TrailingItems>
-      )}
     </InputGroup>
   );
 }

@@ -1,5 +1,5 @@
 from collections import defaultdict
-from typing import Any, TypedDict
+from typing import Annotated, Any, TypedDict
 
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
@@ -14,6 +14,7 @@ from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase, UnknownEnvironments
 from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_UNAUTHORIZED
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.parameters import GlobalParams, OrganizationParams, VisibilityParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.discover.arithmetic import is_equation, strip_equation
@@ -30,31 +31,61 @@ from sentry.snuba.utils import RPC_DATASETS
 
 
 class Validation(TypedDict):
-    valid: bool
-    error: str | None
+    valid: Annotated[bool, ApiDescription("Whether this part of the query is valid")]
+    error: Annotated[
+        str | None,
+        ApiDescription(
+            "Why this part of the query is invalid, or a warning about a valid part. Null when "
+            "there is nothing to report"
+        ),
+    ]
 
 
 class NamedValidation(Validation):
-    name: str
+    name: Annotated[str, ApiDescription("The value that was checked, as passed in the request")]
 
 
 class AttributeValidation(NamedValidation):
-    # None when its an error
-    attrType: str | None
+    attrType: Annotated[
+        str | None,
+        ApiDescription(
+            "The attribute's type: string, number, boolean, or array. Null when the attribute "
+            "is invalid or is an equation"
+        ),
+    ]
 
 
 class QueryValidation(Validation):
-    fields: list[AttributeValidation]
+    fields: Annotated[
+        list[AttributeValidation], ApiDescription("Each attribute the search query uses")
+    ]
 
 
 class ValidationResponse(TypedDict):
-    valid: bool
-    dataset: list[NamedValidation]
-    environment: list[Validation]
-    field: list[AttributeValidation]
-    orderby: list[AttributeValidation]
-    projects: list[Validation]
-    query: QueryValidation
+    valid: Annotated[bool, ApiDescription("Whether every part of the query is valid")]
+    dataset: Annotated[
+        list[NamedValidation],
+        ApiDescription(
+            "Problems with the requested dataset. Empty unless the dataset is invalid or this "
+            "endpoint can't validate queries against it"
+        ),
+    ]
+    environment: Annotated[
+        list[Validation],
+        ApiDescription(
+            "Problems with the requested environments. Empty unless one of them does not exist"
+        ),
+    ]
+    field: Annotated[list[AttributeValidation], ApiDescription("Each selected field")]
+    orderby: Annotated[list[AttributeValidation], ApiDescription("Each sort field")]
+    projects: Annotated[
+        list[Validation],
+        ApiDescription(
+            "Problems with the requested projects. Empty unless no project can be queried or "
+            "the requesting user can't access one of them"
+        ),
+    ]
+    query: Annotated[QueryValidation, ApiDescription("The search query")]
 
 
 class OrganizationEventsValidateQuerySerializer(serializers.Serializer[dict[str, str]]):
@@ -97,7 +128,7 @@ def check_attributes_exist(
 @cell_silo_endpoint
 class OrganizationEventsValidateEndpoint(OrganizationEventsEndpointBase):
     publish_status = {
-        "GET": ApiPublishStatus.EXPERIMENTAL,
+        "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }
 
     def serialize_response(
