@@ -39,6 +39,7 @@ from sentry.workflow_engine.models import (
     WorkflowDataConditionGroup,
 )
 from sentry.workflow_engine.models.data_condition import Condition
+from sentry.workflow_engine.types import WorkflowType
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 
 
@@ -391,7 +392,7 @@ class TestEnsureInboxWorkflow(TestCase):
         org = self.create_organization()
         workflow = ensure_inbox_workflow(org)
         assert workflow.organization == org
-        assert workflow.type == Workflow.Type.INBOX
+        assert workflow.type == WorkflowType.INBOX
         assert workflow.enabled
         assert workflow.environment_id is None
         assert workflow.config == {"frequency": 0, "default_key": "inbox_default"}
@@ -416,7 +417,7 @@ class TestEnsureInboxWorkflow(TestCase):
     def test_reuses_only_the_managed_default(self) -> None:
         org = self.create_organization()
         other = self.create_workflow(
-            organization=org, type=Workflow.Type.INBOX, name=INBOX_WORKFLOW_LABEL
+            organization=org, type=WorkflowType.INBOX, name=INBOX_WORKFLOW_LABEL
         )
         priority = create_priority_workflow(org)
         pr_ready = create_and_connect_pull_request_workflow(
@@ -444,7 +445,7 @@ class TestEnsureInboxWorkflow(TestCase):
 
     def test_duplicate_default_markers_raise(self) -> None:
         original = ensure_inbox_workflow(self.organization)
-        self.create_workflow(type=Workflow.Type.INBOX, config=original.config)
+        self.create_workflow(type=WorkflowType.INBOX, config=original.config)
         with pytest.raises(Workflow.MultipleObjectsReturned):
             ensure_inbox_workflow(self.organization)
 

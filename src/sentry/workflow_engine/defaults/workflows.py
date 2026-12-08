@@ -29,6 +29,7 @@ from sentry.workflow_engine.models import (
     WorkflowDataConditionGroup,
 )
 from sentry.workflow_engine.models.data_condition import Condition
+from sentry.workflow_engine.types import WorkflowType
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 
 DEFAULT_WORKFLOW_LABEL = "Send a notification for high priority issues"
@@ -41,7 +42,7 @@ def ensure_inbox_workflow(org: Organization) -> Workflow:
     db = router.db_for_write(Workflow)
     defaults = Workflow.objects.using(db).filter(
         organization=org,
-        type=Workflow.Type.INBOX,
+        type=WorkflowType.INBOX,
         config__default_key=Workflow.INBOX_DEFAULT_KEY,
     )
     if existing := defaults.get_or_none():
@@ -58,7 +59,7 @@ def ensure_inbox_workflow(org: Organization) -> Workflow:
         )
         workflow = Workflow.objects.create(
             organization=org,
-            type=Workflow.Type.INBOX,
+            type=WorkflowType.INBOX,
             name=INBOX_WORKFLOW_LABEL,
             config={"frequency": 0, "default_key": Workflow.INBOX_DEFAULT_KEY},
             when_condition_group=trigger_group,
