@@ -84,7 +84,12 @@ export function ChartContextDrawer({
   const tab = showAnnotationTabs ? (shownContextTab ?? defaultTab) : 'dropped-data';
 
   const {droppedEvents, acceptedEvents} = useDroppedData({dataset, interval, projects});
-  const stats = useAnnotationStats({dataset, interval, enabled: showAnnotationTabs});
+  const {
+    stats,
+    isLoading: isAnnotationStatsLoading,
+    isError: isAnnotationStatsError,
+    refetch: refetchAnnotationStats,
+  } = useAnnotationStats({dataset, interval, enabled: showAnnotationTabs});
   const {annotationCounts, pinnedAnnotations} = useMemo(() => {
     const isShown = ({category}: {category: AnnotationCategory}) =>
       annotationKinds.includes(annotationKindOf(category));
@@ -146,12 +151,15 @@ export function ChartContextDrawer({
     {
       key: 'annotations',
       label: t('Annotations'),
-      badge: totalAnnotationCount(annotationCounts),
+      badge: stats ? totalAnnotationCount(annotationCounts) : undefined,
       panel: (
         <AnnotationsPanel
           annotationKinds={annotationKinds}
           counts={annotationCounts}
           pinned={pinnedAnnotations}
+          isLoading={isAnnotationStatsLoading}
+          isError={isAnnotationStatsError}
+          onRetry={() => void refetchAnnotationStats()}
           dataset={dataset}
           interval={interval}
           source={source}

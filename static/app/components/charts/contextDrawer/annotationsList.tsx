@@ -3,7 +3,7 @@ import styled from '@emotion/styled';
 import {IconPin} from '@sentry/icons/pin';
 
 import {getDuration} from '@sentry/scraps/duration';
-import {Stack} from '@sentry/scraps/layout';
+import {Container, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
@@ -12,6 +12,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {TimeSince} from 'sentry/components/timeSince';
@@ -33,6 +34,7 @@ interface AnnotationsListProps {
   colors: AnnotationCategoryColors;
   hasNext: boolean;
   hasPrevious: boolean;
+  isUpdating: boolean;
   onPageChange: (delta: -1 | 1) => void;
   rows: readonly AnnotationItem[];
 }
@@ -42,42 +44,51 @@ export function AnnotationsList({
   colors,
   hasPrevious,
   hasNext,
+  isUpdating,
   onPageChange,
 }: AnnotationsListProps) {
   return (
     <Stack>
-      <Table aria-label={t('Annotations')} columns={COLUMNS}>
-        {rows.map(item => {
-          const {label, icon: CategoryIcon} = ANNOTATION_CATEGORIES[item.category];
-          return (
-            <AnnotationRow key={item.id} pinned={item.pinned ?? false}>
-              <Table.RowCell>
-                <Tooltip title={label} skipWrapper>
-                  <CategoryIcon
-                    size="xs"
-                    aria-label={label}
-                    style={{color: colors[item.category]}}
-                  />
-                </Tooltip>
-              </Table.RowCell>
-              <Table.RowCell>
-                <AnnotationText item={item} />
-              </Table.RowCell>
-              <Table.RowCell>
-                <AnnotationTime item={item} />
-              </Table.RowCell>
-              <Table.RowCell>
-                {item.pinned ? (
-                  <IconPin isSolid size="xs" variant="accent" aria-label={t('Pinned')} />
-                ) : null}
-              </Table.RowCell>
-            </AnnotationRow>
-          );
-        })}
-      </Table>
+      <Container position="relative">
+        <Table aria-label={t('Annotations')} columns={COLUMNS} aria-busy={isUpdating}>
+          {rows.map(item => {
+            const {label, icon: CategoryIcon} = ANNOTATION_CATEGORIES[item.category];
+            return (
+              <AnnotationRow key={item.id} pinned={item.pinned ?? false}>
+                <Table.RowCell>
+                  <Tooltip title={label} skipWrapper>
+                    <CategoryIcon
+                      size="xs"
+                      aria-label={label}
+                      style={{color: colors[item.category]}}
+                    />
+                  </Tooltip>
+                </Table.RowCell>
+                <Table.RowCell>
+                  <AnnotationText item={item} />
+                </Table.RowCell>
+                <Table.RowCell>
+                  <AnnotationTime item={item} />
+                </Table.RowCell>
+                <Table.RowCell>
+                  {item.pinned ? (
+                    <IconPin
+                      isSolid
+                      size="xs"
+                      variant="accent"
+                      aria-label={t('Pinned')}
+                    />
+                  ) : null}
+                </Table.RowCell>
+              </AnnotationRow>
+            );
+          })}
+        </Table>
+        <TransparentLoadingMask visible={isUpdating} />
+      </Container>
       {(hasPrevious || hasNext) && (
         <Pagination
-          previous={{disabled: !hasPrevious}}
+          previous={{disabled: !hasPrevious || isUpdating}}
           next={{disabled: !hasNext}}
           onCursor={(_cursor, delta) => onPageChange(delta)}
         />

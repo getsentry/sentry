@@ -113,7 +113,7 @@ export function useAnnotationListRows({
   }
   const cursorStack = pages.queryKey === queryKey ? pages.cursors : [];
 
-  const {data, isPlaceholderData} = useQuery({
+  const {data, isLoading, isError, isPlaceholderData, refetch} = useQuery({
     ...apiOptions.as<AnnotationListPage>()(
       '/organizations/$organizationIdOrSlug/timeseries-annotations/',
       {
@@ -130,6 +130,10 @@ export function useAnnotationListRows({
 
   return {
     rows: rows.map(timeseriesAnnotationToItem),
+    isLoading,
+    isError,
+    isUpdating: isPlaceholderData,
+    refetch,
     hasPrevious: cursorStack.length > 0,
     hasNext:
       !isPlaceholderData &&

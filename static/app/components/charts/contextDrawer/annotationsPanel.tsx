@@ -23,6 +23,8 @@ import type {
 } from 'sentry/components/charts/annotations/types';
 import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
 import {Count} from 'sentry/components/count';
+import {LoadingError} from 'sentry/components/loadingError';
+import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
 import {useStagedCompactSelect} from 'sentry/components/pageFilters/useStagedCompactSelect';
 import {t, tn} from 'sentry/locale';
@@ -65,6 +67,9 @@ interface AnnotationsPanelProps {
   interval: string;
   pinned: readonly AnnotationItem[];
   source: DroppedDataAnalyticsSource;
+  isError?: boolean;
+  isLoading?: boolean;
+  onRetry?: () => void;
 }
 
 export function AnnotationsPanel({
@@ -74,6 +79,9 @@ export function AnnotationsPanel({
   dataset,
   interval,
   source,
+  isLoading = false,
+  isError = false,
+  onRetry,
 }: AnnotationsPanelProps) {
   const theme = useResolvedTheme();
   const organization = useOrganization();
@@ -101,6 +109,10 @@ export function AnnotationsPanel({
 
   const {
     rows,
+    isLoading: isListLoading,
+    isError: isListError,
+    isUpdating: isListUpdating,
+    refetch: refetchList,
     hasPrevious,
     hasNext,
     goToPage,
@@ -213,6 +225,25 @@ export function AnnotationsPanel({
   const directionToggleLabel =
     direction === 'desc' ? t('Sort ascending') : t('Sort descending');
 
+  if (isError) {
+    return (
+      <Container padding="xl 2xl">
+        <LoadingError
+          message={t('There was an error loading annotations.')}
+          onRetry={onRetry}
+        />
+      </Container>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <Container padding="xl 2xl">
+        <LoadingIndicator />
+      </Container>
+    );
+  }
+
   if (counts.length === 0) {
     return (
       <Container padding="xl 2xl">
@@ -308,15 +339,23 @@ export function AnnotationsPanel({
           </SortBar>
         </Flex>
         {/* A full last page still returns a cursor, so Next can land on an empty page */}
-        {(rows.length > 0 || hasPrevious) && (
+        {isListError ? (
+          <LoadingError
+            message={t('There was an error loading annotations.')}
+            onRetry={() => void refetchList()}
+          />
+        ) : isListLoading ? (
+          <LoadingIndicator />
+        ) : rows.length > 0 || hasPrevious ? (
           <AnnotationsList
             rows={rows}
             colors={iconColors}
+            isUpdating={isListUpdating}
             hasPrevious={hasPrevious}
             hasNext={hasNext}
             onPageChange={goToPage}
           />
-        )}
+        ) : null}
       </Stack>
     </Fragment>
   );
