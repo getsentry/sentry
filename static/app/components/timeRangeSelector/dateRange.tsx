@@ -1,8 +1,6 @@
 import {Component} from 'react';
 import type {Range} from 'react-date-range';
 import {useMatches} from 'react-router';
-import type {Theme} from '@emotion/react';
-import {withTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import moment from 'moment-timezone';
 
@@ -58,8 +56,6 @@ type Props = {
    */
   start: Date | null;
 
-  theme: Theme;
-
   className?: string;
 
   /**
@@ -110,7 +106,7 @@ class BaseDateRange extends Component<Props, State> {
     const end = this.props.end ?? undefined;
     const {analyticsRoutePath, onChange, organization} = this.props;
     const startTime = e.target.value;
-    const newStartTime = setDateToTime(start, startTime, {local: true});
+    const newStartTime = setDateToTime(start, startTime);
 
     if (!startTime || !isValidTime(startTime) || (end && newStartTime > end)) {
       this.setState({hasStartErrors: true});
@@ -135,7 +131,7 @@ class BaseDateRange extends Component<Props, State> {
     const end = this.props.end ?? '';
     const {analyticsRoutePath, onChange, organization} = this.props;
     const endTime = e.target.value;
-    const newEndTime = setDateToTime(end, endTime, {local: true});
+    const newEndTime = setDateToTime(end, endTime);
 
     if (!endTime || !isValidTime(endTime) || (start && start > newEndTime)) {
       this.setState({hasEndErrors: true});
@@ -227,7 +223,7 @@ function DateRangeWithAnalyticsPath(props: Omit<Props, 'analyticsRoutePath'>) {
   return <BaseDateRange {...props} analyticsRoutePath={analyticsRoutePath} />;
 }
 
-export const DateRange = styled(withTheme(DateRangeWithAnalyticsPath))`
+export const DateRange = styled(DateRangeWithAnalyticsPath)`
   display: flex;
   flex-direction: column;
   border-left: 1px solid ${p => p.theme.tokens.border.primary};

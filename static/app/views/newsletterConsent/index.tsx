@@ -22,7 +22,7 @@ const defaultValues: z.input<typeof schema> = {subscribed: ''};
 
 type Props = {onSubmitSuccess?: () => void};
 
-function NewsletterConsent({onSubmitSuccess}: Props) {
+export default function NewsletterConsent({onSubmitSuccess}: Props) {
   const mutation = useMutation({
     mutationFn: (data: z.infer<typeof schema>) =>
       fetchMutation({
@@ -103,5 +103,3 @@ function NewsletterConsent({onSubmitSuccess}: Props) {
     </NarrowLayout>
   );
 }
-
-export default NewsletterConsent;

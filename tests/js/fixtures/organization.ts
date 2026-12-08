@@ -27,6 +27,8 @@ export function OrganizationFixture(params: Partial<Organization> = {}): Organiz
       'team:admin',
       'alerts:read',
       'alerts:write',
+      'replay:read',
+      'replay:write',
     ],
     status: {id: 'active', name: 'active'},
     scrapeJavaScript: true,

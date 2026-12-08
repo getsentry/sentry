@@ -35,7 +35,7 @@ function MobileVitalsHeader() {
   );
 }
 
-function MobileLayout() {
+export default function MobileLayout() {
   const handle = useMatches().at(-1)?.handle as {module?: ModuleName} | undefined;
 
   return (
@@ -51,5 +51,3 @@ function MobileLayout() {
     </Fragment>
   );
 }
-
-export default MobileLayout;

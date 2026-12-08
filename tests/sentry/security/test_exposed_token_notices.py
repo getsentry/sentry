@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import pytest
 from django.core import mail
+from django.core.mail import EmailMultiAlternatives
 from django.db import DatabaseError
 from django.utils import timezone
 
@@ -73,7 +74,11 @@ class ExposedTokenNoticesTest(TestCase):
         assert len(mail.outbox) == 1
         message = mail.outbox[0]
         assert message.to == ["owner@example.com"]
-        assert "Acme & Sons" in message.body
+        assert message.subject.endswith("Sentry revoked exposed auth tokens for Acme & Sons")
+        assert "Sentry revoked auth tokens for your organization Acme & Sons" in message.body
+        assert "Revoked tokens (2):" in message.body
+        assert f"/settings/{self.organization.slug}/audit-log/" in message.body
+        assert "you're an owner of the Acme & Sons organization" in message.body
         assert '"ci"' in message.body and '"deploys"' in message.body
         assert f"ending in {first_token.token_last_characters}" in message.body
         assert f"SHA-256:   {first_token.token_hashed}" in message.body
@@ -99,7 +104,31 @@ class ExposedTokenNoticesTest(TestCase):
 
         assert summary == NoticeSummary(sent=1)
         assert [m.to for m in mail.outbox] == [["owner@example.com"]]
-        assert "Personal Token" in mail.outbox[0].body
+        message = mail.outbox[0]
+        assert message.subject.endswith("Sentry revoked exposed personal auth token")
+        assert "Sentry revoked a personal auth token on your account" in message.body
+        assert "Personal Token" in message.body
+        assert "audit-log" not in message.body
+        assert "this token belongs to your Sentry account" in message.body
+        assert "shasum" not in message.body and "Get-FileHash" not in message.body
+
+    def test_single_token_notice_uses_singular_copy(self) -> None:
+        plaintext, _ = self.create_org_token(self.organization.id, "ci")
+        self.revoke([plaintext])
+
+        with self.tasks():
+            send_exposed_token_notices(REFERENCE, dry_run=False)
+
+        message = mail.outbox[0]
+        assert message.subject.endswith("Sentry revoked exposed auth token for Acme & Sons")
+        assert "Sentry revoked an auth token for your organization" in message.body
+        assert "because it was publicly exposed. It no longer works" in message.body
+        assert "Revoked token:" in message.body
+        assert isinstance(message, EmailMultiAlternatives)
+        html = message.alternatives[0][0]
+        assert isinstance(html, str)
+        assert f"/settings/{self.organization.slug}/audit-log/" in html
+        assert "Revoked token</h4>" in html
 
     def test_dry_run_sends_nothing(self) -> None:
         plaintext, _ = self.create_org_token(self.organization.id, "ci")

@@ -271,8 +271,10 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
                       textValue={tab.name}
                     >
                       <Flex as="span" align="center" gap="xs">
+                        {tab.hasUnread === undefined ? null : (
+                          <TabUnreadIndicator isRead={!tab.hasUnread} />
+                        )}
                         {tab.name}
-                        {tab.hasUnread ? <TabUnreadIndicator /> : null}
                         {tab.count === null ? null : (
                           <Badge variant="muted">
                             <Text tabular variant="inherit">
@@ -487,7 +489,10 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
   );
 }
 
-const TabUnreadIndicator = styled(UnreadIndicator)`
+const TabUnreadIndicator = styled(UnreadIndicator, {
+  shouldForwardProp: prop => prop !== 'isRead',
+})<{isRead: boolean}>`
   width: 6px;
   height: 6px;
+  visibility: ${p => (p.isRead ? 'hidden' : 'visible')};
 `;
