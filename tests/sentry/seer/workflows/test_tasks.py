@@ -19,7 +19,7 @@ from sentry.seer.models.workflow import (
 )
 from sentry.seer.workflows.base import lock_config
 from sentry.seer.workflows.definitions import get_definition
-from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
+from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle, complete_executions_bulk
 from sentry.seer.workflows.tasks import expire_automation_executions
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
@@ -162,22 +162,21 @@ class ExpireAutomationExecutionsTest(TestCase):
         second = self.create_running_execution(run_age=timedelta(hours=2))
         service_account = self.create_service_account(self.organization)
         self.link_investigation(first, service_account_id=service_account.id)
-        real = SeerWorkflowRunLifecycle.complete_execution
 
         def racing(
-            lifecycle: SeerWorkflowRunLifecycle,
-            execution_id: int,
+            organization_id: int,
+            execution_ids: list[int],
             *,
             error: WorkflowRunError | None = None,
-        ) -> SeerWorkflowRunExecution:
-            if execution_id == first.id:
-                real(lifecycle, execution_id)
-            return real(lifecycle, execution_id, error=error)
+        ) -> list[SeerWorkflowRunExecution]:
+            # The callback for first lands after the sweep selected it.
+            SeerWorkflowRunLifecycle(
+                run_id=first.run_id, organization_id=organization_id
+            ).complete_execution(first.id)
+            return complete_executions_bulk(organization_id, execution_ids, error=error)
 
         with (
-            patch.object(
-                SeerWorkflowRunLifecycle, "complete_execution", autospec=True, side_effect=racing
-            ),
+            patch("sentry.seer.workflows.tasks.complete_executions_bulk", side_effect=racing),
             patch("sentry.seer.workflows.tasks.logger") as logger,
             patch("sentry.seer.workflows.tasks.forward_workflow_request") as forward_request,
         ):

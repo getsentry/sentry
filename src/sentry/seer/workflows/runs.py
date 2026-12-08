@@ -205,17 +205,19 @@ class SeerWorkflowRunLifecycle:
             execution.extras = json.loads(execution_extras.json())
             execution.date_completed = completed_at
             execution.save(update_fields=["status", "extras", "date_completed", "date_updated"])
-            self._close_if_executions_finished(run, completed_at)
+            self._complete_if_executions_finished(run, completed_at)
         return execution
 
-    def close_if_executions_finished(self) -> SeerWorkflowRun:
+    def complete_if_executions_finished(self) -> SeerWorkflowRun:
         """Finish the run once none of its executions are queued or running."""
         with self._lock_run() as run:
             if run.status == SeerWorkflowRunStatus.RUNNING:
-                self._close_if_executions_finished(run, timezone.now())
+                self._complete_if_executions_finished(run, timezone.now())
         return run
 
-    def _close_if_executions_finished(self, run: SeerWorkflowRun, completed_at: datetime) -> None:
+    def _complete_if_executions_finished(
+        self, run: SeerWorkflowRun, completed_at: datetime
+    ) -> None:
         unfinished = run.executions.exclude(
             status__in=[
                 SeerWorkflowExecutionStatus.COMPLETE,
@@ -283,7 +285,6 @@ def complete_executions_bulk(
     Returns the executions this call finished.
     """
     database = router.db_for_write(SeerWorkflowRunExecution)
-    completed_at = timezone.now()
     with transaction.atomic(database):
         executions = list(
             SeerWorkflowRunExecution.objects.using(database)
@@ -308,6 +309,7 @@ def complete_executions_bulk(
                 else SeerWorkflowExecutionStatus.COMPLETE
             )
             execution.extras = json.loads(execution_extras.json())
+            completed_at = timezone.now()
             execution.date_completed = completed_at
             execution.date_updated = completed_at
         SeerWorkflowRunExecution.objects.using(database).bulk_update(
@@ -317,7 +319,7 @@ def complete_executions_bulk(
     for run_id in sorted({execution.run_id for execution in executions}):
         SeerWorkflowRunLifecycle(
             run_id=run_id, organization_id=organization_id
-        ).close_if_executions_finished()
+        ).complete_if_executions_finished()
     return executions
 
 

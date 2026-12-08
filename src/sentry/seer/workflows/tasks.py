@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
 from concurrent.futures import Executor
 from datetime import timedelta
 from typing import Any
@@ -15,7 +16,7 @@ from sentry.seer.models.workflow import (
     SeerWorkflowRunExecution,
     WorkflowRunError,
 )
-from sentry.seer.workflows.runs import InvalidWorkflowTransition, SeerWorkflowRunLifecycle
+from sentry.seer.workflows.runs import complete_executions_bulk
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
@@ -56,24 +57,29 @@ def expire_automation_executions(**kwargs: Any) -> None:
         .select_related("run__workflow_config")
         .order_by("run__date_added", "id")[:EXPIRY_BATCH_SIZE]
     )
+    by_organization: defaultdict[int, dict[int, SeerWorkflowRunExecution]] = defaultdict(dict)
+    for execution in executions:
+        by_organization[execution.run.organization_id][execution.id] = execution
     with ContextPropagatingThreadPoolExecutor(max_workers=CANCEL_WORKERS) as pool:
-        for execution in executions:
-            try:
-                SeerWorkflowRunLifecycle(
-                    run_id=execution.run_id, organization_id=execution.run.organization_id
-                ).complete_execution(
-                    execution.id,
+        for organization_id, stuck in by_organization.items():
+            completed = {
+                execution.id
+                for execution in complete_executions_bulk(
+                    organization_id,
+                    list(stuck),
                     error=WorkflowRunError(
                         code="timed_out", message="The automation did not finish in time."
                     ),
                 )
-            except InvalidWorkflowTransition:
-                logger.info(
-                    "seer.workflow.execution_completion_conflict",
-                    extra={"execution_id": execution.id},
-                )
-                continue
-            cancel_investigations(execution, pool)
+            }
+            for execution_id, execution in stuck.items():
+                if execution_id not in completed:
+                    logger.info(
+                        "seer.workflow.execution_completion_conflict",
+                        extra={"execution_id": execution_id},
+                    )
+                    continue
+                cancel_investigations(execution, pool)
 
 
 def cancel_investigations(execution: SeerWorkflowRunExecution, pool: Executor) -> None:
