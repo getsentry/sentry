@@ -732,6 +732,59 @@ describe('BuildDetails', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('keeps the Approve button disabled until the build reloads', async () => {
+      MockApiClient.addMockResponse({
+        url: BUILD_DETAILS_URL,
+        method: 'GET',
+        body: PreprodBuildDetailsWithSizeInfoFixture({
+          state: BuildDetailsSizeAnalysisState.COMPLETED,
+          size_metrics: [],
+          base_size_metrics: [],
+          approval_status: 'requires_approval',
+        }),
+      });
+      MockApiClient.addMockResponse({
+        url: SIZE_ANALYSIS_URL,
+        method: 'GET',
+        body: createMockSizeAnalysisData(),
+      });
+      const approveMock = MockApiClient.addMockResponse({
+        url: APPROVE_URL,
+        method: 'POST',
+        body: {},
+      });
+
+      render(<BuildDetails />, {organization, initialRouterConfig});
+
+      const approveButton = await screen.findByRole('button', {name: 'Approve'});
+      let finishReload!: () => void;
+      const reloadMock = MockApiClient.addMockResponse({
+        url: BUILD_DETAILS_URL,
+        method: 'GET',
+        body: PreprodBuildDetailsWithSizeInfoFixture({
+          state: BuildDetailsSizeAnalysisState.COMPLETED,
+          size_metrics: [],
+          base_size_metrics: [],
+          approval_status: 'approved',
+        }),
+        asyncDelay: new Promise<void>(resolve => {
+          finishReload = resolve;
+        }),
+      });
+
+      await userEvent.click(approveButton);
+      await waitFor(() => expect(reloadMock).toHaveBeenCalled());
+
+      expect(approveButton).toBeDisabled();
+      await userEvent.click(approveButton);
+      expect(approveMock).toHaveBeenCalledTimes(1);
+
+      finishReload();
+      await waitFor(() =>
+        expect(screen.queryByRole('button', {name: 'Approve'})).not.toBeInTheDocument()
+      );
+    });
+
     it('approves size when a build without size analysis requires approval', async () => {
       MockApiClient.addMockResponse({
         url: BUILD_DETAILS_URL,

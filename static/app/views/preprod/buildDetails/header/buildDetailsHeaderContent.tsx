@@ -261,11 +261,7 @@ export function BuildDetailsHeaderContent(props: BuildDetailsHeaderContentProps)
                         type: 'button',
                         element: (
                           <ApproveButton
-                            onApprove={() =>
-                              approveSize(undefined, {
-                                onSuccess: () => buildDetailsQuery.refetch(),
-                              })
-                            }
+                            onApprove={() => approveSize()}
                             disabled={isApprovingSize}
                           />
                         ),
