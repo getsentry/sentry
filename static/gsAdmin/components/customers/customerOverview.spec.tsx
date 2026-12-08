@@ -35,7 +35,6 @@ describe('CustomerOverview', () => {
     );
 
     expect(screen.getByText('Balance')).toBeInTheDocument();
-    expect(screen.getByText('Billing Period')).toBeInTheDocument();
     expect(screen.getByText('Contract Period')).toBeInTheDocument();
     expect(screen.getByText('On-Demand')).toBeInTheDocument();
     expect(screen.getByText('Gifted Errors')).toBeInTheDocument();

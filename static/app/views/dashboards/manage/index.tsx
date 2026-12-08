@@ -44,6 +44,7 @@ import {
 } from 'sentry/views/dashboards/utils/prebuiltConfigs';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {RouteError} from 'sentry/views/routeError';
+import {useAutoOpenSeerExplorer} from 'sentry/views/seerExplorer/hooks/useAutoOpenSeerExplorer';
 
 import {getIsOnlyPrebuilt} from './utils/getIsOnlyPrebuilt';
 import {DashboardTable} from './dashboardTable';
@@ -73,8 +74,9 @@ function getSortOptions({isOnlyPrebuilt}: {isOnlyPrebuilt: boolean}) {
   return options;
 }
 
-function ManageDashboards() {
+export default function ManageDashboards() {
   const organization = useOrganization();
+  useAutoOpenSeerExplorer();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -384,5 +386,3 @@ function ManageDashboards() {
 const PaginationRow = styled(Pagination)`
   margin-bottom: ${p => p.theme.space['2xl']};
 `;
-
-export default ManageDashboards;

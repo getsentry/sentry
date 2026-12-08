@@ -1,1 +1,1 @@
-export {InlineCode, inlineCodeStyles} from './inlineCode';
+export {InlineCode, inlineCodeStyles, type InlineCodeProps} from './inlineCode';

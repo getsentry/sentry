@@ -204,6 +204,7 @@ export function PlatformPicker({
       >
         <Container minWidth="0">
           <Tabs
+            aria-label={t('Platform category')}
             value={category}
             onChange={val => {
               trackAnalytics('growth.platformpicker_category', {

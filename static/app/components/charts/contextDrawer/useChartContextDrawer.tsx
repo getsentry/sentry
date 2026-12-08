@@ -176,6 +176,7 @@ export function useChartContextDrawer(
           contextTab: tab === 'dropped-data' ? null : tab,
           contextStart: focus?.start ?? null,
           contextEnd: focus?.end ?? null,
+          contextPage: null,
         },
         {history: 'push'}
       );

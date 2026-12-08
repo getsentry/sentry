@@ -4,6 +4,7 @@ import {createSerializer, parseAsString} from 'nuqs';
 
 import {getDuration} from '@sentry/scraps/duration';
 
+import {formatTraceDuration} from 'sentry/utils/duration/formatTraceDuration';
 import {clamp} from 'sentry/utils/number/clamp';
 import {
   cancelAnimationTimeout,
@@ -24,6 +25,10 @@ import {
   getTraceIssueTimestamp,
   TRACE_ICON_WIDTH,
 } from 'sentry/views/performance/traceDetails/traceIssueUtils';
+import {
+  CLOCK_DRIFT_ICON_GAP_PX,
+  CLOCK_DRIFT_ICON_SIZE_PX,
+} from 'sentry/views/performance/traceDetails/traceModels/clockDriftCorrection';
 import {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 
@@ -45,6 +50,10 @@ import {
 
 const DIVIDER_WIDTH = 6;
 const COLLAPSED_GAP_MARKER_CLEARANCE_PX = 8;
+// The duration pill of a gap marker is centered on the gap and can be up to 56px wide, wider than
+// the gap itself.
+const COLLAPSED_GAP_MARKER_OVERHANG_PX = (56 - COLLAPSED_GAP_WIDTH_PX) / 2;
+const TEXT_PADDING = 3;
 const VITAL_ZOOM_PADDING_RATIO = 0.05;
 
 const serializeFovQueryParam = createSerializer({fov: parseAsString});
@@ -314,7 +323,22 @@ export class VirtualizedViewManager {
       TraceTimeCompression.FromVisibleItems({
         ...options,
         physicalWidth: this.view.trace_physical_space.width,
+        labelBufferPx: node => this.getDurationLabelBufferPx(node),
       })
+    );
+  }
+
+  /**
+   * The room the duration label of a node needs next to its bar, so it does not run into the
+   * marker of a collapsed gap and get placed outside of the view.
+   */
+  private getDurationLabelBufferPx(node: BaseNode): number {
+    const text_width = this.text_measurer.measure(formatTraceDuration(node.space[1]));
+    return (
+      TEXT_PADDING +
+      Math.ceil(text_width + getLabelIconWidthPx(node)) +
+      COLLAPSED_GAP_MARKER_CLEARANCE_PX +
+      COLLAPSED_GAP_MARKER_OVERHANG_PX
     );
   }
 
@@ -546,7 +570,7 @@ export class VirtualizedViewManager {
   }
 
   registerColumnRef(
-    column: string,
+    column: keyof VirtualizedViewManager['columns'],
     ref: HTMLElement | null,
     index: number,
     node: BaseNode
@@ -566,9 +590,7 @@ export class VirtualizedViewManager {
     }
 
     if (ref && node) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       this.columns[column].column_refs[index] = ref;
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       this.columns[column].column_nodes[index] = node;
     }
   }
@@ -1442,14 +1464,12 @@ export class VirtualizedViewManager {
     span_space: [number, number],
     text: string
   ): SpanTextPlacement {
-    const TEXT_PADDING = 3;
-
     const text_anchor_left =
       this.time_compression.toCompressedOffset(span_space[0]) >
       this.time_compression.toCompressedOffset(
         this.view.to_origin + this.view.trace_space.width * 0.5
       );
-    const text_width = this.text_measurer.measure(text);
+    const text_width = this.text_measurer.measure(text) + getLabelIconWidthPx(node);
     const text_width_ceil = Math.ceil(text_width);
 
     const timestamps = getIconTimestamps(
@@ -1488,11 +1508,20 @@ export class VirtualizedViewManager {
       TEXT_PADDING;
 
     const choosePlacement = (placements: SpanTextPlacement[]): SpanTextPlacement => {
+      // A placement outside of the view is hidden behind the span list, which is worse than
+      // overlapping a collapsed gap marker.
+      const visible = placements.filter(
+        ([, text_transform]) =>
+          text_transform >= 0 &&
+          text_transform + text_width_ceil <= this.view.trace_physical_space.width
+      );
       return (
-        placements.find(
+        visible.find(
           ([, text_transform]) =>
             !this.spanTextOverlapsCollapsedGap(text_transform, text_width_ceil)
-        ) ?? placements[0]!
+        ) ??
+        visible[0] ??
+        placements[0]!
       );
     };
 
@@ -1703,6 +1732,7 @@ export class VirtualizedViewManager {
       }
 
       this.drawSpanBar(this.span_bars[i]);
+      this.drawIssueIcons(span.ref, this.columns.list.column_nodes[i]);
       this.drawSpanText(this.span_text[i], this.columns.list.column_nodes[i]);
       this.drawSpanArrow(this.span_arrows[i], false, 0);
     }
@@ -1864,8 +1894,7 @@ export class VirtualizedViewManager {
     const inverseScale = Math.round((1 / span_transform[0]) * 1e4) / 1e4;
     span_bar.ref.style.setProperty(
       '--inverse-span-scale',
-      // @ts-expect-error TS(2345): Argument of type 'number' is not assignable to par... Remove this comment to see the full error message
-      isNaN(inverseScale) ? 1 : inverseScale
+      String(isNaN(inverseScale) ? 1 : inverseScale)
     );
   }
 
@@ -2155,19 +2184,11 @@ export class VirtualizedViewManager {
     }
 
     if (this.last_list_column_width !== options.list_width) {
-      container.style.setProperty(
-        '--list-column-width',
-        // @ts-expect-error TS(2345): Argument of type 'number' is not assignable to par... Remove this comment to see the full error message
-        options.list_width
-      );
+      container.style.setProperty('--list-column-width', String(options.list_width));
       this.last_list_column_width = options.list_width;
     }
     if (this.last_span_column_width !== options.span_list_width) {
-      container.style.setProperty(
-        '--span-column-width',
-        // @ts-expect-error TS(2345): Argument of type 'number' is not assignable to par... Remove this comment to see the full error message
-        options.span_list_width
-      );
+      container.style.setProperty('--span-column-width', String(options.span_list_width));
       this.last_span_column_width = options.span_list_width;
     }
 
@@ -2221,8 +2242,7 @@ export class VirtualizedViewManager {
     const inverseScale = Math.round((1 / span_transform[0]) * 1e4) / 1e4;
     invisible_bar.ref.style.setProperty(
       '--inverse-span-scale',
-      // @ts-expect-error TS(2345): Argument of type 'number' is not assignable to par... Remove this comment to see the full error message
-      isNaN(inverseScale) ? 1 : inverseScale
+      String(isNaN(inverseScale) ? 1 : inverseScale)
     );
 
     if (invisible_bar.kind === 'error') {
@@ -2235,7 +2255,15 @@ export class VirtualizedViewManager {
     }
   }
 
-  private drawAutogroupIssueIcons(ref: HTMLElement, node: BaseNode) {
+  /**
+   * Icons are placed relative to the view when their row renders. Redraw them with the bars, so
+   * they stay in place while the user zooms or pans, as the duration label makes room for them.
+   */
+  private drawIssueIcons(ref: HTMLElement, node: BaseNode | undefined) {
+    if (!node || (!node.errors.size && !node.occurrences.size)) {
+      return;
+    }
+
     const icons = Array.from(ref.children).filter(
       (child): child is HTMLElement =>
         child instanceof HTMLElement &&
@@ -2266,7 +2294,7 @@ export class VirtualizedViewManager {
               this.text_measurer.measure(text)
             );
       const {edge, anchorTimestamp} = this.computeTraceIconPlacement(
-        getTraceIssueTimestamp(issue, node.space),
+        getTraceIssueTimestamp(issue, node.space, node.clockDriftOffsetMs),
         width,
         node.space
       );
@@ -2298,7 +2326,7 @@ export class VirtualizedViewManager {
             }%`;
             bar.style.width = `${this.computeRelativeWidth(space, node.space) * 100}%`;
           });
-          this.drawAutogroupIssueIcons(invisible_bar.ref, node);
+          this.drawIssueIcons(invisible_bar.ref, node);
         }
       }
 
@@ -2332,6 +2360,15 @@ export class VirtualizedViewManager {
   }
 }
 
+/**
+ * The width of icons rendered inside the duration label, in addition to its text.
+ */
+function getLabelIconWidthPx(node: BaseNode): number {
+  return node.isClockDriftCorrectionRoot
+    ? CLOCK_DRIFT_ICON_SIZE_PX + CLOCK_DRIFT_ICON_GAP_PX
+    : 0;
+}
+
 // Computes a min and max icon timestamp. This effectively extends or reduces the hitbox
 // of the span to include the icon. We need this because when the icon is close to the edge
 // it can extend it and cause overlaps with duration labels
@@ -2360,7 +2397,7 @@ function getIconTimestamps(
       additionalIssueCount === undefined
         ? TRACE_ICON_WIDTH
         : getTraceIconGroupWidth(additionalIssueCount, measureText);
-    const timestamp = getTraceIssueTimestamp(issue, span_space);
+    const timestamp = getTraceIssueTimestamp(issue, span_space, node.clockDriftOffsetMs);
     const {bounds} = getTraceIconPlacement(timestamp, icon_width_px);
     const [icon_left, icon_right] = bounds;
 

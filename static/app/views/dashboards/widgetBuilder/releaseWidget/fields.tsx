@@ -59,7 +59,7 @@ export enum DerivedStatusFields {
   UNHANDLED_USERS = 'count_unhandled(user)',
 }
 
-export const FIELD_TO_METRICS_EXPRESSION = {
+export const FIELD_TO_METRICS_EXPRESSION: Record<string, string> = {
   'foreground_anr_rate()': SessionMetric.FOREGROUND_ANR_RATE,
   'anr_rate()': SessionMetric.ANR_RATE,
   'count_healthy(session)': SessionMetric.SESSION_HEALTHY,
@@ -99,7 +99,7 @@ export const DISABLED_SORT = [
 
 export const TAG_SORT_DENY_LIST = ['project', 'environment'];
 
-export const SESSIONS_FIELDS: Readonly<Partial<Record<SessionField, SessionsMeta>>> = {
+export const SESSIONS_FIELDS: Readonly<Record<string, SessionsMeta>> = {
   [SessionField.SESSION]: {
     name: 'session',
     operations: [
@@ -142,11 +142,12 @@ export const SESSIONS_FIELDS: Readonly<Partial<Record<SessionField, SessionsMeta
     operations: [],
     type: 'duration',
   },
-};
+} satisfies Partial<Record<SessionField, SessionsMeta>>;
 
 export const SESSIONS_OPERATIONS: Readonly<
   Record<SessionsOperation, SessionAggregationColumn>
-> = {
+> &
+  Readonly<Record<string, SessionAggregationColumn>> = {
   anr_rate: {outputType: 'percentage', parameters: []},
   foreground_anr_rate: {outputType: 'percentage', parameters: []},
   sum: {
@@ -292,7 +293,7 @@ export const SESSIONS_OPERATIONS: Readonly<
       },
     ],
   },
-};
+} satisfies Record<SessionsOperation, SessionAggregationColumn>;
 
 export const SESSIONS_TAGS = ['environment', 'project', 'release', 'session.status'];
 export const SESSIONS_FILTER_TAGS = ['environment', 'project', 'release'];

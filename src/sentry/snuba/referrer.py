@@ -683,6 +683,8 @@ class Referrer(StrEnum):
     ISSUES_LLM_ISSUE_DETECTION_TRANSACTION = "issues.llm_issue_detection.transaction"
     ISSUES_LLM_ISSUE_DETECTION_TRACE = "issues.llm_issue_detection.trace"
     ISSUES_LLM_ISSUE_DETECTION_SPAN_COUNT = "issues.llm_issue_detection.span_count"
+    ISSUES_MERGE_COMPLETION = "issues.merge.completion"
+    ISSUES_UNMERGE_COMPLETION = "issues.unmerge.completion"
 
     INSIGHTS_MOBILE_HAS_TTFDCONFIGURED = "insights.mobile.hasTTFDConfigured"
     INSIGHTS_TIME_SPENT_TOTAL_TIME = "insights.time_spent.total_time"
@@ -805,6 +807,7 @@ class Referrer(StrEnum):
     SEER_EXPLORER_SERVICE_MAP = "seer.explorer_service_map"
     SEER_EXPLORER_TOOLS = "seer.explorer_tools"
     SEER_AUTOFIX_GET_TRACE_EVENTS = "seer.autofix.trace.get-events"
+    SEER_SCHEDULED_AUTOMATION_TOP_ISSUE = "seer.scheduled_automation.top_issue"
     SEER_AGENT_IN_CHAT_LINK = "seer.agent.in-chat-link"
     SEER_DASHBOARDS_GENERATE_DRY_RUN = "seer.dashboards.generate.dry-run"
     SUPERGROUPS_BACKFILL_LIGHTWEIGHT_GET_LATEST_EVENTS = (

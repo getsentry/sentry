@@ -78,7 +78,7 @@ import {
   InvestigationOutline,
   SUMMARY_ELEMENT_ID,
 } from './outline';
-import {InvestigationViewers} from './presence';
+import {InvestigationPeople} from './presence';
 import {
   InvestigationRunStatus,
   InvestigationRunTimer,
@@ -473,8 +473,9 @@ export function InvestigationPageContent({
                 </Button>
               </Fragment>
             )}
-            <InvestigationViewers
+            <InvestigationPeople
               investigationId={investigation.id}
+              participants={workflow?.participants}
               separator={<MetaDivider />}
             />
           </Flex>

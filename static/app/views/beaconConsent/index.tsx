@@ -18,7 +18,7 @@ const defaultValues: z.infer<typeof schema> = {beacon: {record_cpu_ram_usage: 't
 
 type Props = {onSubmitSuccess?: () => void};
 
-function BeaconConsent({onSubmitSuccess}: Props) {
+export default function BeaconConsent({onSubmitSuccess}: Props) {
   const mutation = useMutation({
     mutationFn: (data: z.infer<typeof schema>) =>
       fetchMutation({
@@ -101,5 +101,3 @@ function BeaconConsent({onSubmitSuccess}: Props) {
     </NarrowLayout>
   );
 }
-
-export default BeaconConsent;

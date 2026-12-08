@@ -1,6 +1,7 @@
 import {Fragment, useEffect, useMemo} from 'react';
 import {IconCode} from '@sentry/icons/code';
 import {IconRefresh} from '@sentry/icons/refresh';
+import {useQueryState} from 'nuqs';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
@@ -31,8 +32,6 @@ import {useOutOfCreditsRetry} from 'sentry/components/seer/outOfCredits/useOutOf
 import {t, tn} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {FileDiffViewer} from 'sentry/views/seerExplorer/components/fileDiffViewer';
 
 import {ArtifactCard} from './artifactCard';
@@ -73,8 +72,7 @@ function getFinalExplanation(section: AutofixSection): string | null {
 }
 
 export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProps) {
-  const location = useLocation();
-  const navigate = useNavigate();
+  const [seerDrawerAction, setSeerDrawerAction] = useQueryState('seerDrawerAction');
 
   const isIterating =
     section.status === 'processing' && section.blocks.some(isPrIterationBlock);
@@ -177,23 +175,17 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
       autofix,
       canReset: isResetEligible,
       initialShouldShowReset:
-        isResetEligible && location.query.seerDrawerAction === 'retry_code_changes',
+        isResetEligible && seerDrawerAction === 'retry_code_changes',
       section,
       step: 'code_changes',
     });
 
   useEffect(() => {
-    if (!shouldShowReset || location.query.seerDrawerAction !== 'retry_code_changes') {
+    if (!shouldShowReset || seerDrawerAction !== 'retry_code_changes') {
       return;
     }
-    navigate(
-      {
-        pathname: location.pathname,
-        query: {...location.query, seerDrawerAction: undefined},
-      },
-      {replace: true, preventScrollReset: true}
-    );
-  }, [location, navigate, shouldShowReset]);
+    setSeerDrawerAction(null);
+  }, [seerDrawerAction, setSeerDrawerAction, shouldShowReset]);
 
   const patchesByRepo = useMemo(
     () => collectPatches(artifact ?? partialArtifact ?? []),
@@ -252,6 +244,7 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
       groupId={groupId}
       runId={getAutofixRunId(autofix.runState)}
       referrer="code_changes_card_reset"
+      resumesStoppedIteration={stoppedStep === 'pr_iteration'}
       onClose={() => setShouldShowReset(false)}
     />
   );
@@ -361,21 +354,21 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
         </Flex>
       ) : null;
     } else if (isResetAvailable) {
-      // An iteration is retried with feedback, through the PR iteration form.
-      // TODO(CW-3102): Retry the stopped iteration's own feedback once the
-      // organization has credits, instead of asking for it again.
+      // A stopped iteration is continued through the PR iteration form.
+      // TODO(CW-3102): Continue the stopped iteration once the organization has
+      // credits, without the form.
       retry = (
         <Flex>
           <Button
             variant="primary"
-            icon={<IconRefresh />}
+            icon={stoppedStep === 'pr_iteration' ? undefined : <IconRefresh />}
             disabled={!canReset}
             tooltipProps={{title: outOfCreditsRetry.tooltip}}
             onClick={() =>
               stoppedStep === 'pr_iteration' ? setShouldShowReset(true) : handleReset()
             }
           >
-            {stoppedStep === 'pr_iteration' ? t('Add context & retry') : t('Re-run')}
+            {stoppedStep === 'pr_iteration' ? t('Continue') : t('Re-run')}
           </Button>
         </Flex>
       );

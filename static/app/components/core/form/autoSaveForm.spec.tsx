@@ -45,7 +45,7 @@ describe('AutoSaveForm', () => {
           </AutoSaveForm>
         );
       }
-      void TypeTestField;
+      expect(TypeTestField).toBeDefined();
     });
   });
 

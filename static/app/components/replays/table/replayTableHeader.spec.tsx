@@ -2,7 +2,8 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table} from '@sentry/scraps/table';
+
 import {type ListItemCheckboxState} from 'sentry/utils/list/useListItemCheckboxState';
 
 import {ReplayTableHeader} from './replayTableHeader';
@@ -42,14 +43,14 @@ function baseListCheckboxState(overrides: Partial<ListItemCheckboxState>) {
 
 function ExampleReplayTableHeader() {
   return (
-    <SimpleTable>
+    <Table>
       <ReplayTableHeader
         columns={[
           {Header: 'Test', Component: () => null, interactive: false, sortKey: undefined},
         ]}
         replays={[]}
       />
-    </SimpleTable>
+    </Table>
   );
 }
 

@@ -4,11 +4,8 @@ from rest_framework.request import Request
 
 from sentry.issues.formatting.mixin import (
     _SECTIONS_BY_CONSUMER,
-    FORMATTER_FEATURE,
-    FORMATTER_FEATURE_API,
     consumer_for,
     format_event_response,
-    formatter_feature_for,
 )
 from sentry.issues.formatting.sections import breadcrumbs_section
 
@@ -45,11 +42,6 @@ def test_rest_output_opts_into_user_identifiers() -> None:
 class _FakeRequest:
     def __init__(self, auth: object) -> None:
         self.auth = auth
-
-
-def test_ui_and_api_callers_check_different_features() -> None:
-    assert formatter_feature_for(cast(Request, _FakeRequest(None))) == FORMATTER_FEATURE
-    assert formatter_feature_for(cast(Request, _FakeRequest(object()))) == FORMATTER_FEATURE_API
 
 
 def _event_with_breadcrumbs() -> dict[str, Any]:

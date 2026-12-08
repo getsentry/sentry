@@ -1,6 +1,6 @@
 import {act, cleanup, render, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import ChartZoom, {type ZoomRenderProps} from './chartZoom';
+import {ChartZoom, type ZoomRenderProps} from './chartZoom';
 
 function makeZoomChart(startValue: number, endValue: number) {
   return {getModel: () => ({_payload: {batch: [{startValue, endValue}]}})} as any;

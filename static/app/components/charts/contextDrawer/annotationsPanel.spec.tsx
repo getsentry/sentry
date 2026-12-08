@@ -1,9 +1,11 @@
 import {CommitAuthorFixture} from 'sentry-fixture/commitAuthor';
 import {DeployFixture} from 'sentry-fixture/deploy';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ReleaseFixture} from 'sentry-fixture/release';
 
 import {
+  act,
   render,
   screen,
   userEvent,
@@ -12,7 +14,10 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import {ANNOTATION_BAND_SERIES_ID} from 'sentry/components/charts/bands/useAnnotationBand';
 import {BaseChart} from 'sentry/components/charts/baseChart';
+import {ANNOTATION_MARKERS_SERIES_ID} from 'sentry/components/charts/markers/useAnnotationMarkers';
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
@@ -35,7 +40,32 @@ function change(id: string, start = 0, pinned = false): AnnotationItem {
   return {id, kind: 'timeseriesAnnotation', category: 'custom', start, title: id, pinned};
 }
 
+function setSixHourRange() {
+  PageFiltersStore.onInitializeUrlState(
+    PageFiltersFixture({
+      datetime: {
+        start: '2026-01-01T00:00:00Z',
+        end: '2026-01-01T06:00:00Z',
+        period: null,
+        utc: true,
+      },
+    })
+  );
+}
+
+const selectedStretch = {
+  pathname: '/',
+  query: {
+    contextStart: String(Date.parse('2026-01-01T02:00:00Z')),
+    contextEnd: String(Date.parse('2026-01-01T03:00:00Z')),
+  },
+};
+
 describe('AnnotationsPanel', () => {
+  beforeEach(() => {
+    PageFiltersStore.reset();
+  });
+
   it('lists every annotation under a count', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/releases/`,
@@ -150,7 +180,34 @@ describe('AnnotationsPanel', () => {
     expect(await screen.findByText('annotation-0')).toBeInTheDocument();
   });
 
-  it('filters annotations by type', async () => {
+  it('selects only the clicked type', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/releases/`,
+      body: [],
+    });
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[release, change('deploy'), change('rollback')]}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'All Annotations'}));
+    await userEvent.click(
+      within(screen.getByRole('grid')).getByRole('row', {name: /Custom/})
+    );
+
+    expect(router.location.query.contextTypes).toBe('custom');
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'explore.chart_context.annotation_types_changed',
+      expect.objectContaining({categories: ['custom']})
+    );
+  });
+
+  it('toggles a type with its checkbox', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/releases/`,
       body: [],
@@ -162,68 +219,157 @@ describe('AnnotationsPanel', () => {
         interval="1h"
         source="explore"
         items={[
-          {
-            id: 'release:frontend@1.2.0',
-            kind: 'release',
-            category: 'release',
-            start: 0,
-            title: 'frontend@1.2.0',
-          },
+          release,
           change('deploy'),
-          change('rollback'),
+          {...change('outage'), category: 'sentry_outage'},
         ]}
-      />
+      />,
+      {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'release'}}}}
     );
 
-    await userEvent.click(screen.getByRole('button', {name: 'All Annotations'}));
-    await userEvent.click(screen.getByRole('option', {name: /Custom/}));
+    await userEvent.click(screen.getByRole('button', {name: 'Release'}));
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Select Custom'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
 
-    expect(router.location.query.contextTypes).toBe('release');
-    expect(
-      await screen.findByRole('heading', {name: '1 annotation'})
-    ).toBeInTheDocument();
-    expect(screen.queryByText('deploy')).not.toBeInTheDocument();
-    expect(trackAnalytics).toHaveBeenCalledWith(
-      'explore.chart_context.annotation_types_changed',
-      expect.objectContaining({categories: ['release']})
-    );
+    expect(router.location.query.contextTypes).toBe('release,custom');
   });
 
-  it('highlights the clicked stretch in the chart and still lists every annotation', () => {
-    const hour = 60 * 60 * 1000;
-    const start = Date.now() - 3 * hour;
-    const end = start + hour;
-    render(
+  it('resets a type filter with no annotations in range', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/releases/`,
+      body: [],
+    });
+
+    const {router} = render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[change('before'), change('inside', start), change('after', end)]}
+        items={[release]}
+      />,
+      {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'custom'}}}}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Custom'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Reset'}));
+
+    expect(router.location.query.contextTypes).toBeUndefined();
+  });
+
+  it('keeps the type filter when the menu closes unchanged', async () => {
+    setSixHourRange();
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          change('deploy', Date.parse('2026-01-01T02:10:00Z')),
+          {
+            ...change('outage', Date.parse('2026-01-01T04:00:00Z')),
+            category: 'sentry_outage',
+          },
+        ]}
       />,
       {
         initialRouterConfig: {
           location: {
-            pathname: '/',
-            query: {contextStart: String(start), contextEnd: String(end)},
+            ...selectedStretch,
+            query: {...selectedStretch.query, contextTypes: 'custom'},
           },
         },
       }
     );
 
-    const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
-    expect([series].flat().map(({id}: any) => id)).toContain('focus');
-    expect(screen.getByRole('heading', {name: '3 annotations'})).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Custom'}));
+    await userEvent.click(document.body);
+
+    expect(router.location.query.contextTypes).toBe('custom');
   });
 
-  it('colors each type the same in the chart and the list', () => {
+  it('lists only the clicked stretch while the chart keeps every annotation', () => {
+    setSixHourRange();
+
     render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
         items={[
-          {...change('Delayed ingestion'), category: 'sentry_outage'},
-          change('deploy'),
+          change('inside', Date.parse('2026-01-01T02:10:00Z')),
+          change('outside', Date.parse('2026-01-01T04:00:00Z')),
+        ]}
+      />,
+      {initialRouterConfig: {location: selectedStretch}}
+    );
+
+    expect(screen.getByRole('heading', {name: '2 annotations'})).toBeInTheDocument();
+    const table = screen.getByRole('table', {name: 'Annotations'});
+    expect(within(table).getByRole('row', {name: /inside/})).toBeInTheDocument();
+    expect(within(table).queryByRole('row', {name: /outside/})).not.toBeInTheDocument();
+
+    const series = [jest.mocked(BaseChart).mock.calls.at(-1)![0].series].flat();
+    expect(series.map(({id}: any) => id)).toContain('focus');
+    const custom: any = series.find(({name}: any) => name === 'Custom');
+    expect(custom.data.filter(({value: [, count]}: any) => count > 0)).toHaveLength(2);
+  });
+
+  it('counts only the clicked stretch in the type selector', async () => {
+    setSixHourRange();
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          change('deploy', Date.parse('2026-01-01T02:10:00Z')),
+          change('rollback', Date.parse('2026-01-01T02:20:00Z')),
+          {
+            ...change('outage', Date.parse('2026-01-01T04:00:00Z')),
+            category: 'sentry_outage',
+          },
+        ]}
+      />,
+      {initialRouterConfig: {location: selectedStretch}}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'All Annotations'}));
+
+    expect(
+      within(screen.getByRole('grid')).getByRole('row', {name: /Custom/})
+    ).toHaveTextContent('2');
+    expect(
+      within(screen.getByRole('grid')).queryByRole('row', {name: /Sentry outage/})
+    ).not.toBeInTheDocument();
+  });
+
+  it('draws a marker for pinned annotations in the chart, without a band', () => {
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[change('outage', Date.now() - 60 * 60 * 1000, true), change('deploy')]}
+      />
+    );
+
+    const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    const seriesIds = [series].flat().map(({id}: any) => id);
+    expect(seriesIds).toContain(ANNOTATION_MARKERS_SERIES_ID);
+    expect(seriesIds).not.toContain(ANNOTATION_BAND_SERIES_ID);
+  });
+
+  it('colors each type the same in the chart and the list, with a readable inbound filter icon', () => {
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          {...change('flag'), category: 'feature_flag_change'},
+          {...change('filter'), category: 'inbound_filter_change'},
         ]}
       />
     );
@@ -233,30 +379,12 @@ describe('AnnotationsPanel', () => {
       [series].flat().map(({name, color}: any) => [name, color])
     );
     const table = screen.getByRole('table', {name: 'Annotations'});
-    expect(within(table).getByRole('img', {name: 'Sentry outage'})).toHaveStyle({
-      color: colorBySeries['Sentry outage'],
+    expect(within(table).getByRole('img', {name: 'Feature flags'})).toHaveStyle({
+      color: colorBySeries['Feature flags'],
     });
-    expect(within(table).getByRole('img', {name: 'Custom'})).toHaveStyle({
-      color: colorBySeries.Custom,
-    });
-    expect(colorBySeries['Sentry outage']).not.toEqual(colorBySeries.Custom);
-  });
-
-  it('says when no types are selected', async () => {
-    render(
-      <AnnotationsPanel
-        dataset={DiscoverDatasets.SPANS}
-        interval="1h"
-        source="explore"
-        items={[change('deploy')]}
-      />
-    );
-
-    await userEvent.click(screen.getByRole('button', {name: 'All Annotations'}));
-    await userEvent.click(screen.getByRole('option', {name: /Custom/}));
-
-    expect(await screen.findByText('No annotation types selected.')).toBeInTheDocument();
-    expect(screen.queryByRole('table', {name: 'Annotations'})).not.toBeInTheDocument();
+    expect(
+      within(table).getByRole('img', {name: 'Inbound filter change'})
+    ).not.toHaveStyle({color: colorBySeries['Inbound filter change']});
   });
 
   it('sorts annotations by kind and flips the direction', async () => {
@@ -302,6 +430,29 @@ describe('AnnotationsPanel', () => {
       'explore.chart_context.annotation_sort_changed',
       expect.objectContaining({sort: 'kind', direction: 'asc'})
     );
+  });
+
+  it('focuses the bucket of a clicked bar', () => {
+    setSixHourRange();
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          change('inside', Date.parse('2026-01-01T02:30:00Z')),
+          change('outside', Date.parse('2026-01-01T04:00:00Z')),
+        ]}
+      />
+    );
+
+    const {series, onClick} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    const seriesIndex = [series].flat().findIndex(({name}: any) => name === 'Custom');
+    act(() => onClick?.({seriesIndex, dataIndex: 2} as any, {} as any));
+
+    expect(screen.getByText('inside')).toBeInTheDocument();
+    expect(screen.queryByText('outside')).not.toBeInTheDocument();
   });
 
   it('says when there are no annotations', () => {
