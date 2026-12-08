@@ -50,6 +50,8 @@ from sentry.integrations.project_management.metrics import (
 )
 from sentry.integrations.services.integration import RpcIntegration, integration_service
 from sentry.integrations.types import IntegrationIssueConfigField
+from sentry.integrations.utils.halt_reason import integration_error_halt_reason
+from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.issues.action_log import (
     action_context_scope,
     publish_action,
@@ -92,6 +94,16 @@ def _get_external_issue_link_lock(
         duration=300,
         name="external_issue_link",
     )
+
+
+def _record_link_error(
+    lifecycle: EventLifecycle, installation: IssueBasicIntegration, exc: IntegrationError
+) -> None:
+    halt_reason = integration_error_halt_reason(installation, exc)
+    if halt_reason is None:
+        lifecycle.record_failure(exc)
+    else:
+        lifecycle.record_halt(exc, extra={"broken_integration_reason": halt_reason})
 
 
 class IntegrationIssueConfigResponse(IntegrationSerializerResponse, total=False):
@@ -539,7 +551,7 @@ class GroupIntegrationDetailsEndpoint(GroupEndpoint):
                 lifecycle.record_halt(exc)
                 return Response(dict(exc.field_errors or {}), status=400)
             except IntegrationError as e:
-                lifecycle.record_failure(e)
+                _record_link_error(lifecycle, installation, e)
                 return Response({"non_field_errors": [str(e)]}, status=400)
 
             defaults = {
@@ -623,7 +635,7 @@ class GroupIntegrationDetailsEndpoint(GroupEndpoint):
                 lifecycle.record_halt(exc)
                 return Response(dict(exc.field_errors or {}), status=400)
             except IntegrationError as e:
-                lifecycle.record_failure(e)
+                _record_link_error(lifecycle, installation, e)
                 return Response({"non_field_errors": [str(e)]}, status=400)
 
         # TODO(jess): would be helpful to return serialized external issue

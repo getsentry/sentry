@@ -603,6 +603,56 @@ class GroupIntegrationDetailsTest(APITestCase):
             assert isinstance(call_arg, IntegrationError)
             assert call_arg.args == ("The whole operation was invalid",)
 
+    def _put_github_issue_with_error(self, status: int) -> None:
+        self.login_as(self.user)
+        integration = self.create_integration(
+            organization=self.organization,
+            provider="github",
+            external_id="github:1",
+            name="example",
+            metadata={
+                "domain_name": "github.com/example",
+                "access_token": "access-token",
+                "expires_at": "3000-01-01T00:00:00Z",
+            },
+        )
+        self.create_repo(name="example/repo", project=self.project, integration_id=integration.id)
+        responses.get(
+            "https://api.github.com/repos/example/repo/issues/321",
+            status=status,
+            json={"message": "error"},
+        )
+        path = f"/api/0/organizations/{self.organization.slug}/issues/{self.group.id}/integrations/{integration.id}/"
+        with self.feature("organizations:integrations-issue-basic"):
+            response = self.client.put(path, data={"repo": "example/repo", "externalIssue": "321"})
+        assert response.status_code == 400, response.content
+
+    @responses.activate
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_halt")
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_failure")
+    def test_put_github_issue_forbidden_halts(
+        self, mock_record_failure: mock.MagicMock, mock_record_halt: mock.MagicMock
+    ) -> None:
+        self._put_github_issue_with_error(403)
+
+        mock_record_failure.assert_not_called()
+        mock_record_halt.assert_called_once_with(
+            mock.ANY, extra={"broken_integration_reason": "unauthorized"}
+        )
+
+    @responses.activate
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_halt")
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_failure")
+    def test_put_github_issue_not_found_halts(
+        self, mock_record_failure: mock.MagicMock, mock_record_halt: mock.MagicMock
+    ) -> None:
+        self._put_github_issue_with_error(404)
+
+        mock_record_failure.assert_not_called()
+        mock_record_halt.assert_called_once_with(
+            mock.ANY, extra={"broken_integration_reason": "not_found"}
+        )
+
     @mock.patch.object(ExampleIntegration, "after_link_issue")
     @mock.patch("sentry.issues.endpoints.group_integration_details.publish_action")
     def test_put_group_link_already_exists(
