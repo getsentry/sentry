@@ -290,11 +290,11 @@ const HeaderEdgeTriggerButton = styled(OverlayTrigger.Button)`
   }
 
   &:not([aria-disabled='true']):hover::before {
-    background-color: ${p => p.theme.colors.gray100};
+    background-color: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
   }
 
   &:not([aria-disabled='true']):active::before {
-    background-color: ${p => p.theme.colors.gray200};
+    background-color: ${p => p.theme.tokens.interactive.transparent.neutral.background.active};
   }
 
   &:focus-visible {
