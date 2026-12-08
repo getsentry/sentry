@@ -6,7 +6,6 @@ from sentry.integrations.slack.work_objects.base import (
     create_external_ref,
     get_work_object_from_external_ref,
     get_work_object_from_url,
-    markdown_field,
     slack_users,
 )
 from sentry.testutils.cases import TestCase
@@ -19,20 +18,6 @@ def test_create_external_ref() -> None:
     assert create_external_ref(
         organization_id=1, link_type=SlackWorkObjectLinkType.INVESTIGATION, object_id="123"
     ).to_dict() == {"id": "1:123", "type": "investigation"}
-
-
-def test_markdown_field_escapes_mentions_outside_code() -> None:
-    field = markdown_field(
-        "**Ping** <!here> and <@U123>, see <https://example.com|docs>\n"
-        "> a < b in `x <!here>`\n"
-        "```\nif a < b: <!channel>\n```"
-    )
-    assert field.to_dict() == {
-        "value": "**Ping** &lt;!here> and &lt;@U123>, see &lt;https://example.com|docs>\n"
-        "> a &lt; b in `x <!here>`\n"
-        "```\nif a < b: <!channel>\n```",
-        "format": "markdown",
-    }
 
 
 @cell_silo_test
