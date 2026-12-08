@@ -417,6 +417,7 @@ export type KnownSentryApiUrls =
   | '/organizations/$organizationIdOrSlug/service-accounts/$serviceAccountId/tokens/'
   | '/organizations/$organizationIdOrSlug/service-accounts/$serviceAccountId/tokens/$tokenId/'
   | '/organizations/$organizationIdOrSlug/service-accounts/$serviceAccountId/viewer-context/'
+  | '/organizations/$organizationIdOrSlug/service-accounts/authorizable/'
   | '/organizations/$organizationIdOrSlug/sessions/'
   | '/organizations/$organizationIdOrSlug/shared/groups/$shareId/'
   | '/organizations/$organizationIdOrSlug/shared/issues/$shareId/'
