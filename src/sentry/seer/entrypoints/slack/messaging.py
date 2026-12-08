@@ -249,7 +249,7 @@ def process_thread_update(
                     "thread": thread,
                     "serialized_data": then[0],
                     "ephemeral_user_id": ephemeral_user_id,
-                    "then": then[1:],
+                    **({"then": then[1:]} if len(then) > 1 else {}),
                 },
             )
 
@@ -324,7 +324,7 @@ def schedule_all_thread_updates(
                     "thread": thread,
                     "serialized_data": serialized_data,
                     "ephemeral_user_id": ephemeral_user_id,
-                    "then": serialized_then,
+                    **({"then": serialized_then} if serialized_then else {}),
                 },
             )
 

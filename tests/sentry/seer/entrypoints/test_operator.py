@@ -748,6 +748,45 @@ class SeerOperatorTest(TestCase):
 
     @patch.object(SeerAutofixOperator, "has_access", return_value=True)
     @patch("sentry.seer.entrypoints.cache.SeerOperatorAutofixCache.get")
+    def test_process_autofix_updates_records_activity_for_following_updates(
+        self, mock_autofix_cache_get: MagicMock, _mock_has_access: MagicMock
+    ) -> None:
+        mock_autofix_cache_get.return_value = SeerOperatorCacheResult(
+            payload=self.entrypoint.create_autofix_cache_payload(), source="run_id", key="abc"
+        )
+        mock_entrypoint_cls = Mock(spec=SeerAutofixEntrypoint)
+        mock_entrypoint_cls.has_access.return_value = True
+
+        with patch.dict(
+            "sentry.seer.entrypoints.operator.autofix_entrypoint_registry.registrations",
+            {MockAutofixEntrypoint.key: mock_entrypoint_cls},
+            clear=True,
+        ):
+            process_autofix_updates(
+                event_type=SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED,
+                event_payload={"run_id": MOCK_RUN_ID, "group_id": self.group.id},
+                organization_id=self.organization.id,
+                activity_already_recorded=True,
+                then=[
+                    {
+                        "event_type": SentryAppEventType.SEER_CODING_COMPLETED.value,
+                        "event_payload": {"run_id": MOCK_RUN_ID, "group_id": self.group.id},
+                        "activity_already_recorded": False,
+                    }
+                ],
+            )
+
+        recorded = set(Activity.objects.filter(group=self.group).values_list("type", flat=True))
+        assert (
+            SEER_EVENT_TO_ACTIVITY_TYPE[SentryAppEventType.SEER_CODING_COMPLETED].value in recorded
+        )
+        assert (
+            SEER_EVENT_TO_ACTIVITY_TYPE[SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED].value
+            not in recorded
+        )
+
+    @patch.object(SeerAutofixOperator, "has_access", return_value=True)
+    @patch("sentry.seer.entrypoints.cache.SeerOperatorAutofixCache.get")
     def test_process_autofix_updates_with_activity_already_recorded(
         self, mock_autofix_cache_get: MagicMock, _mock_has_access: MagicMock
     ) -> None:

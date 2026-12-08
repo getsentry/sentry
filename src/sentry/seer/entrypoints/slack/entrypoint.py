@@ -427,25 +427,31 @@ class SlackAutofixEntrypoint(
         updates: Sequence[tuple[SentryAppEventType, dict[str, Any]]],
         cache_payload: SlackAutofixCachePayload,
     ) -> None:
-        messages = [
-            (event_type, message)
-            for event_type, event_payload in updates
-            if (
-                message := SlackAutofixEntrypoint._autofix_update_message(
+        messages: list[
+            tuple[
+                SentryAppEventType,
+                SeerAutofixUpdate | SeerAutofixError | SeerAutofixOutOfCredits | SeerAutofixStopped,
+            ]
+        ] = []
+        build_error: Exception | None = None
+        for event_type, event_payload in updates:
+            try:
+                message = SlackAutofixEntrypoint._autofix_update_message(
                     event_type, event_payload, cache_payload
                 )
+            except Exception as e:
+                build_error = build_error or e
+                continue
+            if message is not None:
+                messages.append((event_type, message))
+        if messages:
+            schedule_all_thread_updates(
+                threads=cache_payload["threads"],
+                integration_id=cache_payload["integration_id"],
+                organization_id=cache_payload["organization_id"],
+                data=messages[0][1],
+                then=[message for _, message in messages[1:]],
             )
-            is not None
-        ]
-        if not messages:
-            return
-        schedule_all_thread_updates(
-            threads=cache_payload["threads"],
-            integration_id=cache_payload["integration_id"],
-            organization_id=cache_payload["organization_id"],
-            data=messages[0][1],
-            then=[message for _, message in messages[1:]],
-        )
         for event_type, message in messages:
             logging_ctx = {
                 "event_type": event_type,
@@ -464,6 +470,8 @@ class SlackAutofixEntrypoint(
             else:
                 logger.info("seer.entrypoint.slack.autofix_error_scheduled", extra=logging_ctx)
             metrics.incr("seer.entrypoint.slack.autofix_update_scheduled", tags=tags)
+        if build_error:
+            raise build_error
 
     @staticmethod
     def _autofix_update_message(

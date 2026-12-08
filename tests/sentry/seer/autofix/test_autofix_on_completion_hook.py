@@ -1,6 +1,7 @@
 from typing import Any, Literal, TypedDict
 from unittest.mock import MagicMock, patch
 
+import pytest
 from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_seer_credits_pb2 import (
     CheckSeerCreditsResponse,
 )
@@ -3647,6 +3648,35 @@ class TestSingleRunCompletion(TestCase):
             SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED,
             SentryAppEventType.SEER_CODING_COMPLETED,
             SentryAppEventType.SEER_PR_CREATED,
+        ]
+
+    def test_single_stage_task_carries_no_then(self) -> None:
+        mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE)))
+
+        mocks["updates"].assert_called_once()
+        assert "then" not in mocks["updates"].call_args.kwargs["kwargs"]
+
+    def test_failing_later_stage_still_sends_earlier_stages(self) -> None:
+        state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True))
+        state.repo_pr_states = _created_pr()
+
+        with (
+            patch(f"{HOOK_PATH}.fetch_run_status", return_value=state),
+            patch(f"{HOOK_PATH}.broadcast_webhooks_for_organization.delay"),
+            patch(f"{HOOK_PATH}.process_autofix_updates.apply_async") as updates,
+            patch(f"{HOOK_PATH}.SeerAutofixOperator.has_access", return_value=True),
+            patch(f"{HOOK_PATH}.emit_pr_ready_for_review"),
+            patch.object(
+                AutofixOnCompletionHook,
+                "_format_code_changes_payload",
+                side_effect=RuntimeError("bad diff"),
+            ),
+            pytest.raises(RuntimeError),
+        ):
+            AutofixOnCompletionHook.execute(self.organization, 123)
+
+        assert [update["event_type"] for update in self._sent({"updates": updates})] == [
+            SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED
         ]
 
     def test_draft_pr_is_not_marked_ready(self) -> None:

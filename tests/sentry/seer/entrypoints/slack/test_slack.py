@@ -328,6 +328,35 @@ class SlackAutofixEntrypointTest(TestCase):
                 then=[],
             )
 
+    @patch("sentry.seer.entrypoints.slack.entrypoint.schedule_all_thread_updates")
+    def test_on_autofix_updates_skips_an_update_that_fails_to_build(
+        self, mock_schedule_all_thread_updates: MagicMock
+    ) -> None:
+        ep = self._get_entrypoint()
+        cache_payload = ep.create_autofix_cache_payload()
+        broken_root_cause = {
+            k: v
+            for k, v in MOCK_SEER_WEBHOOKS[SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED].items()
+            if k != "run_id"
+        }
+
+        with pytest.raises(KeyError):
+            ep.on_autofix_updates(
+                updates=[
+                    (SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED, broken_root_cause),
+                    (
+                        SentryAppEventType.SEER_PR_CREATED,
+                        MOCK_SEER_WEBHOOKS[SentryAppEventType.SEER_PR_CREATED],
+                    ),
+                ],
+                cache_payload=cache_payload,
+            )
+
+        mock_schedule_all_thread_updates.assert_called_once()
+        kwargs = mock_schedule_all_thread_updates.call_args.kwargs
+        assert kwargs["data"].current_point == AutofixStoppingPoint.OPEN_PR
+        assert kwargs["then"] == []
+
     def _update_for(self, event_type: SentryAppEventType) -> SeerAutofixUpdate:
         ep = self._get_entrypoint()
         with patch(
@@ -814,6 +843,19 @@ class SlackAutofixEntrypointTest(TestCase):
         )
 
         assert mock_process_thread_update.apply_async.call_count == len(threads)
+
+    @patch("sentry.seer.entrypoints.slack.messaging.process_thread_update")
+    def test_schedule_all_thread_updates_omits_then_when_empty(
+        self, mock_process_thread_update: MagicMock
+    ) -> None:
+        schedule_all_thread_updates(
+            threads=[SlackThreadDetails(thread_ts="1234567890.123456", channel_id="C1234567890")],
+            integration_id=self.integration.id,
+            organization_id=self.organization.id,
+            data=self._create_update(AutofixStoppingPoint.SOLUTION),
+        )
+
+        assert "then" not in mock_process_thread_update.apply_async.call_args.kwargs["kwargs"]
 
     @patch("sentry.seer.entrypoints.slack.messaging.process_thread_update")
     def test_schedule_all_thread_updates_one_thread_per_channel(

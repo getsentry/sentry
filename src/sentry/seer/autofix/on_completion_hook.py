@@ -407,57 +407,63 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
         # The run reports every stage at once, so they go to entrypoints in one task, which posts
         # each only after the one before it.
         updates: list[AutofixUpdate] = []
-        for stage in stages:
-            if stage == "stopped":
-                cls._announce_run_end(
-                    organization,
-                    SeerActionType.STOPPED,
-                    {**base, "stop": stop},
+        try:
+            for stage in stages:
+                if stage == "stopped":
+                    cls._announce_run_end(
+                        organization,
+                        SeerActionType.STOPPED,
+                        {**base, "stop": stop},
+                        updates=updates,
+                    )
+                    continue
+                if stage == "pr_failed":
+                    cls._announce_failure(
+                        organization,
+                        run_id,
+                        group,
+                        seer_run,
+                        state,
+                        _pr_failure_reason(state),
+                        updates=updates,
+                    )
+                    continue
+                if stage == "root_cause":
+                    action_type = SeerActionType.ROOT_CAUSE_COMPLETED
+                    payload: dict[str, object] = {**base, "root_cause": root_cause}
+                    step = AutofixStep.ROOT_CAUSE
+                elif stage == "coding":
+                    action_type = SeerActionType.CODING_COMPLETED
+                    payload = {**base, "code_changes": cls._format_code_changes_payload(state)}
+                    step = AutofixStep.CODE_CHANGES
+                else:
+                    action_type = SeerActionType.PR_CREATED
+                    payload = {**base, "pull_requests": pull_requests}
+                    step = AutofixStep.CODE_CHANGES
+                cls._announce(
+                    organization=organization,
+                    run_id=run_id,
+                    state=state,
+                    group=group,
+                    seer_run=seer_run,
+                    action_type=action_type,
+                    payload=payload,
+                    step=step,
+                    referrer=referrer,
+                    actor_user_id=actor_user_id,
+                    mode="single_run",
                     updates=updates,
                 )
-                continue
-            if stage == "pr_failed":
-                cls._announce_failure(
-                    organization,
-                    run_id,
-                    group,
-                    seer_run,
-                    state,
-                    _pr_failure_reason(state),
-                    updates=updates,
+        finally:
+            if updates:
+                first, *then = updates
+                process_autofix_updates.apply_async(
+                    kwargs={
+                        **first,
+                        "organization_id": organization.id,
+                        **({"then": then} if then else {}),
+                    }
                 )
-                continue
-            if stage == "root_cause":
-                action_type = SeerActionType.ROOT_CAUSE_COMPLETED
-                payload: dict[str, object] = {**base, "root_cause": root_cause}
-                step = AutofixStep.ROOT_CAUSE
-            elif stage == "coding":
-                action_type = SeerActionType.CODING_COMPLETED
-                payload = {**base, "code_changes": cls._format_code_changes_payload(state)}
-                step = AutofixStep.CODE_CHANGES
-            else:
-                action_type = SeerActionType.PR_CREATED
-                payload = {**base, "pull_requests": pull_requests}
-                step = AutofixStep.CODE_CHANGES
-            cls._announce(
-                organization=organization,
-                run_id=run_id,
-                state=state,
-                group=group,
-                seer_run=seer_run,
-                action_type=action_type,
-                payload=payload,
-                step=step,
-                referrer=referrer,
-                actor_user_id=actor_user_id,
-                mode="single_run",
-                updates=updates,
-            )
-        if updates:
-            first, *then = updates
-            process_autofix_updates.apply_async(
-                kwargs={**first, "organization_id": organization.id, "then": then}
-            )
 
     @classmethod
     def _complete_pr_iteration(
