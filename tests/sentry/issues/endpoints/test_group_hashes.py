@@ -34,7 +34,7 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
         assert response.status_code == 202
         operation = IssueUnmergeOperation.objects.get(project=group.project)
         assert operation.group_hashes == [group_hash.hash]
-        assert operation.batch_cursor == {"position": None}
+        assert operation.batch_cursor == {}
         dispatch.assert_called_once_with(group.project_id, operation.id)
 
     @with_feature(

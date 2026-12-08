@@ -213,16 +213,29 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
         assert new_token is not None
         assert not unmerge.renew_move_lease(old_token, lease)
         with unmerge.apply_batch(
-            worker_token=new_token, next_cursor={"position": None}, lease_duration=lease
+            worker_token=new_token, next_cursor={"eventstream_state": {}}, lease_duration=lease
         ):
             pass
         unmerge.refresh_from_db()
         assert unmerge.retries_without_progress == 0
 
+    def test_recovers_queued_unmerge_with_empty_cursor(self) -> None:
+        unmerge = self.create_issue_unmerge_operation(3, ["a" * 32])
+        assert unmerge.status == OperationStatus.QUEUED
+        assert unmerge.batch_cursor == {}
+        unmerge.update(date_updated=before_now(minutes=20))
+        with (
+            self.options({"issues.merge-recovery.batch-size": 1}),
+            patch.object(run_unmerge_operation, "delay") as dispatch,
+        ):
+            maintain_issue_merge_and_unmerge_operations()
+        dispatch.assert_called_once_with(unmerge.project_id, unmerge.id)
+        unmerge.refresh_from_db()
+        assert unmerge.retries_without_progress == 1
+
     def test_recovery_skips_tracking_only_active_and_historical_work(self) -> None:
         overdue = before_now(minutes=20)
         merge = self.create_issue_merge_operation([1], 2)
-        legacy_unmerge = self.create_issue_unmerge_operation(3, ["a" * 32])
         legacy_in_flight = self.create_issue_unmerge_operation(
             4,
             ["b" * 32],
@@ -244,9 +257,8 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
             8,
             ["d" * 32],
             status=OperationStatus.NEEDS_ATTENTION,
-            batch_cursor={"position": None},
         )
-        for operation in (merge, legacy_unmerge, legacy_in_flight, live, waiting, repair):
+        for operation in (merge, legacy_in_flight, live, waiting, repair):
             operation.update(date_updated=overdue)
         with (
             self.options(
@@ -263,15 +275,13 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
         run_merge.assert_not_called()
         run_unmerge.assert_not_called()
         poll.assert_called_once_with("merge", waiting.id, waiting.project_id)
-        for operation in (merge, legacy_unmerge, legacy_in_flight, live, waiting, repair):
+        for operation in (merge, legacy_in_flight, live, waiting, repair):
             operation.refresh_from_db()
             assert operation.retries_without_progress == 0
 
     def test_paused_project_does_not_consume_retries_or_starve_another_project(self) -> None:
-        eligible = self.create_issue_unmerge_operation(1, [], batch_cursor={"position": None})
-        paused = self.create_issue_unmerge_operation(
-            2, [], project=self.create_project(), batch_cursor={"position": None}
-        )
+        eligible = self.create_issue_unmerge_operation(1, [])
+        paused = self.create_issue_unmerge_operation(2, [], project=self.create_project())
         for operation in (eligible, paused):
             operation.update(date_updated=before_now(minutes=20))
         with (

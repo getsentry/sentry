@@ -105,13 +105,12 @@ def operation_page[T: tuple[object, ...]](
 def recover_stalled_operations(
     kind: str, model: type[IssueMergeOperation] | type[IssueUnmergeOperation], size: int
 ) -> None:
-    # Legacy workers never claimed a lease. Before the first claim (or after a pause),
-    # only the resumable workers' saved cursors identify requests safe to dispatch.
-    queued_cursor = Q(batch_cursor__has_key="eventstream_state")
-    if model is IssueUnmergeOperation:
-        queued_cursor |= Q(batch_cursor__has_key="position")
+    queued = Q(status=OperationStatus.QUEUED)
+    if model is IssueMergeOperation:
+        # The merge worker needs the eventstream state saved when the request was accepted.
+        queued &= Q(batch_cursor__has_key="eventstream_state")
     eligible = Q(historical_cutoff__isnull=True) & (
-        (Q(status=OperationStatus.QUEUED) & queued_cursor)
+        queued
         | Q(status=OperationStatus.MOVING, worker_token__isnull=False, lease_expires_at__lte=Now())
     )
     if model is IssueUnmergeOperation:

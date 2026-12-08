@@ -397,11 +397,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
     def test_missing_destination_payload_recovers_when_payload_arrives(self) -> None:
         event = self.store_group_event({"message": "selected"})
         group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
-        operation = self.create_issue_unmerge_operation(
-            event.group_id,
-            [group_hash.hash],
-            batch_cursor={"position": None},
-        )
+        operation = self.create_issue_unmerge_operation(event.group_id, [group_hash.hash])
         with self.options({"issues.merge-recovery.batch-size": 1}):
             with patch.object(nodestore.backend, "get", return_value=None):
                 run_unmerge_operation(self.project.id, operation.id)
@@ -425,11 +421,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
     def test_missing_destination_payload_exhausts_retries_once(self) -> None:
         event = self.store_group_event({"message": "selected"})
         group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
-        operation = self.create_issue_unmerge_operation(
-            event.group_id,
-            [group_hash.hash],
-            batch_cursor={"position": None},
-        )
+        operation = self.create_issue_unmerge_operation(event.group_id, [group_hash.hash])
         with (
             self.options({"issues.merge-recovery.batch-size": 1}),
             patch.object(nodestore.backend, "get", return_value=None),
@@ -465,7 +457,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
                 "project_id": operation.project_id,
                 "operation_id": operation.id,
                 "status": OperationStatus.MOVING,
-                "batch_cursor": {"position": None},
+                "batch_cursor": {},
                 "retries_without_progress": MAX_RECOVERY_ATTEMPTS,
             },
         )
