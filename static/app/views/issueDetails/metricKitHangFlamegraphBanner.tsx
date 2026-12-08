@@ -33,10 +33,12 @@ SentrySDK.start { options in
 }`,
   },
   {
-    label: 'Objective-C',
+    label: 'Objective-C (SentryObjC)',
     value: 'objc',
     language: 'objc',
     code: `// Requires sentry-cocoa 9.35.0+
+#import <SentryObjC/SentryObjC.h>
+
 [SentryObjCSDK startWithConfigureOptions:^(SentryObjCOptions *options) {
     options.experimental.metrickit.hangReportingMode =
         SentryObjCMetricKitHangReportingModeFlamegraphAttachment;
