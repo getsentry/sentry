@@ -21,19 +21,12 @@ from sentry.exceptions import RestrictedIPAddress
 from sentry.hybridcloud.rpc.pagination import RpcPaginationArgs, RpcPaginationResult
 from sentry.incidents.models.incident import INCIDENT_STATUS, IncidentStatus
 from sentry.integrations.errors import OrganizationIntegrationNotFound
-from sentry.integrations.messaging.metrics import (
-    MessagingInteractionEvent,
-    MessagingInteractionType,
-)
 from sentry.integrations.mixins import NotifyBasicMixin
 from sentry.integrations.models.gcp_service_account import GcpServiceAccount
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.integration_external_project import IntegrationExternalProject
 from sentry.integrations.models.jira_connect_client_key import jira_integration_for_client_key
 from sentry.integrations.models.organization_integration import OrganizationIntegration
-from sentry.integrations.msteams.client import MsTeamsClient
-from sentry.integrations.msteams.metrics import record_lifecycle_termination_level
-from sentry.integrations.msteams.spec import MsTeamsMessagingSpec
 from sentry.integrations.services.integration import (
     IntegrationService,
     RpcIntegration,
@@ -70,7 +63,6 @@ from sentry.sentry_apps.utils.webhooks import (
 from sentry.shared_integrations.exceptions import (
     ApiError,
     IntegrationConfigurationError,
-    IntegrationError,
 )
 from sentry.users.models.identity import Identity
 from sentry.utils import json
@@ -572,26 +564,6 @@ class DatabaseBackedIntegrationService(IntegrationService):
             except Exception as e:
                 sentry_sdk.capture_exception(e)
         return alert_rule_action_ui_component
-
-    def send_msteams_incident_alert_notification(
-        self, *, integration_id: int, channel: str, attachment: dict[str, Any]
-    ) -> bool:
-        integration = Integration.objects.get(id=integration_id)
-        client = MsTeamsClient(integration)
-
-        with MessagingInteractionEvent(
-            interaction_type=MessagingInteractionType.SEND_INCIDENT_ALERT_NOTIFICATION,
-            spec=MsTeamsMessagingSpec(),
-        ).capture() as lifecycle:
-            try:
-                client.send_card(channel, attachment)
-                return True
-            except (ApiError, IntegrationError) as e:
-                record_lifecycle_termination_level(lifecycle, e)
-            except Exception as e:
-                lifecycle.add_extras({"integration_id": integration_id, "channel": channel})
-                lifecycle.record_failure(e)
-            return False
 
     def delete_integration(self, *, integration_id: int) -> None:
         try:

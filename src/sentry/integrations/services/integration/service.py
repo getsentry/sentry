@@ -279,13 +279,6 @@ class IntegrationService(RpcService):
 
     @rpc_method
     @abstractmethod
-    def send_msteams_incident_alert_notification(
-        self, *, integration_id: int, channel: str, attachment: dict[str, Any]
-    ) -> bool:
-        raise NotImplementedError
-
-    @rpc_method
-    @abstractmethod
     def delete_integration(self, *, integration_id: int) -> None:
         pass
 
