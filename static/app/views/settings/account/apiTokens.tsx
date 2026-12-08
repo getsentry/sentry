@@ -21,7 +21,7 @@ import {apiTokensOptions} from './apiTokensOptions';
 
 const PAGE_TITLE = t('Personal Tokens');
 
-function ApiTokens() {
+export default function ApiTokens() {
   const api = useApi();
   const queryClient = useQueryClient();
 
@@ -135,5 +135,3 @@ function ApiTokens() {
     </SentryDocumentTitle>
   );
 }
-
-export default ApiTokens;
