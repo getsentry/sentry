@@ -112,11 +112,6 @@ type GetsentryEventParameters = {
   'learn_more_link.clicked': {source?: string};
   'ondemand_budget_modal.ondemand_budget.turned_off': Record<PropertyKey, unknown>;
   'ondemand_budget_modal.ondemand_budget.update': OnDemandBudgetUpdate;
-  'partner_billing_migration.checkout.completed': {
-    applyNow: boolean;
-    daysLeft: number;
-    partner: undefined | string;
-  } & HasSub;
   'past_due_modal.seen': HasSub;
   'payg_inline_form.ondemand_budget.turned_off': Record<PropertyKey, unknown>;
   'payg_inline_form.ondemand_budget.update': OnDemandBudgetUpdate;
@@ -234,8 +229,6 @@ const GETSENTRY_EVENT_MAP: Record<GetsentryEventKey, string> = {
   'data_consent_modal.learn_more': 'Data Consent Modal: Learn More',
   'data_consent_settings.updated': 'Data Consent Settings: Updated',
   'data_consent_priority.viewed': 'Data Consent Priority: Viewed',
-  'partner_billing_migration.checkout.completed':
-    'Partner Billing Migration: Migration Completed',
   'gen_ai_consent.in_drawer_clicked': 'Gen AI Consent: Clicked In Drawer',
   'subscription_page.usage_overview.row_clicked':
     'Subscription Page: Usage Overview Row Clicked',

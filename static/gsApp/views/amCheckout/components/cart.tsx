@@ -1,7 +1,6 @@
 import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
-import {IconLightning} from '@sentry/icons/lightning';
 import {IconLock} from '@sentry/icons/lock';
 import {IconSentry} from '@sentry/icons/sentry';
 import {AnimatePresence, motion} from 'framer-motion';
@@ -33,7 +32,6 @@ import {
   getCredits,
   getFees,
   getOnDemandItems,
-  hasPartnerMigrationFeature,
   isBizPlanFamily,
   isDeveloperPlan,
 } from 'getsentry/utils/billing';
@@ -120,8 +118,7 @@ interface TotalSummaryProps extends BaseSummaryProps {
   buttonDisabledText: React.ReactNode;
   effectiveDate: Date | null;
   isSubmitting: boolean;
-  onSubmit: (applyNow?: boolean) => void;
-  organization: Organization;
+  onSubmit: () => void;
   originalBilledTotal: number;
   previewData: PreviewData | null;
   previewDataLoading: boolean;
@@ -397,10 +394,8 @@ function TotalSummary({
   renewalDate,
   activePlan,
   formData,
-  organization,
   subscription,
 }: TotalSummaryProps) {
-  const isMigratingPartner = hasPartnerMigrationFeature(organization);
   const isDueToday = effectiveDate === null;
   const longInterval =
     activePlan.billingInterval === 'annual' ? 'yearly' : activePlan.billingInterval;
@@ -414,18 +409,6 @@ function TotalSummary({
         );
 
   const getSubtext = () => {
-    if (isMigratingPartner) {
-      return tct(
-        'These changes will take effect at the end of your current [partnerName] sponsored plan on [newPeriodStart]. If you want these changes to apply immediately, select Migrate Now.',
-        {
-          partnerName: subscription.partner?.partnership.displayName,
-          newPeriodStart: moment(subscription.billingPeriodEnd)
-            .add(1, 'days')
-            .format('ll'),
-        }
-      );
-    }
-
     if (subscription.isSelfServePartner) {
       return tct(
         'These changes will apply [applyDate], and you will be billed by [partnerName] monthly for any recurring subscription fees and incurred [budgetType] fees.',
@@ -484,11 +467,7 @@ function TotalSummary({
     invoiceItems: previewData?.invoiceItems ?? [],
   });
 
-  const buttonText = isMigratingPartner
-    ? t('Schedule changes')
-    : isDueToday && billedTotal > 0
-      ? t('Confirm and pay')
-      : t('Confirm');
+  const buttonText = isDueToday && billedTotal > 0 ? t('Confirm and pay') : t('Confirm');
 
   return (
     <Stack borderColor="primary" radius="lg" background="secondary" overflow="hidden">
@@ -608,18 +587,6 @@ function TotalSummary({
       </Stack>
       <Stack padding="xl" gap="md">
         <Flex gap="sm" justify="between" align="center">
-          {isMigratingPartner && (
-            <StyledButton
-              aria-label={t('Migrate Now')}
-              variant="danger"
-              onClick={() => onSubmit(true)}
-              disabled={buttonDisabled || previewDataLoading || isSubmitting}
-              tooltipProps={{title: buttonDisabled ? buttonDisabledText : undefined}}
-              icon={<IconLightning />}
-            >
-              {isSubmitting ? t('Checking out...') : t('Migrate Now')}
-            </StyledButton>
-          )}
           <StyledButton
             aria-label={buttonText}
             variant="primary"
@@ -768,7 +735,7 @@ export function Cart({
     onSuccess,
   });
 
-  const handleConfirmAndPay = (applyNow?: boolean) => {
+  const handleConfirmAndPay = () => {
     const {previewData} = previewState;
     if (!previewData) {
       // this should never happen since the button is disabled if there is no preview data
@@ -778,10 +745,6 @@ export function Cart({
         )
       );
       return;
-    }
-    if (applyNow) {
-      // oxlint-disable-next-line react/immutability
-      formData.applyNow = true;
     }
     setIsSubmitting(true);
     completeCheckout({
@@ -801,7 +764,6 @@ export function Cart({
         subscription={subscription}
         isOpen={changesIsOpen}
         onToggle={setChangesIsOpen}
-        organization={organization}
       />
       <Stack borderColor="primary" radius="lg" background="primary" overflow="hidden">
         <Stack align="start" width="100%" height="100%">
@@ -864,7 +826,6 @@ export function Cart({
         renewalDate={previewState.renewalDate}
         effectiveDate={previewState.effectiveDate}
         onSubmit={handleConfirmAndPay}
-        organization={organization}
         subscription={subscription}
       />
     </Stack>

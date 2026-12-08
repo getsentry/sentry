@@ -13,7 +13,6 @@ import {Heading, Text} from '@sentry/scraps/text';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {DataCategory} from 'sentry/types/core';
-import type {Organization} from 'sentry/types/organization';
 import {capitalize} from 'sentry/utils/string/capitalize';
 
 import {
@@ -249,13 +248,11 @@ export function CartDiff({
   subscription,
   isOpen,
   onToggle,
-  organization,
 }: {
   activePlan: Plan;
   formData: CheckoutFormData;
   isOpen: boolean;
   onToggle: (isOpen: boolean) => void;
-  organization: Organization;
   subscription: Subscription;
 }) {
   const currentPlan = subscription.planDetails;
@@ -457,7 +454,7 @@ export function CartDiff({
     ]
   );
 
-  if (allChanges.length === 0 || isNewPayingCustomer(subscription, organization)) {
+  if (allChanges.length === 0 || isNewPayingCustomer(subscription)) {
     return null;
   }
 

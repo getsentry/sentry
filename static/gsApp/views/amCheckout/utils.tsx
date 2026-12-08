@@ -2,7 +2,6 @@ import * as Sentry from '@sentry/react';
 import type {PaymentIntentResult, Stripe} from '@stripe/stripe-js';
 import {useMutation} from '@tanstack/react-query';
 import camelCase from 'lodash/camelCase';
-import moment from 'moment-timezone';
 
 import {fetchOrganizationDetails} from 'sentry/actionCreators/organization';
 import {Client} from 'sentry/api';
@@ -31,7 +30,6 @@ import type {
 } from 'getsentry/types';
 import {
   getSlot,
-  hasPartnerMigrationFeature,
   hasSomeBillingDetails,
   isBizPlanFamily,
   isTeamPlanFamily,
@@ -133,8 +131,7 @@ type CategoryReservations = Partial<
 function recordAnalytics(
   organization: Organization,
   subscription: Subscription,
-  data: CheckoutAPIData,
-  isMigratingPartnerAccount: boolean
+  data: CheckoutAPIData
 ) {
   trackMarketingEvent('Upgrade');
   const currentData: CheckoutData = {plan: data.plan};
@@ -226,16 +223,6 @@ function recordAnalytics(
       transactions: currentData.transactions,
     });
   }
-
-  if (isMigratingPartnerAccount) {
-    trackGetsentryAnalytics('partner_billing_migration.checkout.completed', {
-      subscription,
-      organization,
-      applyNow: data.applyNow ?? false,
-      daysLeft: moment(subscription.billingPeriodEnd).diff(moment(), 'days'),
-      partner: subscription.partner?.partnership.id,
-    });
-  }
 }
 
 export function stripeHandleCardAction(
@@ -276,7 +263,7 @@ export function getCheckoutAPIData({
   paymentIntent,
   referrer,
   shouldUpdateOnDemand = true,
-}: APIDataProps) {
+}: APIDataProps): CheckoutAPIData {
   const formatReservedData = (value: number | null | undefined) => value ?? undefined;
 
   const reservedData = Object.fromEntries(
@@ -290,7 +277,7 @@ export function getCheckoutAPIData({
     ? (formData.onDemandMaxSpend ?? 0)
     : undefined;
 
-  let data: CheckoutAPIData = {
+  return {
     ...reservedData,
     onDemandBudget,
     plan: formData.plan,
@@ -299,11 +286,6 @@ export function getCheckoutAPIData({
     ...(previewToken && {previewToken}),
     ...(paymentIntent && {paymentIntent}),
   };
-
-  if (formData.applyNow) {
-    data = {...data, applyNow: true};
-  }
-  return data;
 }
 
 export async function fetchPreviewData(
@@ -387,10 +369,6 @@ export function useSubmitCheckout({
 }) {
   const navigate = useNavigate();
 
-  // this is necessary for recording partner billing migration-specific analytics after
-  // the migration is successful (during which the flag is flipped off)
-  const isMigratingPartnerAccount = hasPartnerMigrationFeature(organization);
-
   return useMutation({
     mutationFn: ({data}: {data: CheckoutAPIData}) => {
       return fetchMutation<{
@@ -407,12 +385,7 @@ export function useSubmitCheckout({
       });
     },
     onSuccess: (response, _variables) => {
-      recordAnalytics(
-        organization,
-        subscription,
-        _variables.data,
-        isMigratingPartnerAccount
-      );
+      recordAnalytics(organization, subscription, _variables.data);
 
       // refresh org and subscription state
       fetchOrganizationDetails(new Client(), organization.slug);
