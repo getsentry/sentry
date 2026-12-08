@@ -804,10 +804,16 @@ class InvestigationOrchestrationDispatchTest(TestCase):
     ) -> None:
         with outbox_runner():
             creator = self.create_service_account(
-                organization=self.organization, id=910001, all_projects=True
+                organization=self.organization,
+                id=910001,
+                all_projects=True,
+                scope_list=["org:read", "seer:write"],
             )
             sender = self.create_service_account(
-                organization=self.organization, name="sender", all_projects=True
+                organization=self.organization,
+                name="sender",
+                all_projects=True,
+                scope_list=["org:read", "seer:write"],
             )
         self.investigation.update(created_by_id=None, created_by_service_account_id=creator.id)
         urlopen.return_value = self.seer_run_response()
@@ -860,7 +866,9 @@ class InvestigationOrchestrationDispatchTest(TestCase):
         self.create_notebook_project(notebook=self.investigation, project=self.project)
         with outbox_runner():
             account = self.create_service_account(
-                organization=self.organization, project_ids=[self.project.id]
+                organization=self.organization,
+                project_ids=[self.project.id],
+                scope_list=["org:read", "seer:write"],
             )
         self.investigation.update(created_by_id=None, created_by_service_account_id=account.id)
         with assume_test_silo_mode(SiloMode.CONTROL):
@@ -909,7 +917,9 @@ class InvestigationOrchestrationDispatchTest(TestCase):
         self.create_notebook_project(notebook=self.investigation, project=self.project)
         with outbox_runner():
             account = self.create_service_account(
-                organization=self.organization, project_ids=[self.project.id]
+                organization=self.organization,
+                project_ids=[self.project.id],
+                scope_list=["org:read", "seer:write"],
             )
         self.orchestration_run.update(
             seer_run=self.create_seer_run(
@@ -947,7 +957,9 @@ class InvestigationOrchestrationDispatchTest(TestCase):
     def test_empty_selection_requires_explicit_all_projects(self, create_run: mock.Mock) -> None:
         with outbox_runner():
             account = self.create_service_account(
-                organization=self.organization, project_ids=[self.project.id]
+                organization=self.organization,
+                project_ids=[self.project.id],
+                scope_list=["org:read", "seer:write"],
             )
         self.investigation.update(created_by_id=None, created_by_service_account_id=account.id)
         # Individual grants cover every current project, but not the empty selection's future ones.

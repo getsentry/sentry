@@ -44,7 +44,6 @@ from sentry.notifications.platform.templates.seer import (
     SeerAutofixOutOfCreditsTemplate,
     SeerAutofixPullRequest,
     SeerAutofixUpdate,
-    SeerInvestigationAnnouncementTemplate,
     SeerInvestigationConclusionTemplate,
     SeerInvestigationError,
     SeerInvestigationErrorTemplate,
@@ -916,27 +915,3 @@ class SeerSlackRendererInvestigationTest(TestCase):
         assert isinstance(section, SectionBlock)
         assert section.text is not None
         assert section.text.text == f"*{data.summary}*"
-
-    def test_render_investigation_announcement(self) -> None:
-        template = SeerInvestigationAnnouncementTemplate()
-        data = template.example_data.copy(update={"headline": "Investigating <!channel> p95"})
-
-        renderable, _ = NotificationService.render_template(
-            data=data, template=template, provider=SlackNotificationProvider
-        )
-
-        assert renderable["text"] == "Investigating &lt;!channel&gt; p95"
-        headline, summary, actions = renderable["blocks"]
-        assert isinstance(headline, SectionBlock)
-        assert headline.text is not None
-        assert headline.text.text == "Investigating &lt;!channel&gt; p95"
-        assert isinstance(summary, SectionBlock)
-        assert summary.text is not None
-        assert summary.text.text == "A render-blocking font slowed the login page"
-        assert isinstance(actions, ActionsBlock)
-        (button,) = actions.elements
-        assert isinstance(button, ButtonElement)
-        assert button.text is not None
-        assert button.text.text == "View investigation"
-        assert button.url is not None
-        assert button.url.startswith(data.investigation_url)

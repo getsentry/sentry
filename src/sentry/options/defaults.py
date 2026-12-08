@@ -539,6 +539,13 @@ register(
     default=False,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Page size of the Snuba query that the bulk replay deletion task runs per activation.
+register(
+    "replay.bulk-delete.batch-size",
+    type=NonNegativeInt,
+    default=100,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Trace sampling rates for replay summary endpoint.
 register(
     "replay.endpoints.project_replay_summary.trace_sample_rate_post",
@@ -4845,6 +4852,15 @@ register(
     "ingestion-delay.measurement-cache-seconds",
     type=Int,
     default=30,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Skip the ingestion delay lookup for events-timeseries requests whose window ended long ago,
+# since ingestion has caught up for those windows and the lookup only adds Snuba load.
+register(
+    "ingestion-delay.skip-for-past-windows",
+    type=Bool,
+    default=True,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
