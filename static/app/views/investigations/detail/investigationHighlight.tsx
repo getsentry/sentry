@@ -1,9 +1,8 @@
 import {LinkButton} from '@sentry/scraps/button';
 import {Container, Flex} from '@sentry/scraps/layout';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Heading} from '@sentry/scraps/text';
 
 import {AreaChart} from 'sentry/components/charts/areaChart';
-import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useMetricQueryChart} from 'sentry/views/detectors/components/details/metric/chart';
@@ -26,7 +25,7 @@ export function InvestigationHighlight({
     {groupId: groupId ?? '', start, end},
     {enabled: !!monitorId && !!groupId}
   );
-  const {chartProps, isLoading} = useMetricQueryChart({
+  const chart = useMetricQueryChart({
     // A later monitor edit can change the thresholds or the units of the original query.
     detector:
       monitor?.type === 'metric_issue' &&
@@ -39,6 +38,9 @@ export function InvestigationHighlight({
     end,
     openPeriods,
   });
+  if (!chart.chartProps || !chart.hasData) {
+    return null;
+  }
   const scope = {organization, projectId, start, end, detectorName: title};
   const destination = getDetectorOpenInDestination({...scope, snubaQuery});
   const requests =
@@ -63,13 +65,7 @@ export function InvestigationHighlight({
           )}
         </Flex>
       </Flex>
-      {chartProps ? (
-        <AreaChart {...chartProps} />
-      ) : isLoading ? (
-        <Placeholder height="180px" />
-      ) : (
-        <Text variant="muted">{t('Unable to load this query.')}</Text>
-      )}
+      <AreaChart {...chart.chartProps} />
     </Container>
   );
 }

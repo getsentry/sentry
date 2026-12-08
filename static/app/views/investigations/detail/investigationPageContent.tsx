@@ -531,7 +531,7 @@ export function InvestigationPageContent({
                 </Stack>
               )}
               {investigation.source?.highlightQuery && (
-                <ErrorBoundary mini>
+                <ErrorBoundary customComponent={null}>
                   <InvestigationHighlight
                     query={investigation.source.highlightQuery}
                     groupId={source.groupId}

@@ -20,6 +20,7 @@ import {Button} from '@sentry/scraps/button';
 import {toast} from '@sentry/scraps/toast';
 
 import {ConfigStore} from 'sentry/stores/configStore';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {Dataset, EventTypes} from 'sentry/views/alerts/rules/metric/types';
 import {
   getInvestigationDetailQueryOptions,
@@ -498,9 +499,10 @@ describe('Investigation detail', () => {
   });
 
   it('charts errors and links both rate inputs before the notebook has a report', async () => {
+    const statsUrl = '/organizations/org-slug/events-stats/';
     const stats = MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/events-stats/',
-      body: {data: []},
+      url: statsUrl,
+      body: {data: [[1767261600, [{count: 0}]]]},
     });
     MockApiClient.addMockResponse({
       url: detailUrl,
@@ -535,7 +537,7 @@ describe('Investigation detail', () => {
         },
       }),
     });
-    renderView();
+    const {queryClient} = renderView();
     expect(await screen.findByRole('heading', {name: /Error count/})).toBeVisible();
     expect(screen.getByRole('button', {name: 'Errors'})).toHaveAttribute(
       'href',
@@ -546,6 +548,18 @@ describe('Investigation detail', () => {
     expect(url.searchParams.get('project')).toBe('7');
     expect(url.searchParams.get('query')).toBe('is_transaction:true');
     await waitFor(() => expect(stats).toHaveBeenCalledTimes(1));
+
+    MockApiClient.addMockResponse({url: statsUrl, body: {data: [[1767261600, []]]}});
+    await act(() =>
+      queryClient.refetchQueries(
+        apiOptions.queryFilter('/organizations/$organizationIdOrSlug/events-stats/', {
+          path: {organizationIdOrSlug: organization.slug},
+        })
+      )
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', {name: /Error count/})).not.toBeInTheDocument()
+    );
   });
 
   it('renders the summary as one paragraph above the investigation details', async () => {

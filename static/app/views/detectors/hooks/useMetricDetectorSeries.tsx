@@ -38,6 +38,7 @@ interface UseMetricDetectorSeriesProps {
 interface UseMetricDetectorSeriesResult {
   comparisonSeries: Series[];
   error: Error | null;
+  hasData: boolean;
   isLoading: boolean;
   outputType: AggregationOutputType | undefined;
   series: Series[];
@@ -111,7 +112,7 @@ export function useMetricDetectorSeries({
     ...options,
   });
 
-  const {series, comparisonSeries} = useMemo(() => {
+  const {series, comparisonSeries, hasData} = useMemo(() => {
     // TypeScript can't infer that each dataset config expects its own specific response type
     const transformedSeries = datasetConfig.transformSeriesQueryData(
       data as any,
@@ -125,6 +126,15 @@ export function useMetricDetectorSeries({
         : [];
 
     return {
+      // Both chart transforms fill empty buckets with zero. Check the original samples.
+      hasData:
+        data && 'data' in data
+          ? data.data.some(([, buckets]) =>
+              buckets.some(({count}) => Number.isFinite(count))
+            )
+          : (data?.groups.some(group =>
+              Object.values(group.series).some(points => points.some(Number.isFinite))
+            ) ?? false),
       series: applySharedSeriesOptions(transformedSeries),
       comparisonSeries: applySharedSeriesOptions(transformedComparisonSeries),
     };
@@ -138,8 +148,16 @@ export function useMetricDetectorSeries({
       null;
     const outputType =
       data.meta?.fields?.[aggregate] ?? data.meta?.fields?.[getAggregateAlias(aggregate)];
-    return {series, comparisonSeries, isLoading, error, unit, outputType};
+    return {series, comparisonSeries, hasData, isLoading, error, unit, outputType};
   }
 
-  return {series, comparisonSeries, isLoading, error, unit: null, outputType: undefined};
+  return {
+    series,
+    comparisonSeries,
+    hasData,
+    isLoading,
+    error,
+    unit: null,
+    outputType: undefined,
+  };
 }

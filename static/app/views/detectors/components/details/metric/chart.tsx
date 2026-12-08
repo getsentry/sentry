@@ -151,6 +151,7 @@ type UseMetricDetectorChartResult =
   | {
       chartProps: AreaChartProps;
       error: null;
+      hasData: boolean;
       isAnomalyThresholdCutOff: boolean;
       isLoading: false;
     }
@@ -205,6 +206,7 @@ export function useMetricQueryChart({
   const {
     series,
     comparisonSeries,
+    hasData,
     isLoading,
     error,
     unit,
@@ -502,7 +504,7 @@ export function useMetricQueryChart({
   ]);
 
   if (chartProps) {
-    return {chartProps, error: null, isAnomalyThresholdCutOff, isLoading: false};
+    return {chartProps, hasData, error: null, isAnomalyThresholdCutOff, isLoading: false};
   }
 
   if (error) {
