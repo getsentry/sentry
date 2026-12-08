@@ -65,7 +65,7 @@ describe('SnapshotEntityHeader', () => {
     const data = SnapshotDetailsFixture(overrides);
     it.snapshot(name, () => <Header data={data} />, {
       viewport: 640,
-      tags: {state: name, area: 'preprod'},
+      tags: {state: name, area: 'snapshots'},
     });
   }
 });
