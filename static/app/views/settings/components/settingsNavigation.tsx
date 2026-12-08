@@ -1,5 +1,6 @@
 import {cloneElement, Fragment} from 'react';
 import {matchPath, useParams as useRouteParams} from 'react-router';
+import styled from '@emotion/styled';
 import {mergeProps} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
 import orderBy from 'lodash/orderBy';
@@ -27,6 +28,8 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useOrganizations} from 'sentry/utils/useOrganizations';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
+import {PRIMARY_HEADER_HEIGHT} from 'sentry/views/navigation/constants';
+import {usePrimaryNavigation} from 'sentry/views/navigation/primaryNavigationContext';
 import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
 import {useSecondaryNavigationPreview} from 'sentry/views/navigation/secondary/preview';
 import {makeProjectsPathname} from 'sentry/views/projects/pathname';
@@ -220,12 +223,16 @@ function SettingsHeaderSelectTrigger({
   label: React.ReactNode;
   triggerProps: TriggerProps;
 }) {
+  const {layout} = usePrimaryNavigation();
+  const isMobile = layout === 'mobile';
+  const TriggerButton = isMobile ? OverlayTrigger.Button : HeaderEdgeTriggerButton;
+
   return (
     // A one-column grid on the trigger itself stretches the label across
     // the full width: transparent buttons otherwise size it to its content.
-    <Grid width="100%" columns="minmax(0, 1fr)">
+    <Grid width={isMobile ? '100%' : undefined} columns="minmax(0, 1fr)">
       {buttonProps => (
-        <OverlayTrigger.Button
+        <TriggerButton
           {...mergeProps(buttonProps, triggerProps)}
           variant="transparent"
           aria-label={ariaLabel}
@@ -236,11 +243,24 @@ function SettingsHeaderSelectTrigger({
               {label}
             </Text>
           </Container>
-        </OverlayTrigger.Button>
+        </TriggerButton>
       )}
     </Grid>
   );
 }
+
+// The desktop header has `xs` padding on its sides and none above or below.
+// The negative margin cancels that padding and the height fills the header
+// above its bottom border, so the trigger reaches the header borders. The
+// extra padding keeps the icon and label where they were.
+const HeaderEdgeTriggerButton = styled(OverlayTrigger.Button)`
+  width: calc(100% + 2 * ${p => p.theme.space.xs});
+  max-width: none;
+  height: ${PRIMARY_HEADER_HEIGHT - 1}px;
+  margin: 0 -${p => p.theme.space.xs};
+  padding-inline: calc(${p => p.theme.space.lg} + ${p => p.theme.space.xs});
+  border-radius: 0;
+`;
 
 function SettingsOrganizationHeader() {
   const organization = useOrganization();
