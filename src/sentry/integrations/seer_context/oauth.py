@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, TypedDict
 
 import orjson
 from django.conf import settings
+from django.db import router, transaction
 from django.utils import timezone
 from pydantic import BaseModel, SecretStr
 from requests import RequestException
@@ -369,9 +370,17 @@ class SeerContextClient:
         except UnableToAcquireLock:
             # A token refresh holds the lock. Uninstall is not retried, so discard the local
             # credentials anyway and leave the grant unrevoked at the provider.
-            integration = self._unshared_integration(organization_id)
-            if integration is not None:
-                _discard_credentials(integration)
+            if self._unshared_integration(organization_id) is not None:
+                # The refresh can store new tokens at any moment, which would make a write
+                # matching an earlier read's date_updated miss. Locking the row and reading it
+                # again catches tokens it already stored, and bumping date_updated makes a
+                # later store fail.
+                with transaction.atomic(using=router.db_for_write(Integration)):
+                    integration = Integration.objects.select_for_update().get_or_none(
+                        id=self.integration.id
+                    )
+                    if integration is not None:
+                        _discard_credentials(integration)
             raise
         with acquired:
             integration = self._unshared_integration(organization_id)

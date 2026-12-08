@@ -19,6 +19,7 @@ from sentry.integrations.seer_context.integration import (
     SeerContextIntegration,
     SeerContextIntegrationProvider,
 )
+from sentry.integrations.seer_context.oauth import SeerContextClient
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError
 from sentry.testutils.cases import APITestCase, IntegrationTestCase
 from sentry.testutils.helpers.datetime import freeze_time
@@ -205,6 +206,34 @@ class ProviderCases(SpecCases, IntegrationTestCase):
     def test_lock_timeout_still_clears_tokens(self, mock_acquire: MagicMock) -> None:
         integration = self.create_grant()
         self.installation(integration).uninstall()
+        self.assert_disabled_without_tokens(integration)
+        assert len(responses.calls) == 0
+
+    @responses.activate
+    @patch("sentry.utils.locking.lock.Lock.blocking_acquire", side_effect=UnableToAcquireLock)
+    def test_lock_timeout_clears_tokens_stored_by_refresh_holding_the_lock(
+        self, mock_acquire: MagicMock
+    ) -> None:
+        integration = self.create_grant()
+        unshared_integration = SeerContextClient._unshared_integration
+
+        def refresh_commits_after_read(
+            client: SeerContextClient, organization_id: int
+        ) -> Integration | None:
+            read = unshared_integration(client, organization_id)
+            Integration.objects.filter(id=integration.id).update(
+                metadata={**self.metadata, "access_token": "refreshed-token"},
+                date_updated=timezone.now() + timedelta(seconds=1),
+            )
+            return read
+
+        with patch.object(
+            SeerContextClient,
+            "_unshared_integration",
+            autospec=True,
+            side_effect=refresh_commits_after_read,
+        ):
+            self.installation(integration).uninstall()
         self.assert_disabled_without_tokens(integration)
         assert len(responses.calls) == 0
 
