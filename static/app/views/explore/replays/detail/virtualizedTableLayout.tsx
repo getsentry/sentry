@@ -1,14 +1,14 @@
 import styled from '@emotion/styled';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table} from '@sentry/scraps/table';
 
-const Table = styled(SimpleTable)`
+const VirtualTableRoot = styled(Table)`
   border: 0;
   border-radius: 0;
   overscroll-behavior: contain;
 `;
 
-const BodyRow = styled(SimpleTable.Row)<{useTransparentBorders?: boolean}>`
+const BodyRow = styled(Table.Row)<{useTransparentBorders?: boolean}>`
   &.beforeHoverTime + &.afterHoverTime:before {
     border-top: 1px solid
       ${p =>
@@ -62,4 +62,4 @@ const BodyRow = styled(SimpleTable.Row)<{useTransparentBorders?: boolean}>`
   }
 `;
 
-export const VirtualTable = {BodyRow, Table};
+export const VirtualTable = {BodyRow, Table: VirtualTableRoot};

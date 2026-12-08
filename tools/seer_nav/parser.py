@@ -49,23 +49,21 @@ _SETTINGS_TITLE_RE = re.compile(r"title: t\('([^']+)'\)")
 _SETTINGS_TERNARY_TITLE_RE = re.compile(r"title: ([\w.?!]+) \? t\('([^']+)'\) : t\('([^']+)'\)")
 # Hook results and helpers the nav branches on, with the check each one performs.
 _KNOWN_ALIASES = {
-    # views/settings/useSettingsV3.ts
+    # From the deleted views/settings/useSettingsV3.ts; parser test fixtures still use it.
     "settingsV3": "organization.features.includes('settings-v3')",
     # utils/seer/showNewSeer.ts, with orgHasNewSeerPlan.ts inlined
     "showNewSeer(organization)": (
         "organization.features.includes('seat-based-seer-enabled') || "
         "organization.features.includes('token-billed-seer-enabled') || ("
         "!organization.features.includes('seer-added') && "
-        "!organization.features.includes('code-review-beta') && "
         "organization.features.includes('seer-user-billing-launch'))"
     ),
 }
 # Source files the hand-copied aliases above were written from, with a hash of their code
 # (comments and whitespace ignored). A changed file means the alias may be stale.
 _ALIAS_SOURCES = {
-    "utils/seer/showNewSeer.ts": "96a95fd07e5ce7da",
+    "utils/seer/showNewSeer.ts": "561eb28cc31ec473",
     "utils/seer/orgHasNewSeerPlan.ts": "ec7683ec625ced39",
-    "views/settings/useSettingsV3.ts": "360452eb683738f5",
 }
 _SETTINGS_FUNCTION_SPLIT_RE = re.compile(r"\n(?:export )?function ")
 _SETTINGS_SHOW_RE = re.compile(r"\bshow:\s*")

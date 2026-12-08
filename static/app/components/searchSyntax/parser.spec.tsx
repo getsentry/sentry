@@ -111,19 +111,17 @@ const normalizeResult = (tokens: Array<TokenResult<Token>>) =>
       // XXX: This attempts to keep the test data simple, only including keys
       // that are really needed to validate functionality.
 
-      // @ts-expect-error keep test data simple
-      delete token.location;
-      // @ts-expect-error keep test data simple
-      delete token.text;
-      // @ts-expect-error keep test data simple
-      delete token.config;
+      const normalized = {...token} as Record<string, unknown>;
 
-      // @ts-expect-error token warnings only exist in the FE atm
-      delete token.warning;
+      delete normalized.location;
+      delete normalized.text;
+      delete normalized.config;
+
+      // token warnings only exist in the FE atm
+      delete normalized.warning;
 
       if (token.type === Token.FILTER && token.invalid === null) {
-        // @ts-expect-error keep test data simple
-        delete token.invalid;
+        delete normalized.invalid;
       }
 
       if (
@@ -131,12 +129,11 @@ const normalizeResult = (tokens: Array<TokenResult<Token>>) =>
         token.type === Token.VALUE_RELATIVE_DATE
       ) {
         if (token.parsed?.value instanceof Date) {
-          // @ts-expect-error we cannot have dates in JSON
-          token.parsed.value = token.parsed.value.toISOString();
+          normalized.parsed = {...token.parsed, value: token.parsed.value.toISOString()};
         }
       }
 
-      return token;
+      return normalized;
     },
   });
 

@@ -1,3 +1,6 @@
+from django.template.loader import render_to_string
+from django.utils.html import format_html
+
 from sentry.integrations.types import ExternalProviders
 from sentry.models.activity import Activity
 from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
@@ -27,6 +30,24 @@ class NoteTestCase(ActivityTestCase):
     def test_simple(self) -> None:
         # Defaults: SUBSCRIBE_ONLY and self_notifications:0
         assert self.email.get_participants_with_group_subscription_reason().is_empty()
+
+    def test_view_on_sentry_opens_activity_drawer(self) -> None:
+        context = self.email.get_context()
+        expected_url = self.group.get_absolute_url(
+            params={
+                "referrer": "note_activity-email",
+                "notification_uuid": self.email.notification_uuid,
+                "drawer": "activity",
+            }
+        )
+
+        text = render_to_string(f"{self.email.template_path}.txt", context)
+        html = render_to_string(f"{self.email.template_path}.html", context)
+        assert expected_url in text.splitlines()
+        self.assertInHTML(
+            format_html('<a href="{}" class="btn view-on-sentry">View on Sentry</a>', expected_url),
+            html,
+        )
 
     def test_allow_self_notifications(self) -> None:
         with assume_test_silo_mode(SiloMode.CONTROL):

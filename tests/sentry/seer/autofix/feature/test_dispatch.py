@@ -249,6 +249,30 @@ class TestTriggerAutofixFeature(TestCase):
             "referrer": AutofixReferrer.AGENTIC_TRIAGE.value,
             "stopping_point": AutofixStoppingPoint.OPEN_PR.value,
         }
+        assert start_kwargs["enable_turn_queue"] is False
+
+    @with_feature("organizations:seer-explorer-turn-queue")
+    def test_new_run_enables_turn_queue_with_flag(self) -> None:
+        fake_run = self.create_seer_run(organization=self.organization, type="feature_run")
+
+        with (
+            patch("sentry.seer.autofix.feature.dispatch.SeerAgentClient") as mock_client_cls,
+            patch("sentry.seer.autofix.feature.dispatch.quotas") as mock_quotas,
+        ):
+            mock_quotas.backend.check_seer_quota.return_value = True
+            mock_client_cls.return_value.start_feature_run.return_value = fake_run
+
+            trigger_autofix_feature(
+                self.group,
+                AutofixFeatureArgs(
+                    referrer=AutofixReferrer.AGENTIC_TRIAGE,
+                    step=AutofixStep.ROOT_CAUSE,
+                    step_args=RCAStepArgs(),
+                ),
+            )
+
+        start_kwargs = mock_client_cls.return_value.start_feature_run.call_args.kwargs
+        assert start_kwargs["enable_turn_queue"] is True
 
     def test_raises_when_out_of_budget(self) -> None:
         with (

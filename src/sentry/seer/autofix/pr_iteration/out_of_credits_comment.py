@@ -62,8 +62,8 @@ def out_of_credits_comment_body(organization: Organization, denial_reason: str |
         )
     return (
         "Seer stopped working on this pull request because your organization does not have "
-        "enough credits. Seer continues the next time it iterates on the pull request.\n\n"
-        "Once credits are added, comment `@sentry <instructions>` to have Seer pick it back up "
+        "enough credit. Seer continues the next time it iterates on the pull request.\n\n"
+        "Once credit is added, comment `@sentry <instructions>` to have Seer pick it back up "
         f"now. Set up auto-reload in [billing settings]({billing_url}) to keep Seer running."
     )
 

@@ -27,6 +27,7 @@ const seerFeatures = ['seer-explorer'];
 const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer> = {
   sessionData: null,
   featureId: null,
+  ownerOnly: true,
   isPolling: false,
   isError: false,
   hasSessionLoadError: false,
@@ -173,8 +174,7 @@ describe('SeerExplorerSidebarLayout', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
-    // @ts-expect-error - cleaning up the PiP stub
-    delete window.documentPictureInPicture;
+    delete (window as {documentPictureInPicture?: unknown}).documentPictureInPicture;
   });
 
   it('renders content untouched (no split panel) when Seer Explorer is disabled', async () => {
