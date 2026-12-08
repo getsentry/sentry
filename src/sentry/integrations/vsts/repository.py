@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 MAX_COMMIT_DATA_REQUESTS = 90
 
-T = TypeVar("T")
+_T = TypeVar("_T")
 
 logger = logging.getLogger(__name__)
 
@@ -82,8 +82,8 @@ class VstsRepositoryProvider(IntegrationRepositoryProvider["VstsIntegrationType"
 
     @staticmethod
     def _get_if_found(
-        repo: Repository, commit: Mapping[str, Any], fetch: Callable[[], T]
-    ) -> T | None:
+        repo: Repository, commit: Mapping[str, Any], fetch: Callable[[], _T]
+    ) -> _T | None:
         try:
             return fetch()
         except ApiError as e:
