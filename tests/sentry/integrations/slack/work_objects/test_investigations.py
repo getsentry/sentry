@@ -207,11 +207,12 @@ class BuildInvestigationEntityTest(TestCase):
             },
         }
 
-    def test_messages_leave_out_the_unfurl_url(self) -> None:
+    def test_messages_leave_out_the_unfurl_url_and_refresh_button(self) -> None:
         entity = self.build()
 
         assert "app_unfurl_url" not in entity
         assert entity["url"] == self.notebook.get_absolute_url()
+        assert entity["is_refreshable"] is False
 
     def test_next_step_is_the_live_primary_of_the_latest_run(self) -> None:
         self.start_run(status="succeeded")
@@ -469,6 +470,7 @@ class BuildInvestigationDetailsTest(TestCase):
         ).to_dict()
 
         assert "app_unfurl_url" not in details
+        assert "is_refreshable" not in details
         assert details["url"] == self.notebook.get_absolute_url()
         assert details["external_ref"] == {
             "id": f"{self.organization.id}:{self.notebook.id}",
@@ -480,7 +482,10 @@ class BuildInvestigationDetailsTest(TestCase):
         assert payload["fields"] == {
             "status": {"value": "Complete", "tag_color": "blue"},
             "date_created": {"value": int(self.notebook.date_added.timestamp())},
-            "description": {"value": "Latency rose 4x right after release 1.2."},
+            "description": {
+                "value": "Latency rose 4x right after release 1.2.",
+                "format": "markdown",
+            },
         }
         custom = {field["key"]: field for field in payload["custom_fields"]}
         assert custom["next_step"]["value"] == "Roll back release 1.2"
@@ -517,7 +522,10 @@ class BuildInvestigationDetailsTest(TestCase):
 
         assert payload["fields"]["status"] == {"value": "Draft", "tag_color": "gray"}
         # Without a longer description, the summary stands in.
-        assert payload["fields"]["description"] == {"value": "A deploy slowed checkout."}
+        assert payload["fields"]["description"] == {
+            "value": "A deploy slowed checkout.",
+            "format": "markdown",
+        }
         assert payload["display_order"] == ["description", "status", "source", "date_created"]
 
     def test_every_status_has_a_color(self) -> None:

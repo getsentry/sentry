@@ -38,7 +38,6 @@ import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
 import type {NavigationProps, NavigationSection} from 'sentry/views/settings/types';
 import {useSettingsProjectSwitchTemplate} from 'sentry/views/settings/useSettingsProjectSwitchTemplate';
 import {useSettingsScope} from 'sentry/views/settings/useSettingsScope';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {isItemVisible, SettingsNavigationGroup} from './settingsNavigationGroup';
 
@@ -108,10 +107,9 @@ export function SettingsNavigation({
 }
 
 function SettingsNavigationHeader() {
-  const settingsV3 = useSettingsV3();
   const {scope} = useSettingsScope();
 
-  if (!settingsV3 || !scope) {
+  if (!scope) {
     return (
       <SecondaryNavigation.HeaderTitle>{t('Settings')}</SecondaryNavigation.HeaderTitle>
     );
