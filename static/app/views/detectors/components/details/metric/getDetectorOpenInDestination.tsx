@@ -80,7 +80,7 @@ function getDetectorDiscoverUrl({
     id: undefined,
     name: detectorName || 'Transactions',
     dataset:
-      snubaQuery.dataset === Dataset.ERRORS
+      aggregateOnly || snubaQuery.dataset === Dataset.ERRORS
         ? DiscoverDatasets.ERRORS
         : DiscoverDatasets.TRANSACTIONS,
     fields: aggregateOnly ? [snubaQuery.aggregate] : fields,
