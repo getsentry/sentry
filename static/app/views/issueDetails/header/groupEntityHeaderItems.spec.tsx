@@ -3,7 +3,15 @@ import {GroupFixture} from 'sentry-fixture/group';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
-import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  renderHookWithProviders,
+  screen,
+  userEvent,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
+
+import {EntityHeader} from '@sentry/scraps/entityHeader';
 
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {GroupDataContextProvider} from 'sentry/views/issueDetails/groupDataContext';
@@ -79,22 +87,22 @@ describe('getGroupStatItems', () => {
     });
   });
 
-  it('links users to the user distribution with an abbreviated count', () => {
-    const [, users] = getGroupStatItems(args);
-    expect(users).toEqual({
-      label: {
-        type: 'link',
-        content: 'Users (30d)',
-        to: {
-          pathname: '/organizations/org-slug/issues/1/',
-          query: {project: '1', drawer: 'distributions', tagKey: 'user'},
-        },
-      },
-      value: {
-        type: 'text',
-        content: formatAbbreviatedNumber(4321),
-        tooltip: (4321).toLocaleString(),
-      },
+  it('links users to the user distribution with an abbreviated count', async () => {
+    const {router} = render(
+      <EntityHeader
+        title={{type: 'text', label: 'Issue', value: 'Example issue'}}
+        stats={{label: 'Issue stats', items: getGroupStatItems(args)}}
+      />
+    );
+
+    expect(screen.getByText(formatAbbreviatedNumber(4321))).toBeVisible();
+    await userEvent.click(screen.getByRole('link', {name: 'Users (30d)'}));
+
+    expect(router.location.pathname).toBe('/organizations/org-slug/issues/1/');
+    expect(router.location.query).toEqual({
+      project: '1',
+      drawer: 'distributions',
+      tagKey: 'user',
     });
   });
 
