@@ -21,7 +21,6 @@ export enum OnboardingStepId {
   WELCOME = 'welcome',
   SETUP_DOCS = 'setup-docs',
   SCM_CONNECT = 'scm-connect',
-  SCM_MESSAGING = 'scm-messaging',
   SCM_PLATFORM_FEATURES = 'scm-platform-features',
 }
 
