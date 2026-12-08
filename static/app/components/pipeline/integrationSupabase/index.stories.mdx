@@ -14,7 +14,7 @@ The Supabase pipeline opens an authorization popup to connect a Supabase organiz
 
 ## Authorization
 
-This demo disables authorization until the backend supplies an OAuth URL. It does not open a popup or make API requests.
+The backend sends the description and cancellation message with the authorization URL. This demo shows the description and disables authorization until the URL arrives. It does not open a popup or make API requests.
 
 <Storybook.Demo>
   <SupabaseOAuthLoginStep
@@ -22,7 +22,10 @@ This demo disables authorization until the backend supplies an OAuth URL. It doe
     advanceError={null}
     isAdvancing={false}
     isInitializing={false}
-    stepData={{}}
+    stepData={{
+      description:
+        'Connect your Supabase organization so Seer can read project logs and current infrastructure and database metrics. Sentry requests read-only access, which a Supabase organization owner must authorize. This connection is shared with your Sentry organization.',
+    }}
     stepIndex={0}
     totalSteps={1}
   />
@@ -34,7 +37,7 @@ This demo disables authorization until the backend supplies an OAuth URL. It doe
   advanceError={null}
   isAdvancing={false}
   isInitializing={false}
-  stepData={{}}
+  stepData={{description: '...'}}
   stepIndex={0}
   totalSteps={1}
 />
@@ -44,11 +47,11 @@ This demo disables authorization until the backend supplies an OAuth URL. It doe
 
 The pipeline provides the standard `PipelineStepProps`. The authorization step uses these props:
 
-| Prop          | Type                                             | Description                                                   |
-| ------------- | ------------------------------------------------ | ------------------------------------------------------------- |
-| `stepData`    | `{oauthUrl?: string} \| null`                    | Authorization URL supplied by the backend.                    |
-| `advance`     | `(data?: {code: string; state: string}) => void` | Submits the authorization callback to the pipeline.           |
-| `isAdvancing` | `boolean`                                        | Disables authorization while the callback is being submitted. |
+| Prop          | Type                                                  | Description                                                   |
+| ------------- | ----------------------------------------------------- | ------------------------------------------------------------- |
+| `stepData`    | `{oauthUrl?, description?, canceledMessage?} \| null` | Authorization URL and copy supplied by the backend.           |
+| `advance`     | `(data?: {code: string; state: string}) => void`      | Submits the authorization callback to the pipeline.           |
+| `isAdvancing` | `boolean`                                             | Disables authorization while the callback is being submitted. |
 
 ## Accessibility
 

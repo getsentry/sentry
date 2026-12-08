@@ -43,6 +43,15 @@ class SupabaseIntegrationProvider(SeerContextIntegrationProvider):
     app = SUPABASE
     metadata = metadata
     integration_cls = SupabaseIntegration
+    setup_description = _(
+        "Connect your Supabase organization so Seer can read project logs and current "
+        "infrastructure and database metrics. Sentry requests read-only access, which a "
+        "Supabase organization owner must authorize. This connection is shared with your "
+        "Sentry organization."
+    )
+    setup_canceled_message = _(
+        "Supabase authorization was canceled. Authorize your organization to try again."
+    )
 
 
 @org_monitoring_provider_registry.register(IntegrationProviderSlug.SUPABASE.value)

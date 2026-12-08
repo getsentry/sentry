@@ -72,8 +72,12 @@ class SeerContextOAuthApiStep:
 
     step_name = "oauth_login"
 
-    def __init__(self, app: SeerContextOAuthApp) -> None:
+    def __init__(
+        self, app: SeerContextOAuthApp, description: str | Promise, canceled_message: str | Promise
+    ) -> None:
         self.app = app
+        self.description = description
+        self.canceled_message = canceled_message
         self.verifier_key = f"{app.key}_code_verifier"
         self.state_key = f"{app.key}_oauth_state"
 
@@ -98,7 +102,11 @@ class SeerContextOAuthApiStep:
                 "code_challenge_method": "S256",
             }
         )
-        return {"oauthUrl": f"{self.app.authorize_url}?{params}"}
+        return {
+            "oauthUrl": f"{self.app.authorize_url}?{params}",
+            "description": str(self.description),
+            "canceledMessage": str(self.canceled_message),
+        }
 
     def get_serializer_cls(self) -> type[OAuth2ApiSerializer]:
         return OAuth2ApiSerializer
@@ -175,9 +183,14 @@ class SeerContextIntegration(IntegrationInstallation):
 
 
 class SeerContextIntegrationProvider(IntegrationProvider):
-    """Subclasses set `app`, `integration_cls` and `metadata`. `key` comes from `app`."""
+    """Subclasses set `app`, `integration_cls`, `metadata` and the setup copy. `key` comes from
+    `app`."""
 
     app: ClassVar[SeerContextOAuthApp]
+    # The setup step shows these, so a new provider needs no frontend copy.
+    setup_description: ClassVar[str | Promise]
+    # Shown when the provider redirects back with an error, such as access_denied.
+    setup_canceled_message: ClassVar[str | Promise]
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -193,7 +206,9 @@ class SeerContextIntegrationProvider(IntegrationProvider):
         return f"{self.app.name} for Seer"
 
     def get_pipeline_api_steps(self) -> ApiPipelineSteps[IntegrationPipeline]:
-        return [SeerContextOAuthApiStep(self.app)]
+        return [
+            SeerContextOAuthApiStep(self.app, self.setup_description, self.setup_canceled_message)
+        ]
 
     def build_integration(self, state: Mapping[str, Any]) -> IntegrationData:
         data = state.get("oauth_data")

@@ -332,6 +332,18 @@ class PipelineCases(SpecCases, APITestCase):
         assert "scope" not in params
         assert "resource" not in params
 
+    def test_sends_setup_copy_with_the_authorization_url(self) -> None:
+        url = self.pipeline_url()
+        with self.feature(f"organizations:integrations-{self.spec.key}"):
+            response = self.client.post(
+                url, data={"action": "initialize", "provider": self.spec.key}, format="json"
+            )
+        data = response.data["data"]
+        assert data["description"] == str(self.spec.provider_cls.setup_description)
+        assert data["canceledMessage"] == str(self.spec.provider_cls.setup_canceled_message)
+        assert self.spec.app.name in data["description"]
+        assert self.spec.app.name in data["canceledMessage"]
+
     def test_reading_pipeline_preserves_pkce_and_state(self) -> None:
         url, oauth_url = self.initialize_pipeline()
         response = self.client.get(url)

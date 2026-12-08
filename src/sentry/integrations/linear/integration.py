@@ -5,6 +5,7 @@ from collections.abc import Mapping, MutableMapping
 from typing import Any
 
 from django.conf import settings
+from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
 
 from sentry.constants import ObjectStatus
@@ -32,6 +33,7 @@ from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.organization import Organization
+from sentry.pipeline.base import Pipeline
 from sentry.pipeline.views.base import ApiPipelineSteps
 from sentry.seer.agent.monitoring_providers import (
     OrgMonitoringProvider,
@@ -68,11 +70,29 @@ metadata = IntegrationMetadata(
 )
 
 
+SETUP_DESCRIPTION = _(
+    "Connect your Linear workspace so Seer can work with issues, projects, and comments for "
+    "everyone in your organization. Sentry requests read and write access, which a Linear "
+    "workspace admin must approve."
+)
+SETUP_CANCELED_MESSAGE = _(
+    "Linear authorization was canceled. Authorize your workspace to try again."
+)
+
+
 def _integration_name(workspace: LinearWorkspace) -> str:
     return f"Linear ({workspace['name']})"
 
 
 class LinearOAuthApiStep(OAuth2ApiStep):
+    def get_step_data(self, pipeline: Pipeline[Any, Any], request: HttpRequest) -> dict[str, str]:
+        # The setup step shows this copy, so the frontend has none of its own.
+        return {
+            **super().get_step_data(pipeline, request),
+            "description": str(SETUP_DESCRIPTION),
+            "canceledMessage": str(SETUP_CANCELED_MESSAGE),
+        }
+
     def _exchange_token(self, code: str) -> dict[str, Any]:
         # Check the grant before advancing so a failed connection can be retried in the popup.
         try:
