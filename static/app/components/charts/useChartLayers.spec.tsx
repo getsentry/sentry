@@ -158,7 +158,7 @@ describe('useChartLayers', () => {
       start: new Date('2026-11-03T14:00:00Z').getTime(),
       end: 'ongoing',
       title: 'localhost updated',
-      description: "Built-in filter 'localhost' for errors updated",
+      description: 'Built-in filter for errors updated',
       category: 'inbound_filter_change',
       environmentId: null,
       pinned: true,
