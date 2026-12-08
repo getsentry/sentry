@@ -30,6 +30,7 @@ from sentry.ingest.event_payload import (
 from sentry.ingest.types import ConsumerType
 from sentry.killswitches import killswitch_matches_context
 from sentry.lang.native.symbolicator import SymbolicatorTaskKind
+from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.options.rollout import in_rollout_group
@@ -823,6 +824,10 @@ def retry_persist_error_event(state: PersistRetryState, **kwargs: Any) -> None:
         # Taskworker retries this error while attempts remain (see `Retry(on=...)`).
         retrying = task is not None and task.retries_remaining
         raise
+    except (Organization.DoesNotExist, Project.DoesNotExist, Group.DoesNotExist):
+        # Deleted while the retry waited (a merged group is followed instead). Had the
+        # write succeeded, the event would have been deleted with it, so drop it.
+        result = "deleted"
     finally:
         # Clean up once, after the last attempt: a retry still needs the unprocessed
         # backup, and reprocessing shouldn't count the event as done before then.

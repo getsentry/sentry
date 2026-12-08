@@ -725,6 +725,29 @@ def test_retry_persist_error_event_follows_merged_group(default_project: Project
 
 
 @django_db_all
+def test_retry_persist_error_event_drops_event_of_deleted_group(default_project: Project) -> None:
+    cache_key = _store_error_event(default_project)
+
+    with (
+        override_options({"store.save-event.persist-retry.rollout": 1.0}),
+        mock.patch("sentry.event_manager.eventstream.backend.insert") as mock_insert,
+        BurstTaskRunner() as burst,
+    ):
+        with mock.patch.object(NodeData, "save", side_effect=_time_out_write):
+            save_event(cache_key=cache_key, start_time=time())
+
+        Group.objects.get(project=default_project).delete()
+
+        # The retry finishes without raising.
+        burst()
+
+    mock_insert.assert_not_called()
+    assert not nodestore.backend.get(Event.generate_node_id(default_project.id, EVENT_ID))
+    assert event_processing_store.get(cache_key) is None
+    assert event_processing_store.get(cache_key, unprocessed=True) is None
+
+
+@django_db_all
 def test_retry_persist_error_event_retries_until_attempts_run_out(
     default_project: Project,
 ) -> None:
