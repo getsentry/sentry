@@ -209,8 +209,6 @@ describe('utils', () => {
           organization,
           subscription,
           onErrorMessage: jest.fn(),
-          onFetchPreviewData: jest.fn(),
-          onHandleCardAction: jest.fn(),
           onSubmitting: jest.fn(),
           onSuccess,
         },

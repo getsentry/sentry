@@ -22,7 +22,6 @@ import {useApi} from 'sentry/utils/useApi';
 
 import {PAYG_BUSINESS_DEFAULT, PAYG_TEAM_DEFAULT} from 'getsentry/constants';
 import {useBillingDetails} from 'getsentry/hooks/useBillingDetails';
-import {useStripeInstance} from 'getsentry/hooks/useStripeInstance';
 import {OnDemandBudgetMode} from 'getsentry/types';
 import type {Plan, PreviewData, Subscription} from 'getsentry/types';
 import {
@@ -654,7 +653,6 @@ export function Cart({
 }: CartProps) {
   const [previewState, setPreviewState] = useState(NULL_PREVIEW_STATE);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const stripe = useStripeInstance();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [summaryIsOpen, setSummaryIsOpen] = useState(true);
   const [changesIsOpen, setChangesIsOpen] = useState(true);
@@ -736,33 +734,11 @@ export function Cart({
     fetchPreview();
   }, [fetchPreview]);
 
-  const handleCardAction = ({intentDetails}: {intentDetails: utils.IntentDetails}) => {
-    utils.stripeHandleCardAction(
-      intentDetails,
-      stripe,
-      () =>
-        completeCheckout({
-          data: utils.normalizeAndGetCheckoutAPIData({
-            formData,
-            previewToken: previewState.previewData?.previewToken,
-            referrer,
-            paymentIntent: intentDetails.paymentIntent,
-          }),
-        }),
-      stripeErrorMessage => {
-        setErrorMessage(stripeErrorMessage ?? null);
-        setIsSubmitting(false);
-      }
-    );
-  };
-
   const {mutateAsync: completeCheckout} = utils.useSubmitCheckout({
     organization,
     subscription,
     onErrorMessage: setErrorMessage,
     onSubmitting: setIsSubmitting,
-    onHandleCardAction: handleCardAction,
-    onFetchPreviewData: fetchPreview,
     referrer,
     previewData: previewState.previewData ?? undefined,
     onSuccess,
@@ -784,13 +760,7 @@ export function Cart({
       formData.applyNow = true;
     }
     setIsSubmitting(true);
-    completeCheckout({
-      data: utils.normalizeAndGetCheckoutAPIData({
-        formData,
-        previewToken: previewState.previewData?.previewToken,
-        referrer,
-      }),
-    });
+    completeCheckout({data: utils.normalizeAndGetCheckoutAPIData({formData, referrer})});
   };
 
   return (
