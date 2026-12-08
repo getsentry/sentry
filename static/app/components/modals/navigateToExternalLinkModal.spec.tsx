@@ -2,7 +2,7 @@ import {act, renderGlobalModal, screen, userEvent} from 'sentry-test/reactTestin
 
 import {openModal} from '@sentry/scraps/modal';
 
-import NavigateToExternalLinkModal from './navigateToExternalLinkModal';
+import {NavigateToExternalLinkModal} from './navigateToExternalLinkModal';
 
 describe('NavigateToExternalLinkModal', () => {
   it('closes on cancel button click', async () => {

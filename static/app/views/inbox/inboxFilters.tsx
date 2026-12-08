@@ -22,6 +22,7 @@ import {
 import type {SetInboxFilters} from './useInboxFilters';
 import {
   hasInboxFilters,
+  INBOX_EVENT_GROUP_LABELS,
   INBOX_EVENT_TYPE_CONFIG,
   INBOX_RECIPIENT_LABELS,
   INBOX_SUBJECT_CONFIG,
@@ -45,16 +46,26 @@ const EVENT_TYPE_CATEGORY: InboxFilterCategory = {
   icon: IconSubscribed,
 };
 
+const EVENT_TYPE_OPTIONS = Object.entries(INBOX_EVENT_GROUP_LABELS).map(
+  ([group, label]) => ({
+    key: `eventType:${group}`,
+    label,
+    eventTypes: INBOX_EVENT_TYPES.filter(
+      type => INBOX_EVENT_TYPE_CONFIG[type].filterGroup === group
+    ),
+  })
+);
+
 const RECIPIENT_CATEGORY: InboxFilterCategory = {
   key: 'recipient',
   label: t('Recipient'),
   icon: IconUser,
 };
 
-function toggleValue<T>(values: T[], value: T): T[] {
-  return values.includes(value)
-    ? values.filter(existing => existing !== value)
-    : [...values, value];
+function toggleValues<T>(selected: T[], ...values: T[]): T[] {
+  return values.some(value => selected.includes(value))
+    ? selected.filter(value => !values.includes(value))
+    : [...selected, ...values];
 }
 
 function getFilterMenuItems(
@@ -77,7 +88,7 @@ function getFilterMenuItems(
         isSelected: filters.recipient.includes(recipient),
         closeOnSelect: false,
         onAction: () =>
-          setFilters(prev => ({recipient: toggleValue(prev.recipient, recipient)})),
+          setFilters(prev => ({recipient: toggleValues(prev.recipient, recipient)})),
       })),
     },
     {
@@ -91,7 +102,9 @@ function getFilterMenuItems(
         isSelected: filters.subjectType.includes(subjectType),
         closeOnSelect: false,
         onAction: () =>
-          setFilters(prev => ({subjectType: toggleValue(prev.subjectType, subjectType)})),
+          setFilters(prev => ({
+            subjectType: toggleValues(prev.subjectType, subjectType),
+          })),
       })),
     },
     {
@@ -99,19 +112,13 @@ function getFilterMenuItems(
       label: EVENT_TYPE_CATEGORY.label,
       leadingItems: <EventTypeIcon />,
       submenu: {search: {placeholder: t('Filter\u2026')}},
-      children: INBOX_SUBJECT_TYPES.map(subjectType => ({
-        key: `eventTypeSection:${subjectType}`,
-        label: INBOX_SUBJECT_CONFIG[subjectType].label,
-        children: INBOX_EVENT_TYPES.filter(
-          eventType => INBOX_EVENT_TYPE_CONFIG[eventType].subjectType === subjectType
-        ).map(eventType => ({
-          key: `eventType:${eventType}`,
-          label: INBOX_EVENT_TYPE_CONFIG[eventType].label,
-          isSelected: filters.eventType.includes(eventType),
-          closeOnSelect: false,
-          onAction: () =>
-            setFilters(prev => ({eventType: toggleValue(prev.eventType, eventType)})),
-        })),
+      children: EVENT_TYPE_OPTIONS.map(({key, label, eventTypes}) => ({
+        key,
+        label,
+        isSelected: eventTypes.some(type => filters.eventType.includes(type)),
+        closeOnSelect: false,
+        onAction: () =>
+          setFilters(prev => ({eventType: toggleValues(prev.eventType, ...eventTypes)})),
       })),
     },
   ];
@@ -169,8 +176,11 @@ export function InboxFilterPills({filters, setFilters}: InboxFilterControlProps)
       {filters.eventType.length > 0 && (
         <InboxFilterPill
           category={EVENT_TYPE_CATEGORY}
-          valueLabels={filters.eventType.map(
-            eventType => INBOX_EVENT_TYPE_CONFIG[eventType].label
+          valueLabels={Array.from(
+            new Set(
+              filters.eventType.map(type => INBOX_EVENT_TYPE_CONFIG[type].filterGroup)
+            ),
+            group => INBOX_EVENT_GROUP_LABELS[group]
           )}
           onRemove={() => setFilters({eventType: null})}
         />

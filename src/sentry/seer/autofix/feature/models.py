@@ -120,5 +120,7 @@ class AutofixSingleRunFeaturePayload(BaseModel):
     coding_agent_handoff: bool = False
     existing_run_id: int | None = None
     reply: str | None = None
+    retry_block_id: str | None = None
+    retry_input_revision: int | None = None
     # Marks the reply as a PR feedback turn, so Sentry can close out the iteration when it ends.
     pr_feedback: PrIterationStepArgs | None = None

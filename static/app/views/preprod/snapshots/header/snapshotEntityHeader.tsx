@@ -11,16 +11,11 @@ import type {
   EntityHeaderProps,
   EntityHeaderTitleProps,
 } from '@sentry/scraps/entityHeader';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {SnapshotApprovedTag} from 'sentry/components/preprod/snapshotApprovedTag';
 import {SnapshotStatusBadge} from 'sentry/components/preprod/snapshotStatusBadge';
 import {t} from 'sentry/locale';
-import type {AvatarUser} from 'sentry/types/user';
-import {isSnapshotApproved} from 'sentry/views/preprod/types/buildDetailsTypes';
-import type {
-  SnapshotApprover,
-  SnapshotDetailsApiResponse,
-} from 'sentry/views/preprod/types/snapshotTypes';
+import type {SnapshotDetailsApiResponse} from 'sentry/views/preprod/types/snapshotTypes';
 import {getBranchUrl, getPrUrl, getShaUrl} from 'sentry/views/preprod/utils/vcsLinkUtils';
 
 const AUTO_APPROVED_EXPLANATION = t(
@@ -32,28 +27,6 @@ interface SnapshotEntityHeaderProps {
   isLoading?: boolean;
 }
 
-function approverName(approver: SnapshotApprover) {
-  return approver.name || approver.username || approver.email || t('Unknown user');
-}
-
-function toAvatarUser(approver: SnapshotApprover, index: number): AvatarUser {
-  return {
-    // The backend dedupes approvers on a namespaced key but serialises the bare
-    // id, so a Sentry user and a GitHub user can arrive sharing one. AvatarList
-    // keys on this, and two people under one key render as one.
-    id: approver.id ? `${approver.source}:${approver.id}` : `approver-${index}`,
-    // `userDisplayName` reads `name` alone, so the fallbacks have to land there
-    // or a GitHub approver carrying only a login reads as an unknown author.
-    name: approverName(approver),
-    email: approver.email ?? '',
-    username: approver.username ?? '',
-    ip_address: '',
-    avatar: approver.avatar_url
-      ? {avatarType: 'upload' as const, avatarUuid: '', avatarUrl: approver.avatar_url}
-      : undefined,
-  };
-}
-
 function approvalTag(data: SnapshotDetailsApiResponse) {
   const {approval_status: approvalStatus, comparison_state: comparisonState} = data;
 
@@ -63,21 +36,28 @@ function approvalTag(data: SnapshotDetailsApiResponse) {
         comparisonState={comparisonState}
         approvalStatus={approvalStatus}
         errorMessage={data.comparison_error_message}
+        approvers={data.approvers}
       />
     );
   }
 
-  if (isSnapshotApproved(approvalStatus)) {
-    const tag = (
-      <Tag variant="success" icon={<IconCheckmark />}>
-        {approvalStatus === 'auto_approved' ? t('Auto-approved') : t('Approved')}
-      </Tag>
+  if (approvalStatus === 'auto_approved') {
+    return (
+      <SnapshotApprovedTag
+        label={t('Auto-approved')}
+        icon={<IconCheckmark />}
+        tooltip={AUTO_APPROVED_EXPLANATION}
+      />
     );
+  }
 
-    return approvalStatus === 'auto_approved' ? (
-      <Tooltip title={AUTO_APPROVED_EXPLANATION}>{tag}</Tooltip>
-    ) : (
-      tag
+  if (approvalStatus === 'approved') {
+    return (
+      <SnapshotApprovedTag
+        label={t('Approved')}
+        icon={<IconCheckmark />}
+        approvers={data.approvers}
+      />
     );
   }
 
@@ -171,10 +151,6 @@ export function SnapshotEntityHeader({data, isLoading}: SnapshotEntityHeaderProp
       isLoading={isLoading}
       title={buildTitle(data)}
       metadata={buildMetadata(data)}
-      // Who approved is a fact about the build, not about the state it is in,
-      // so it sits beside the status rather than inside it — and stays visible
-      // whatever that status turns out to be.
-      people={{label: t('Approved by'), users: (data.approvers ?? []).map(toAvatarUser)}}
     />
   );
 }

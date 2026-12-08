@@ -2173,7 +2173,7 @@ class SlackInvestigationEntrypointTest(TestCase):
         cache_payload = self._get_cache()
         assert cache_payload is not None
         SlackInvestigationEntrypoint.on_investigation_update(
-            cache_payload=cache_payload, run=self.orchestration_run
+            cache_payload=cache_payload, investigation=self.investigation
         )
 
     def _updated_blocks(self) -> list[Any]:
@@ -2526,7 +2526,7 @@ class SlackInvestigationEntrypointTest(TestCase):
         self.mock_update.reset_mock()
 
         SlackInvestigationEntrypoint.on_investigation_update(
-            cache_payload=cache_payload, run=self.orchestration_run
+            cache_payload=cache_payload, investigation=self.investigation
         )
 
         self.mock_update.assert_not_called()
@@ -2541,7 +2541,7 @@ class SlackInvestigationEntrypointTest(TestCase):
         assert cache_payload is not None
 
         SlackInvestigationEntrypoint.on_investigation_update(
-            cache_payload=cache_payload, run=stale_run
+            cache_payload=cache_payload, investigation=stale_run.investigation
         )
 
         (quote,) = self._quotes(self._updated_blocks())
@@ -2746,7 +2746,7 @@ class SlackInvestigationEntrypointTest(TestCase):
         self, cache_payload: SlackInvestigationCachePayload | None = None
     ) -> None:
         SlackInvestigationEntrypoint.on_investigation_update(
-            cache_payload=cache_payload, run=self.orchestration_run
+            cache_payload=cache_payload, investigation=self.investigation
         )
 
     def _posts(self) -> list[tuple[str, str, str]]:

@@ -1,7 +1,7 @@
 import type {Theme} from '@emotion/react';
 // eslint-disable-next-line no-restricted-imports
 import color from 'color';
-import type {YAXisComponentOption} from 'echarts';
+import type {MarkLineComponentOption, YAXisComponentOption} from 'echarts';
 import moment from 'moment-timezone';
 
 import type {AreaChartProps, AreaChartSeries} from 'sentry/components/charts/areaChart';
@@ -93,19 +93,17 @@ function createIncidentSeries(
     ].join('');
   };
 
+  const incidentLine: NonNullable<MarkLineComponentOption['data']>[number] & {
+    onClick: () => void;
+  } = {xAxis: incidentTimestamp, onClick: () => handleIncidentClick?.(incident)};
+
   return {
     seriesName: 'Incident Line',
     type: 'line',
     markLine: markLine({
       silent: false,
       lineStyle: {color: lineColor, type: 'solid'},
-      data: [
-        {
-          xAxis: incidentTimestamp,
-          // @ts-expect-error TS(2322): Type '{ xAxis: number; onClick: () => void | undef... Remove this comment to see the full error message
-          onClick: () => handleIncidentClick?.(incident),
-        },
-      ],
+      data: [incidentLine],
       label: {
         silent: true,
         show: !!incident.identifier,
@@ -434,6 +432,7 @@ export function transformSessionResponseToSeries(
   rule: MetricRule
 ): MetricChartData['timeseriesData'] {
   const {aggregate} = rule;
+  const field = SESSION_AGGREGATE_TO_FIELD[aggregate];
 
   return [
     {
@@ -441,12 +440,9 @@ export function transformSessionResponseToSeries(
         AlertWizardAlertNames[
           getAlertTypeFromAggregateDataset({aggregate, dataset: Dataset.SESSIONS})
         ],
-      data: getCrashFreeRateSeries(
-        response?.groups,
-        response?.intervals,
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        SESSION_AGGREGATE_TO_FIELD[aggregate]
-      ),
+      data: field
+        ? getCrashFreeRateSeries(response?.groups, response?.intervals, field)
+        : [],
     },
   ];
 }

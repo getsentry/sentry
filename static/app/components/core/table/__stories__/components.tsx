@@ -1,63 +1,189 @@
+import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
 
-import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {Stack} from '@sentry/scraps/layout';
+import {Link} from '@sentry/scraps/link';
+import {Table, type SortDirection, type TableColumnConfig} from '@sentry/scraps/table';
+import {Text} from '@sentry/scraps/text';
 
-interface Row {
-  browser: string;
-  count: number;
-  transaction: string;
-}
+const DENSITIES = ['compressed', 'default', 'comfortable'] as const;
 
-const columns: Array<TableColumnConfig & {key: keyof Row}> = [
-  {key: 'transaction', width: 260},
-  {key: 'browser', width: 160},
-  {key: 'count'},
+const DATA = [
+  {name: 'Row A', monitors: 1, action: 'Email'},
+  {name: 'Row B', monitors: 3, action: 'Slack'},
+  {name: 'Row C', monitors: 4, action: 'PagerDuty'},
 ];
 
-const data: Row[] = [
-  {transaction: '/api/organizations/', browser: 'Chrome', count: 1284},
-  {transaction: '/issues/', browser: 'Safari', count: 388},
+const COLUMNS: TableColumnConfig[] = [
+  {key: 'name', width: '1fr'},
+  {key: 'monitors', width: '1fr'},
+  {key: 'action', width: '1fr'},
 ];
+
+const RESIZABLE_COLUMNS: TableColumnConfig[] = [
+  {key: 'name', resizable: true, width: 240},
+  {key: 'monitors', resizable: true, width: 160},
+  {key: 'action'},
+];
+
+const RESPONSIVE_COLUMNS: TableColumnConfig[] = [
+  {key: 'name', width: '2fr'},
+  {key: 'monitors', visible: {'2xs': true}, width: 'min-content'},
+  {key: 'action', visible: {lg: true}, width: {zero: 'auto', lg: '256px'}},
+];
+
+const HEADER = (
+  <Table.HeaderRow>
+    <Table.HeaderCell>Name</Table.HeaderCell>
+    <Table.HeaderCell>Monitors</Table.HeaderCell>
+    <Table.HeaderCell>Action</Table.HeaderCell>
+  </Table.HeaderRow>
+);
+
+const ROWS = DATA.map(row => (
+  <Table.Row key={row.name}>
+    <Table.RowCell>{row.name}</Table.RowCell>
+    <Table.RowCell>{row.monitors}</Table.RowCell>
+    <Table.RowCell>{row.action}</Table.RowCell>
+  </Table.Row>
+));
 
 export function OverviewDemo() {
   return (
-    <StyledTable columns={columns}>
-      <Table.Head>
-        <Table.Row>
-          {columns.map((column, index) => (
-            <Table.HeadCell columnIndex={index} key={column.key}>
-              {column.key}
-            </Table.HeadCell>
-          ))}
-        </Table.Row>
-      </Table.Head>
-      <Table.Body>
-        {data.map(row => (
-          <Table.Row divider key={row.transaction}>
-            {columns.map(column => (
-              <Table.Cell key={column.key}>{row[column.key]}</Table.Cell>
-            ))}
-          </Table.Row>
-        ))}
-      </Table.Body>
-    </StyledTable>
+    <Table columns={COLUMNS} header={HEADER}>
+      {ROWS}
+    </Table>
   );
 }
 
-const StyledTable = styled(Table)`
-  border: 1px solid ${p => p.theme.tokens.border.primary};
-  border-radius: ${p => p.theme.radius.md};
+export function StatusDemo() {
+  return (
+    <Stack gap="xl" width="100%">
+      <Table columns={COLUMNS} header={HEADER}>
+        <Table.Empty>No data</Table.Empty>
+      </Table>
+      <Table columns={COLUMNS} header={HEADER}>
+        <Table.Loading />
+      </Table>
+      <Table columns={COLUMNS} header={HEADER}>
+        <Table.Error message="Failed to load automations." onRetry={() => {}} />
+      </Table>
+    </Stack>
+  );
+}
 
-  th,
-  td {
-    display: flex;
-    align-items: center;
-    padding: ${p => p.theme.space.md} ${p => p.theme.space.xl};
-  }
+export function ClickableRowDemo() {
+  return (
+    <Table columns={COLUMNS} header={HEADER}>
+      <Table.Row>
+        <Table.RowCell>
+          <RowLink to="#" onClick={event => event.preventDefault()}>
+            Clickable row
+          </RowLink>
+        </Table.RowCell>
+        <Table.RowCell>1</Table.RowCell>
+        <Table.RowCell>Email</Table.RowCell>
+      </Table.Row>
+    </Table>
+  );
+}
 
-  thead {
-    background: ${p => p.theme.tokens.background.secondary};
-    border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
-    border-radius: ${p => p.theme.radius.md} ${p => p.theme.radius.md} 0 0;
-  }
+export function AlignmentDemo() {
+  return (
+    <Table
+      columns={COLUMNS}
+      header={
+        <Table.HeaderRow>
+          <Table.HeaderCell>Name</Table.HeaderCell>
+          <Table.HeaderCell align="center">Action</Table.HeaderCell>
+          <Table.HeaderCell align="right">Monitors</Table.HeaderCell>
+        </Table.HeaderRow>
+      }
+    >
+      {DATA.map(row => (
+        <Table.Row key={row.name}>
+          <Table.RowCell>{row.name}</Table.RowCell>
+          <Table.RowCell justify="center">{row.action}</Table.RowCell>
+          <Table.RowCell justify="end">{row.monitors}</Table.RowCell>
+        </Table.Row>
+      ))}
+    </Table>
+  );
+}
+
+export function SortableDemo() {
+  const [sort, setSort] = useState<SortDirection>('asc');
+  const rows = DATA.toSorted((a, b) =>
+    sort === 'asc' ? a.monitors - b.monitors : b.monitors - a.monitors
+  );
+
+  return (
+    <Table
+      columns={COLUMNS}
+      header={
+        <Table.HeaderRow>
+          <Table.HeaderCell>Name</Table.HeaderCell>
+          <Table.HeaderCell
+            handleSortClick={() => setSort(sort === 'asc' ? 'desc' : 'asc')}
+            sort={sort}
+          >
+            Monitors
+          </Table.HeaderCell>
+          <Table.HeaderCell>Action</Table.HeaderCell>
+        </Table.HeaderRow>
+      }
+    >
+      {rows.map(row => (
+        <Table.Row key={row.name}>
+          <Table.RowCell>{row.name}</Table.RowCell>
+          <Table.RowCell>{row.monitors}</Table.RowCell>
+          <Table.RowCell>{row.action}</Table.RowCell>
+        </Table.Row>
+      ))}
+    </Table>
+  );
+}
+
+export function DensityDemo() {
+  return (
+    <Stack gap="xl" width="100%">
+      {DENSITIES.map(density => (
+        <Fragment key={density}>
+          <Text monospace>{density}</Text>
+          <Table columns={COLUMNS} density={density} header={HEADER}>
+            {ROWS}
+          </Table>
+        </Fragment>
+      ))}
+    </Stack>
+  );
+}
+
+export function ResizableDemo() {
+  return (
+    <Table
+      columns={RESIZABLE_COLUMNS}
+      header={
+        <Table.HeaderRow>
+          <Table.HeaderCell columnIndex={0}>Name</Table.HeaderCell>
+          <Table.HeaderCell columnIndex={1}>Monitors</Table.HeaderCell>
+          <Table.HeaderCell columnIndex={2}>Action</Table.HeaderCell>
+        </Table.HeaderRow>
+      }
+    >
+      {ROWS}
+    </Table>
+  );
+}
+
+export function ResponsiveDemo() {
+  return (
+    <Table columns={RESPONSIVE_COLUMNS} header={HEADER}>
+      {ROWS}
+    </Table>
+  );
+}
+
+const RowLink = styled(Link)`
+  ${Table.rowLinkStyle}
 `;

@@ -13,6 +13,7 @@ import type {Project} from 'sentry/types/project';
 import {defined} from 'sentry/utils/defined';
 
 import {getAccessibilityContextData} from './knownContext/accessibility';
+import {getAndroidNavigationContextData} from './knownContext/androidNavigation';
 import {getAppContextData} from './knownContext/app';
 import {getARTContextData} from './knownContext/art';
 import {getBrowserContextData} from './knownContext/browser';
@@ -25,6 +26,7 @@ import {getGPUContextData} from './knownContext/gpu';
 import {getGPUCrashContextData} from './knownContext/gpuCrash';
 import {getMemoryInfoContext} from './knownContext/memoryInfo';
 import {getMissingInstrumentationContextData} from './knownContext/missingInstrumentation';
+import {getNonFatalAnrContextData} from './knownContext/nonFatalAnr';
 import {getOperatingSystemContextData} from './knownContext/os';
 import {getProfileContextData} from './knownContext/profile';
 import {getReactNativeContextData} from './knownContext/reactNativeContext';
@@ -102,7 +104,7 @@ export function generateIconName(
 type KnownDataDetails = Omit<KeyValueListDataItem, 'key'> | undefined;
 
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
-export function getKnownData<Data, DataType>({
+export function getKnownData<Data extends Record<string, unknown>, DataType>({
   data,
   knownDataTypes,
   onGetKnownDataDetails,
@@ -115,11 +117,8 @@ export function getKnownData<Data, DataType>({
 }): KeyValueListData {
   const filteredTypes = knownDataTypes.filter(knownDataType => {
     if (
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       typeof data[knownDataType] !== 'number' &&
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       typeof data[knownDataType] !== 'boolean' &&
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       !data[knownDataType]
     ) {
       return !!meta?.[knownDataType];
@@ -241,6 +240,10 @@ export function getContextTitle({
       return t('Flutter');
     case 'dart_context':
       return t('Dart');
+    case 'android_navigation':
+      return t('Navigation');
+    case 'non_fatal_anr':
+      return t('Non-Fatal ANR');
     default:
       return contextType;
   }
@@ -383,6 +386,10 @@ export function getFormattedContextData({
       return getFlutterContextData({data: contextValue, meta});
     case 'dart_context':
       return getDartContextData({data: contextValue, meta});
+    case 'android_navigation':
+      return getAndroidNavigationContextData({data: contextValue, meta});
+    case 'non_fatal_anr':
+      return getNonFatalAnrContextData({data: contextValue, meta});
     default:
       return getContextKeys({data: contextValue}).map(ctxKey => ({
         key: ctxKey,

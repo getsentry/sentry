@@ -25,6 +25,7 @@ import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer} from 'admin/components/detailsContainer';
 import {DetailsPage} from 'admin/components/detailsPage';
 import {EventUsers} from 'admin/components/eventUsers';
+import {ManualPausesTable} from 'admin/components/manualPausesTable';
 import {getLogQuery} from 'admin/utils';
 
 import {DynamicSamplingPanel} from './dynamicSamplingPanel';
@@ -165,6 +166,10 @@ export function ProjectDetails() {
                 projectId={data.id}
               />
             ),
+          },
+          {
+            noPanel: true,
+            content: <ManualPausesTable orgId={orgId} projectId={data.id} />,
           },
           {noPanel: true, content: eventUsers},
           {
