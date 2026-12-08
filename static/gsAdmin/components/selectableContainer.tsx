@@ -8,7 +8,7 @@ import {Panel} from 'sentry/components/panels/panel';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
 
 type SelectableContainerPanelProps = {
-  children: React.ReactNode;
+  children?: React.ReactNode;
   extraActions?: React.ReactNode;
 };
 

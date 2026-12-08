@@ -60,7 +60,10 @@ import {ManualPausesTable} from 'admin/components/manualPausesTable';
 import {triggerEndPeriodEarlyModal} from 'admin/components/nextBillingPeriodAction';
 import {triggerProvisionSubscription} from 'admin/components/provisionSubscriptionAction';
 import {refundVercelRequest} from 'admin/components/refundVercelRequestModal';
-import {SelectableContainer} from 'admin/components/selectableContainer';
+import {
+  SelectableContainer,
+  type SelectableContainerPanel,
+} from 'admin/components/selectableContainer';
 import {SendWeeklyEmailAction} from 'admin/components/sendWeeklyEmailAction';
 import {SetContractPackageAction} from 'admin/components/setContractPackageAction';
 import {triggerSimulateLlmUsageModal} from 'admin/components/simulateLlmUsageAction';
@@ -445,7 +448,7 @@ export function CustomerDetails() {
           {
             key: 'contracts',
             name: 'Contracts',
-            content: ({Panel}: any) => (
+            content: ({Panel}: {Panel: SelectableContainerPanel}) => (
               <CustomerContracts key={contractsKey} inPanel={Panel} orgId={orgId} />
             ),
           },
