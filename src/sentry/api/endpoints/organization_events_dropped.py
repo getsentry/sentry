@@ -12,6 +12,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.client_kind import get_client_kind
 from sentry.api.helpers.data_annotations import (
     DATASET_TO_CATEGORY,
@@ -120,6 +121,7 @@ class DroppedEventsQueryParamsSerializer(serializers.Serializer[dict[str, Any]])
 @cell_silo_endpoint
 class OrganizationEventsDroppedEndpoint(OrganizationEventsEndpointBase):
     owner = ApiOwner.EXPLORE
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }

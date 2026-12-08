@@ -121,6 +121,11 @@ class ScopesTest(TestCase):
         assert team_readers == {"contributor", "admin"}
         assert team_writers == {"admin"}
 
+    def test_telemetry_read_granted_to_org_readers(self) -> None:
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            granted = {role["id"] for role in roles if "telemetry:read" in role["scopes"]}
+            assert granted == {"member", "admin", "manager", "owner"}
+
     def test_service_account_scopes_not_grantable_to_non_humans(self) -> None:
         assert SERVICE_ACCOUNT_SCOPES <= SENTRY_SCOPES
         assert SERVICE_ACCOUNT_SCOPES.isdisjoint(GRANTABLE_SCOPES)

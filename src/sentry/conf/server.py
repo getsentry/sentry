@@ -2028,6 +2028,7 @@ SENTRY_SCOPES = {
     "seer:write",
     "service_account:read",
     "service_account:write",
+    "telemetry:read",
     "user_preference:read",
     "user_preference:write",
     "bundle:read_only",
@@ -2051,6 +2052,7 @@ SENTRY_READONLY_SCOPES = {
     "saved_query:read",
     "seer:read",
     "service_account:read",
+    "telemetry:read",
     "user_preference:read",
     "bundle:read_only",
 }
@@ -2097,6 +2099,7 @@ SENTRY_SCOPE_HIERARCHY_MAPPING = {
     "service_account:read": {"service_account:read"},
     # Explicit by design: holding write does not grant read.
     "service_account:write": {"service_account:write"},
+    "telemetry:read": {"telemetry:read"},
     "user_preference:read": {"user_preference:read"},
     "user_preference:write": {"user_preference:write"},
     "bundle:read_only": {"bundle:read_only"},
@@ -2124,6 +2127,7 @@ GRANULAR_SCOPES = frozenset(
     [
         "dashboard:read",
         "dashboard:write",
+        "telemetry:read",
         # Accepted by endpoints, but not granted by any role yet.
         "membership:read",
         "membership:write",
@@ -2144,6 +2148,8 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
+            # Errors, spans, logs, trace metrics and profiles.
+            "telemetry:read",
         ]
     ),
     "member:read": frozenset(
@@ -2200,6 +2206,7 @@ SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
             "saved_query:read",
             "seer:read",
             "team:read",
+            "telemetry:read",
             "user_preference:read",
         ]
     ),
@@ -2289,6 +2296,7 @@ SENTRY_SCOPE_SETS = (
         ("service_account:write", "Write access to service accounts."),
         ("service_account:read", "Read access to service accounts."),
     ),
+    (("telemetry:read", "Read access to errors, spans, logs, trace metrics, and profiles."),),
     (
         (
             "user_preference:write",
@@ -2352,6 +2360,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "replay:read",
             "seer:read",
             "seer:write",
+            "telemetry:read",
         },
     },
     {
@@ -2395,6 +2404,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "replay:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
         },
         "is_retired": True,
     },
@@ -2432,6 +2442,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "replay:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2478,6 +2489,7 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "replay:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2568,6 +2580,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "replay:read",
             "seer:read",
             "seer:write",
+            "telemetry:read",
         },
     },
     {
@@ -2611,6 +2624,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "replay:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
         },
         "is_retired": True,
     },
@@ -2648,6 +2662,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "replay:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
             "service_account:read",
             "service_account:write",
         },
@@ -2694,6 +2709,7 @@ SENTRY_GRANULAR_ROLES: tuple[RoleDict, ...] = (
             "replay:write",
             "seer:read",
             "seer:write",
+            "telemetry:read",
             "service_account:read",
             "service_account:write",
         },

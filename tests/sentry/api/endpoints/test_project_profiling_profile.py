@@ -20,6 +20,24 @@ class ProjectProfilingProfileTest(APITestCase):
         response = self.get_response(self.project.organization.slug, self.project.id, str(uuid4()))
         assert response.status_code == 404
 
+    def test_telemetry_read_token(self) -> None:
+        # Without the profiling feature the endpoint 404s, so a 404 means the token got past
+        # the permission check.
+        token = self.create_user_auth_token(user=self.user, scope_list=["telemetry:read"])
+        response = self.client.get(
+            reverse(self.endpoint, args=(self.organization.slug, self.project.slug, uuid4().hex)),
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+        assert response.status_code == 404
+
+    def test_token_without_telemetry_or_project_scope(self) -> None:
+        token = self.create_user_auth_token(user=self.user, scope_list=["event:read"])
+        response = self.client.get(
+            reverse(self.endpoint, args=(self.organization.slug, self.project.slug, uuid4().hex)),
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+        assert response.status_code == 403
+
 
 class ProjectProfilingChunkAttachmentTest(APITestCase):
     endpoint = "sentry-api-0-project-profiling-chunk-attachment"
