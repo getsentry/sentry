@@ -110,6 +110,7 @@ class PrebuiltDashboardId(IntEnum):
     NODE_RUNTIME_METRICS = 29
     ELIXIR_RUNTIME_METRICS = 30
     PROJECT_HEALTH = 31
+    PROJECTS_OVERVIEW = 32
 
 
 class PrebuiltDashboard(TypedDict, total=False):
@@ -265,6 +266,10 @@ PREBUILT_DASHBOARDS: list[PrebuiltDashboard] = [
         "prebuilt_id": PrebuiltDashboardId.PROJECT_HEALTH,
         "title": "Project Health",
         "hidden": True,
+    },
+    {
+        "prebuilt_id": PrebuiltDashboardId.PROJECTS_OVERVIEW,
+        "title": "Projects Overview",
     },
 ]
 
