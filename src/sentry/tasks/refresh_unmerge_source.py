@@ -3,13 +3,12 @@ from datetime import UTC, timedelta
 from functools import partial
 from time import monotonic
 from typing import Any
-from uuid import UUID
 
 from django.db import router, transaction
 from django.db.models.functions import Now
 
 from sentry.db.models.fields.bounded import BoundedPositiveIntegerField
-from sentry.issues.merge_logging import log_operation, log_worker_errors
+from sentry.issues.merge_logging import log_operation
 from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
     OperationStatus,
@@ -46,7 +45,7 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
         return
     if killswitch_matches_context("unmerge.killswitch-projects", {"project_id": project_id}):
         log_operation(
-            operation, "issue_move.paused", stage="refresh_source", reason="project_killswitch"
+            operation, "issue_unmerge.paused", stage="refresh_source", reason="project_killswitch"
         )
         return
     token = operation.claim(
@@ -54,14 +53,8 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
     )
     if token is None:
         return
-    log_operation(operation, "issue_move.worker_started", stage="refresh_source")
-    with log_worker_errors(operation, "refresh_source"):
-        refresh_source(operation, token)
-
-
-def refresh_source(operation: IssueUnmergeOperation, token: UUID) -> None:
+    log_operation(operation, "issue_unmerge.worker_started", stage="refresh_source")
     started = monotonic()
-    project_id = operation.project_id
     owned = IssueUnmergeOperation.objects.filter(
         id=operation.id,
         project_id=project_id,
@@ -82,7 +75,7 @@ def refresh_source(operation: IssueUnmergeOperation, token: UUID) -> None:
         ):
             log_operation(
                 operation,
-                "issue_move.needs_attention",
+                "issue_unmerge.needs_attention",
                 level=logging.WARNING,
                 reason="refresh_source_missing",
             )
@@ -217,7 +210,7 @@ def refresh_source(operation: IssueUnmergeOperation, token: UUID) -> None:
             raise Group.DoesNotExist(source_id)
     log_operation(
         operation,
-        "issue_move.complete",
+        "issue_unmerge.complete",
         duration_ms=round((monotonic() - started) * 1000),
         environment_release_pairs=len(rows),
     )

@@ -11,7 +11,7 @@ from taskbroker_client.state import current_task
 
 from sentry import eventstream
 from sentry.issues.action_log import ActionSource, action_context_scope
-from sentry.issues.merge_logging import log_operation, log_worker_errors
+from sentry.issues.merge_logging import log_operation
 from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
     OperationStatus,
@@ -122,7 +122,7 @@ def run_unmerge_operation(
     paused = killswitch_matches_context("unmerge.killswitch-projects", {"project_id": project_id})
     if worker_token is None:
         if paused:
-            log_operation(operation, "issue_move.paused", reason="project_killswitch")
+            log_operation(operation, "issue_unmerge.paused", reason="project_killswitch")
             return
         token = operation.claim(lease_duration=LEASE)
         if token is None:
@@ -138,10 +138,10 @@ def run_unmerge_operation(
     if paused:
         # Keep the hashes locked and the cursor intact for the next worker.
         if release_claim(operation, token, OperationStatus.QUEUED):
-            log_operation(operation, "issue_move.paused", reason="project_killswitch")
+            log_operation(operation, "issue_unmerge.paused", reason="project_killswitch")
         return
-    log_operation(operation, "issue_move.worker_started", stage="move")
-    with log_worker_errors(operation, "move"), action_context_scope(ActionSource.SYSTEM):
+    log_operation(operation, "issue_unmerge.worker_started", stage="move")
+    with action_context_scope(ActionSource.SYSTEM):
         try:
             more = apply_unmerge_batch(operation, token)
         except StaleOperationBatch:
@@ -154,7 +154,7 @@ def run_unmerge_operation(
                     else "group_missing"
                 )
                 log_operation(
-                    operation, "issue_move.needs_attention", level=logging.WARNING, reason=reason
+                    operation, "issue_unmerge.needs_attention", level=logging.WARNING, reason=reason
                 )
             return
         if more:
@@ -201,9 +201,8 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
                 )
                 log_operation(
                     operation,
-                    "issue_move.needs_attention",
+                    "issue_unmerge.destination_missing",
                     level=logging.WARNING,
-                    reason="destination_missing",
                 )
                 return False
             move_hashes_and_record_activity(
@@ -215,7 +214,7 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
                 hashes,
             )
             locked.batch_cursor = {"eventstream_state": state}
-        log_operation(operation, "issue_move.hashes_moved", fingerprint_count=len(hashes))
+        log_operation(operation, "issue_unmerge.hashes_moved", fingerprint_count=len(hashes))
         return True
 
     # One event supplies the destination's initial fields. Copying starts from the
@@ -229,7 +228,7 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
             if release_claim(operation, token, OperationStatus.NEEDS_ATTENTION):
                 log_operation(
                     operation,
-                    "issue_move.needs_attention",
+                    "issue_unmerge.needs_attention",
                     level=logging.WARNING,
                     reason="no_matching_events",
                 )
@@ -238,7 +237,7 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
             if release_claim(operation, token, OperationStatus.NEEDS_ATTENTION):
                 log_operation(
                     operation,
-                    "issue_move.needs_attention",
+                    "issue_unmerge.needs_attention",
                     level=logging.WARNING,
                     reason="destination_event_payload_missing",
                     event_id=events[0].event_id,
@@ -256,7 +255,7 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
             destination = Group.objects.create(project=project, short_id=short_id, **fields)
             locked.update(destination_group_id=destination.id)
         log_operation(
-            operation, "issue_move.destination_created", destination_group_id=destination.id
+            operation, "issue_unmerge.destination_created", destination_group_id=destination.id
         )
         return True
 
@@ -276,7 +275,7 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
             repair_group_release_data(caches, project, events)
         log_operation(
             operation,
-            "issue_move.batch_complete",
+            "issue_unmerge.batch_complete",
             events_processed=len(events),
             position=position,
             duration_ms=round((monotonic() - started) * 1000),
@@ -296,9 +295,8 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
             )
             log_operation(
                 operation,
-                "issue_move.needs_attention",
+                "issue_unmerge.eventstream_state_missing",
                 level=logging.WARNING,
-                reason="eventstream_state_missing",
             )
             return False
         cutoff = timezone.now()
@@ -310,7 +308,7 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
         )
     log_operation(
         operation,
-        "issue_move.waiting_for_snuba",
+        "issue_unmerge.waiting_for_snuba",
         historical_cutoff=cutoff.isoformat(),
         transaction_id=state.get("transaction_id"),
     )

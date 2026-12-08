@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from django.db import connections, router, transaction
+from django.db import connections
 
 from sentry import buffer, eventstream
 from sentry.issues.models.groupderiveddata import GroupDerivedData
@@ -138,7 +138,7 @@ class ResumableMergeTest(TestCase):
         assert operation.historical_cutoff == cutoff
         assert operation.status == OperationStatus.WAITING_FOR_SNUBA
 
-    def test_batch_progress_is_logged_only_after_commit(self) -> None:
+    def test_logs_a_successful_batch(self) -> None:
         source, survivor = self.create_group(), self.create_group()
         group_hash = GroupHash.objects.create(project=self.project, group=source, hash="b" * 32)
         operation = self.create_merge([source], survivor)
@@ -146,18 +146,13 @@ class ResumableMergeTest(TestCase):
             batch_cursor={"eventstream_state": {}, "source_index": 0},
             sample_event_ids_by_source={str(source.id): None},
         )
-        db = router.db_for_write(IssueMergeOperation)
         with (
             patch.object(run_merge_operation, "delay"),
             self.assertLogs("sentry.issues.merge_logging", level="INFO") as logs,
-            self.captureOnCommitCallbacks(using=db, execute=True),
         ):
-            with pytest.raises(RuntimeError), transaction.atomic(using=db):
-                run_merge_operation(self.project.id, operation.id)
-                raise RuntimeError("roll back the batch")
             run_merge_operation(self.project.id, operation.id)
 
-        [batch] = [record for record in logs.records if record.msg == "issue_move.batch_complete"]
+        [batch] = [record for record in logs.records if record.msg == "issue_merge.batch_complete"]
         fields = vars(batch)
         assert fields["operation_id"] == operation.id
         assert fields["kind"] == "merge"

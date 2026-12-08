@@ -130,6 +130,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             token = str(operation.worker_token)
             run_unmerge_operation(self.project.id, operation.id, old_token)
             with (
+                self.assertLogs("sentry.issues.merge_logging", level="INFO") as failed_batch,
                 patch(
                     "sentry.tasks.run_unmerge_operation.repair_group_release_data",
                     side_effect=RuntimeError,
@@ -138,6 +139,9 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             ):
                 run_unmerge_operation(self.project.id, operation.id, token)
             destination.refresh_from_db()
+            assert "issue_unmerge.batch_complete" not in [
+                record.msg for record in failed_batch.records
+            ]
             assert destination.times_seen == 0
             operation.refresh_from_db()
             assert "position" not in operation.batch_cursor
@@ -394,14 +398,13 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         with (
             patch.object(nodestore.backend, "get", return_value=None),
             self.assertLogs("sentry.issues.merge_logging", level="WARNING") as logs,
-            self.captureOnCommitCallbacks(execute=True),
             patch.object(run_unmerge_operation, "delay") as dispatch,
         ):
             run_unmerge_operation(self.project.id, operation.id)
 
         dispatch.assert_not_called()
         [record] = logs.records
-        assert record.getMessage() == "issue_move.needs_attention"
+        assert record.getMessage() == "issue_unmerge.needs_attention"
         assert record.__dict__["reason"] == "destination_event_payload_missing"
         assert record.__dict__["operation_id"] == operation.id
         assert record.__dict__["event_id"] == event.event_id

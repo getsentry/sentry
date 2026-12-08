@@ -6,7 +6,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from sentry import options
-from sentry.issues.merge_logging import log_operation, log_worker_errors
+from sentry.issues.merge_logging import log_operation
 from sentry.issues.models.issuemergeoperation import (
     REFRESH_READY_TO_CLAIM,
     IssueMergeOperation,
@@ -109,17 +109,16 @@ def poll_issue_merge_operation(kind: str, operation_id: int, project_id: int) ->
     if operation is None or operation.historical_cutoff is None:
         return
 
-    with log_worker_errors(operation, "wait_for_snuba"):
-        if advance_if_events_moved(operation):
-            # This timer measures the historical event move. An unmerge still has to refresh its source.
-            metrics.timing(
-                "issue_merge.completion_check.time_to_completion",
-                (timezone.now() - operation.historical_cutoff).total_seconds(),
-                tags={"kind": kind},
-                sample_rate=1.0,
-            )
-            if isinstance(operation, IssueUnmergeOperation):
-                refresh_unmerge_source_group_records.delay(project_id, operation_id)
+    if advance_if_events_moved(operation):
+        # This timer measures the historical event move. An unmerge still has to refresh its source.
+        metrics.timing(
+            "issue_merge.completion_check.time_to_completion",
+            (timezone.now() - operation.historical_cutoff).total_seconds(),
+            tags={"kind": kind},
+            sample_rate=1.0,
+        )
+        if isinstance(operation, IssueUnmergeOperation):
+            refresh_unmerge_source_group_records.delay(project_id, operation_id)
 
 
 def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperation) -> bool:
@@ -127,17 +126,14 @@ def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperati
     if operation.status != OperationStatus.WAITING_FOR_SNUBA or operation.historical_cutoff is None:
         return False
 
+    is_merge = isinstance(operation, IssueMergeOperation)
     if operation.check_for_snuba_completion():
         if not operation.on_snuba_completion():
             return False
-        status = (
-            OperationStatus.COMPLETE
-            if isinstance(operation, IssueMergeOperation)
-            else OperationStatus.REFRESHING_SOURCE
-        )
+        status = OperationStatus.COMPLETE if is_merge else OperationStatus.REFRESHING_SOURCE
         log_operation(
             operation,
-            "issue_move.snuba_confirmed",
+            "issue_merge.snuba_confirmed" if is_merge else "issue_unmerge.snuba_confirmed",
             status=status,
             historical_cutoff=operation.historical_cutoff.isoformat(),
         )
@@ -148,7 +144,7 @@ def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperati
     if operation.update_if_waiting_for_snuba(status=OperationStatus.NEEDS_ATTENTION):
         log_operation(
             operation,
-            "issue_move.needs_attention",
+            "issue_merge.needs_attention" if is_merge else "issue_unmerge.needs_attention",
             level=logging.WARNING,
             reason="snuba_timeout",
             historical_cutoff=operation.historical_cutoff.isoformat(),

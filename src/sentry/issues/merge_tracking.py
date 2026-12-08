@@ -8,7 +8,6 @@ from django.db.models.functions import Now
 from sentry import features
 from sentry.api.helpers.creator import CreatorReference
 from sentry.issues.grouptype import GroupCategory
-from sentry.issues.merge_logging import log_operation
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
@@ -51,7 +50,7 @@ def record_merge_request(
     if uses_legacy_similarity(project):
         return None
     hashes = GroupHash.objects.filter(project=project, group_id__in=source_ids)
-    operation = IssueMergeOperation.objects.create(
+    return IssueMergeOperation.objects.create(
         project=project,
         source_group_ids=source_ids,
         destination_group_id=destination_id,
@@ -60,8 +59,6 @@ def record_merge_request(
         source_hashes_at_acceptance=list(hashes.values_list("hash", flat=True)),
         batch_cursor={"eventstream_state": eventstream_state},
     )
-    log_operation(operation, "issue_move.accepted")
-    return operation
 
 
 def record_unmerge_request(
@@ -76,15 +73,13 @@ def record_unmerge_request(
     # that stay behind. The resumable worker only reads events for the selected hashes.
     if uses_legacy_similarity(source.project):
         return None
-    operation = IssueUnmergeOperation.objects.create(
+    return IssueUnmergeOperation.objects.create(
         project_id=source.project_id,
         source_group_id=source.id,
         group_hashes=list(hashes),
         actor_id=creator["created_by_id"],
         service_account_id=creator["created_by_service_account_id"],
     )
-    log_operation(operation, "issue_move.accepted", fingerprint_count=len(hashes))
-    return operation
 
 
 def record_progress(

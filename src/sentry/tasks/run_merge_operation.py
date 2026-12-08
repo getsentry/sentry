@@ -9,7 +9,7 @@ from taskbroker_client.state import current_task
 from sentry import eventstream
 from sentry.db.models.fields.bounded import I32_MAX
 from sentry.issues.derived.processing import invalidate_group_derived_data
-from sentry.issues.merge_logging import log_operation, log_worker_errors
+from sentry.issues.merge_logging import log_operation
 from sentry.issues.merge_tracking import get_merge_samples
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
@@ -62,7 +62,7 @@ def run_merge_operation(
         if worker_token is None or release_claim(
             operation, UUID(worker_token), OperationStatus.QUEUED
         ):
-            log_operation(operation, "issue_move.paused", reason="project_killswitch")
+            log_operation(operation, "issue_merge.paused", reason="project_killswitch")
         return True
 
     if worker_token is None:
@@ -76,27 +76,26 @@ def run_merge_operation(
         token = UUID(worker_token)
         if not operation.renew_move_lease(token, LEASE):
             return True
-    log_operation(operation, "issue_move.worker_started", stage="move")
-    with log_worker_errors(operation, "move"):
-        try:
-            if operation.batch_cursor.get("source_index") == len(operation.source_group_ids):
-                return send_end_merge(operation, token)
-            apply_merge_batch(operation, token)
-        except StaleOperationBatch:
-            return True
-        except Group.DoesNotExist:
-            marked_failed = release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
-            if marked_failed:
-                log_operation(
-                    operation,
-                    "issue_move.needs_attention",
-                    level=logging.WARNING,
-                    reason="group_missing",
-                )
-            return not marked_failed
-        run_merge_operation.delay(project_id, operation_id, str(token))
-        if task:
-            mark_spawned(_TASK_KEY, task.id)
+    log_operation(operation, "issue_merge.worker_started", stage="move")
+    try:
+        if operation.batch_cursor.get("source_index") == len(operation.source_group_ids):
+            return send_end_merge(operation, token)
+        apply_merge_batch(operation, token)
+    except StaleOperationBatch:
+        return True
+    except Group.DoesNotExist:
+        marked_failed = release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
+        if marked_failed:
+            log_operation(
+                operation,
+                "issue_merge.needs_attention",
+                level=logging.WARNING,
+                reason="group_missing",
+            )
+        return not marked_failed
+    run_merge_operation.delay(project_id, operation_id, str(token))
+    if task:
+        mark_spawned(_TASK_KEY, task.id)
     return True
 
 
@@ -117,7 +116,7 @@ def send_end_merge(operation: IssueMergeOperation, token: UUID) -> bool:
         )
     log_operation(
         operation,
-        "issue_move.waiting_for_snuba",
+        "issue_merge.waiting_for_snuba",
         historical_cutoff=cutoff.isoformat(),
         transaction_id=state.get("transaction_id"),
     )
@@ -129,7 +128,7 @@ def send_end_merge(operation: IssueMergeOperation, token: UUID) -> bool:
         if marked_failed:
             log_operation(
                 operation,
-                "issue_move.needs_attention",
+                "issue_merge.needs_attention",
                 level=logging.WARNING,
                 reason="historical_move_unsupported",
             )
@@ -158,7 +157,7 @@ def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> None:
             locked_operation.update(sample_event_ids_by_source=samples)
         log_operation(
             operation,
-            "issue_move.sources_sampled",
+            "issue_merge.sources_sampled",
             duration_ms=round((monotonic() - started) * 1000),
         )
         metrics.incr("merge.started")
@@ -177,7 +176,7 @@ def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> None:
             batch.move(destination, eventstream_state.get("transaction_id"))
         log_operation(
             operation,
-            "issue_move.batch_complete",
+            "issue_merge.batch_complete",
             rows_processed=len(batch.objects),
             **batch.position,
             duration_ms=round((monotonic() - started) * 1000),
@@ -204,7 +203,7 @@ def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> None:
         source.delete()
     log_operation(
         operation,
-        "issue_move.source_merged",
+        "issue_merge.source_merged",
         transaction_id=eventstream_state.get("transaction_id"),
     )
     delete_logger.info(
