@@ -44,7 +44,6 @@ export function MetricsSamplesExportModalButton({
     TRACE_METRICS_INGESTION_DELAY_SECONDS
   );
 
-  // A score metric's value is its score attribute, as in the samples table
   const attribute = findVirtualTraceMetric(traceMetric)?.attribute;
   const valueField = (field: string) =>
     attribute && field === TraceMetricKnownFieldKey.METRIC_VALUE ? attribute : field;
