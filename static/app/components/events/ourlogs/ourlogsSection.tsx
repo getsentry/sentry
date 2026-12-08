@@ -13,10 +13,10 @@ import {
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {useDrawer} from '@sentry/scraps/drawer';
 import {Grid, Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
 import {ISSUE_DETAILS_LAZY_RENDER_OBSERVER_OPTIONS} from 'sentry/components/events/issueDetailsLazyRender';
 import {LazyRender} from 'sentry/components/lazyRender';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
@@ -230,7 +230,7 @@ function OurlogsSectionContent({
     >
       <Stack>
         <SmallTable>
-          <SimpleTable.Body>
+          <Table.Body>
             {abbreviatedTableData?.map((row, index) => (
               <LogRowContent
                 dataRow={row}
@@ -244,7 +244,7 @@ function OurlogsSectionContent({
                 onEmbeddedRowClick={onEmbeddedRowClick}
               />
             ))}
-          </SimpleTable.Body>
+          </Table.Body>
         </SmallTable>
         {tableData.data && tableData.data.length > 5 ? (
           <div>
