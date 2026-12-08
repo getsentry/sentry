@@ -55,7 +55,6 @@ export function SetSpendLimit({
         }
         onUpdate={({onDemandBudgets}) => handleBudgetChange({onDemandBudgets})}
         currentReserved={formData.reserved}
-        addOns={formData.addOns ?? {}}
         footer={
           <ReserveAdditionalVolume
             activePlan={activePlan}

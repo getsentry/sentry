@@ -2,9 +2,12 @@ from datetime import timedelta
 from math import log1p
 from unittest.mock import patch
 
+from django.db import connections, router
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from sentry.models.deploy import Deploy
+from sentry.models.release import Release
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
@@ -18,12 +21,21 @@ from sentry.timeseries_annotations.models import (
 from sentry.utils.cache import cache
 
 
-@with_feature(
-    [
-        "organizations:timeseries-annotations",
-        "organizations:timeseries-annotations-include-releases",
-    ]
-)
+def _limited_sql(captured: CaptureQueriesContext, table: str, limit: int) -> list[str]:
+    needle = f"LIMIT {limit}"
+    matched: list[str] = []
+    for query in captured.captured_queries:
+        sql = query["sql"]
+        start = sql.find(needle)
+        if table not in sql or start < 0:
+            continue
+        after = start + len(needle)
+        if after == len(sql) or not sql[after].isdigit():
+            matched.append(sql)
+    return matched
+
+
+@with_feature("organizations:timeseries-annotations")
 class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
     endpoint = "sentry-api-0-organization-timeseries-annotations"
 
@@ -483,25 +495,123 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             cursor=self.get_cursor_headers(first)[1],
         )
         assert [row["id"] for row in second.data] == [str(release.id)]
+        assert isinstance(second.data, list)
 
-    @with_feature({"organizations:timeseries-annotations-include-releases": False})
-    def test_include_releases_flag_off_skips_the_release_scan(self) -> None:
-        annotation = self._annotation()
-        self.create_release(self.project, version="hidden@1.0.0", date_added=before_now(days=1))
-        with patch(
-            "sentry.timeseries_annotations.endpoints."
-            "organization_timeseries_annotation_endpoint.get_releases"
-        ) as get_releases:
-            response = self.get_success_response(self.organization.slug, statsPeriod="14d")
-        assert get_releases.call_count == 0
-        assert [row["id"] for row in response.data] == [str(annotation.id)]
+    def test_two_cursors_page_releases_without_rereading(self) -> None:
+        annotation = self._annotation(start_timestamp=before_now(days=4))
+        first_release = self.create_release(
+            self.project, version="1.0.0", date_added=before_now(days=3)
+        )
+        second_release = self.create_release(
+            self.project, version="1.1.0", date_added=before_now(days=2)
+        )
+        third_release = self.create_release(
+            self.project, version="1.2.0", date_added=before_now(days=1)
+        )
+        connection = connections[router.db_for_read(Release)]
+        with CaptureQueriesContext(connection) as first_queries:
+            first = self.get_success_response(self.organization.slug, statsPeriod="14d", pageSize=2)
+        assert [row["id"] for row in first.data["data"]] == [
+            str(annotation.id),
+            str(first_release.id),
+        ]
+        assert "annotationCursor" not in first.data
+        assert "releaseCursor" in first.data
+        assert _limited_sql(first_queries, "sentry_release", 2)
+        assert _limited_sql(first_queries, "timeseries_annotations_timeseriesannotation", 2)
 
-    @with_feature({"organizations:timeseries-annotations-include-releases": False})
-    def test_include_releases_flag_off_rejects_releases_annotation_type(self) -> None:
+        with (
+            CaptureQueriesContext(connection) as second_queries,
+            patch(
+                "sentry.timeseries_annotations.endpoints."
+                "organization_timeseries_annotation_endpoint.get_annotations"
+            ) as get_annotations,
+        ):
+            second = self.get_success_response(
+                self.organization.slug,
+                statsPeriod="14d",
+                pageSize=2,
+                releaseCursor=first.data["releaseCursor"],
+            )
+        assert get_annotations.call_count == 0
+        assert [row["id"] for row in second.data["data"]] == [
+            str(second_release.id),
+            str(third_release.id),
+        ]
+        assert _limited_sql(second_queries, "sentry_release", 2)
+        release_sql = " ".join(_limited_sql(second_queries, "sentry_release", 2))
+        assert str(first_release.id) not in {row["id"] for row in second.data["data"]}
+        assert (
+            str(first_release.date_added.date()) in release_sql
+            or str(first_release.id) in release_sql
+        )
+
+    def test_two_cursors_break_timestamp_ties_by_id(self) -> None:
+        stamp = before_now(days=1)
+        release = self.create_release(self.project, version="tie@1.0.0", date_added=stamp)
+        annotation = self._annotation(start_timestamp=stamp)
+        ordered = sorted(
+            [
+                (release.date_added, release.id, 1, str(release.id)),
+                (annotation.start_timestamp, annotation.id, 0, str(annotation.id)),
+            ]
+        )
+        first = self.get_success_response(self.organization.slug, statsPeriod="14d", pageSize=1)
+        assert [row["id"] for row in first.data["data"]] == [ordered[0][3]]
+        assert "annotationCursor" in first.data
+        assert "releaseCursor" in first.data
+        second = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="14d",
+            pageSize=1,
+            annotationCursor=first.data["annotationCursor"],
+            releaseCursor=first.data["releaseCursor"],
+        )
+        assert [row["id"] for row in second.data["data"]] == [ordered[1][3]]
+
+    def test_page_size_defaults_to_100(self) -> None:
+        oldest = self._annotation(start_timestamp=before_now(days=3))
+        middle = self._annotation(start_timestamp=before_now(days=2))
+        newest = self._annotation(start_timestamp=before_now(days=1))
+        first = self.get_success_response(self.organization.slug, statsPeriod="14d", pageSize=1)
+        connection = connections[router.db_for_read(Release)]
+        with CaptureQueriesContext(connection) as queries:
+            second = self.get_success_response(
+                self.organization.slug,
+                statsPeriod="14d",
+                annotationCursor=first.data["annotationCursor"],
+            )
+        assert [row["id"] for row in second.data["data"]] == [str(middle.id), str(newest.id)]
+        assert str(oldest.id) not in {row["id"] for row in second.data["data"]}
+        assert _limited_sql(queries, "timeseries_annotations_timeseriesannotation", 100)
+
+    def test_page_size_caps_at_100(self) -> None:
+        self._annotation()
+        connection = connections[router.db_for_read(Release)]
+        with CaptureQueriesContext(connection) as queries:
+            response = self.get_success_response(
+                self.organization.slug, statsPeriod="14d", pageSize=500
+            )
+        assert len(response.data["data"]) == 1
+        assert _limited_sql(queries, "timeseries_annotations_timeseriesannotation", 100)
+        assert not _limited_sql(queries, "timeseries_annotations_timeseriesannotation", 500)
+
+    def test_two_cursors_empty_page_omits_both_cursors(self) -> None:
+        response = self.get_success_response(self.organization.slug, statsPeriod="14d", pageSize=10)
+        assert response.data == {"data": []}
+
+    def test_rejects_invalid_page_size_and_cursor(self) -> None:
+        self.get_error_response(
+            self.organization.slug, statsPeriod="14d", pageSize="nope", status_code=400
+        )
+        self.get_error_response(
+            self.organization.slug, statsPeriod="14d", pageSize=0, status_code=400
+        )
         self.get_error_response(
             self.organization.slug,
             statsPeriod="14d",
-            annotationType="releases",
+            pageSize=10,
+            annotationCursor="not-a-cursor",
             status_code=400,
         )
 

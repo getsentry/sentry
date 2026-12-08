@@ -256,7 +256,7 @@ function QueryOptionLabel({option}: {option: QueryOption}) {
   );
 }
 
-function DataWidgetViewerModal(props: Props) {
+export function DataWidgetViewerModal(props: Props) {
   const {
     organization,
     widget,
@@ -1173,5 +1173,3 @@ const HighlightContainer = styled('span')<{display?: 'block' | 'flex'}>`
 const EmptyQueryContainer = styled('span')`
   color: ${p => p.theme.tokens.content.disabled};
 `;
-
-export default DataWidgetViewerModal;

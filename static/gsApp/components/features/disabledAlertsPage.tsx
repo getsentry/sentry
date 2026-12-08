@@ -10,8 +10,8 @@ import type {Organization} from 'sentry/types/organization';
 import {displayPlanName} from 'getsentry/utils/billing';
 
 import {AlertsBackground} from './illustrations/alertsBackground';
-import PageUpsellOverlay from './pageUpsellOverlay';
-import PlanFeature from './planFeature';
+import {PageUpsellOverlay} from './pageUpsellOverlay';
+import {PlanFeature} from './planFeature';
 
 type Props = React.PropsWithChildren<{features: string[]; organization: Organization}>;
 
@@ -19,7 +19,7 @@ const TextWrapper = styled('div')`
   width: 550px;
 `;
 
-function DisabledAlertsPage({
+export default function DisabledAlertsPage({
   organization,
   features,
   children: _children,
@@ -86,5 +86,3 @@ const FeatureList = styled(List)`
   display: grid;
   grid-template-columns: 1fr 1fr;
 `;
-
-export default DisabledAlertsPage;

@@ -26,6 +26,8 @@ REPORT_READY_NODE = "notebook/metadata"
 NEXT_STEPS_NODE = "notebook/next_steps"
 JUDGE_NODE = "judge"
 BROAD_SCAN_NODE = "broad_scan"
+# Anomaly verification's last step. Its final_verdict is the verdict after the skeptic's attack.
+SKEPTIC_NODE = "verdict_skeptic"
 HYPOTHESIS_KEY_PREFIX = "hypothesis-"
 
 
@@ -53,6 +55,19 @@ def _has_supported_primary_hypothesis(run_id: int) -> bool:
         uuid=judgment_id,
         checkpoint__state__output_schema="HypothesisJudgmentArtifact",
         checkpoint__state__output__verdict="supported",
+    ).exists()
+
+
+def _is_verified_noise(run_id: int) -> bool:
+    """
+    Whether anomaly verification called the anomaly noise and the skeptic didn't break that call.
+    The investigation still runs to the end, but it isn't announced.
+    """
+    return WorkflowNodeRun.objects.filter(
+        run_id=run_id,
+        checkpoint__node_id=SKEPTIC_NODE,
+        checkpoint__status="succeeded",
+        checkpoint__state__output__final_verdict="noise",
     ).exists()
 
 
@@ -135,9 +150,10 @@ def handle_workflow_run_events(run_id: int) -> None:
             handled_at=timezone.now()
         )
     succeeded = _get_succeeded_nodes(events)
-    if (JUDGE_NODE in succeeded and _get_judged_alert(run_id)) or (
-        REPORT_READY_NODE in succeeded and _has_supported_primary_hypothesis(run_id)
-    ):
+    if (
+        (JUDGE_NODE in succeeded and _get_judged_alert(run_id))
+        or (REPORT_READY_NODE in succeeded and _has_supported_primary_hypothesis(run_id))
+    ) and not _is_verified_noise(run_id):
         announce_workflow_report.delay(run_id)
     if NEXT_STEPS_NODE in succeeded:
         reply_with_workflow_next_steps.delay(run_id)

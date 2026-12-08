@@ -75,7 +75,7 @@ enum TransactionsListOption {
 
 type RouteParams = {orgId: string; release: string};
 
-function ReleaseOverview() {
+export default function ReleaseOverview() {
   const {
     release,
     project,
@@ -560,5 +560,3 @@ const ReleaseBoundsDescription = styled('span')<{primary: boolean}>`
       ? p.theme.tokens.interactive.link.accent.rest
       : p.theme.tokens.content.secondary};
 `;
-
-export default ReleaseOverview;
