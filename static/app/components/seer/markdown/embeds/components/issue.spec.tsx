@@ -71,7 +71,9 @@ describe('issue embed', () => {
     renderEmbed({name: 'issue', data: {}});
 
     expect(
-      screen.getByText('Unable to show this issue: Seer did not provide an issue ID.')
+      screen.getByText(
+        "You can't see this issue because Seer didn't say which one it meant."
+      )
     ).toBeInTheDocument();
     expect(captureException).toHaveBeenCalledWith(
       expect.objectContaining({message: '[Issue] embed has neither an id nor a shortId'})

@@ -173,7 +173,7 @@ export const Issue = defineSeerEmbed({
       return level === 'block' ? (
         <SeerEmbedBlock title={t('Issue')} testId="seer-issue-embed">
           <Text variant="danger">
-            {t('Unable to show this issue: Seer did not provide an issue ID.')}
+            {t("You can't see this issue because Seer didn't say which one it meant.")}
           </Text>
         </SeerEmbedBlock>
       ) : null;
