@@ -14,8 +14,6 @@ from django.contrib.auth.models import AnonymousUser
 from django.db import IntegrityError, router, transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone as django_timezone
-from rest_framework import serializers
-from rest_framework.exceptions import ErrorDetail
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -26,6 +24,7 @@ from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.actor import ActorSerializer, ActorSerializerResponse
 from sentry.api.serializers.models.groupactionlogentry import get_serialized_activity_items
+from sentry.api.serializers.rest_framework.error_codes import validation_error_with_code
 from sentry.auth.principal import has_user
 from sentry.deletions.tasks.groups import discard_group
 from sentry.exceptions import InvalidSearchQuery
@@ -400,29 +399,8 @@ def validate_request(
             },
         )
         if not serializer.is_valid():
-            errors = serializer.errors
-            code = _status_details_error_code(errors)
-            # `code` goes after the field errors: the issue list shows the
-            # first string in the body as the error message.
-            raise serializers.ValidationError({**errors, "code": code} if code else errors)
+            raise validation_error_with_code(serializer.errors, STATUS_DETAILS_ERROR_CODES)
     return serializer
-
-
-def _status_details_error_code(detail: object) -> str | None:
-    """The first `statusDetails` error code in DRF validation errors, if any."""
-    if isinstance(detail, Mapping):
-        values: Sequence[object] = list(detail.values())
-    elif isinstance(detail, list):
-        values = detail
-    elif isinstance(detail, ErrorDetail):
-        return detail.code if detail.code in STATUS_DETAILS_ERROR_CODES else None
-    else:
-        return None
-    for value in values:
-        code = _status_details_error_code(value)
-        if code:
-            return code
-    return None
 
 
 def handle_resolve_in_release(
