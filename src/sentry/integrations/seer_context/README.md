@@ -21,6 +21,7 @@ an integration.
    - `token_success_statuses` and `revoke_success_statuses`, which are `{200}`.
    - `max_token_lifetime`, which is 30 days.
    - `multiple_organizations_error`, which is `response_error`.
+   - `organization_noun`, which is `"organization"`. Linear sets `"workspace"`.
 2. Subclass `SeerContextIntegration`, `SeerContextIntegrationProvider` and
    `SeerContextOrgMonitoringProvider`. Each sets `app`; `key` and `provider_key` are taken
    from `app.key`. See `supabase/integration.py`.

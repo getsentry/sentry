@@ -31,6 +31,13 @@ def test_endpoints() -> None:
     assert LINEAR.organizations_url == "https://api.linear.app/graphql"
 
 
+def test_messages_call_the_organization_a_workspace() -> None:
+    assert LINEAR.organization_noun == "workspace"
+    assert LINEAR.authorization_error == (
+        "Linear authorization failed. Authorize your workspace again."
+    )
+
+
 def test_requests_read_write_workspace_app_authorization() -> None:
     assert LINEAR.authorize_params() == {
         "scope": "read,write",

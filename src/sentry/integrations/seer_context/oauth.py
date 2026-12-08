@@ -84,6 +84,8 @@ class SeerContextOAuthApp(ABC):
     client_id_setting: str
     client_secret_setting: str
     permissions_error: str
+    # What the provider calls the organization a grant covers, in user-facing messages.
+    organization_noun = "organization"
     max_token_lifetime = timedelta(days=30)
     token_success_statuses: frozenset[int] = frozenset({200})
     revoke_success_statuses: frozenset[int] = frozenset({200})
@@ -120,7 +122,10 @@ class SeerContextOAuthApp(ABC):
         return {}
 
     def organizations_request(self) -> dict[str, Any]:
-        """The `method`, and any `json` body, of the request to `organizations_url`."""
+        """The `method`, and any `json` body, of the request to `organizations_url`.
+
+        The base sets `headers` and `timeout`, so these keys must not be returned.
+        """
         return {"method": "GET"}
 
     def organizations_error_status(self, body: Any) -> int | None:

@@ -32,6 +32,7 @@ class LinearOAuthApp(SeerContextOAuthApp):
     scopes = ("read", "write")
     client_id_setting = "LINEAR_CLIENT_ID"
     client_secret_setting = "LINEAR_CLIENT_SECRET"
+    organization_noun = "workspace"
     permissions_error = (
         "The app can't read your Linear workspace. Check its access in Linear's application "
         "settings."

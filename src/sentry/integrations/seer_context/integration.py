@@ -212,7 +212,7 @@ class SeerContextIntegrationProvider(IntegrationProvider):
         ):
             raise IntegrationConfigurationError(
                 f"Remove the current {self.app.name} connection before connecting a "
-                "different organization."
+                f"different {self.app.organization_noun}."
             )
         return {
             "external_id": organization["external_id"],

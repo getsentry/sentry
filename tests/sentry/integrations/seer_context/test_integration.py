@@ -475,7 +475,10 @@ class PipelineCases(SpecCases, APITestCase):
         self.mock_provider()
         response = self.authorize(url, oauth_url)
         assert response.status_code == 400
-        assert "different organization" in response.data["data"]["detail"]
+        assert response.data["data"]["detail"] == (
+            f"Remove the current {self.spec.app.name} connection before connecting a different "
+            f"{self.spec.app.organization_noun}."
+        )
         integration.refresh_from_db()
         assert integration.metadata == self.metadata
         assert Integration.objects.filter(provider=self.spec.key).count() == 1
