@@ -88,15 +88,15 @@ class RelatedChange(AnomalyEvidence):
 
     project_id: int
     environment: str  # Empty means no environment.
-    # "routine" changes recur at this time and would not have opened an anomaly on their own.
+    # Routine members supply context without counting as independent evidence.
     novelty: Literal["unusual", "routine"]
 
 
 class ProjectEvidence(TypedDict):
     project_id: int
-    # Overall rank preserves ordering when combining the projects the investigator can read.
-    ranked_changes: list[tuple[int, RelatedChange]]
-    related_count: int
+    # Each class has the same ID across projects in this snapshot. Keep every ID for the
+    # omitted count. Only the top six per project can reach Seer after access filtering.
+    changes_by_class: dict[str, tuple[int, RelatedChange] | None]
     issue_ids: list[int]
 
 
@@ -112,6 +112,12 @@ class AnomalyDecision:
     evidence: AnomalyEvidence
     env: str  # Empty means no environment.
     project_evidence: list[ProjectEvidence] = field(default_factory=list)
+
+    @property
+    def related_count(self) -> int:
+        return len(
+            {key for project in self.project_evidence for key in project["changes_by_class"]}
+        )
 
 
 @dataclass(frozen=True)
@@ -243,10 +249,11 @@ class Admission:
         new_episodes: Sequence[Episode],
         new_failures: Sequence[Episode],
         known_issues: Sequence[Episode],
-    ) -> list[EpisodeAction]:
+    ) -> tuple[list[EpisodeAction], dict[EpisodeKey, tuple[int, ...]]]:
         if not self.state.routine:
-            return []
+            return [], {}
         actions: list[EpisodeAction] = []
+        vouched_by: dict[EpisodeKey, tuple[int, ...]] = {}
         new_harm = [episode for episode in (*new_episodes, *new_failures) if _is_harm(episode)]
         vouches: dict[Service, list[Episode]] = defaultdict(list)
         for episode in known_issues:
@@ -259,16 +266,21 @@ class Admission:
             ):
                 actions.append(self._promote(episode, minute))
                 continue
-            if (
-                episode.key.signal in _VOUCHABLE_SIGNALS
-                and not episode.key.dim_value
-                and any(
-                    abs(issue.start - episode.start) <= _VOUCH_WINDOW
-                    for issue in vouches.get(service_of(episode.key), ())
+            if episode.key.signal not in _VOUCHABLE_SIGNALS or episode.key.dim_value:
+                continue
+            matching = [
+                issue
+                for issue in vouches.get(service_of(episode.key), ())
+                if abs(issue.start - episode.start) <= _VOUCH_WINDOW
+            ]
+            if matching:
+                # A low-impact issue can make a recurring error spike worth investigating
+                # without becoming an anomaly member itself. Keep its IDs with that spike.
+                vouched_by[episode_key(episode)] = tuple(
+                    sorted({issue_id for issue in matching for issue_id in issue.issue_ids})
                 )
-            ):
                 actions.append(self._promote(episode, minute))
-        return actions
+        return actions, vouched_by
 
     def prune(self, context_start: datetime) -> None:
         harm = self.state.harm
@@ -610,9 +622,10 @@ class OrgEvaluator:
                 continue
             actions.append(("open", episode))
             insort(state.point_closes, (closes_at, episode), key=lambda item: item[0])
-        actions.extend(
-            self.admission.promote(minute, opened, standalone_failures, state.known_issues)
+        promotions, vouched_by = self.admission.promote(
+            minute, opened, standalone_failures, state.known_issues
         )
+        actions.extend(promotions)
         # Record opens only after judging them, so every judgment this minute sees the same
         # prior, even for peers whose opens are backdated. Promotions aren't recorded again.
         for episode in opened:
@@ -626,7 +639,9 @@ class OrgEvaluator:
             actions.append(("close", episode))
         del state.point_closes[:due_close_count]
 
-        return self.decision_log.record(self.correlator.step(minute, actions))
+        return self.decision_log.record(
+            self.correlator.step(minute, actions, vouched_by=vouched_by)
+        )
 
     def _evaluate_measurements(
         self, minute: datetime, rows: Sequence[SeriesRow]
@@ -722,10 +737,10 @@ def _project_evidence(action: AnomalyAction, root: Episode) -> list[ProjectEvide
     members = action.anomaly.members
     issues_by_project: dict[int, set[int]] = defaultdict(set)
     for member in members.values():
-        issues_by_project[member.episode.key.project_id].update(member.episode.issue_ids)
+        issues_by_project[member.episode.key.project_id].update(member.driving_issue_ids)
     projects = {
         project_id: ProjectEvidence(
-            project_id=project_id, ranked_changes=[], related_count=0, issue_ids=sorted(issue_ids)
+            project_id=project_id, changes_by_class={}, issue_ids=sorted(issue_ids)
         )
         for project_id, issue_ids in issues_by_project.items()
     }
@@ -735,25 +750,28 @@ def _project_evidence(action: AnomalyAction, root: Episode) -> list[ProjectEvide
         if root_key in members
         else root_key
     )
-    others = sorted(
-        (
-            member
-            for key, member in members.items()
-            if member.alias_parent is None and key != root_class
-        ),
-        key=lambda member: (member.routine, -size_of(member.ratio)),
-    )
-    for rank, member in enumerate(others):
-        project = projects[member.episode.key.project_id]
-        project["related_count"] += 1
-        if project["related_count"] <= MAX_RELATED_CHANGES:
-            change = RelatedChange(
+    # The representative identifies aliases by episode key. A routine change can represent
+    # an unusual one, so rank the actual signals before picking one per class and project.
+    ranked = sorted(members.values(), key=lambda member: (member.routine, -size_of(member.ratio)))
+    class_ids: dict[EpisodeKey, str] = {}
+    for rank, member in enumerate(ranked):
+        representative = Correlator.representative(action.anomaly, member)
+        if representative == root_class:
+            continue
+        class_id = class_ids.setdefault(representative, str(rank))
+        changes = projects[member.episode.key.project_id]["changes_by_class"]
+        if class_id in changes:
+            continue
+        change = None
+        if len(changes) < MAX_RELATED_CHANGES:
+            evidence = RelatedChange(
                 **_evidence(member.episode),
                 project_id=member.episode.key.project_id,
                 environment=member.episode.key.env,
                 novelty="routine" if member.routine else "unusual",
             )
-            project["ranked_changes"].append((rank, change))
+            change = (rank, evidence)
+        changes[class_id] = change
     return list(projects.values())
 
 

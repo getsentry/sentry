@@ -405,7 +405,8 @@ def test_first_decision_carries_the_largest_unusual_related_changes() -> None:
     )
 
     root_project, other_project = opened.project_evidence
-    assert [change["dimension_value"] for _, change in other_project["ranked_changes"]] == [
+    other_changes = [entry[1] for entry in other_project["changes_by_class"].values() if entry]
+    assert [change["dimension_value"] for change in other_changes] == [
         "/drop",
         "/x7",
         "/x6",
@@ -413,23 +414,25 @@ def test_first_decision_carries_the_largest_unusual_related_changes() -> None:
         "/x4",
         "/x3",
     ]
-    assert other_project["related_count"] == 7
+    assert opened.related_count == 8
     assert other_project["issue_ids"] == [8]
     assert root_project["issue_ids"] == [7]
-    [(_, support)] = root_project["ranked_changes"]
+    [support] = [entry[1] for entry in root_project["changes_by_class"].values() if entry]
     assert support["novelty"] == "routine"
-    _, first = other_project["ranked_changes"][0]
+    first = other_changes[0]
     assert (first["project_id"], first["environment"], first["novelty"]) == (93, "prod", "unusual")
 
 
 def test_related_changes_skip_the_aliased_root_class() -> None:
     representative, root, other = _endpoint("/a"), _endpoint("/b"), _endpoint("/c")
+    routine = _endpoint("/background")
     assert episode_key(representative) < episode_key(root)
     anomaly = Anomaly(AnomalyKey("anomaly"), T0, root=root, last_activity=T0, localization="")
     anomaly.members = {
         episode_key(representative): MemberState(representative, 9.0),
         episode_key(root): MemberState(root, 5.0, alias_parent=episode_key(representative)),
-        episode_key(other): MemberState(other, 2.0),
+        episode_key(routine): MemberState(routine, 10.0, routine=True),
+        episode_key(other): MemberState(other, 2.0, alias_parent=episode_key(routine)),
     }
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
 
@@ -438,8 +441,11 @@ def test_related_changes_skip_the_aliased_root_class() -> None:
     )
 
     (project,) = opened.project_evidence
-    assert [change["dimension_value"] for _, change in project["ranked_changes"]] == ["/c"]
-    assert project["related_count"] == 1
+    [candidate] = project["changes_by_class"].values()
+    assert candidate is not None
+    assert candidate[1]["dimension_value"] == "/c"
+    assert candidate[1]["novelty"] == "unusual"
+    assert opened.related_count == 1
 
 
 def _new_issue(
@@ -454,6 +460,34 @@ def _new_issue(
         confidence=0.9,
         detected_at=detected_at,
     )
+
+
+def test_routine_error_promoted_by_a_new_issue_carries_its_issue_ids() -> None:
+    key = SeriesKey(PROJECT, "prod", Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST)
+    error = Episode(key, ChangeType.SPIKE, T0, actual=0.2, expected=0.1, confidence=0.9)
+    evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT, PROJECT + 1))
+    evaluator.state.admission.routine[episode_key(error)] = error
+    evaluator.correlator.step(T0, [("routine", error)])
+
+    # None of these issues reached the standalone threshold. Two vouch for this spike.
+    first = _new_issue("1").replace(actual=2, issue_ids=(1, 2))
+    second = _new_issue("2").replace(actual=2, issue_ids=(2, 3))
+    other_project = _new_issue("4", project=PROJECT + 1).replace(actual=2, issue_ids=(4,))
+    earlier = _new_issue("5").replace(
+        actual=2, issue_ids=(5,), start=T0 - 31 * MINUTE, detected_at=T0
+    )
+    (opened,) = evaluator.advance(
+        rows=[],
+        shapes={},
+        start=T0,
+        end=T0 + MINUTE,
+        new_issues=[first, second, other_project, earlier],
+    )
+
+    (project,) = opened.project_evidence
+    assert opened.evidence["signal"] == Signal.ERROR_RATE
+    assert project["issue_ids"] == [1, 2, 3]
+    assert error.issue_ids == ()  # The spike still has no direct issue match for correlation.
 
 
 def test_cold_start_does_not_publish_an_anomaly_that_closes_on_the_boundary() -> None:

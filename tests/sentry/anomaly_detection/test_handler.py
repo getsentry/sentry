@@ -220,11 +220,17 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             )
 
         root = change(self.project.id, 2, 12)
+        routine_alias = change(self.project.id, 30, 12)
+        readable_alias = change(readable.id, 8, 11)
+        private_alias = change(private.id, 26, 10)
         episodes = [
             root,
-            *(change(private.id, ratio, 10) for ratio in range(20, 27)),
-            *(change(readable.id, ratio, 11) for ratio in range(3, 9)),
+            *(change(private.id, ratio, 10) for ratio in range(20, 26)),
+            *(change(readable.id, ratio, 11) for ratio in range(3, 8)),
             change(self.project.id, 9, 12),
+            routine_alias,
+            readable_alias,
+            private_alias,
         ]
         anomaly = Anomaly(
             AnomalyKey("group"),
@@ -235,6 +241,12 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             urgency=Urgency.MEDIUM,
             members={episode_key(e): MemberState(e, e.open_ratio) for e in episodes},
         )
+        # The routine member represents all three aliases. The strongest unusual alias is
+        # private, so the investigation should receive the readable 8x change exactly once.
+        representative = episode_key(routine_alias)
+        anomaly.members[representative].routine = True
+        anomaly.members[episode_key(readable_alias)].alias_parent = representative
+        anomaly.members[episode_key(private_alias)].alias_parent = representative
         (decision,) = DecisionLog({}).record([AnomalyAction(MINUTE, "open", anomaly, root=root)])
         self.open(decision)
 

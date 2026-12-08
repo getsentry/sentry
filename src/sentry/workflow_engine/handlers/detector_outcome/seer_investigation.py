@@ -57,7 +57,7 @@ class SeerInvestigationOutcomeHandler(DetectorOutcomeHandler):
         decision = investigation.decision
         metrics.distribution(
             "workflow_engine.seer_investigation.related_changes",
-            sum(project["related_count"] for project in decision.project_evidence),
+            decision.related_count,
             tags={"detector_type": detector.type},
             sample_rate=1,
         )

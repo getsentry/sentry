@@ -639,14 +639,23 @@ def start_detector_investigation_workflow(
 
 
 def _anomaly_input(source: AnomalySource, projects: list[ProjectEvidence]) -> AnomalyInput:
+    # An alias can span projects. Choose its best readable example before applying the cap,
+    # so a private project can neither hide a readable signal nor take its place.
+    best_by_class: dict[str, tuple[int, RelatedChange] | None] = {}
+    for project in projects:
+        for class_id, candidate in project["changes_by_class"].items():
+            best = best_by_class.get(class_id)
+            if best is None or (candidate is not None and candidate[0] < best[0]):
+                best_by_class[class_id] = candidate
     ranked = sorted(
-        (entry for project in projects for entry in project["ranked_changes"]), key=itemgetter(0)
+        (candidate for candidate in best_by_class.values() if candidate is not None),
+        key=itemgetter(0),
     )
     related = [change for _, change in ranked[:MAX_RELATED_CHANGES]]
     return {
         **source,
         "related": related,
-        "relatedOmitted": sum(project["related_count"] for project in projects) - len(related),
+        "relatedOmitted": len(best_by_class) - len(related),
         "issueIds": [issue_id for project in projects for issue_id in project["issue_ids"]],
     }
 
