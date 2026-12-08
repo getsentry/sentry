@@ -1306,7 +1306,6 @@ describe('Inbox', () => {
         screen.getByRole('menuitemradio', {name: 'Assigned or added'})
       );
       await userEvent.keyboard('{Escape}');
-      await userEvent.keyboard('{Escape}');
 
       expect(screen.getByText('Mentioned')).toBeInTheDocument();
       await waitFor(() =>
