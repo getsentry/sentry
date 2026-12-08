@@ -321,7 +321,9 @@ class SlackIntegration(
             return
         try:
             self.get_client().reactions_remove(channel=channel_id, timestamp=message_ts, name=name)
-        except SlackApiError:
+        except SlackApiError as e:
+            if e.response.get("error") == "no_reaction":
+                return
             _logger.warning(
                 "slack.remove_reaction.error",
                 extra={"channel_id": channel_id, "message_ts": message_ts, "reaction": name},

@@ -1219,6 +1219,28 @@ def _agent_state(
     )
 
 
+def _prompt_block(block_id: str, message_ts: str) -> MemoryBlock:
+    return MemoryBlock(
+        id=block_id,
+        message=Message(role="user", content="hi", metadata={"slack_message_ts": message_ts}),
+        timestamp="2024-01-01T00:00:00Z",
+    )
+
+
+def _answer_block(block_id: str) -> MemoryBlock:
+    return MemoryBlock(
+        id=block_id,
+        message=Message(role="assistant", content=f"Answer {block_id}"),
+        timestamp="2024-01-01T00:00:01Z",
+    )
+
+
+def _completed_state(*blocks: MemoryBlock) -> SeerRunState:
+    return SeerRunState(
+        run_id=12345, blocks=list(blocks), status="completed", updated_at="2024-01-01T00:00:00Z"
+    )
+
+
 class SlackAgentEntrypointTest(TestCase):
     def setUp(self) -> None:
         self.slack_user_id = "UXXXXXXXXX2"
@@ -1380,30 +1402,7 @@ class SlackAgentEntrypointTest(TestCase):
         self, mock_remove_reaction: MagicMock, mock_send: MagicMock
     ) -> None:
         cache_payload = self._get_entrypoint().create_agent_cache_payload()
-
-        def user(block_id: str, message_ts: str) -> MemoryBlock:
-            return MemoryBlock(
-                id=block_id,
-                message=Message(
-                    role="user", content="hi", metadata={"slack_message_ts": message_ts}
-                ),
-                timestamp="2024-01-01T00:00:00Z",
-            )
-
-        def answer(block_id: str) -> MemoryBlock:
-            return MemoryBlock(
-                id=block_id,
-                message=Message(role="assistant", content=f"Answer {block_id}"),
-                timestamp="2024-01-01T00:00:01Z",
-            )
-
-        def state(*blocks: MemoryBlock) -> SeerRunState:
-            return SeerRunState(
-                run_id=12345,
-                blocks=list(blocks),
-                status="completed",
-                updated_at="2024-01-01T00:00:00Z",
-            )
+        user, answer, state = _prompt_block, _answer_block, _completed_state
 
         # The first prompt is answered while the second still waits for its own answer.
         SlackAgentEntrypoint.on_agent_update(
@@ -1423,6 +1422,28 @@ class SlackAgentEntrypointTest(TestCase):
             "2.0",
         ]
         assert mock_send.call_count == 2
+
+    @patch("sentry.seer.entrypoints.slack.entrypoint.send_thread_update", return_value="1.1")
+    @patch("sentry.integrations.slack.integration.SlackIntegration.remove_reaction")
+    def test_on_agent_update_clears_a_skipped_prompt_with_the_next_answer(
+        self, mock_remove_reaction: MagicMock, mock_send: MagicMock
+    ) -> None:
+        cache_payload = self._get_entrypoint().create_agent_cache_payload()
+
+        # Seer answered only the second of two quick prompts.
+        SlackAgentEntrypoint.on_agent_update(
+            cache_payload=cache_payload,
+            run_id=12345,
+            state=_completed_state(
+                _prompt_block("u1", "1.0"), _prompt_block("u2", "2.0"), _answer_block("a2")
+            ),
+        )
+
+        mock_send.assert_called_once()
+        assert [c.kwargs["message_ts"] for c in mock_remove_reaction.call_args_list] == [
+            "1.0",
+            "2.0",
+        ]
 
     @override_options({"notifications.tracking.sources": [NotificationSource.SEER_AGENT_RESPONSE]})
     @patch("sentry.seer.entrypoints.slack.messaging.record_sent")

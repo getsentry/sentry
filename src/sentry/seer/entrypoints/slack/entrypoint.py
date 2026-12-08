@@ -883,24 +883,23 @@ def _remove_working_reactions(
     replies: Mapping[str, SlackSeerAgentReply],
     reply_key: str,
 ) -> None:
-    """Take the working reaction off each prompt answered by this reply, once per prompt."""
+    """Take the working reaction off the prompts this reply answers."""
     turns = state.get_turns()
-    # An answer covers its own turn and any earlier ones; other replies are about the whole run.
-    answered = next(
+    # An answer covers its own turn and earlier ones; other replies are about the latest turn.
+    end = next(
         (i for i, turn in enumerate(turns) if turn.answer and turn.answer.id == reply_key),
         len(turns) - 1,
     )
-    for turn in turns[: answered + 1]:
-        message_ts = turn.prompt_metadata.get(SLACK_MESSAGE_TS_KEY)
-        key = f"working_reaction:{message_ts}"
-        if not message_ts or key in replies:
-            continue
-        install.remove_reaction(
-            channel_id=thread["channel_id"], message_ts=message_ts, name=WORKING_REACTION
-        )
-        SlackSeerAgentReplyCache.set(
-            run_id=state.run_id, key=key, reply=SlackSeerAgentReply(message_ts=message_ts)
-        )
+    # Prompts up to the last posted answer lost their reaction when it was posted.
+    start = next(
+        (i + 1 for i in range(end, -1, -1) if (answer := turns[i].answer) and answer.id in replies),
+        0,
+    )
+    for turn in turns[start : end + 1]:
+        if message_ts := turn.prompt_metadata.get(SLACK_MESSAGE_TS_KEY):
+            install.remove_reaction(
+                channel_id=thread["channel_id"], message_ts=message_ts, name=WORKING_REACTION
+            )
 
 
 def _get_repo_pr_states(state: SeerRunState) -> list[RepoPRState]:

@@ -671,13 +671,33 @@ class SlackIntegrationNotificationPlatformTest(TestCase):
         mock_reactions_remove.assert_not_called()
 
     @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.reactions_remove")
-    def test_remove_reaction_error_is_swallowed(self, mock_reactions_remove: MagicMock) -> None:
+    @patch("sentry.integrations.slack.integration._logger")
+    def test_remove_reaction_error_is_swallowed(
+        self, mock_logger: MagicMock, mock_reactions_remove: MagicMock
+    ) -> None:
         self._make_staging_with_reactions_scope()
-        mock_reactions_remove.side_effect = TypedSlackApiError("no_reaction", MagicMock())
+        mock_reactions_remove.side_effect = TypedSlackApiError(
+            "channel_not_found", {"ok": False, "error": "channel_not_found"}
+        )
         self.installation.remove_reaction(
             channel_id=self.channel_id, message_ts=self.thread_ts, name="eyes"
         )
         mock_reactions_remove.assert_called_once()
+        mock_logger.warning.assert_called_once()
+
+    @patch("sentry.integrations.slack.integration._logger")
+    @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.reactions_remove")
+    def test_remove_reaction_already_gone_is_quiet(
+        self, mock_reactions_remove: MagicMock, mock_logger: MagicMock
+    ) -> None:
+        self._make_staging_with_reactions_scope()
+        mock_reactions_remove.side_effect = TypedSlackApiError(
+            "no_reaction", {"ok": False, "error": "no_reaction"}
+        )
+        self.installation.remove_reaction(
+            channel_id=self.channel_id, message_ts=self.thread_ts, name="eyes"
+        )
+        mock_logger.warning.assert_not_called()
 
 
 @control_silo_test
