@@ -1,9 +1,12 @@
+from __future__ import annotations
+
 import logging
-from typing import Any
+from collections.abc import Iterable, Sequence
+from typing import TYPE_CHECKING, Any
 
 import sentry_sdk
 
-from sentry import analytics, features
+from sentry import analytics, features, options
 from sentry.analytics.events.alert_sent import AlertSentEvent
 from sentry.analytics.events.base_notification_sent import BaseNotificationSent
 from sentry.constants import ISSUE_ALERTS_THREAD_DEFAULT, METRIC_ALERTS_THREAD_DEFAULT
@@ -15,6 +18,7 @@ from sentry.integrations.discord.analytics import DiscordIntegrationNotification
 from sentry.integrations.msteams.analytics import MSTeamsIntegrationNotificationSent
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.slack.analytics import SlackIntegrationNotificationSent
+from sentry.integrations.types import ExternalProviders
 from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.organization import Organization
 from sentry.notifications.models.notificationthread import NotificationThreadObjectType
@@ -27,7 +31,15 @@ from sentry.notifications.notification_action.utils import (
 )
 from sentry.notifications.platform.provider import SendFailure, SendSuccessResult
 from sentry.notifications.platform.service import NotificationService
-from sentry.notifications.platform.target import IntegrationNotificationTarget
+from sentry.notifications.platform.target import (
+    GenericNotificationTarget,
+    IntegrationNotificationTarget,
+)
+from sentry.notifications.platform.templates.issue import (
+    IssueAlertEmailRecipient,
+    IssueNotificationData,
+    SerializableRuleProxy,
+)
 from sentry.notifications.platform.threading import ThreadingOptions, ThreadKey
 from sentry.notifications.platform.types import (
     SLACK_PROVIDERS,
@@ -36,17 +48,27 @@ from sentry.notifications.platform.types import (
     NotificationSource,
     NotificationTargetResourceType,
 )
-from sentry.notifications.types import TEST_NOTIFICATION_ID
+from sentry.notifications.types import TEST_NOTIFICATION_ID, NotificationOrigin
 from sentry.notifications.utils.issue_notification_context import IssueNotificationContext
 from sentry.notifications.utils.open_period import open_period_start_for_group
 from sentry.seer.entrypoints.operator import SeerAutofixOperator
 from sentry.seer.entrypoints.slack.entrypoint import prepare_slack_thread_for_autofix_updates
 from sentry.seer.entrypoints.types import SeerEntrypointKey
+from sentry.services.eventstore.models import GroupEvent
+from sentry.types.actor import Actor
 from sentry.uptime.grouptype import UptimeDomainCheckFailure
 from sentry.utils import metrics
+from sentry.utils.email.manager import get_email_addresses
 from sentry.workflow_engine.types import ActionInvocation
 
+if TYPE_CHECKING:
+    from sentry.notifications.notifications.rules import AlertRuleNotification
+
 logger = logging.getLogger(__name__)
+
+# Maps a NotificationSource to the providers whose alerts it sends through the platform. Only
+# email reads it: Slack, Discord, and Teams alerts always use the platform.
+ALERT_PROVIDERS_OPTION = "notifications.platform.alert-providers"
 
 CHART_PROVIDERS = frozenset(
     {
@@ -348,3 +370,66 @@ def _record_legacy_issue_alert_sent(
         )
     except Exception as e:
         sentry_sdk.capture_exception(e)
+
+
+def should_send_issue_alert_email(
+    organization: Organization, rules: Sequence[NotificationOrigin]
+) -> bool:
+    """
+    Returns whether to send an issue alert's emails through the notification platform instead of
+    the legacy MessageBuilder send. Test notifications keep the legacy send.
+    """
+    return (
+        NotificationProviderKey.EMAIL
+        in options.get(ALERT_PROVIDERS_OPTION).get(NotificationSource.ISSUE, [])
+        and bool(rules)
+        and not any(rule.is_test_notification() for rule in rules)
+        and NotificationService.has_access(organization, NotificationSource.ISSUE)
+    )
+
+
+def send_issue_alert_email(
+    notification: AlertRuleNotification, recipients: Iterable[Actor]
+) -> None:
+    """
+    Queues one platform email for each user recipient of an issue alert, at the address the user
+    picked for the project. Like the legacy send, teams get no email here: get_send_to already
+    expanded them to their members.
+    """
+    project = notification.project
+    event = notification.event
+    users = [recipient for recipient in recipients if recipient.is_user]
+    rules = [
+        SerializableRuleProxy.from_notification_origin(rule, project_id=project.id)
+        for rule in notification.rules
+    ]
+    email_by_user_id = get_email_addresses([user.id for user in users], project=project)
+
+    for user in users:
+        logger.info("mail.adapter.notify.mail_user", extra={**notification.get_log_params(user)})
+        email = email_by_user_id.get(user.id)
+        if email:
+            data = IssueNotificationData(
+                organization_id=project.organization_id,
+                group_id=notification.group.id,
+                event_id=event.event_id,
+                occurrence_id=event.occurrence_id if isinstance(event, GroupEvent) else None,
+                rule=rules[0],
+                notification_uuid=notification.notification_uuid,
+                email_recipient=IssueAlertEmailRecipient(
+                    user_id=user.id,
+                    email=email,
+                    rules=rules,
+                    target_type=notification.target_type.value,
+                    target_identifier=notification.target_identifier,
+                    fallthrough_choice=notification.fallthrough_choice,
+                ),
+            )
+            target = GenericNotificationTarget(
+                provider_key=NotificationProviderKey.EMAIL,
+                resource_type=NotificationTargetResourceType.EMAIL,
+                resource_id=email,
+                specific_data={"user_id": user.id},
+            )
+            NotificationService(data=data).notify_async(targets=[target])
+        notification.record_notification_sent(user, ExternalProviders.EMAIL)

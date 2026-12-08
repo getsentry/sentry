@@ -304,6 +304,10 @@ class AlertRuleNotification(ProjectNotification):
         return title_str
 
     def send(self) -> None:
+        from sentry.notifications.notification_action.platform_dispatch import (
+            send_issue_alert_email,
+            should_send_issue_alert_email,
+        )
         from sentry.notifications.notify import notify
 
         metrics.incr("mail_adapter.notify")
@@ -336,10 +340,17 @@ class AlertRuleNotification(ProjectNotification):
             )
             return
 
-        # Only calculate shared context once.
-        shared_context = self.get_context()
+        # Only calculate shared context once, and only for the legacy sends that use it.
+        shared_context: MutableMapping[str, Any] | None = None
 
         for provider, participants in participants_by_provider.items():
+            if provider == ExternalProviders.EMAIL and should_send_issue_alert_email(
+                self.organization, self.rules
+            ):
+                send_issue_alert_email(self, participants)
+                continue
+            if shared_context is None:
+                shared_context = self.get_context()
             notify(provider, self, participants, shared_context)
 
     def get_log_params(self, recipient: Actor) -> Mapping[str, Any]:
