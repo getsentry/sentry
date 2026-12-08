@@ -53,13 +53,20 @@ class WorkflowRunStart(TypedDict):
     maxAttempts: NotRequired[int]
 
 
-def start_workflow_run(data: WorkflowRunStart) -> Response:
-    """Start a workflow run with the viewer's monitoring connections."""
+def viewer_monitoring_providers() -> list[dict[str, Any]]:
+    """The viewer's current monitoring connections; a provider whose lookup fails is left out."""
     viewer = get_viewer_context()
     if viewer is None or viewer.organization_id is None:
-        raise MissingViewerContextError("Starting a workflow run requires an organization viewer")
+        raise MissingViewerContextError("Monitoring connections require an organization viewer")
     organization = Organization.objects.get_from_cache(id=viewer.organization_id)
-    providers = monitoring_providers(organization, actor=viewer.actor.id, skip_rpc_errors=True)
+    return monitoring_providers(organization, actor=viewer.actor.id, skip_rpc_errors=True)
+
+
+def start_workflow_run(data: WorkflowRunStart) -> Response:
+    """Start a workflow run with the viewer's monitoring connections."""
     return forward_workflow_request(
-        "POST", "/runs", operation="runs", data={**data, "monitoringProviders": providers}
+        "POST",
+        "/runs",
+        operation="runs",
+        data={**data, "monitoringProviders": viewer_monitoring_providers()},
     )

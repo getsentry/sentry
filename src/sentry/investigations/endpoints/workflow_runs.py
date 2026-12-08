@@ -19,6 +19,7 @@ from sentry.investigations.services.workflow_client import (
     WorkflowRunStart,
     forward_workflow_request,
     start_workflow_run,
+    viewer_monitoring_providers,
 )
 from sentry.investigations.services.workflow_runtime import public_snapshot, run_owner
 from sentry.models.organization import Organization
@@ -161,6 +162,8 @@ class OrganizationWorkflowCommandsEndpoint(WorkflowEndpoint):
                 if source is None:
                     return Response({"detail": "The source monitor is unavailable."}, status=409)
                 payload["source"] = source
+        if payload["command"] in ("retry", "recheck"):
+            payload["monitoringProviders"] = viewer_monitoring_providers()
         return forward_workflow_request(
             "POST", f"/runs/{UUID(str(run_id))}/commands", operation="commands", data=payload
         )
