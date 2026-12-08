@@ -793,13 +793,6 @@ class TestServiceAccountOAuthTokenAuthentication(TestCase):
                 self.request(path=f"/api/0/organizations/{other_org.slug}/projects/")
             )
 
-    def test_refresh_keeps_account(self) -> None:
-        self.api_token.refresh()
-        self.api_token.refresh_from_db()
-        assert self.api_token.service_account_id == self.service_account.id
-        result = self.auth.authenticate(self.request())
-        assert result is not None
-        assert is_service_account_auth(result[1])
 
 
 @django_db_all

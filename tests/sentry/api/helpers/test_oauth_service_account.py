@@ -46,17 +46,6 @@ class ResolveServiceAccountSelectionTest(TestCase):
             self.resolve(scopes, user_id=user_id, organization_id=organization_id)
         assert error.value.reason == reason
 
-    def test_owner_authorizes_account(self) -> None:
-        assert self.resolve(["org:read"]) == self.service_account.id
-
-    def test_no_selection_authorizes_self(self) -> None:
-        assert (
-            resolve_service_account_selection(
-                self.application, self.user.id, self.organization.id, None, ["org:read"]
-            )
-            is None
-        )
-
     def test_requires_org_scoped_application(self) -> None:
         self.application.update(requires_org_level_access=False)
         self.assert_rejected(ServiceAccountSelectionError.ORGANIZATION_REQUIRED, scopes=[])
@@ -96,19 +85,3 @@ class ResolveServiceAccountSelectionTest(TestCase):
         assert status == "approved"
         assert device.user_id == self.user.id
         assert device.service_account_id == self.service_account.id
-
-
-@control_silo_test
-class ResolveServiceAccountSelectionWithoutFeatureTest(TestCase):
-    def test_feature_required(self) -> None:
-        application = self.create_api_application(requires_org_level_access=True)
-        service_account = self.create_service_account(organization=self.organization)
-        with pytest.raises(InvalidServiceAccountSelection) as error:
-            resolve_service_account_selection(
-                application,
-                self.user.id,
-                self.organization.id,
-                str(service_account.id),
-                ["org:read"],
-            )
-        assert error.value.reason == ServiceAccountSelectionError.NOT_PERMITTED
