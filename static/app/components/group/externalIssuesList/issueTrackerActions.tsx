@@ -297,28 +297,34 @@ export function IssueTrackerActionDropdown({
       items={issueTrackerActionGroups.map<MenuItemProps>(({integration, actions}) => ({
         key: integration.key,
         children: actions.map(
-          ({action, details, isDisabled, label, onAction, textValue, tooltipTitle}) => ({
-            key: `${integration.key}-${action.id}`,
-            label,
-            textValue,
-            details: isDisabled ? tooltipTitle : details,
-            leadingItems: (
-              <Flex
-                as="span"
-                display="inline-flex"
-                justify="center"
-                align="center"
-                flexShrink={0}
-                width="14px"
-                height="14px"
-                style={{transform: 'translateY(3px)'}}
-              >
-                {integration.displayIcon}
-              </Flex>
-            ),
-            disabled: isDisabled,
-            onAction,
-          })
+          ({action, details, isDisabled, label, onAction, textValue, tooltipTitle}) => {
+            const itemDetails = isDisabled ? tooltipTitle : details;
+
+            return {
+              key: `${integration.key}-${action.id}`,
+              label,
+              textValue,
+              details: itemDetails,
+              leadingItems: (
+                <Flex
+                  as="span"
+                  display="inline-flex"
+                  justify="center"
+                  align="center"
+                  flexShrink={0}
+                  width="14px"
+                  height="14px"
+                  // Line the icon up with the label when a details line
+                  // makes the row taller; single-line rows are already aligned.
+                  style={itemDetails ? {transform: 'translateY(3px)'} : undefined}
+                >
+                  {integration.displayIcon}
+                </Flex>
+              ),
+              disabled: isDisabled,
+              onAction,
+            };
+          }
         ),
       }))}
     />
