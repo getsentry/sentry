@@ -199,30 +199,6 @@ export const withAutomationEditRedirect = <P extends Record<string, any>>(
     makeAutomationEditPathname(orgSlug, workflowId)
   );
 
-export const withMetricIssueRedirect = <P extends Record<string, any>>(
-  Component: React.ComponentType<P>
-) => {
-  return function MetricIssueRedirectWrapper(props: P) {
-    const [{alert: alertId, notification_uuid: notificationUuid}] = useQueryStates({
-      alert: parseAsString,
-      notification_uuid: parseAsString,
-    });
-
-    const shouldRedirectToIssue = notificationUuid && alertId;
-
-    // We want notification links to redirect to the metric issue details page
-    if (shouldRedirectToIssue) {
-      return (
-        <RedirectToIssue alertId={alertId}>
-          <Component {...(props as any)} />
-        </RedirectToIssue>
-      );
-    }
-
-    return <Component {...(props as any)} />;
-  };
-};
-
 export const withDetectorDetailsRedirect = <P extends Record<string, any>>(
   Component: React.ComponentType<P>
 ) => {

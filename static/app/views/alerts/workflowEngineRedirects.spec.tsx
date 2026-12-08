@@ -21,7 +21,6 @@ import {
   withAutomationDetailsRedirect,
   withDetectorDetailsRedirect,
   withDetectorEditRedirect,
-  withMetricIssueRedirect,
   withOpenPeriodRedirect,
 } from './workflowEngineRedirects';
 
@@ -151,43 +150,6 @@ describe('workflowEngineRedirects', () => {
         expect(router.location.pathname).toBe(makeMonitorBasePathname(organization.slug));
       });
       expect(detectorRequest).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('withMetricIssueRedirect', () => {
-    it('redirects metric issue notification links to issue details', async () => {
-      const organization = OrganizationFixture({slug: 'org-slug'});
-
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/incident-groupopenperiod/`,
-        body: {
-          groupId: 'group-1',
-          incidentId: null,
-          incidentIdentifier: 'alert-1',
-          openPeriodId: 'open-1',
-        },
-        match: [MockApiClient.matchQuery({incident_identifier: 'alert-1'})],
-      });
-
-      const Wrapped = withMetricIssueRedirect(TestComponent);
-      const initialRouterConfig: RouterConfig = {
-        location: {
-          pathname: `/organizations/${organization.slug}/alerts/`,
-          query: {alert: 'alert-1', notification_uuid: 'notification-uuid'},
-        },
-      };
-
-      const {router} = render(<Wrapped />, {organization, initialRouterConfig});
-
-      await waitFor(() => {
-        expect(router.location.pathname).toBe(
-          `/organizations/${organization.slug}/issues/group-1/`
-        );
-      });
-      expect(router.location.query).toMatchObject({
-        alert: 'alert-1',
-        notification_uuid: 'notification-uuid',
-      });
     });
   });
 
