@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import logging
-import random
 
 from sentry import features, options
 from sentry.issues.action_log.types import GroupAction, ImpactAssessmentAction
 from sentry.models.activity import Activity
 from sentry.models.group import Group
+from sentry.models.groupassignee import GroupAssignee
 from sentry.models.organization import Organization
 from sentry.ratelimits import backend as ratelimiter
 from sentry.seer.agent.client import SeerAgentClient
@@ -44,16 +44,14 @@ def trigger_smart_assignment(
 ) -> None:
     """Trigger and/or score a Smart Assignment run for an issue.
 
-    If we haven't run Smart Assignment yet on this issue, and the org is a Seer
-    customer, and we haven't hit daily caps, _dispatch() smart assignment.
+    A Seer workflow step that needs someone to notify (SEER_START_ACTIVITIES)
+    dispatches a run if the org is a Seer customer, the issue has no run yet and isn't
+    assigned to a user, and we haven't hit daily caps.
 
-    Always call record_ground_truth(), which will record details from this
-    activity (the user manually assigned to the issue) if it indicates
-    what the smart assignment result *should* be.
-
-    Activites that truly *need* a SA result--SEER_CODING_STARTED, etc.--
-    won't have these. But activites like ASSIGNED will, because we're running
-    SA simply to check if it would have the same result as ground truth.
+    Every activity then goes to record_ground_truth(), which records who the
+    smart assignment result *should* have been when the activity says so: a
+    manual assignment, or a human resolution. Those activities never dispatch a
+    run of their own.
 
     If SA ran earlier, it will score the ground truth against the SA result.
     If SA is running now, it will score when SA completes.
@@ -74,7 +72,7 @@ def trigger_smart_assignment(
         return
 
     if is_unscorable_assignment(activity):
-        # We only want to run Smart Assignment on issues that are manually assigned.
+        # Our own and other automated assignments aren't ground truth to score against.
         metrics.incr(
             "smart_assignment.trigger.skipped",
             tags={"reason": "automatic_assignment"},
@@ -87,9 +85,9 @@ def trigger_smart_assignment(
     # a cooldown or a new-signal check against the latest run instead. The run mirror
     # is our durable record that a run was dispatched.
     if (
-        not _is_bulk_resolution(activity_type, activity)
+        activity_type in SEER_START_ACTIVITIES
         and not _already_predicted(group)
-        and _should_sample_for_eval(activity_type)
+        and not _already_assigned(group)
         and not _dispatch_rate_limited(organization)
     ):
         _dispatch(group, activity)
@@ -106,26 +104,12 @@ def trigger_smart_assignment_for_impact(group: Group, action: ImpactAssessmentAc
     if not is_smart_assignment_enabled(organization=organization):
         return
 
-    if not _already_predicted(group) and not _dispatch_rate_limited(organization):
+    if (
+        not _already_predicted(group)
+        and not _already_assigned(group)
+        and not _dispatch_rate_limited(organization)
+    ):
         _dispatch(group=group, trigger=action)
-
-
-def _is_bulk_resolution(activity_type: ActivityType, activity: Activity) -> bool:
-    """Whether this resolution was one of many issues resolved in a single action.
-
-    Bulk resolves are usually backlog cleanup, so the resolver says little about who
-    owned any one issue.
-    """
-    if activity_type not in RESOLUTION_ACTIVITIES:
-        return False
-    if not (activity.data and activity.data.get("bulk")):
-        return False
-    metrics.incr(
-        "smart_assignment.trigger.skipped",
-        tags={"reason": "bulk_resolution"},
-        sample_rate=1.0,
-    )
-    return True
 
 
 def _already_predicted(group: Group) -> bool:
@@ -138,18 +122,22 @@ def _already_predicted(group: Group) -> bool:
     return runs_for_group(group.id, SEER_FEATURE_ID).exists()
 
 
-def _should_sample_for_eval(activity_type: ActivityType) -> bool:
-    if activity_type in SEER_START_ACTIVITIES:
-        return True
-    rate = options.get("seer.smart_assignment.eval_sample_rate")
-    if random.random() >= rate:
+def _already_assigned(group: Group) -> bool:
+    """Whether the issue is already assigned to a user.
+
+    A run would only suggest someone next to the person who already owns the issue:
+    auto-assignment never replaces a manual assignee, and scoring would grade the run
+    against an assignee it could see. A team assignee doesn't block a run, because the
+    Seer workflow still needs a person to notify.
+    """
+    if GroupAssignee.objects.filter(group=group, user_id__isnull=False).exists():
         metrics.incr(
             "smart_assignment.trigger.skipped",
-            tags={"reason": "eval_sampled_out"},
+            tags={"reason": "already_assigned"},
             sample_rate=1.0,
         )
-        return False
-    return True
+        return True
+    return False
 
 
 def _dispatch_rate_limited(organization: Organization) -> bool:

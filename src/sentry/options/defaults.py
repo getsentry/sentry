@@ -1569,7 +1569,8 @@ register(
     default=2000,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-# The ratio of ASSIGNED / resolution activities that we sample for evaluation.
+# Unused: ASSIGNED / resolution activities no longer dispatch runs. Remove once
+# sentry-options-automator no longer sets it.
 register(
     "seer.smart_assignment.eval_sample_rate",
     type=Float,
