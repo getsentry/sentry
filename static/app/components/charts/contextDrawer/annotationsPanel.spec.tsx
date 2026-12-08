@@ -1,8 +1,5 @@
-import {CommitAuthorFixture} from 'sentry-fixture/commitAuthor';
-import {DeployFixture} from 'sentry-fixture/deploy';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
-import {ReleaseFixture} from 'sentry-fixture/release';
 
 import {
   act,
@@ -34,6 +31,7 @@ const release: AnnotationItem = {
   category: 'release',
   start: 0,
   title: 'frontend@1.2.0',
+  description: "Release '1.2.0' created",
 };
 
 function change(id: string, start = 0, pinned = false): AnnotationItem {
@@ -66,12 +64,7 @@ describe('AnnotationsPanel', () => {
     PageFiltersStore.reset();
   });
 
-  it('lists every annotation under a count', async () => {
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/releases/`,
-      body: [],
-    });
-
+  it('lists the title and description of every annotation under a count', () => {
     render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
@@ -84,10 +77,14 @@ describe('AnnotationsPanel', () => {
             kind: 'flag',
             category: 'feature_flag_change',
             start: 0,
-            title: 'new-checkout',
-            action: 'updated',
+            title: 'new-checkout updated',
+            description: 'Roll out to 10% of users',
           },
-          {...change('Delayed ingestion'), category: 'sentry_outage'},
+          {
+            ...change('Delayed ingestion'),
+            category: 'sentry_outage',
+            description: 'Delayed ingestion',
+          },
         ]}
       />,
       {organization}
@@ -97,47 +94,13 @@ describe('AnnotationsPanel', () => {
     expect(
       screen.getByText('Your releases, flag changes, and filters are listed below.')
     ).toBeInTheDocument();
-    expect(await screen.findByText("Release '1.2.0'")).toBeInTheDocument();
-    expect(screen.getByText('new-checkout')).toBeInTheDocument();
-    expect(screen.getByText('Updated')).toBeInTheDocument();
+    expect(screen.getByText('frontend@1.2.0')).toBeInTheDocument();
+    expect(screen.getByText("Release '1.2.0' created")).toBeInTheDocument();
+    expect(screen.getByText('new-checkout updated')).toBeInTheDocument();
+    expect(screen.getByText('Roll out to 10% of users')).toBeInTheDocument();
+    // A description that repeats the title is shown once
+    expect(screen.getByText('Delayed ingestion')).toBeInTheDocument();
     expect(screen.getByRole('img', {name: 'Sentry outage'})).toBeInTheDocument();
-  });
-
-  it('describes releases with their details', async () => {
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/releases/`,
-      match: [
-        MockApiClient.matchQuery({
-          query: 'release:[frontend@1.2.0]',
-          per_page: 1,
-          status: '',
-        }),
-      ],
-      body: [
-        ReleaseFixture({
-          version: 'frontend@1.2.0',
-          lastDeploy: DeployFixture({environment: 'control'}),
-          commitCount: 4,
-          authors: [CommitAuthorFixture()],
-        }),
-      ],
-    });
-
-    render(
-      <AnnotationsPanel
-        dataset={DiscoverDatasets.SPANS}
-        interval="1h"
-        source="explore"
-        items={[release]}
-      />,
-      {organization}
-    );
-
-    expect(
-      await screen.findByText(
-        "Release '1.2.0' deployed to control: 4 commits by 1 author"
-      )
-    ).toBeInTheDocument();
   });
 
   it('marks pinned annotations with a pin', () => {
@@ -181,11 +144,6 @@ describe('AnnotationsPanel', () => {
   });
 
   it('selects only the clicked type', async () => {
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/releases/`,
-      body: [],
-    });
-
     const {router} = render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
@@ -208,11 +166,6 @@ describe('AnnotationsPanel', () => {
   });
 
   it('toggles a type with its checkbox', async () => {
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/releases/`,
-      body: [],
-    });
-
     const {router} = render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
@@ -235,11 +188,6 @@ describe('AnnotationsPanel', () => {
   });
 
   it('resets a type filter with no annotations in range', async () => {
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/releases/`,
-      body: [],
-    });
-
     const {router} = render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
@@ -388,11 +336,6 @@ describe('AnnotationsPanel', () => {
   });
 
   it('sorts annotations by kind and flips the direction', async () => {
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/releases/`,
-      body: [],
-    });
-
     const {router} = render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
@@ -417,7 +360,7 @@ describe('AnnotationsPanel', () => {
     expect(router.location.query.contextSort).toBe('kind');
     const table = screen.getByRole('table', {name: 'Annotations'});
     await waitFor(() =>
-      expect(within(table).getAllByRole('row')[0]).toHaveTextContent("Release '1.2.0'")
+      expect(within(table).getAllByRole('row')[0]).toHaveTextContent('frontend@1.2.0')
     );
 
     await userEvent.click(screen.getByRole('button', {name: 'Sort ascending'}));
