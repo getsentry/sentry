@@ -124,7 +124,7 @@ class SeerWorkflowRunLifecycle:
                 SeerWorkflowRunExecution(
                     run=run,
                     status=SeerWorkflowExecutionStatus.QUEUED,
-                    extras=json.loads(extras.json()),
+                    extras=extras.dict(exclude_none=True),
                 )
                 for extras in plan
             ]
@@ -201,7 +201,7 @@ class SeerWorkflowRunLifecycle:
                 else SeerWorkflowExecutionStatus.COMPLETE
             )
             execution_extras.error = error
-            execution.extras = json.loads(execution_extras.json())
+            execution.extras = execution_extras.dict(exclude_none=True)
             execution.date_completed = completed_at
             execution.save(update_fields=["status", "extras", "date_completed", "date_updated"])
 

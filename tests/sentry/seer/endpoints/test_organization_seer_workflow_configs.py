@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 from django.db import connections, router
 from django.test import override_settings
@@ -1734,16 +1735,48 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         with self.workflow.update_config() as update:
             update.set_enabled(True)
 
-    def test_starts_a_manual_run_as_the_caller(self) -> None:
-        response = self.get_success_response(
-            self.organization.slug, configId=self.config.id, status_code=201
-        )
+    @with_feature("organizations:service-accounts")
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
+    def test_starts_a_manual_run_as_the_caller(self, top_issue: MagicMock, post: MagicMock) -> None:
+        issue = {
+            "group_id": 1,
+            "short_id": "P-1",
+            "title": "Error",
+            "culprit": None,
+            "project_id": 2,
+        }
+        top_issue.return_value = issue
+        # Add sva for seer request
+        with outbox_runner():
+            account = self.create_service_account(
+                organization=self.organization, project_ids=[self.project.id]
+            )
+        self.config.update(service_account_id=account.id)
+        notebook = self.create_notebook(organization=self.organization)
+        # Mock seer response
+        post.return_value.data = {
+            "id": str(uuid4()),
+            "notebook": True,
+            "notebookId": str(notebook.id),
+        }
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.get_success_response(
+                self.organization.slug, configId=self.config.id, status_code=201
+            )
 
         run = self.workflow.get_runs().get()
         assert response.data == {"runId": str(run.id)}
         assert run.source == SeerWorkflowRunSource.MANUAL
-        assert run.status == SeerWorkflowRunStatus.COMPLETE
+        # The run stays running until the workflow's terminal checkpoint completes it.
+        assert run.status == SeerWorkflowRunStatus.RUNNING
         assert run.extras["snapshot"]["inputs"] == {"source": "manual", "user_id": self.user.id}
+        # The workflow starts as the automation's service account, not the caller.
+        post.assert_called_once()
+        assert post.call_args.kwargs["data"]["input"] == issue
+        assert post.call_args.kwargs["user"].service_account_id == account.id
+        assert post.call_args.kwargs["auth"].entity_id == account.id
 
     def test_disabled_config_returns_400(self) -> None:
         with self.workflow.update_config() as update:

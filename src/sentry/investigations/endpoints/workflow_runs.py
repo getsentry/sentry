@@ -1,3 +1,5 @@
+import logging
+from typing import Any
 from uuid import UUID
 
 from django.db import router, transaction
@@ -25,6 +27,8 @@ from sentry.investigations.services.workflow_runtime import public_snapshot, run
 from sentry.models.organization import Organization
 from sentry.notebooks.endpoints.base import OrganizationNotebooksBaseEndpoint, request_creator_actor
 from sentry.notebooks.models import NotebookSourceType, NotebookWorkflowRun
+
+logger = logging.getLogger(__name__)
 
 RUN_ID = OpenApiParameter(
     name="run_id",
@@ -80,7 +84,7 @@ class OrganizationWorkflowRunsEndpoint(WorkflowEndpoint):
         responses={200: OpenApiTypes.OBJECT, 400: constants.RESPONSE_BAD_REQUEST},
     )
     def post(self, request: Request, organization: Organization) -> Response:
-        """Start an investigation workflow and retrieve its run ID and notebook flag."""
+        """Start an investigation workflow and retrieve its run ID, notebook flag and notebook ID."""
         request_creator_actor(request)
         serializer = StartWorkflowRequest(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -92,7 +96,35 @@ class OrganizationWorkflowRunsEndpoint(WorkflowEndpoint):
         }
         if "maxAttempts" in values:
             start["maxAttempts"] = values["maxAttempts"]
-        return start_workflow_run(start)
+        response = start_workflow_run(start)
+        if response.status_code == 200 and isinstance(response.data, dict):
+            response.data = _with_notebook_id(organization, response.data)
+        return response
+
+
+def _with_notebook_id(organization: Organization, response: dict[str, Any]) -> dict[str, Any]:
+    """Seer's start response with the notebook Sentry opened for the run when Seer saved its
+    first checkpoint, or None.
+
+    TODO: this is temporarily used for _start_autofix_workflow. Replace with an outbox handler
+    that makes the seer workflow request on drain.
+    """
+    run_id = response.get("id")
+    log_extra = {"organization_id": organization.id, "workflow_run_id": repr(run_id)}
+    try:
+        run_uuid = UUID(str(run_id))
+    except ValueError:
+        logger.warning("invalid_run_id", extra=log_extra)
+        return {**response, "notebookId": None}
+    run = WorkflowRun.objects.filter(organization=organization, uuid=run_uuid).get_or_none()
+    notebook_id = run.checkpoint.get("notebook_id") if run is not None else None
+    if not isinstance(notebook_id, int):
+        logger.warning(
+            "invalid_notebook_id",
+            extra={**log_extra, "notebook_id": repr(notebook_id)},
+        )
+        return {**response, "notebookId": None}
+    return {**response, "notebookId": str(notebook_id)}
 
 
 @cell_silo_endpoint
