@@ -2603,6 +2603,25 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             for dashboard in response.data
         )
 
+    def test_project_health_prebuilt_dashboard_sync(self) -> None:
+        with self.feature("organizations:dashboards-prebuilt-insights-dashboards"):
+            with override_options(
+                {"dashboards.prebuilt-dashboard-ids": [PrebuiltDashboardId.PROJECT_HEALTH]}
+            ):
+                response = self.do_request("get", self.url)
+        assert response.status_code == 200
+
+        dashboard = Dashboard.objects.get(
+            organization=self.organization,
+            prebuilt_id=PrebuiltDashboardId.PROJECT_HEALTH,
+        )
+        assert dashboard.title == "Project Health"
+
+        prebuilt_in_response = [
+            d for d in response.data if d.get("prebuiltId") == PrebuiltDashboardId.PROJECT_HEALTH
+        ]
+        assert len(prebuilt_in_response) == 1
+
     def test_endpoint_creates_pre_favorited_prebuilt_dashboards(self) -> None:
         assert (
             DashboardFavoriteUser.objects.filter(
