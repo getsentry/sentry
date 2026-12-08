@@ -3874,14 +3874,6 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# Providers allowed to send each alert source through the notification platform
-register(
-    "notifications.platform.alert-providers",
-    type=Dict,
-    default={},
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-
 # Killswitch list of NotificationSource values that should be blocked from being
 # dispatched by the notification platform's NotificationService. Values must match
 # the string values of `sentry.notifications.platform.types.NotificationSource`.
@@ -3890,16 +3882,6 @@ register(
     type=Sequence,
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-# Number of alerts per variant per day whose legacy payload is compared with the notification
-# platform's render of it. A variant is the source, provider, and the alert attributes the legacy
-# renderers branch on. 0 disables the comparison. Independent of the platform-rollout options above.
-register(
-    "notifications.platform.shadow-render.variant-daily-limit",
-    type=Int,
-    default=0,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 # Notification sources that record engagement tracking (sent and engagement events).
