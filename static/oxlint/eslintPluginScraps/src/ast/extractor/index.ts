@@ -98,6 +98,11 @@ export function createStyleVisitors(
         checkValue(property, node.right);
         break;
       case 'TemplateLiteral':
+        checkStatic?.(property, {
+          node,
+          start: node.range[0] + 1,
+          value: context.sourceCode.getText(node).slice(1, -1),
+        });
         for (const expression of node.expressions) {
           checkValue(property, expression);
         }
@@ -146,16 +151,7 @@ export function createStyleVisitors(
       if (!name) {
         continue;
       }
-      const propertyName = normalizePropertyName(name);
-      checkValue(propertyName, property.value);
-      const {value} = property;
-      if (checkStatic && value.type === 'TemplateLiteral') {
-        checkStatic(propertyName, {
-          node: value,
-          start: value.range[0] + 1,
-          value: context.sourceCode.getText(value).slice(1, -1),
-        });
-      }
+      checkValue(normalizePropertyName(name), property.value);
     }
   }
 

@@ -231,6 +231,18 @@ const el = <div style={{color: '#000'}} css={{padding: '2px 4px'}} />;`,
       ],
     },
     {
+      name: 'template literals inside conditionals',
+      code: `${emotion}const C = styled.div\`
+  padding: \${p => (p.on ? \`8px\` : \`16px\`)};
+\`;
+const D = styled.div({color: on && \`#fff\`});`,
+      errors: [
+        error('8px', 'padding', 'theme.space'),
+        error('16px', 'padding', 'theme.space'),
+        error('#fff', 'color', 'theme.tokens'),
+      ],
+    },
+    {
       name: 'values after a function and a comma',
       code: `${emotion}const C = styled.div\`
   box-shadow: 0 1px rgba(0, 0, 0, 0.1), 0 2px #fff;
