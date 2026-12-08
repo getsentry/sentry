@@ -11,7 +11,6 @@ import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {t} from 'sentry/locale';
 import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
 import {useSettingsScope} from 'sentry/views/settings/useSettingsScope';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 type Props = {
   label: React.ReactNode;
@@ -28,28 +27,22 @@ const LabelHook = OverrideOrDefault({
 });
 
 export function SettingsNavItem({badge, label, id, to, index, ...props}: Props) {
-  const settingsV3 = useSettingsV3();
   const {scope} = useSettingsScope();
   const badgeElement = badge ? <SettingsNavBadge badge={badge} /> : null;
 
   return (
     <SecondaryNavigation.ListItem>
-      <Flex
-        align="center"
-        height={settingsV3 ? '32px' : undefined}
-        justify={settingsV3 ? 'start' : undefined}
-      >
+      <Flex align="center" height="32px" justify="start">
         {flexProps => (
           <SecondaryNavigation.Link
             {...mergeProps(flexProps, props)}
             to={to}
             end={index}
-            leadingItems={settingsV3 ? badgeElement : null}
-            trailingItems={settingsV3 ? null : badgeElement}
+            leadingItems={badgeElement}
             analyticsItemName={id ? `settings_${id}` : undefined}
             analyticsParams={scope ? {settings_scope: scope} : undefined}
           >
-            <Text density={settingsV3 ? 'fixed' : undefined} variant="inherit">
+            <Text density="fixed" variant="inherit">
               <LabelHook id={id}>{label}</LabelHook>
             </Text>
           </SecondaryNavigation.Link>
