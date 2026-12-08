@@ -46,7 +46,9 @@ describe('AccountAppearance', () => {
 
       expect(screen.getByText('Page Not Found')).toBeInTheDocument();
       expect(screen.queryByLabelText('Theme')).not.toBeInTheDocument();
-      expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('checkbox', {name: 'Use experimental theme'})
+      ).not.toBeInTheDocument();
     });
 
     it('keeps the theme field in Account Details', async () => {
@@ -68,11 +70,74 @@ describe('AccountAppearance', () => {
       );
     });
 
-    it('shows the Light and Dark theme pickers', () => {
+    it('shows the experimental theme toggle off by default', () => {
       render(<AccountAppearance />, {organization});
 
-      expect(screen.getByRole('radiogroup', {name: 'Light'})).toBeInTheDocument();
-      expect(screen.getByRole('radiogroup', {name: 'Dark'})).toBeInTheDocument();
+      expect(
+        screen.getByRole('checkbox', {name: 'Use experimental theme'})
+      ).not.toBeChecked();
+    });
+
+    it('shows the experimental theme toggle on when Midnight is saved', () => {
+      ConfigStore.set(
+        'user',
+        UserDetailsFixture({options: {...user.options, themeVariantDark: 'midnight'}})
+      );
+      render(<AccountAppearance />, {organization});
+
+      expect(
+        screen.getByRole('checkbox', {name: 'Use experimental theme'})
+      ).toBeChecked();
+    });
+
+    it('saves Midnight as the dark theme when the toggle is turned on', async () => {
+      const mockUserUpdate = MockApiClient.addMockResponse({
+        url: '/users/me/',
+        method: 'PUT',
+        body: UserDetailsFixture({
+          options: {...user.options, themeVariantDark: 'midnight'},
+        }),
+      });
+      render(<AccountAppearance />, {organization});
+
+      await userEvent.click(
+        screen.getByRole('checkbox', {name: 'Use experimental theme'})
+      );
+
+      await waitFor(() => {
+        expect(mockUserUpdate).toHaveBeenCalledWith(
+          '/users/me/',
+          expect.objectContaining({data: {options: {themeVariantDark: 'midnight'}}})
+        );
+      });
+      expect(ConfigStore.get('user').options.themeVariantDark).toBe('midnight');
+    });
+
+    it('saves the default dark theme when the toggle is turned off', async () => {
+      ConfigStore.set(
+        'user',
+        UserDetailsFixture({options: {...user.options, themeVariantDark: 'midnight'}})
+      );
+      const mockUserUpdate = MockApiClient.addMockResponse({
+        url: '/users/me/',
+        method: 'PUT',
+        body: UserDetailsFixture({
+          options: {...user.options, themeVariantDark: 'default'},
+        }),
+      });
+      render(<AccountAppearance />, {organization});
+
+      await userEvent.click(
+        screen.getByRole('checkbox', {name: 'Use experimental theme'})
+      );
+
+      await waitFor(() => {
+        expect(mockUserUpdate).toHaveBeenCalledWith(
+          '/users/me/',
+          expect.objectContaining({data: {options: {themeVariantDark: 'default'}}})
+        );
+      });
+      expect(ConfigStore.get('user').options.themeVariantDark).toBe('default');
     });
 
     it('saves the theme option', async () => {
