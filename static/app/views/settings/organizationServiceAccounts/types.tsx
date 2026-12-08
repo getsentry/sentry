@@ -42,3 +42,10 @@ export interface ServiceAccountTokenInput {
   name: string;
   scopes: string[];
 }
+
+export interface ServiceAccountOAuthToken {
+  applicationName: string;
+  dateCreated: string;
+  id: string;
+  scopes: string[];
+}

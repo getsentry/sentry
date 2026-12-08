@@ -9,6 +9,7 @@ import type {
   NewServiceAccountToken,
   ServiceAccount,
   ServiceAccountInput,
+  ServiceAccountOAuthToken,
   ServiceAccountToken,
   ServiceAccountTokenInput,
 } from './types';
@@ -161,6 +162,45 @@ export function useRevokeServiceAccountToken(
       queryClient.invalidateQueries(
         apiOptions.queryFilter(
           '/organizations/$organizationIdOrSlug/service-accounts/$serviceAccountId/tokens/',
+          {path: {organizationIdOrSlug: organization.slug, serviceAccountId}}
+        )
+      ),
+  });
+}
+
+export function serviceAccountOAuthTokensApiOptions(
+  organization: Organization,
+  serviceAccountId: string,
+  {cursor}: {cursor?: string} = {}
+) {
+  return apiOptions.as<ServiceAccountOAuthToken[]>()(
+    '/organizations/$organizationIdOrSlug/service-accounts/$serviceAccountId/oauth-tokens/',
+    {
+      path: {organizationIdOrSlug: organization.slug, serviceAccountId},
+      query: {cursor},
+      staleTime: 0,
+    }
+  );
+}
+
+export function useRevokeServiceAccountOAuthToken(
+  organization: Organization,
+  serviceAccountId: string
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (tokenId: string) =>
+      fetchMutation({
+        url: getApiUrl(
+          '/organizations/$organizationIdOrSlug/service-accounts/$serviceAccountId/oauth-tokens/$tokenId/',
+          {path: {organizationIdOrSlug: organization.slug, serviceAccountId, tokenId}}
+        ),
+        method: 'DELETE',
+      }),
+    onSuccess: () =>
+      queryClient.invalidateQueries(
+        apiOptions.queryFilter(
+          '/organizations/$organizationIdOrSlug/service-accounts/$serviceAccountId/oauth-tokens/',
           {path: {organizationIdOrSlug: organization.slug, serviceAccountId}}
         )
       ),

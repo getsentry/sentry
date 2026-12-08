@@ -23,6 +23,7 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 
 import {getEditServiceAccountUrl, getServiceAccountsUrl} from './paths';
 import {serviceAccountApiOptions, useDeleteServiceAccount} from './serviceAccountApi';
+import {ServiceAccountOAuthTokens} from './serviceAccountOAuthTokens';
 import {ServiceAccountOwnerKind} from './serviceAccountOwnerKind';
 import {
   PermissionCount,
@@ -153,6 +154,7 @@ export default function ServiceAccountDetails() {
         </Grid>
 
         <ServiceAccountTokens account={account} />
+        <ServiceAccountOAuthTokens account={account} />
 
         <Stack gap="lg">
           <Heading as="h3">{t('Permissions')}</Heading>

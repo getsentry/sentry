@@ -48,6 +48,42 @@ describe('ServiceAccountDetails', () => {
       url: `/organizations/${organization.slug}/service-accounts/10/tokens/`,
       body: [],
     });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/service-accounts/10/oauth-tokens/`,
+      body: [],
+    });
+  });
+
+  it('revokes an application authorized over OAuth', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/service-accounts/10/`,
+      body: account,
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/service-accounts/10/oauth-tokens/`,
+      body: [
+        {
+          id: '7',
+          applicationName: 'Deploy Bot',
+          scopes: ['project:read'],
+          dateCreated: '2026-11-02T00:00:00Z',
+        },
+      ],
+    });
+    const revokeRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/service-accounts/10/oauth-tokens/7/`,
+      method: 'DELETE',
+    });
+
+    renderDetails();
+    renderGlobalModal();
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Revoke access for Deploy Bot'})
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Revoke Access'}));
+
+    await waitFor(() => expect(revokeRequest).toHaveBeenCalled());
   });
 
   it('shows the account and the access each resource has', async () => {
