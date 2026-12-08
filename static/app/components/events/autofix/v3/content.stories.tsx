@@ -504,7 +504,7 @@ export default Storybook.story('SeerDrawerContent', story => {
 
   story('Out of credits: PR iteration stopped partway', () => (
     <DrawerStory
-      description="Seer ran out of credits partway through an iteration. The iteration fails with the card's stop line, and Add context & retry and the feedback form are disabled."
+      description="Seer ran out of credits partway through an iteration. The iteration fails with the card's stop line, and Continue and the feedback form are disabled."
       runState={makeRun(STOPPED_PR_ITERATION_BLOCKS, STOPPED_RUN)}
     />
   ));
@@ -614,7 +614,7 @@ export default Storybook.story('SeerDrawerContent', story => {
 
   story('With credits: PR iteration stopped partway', () => (
     <DrawerStory
-      description="The stopped iteration after a top-up. Add context & retry and the feedback form are enabled. Either sends new feedback; neither resends the stopped feedback."
+      description="The stopped iteration after a top-up. Continue and the feedback form are enabled. Continue prefills a continue instruction, since Seer still has the stopped feedback."
       runState={makeRun(STOPPED_PR_ITERATION_BLOCKS, STOPPED_RUN)}
       hasEnoughCredits
     />
