@@ -1,140 +1,143 @@
+import {OrganizationFixture} from 'sentry-fixture/organization';
+import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
+
 import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import type {TimeseriesAnnotation} from 'sentry/components/charts/annotations/timeseriesAnnotation';
+import type {AnnotationKind} from 'sentry/components/charts/annotations/types';
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
 import {useAnnotationListRows} from './useAnnotationListRows';
 
-function annotation(id: string, start: number, pinned = false): AnnotationItem {
-  return {id, kind: 'timeseriesAnnotation', category: 'custom', start, title: id, pinned};
+const organization = OrganizationFixture({
+  features: ['timeseries-annotations-usecase-feature-flag-change'],
+});
+const LIST_URL = `/organizations/${organization.slug}/timeseries-annotations/`;
+const ALL_KINDS: AnnotationKind[] = ['release', 'flag', 'timeseriesAnnotation'];
+
+function flagChange(id: string): TimeseriesAnnotation {
+  return {
+    id,
+    organizationId: '1',
+    projectId: null,
+    environmentId: null,
+    startTimestamp: '2026-01-01T02:00:00Z',
+    endTimestamp: null,
+    intervalType: 'point',
+    annotationType: 'feature_flag_change',
+    scope: 'global',
+    severity: 'low',
+    pinned: false,
+    title: `flag ${id}`,
+    description: '',
+    tags: null,
+    createdBy: null,
+    createdByLabel: null,
+    dateAdded: '2026-01-01T02:00:00Z',
+    dateUpdated: '2026-01-01T02:00:00Z',
+  };
+}
+
+function renderListRows({
+  annotationKinds = ALL_KINDS,
+  query = {},
+}: {annotationKinds?: AnnotationKind[]; query?: Record<string, string>} = {}) {
+  return renderHookWithProviders(
+    () =>
+      useAnnotationListRows({
+        annotationKinds,
+        dataset: DiscoverDatasets.SPANS,
+        focus: null,
+        interval: '1h',
+      }),
+    {organization, initialRouterConfig: {location: {pathname: '/', query}}}
+  );
 }
 
 describe('useAnnotationListRows', () => {
-  it('merges every kind into one list, newest first', () => {
-    const items: AnnotationItem[] = [
-      {
-        id: 'release:1.0.0',
-        kind: 'release',
-        category: 'release',
-        start: 1,
-        title: '1.0.0',
-      },
-      {
-        id: 'flag:1',
-        kind: 'flag',
-        category: 'feature_flag_change',
-        start: 3,
-        title: 'new-checkout',
-      },
-      annotation('outage', 2),
-    ];
-
-    const {result} = renderHookWithProviders(() => useAnnotationListRows(items));
-
-    expect(result.current.rows.map(({id}) => id)).toEqual([
-      'flag:1',
-      'outage',
-      'release:1.0.0',
-    ]);
+  beforeEach(() => {
+    MockApiClient.clearMockResponses();
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({datetime: {period: '14d', start: null, end: null, utc: false}})
+    );
   });
 
-  it('puts pinned annotations first', () => {
-    const items = [annotation('newest', 3), annotation('pinned', 1, true)];
+  it('requests the first page of enabled types, newest and pinned first', async () => {
+    const request = MockApiClient.addMockResponse({
+      url: LIST_URL,
+      body: {data: [flagChange('1')]},
+    });
 
-    const {result} = renderHookWithProviders(() => useAnnotationListRows(items));
+    const {result} = renderListRows();
 
-    expect(result.current.rows.map(({id}) => id)).toEqual(['pinned', 'newest']);
+    await waitFor(() =>
+      expect(result.current.rows).toEqual([expect.objectContaining({id: 'flag:1'})])
+    );
+    const {query} = request.mock.calls[0][1];
+    expect(query).toMatchObject({
+      statsPeriod: '14d',
+      scope: ['spans', 'global'],
+      annotationType: ['releases', 'feature_flag_change'],
+      sort: '-timestamp',
+      pin: 'pinned',
+      pageSize: 15,
+    });
+    expect(query).not.toHaveProperty('annotationCursor');
+    expect(query).not.toHaveProperty('releaseCursor');
   });
 
-  it('groups by kind in reverse when ascending, keeping pinned annotations first', () => {
-    const items: AnnotationItem[] = [
-      annotation('custom-2', 2),
-      {...annotation('outage', 5), category: 'infrastructure_change'},
-      {id: 'release', kind: 'release', category: 'release', start: 1, title: 'release'},
-      annotation('custom-3', 3),
-      annotation('pinned', 0, true),
-    ];
+  it('requests only the shown layers, the selected types and the sort', async () => {
+    const request = MockApiClient.addMockResponse({url: LIST_URL, body: {data: []}});
 
-    const {result} = renderHookWithProviders(() => useAnnotationListRows(items), {
-      initialRouterConfig: {
-        location: {pathname: '/', query: {contextSort: 'kind', contextSortDir: 'asc'}},
+    renderListRows({
+      annotationKinds: ['release', 'flag'],
+      query: {
+        contextTypes: 'feature_flag_change',
+        contextSort: 'kind',
+        contextSortDir: 'asc',
       },
     });
 
-    expect(result.current.rows.map(({id}) => id)).toEqual([
-      'pinned',
-      'custom-2',
-      'custom-3',
-      'outage',
-      'release',
-    ]);
+    await waitFor(() => expect(request).toHaveBeenCalled());
+    const {query} = request.mock.calls[0][1];
+    expect(query).toMatchObject({
+      annotationType: ['feature_flag_change'],
+      sort: 'annotationType',
+    });
   });
 
-  it('filters to the selected types and counts every type', () => {
-    const items: AnnotationItem[] = [
-      {...annotation('outage', 2), category: 'infrastructure_change'},
-      annotation('deploy', 1),
-      annotation('rollback', 3),
-    ];
+  it('requests nothing when no type is left to list', () => {
+    const request = MockApiClient.addMockResponse({url: LIST_URL, body: {data: []}});
 
-    const {result} = renderHookWithProviders(() => useAnnotationListRows(items), {
-      initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'custom'}}},
+    const {result} = renderListRows({annotationKinds: ['timeseriesAnnotation']});
+
+    expect(request).not.toHaveBeenCalled();
+    expect(result.current.rows).toEqual([]);
+  });
+
+  it('starts over on the first page when the sort changes', async () => {
+    MockApiClient.addMockResponse({
+      url: LIST_URL,
+      body: {data: [flagChange('1')], annotationCursor: 'next-annotations'},
+    });
+    MockApiClient.addMockResponse({
+      url: LIST_URL,
+      match: [MockApiClient.matchQuery({annotationCursor: 'next-annotations'})],
+      body: {data: [flagChange('2')]},
     });
 
-    expect(result.current.rows.map(({id}) => id)).toEqual(['rollback', 'deploy']);
-    expect(result.current.total).toBe(2);
-    expect(result.current.categoryCounts).toEqual([
-      {category: 'infrastructure_change', count: 1},
-      {category: 'custom', count: 2},
-    ]);
-  });
+    const {result, router} = renderListRows();
+    await waitFor(() => expect(result.current.hasNext).toBe(true));
+    act(() => result.current.goToPage(1));
+    await waitFor(() => expect(result.current.hasPrevious).toBe(true));
 
-  it('goes back to the first page when the types change', async () => {
-    const items = Array.from({length: 20}, (_, index) =>
-      annotation(`annotation-${index}`, index)
+    act(() => result.current.setSort('time', 'asc'));
+
+    await waitFor(() => expect(router.location.query.contextSortDir).toBe('asc'));
+    expect(result.current.hasPrevious).toBe(false);
+    await waitFor(() =>
+      expect(result.current.rows).toEqual([expect.objectContaining({id: 'flag:1'})])
     );
-
-    const {result, router} = renderHookWithProviders(() => useAnnotationListRows(items), {
-      initialRouterConfig: {location: {pathname: '/', query: {contextPage: '1'}}},
-    });
-
-    act(() => result.current.setTypes(['custom']));
-
-    await waitFor(() => expect(router.location.query.contextTypes).toBe('custom'));
-    expect(router.location.query.contextPage).toBeUndefined();
-  });
-
-  it('clamps the page to the last one', () => {
-    const items = Array.from({length: 20}, (_, index) =>
-      annotation(`annotation-${index}`, index)
-    );
-
-    const {result} = renderHookWithProviders(() => useAnnotationListRows(items), {
-      initialRouterConfig: {location: {pathname: '/', query: {contextPage: '5'}}},
-    });
-
-    expect(result.current.page).toBe(1);
-    expect(result.current.pageCount).toBe(2);
-    expect(result.current.rows.map(({id}) => id)).toEqual([
-      'annotation-4',
-      'annotation-3',
-      'annotation-2',
-      'annotation-1',
-      'annotation-0',
-    ]);
-  });
-
-  it('pages within the selected annotations, starting on the first page', () => {
-    const items = Array.from({length: 20}, (_, index) =>
-      annotation(`annotation-${index}`, index)
-    );
-    const isSelected = (item: AnnotationItem) => item.start >= 4;
-
-    const {result} = renderHookWithProviders(() =>
-      useAnnotationListRows(items, isSelected)
-    );
-
-    expect(result.current.page).toBe(0);
-    expect(result.current.pageCount).toBe(2);
-    expect(result.current.rows[0]!.id).toBe('annotation-19');
   });
 });

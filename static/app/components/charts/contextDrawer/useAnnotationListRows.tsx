@@ -1,10 +1,31 @@
-import {parseAsArrayOf, parseAsInteger, parseAsStringLiteral, useQueryStates} from 'nuqs';
+import {useState} from 'react';
+import {keepPreviousData, skipToken, useQuery} from '@tanstack/react-query';
+import {parseAsArrayOf, parseAsStringLiteral, useQueryStates} from 'nuqs';
 
-import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
+import {
+  ANNOTATION_CATEGORIES,
+  annotationKindOf,
+} from 'sentry/components/charts/annotations/kinds';
+import {
+  annotationTypeParam,
+  DATASET_SCOPES,
+  enabledAnnotationCategories,
+  timeseriesAnnotationToItem,
+  type AnnotationListRow,
+} from 'sentry/components/charts/annotations/timeseriesAnnotation';
 import type {
   AnnotationCategory,
-  AnnotationItem,
+  AnnotationKind,
 } from 'sentry/components/charts/annotations/types';
+import {chartStaleTime} from 'sentry/components/charts/chartStaleTime';
+import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {getUtcDateString} from 'sentry/utils/dates';
+import {defined} from 'sentry/utils/defined';
+import type {DiscoverDatasets} from 'sentry/utils/discover/types';
+import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import {useOrganization} from 'sentry/utils/useOrganization';
 
 const CATEGORY_ORDER = Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[];
 const SORTS = ['time', 'kind'] as const;
@@ -13,81 +34,112 @@ const SORT_DIRECTIONS = ['asc', 'desc'] as const;
 export type AnnotationListSort = (typeof SORTS)[number];
 export type AnnotationListSortDirection = (typeof SORT_DIRECTIONS)[number];
 
+const SORT_FIELDS: Record<AnnotationListSort, string> = {
+  time: 'timestamp',
+  kind: 'annotationType',
+};
+
 export const ANNOTATION_LIST_PARSERS = {
-  contextPage: parseAsInteger,
   contextTypes: parseAsArrayOf(parseAsStringLiteral(CATEGORY_ORDER)),
   contextSort: parseAsStringLiteral(SORTS).withDefault('time'),
   contextSortDir: parseAsStringLiteral(SORT_DIRECTIONS).withDefault('desc'),
 };
 
-const PER_PAGE = 15;
+const PAGE_SIZE = 15;
 
-function compareAnnotations(
-  a: AnnotationItem,
-  b: AnnotationItem,
-  sort: AnnotationListSort,
-  direction: AnnotationListSortDirection
-) {
-  const byKind =
-    sort === 'kind'
-      ? CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)
-      : 0;
-  const order = byKind || b.start - a.start;
-  return direction === 'desc' ? order : -order;
+interface AnnotationListCursors {
+  annotationCursor?: string;
+  releaseCursor?: string;
 }
 
-export function useAnnotationListRows(
-  items: readonly AnnotationItem[],
-  isSelected?: (item: AnnotationItem) => boolean
-) {
-  const [
-    {contextPage: pageParam, contextTypes, contextSort: sort, contextSortDir: direction},
-    setQuery,
-  ] = useQueryStates(ANNOTATION_LIST_PARSERS, {history: 'replace'});
+interface AnnotationListPage extends AnnotationListCursors {
+  data: AnnotationListRow[];
+}
 
-  const matchesTypes = (item: AnnotationItem) =>
-    !contextTypes || contextTypes.includes(item.category);
-  const listedItems = isSelected ? items.filter(isSelected) : items;
+interface UseAnnotationListRowsParams {
+  annotationKinds: readonly AnnotationKind[];
+  dataset: DiscoverDatasets;
+  focus: TimeRange | null;
+  interval: string;
+}
 
-  // Keep filtered types listed when none are in range, so the menu shows the filter.
-  const categoryCounts = CATEGORY_ORDER.filter(
-    category =>
-      contextTypes?.includes(category) ||
-      listedItems.some(item => item.category === category)
-  ).map(category => ({
-    category,
-    count: listedItems.filter(item => item.category === category).length,
-  }));
-  const filtered = listedItems.filter(matchesTypes);
+/**
+ * One page of the annotations list, read from the server in its sort order
+ * with pinned annotations first
+ */
+export function useAnnotationListRows({
+  annotationKinds,
+  dataset,
+  focus,
+  interval,
+}: UseAnnotationListRowsParams) {
+  const organization = useOrganization();
+  const {selection} = usePageFilters();
+  const [{contextTypes, contextSort: sort, contextSortDir: direction}, setQuery] =
+    useQueryStates(ANNOTATION_LIST_PARSERS, {history: 'replace'});
 
-  const sorted = filtered.toSorted(
-    (a, b) =>
-      Number(b.pinned ?? false) - Number(a.pinned ?? false) ||
-      compareAnnotations(a, b, sort, direction)
-  );
+  const datasetScope = DATASET_SCOPES[dataset];
+  const annotationTypes = enabledAnnotationCategories(organization)
+    .filter(
+      category =>
+        annotationKinds.includes(annotationKindOf(category)) &&
+        (!contextTypes || contextTypes.includes(category))
+    )
+    .map(annotationTypeParam);
+  const isEnabled = defined(datasetScope) && annotationTypes.length > 0;
 
-  const pageCount = Math.ceil(filtered.length / PER_PAGE);
-  const page = Math.min(Math.max(pageParam ?? 0, 0), Math.max(pageCount - 1, 0));
-  const rows = sorted.slice(page * PER_PAGE, (page + 1) * PER_PAGE);
+  const query = {
+    ...(focus
+      ? {start: getUtcDateString(focus.start), end: getUtcDateString(focus.end)}
+      : normalizeDateTimeParams(selection.datetime)),
+    project: selection.projects,
+    environment: selection.environments,
+    scope: [datasetScope, 'global'],
+    annotationType: annotationTypes,
+    sort: `${direction === 'desc' ? '-' : ''}${SORT_FIELDS[sort]}`,
+    pin: 'pinned',
+    pageSize: PAGE_SIZE,
+  };
+
+  const queryKey = JSON.stringify(query);
+  const [pages, setPages] = useState<{
+    cursors: AnnotationListCursors[];
+    queryKey: string;
+  }>({queryKey, cursors: []});
+  const cursorStack = pages.queryKey === queryKey ? pages.cursors : [];
+
+  const {data, isPlaceholderData} = useQuery({
+    ...apiOptions.as<AnnotationListPage>()(
+      '/organizations/$organizationIdOrSlug/timeseries-annotations/',
+      {
+        path: isEnabled ? {organizationIdOrSlug: organization.slug} : skipToken,
+        query: {...query, ...cursorStack.at(-1)},
+        staleTime: chartStaleTime(selection.datetime, interval),
+      }
+    ),
+    placeholderData: keepPreviousData,
+  });
+  const {data: rows, ...nextCursors}: AnnotationListPage = (isEnabled
+    ? data
+    : undefined) ?? {data: []};
 
   return {
-    chartItems: items.filter(matchesTypes),
-    rows,
-    page,
-    pageCount,
-    total: filtered.length,
-    categoryCounts,
+    rows: rows.map(timeseriesAnnotationToItem),
+    hasPrevious: cursorStack.length > 0,
+    hasNext:
+      !isPlaceholderData &&
+      (defined(nextCursors.annotationCursor) || defined(nextCursors.releaseCursor)),
+    goToPage: (delta: -1 | 1) =>
+      setPages({
+        queryKey,
+        cursors: delta === 1 ? [...cursorStack, nextCursors] : cursorStack.slice(0, -1),
+      }),
     selectedTypes: contextTypes,
     sort,
     direction,
-    setPage: (nextPage: number) => void setQuery({contextPage: nextPage}),
     setTypes: (types: AnnotationCategory[] | null) =>
-      void setQuery({contextTypes: types, contextPage: null}),
+      void setQuery({contextTypes: types}),
     setSort: (nextSort: AnnotationListSort, nextDirection: AnnotationListSortDirection) =>
-      void setQuery({
-        contextSort: nextSort,
-        contextSortDir: nextDirection,
-        contextPage: null,
-      }),
+      void setQuery({contextSort: nextSort, contextSortDir: nextDirection}),
   };
 }

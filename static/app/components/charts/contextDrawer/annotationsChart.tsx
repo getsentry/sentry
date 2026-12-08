@@ -26,7 +26,6 @@ import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/p
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
 
 import type {AnnotationCategoryColors} from './annotationCategoryColors';
-import {ANNOTATION_LIST_PARSERS} from './useAnnotationListRows';
 
 const STACK_NAME = 'annotations';
 const FOCUS_AREA_NAME = 'focus';
@@ -139,7 +138,7 @@ export function AnnotationsChart({
   timeRange,
 }: AnnotationsChartProps) {
   const [{contextStart, contextEnd}, setFocusQuery] = useQueryStates(
-    {...ANNOTATION_FOCUS_PARSERS, contextPage: ANNOTATION_LIST_PARSERS.contextPage},
+    ANNOTATION_FOCUS_PARSERS,
     {history: 'replace'}
   );
   const {start: rangeStart, end: rangeEnd} = timeRange;
@@ -152,7 +151,7 @@ export function AnnotationsChart({
     useBarsPerAnnotationBucket(containerRef, (bounds.end - bounds.start) / intervalMs);
   const focusBucket = useCallback(
     ({start, end}: TimeRange) =>
-      void setFocusQuery({contextStart: start, contextEnd: end, contextPage: null}),
+      void setFocusQuery({contextStart: start, contextEnd: end}),
     [setFocusQuery]
   );
   const [hoveredChip, setHoveredChip] = useState<number | null>(null);

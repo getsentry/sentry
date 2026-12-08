@@ -19,6 +19,7 @@ import type {
   AnnotationCategory,
   AnnotationCount,
   AnnotationItem,
+  AnnotationKind,
 } from 'sentry/components/charts/annotations/types';
 import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
 import {Count} from 'sentry/components/count';
@@ -30,6 +31,7 @@ import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAna
 import {defined} from 'sentry/utils/defined';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
+import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {
@@ -50,17 +52,23 @@ import {
 
 const CATEGORY_ORDER = Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[];
 
+function intersectRanges(a: TimeRange, b: TimeRange): TimeRange | null {
+  const start = Math.max(a.start, b.start);
+  const end = Math.min(a.end, b.end);
+  return start < end ? {start, end} : null;
+}
+
 interface AnnotationsPanelProps {
+  annotationKinds: readonly AnnotationKind[];
   counts: readonly AnnotationCount[];
   dataset: DiscoverDatasets;
   interval: string;
-  items: readonly AnnotationItem[];
   pinned: readonly AnnotationItem[];
   source: DroppedDataAnalyticsSource;
 }
 
 export function AnnotationsPanel({
-  items,
+  annotationKinds,
   counts,
   pinned,
   dataset,
@@ -72,30 +80,37 @@ export function AnnotationsPanel({
   const {since, until} = usePageFilterDates();
   const timeRange = {start: since.getTime(), end: until.getTime()};
   const [{contextStart, contextEnd}] = useQueryStates(ANNOTATION_FOCUS_PARSERS);
-  const isSelected =
+  const selectedChip =
     defined(contextStart) && defined(contextEnd)
-      ? ({start}: {start: number}) => {
+      ? {start: contextStart, end: contextEnd}
+      : null;
+  // The chip can start before the page's time range or, after the range
+  // changes, miss it altogether
+  const focus = selectedChip && intersectRanges(selectedChip, timeRange);
+  const focusedCounts =
+    selectedChip && focus
+      ? counts.filter(({start}) => {
           const bucket = getAnnotationBucket(
             start,
             intervalToMilliseconds(interval),
             timeRange
           );
-          return bucket >= contextStart && bucket < contextEnd;
-        }
-      : undefined;
+          return bucket >= selectedChip.start && bucket < selectedChip.end;
+        })
+      : counts;
+
   const {
     rows,
-    page,
-    pageCount,
+    hasPrevious,
+    hasNext,
+    goToPage,
     selectedTypes,
     sort,
     direction,
-    setPage,
     setTypes,
     setSort,
-  } = useAnnotationListRows(items, isSelected);
+  } = useAnnotationListRows({annotationKinds, dataset, interval, focus});
 
-  const focusedCounts = isSelected ? counts.filter(isSelected) : counts;
   const categoryCounts = CATEGORY_ORDER.filter(
     category =>
       selectedTypes?.includes(category) ||
@@ -296,9 +311,9 @@ export function AnnotationsPanel({
           <AnnotationsList
             rows={rows}
             colors={iconColors}
-            page={page}
-            pageCount={pageCount}
-            onPageChange={setPage}
+            hasPrevious={hasPrevious}
+            hasNext={hasNext}
+            onPageChange={goToPage}
           />
         )}
       </Stack>

@@ -777,40 +777,47 @@ describe('useChartContextDrawer', () => {
       });
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/timeseries-annotations/`,
-        body: [
-          {
-            id: '1',
-            organizationId: '1',
-            projectId: null,
-            environmentId: null,
-            startTimestamp: '2026-11-03T13:00:00Z',
-            endTimestamp: null,
-            intervalType: 'point',
-            annotationType: 'feature_flag_change',
-            scope: 'global',
-            severity: 'low',
-            pinned: false,
-            title: 'new-checkout updated',
-            description: "Feature flag 'new-checkout' updated via LaunchDarkly",
-            tags: {flag: 'new-checkout', action: 'updated'},
-            createdBy: null,
-            createdByLabel: 'feature-flag-webhook',
-            dateAdded: '2026-11-03T13:00:00Z',
-            dateUpdated: '2026-11-03T13:00:00Z',
-          } satisfies TimeseriesAnnotation,
-          ...['ui@1.0.0', 'ui@1.1.0'].map((version, index): AnnotationListRow => ({
-            id: String(900 + index),
-            organizationId: '1',
-            annotationType: 'releases',
-            startTimestamp: `2026-11-0${index + 3}T12:00:00Z`,
-            endTimestamp: null,
-            intervalType: 'point',
-            pinned: false,
-            title: version,
-            description: `Release '${version}' created`,
-            dateAdded: `2026-11-0${index + 3}T12:00:00Z`,
-          })),
-        ],
+        body: {
+          data: [
+            {
+              id: '1',
+              organizationId: '1',
+              projectId: null,
+              environmentId: null,
+              startTimestamp: '2026-11-03T13:00:00Z',
+              endTimestamp: null,
+              intervalType: 'point',
+              annotationType: 'feature_flag_change',
+              scope: 'global',
+              severity: 'low',
+              pinned: false,
+              title: 'new-checkout updated',
+              description: "Feature flag 'new-checkout' updated via LaunchDarkly",
+              tags: {flag: 'new-checkout', action: 'updated'},
+              createdBy: null,
+              createdByLabel: 'feature-flag-webhook',
+              dateAdded: '2026-11-03T13:00:00Z',
+              dateUpdated: '2026-11-03T13:00:00Z',
+            } satisfies TimeseriesAnnotation,
+            ...['ui@1.0.0', 'ui@1.1.0'].map((version, index): AnnotationListRow => ({
+              id: String(900 + index),
+              organizationId: '1',
+              annotationType: 'releases',
+              startTimestamp: `2026-11-0${index + 3}T12:00:00Z`,
+              endTimestamp: null,
+              intervalType: 'point',
+              pinned: false,
+              title: version,
+              description: `Release '${version}' created`,
+              dateAdded: `2026-11-0${index + 3}T12:00:00Z`,
+            })),
+          ],
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/timeseries-annotations/`,
+        match: [MockApiClient.matchQuery({annotationType: ['releases']})],
+        body: {data: []},
       });
     });
 
@@ -965,7 +972,6 @@ describe('useChartContextDrawer', () => {
               query: {
                 droppedData: 'spans',
                 contextTab: 'annotations',
-                contextPage: '1',
                 contextTypes: 'release',
                 contextSort: 'kind',
                 contextSortDir: 'asc',
@@ -983,7 +989,6 @@ describe('useChartContextDrawer', () => {
 
       await waitFor(() => expect(router.location.query.droppedData).toBeUndefined());
       expect(router.location.query.contextTab).toBeUndefined();
-      expect(router.location.query.contextPage).toBeUndefined();
       expect(router.location.query.contextTypes).toBeUndefined();
       expect(router.location.query.contextSort).toBeUndefined();
       expect(router.location.query.contextSortDir).toBeUndefined();
