@@ -1230,7 +1230,7 @@ interface ReprocessingStatusDetails {
   pendingEvents: number;
 }
 
-export interface UserParticipant extends User {
+interface UserParticipant extends User {
   type: 'user';
 }
 
