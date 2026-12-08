@@ -71,9 +71,10 @@ SAVE_EVENT_NODESTORE_TIMEOUT_SECONDS = 25.0
 PERSIST_RETRY_ATTEMPTS = 3
 PERSIST_RETRY_DELAY_SECONDS = 5 * 60
 
-# Each `retry_persist_error_event` attempt gets about one 5s nodestore attempt.
-# A retry that runs while Bigtable is still down then gives up quickly and frees
-# its worker, which it shares with fresh events, and waits for the next retry.
+# Shorter than `SAVE_EVENT_NODESTORE_TIMEOUT_SECONDS` on purpose: each
+# `retry_persist_error_event` attempt gets about one 5s nodestore attempt. A retry
+# that runs while Bigtable is still down then gives up quickly and frees its worker,
+# which it shares with fresh events, and waits for the next retry.
 PERSIST_RETRY_NODESTORE_TIMEOUT_SECONDS = 5.0
 
 
@@ -710,7 +711,7 @@ def _do_save_event(
                             persist_failure.state is None
                             or all_attachments
                             or not in_rollout_group(
-                                "store.save-event.persist-retry.rollout", cleanup_event_id
+                                "store.save-event-error.persist-retry.rollout", cleanup_event_id
                             )
                         ):
                             raise
@@ -822,6 +823,7 @@ def retry_persist_error_event(state: PersistRetryState, **kwargs: Any) -> None:
         result = "success"
     except BigtableTransientError:
         # Taskworker retries this error while attempts remain (see `Retry(on=...)`).
+        # Then `finally` leaves cleanup to the last attempt.
         retrying = task is not None and task.retries_remaining
         raise
     except (Organization.DoesNotExist, Project.DoesNotExist, Group.DoesNotExist):

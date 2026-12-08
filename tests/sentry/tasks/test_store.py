@@ -670,14 +670,14 @@ def _task_state(retries_remaining: bool) -> CurrentTaskState:
 
 
 @django_db_all
-def test_save_event_retries_transient_nodestore_failure(default_project: Project) -> None:
+@override_options({"store.save-event-error.persist-retry.rollout": 1.0})
+@mock.patch("sentry.event_manager.eventstream.backend.insert")
+def test_save_event_retries_transient_nodestore_failure(
+    mock_insert: MagicMock, default_project: Project
+) -> None:
     cache_key = _store_error_event(default_project)
 
-    with (
-        override_options({"store.save-event.persist-retry.rollout": 1.0}),
-        mock.patch("sentry.event_manager.eventstream.backend.insert") as mock_insert,
-        BurstTaskRunner() as burst,
-    ):
+    with BurstTaskRunner() as burst:
         with mock.patch.object(NodeData, "save", side_effect=_time_out_write):
             save_event(cache_key=cache_key, start_time=time())
 
@@ -699,14 +699,14 @@ def test_save_event_retries_transient_nodestore_failure(default_project: Project
 
 
 @django_db_all
-def test_retry_persist_error_event_follows_merged_group(default_project: Project) -> None:
+@override_options({"store.save-event-error.persist-retry.rollout": 1.0})
+@mock.patch("sentry.event_manager.eventstream.backend.insert")
+def test_retry_persist_error_event_follows_merged_group(
+    mock_insert: MagicMock, default_project: Project
+) -> None:
     cache_key = _store_error_event(default_project)
 
-    with (
-        override_options({"store.save-event.persist-retry.rollout": 1.0}),
-        mock.patch("sentry.event_manager.eventstream.backend.insert") as mock_insert,
-        BurstTaskRunner() as burst,
-    ):
+    with BurstTaskRunner() as burst:
         with mock.patch.object(NodeData, "save", side_effect=_time_out_write):
             save_event(cache_key=cache_key, start_time=time())
 
@@ -725,14 +725,14 @@ def test_retry_persist_error_event_follows_merged_group(default_project: Project
 
 
 @django_db_all
-def test_retry_persist_error_event_drops_event_of_deleted_group(default_project: Project) -> None:
+@override_options({"store.save-event-error.persist-retry.rollout": 1.0})
+@mock.patch("sentry.event_manager.eventstream.backend.insert")
+def test_retry_persist_error_event_drops_event_of_deleted_group(
+    mock_insert: MagicMock, default_project: Project
+) -> None:
     cache_key = _store_error_event(default_project)
 
-    with (
-        override_options({"store.save-event.persist-retry.rollout": 1.0}),
-        mock.patch("sentry.event_manager.eventstream.backend.insert") as mock_insert,
-        BurstTaskRunner() as burst,
-    ):
+    with BurstTaskRunner() as burst:
         with mock.patch.object(NodeData, "save", side_effect=_time_out_write):
             save_event(cache_key=cache_key, start_time=time())
 
@@ -748,8 +748,10 @@ def test_retry_persist_error_event_drops_event_of_deleted_group(default_project:
 
 
 @django_db_all
+@override_options({"store.save-event-error.persist-retry.rollout": 1.0})
+@mock.patch("sentry.event_manager.eventstream.backend.insert")
 def test_retry_persist_error_event_retries_until_attempts_run_out(
-    default_project: Project,
+    mock_insert: MagicMock, default_project: Project
 ) -> None:
     cache_key = _store_error_event(default_project)
     write_timeouts = []
@@ -759,8 +761,6 @@ def test_retry_persist_error_event_retries_until_attempts_run_out(
         _time_out_write()
 
     with (
-        override_options({"store.save-event.persist-retry.rollout": 1.0}),
-        mock.patch("sentry.event_manager.eventstream.backend.insert") as mock_insert,
         mock.patch.object(NodeData, "save", side_effect=time_out),
         BurstTaskRunner() as burst,
     ):
@@ -799,13 +799,13 @@ def test_retry_persist_error_event_retries_until_attempts_run_out(
 
 
 @django_db_all
+@override_options({"store.save-event-error.persist-retry.rollout": 0.0})
 def test_save_event_raises_nodestore_failure_outside_retry_rollout(
     default_project: Project,
 ) -> None:
     cache_key = _store_error_event(default_project)
 
     with (
-        override_options({"store.save-event.persist-retry.rollout": 0.0}),
         mock.patch.object(NodeData, "save", side_effect=_time_out_write),
         BurstTaskRunner() as burst,
         pytest.raises(BigtableTransientError),

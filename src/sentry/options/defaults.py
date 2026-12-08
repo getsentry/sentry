@@ -1192,7 +1192,7 @@ register(
 # Bigtable error, is finished later in `retry_persist_error_event` instead of dropped.
 # 0 turns retries off.
 register(
-    "store.save-event.persist-retry.rollout",
+    "store.save-event-error.persist-retry.rollout",
     type=Float,
     default=0.0,
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
