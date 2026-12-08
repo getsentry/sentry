@@ -16,8 +16,8 @@ import {useNavigationTour} from './navigationTour';
 import {usePrimaryNavigation} from './primaryNavigationContext';
 import {useSettingsNavigation} from './useSettingsNavigation';
 
-// TODO: Set to the settings navigation GA date. Users who join after it don't see the tour.
-const TOUR_SETTINGS_NAV_DATE_THRESHOLD = new Date(2027, 11, 1);
+// The settings navigation GA date. Users who join after it never saw the old navigation.
+const TOUR_SETTINGS_NAV_DATE_THRESHOLD = new Date(2026, 11, 3);
 
 // Must match the guide key registered in `src/sentry/assistant/guides.py`.
 const SETTINGS_NAVIGATION_TOUR_GUIDE_KEY = 'tour.settings_navigation';
