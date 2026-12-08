@@ -763,6 +763,18 @@ describe('useChartContextDrawer', () => {
   describe('annotation tabs', () => {
     beforeEach(() => {
       mockDroppedData(10, '14d');
+      const bucketStart = Date.parse('2026-11-03T12:00:00Z') / 1000;
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/timeseries-annotations/stats/`,
+        body: [
+          {
+            bucketStart,
+            bucketEnd: bucketStart + 3600,
+            releases: 2,
+            feature_flag_change: 1,
+          },
+        ],
+      });
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/timeseries-annotations/`,
         body: [
