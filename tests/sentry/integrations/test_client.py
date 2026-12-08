@@ -1,23 +1,50 @@
 import errno
 import os
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from typing import Any
 from unittest import TestCase, mock
 
+import boto3
+import orjson
 import pytest
 import responses
+from botocore.stub import Stubber
+from cryptography.fernet import Fernet
+from django.test import override_settings
 from requests import Response
 from requests.exceptions import ConnectionError, HTTPError, Timeout
 from requests.sessions import Session
 from urllib3.exceptions import InvalidChunkLength
 from urllib3.response import HTTPResponse
 
+from sentry.integrations.aws.client import (
+    AWS_EXTERNAL_ID_MESSAGE,
+    AWS_MCP_TOKEN_MESSAGE,
+    AWS_ROLE_ACCESS_MESSAGE,
+    AWS_STATUS_CONNECTED,
+    AWS_STATUS_ERROR,
+    SEER_SESSION_POLICY,
+    AwsMcpTokenAccessError,
+    AwsRoleAccessError,
+    AwsVerifyConnectionResult,
+    build_cloudformation_template,
+    get_mcp_url,
+    issue_seer_token,
+    parse_role_arn,
+    verify_aws_connection,
+)
 from sentry.integrations.client import ApiClient
 from sentry.shared_integrations.exceptions import (
     ApiConnectionResetError,
     ApiError,
     ApiHostError,
     ApiTimeoutError,
+    IntegrationConfigurationError,
+    IntegrationError,
 )
 from sentry.shared_integrations.response.base import BaseApiResponse
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.options import override_options
 
 
@@ -479,3 +506,357 @@ class ApiClientTest(TestCase):
                 verify=False,
                 cert=None,
             )
+
+
+AWS_TEST_ENCRYPT_KEY = Fernet.generate_key().decode()
+AWS_TEST_ROLE_ARN = "arn:aws:iam::123456789012:role/sentry-seer/SentrySeer"
+AWS_TEST_PRINCIPAL_ARN = "arn:aws:iam::987654321098:role/SeerWorkload"
+AWS_TEST_EXTERNAL_ID = "11111111-1111-4111-8111-111111111111"
+AWS_TEST_TOKEN_URL = "https://us-east-1.oauth.signin.aws/v1/token?x-amz-client-auth-method=iam"
+
+
+@pytest.mark.parametrize(
+    "role_arn",
+    [
+        "arn:aws:iam::123456789012:user/service-account",
+        "arn:aws:iam::123456789012:root",
+        "arn:aws-cn:iam::123456789012:role/Seer",
+        "arn:aws:iam::123:role/Seer",
+        "arn:aws:iam::123456789012:role/Seer\ntrailing",
+        "https://example.com/role/Seer",
+        # Outside the path Seer's workload role may assume, including the AWS Lambda
+        # integration's role, which trusts Sentry's whole AWS account.
+        "arn:aws:iam::123456789012:role/Seer",
+        "arn:aws:iam::123456789012:role/SentryRole",
+        "arn:aws:iam::123456789012:role/service-role/Seer",
+        "arn:aws:iam::123456789012:role/sentry-seer",
+        "arn:aws:iam::123456789012:role/sentry-seer-other/Seer",
+        "arn:aws:iam::123456789012:role/other/sentry-seer/Seer",
+        None,
+    ],
+)
+def test_aws_role_arn_rejects_roles_seer_may_not_assume(role_arn: str | None) -> None:
+    with pytest.raises(IntegrationConfigurationError, match="IAM role"):
+        parse_role_arn(role_arn)
+
+
+@pytest.mark.parametrize(
+    "role_arn",
+    [
+        "arn:aws:iam::123456789012:role/sentry-seer/Seer",
+        "arn:aws:iam::123456789012:role/sentry-seer/nested/Seer",
+    ],
+)
+def test_aws_role_arn_requires_the_seer_path(role_arn: str) -> None:
+    assert parse_role_arn(f" {role_arn} ") == role_arn
+
+
+def test_aws_cloudformation_template_creates_the_role_under_the_seer_path() -> None:
+    template = build_cloudformation_template(AWS_TEST_PRINCIPAL_ARN, AWS_TEST_EXTERNAL_ID)
+    assert template["Resources"]["SeerRole"]["Properties"]["Path"] == "/sentry-seer/"
+
+
+@pytest.mark.parametrize("region", ["us-gov-west-1", "cn-north-1", "us-east-1.example.com", ""])
+def test_aws_mcp_url_rejects_unsupported_regions(region: str) -> None:
+    with pytest.raises(IntegrationConfigurationError, match="supported AWS MCP region"):
+        get_mcp_url(region)
+
+
+@pytest.fixture
+def aws_sts() -> Iterator[Stubber]:
+    client = boto3.client(
+        "sts",
+        region_name="us-east-1",
+        aws_access_key_id="source",
+        aws_secret_access_key="source-secret",
+    )
+    with (
+        Stubber(client) as stubber,
+        mock.patch("sentry.integrations.aws.client.boto3.client", return_value=client),
+        override_options({"aws-seer.principal-arn": AWS_TEST_PRINCIPAL_ARN}),
+        override_settings(SEER_GHE_ENCRYPT_KEY=AWS_TEST_ENCRYPT_KEY),
+    ):
+        yield stubber
+        stubber.assert_no_pending_responses()
+
+
+@pytest.fixture
+def aws_signin() -> Iterator[responses.RequestsMock]:
+    """AWS Sign-In, exchanging the customer-role session for an AWS MCP token."""
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as signin:
+        signin.post(
+            AWS_TEST_TOKEN_URL,
+            json={"access_token": "synthetic-mcp-token", "token_type": "Bearer", "expires_in": 880},
+        )
+        yield signin
+
+
+def _aws_caller(
+    sts: Stubber, arn: str = "arn:aws:sts::987654321098:assumed-role/SeerWorkload/runtime"
+) -> None:
+    sts.add_response(
+        "get_caller_identity", {"Arn": arn, "Account": "987654321098", "UserId": "source"}, {}
+    )
+
+
+def _aws_assume(sts: Stubber) -> None:
+    """The only assumption that may succeed: the stored external ID under the session policy."""
+    sts.add_response(
+        "assume_role",
+        {
+            "Credentials": {
+                "AccessKeyId": "ASIATEMPORARYEXAMPLE1",
+                "SecretAccessKey": "synthetic-secret-key",
+                "SessionToken": "synthetic-session-token",
+                "Expiration": datetime.now(UTC) + timedelta(minutes=15),
+            }
+        },
+        {
+            "RoleArn": AWS_TEST_ROLE_ARN,
+            "RoleSessionName": "SentrySeerTelemetry",
+            "DurationSeconds": 900,
+            "ExternalId": AWS_TEST_EXTERNAL_ID,
+            "Policy": SEER_SESSION_POLICY,
+        },
+    )
+
+
+def _aws_decrypt(encrypted_authorization: str) -> str:
+    return Fernet(AWS_TEST_ENCRYPT_KEY.encode()).decrypt(encrypted_authorization.encode()).decode()
+
+
+def _aws_verify() -> AwsVerifyConnectionResult:
+    return verify_aws_connection(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+
+
+def _aws_error(message: str) -> AwsVerifyConnectionResult:
+    return {
+        "connection_status": AWS_STATUS_ERROR,
+        "error_detail": message,
+        "verified_principal_arn": AWS_TEST_PRINCIPAL_ARN,
+    }
+
+
+def test_aws_session_policy_is_the_template_policy_and_nothing_else() -> None:
+    template = build_cloudformation_template(AWS_TEST_PRINCIPAL_ARN, AWS_TEST_EXTERNAL_ID)
+    telemetry, mcp_token = template["Resources"]["SeerRole"]["Properties"]["Policies"][0][
+        "PolicyDocument"
+    ]["Statement"]
+    assert mcp_token == {
+        "Effect": "Allow",
+        "Action": "signin:CreateOAuth2Token",
+        "Resource": "arn:aws:signin:*:*:service-principal/aws-mcp.amazonaws.com",
+    }
+    assert orjson.loads(SEER_SESSION_POLICY)["Statement"] == [
+        telemetry,
+        mcp_token,
+        {
+            "Effect": "Deny",
+            "NotAction": [*telemetry["Action"], "signin:CreateOAuth2Token"],
+            "Resource": "*",
+        },
+    ]
+    # STS rejects a longer inline session policy.
+    assert len(SEER_SESSION_POLICY) <= 2048
+
+
+def test_aws_connection_verifies_trust_and_mcp_token_issuance(
+    aws_sts: Stubber, aws_signin: responses.RequestsMock
+) -> None:
+    _aws_caller(aws_sts)
+    _aws_assume(aws_sts)
+    aws_sts.add_client_error("assume_role", "AccessDenied")
+    aws_sts.add_client_error("assume_role", "AccessDenied")
+
+    assert _aws_verify() == {
+        "connection_status": AWS_STATUS_CONNECTED,
+        "error_detail": None,
+        "verified_principal_arn": AWS_TEST_PRINCIPAL_ARN,
+    }
+    assert len(aws_signin.calls) == 1
+
+
+def test_aws_mcp_token_is_requested_by_the_customer_role_session(
+    aws_sts: Stubber, aws_signin: responses.RequestsMock
+) -> None:
+    _aws_caller(aws_sts)
+    _aws_assume(aws_sts)
+    issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+
+    (call,) = aws_signin.calls
+    assert orjson.loads(call.request.body) == {
+        "grant_type": "client_credentials",
+        "resource": "aws-mcp.amazonaws.com",
+    }
+    assert call.request.headers["X-Amz-Security-Token"] == "synthetic-session-token"
+    assert call.request.headers["Authorization"].startswith(
+        "AWS4-HMAC-SHA256 Credential=ASIATEMPORARYEXAMPLE1/"
+    )
+    assert "/us-east-1/signin/aws4_request" in call.request.headers["Authorization"]
+
+
+def test_aws_connection_reports_a_role_that_cannot_be_assumed(
+    aws_sts: Stubber, aws_signin: responses.RequestsMock
+) -> None:
+    _aws_caller(aws_sts)
+    aws_sts.add_client_error("assume_role", "AccessDenied", "private diagnostic")
+    assert _aws_verify() == _aws_error(AWS_ROLE_ACCESS_MESSAGE)
+    assert len(aws_signin.calls) == 0
+
+
+def _aws_refuse_token(signin: responses.RequestsMock) -> None:
+    signin.replace(
+        responses.POST,
+        AWS_TEST_TOKEN_URL,
+        status=403,
+        headers={"x-amzn-errortype": "AccessDeniedException"},
+        json={"error": "INSUFFICIENT_PERMISSIONS", "message": "private diagnostic"},
+    )
+
+
+def test_aws_connection_reports_a_role_that_may_not_request_an_mcp_token(
+    aws_sts: Stubber, aws_signin: responses.RequestsMock
+) -> None:
+    _aws_caller(aws_sts)
+    _aws_assume(aws_sts)
+    aws_sts.add_client_error("assume_role", "AccessDenied")
+    aws_sts.add_client_error("assume_role", "AccessDenied")
+    _aws_refuse_token(aws_signin)
+    assert _aws_verify() == _aws_error(AWS_MCP_TOKEN_MESSAGE)
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        {"status": 500, "json": {"error": "server_error", "message": "private diagnostic"}},
+        {"status": 429, "json": {"error": "rate_exceeded", "message": "private diagnostic"}},
+        {"status": 200, "body": "not json"},
+        {"status": 200, "json": {"token_type": "Bearer", "expires_in": 880}},
+        {"status": 200, "json": {"access_token": "", "token_type": "Bearer", "expires_in": 880}},
+        {"body": ConnectionError("private diagnostic")},
+    ],
+)
+def test_aws_issues_no_token_when_sign_in_fails(
+    aws_sts: Stubber, aws_signin: responses.RequestsMock, response: dict[str, Any]
+) -> None:
+    _aws_caller(aws_sts)
+    _aws_assume(aws_sts)
+    aws_signin.replace(responses.POST, AWS_TEST_TOKEN_URL, **response)
+    with pytest.raises(IntegrationError) as excinfo:
+        issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+    assert not isinstance(excinfo.value, AwsMcpTokenAccessError)
+    assert "private diagnostic" not in str(excinfo.value.message)
+
+
+@pytest.mark.parametrize("accepts_missing_external_id", [True, False])
+def test_aws_connection_requires_the_role_to_enforce_the_external_id(
+    aws_sts: Stubber,
+    aws_signin: responses.RequestsMock,
+    accepts_missing_external_id: bool,
+) -> None:
+    _aws_caller(aws_sts)
+    _aws_assume(aws_sts)
+    if not accepts_missing_external_id:
+        aws_sts.add_client_error("assume_role", "AccessDenied")
+    aws_sts.add_response("assume_role", {})
+    assert _aws_verify() == _aws_error(AWS_EXTERNAL_ID_MESSAGE)
+    assert len(aws_signin.calls) == 0
+
+
+@pytest.mark.parametrize("failed_call", ["get_caller_identity", "assume_role", "negative_check"])
+def test_aws_throttling_proves_nothing_about_the_role(aws_sts: Stubber, failed_call: str) -> None:
+    if failed_call == "get_caller_identity":
+        aws_sts.add_client_error("get_caller_identity", "Throttling")
+    else:
+        _aws_caller(aws_sts)
+        if failed_call == "negative_check":
+            _aws_assume(aws_sts)
+        aws_sts.add_client_error("assume_role", "Throttling", "private diagnostic")
+    with pytest.raises(IntegrationError) as excinfo:
+        _aws_verify()
+    assert "private diagnostic" not in str(excinfo.value.message)
+
+
+@pytest.mark.parametrize(
+    "caller",
+    [
+        "arn:aws:iam::987654321098:user/SeerWorkload",
+        "arn:aws:sts::111111111111:assumed-role/SeerWorkload/runtime",
+        "arn:aws:sts::987654321098:assumed-role/WrongRole/runtime",
+    ],
+)
+def test_aws_rejects_ambient_credentials_for_another_principal(
+    aws_sts: Stubber, caller: str
+) -> None:
+    _aws_caller(aws_sts, caller)
+    with pytest.raises(IntegrationConfigurationError, match="not configured"):
+        _aws_verify()
+    with pytest.raises(IntegrationConfigurationError, match="not configured"):
+        _aws_caller(aws_sts, caller)
+        issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [{"aws-seer.principal-arn": ""}, {"SEER_GHE_ENCRYPT_KEY": ""}],
+)
+def test_aws_requires_sentry_workload_configuration(
+    aws_sts: Stubber, missing: dict[str, str]
+) -> None:
+    unset = (
+        override_settings(**missing)
+        if "SEER_GHE_ENCRYPT_KEY" in missing
+        else (override_options(missing))
+    )
+    with unset:
+        with pytest.raises(IntegrationConfigurationError, match="not configured"):
+            _aws_verify()
+        with pytest.raises(IntegrationConfigurationError, match="not configured"):
+            issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+
+
+@freeze_time()
+def test_aws_issues_seer_an_encrypted_mcp_token(
+    aws_sts: Stubber, aws_signin: responses.RequestsMock
+) -> None:
+    _aws_caller(aws_sts)
+    _aws_assume(aws_sts)
+    token = issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+    assert token["expires"] == int(datetime.now(UTC).timestamp()) + 880
+    assert _aws_decrypt(token["encrypted_authorization"]) == "Bearer synthetic-mcp-token"
+
+
+def test_aws_issues_no_token_once_the_role_refuses_sentry(
+    aws_sts: Stubber, aws_signin: responses.RequestsMock
+) -> None:
+    _aws_caller(aws_sts)
+    aws_sts.add_client_error("assume_role", "AccessDenied")
+    with pytest.raises(AwsRoleAccessError):
+        issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+    assert len(aws_signin.calls) == 0
+
+    _aws_caller(aws_sts)
+    _aws_assume(aws_sts)
+    _aws_refuse_token(aws_signin)
+    with pytest.raises(AwsMcpTokenAccessError):
+        issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+
+
+def test_aws_cloudformation_provisions_scoped_machine_identity() -> None:
+    template = build_cloudformation_template(AWS_TEST_PRINCIPAL_ARN, AWS_TEST_EXTERNAL_ID)
+    role = template["Resources"]["SeerRole"]
+    assert role["Type"] == "AWS::IAM::Role"
+    properties = role["Properties"]
+    assert properties["AssumeRolePolicyDocument"]["Statement"] == [
+        {
+            "Effect": "Allow",
+            "Principal": {"AWS": AWS_TEST_PRINCIPAL_ARN},
+            "Action": "sts:AssumeRole",
+            "Condition": {"StringEquals": {"sts:ExternalId": AWS_TEST_EXTERNAL_ID}},
+        }
+    ]
+    actions = properties["Policies"][0]["PolicyDocument"]["Statement"][0]["Action"]
+    assert "logs:StartQuery" in actions
+    assert "cloudwatch:GetMetricData" in actions
+    assert not set(actions) & {"iam:*", "secretsmanager:GetSecretValue", "ssm:GetParameter", "*"}
+    assert template["Outputs"]["RoleArn"]["Value"] == {"Fn::GetAtt": ["SeerRole", "Arn"]}

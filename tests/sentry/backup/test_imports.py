@@ -34,6 +34,7 @@ from sentry.backup.imports import (
 )
 from sentry.backup.scopes import ExportScope, ImportScope, RelocationScope
 from sentry.backup.services.import_export.model import RpcImportErrorKind
+from sentry.integrations.models.aws_seer_external_id import AwsSeerExternalId
 from sentry.integrations.models.integration import Integration
 from sentry.models.apitoken import DEFAULT_EXPIRATION, ApiToken, generate_token
 from sentry.models.importchunk import (
@@ -907,14 +908,27 @@ class ScopingTests(ImportTestCase):
             == RegionImportChunk.objects.values("import_uuid").first()
         )
 
+    def test_organization_import_skips_aws_external_id(self) -> None:
+        self.create_exhaustive_instance(is_superadmin=True)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = self.export_to_tmp_file_and_clear_database(tmp_dir)
+            with open(tmp_path, "rb") as tmp_file:
+                import_in_organization_scope(tmp_file, printer=NOOP_PRINTER)
+
+        assert Organization.objects.filter(slug="test-org").exists()
+        assert not AwsSeerExternalId.objects.exists()
+
     def test_global_import_scoping(self) -> None:
         self.create_exhaustive_instance(is_superadmin=True)
+        external_id = AwsSeerExternalId.objects.get().external_id
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = self.export_to_tmp_file_and_clear_database(tmp_dir)
             with open(tmp_path, "rb") as tmp_file:
                 import_in_global_scope(tmp_file, printer=NOOP_PRINTER)
                 self.verify_model_inclusion(ImportScope.Global)
+
+        assert AwsSeerExternalId.objects.get().external_id == external_id
 
         # Test that the import UUID is auto-assigned properly.
         with assume_test_silo_mode(SiloMode.CONTROL):

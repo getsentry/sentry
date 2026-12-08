@@ -1,0 +1,396 @@
+from __future__ import annotations
+
+import logging
+import re
+import time
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any, TypedDict
+
+import boto3
+import orjson
+from botocore.auth import SigV4Auth
+from botocore.awsrequest import AWSRequest
+from botocore.client import Config
+from botocore.credentials import Credentials
+from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
+from django.conf import settings
+from requests.exceptions import RequestException
+
+from sentry import options
+from sentry.http import safe_urlopen
+from sentry.seer.utils import encrypt_access_token_for_seer
+from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
+
+logger = logging.getLogger(__name__)
+
+# Regions hosting the managed AWS MCP server, not the regions it can query.
+AWS_MCP_REGIONS = (
+    "us-east-1",
+    "us-west-2",
+    "ap-southeast-1",
+    "ap-southeast-2",
+    "ap-northeast-1",
+    "eu-central-1",
+    "eu-west-1",
+    "eu-west-2",
+)
+AWS_ROLE_ARN_RE = re.compile(
+    r"arn:aws:iam::[0-9]{12}:role/(?:[A-Za-z0-9_+=,.@-]+/)*[A-Za-z0-9_+=,.@-]{1,64}"
+)
+# Sentry's workload role may assume only roles under this IAM path (see the role policy
+# in getsentry/ops). Other roles that trust Sentry's AWS account, such as the AWS Lambda
+# integration's SentryRole, are outside it and so are unreachable for Seer.
+AWS_CUSTOMER_ROLE_PATH = "/sentry-seer/"
+AWS_ROLE_ARN_MESSAGE = (
+    f"Enter the ARN of an AWS IAM role created under the {AWS_CUSTOMER_ROLE_PATH} path."
+)
+AWS_ROLE_ACCESS_MESSAGE = (
+    "Could not assume the AWS role. Check the role ARN and trust policy, then try again."
+)
+AWS_EXTERNAL_ID_MESSAGE = (
+    "The AWS role must require the Sentry external ID in its trust policy. "
+    "Update the trust policy and try again."
+)
+AWS_MCP_TOKEN_MESSAGE = (
+    "The AWS role must allow signin:CreateOAuth2Token for the AWS MCP server. "
+    "Update the role policy and try again."
+)
+AWS_VERIFICATION_MESSAGE = "Could not verify the AWS connection. Try again."
+AWS_NOT_CONFIGURED_MESSAGE = "AWS for Seer is not configured. Contact support to enable it."
+
+# Verification statuses stored in the org integration config.
+AWS_STATUS_UNVERIFIED = "unverified"
+AWS_STATUS_CONNECTED = "connected"
+AWS_STATUS_ERROR = "error"
+
+SEER_TELEMETRY_ACTIONS = [
+    "cloudwatch:DescribeAlarms",
+    "cloudwatch:GetMetricData",
+    "cloudwatch:GetMetricStatistics",
+    "cloudwatch:ListMetrics",
+    "logs:DescribeLogGroups",
+    "logs:DescribeLogStreams",
+    "logs:FilterLogEvents",
+    "logs:GetLogEvents",
+    "logs:GetQueryResults",
+    "logs:StartQuery",
+    "logs:StopQuery",
+    "xray:BatchGetTraces",
+    "xray:GetServiceGraph",
+    "xray:GetTraceSummaries",
+    "ec2:DescribeInstances",
+    "ec2:DescribeInstanceStatus",
+    "ecs:DescribeClusters",
+    "ecs:DescribeServices",
+    "ecs:DescribeTasks",
+    "ecs:ListClusters",
+    "ecs:ListServices",
+    "ecs:ListTasks",
+]
+# The AWS MCP server accepts a bearer token that AWS Sign-In issues to a session
+# holding this permission. Seer authenticates with that token, never the session.
+AWS_MCP_TOKEN_RESOURCE = "aws-mcp.amazonaws.com"
+SEER_MCP_TOKEN_ACTION = "signin:CreateOAuth2Token"
+SEER_MCP_TOKEN_STATEMENT = {
+    "Effect": "Allow",
+    "Action": SEER_MCP_TOKEN_ACTION,
+    "Resource": f"arn:aws:signin:*:*:service-principal/{AWS_MCP_TOKEN_RESOURCE}",
+}
+# Supplied on every customer-role assumption, so the customer's role policy cannot
+# widen a session beyond the template's actions. The explicit denial also constrains
+# resource policies that grant directly to a session, and forbids role chaining.
+SEER_SESSION_POLICY = orjson.dumps(
+    {
+        "Version": "2012-10-17",
+        "Statement": [
+            {"Effect": "Allow", "Action": SEER_TELEMETRY_ACTIONS, "Resource": "*"},
+            SEER_MCP_TOKEN_STATEMENT,
+            {
+                "Effect": "Deny",
+                "NotAction": [*SEER_TELEMETRY_ACTIONS, SEER_MCP_TOKEN_ACTION],
+                "Resource": "*",
+            },
+        ],
+    }
+).decode()
+SEER_SESSION_SECONDS = 900
+
+
+def _parse_iam_role_arn(value: Any) -> str:
+    if not isinstance(value, str) or len(value.strip()) > 2048:
+        raise IntegrationConfigurationError(AWS_ROLE_ARN_MESSAGE)
+    value = value.strip()
+    if not AWS_ROLE_ARN_RE.fullmatch(value):
+        raise IntegrationConfigurationError(AWS_ROLE_ARN_MESSAGE)
+    return value
+
+
+def parse_role_arn(value: Any) -> str:
+    """Validate a customer role ARN, which must sit under `AWS_CUSTOMER_ROLE_PATH`."""
+    value = _parse_iam_role_arn(value)
+    if not value.split(":role", 1)[1].startswith(AWS_CUSTOMER_ROLE_PATH):
+        raise IntegrationConfigurationError(AWS_ROLE_ARN_MESSAGE)
+    return value
+
+
+def get_sentry_principal_arn() -> str:
+    principal_arn = options.get("aws-seer.principal-arn")
+    if not principal_arn:
+        raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE)
+    return _parse_iam_role_arn(principal_arn)
+
+
+def get_mcp_url(region: str) -> str:
+    if region not in AWS_MCP_REGIONS:
+        raise IntegrationConfigurationError("Select a supported AWS MCP region.")
+    return f"https://aws-mcp.{region}.api.aws/mcp"
+
+
+def build_cloudformation_template(principal_arn: str, external_id: str) -> dict[str, Any]:
+    """Provision a customer-owned machine identity without creating access keys."""
+    return {
+        "AWSTemplateFormatVersion": "2010-09-09",
+        "Description": "Read infrastructure telemetry for Sentry Seer investigations",
+        "Resources": {
+            "SeerRole": {
+                "Type": "AWS::IAM::Role",
+                "Properties": {
+                    "Path": AWS_CUSTOMER_ROLE_PATH,
+                    "MaxSessionDuration": 3600,
+                    "AssumeRolePolicyDocument": {
+                        "Version": "2012-10-17",
+                        "Statement": [
+                            {
+                                "Effect": "Allow",
+                                "Principal": {"AWS": principal_arn},
+                                "Action": "sts:AssumeRole",
+                                "Condition": {"StringEquals": {"sts:ExternalId": external_id}},
+                            }
+                        ],
+                    },
+                    "Policies": [
+                        {
+                            "PolicyName": "SeerTelemetry",
+                            "PolicyDocument": {
+                                "Version": "2012-10-17",
+                                "Statement": [
+                                    {
+                                        "Effect": "Allow",
+                                        "Action": SEER_TELEMETRY_ACTIONS,
+                                        "Resource": "*",
+                                    },
+                                    SEER_MCP_TOKEN_STATEMENT,
+                                ],
+                            },
+                        }
+                    ],
+                },
+            }
+        },
+        "Outputs": {"RoleArn": {"Value": {"Fn::GetAtt": ["SeerRole", "Arn"]}}},
+    }
+
+
+class AwsRoleAccessError(IntegrationError):
+    """AWS refused to let Sentry's workload role assume the customer's role."""
+
+
+class AwsMcpTokenAccessError(IntegrationError):
+    """AWS refused to issue the customer role's session an AWS MCP token."""
+
+
+@contextmanager
+def _sts_client(region: str, principal_arn: str) -> Iterator[Any]:
+    """An STS client that is known to act as the configured workload role.
+
+    `aws-seer.principal-arn` asserts an identity; it is not a credential source. The
+    SDK credential chain must already resolve to that role.
+    """
+    client = boto3.client(
+        "sts",
+        region_name=region,
+        endpoint_url=f"https://sts.{region}.amazonaws.com",
+        config=Config(connect_timeout=5, read_timeout=10, retries={"max_attempts": 0}),
+    )
+    try:
+        try:
+            caller_arn = client.get_caller_identity()["Arn"]
+        except (NoCredentialsError, ClientError):
+            logger.exception("aws.workload_identity_unavailable")
+            raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE) from None
+        account_id = principal_arn.split(":")[4]
+        role_name = principal_arn.rsplit("/", 1)[1]
+        if not caller_arn.startswith(f"arn:aws:sts::{account_id}:assumed-role/{role_name}/"):
+            logger.error("aws.workload_identity_mismatch")
+            raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE)
+        yield client
+    finally:
+        client.close()
+
+
+def _assume_role(client: Any, role_arn: str, **external_id: str) -> dict[str, Any]:
+    return client.assume_role(
+        RoleArn=role_arn,
+        RoleSessionName="SentrySeerTelemetry",
+        DurationSeconds=SEER_SESSION_SECONDS,
+        Policy=SEER_SESSION_POLICY,
+        **external_id,
+    )
+
+
+def _is_access_denied(error: ClientError) -> bool:
+    return error.response.get("Error", {}).get("Code") == "AccessDenied"
+
+
+def _assume_customer_role(client: Any, role_arn: str, external_id: str) -> dict[str, Any]:
+    try:
+        return _assume_role(client, role_arn, ExternalId=external_id)["Credentials"]
+    except ClientError as error:
+        if _is_access_denied(error):
+            raise AwsRoleAccessError(AWS_ROLE_ACCESS_MESSAGE) from None
+        raise
+
+
+def _requires_external_id(client: Any, role_arn: str) -> bool:
+    """Whether the role refuses assumption without this organization's external ID."""
+    for wrong_external_id in ({}, {"ExternalId": str(uuid.uuid4())}):
+        try:
+            _assume_role(client, role_arn, **wrong_external_id)
+        except ClientError as error:
+            # Only an explicit refusal proves the condition; throttling does not.
+            if not _is_access_denied(error):
+                raise
+        else:
+            return False
+    return True
+
+
+class AwsSeerToken(TypedDict):
+    # The `Authorization` header for the AWS MCP server, readable only by Seer.
+    encrypted_authorization: str
+    expires: int
+
+
+def _create_mcp_token(credentials: dict[str, Any], region: str) -> AwsSeerToken:
+    """Exchange the customer-role session for a bearer token the AWS MCP server accepts.
+
+    AWS Sign-In's `CreateOAuth2TokenWithIAM`, signed by hand: the pinned botocore
+    predates the `signin` service model. The token is bound to the session, so it
+    carries the session's lifetime (at most `SEER_SESSION_SECONDS`).
+    """
+    body = orjson.dumps({"grant_type": "client_credentials", "resource": AWS_MCP_TOKEN_RESOURCE})
+    request = AWSRequest(
+        method="POST",
+        url=f"https://{region}.oauth.signin.aws/v1/token?x-amz-client-auth-method=iam",
+        data=body,
+        headers={"Content-Type": "application/json"},
+    )
+    SigV4Auth(
+        Credentials(
+            credentials["AccessKeyId"], credentials["SecretAccessKey"], credentials["SessionToken"]
+        ),
+        "signin",
+        region,
+    ).add_auth(request)
+    try:
+        response = safe_urlopen(
+            request.url, method="POST", data=body, headers=dict(request.headers), timeout=10
+        )
+    except RequestException:
+        logger.exception("aws.mcp_token_request_error")
+        raise IntegrationError(AWS_VERIFICATION_MESSAGE) from None
+    if response.status_code != 200:
+        error_type = response.headers.get("x-amzn-errortype", "")
+        logger.error(
+            "aws.mcp_token_failed",
+            extra={"status_code": response.status_code, "error_type": error_type},
+        )
+        if response.status_code == 403 or error_type.startswith("AccessDenied"):
+            raise AwsMcpTokenAccessError(AWS_MCP_TOKEN_MESSAGE)
+        raise IntegrationError(AWS_VERIFICATION_MESSAGE)
+    try:
+        token = orjson.loads(response.content)
+        access_token, expires_in = token["access_token"], token["expires_in"]
+    except (orjson.JSONDecodeError, KeyError, TypeError):
+        logger.error("aws.mcp_token_invalid_response")
+        raise IntegrationError(AWS_VERIFICATION_MESSAGE) from None
+    if not isinstance(access_token, str) or not access_token or not isinstance(expires_in, int):
+        logger.error("aws.mcp_token_invalid_response")
+        raise IntegrationError(AWS_VERIFICATION_MESSAGE)
+    encrypted_authorization = encrypt_access_token_for_seer(f"Bearer {access_token}")
+    if encrypted_authorization is None:
+        raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE)
+    return {
+        "encrypted_authorization": encrypted_authorization,
+        "expires": int(time.time()) + expires_in,
+    }
+
+
+def issue_seer_token(role_arn: str, external_id: str, region: str) -> AwsSeerToken:
+    """Assume the customer's role and issue Seer a short-lived AWS MCP token for it.
+
+    Cell silo only, like `verify_aws_connection`. Neither the session nor the token
+    is stored.
+
+    Raises `IntegrationConfigurationError` when this cell's workload identity is not
+    configured, `AwsRoleAccessError` when AWS refuses the assumption,
+    `AwsMcpTokenAccessError` when it refuses the token, and `IntegrationError` when
+    AWS cannot be reached.
+    """
+    principal_arn = get_sentry_principal_arn()
+    role_arn = parse_role_arn(role_arn)
+    get_mcp_url(region)
+    if not settings.SEER_GHE_ENCRYPT_KEY:
+        raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE)
+    try:
+        with _sts_client(region, principal_arn) as client:
+            credentials = _assume_customer_role(client, role_arn, external_id)
+    except (BotoCoreError, ClientError):
+        logger.exception("aws.assume_role_failed")
+        raise IntegrationError(AWS_VERIFICATION_MESSAGE) from None
+    return _create_mcp_token(credentials, region)
+
+
+class AwsVerifyConnectionResult(TypedDict):
+    verified_principal_arn: str
+    connection_status: str  # AWS_STATUS_CONNECTED or AWS_STATUS_ERROR
+    # A fixed, user-facing message from this module; never AWS's text.
+    error_detail: str | None
+
+
+def verify_aws_connection(
+    role_arn: str, external_id: str, region: str
+) -> AwsVerifyConnectionResult:
+    """Verify the role enforces the external ID and can issue an AWS MCP token in this cell."""
+    principal_arn = get_sentry_principal_arn()
+    role_arn = parse_role_arn(role_arn)
+    get_mcp_url(region)
+    if not settings.SEER_GHE_ENCRYPT_KEY:
+        raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE)
+
+    def result(error_detail: str | None) -> AwsVerifyConnectionResult:
+        return {
+            "verified_principal_arn": principal_arn,
+            "connection_status": AWS_STATUS_ERROR if error_detail else AWS_STATUS_CONNECTED,
+            "error_detail": error_detail,
+        }
+
+    try:
+        with _sts_client(region, principal_arn) as client:
+            credentials = _assume_customer_role(client, role_arn, external_id)
+            if not _requires_external_id(client, role_arn):
+                return result(AWS_EXTERNAL_ID_MESSAGE)
+    except AwsRoleAccessError:
+        return result(AWS_ROLE_ACCESS_MESSAGE)
+    except (BotoCoreError, ClientError):
+        logger.exception("aws.verify_role_failed")
+        raise IntegrationError(AWS_VERIFICATION_MESSAGE) from None
+
+    try:
+        _create_mcp_token(credentials, region)
+    except AwsMcpTokenAccessError:
+        return result(AWS_MCP_TOKEN_MESSAGE)
+
+    return result(None)
