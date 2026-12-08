@@ -81,7 +81,11 @@ import {INBOX_AUTOFIX_CATEGORY_FILTER} from './utils';
 
 const TITLE = t('Inbox');
 const ISSUE_LIMIT = 10;
-const inboxQueryParsers = {assignment: assignmentFilterParser, preview: parseAsString};
+const SELECTED_ISSUE_QUERY_PARAM = 'preview';
+const inboxQueryParsers = {
+  assignment: assignmentFilterParser,
+  [SELECTED_ISSUE_QUERY_PARAM]: parseAsString,
+};
 const serializeInboxQuery = createSerializer(inboxQueryParsers);
 const INBOX_SPLIT_SIZE_STORAGE_KEY = 'inbox-split-size';
 const INBOX_DEFAULT_SIZE = 480;
