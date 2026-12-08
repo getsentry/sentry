@@ -31,6 +31,8 @@ interface PrIterationFeedbackFormProps {
   groupId: string;
   onClose?: () => void;
   referrer?: string;
+  /** The latest iteration stopped partway, and the form continues it. */
+  resumesStoppedIteration?: boolean;
   runId?: SeerExplorerRunId;
 }
 
@@ -39,6 +41,7 @@ export function PrIterationFeedbackForm({
   groupId,
   runId,
   referrer,
+  resumesStoppedIteration,
   onClose,
 }: PrIterationFeedbackFormProps) {
   const organization = useOrganization();
@@ -54,7 +57,16 @@ export function PrIterationFeedbackForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitButtonRef = useRef<HTMLButtonElement>(null);
 
-  const prompt = t('Anything else you want to see on your PR?');
+  const prompt = resumesStoppedIteration
+    ? t('Seer can pick up where it stopped. Anything else you want to see on your PR?')
+    : t('Anything else you want to see on your PR?');
+  const placeholder = resumesStoppedIteration
+    ? t(
+        'Tell Seer to continue, or add anything else you want it to do. Hit ENTER to submit.'
+      )
+    : t(
+        'Give Seer additional context to improve your pull request and make changes to your code. Hit ENTER to submit.'
+      );
   // A disabled control fires no pointer events, so the tooltip hangs off the
   // wrapper element rather than the control itself. A paused run takes no
   // feedback whatever the org's credits.
@@ -114,9 +126,7 @@ export function PrIterationFeedbackForm({
             autosize
             rows={2}
             maxLength={AUTOFIX_USER_CONTEXT_MAX_LENGTH}
-            placeholder={t(
-              'Give Seer additional context to improve your pull request and make changes to your code. Hit ENTER to submit.'
-            )}
+            placeholder={placeholder}
             value={feedback}
             disabled={disabled || isSubmitting}
             onChange={event => setFeedback(event.target.value)}

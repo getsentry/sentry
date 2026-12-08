@@ -19,6 +19,7 @@ from sentry.grouping.grouptype import ErrorGroupType
 from sentry.incidents.models.alert_rule import AlertRule
 from sentry.integrations.models.gcp_service_account import GcpServiceAccount
 from sentry.integrations.models.integration import Integration
+from sentry.integrations.models.jira_connect_client_key import JiraConnectClientKey
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.services.integration import RpcIntegration
 from sentry.integrations.types import IntegrationProviderSlug
@@ -118,6 +119,8 @@ if TYPE_CHECKING:
         InvestigationOrchestrationCommand,
         InvestigationOrchestrationEvent,
         InvestigationOrchestrationRun,
+        WorkflowNodeRun,
+        WorkflowRun,
     )
     from sentry.issues.models.issuemergeoperation import IssueMergeOperation, IssueUnmergeOperation
     from sentry.models.apiapplication import ApiApplication
@@ -165,6 +168,7 @@ if TYPE_CHECKING:
         NotebookFavoriteUser,
         NotebookProject,
         NotebookSeen,
+        NotebookWorkflowRun,
     )
     from sentry.notifications.models.inboxitem import InboxItem
     from sentry.notifications.models.inboxitemevent import InboxItemEvent
@@ -348,6 +352,15 @@ class Fixtures:
         self, *args: Any, **kwargs: Any
     ) -> InvestigationOrchestrationRun:
         return Factories.create_investigation_orchestration_run(*args, **kwargs)
+
+    def create_workflow_run(self, *args: Any, **kwargs: Any) -> WorkflowRun:
+        return Factories.create_workflow_run(*args, **kwargs)
+
+    def create_workflow_node_run(self, *args: Any, **kwargs: Any) -> WorkflowNodeRun:
+        return Factories.create_workflow_node_run(*args, **kwargs)
+
+    def create_notebook_workflow_run(self, *args: Any, **kwargs: Any) -> NotebookWorkflowRun:
+        return Factories.create_notebook_workflow_run(*args, **kwargs)
 
     def create_investigation_orchestration_event(
         self, *args: Any, **kwargs: Any
@@ -960,6 +973,9 @@ class Fixtures:
     ) -> Integration:
         """Create an integration and add an organization."""
         return Factories.create_integration(organization, external_id, oi_params, **kwargs)
+
+    def create_jira_connect_client_key(self, *args: Any, **kwargs: Any) -> JiraConnectClientKey:
+        return Factories.create_jira_connect_client_key(*args, **kwargs)
 
     def create_gcp_service_account(self, *args: Any, **kwargs: Any) -> GcpServiceAccount:
         return Factories.create_gcp_service_account(*args, **kwargs)

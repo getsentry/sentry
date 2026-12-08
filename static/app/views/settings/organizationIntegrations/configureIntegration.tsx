@@ -411,7 +411,7 @@ function IntegrationTabContent({
   }
 }
 
-function ConfigureIntegration() {
+export default function ConfigureIntegration() {
   const navigate = useNavigate();
   const [{tab: tabParam}, setQueryParams] = useQueryStates({
     tab: parseAsString,
@@ -704,5 +704,3 @@ function PagerdutyAddServicesButton({
 const TabsContainer = styled('div')`
   margin-bottom: ${p => p.theme.space.xl};
 `;
-
-export default ConfigureIntegration;

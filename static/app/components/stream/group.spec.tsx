@@ -4,7 +4,8 @@ import {ProjectFixture} from 'sentry-fixture/project';
 
 import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table} from '@sentry/scraps/table';
+
 import {GuideStore} from 'sentry/stores/guideStore';
 import {EventOrGroupType} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
@@ -18,9 +19,9 @@ jest.mock('sentry/utils/analytics');
 
 function StreamGroupInTable(props: ComponentProps<typeof StreamGroup>) {
   return (
-    <SimpleTable>
+    <Table>
       <StreamGroup {...props} />
-    </SimpleTable>
+    </Table>
   );
 }
 

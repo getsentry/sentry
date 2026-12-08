@@ -2,6 +2,7 @@ import type {StripeConstructor} from '@stripe/stripe-js';
 
 import type {DATA_CATEGORY_INFO} from 'sentry/constants';
 import type {DataCategory, DataCategoryInfo} from 'sentry/types/core';
+import type {Project} from 'sentry/types/project';
 
 declare global {
   interface Window {
@@ -1006,4 +1007,15 @@ export type BillingSeatAssignment = {
   projectId: number;
   seatIdentifier: string;
   status: SeatStatus;
+};
+
+/**
+ * A manual ingestion pause, as returned by `/_admin/customers/{org}/pauses/`.
+ */
+export type ManualPause = {
+  category: string | null;
+  dateCreated: string;
+  id: string;
+  project: Pick<Project, 'id' | 'slug'> | null;
+  reason: string;
 };
