@@ -104,11 +104,16 @@ def anomaly_investigation_title(input: AnomalyInput) -> str:
     SELECT ... FROM users (production)". No values: the evidence doesn't give their units.
     """
     evidence = input["evidence"]
-    subject = _anomaly_subject(Signal(evidence["signal"]), Metric(evidence["metric"]))
+    signal = Signal(evidence["signal"])
+    subject = _anomaly_subject(signal, Metric(evidence["metric"]))
     change = _anomaly_change(ChangeType(evidence["change_type"]))
     words = ["Investigating", subject, change]
     if dimension := evidence.get("dimension_value"):
-        words += ["on", _shorten(dimension)]
+        words.append("on")
+        # New issues are sliced by issue ID, which alone reads as a bare number.
+        if signal == Signal.NEW_ISSUE:
+            words.append("issue")
+        words.append(_shorten(dimension))
     if input["environment"]:
         words.append(f"({input['environment']})")
     return " ".join(words)

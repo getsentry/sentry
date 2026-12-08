@@ -61,6 +61,23 @@ def _anomaly(evidence: AnomalyEvidence, environment: str = "production") -> Anom
             "production",
             "Investigating requests went silent (production)",
         ),
+        (
+            {
+                "signal": Signal.NEW_ISSUE,
+                "change_type": ChangeType.NEW_FAILURE_MODE,
+                "started_at": "2025-01-01T11:57:00",
+                "metric": Metric.COUNT,
+                "dimension_value": "12345",
+                "series": {
+                    "dataset": "errors",
+                    "aggregate": "count()",
+                    "query": "",
+                    "group_by": "issue.id",
+                },
+            },
+            "production",
+            "Investigating errors new failure on issue 12345 (production)",
+        ),
     ],
 )
 def test_anomaly_title_names_what_moved(
