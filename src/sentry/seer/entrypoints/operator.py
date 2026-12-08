@@ -209,7 +209,7 @@ class SeerAutofixOperator[CachePayloadT]:
         return True
 
     def _handle_trigger_autofix_permission_error(
-        self, *, lifecycle: EventLifecycle, error: SeerPermissionError
+        self, *, lifecycle: EventLifecycle, error: SeerPermissionError, org_slug: str
     ) -> None:
         """
         The organization lost Seer access (e.g. AI features were disabled) after the
@@ -220,7 +220,12 @@ class SeerAutofixOperator[CachePayloadT]:
             interaction_type=SeerOperatorInteractionType.ENTRYPOINT_ON_TRIGGER_AUTOFIX_ERROR,
             entrypoint_key=self.entrypoint.key,
         ).capture():
-            self.entrypoint.on_trigger_autofix_error(error=str(error))
+            self.entrypoint.on_trigger_autofix_error(
+                error=(
+                    f"Seer has been disabled for organization `{org_slug}`, "
+                    "please enable Seer in your organization settings."
+                )
+            )
         lifecycle.record_halt(halt_reason=error)
 
     def trigger_autofix(
@@ -289,7 +294,9 @@ class SeerAutofixOperator[CachePayloadT]:
                     else None
                 )
             except SeerPermissionError as e:
-                self._handle_trigger_autofix_permission_error(lifecycle=lifecycle, error=e)
+                self._handle_trigger_autofix_permission_error(
+                    lifecycle=lifecycle, error=e, org_slug=group.organization.slug
+                )
                 return
             except Exception as e:
                 with SeerOperatorEventLifecycleMetric(
@@ -400,7 +407,9 @@ class SeerAutofixOperator[CachePayloadT]:
                 lifecycle.record_halt(halt_reason="not_enough_seer_credits")
                 return
             except SeerPermissionError as e:
-                self._handle_trigger_autofix_permission_error(lifecycle=lifecycle, error=e)
+                self._handle_trigger_autofix_permission_error(
+                    lifecycle=lifecycle, error=e, org_slug=group.organization.slug
+                )
                 return
             except Exception as e:
                 with SeerOperatorEventLifecycleMetric(

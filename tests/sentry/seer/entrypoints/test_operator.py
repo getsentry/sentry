@@ -413,7 +413,10 @@ class SeerOperatorTest(TestCase):
         )
 
         mock_trigger_autofix.assert_not_called()
-        assert self.entrypoint.autofix_errors == ["AI features are disabled for this organization."]
+        assert self.entrypoint.autofix_errors == [
+            f"Seer has been disabled for organization `{self.group.organization.slug}`, "
+            "please enable Seer in your organization settings."
+        ]
         assert self.entrypoint.autofix_run_ids == []
         outcomes = [call.args[0] for call in mock_record.call_args_list]
         assert EventLifecycleOutcome.HALTED in outcomes
