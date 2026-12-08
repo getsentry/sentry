@@ -539,6 +539,13 @@ register(
     default=False,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Page size of the Snuba query that the bulk replay deletion task runs per activation.
+register(
+    "replay.bulk-delete.batch-size",
+    type=NonNegativeInt,
+    default=100,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Trace sampling rates for replay summary endpoint.
 register(
     "replay.endpoints.project_replay_summary.trace_sample_rate_post",
