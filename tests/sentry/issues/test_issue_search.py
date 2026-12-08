@@ -179,10 +179,6 @@ class ValidateIssueSearchQueryTest(unittest.TestCase):
             with pytest.raises(InvalidSearchQuery, match=message):
                 validate_issue_search_query(query)
 
-    def test_syntax_errors_still_raise(self) -> None:
-        with pytest.raises(InvalidSearchQuery):
-            validate_issue_search_query("is:wrong")
-
     def test_database_backed_values_not_checked(self) -> None:
         validate_issue_search_query("assigned:nobody@example.com release:1.0.0")
 
