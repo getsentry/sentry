@@ -229,7 +229,8 @@ class SeerWorkflowCreateTest(TestCase):
             )
             assert workflow.action_settings == action_settings
 
-        for empty_settings in (None, {}):
+        empty: tuple[dict[str, str] | None, ...] = (None, {})
+        for empty_settings in empty:
             workflow = SeerWorkflow.create(
                 organization_id=self.organization.id,
                 strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
