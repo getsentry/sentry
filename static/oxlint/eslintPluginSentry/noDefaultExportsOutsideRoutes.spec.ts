@@ -1,154 +1,92 @@
+/* eslint-disable import/no-nodejs-modules -- Linter rule tests run in Node.js. */
+import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+/* eslint-enable import/no-nodejs-modules */
+
 import {RuleTester} from 'oxlint/plugins-dev';
 
-import {
-  collectLazyImportSpecifiers,
-  mayContainDynamicImport,
-  noDefaultExports,
-} from './noDefaultExports';
+import {noDefaultExportsOutsideRoutes} from './noDefaultExportsOutsideRoutes';
 
-describe.each([
-  ['direct call', "import('component')"],
-  ['whitespace', "import \n ('component')"],
-  ['block comment', "import /* webpackChunkName: 'component' */ ('component')"],
-  ['line comment', "import // component\n ('component')"],
-  ['carriage return line comment', "import // component\r ('component')"],
-  ['unicode line comment', "import // component\u2028 ('component')"],
-  ['multiple comments', "import /* one */ // two\n /* three */ ('component')"],
-])('mayContainDynamicImport - %s', (_description, source) => {
-  it('detects the import call', () => {
-    expect(mayContainDynamicImport(source)).toBe(true);
-  });
-});
+const root = mkdtempSync(path.join(tmpdir(), 'no-default-exports-outside-routes-'));
+mkdirSync(path.join(root, 'app/router'), {recursive: true});
+writeFileSync(
+  path.join(root, 'app/router/routes.tsx'),
+  `
+const routes = [
+  {component: make(() => import('sentry/views/issues'))},
+  {component: make(() => import('sentry/views/settings/index'))},
+  {component: make(() => import(
+    'sentry/views/multiline'
+  ))},
+  {component: make(() => import("./doubleQuoted"))},
+  {component: make(() => import('../relative/view'))},
+  {component: make(() => import('unknown/views/unaliased'))},
+];
+`
+);
+afterAll(() => rmSync(root, {recursive: true, force: true}));
 
-it('does not treat a static import as a dynamic import', () => {
-  expect(mayContainDynamicImport("import Component from 'component'")).toBe(false);
-});
+const options = [
+  {routeFiles: ['app/router/routes.tsx', 'missing/routes.tsx'], aliases: {sentry: 'app'}},
+];
+const ruleTester = new RuleTester({cwd: root});
+const routeModule = 'export default function View() { return null; }';
 
-it('keeps a comment-separated static import as a candidate', () => {
-  expect(
-    mayContainDynamicImport(
-      "import /* webpackMode: 'eager' */ Component from 'component'"
-    )
-  ).toBe(true);
-});
-
-it.each([
-  ['block-comment overlap', `import /*${'*//*'.repeat(10_000)}`],
-  ['line-comment overlap', `import ${'\r\n//'.repeat(10_000)}`],
-])('handles adversarial %s input', (_description, source) => {
-  expect(mayContainDynamicImport(source)).toBe(true);
-});
-
-it.each([
-  ['awaited import', "async function load() { return await import('./component'); }"],
-  [
-    'parenthesized awaited import',
-    "async function load() { return await ((import('./component'))); }",
-  ],
-  ['arrow import', "const load = () => import('./component');"],
-  ['commented arrow import', "const load = () => /* webpack */ import('./component');"],
-  [
-    'arrow import inside JSX',
-    "const element = <div>{() => import('./component')}</div>;",
-  ],
-])('collects a lazy %s', (_description, source) => {
-  expect(collectLazyImportSpecifiers(source)).toEqual(['./component']);
-});
-
-it.each([
-  ['bare import', "import('./component');"],
-  ['static import', "import Component from './component';"],
-  ['nested arrow expression', "const load = () => ready ? import('./component') : null;"],
-  ['chained arrow import', "const load = () => import('./component').then(load);"],
-  ['non-literal import', 'const load = () => import(component);'],
-  ['non-import call', "const load = () => load('./component'); import('./other');"],
-  [
-    'import with options',
-    "const load = () => import('./component', {with: {type: 'json'}});",
-  ],
-])('does not collect a %s', (_description, source) => {
-  expect(collectLazyImportSpecifiers(source)).toEqual([]);
-});
-
-it('collects a lazy import after a type assertion in a .ts file', () => {
-  expect(
-    collectLazyImportSpecifiers(
-      "const value = <string>input;\nconst load = () => import('./component');",
-      'lazyImports.ts'
-    )
-  ).toEqual(['./component']);
-});
-
-it('updates the cached allowlist when a lazy importer is linted again', () => {
-  const importer = `${import.meta.dirname}/fixtures/lazyImporter.ts`;
-  const target = `${import.meta.dirname}/fixtures/lazyTarget.ts`;
-  const importerSource = "export const load = () => import('./lazyTarget');";
-  const targetSource = 'export default function Target() { return null; }';
-  const tester = new RuleTester();
-  const originalDescribe = RuleTester.describe;
-  const originalIt = RuleTester.it;
-
-  // Run every lint pass synchronously inside this one Jest test.
-  RuleTester.describe = (_name, run) => run();
-  RuleTester.it = (_name, run) => run();
-  try {
-    tester.run('initial lazy target', noDefaultExports, {
-      valid: [{code: targetSource, filename: target}],
-      invalid: [],
-    });
-    tester.run('remove lazy import', noDefaultExports, {
-      valid: [{code: 'export const load = () => null;', filename: importer}],
-      invalid: [],
-    });
-    tester.run('target is now forbidden', noDefaultExports, {
-      valid: [],
-      invalid: [
-        {
-          code: targetSource,
-          filename: target,
-          errors: 1,
-          output: 'export function Target() { return null; }',
-        },
-      ],
-    });
-    tester.run('unresolvable lazy import', noDefaultExports, {
-      valid: [
-        {code: "export const load = () => import('./missing');", filename: importer},
-      ],
-      invalid: [],
-    });
-    tester.run('restore lazy import', noDefaultExports, {
-      valid: [{code: importerSource, filename: importer}],
-      invalid: [],
-    });
-    tester.run('target is allowed again', noDefaultExports, {
-      valid: [{code: targetSource, filename: target}],
-      invalid: [],
-    });
-  } finally {
-    try {
-      tester.run('restore lazy importer', noDefaultExports, {
-        valid: [{code: importerSource, filename: importer}],
-        invalid: [],
-      });
-    } finally {
-      RuleTester.describe = originalDescribe;
-      RuleTester.it = originalIt;
-    }
+ruleTester.run(
+  'no-default-exports-outside-routes route modules',
+  noDefaultExportsOutsideRoutes,
+  {
+    valid: [
+      ...[
+        'app/views/issues.tsx', // aliased
+        'app/views/issues/index.tsx', // folder index
+        'app/views/settings/index.tsx', // explicit `/index` in the import
+        'app/views/multiline.ts', // import split over lines
+        'app/router/doubleQuoted.tsx', // double-quoted relative import
+        'app/relative/view.jsx', // parent-relative import
+      ].map(filename => ({code: routeModule, filename, options})),
+      ...[
+        'function View() { return null; } export {View as default};',
+        "export * as default from './view';",
+        "export {default} from './view';",
+      ].map(code => ({code, filename: 'app/views/issues.tsx', options})),
+    ],
+    invalid: [
+      'app/views/other.tsx', // not a route
+      'app/views/issuesList.tsx', // sibling of a route
+      'app/router/routes.tsx', // the route file itself
+      'unknown/views/unaliased.tsx', // unknown alias
+      'views/issues.tsx', // route path outside the alias
+    ].map(filename => ({
+      code: routeModule,
+      filename,
+      options,
+      errors: 1,
+      output: 'export function View() { return null; }',
+    })),
   }
-});
-const ruleTester = new RuleTester();
+);
 
-ruleTester.run('no-default-exports', noDefaultExports, {
+ruleTester.run(
+  'no-default-exports-outside-routes without options',
+  noDefaultExportsOutsideRoutes,
+  {
+    valid: [],
+    invalid: [
+      {
+        code: routeModule,
+        filename: 'app/views/issues.tsx',
+        errors: 1,
+        output: 'export function View() { return null; }',
+      },
+    ],
+  }
+);
+
+ruleTester.run('no-default-exports-outside-routes', noDefaultExportsOutsideRoutes, {
   valid: [
     {code: 'export function MyComponent() { return <div />; }', filename: 'valid.tsx'},
-    {
-      code: `
-export function MyComponentInner() { return <div />; }
-export default wrap(MyComponentInner);
-`,
-      filename: 'valid.tsx',
-    },
     {code: 'export const MyComponent = () => <div />;', filename: 'valid.tsx'},
     {code: 'export const util = () => null;', filename: 'valid.tsx'},
     {
@@ -160,25 +98,13 @@ export default wrap(MyComponentInner);
     },
     {code: 'export class MyClass {}', filename: 'valid.tsx'},
     {code: 'const x = 1;', filename: 'valid.tsx'},
-    {code: 'export default withConfig(MyComponent);', filename: 'valid.tsx'},
-    {code: 'export default styled(MyComponent)`color: red;`;', filename: 'valid.tsx'},
-    {code: 'export default withConfig(MyComponent) as React.FC;', filename: 'valid.tsx'},
     {
       code: "export {default as MyComponent} from './myComponent';",
       filename: 'valid.tsx',
     },
-    {code: 'export default 42;', filename: '/no-tsconfig/valid.tsx'},
     {
       code: "export * from './a'; export * as Components from './b';",
       filename: 'valid.tsx',
-    },
-    {
-      code: 'function Target() { return null; } export {Target as default};',
-      filename: `${import.meta.dirname}/fixtures/lazyTarget.ts`,
-    },
-    {
-      code: "export * as default from './defaultFunction';",
-      filename: `${import.meta.dirname}/fixtures/lazyTarget.ts`,
     },
   ],
   invalid: [
@@ -403,6 +329,16 @@ export default wrap(MyComponentInner);
       errors: [{messageId: 'forbidden'}],
       filename: 'invalid.tsx',
     },
+    // A wrapped component has no declaration to export by name.
+    ...[
+      `
+        export function MyComponentInner() { return <div />; }
+        export default wrap(MyComponentInner);
+      `,
+      'export default withConfig(MyComponent);',
+      'export default styled(MyComponent)`color: red;`;',
+      'export default withConfig(MyComponent) as React.FC;',
+    ].map(code => ({code, errors: [{messageId: 'forbidden'}], filename: 'invalid.tsx'})),
     {
       code: `
         const a = 1, b = 2;
