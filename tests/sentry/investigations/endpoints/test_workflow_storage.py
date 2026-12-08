@@ -89,6 +89,39 @@ class WorkflowStorageTest(APITestCase):
             != NotebookSourceType.METRIC_OPEN_PERIOD
         )
 
+    def test_detector_highlight_is_saved_before_the_writer_starts(self) -> None:
+        self.payload["definition"]["name"] = "anomaly_verification_then_full"
+        self.payload["destination"]["projectIds"] = [self.project.id]
+        self.checkpoint["input"] = {
+            "type": "anomaly",
+            "project_ids": [self.project.id],
+            "environment": "",
+            "detected_at": "2026-01-01T10:05:00Z",
+            "evidence": {
+                "signal": "endpoints",
+                "metric": "failure_rate",
+                "change_type": "spike",
+                "started_at": "2026-01-01T10:01:00Z",
+                "dimension_value": "GET /orders/*",
+                "series": {
+                    "dataset": "spans",
+                    "aggregate": "failure_rate()",
+                    "query": "is_transaction:true",
+                    "group_by": "transaction",
+                },
+            },
+        }
+        for _ in range(2):
+            response = self.client.post(self.url, self.payload, format="json", **self.system)
+            assert response.status_code == 200, response.data
+        notebook = NotebookWorkflowRun.objects.get(run_id=self.run_id).notebook
+        query = notebook.source["highlightQuery"]
+        assert query["projectId"] == str(self.project.id)
+        assert query["start"] == "2026-01-01T09:01:00+00:00"
+        assert query["snubaQuery"]["query"] == (
+            r'is_transaction:true AND transaction:"GET /orders/\*" AND (!has:environment OR environment:"")'
+        )
+
     def test_monitor_launch_can_name_its_preallocated_draft(self) -> None:
         notebook = self.create_notebook(
             organization=self.organization,

@@ -15,6 +15,7 @@ from rest_framework.exceptions import APIException, PermissionDenied
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.investigations.services.actor_access import actor_can_investigate
 from sentry.investigations.services.breached_metrics import resolve_investigation_source
+from sentry.investigations.services.highlight_query import anomaly_highlight
 from sentry.investigations.services.orchestration import (
     get_or_create_metric_workflow_notebook,
 )
@@ -349,6 +350,14 @@ def create_run(
                     ) from exc
                 except NotebookValidationError as exc:
                     raise serializers.ValidationError(exc.errors) from exc
+                if (
+                    target is None
+                    and definition["name"] == "anomaly_verification_then_full"
+                    and checkpoint["input"].get("type") == "anomaly"
+                ):
+                    highlight = anomaly_highlight(checkpoint["input"], destination["projectIds"])
+                    if highlight:
+                        notebook.update(source={**notebook.source, "highlightQuery": highlight})
                 if notebook.workflow_launch:
                     notebook.update(workflow_launch=None)
                 run.checkpoint = {**checkpoint, "notebook_id": notebook.id}

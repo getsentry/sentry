@@ -58,6 +58,10 @@ class NotebookTemplateSerializerResponse(TypedDict):
 
 
 class NotebookSourceSerializerResponseOptional(TypedDict, total=False):
+    highlightQuery: Annotated[
+        dict[str, JsonValue],
+        ApiDescription("Explore query for the signal that started this investigation"),
+    ]
     snapshot: Annotated[
         dict[str, JsonValue],
         ApiDescription(
@@ -368,6 +372,8 @@ class NotebookDetailsSerializer(NotebookSerializer):
         snapshot = resolved_source.get("snapshot")
         if isinstance(snapshot, dict):
             source["snapshot"] = snapshot
+        if highlight := resolved_source.get("highlightQuery"):
+            source["highlightQuery"] = highlight
         return {
             **super().serialize(obj, attrs, user, **kwargs),
             "template": None,

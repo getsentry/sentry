@@ -12,8 +12,9 @@ from slack_sdk.models.metadata import (
     IncidentEntityFields,
 )
 
+from sentry.api.client import client
 from sentry.charts import backend as charts
-from sentry.charts.types import ChartSize
+from sentry.charts.types import ChartSize, ChartType
 from sentry.incidents.charts import build_metric_alert_chart
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.typings.metric_detector import AlertContext, OpenPeriodContext
@@ -31,6 +32,7 @@ from sentry.integrations.slack.work_objects.base import (
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.investigations.services.workflow_report import notebook_report
 from sentry.investigations.types import InvestigationParticipant, parse_participants_artifact
+from sentry.models.apikey import ApiKey
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.organization import Organization
 from sentry.notebooks.access import has_notebooks_access
@@ -40,7 +42,9 @@ from sentry.notebooks.services.action_requests import LIVE_STATES
 from sentry.notifications.notification_action.metric_alert_registry.handlers.utils import (
     get_detector_serializer,
 )
+from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import QuerySubscription
+from sentry.snuba.referrer import Referrer
 from sentry.users.services.user.model import RpcUser
 from sentry.workflow_engine.models import Detector
 
@@ -138,14 +142,42 @@ def get_next_step(*, binding: NotebookWorkflowRun | None) -> NotebookActionReque
     )
 
 
-def get_breached_metric_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) -> str | None:
-    """
-    The metric alert chart for the breach a notebook investigates, built the way metric alert
-    notifications build theirs. None when there's no breach, or the chart can't be made.
-    """
-    if notebook.source_type != NotebookSourceType.METRIC_OPEN_PERIOD or not charts.is_enabled():
+def _anomaly_chart(notebook: Notebook, highlight: dict[str, Any], size: ChartSize) -> str:
+    query = highlight["snubaQuery"]
+    response = client.get(
+        auth=ApiKey(organization_id=notebook.organization_id, scope_list=["org:read"]),
+        path=f"/organizations/{notebook.organization.slug}/events-stats/",
+        params={
+            "project": highlight["projectId"],
+            "start": highlight["start"],
+            "end": highlight["end"],
+            "dataset": "errors" if query["dataset"] == Dataset.Events.value else "spans",
+            "yAxis": query["aggregate"],
+            "query": query["query"],
+            "interval": f"{query['timeWindow']}s",
+            **({"environment": query["environment"]} if query["environment"] else {}),
+            "referrer": Referrer.EXPLORE_SLACK_UNFURL.value,
+        },
+    )
+    return charts.generate_chart(
+        ChartType.SLACK_DISCOVER_TOTAL_PERIOD,
+        {"seriesName": highlight["title"], "stats": response.data},
+        size=size,
+    )
+
+
+def get_investigation_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) -> str | None:
+    if not charts.is_enabled():
         return None
     try:
+        if notebook.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
+            if highlight := notebook.source.get("highlightQuery"):
+                return cache.get_or_set(
+                    f"slack-work-object:anomaly-chart:{notebook.id}:{size['width']}x{size['height']}",
+                    lambda: _anomaly_chart(notebook, highlight, size),
+                    OPEN_CHART_TTL,
+                )
+            return None
         ref = notebook.source.get("ref") or {}
         monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
         organization = notebook.organization
@@ -283,12 +315,13 @@ def build_investigation_entity(
         custom_fields=[
             # Slack labels the standard description field, so the summary is a custom field.
             text_field(key="summary", label="", value=summary or notebook.summary),
-            # Only breached metrics notebooks get a chart; the field is left out for the rest.
             image_field(
                 key="chart",
                 # Slack doesn't show image labels, but they're the image's alt text.
-                label=monitor.get("name") or "Breached metric",
-                image_url=get_breached_metric_chart(notebook),
+                label=(notebook.source.get("highlightQuery") or {}).get("title")
+                or monitor.get("name")
+                or "Breached metric",
+                image_url=get_investigation_chart(notebook),
             ),
             text_field(
                 key="next_step",
@@ -322,8 +355,7 @@ def build_investigation_details(
     report = notebook_report(notebook)
     description = notebook.summary_description or notebook.summary
     monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
-    # Only breached metrics notebooks get a chart; the chart fields are left out for the rest.
-    chart_url = get_breached_metric_chart(notebook, size=DETAIL_CHART_SIZE)
+    chart_url = get_investigation_chart(notebook, size=DETAIL_CHART_SIZE)
 
     # Only the hypotheses Seer supported; the rest are left to the investigation page.
     supported = [

@@ -300,6 +300,45 @@ class BuildInvestigationEntityTest(TestCase):
 
         assert self.payload()["attributes"]["metadata_last_modified"] == int(later.timestamp())
 
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.charts.is_enabled", return_value=True
+    )
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.charts.generate_chart",
+        return_value=CHART_URL,
+    )
+    @patch("sentry.integrations.slack.work_objects.investigations.client.get")
+    def test_detector_highlight_uses_one_cached_chart(
+        self, get: MagicMock, render: MagicMock, enabled: MagicMock
+    ) -> None:
+        self.notebook.update(
+            source={
+                "highlightQuery": {
+                    "projectId": str(self.project.id),
+                    "title": "Failed requests",
+                    "start": "2026-01-01T09:00:00Z",
+                    "end": "2026-01-01T10:01:00Z",
+                    "snubaQuery": {
+                        "dataset": Dataset.EventsAnalyticsPlatform.value,
+                        "query": "is_transaction:true",
+                        "aggregate": "count()",
+                        "timeWindow": 60,
+                        "environment": "production",
+                    },
+                }
+            }
+        )
+        for _ in range(2):
+            chart = next(
+                field for field in self.payload()["custom_fields"] if field["key"] == "chart"
+            )
+            assert chart["image_url"] == CHART_URL
+            assert chart["alt_text"] == "Failed requests"
+        get.assert_called_once()
+        assert get.call_args.kwargs["params"]["project"] == str(self.project.id)
+        assert get.call_args.kwargs["params"]["dataset"] == "spans"
+        render.assert_called_once()
+
     @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
     @patch(
         "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
