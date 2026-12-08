@@ -1,43 +1,33 @@
-import {render, waitFor} from 'sentry-test/reactTestingLibrary';
+import {stripNotificationTrackingParams} from './notificationTracking';
 
-import {useStripNotificationTrackingParams} from './notificationTracking';
+describe('stripNotificationTrackingParams', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
 
-function LandingPage() {
-  useStripNotificationTrackingParams();
-  return null;
-}
+  it('removes notification tracking params from the URL', () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/organizations/org-slug/issues/1/?referrer=issue-slack&notification_uuid=notification-uuid&alert_type=issue#activity'
+    );
 
-describe('useStripNotificationTrackingParams', () => {
-  it('removes notification tracking params from the URL', async () => {
-    const {router} = render(<LandingPage />, {
-      initialRouterConfig: {
-        location: {
-          pathname: '/organizations/org-slug/issues/1/',
-          query: {
-            referrer: 'issue-slack',
-            notification_uuid: 'notification-uuid',
-            alert_type: 'issue',
-          },
-        },
-      },
-    });
+    stripNotificationTrackingParams();
 
-    await waitFor(() => {
-      expect(router.location.query).toEqual({alert_type: 'issue'});
-    });
-    expect(router.location.pathname).toBe('/organizations/org-slug/issues/1/');
+    expect(window.location.pathname).toBe('/organizations/org-slug/issues/1/');
+    expect(window.location.search).toBe('?alert_type=issue');
+    expect(window.location.hash).toBe('#activity');
   });
 
   it('keeps a referrer that does not come from a notification', () => {
-    const {router} = render(<LandingPage />, {
-      initialRouterConfig: {
-        location: {
-          pathname: '/organizations/org-slug/issues/1/',
-          query: {referrer: 'next-event'},
-        },
-      },
-    });
+    window.history.replaceState(
+      null,
+      '',
+      '/organizations/org-slug/issues/1/?referrer=next-event'
+    );
 
-    expect(router.location.query).toEqual({referrer: 'next-event'});
+    stripNotificationTrackingParams();
+
+    expect(window.location.search).toBe('?referrer=next-event');
   });
 });

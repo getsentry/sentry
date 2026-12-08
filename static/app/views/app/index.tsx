@@ -19,7 +19,6 @@ import {GuideStore} from 'sentry/stores/guideStore';
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
 import type {Config} from 'sentry/types/system';
 import {isValidOrgSlug} from 'sentry/utils/isValidOrgSlug';
-import {useStripNotificationTrackingParams} from 'sentry/utils/notificationTracking';
 import {onRenderCallback, Profiler} from 'sentry/utils/performanceForSentry';
 import {shouldPreloadData} from 'sentry/utils/shouldPreloadData';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
@@ -201,8 +200,6 @@ export function App() {
   const location = useLocation();
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
   useEffect(() => GuideStore.onURLChange(), [location]);
-
-  useStripNotificationTrackingParams();
 
   useEffect(() => {
     // Skip loading organization-related data before the user is logged in,
