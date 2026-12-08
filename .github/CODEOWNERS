@@ -374,6 +374,8 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 
 /src/sentry/issue_detection/                                             @getsentry/issue-detection-backend
 /tests/sentry/issue_detection/                                           @getsentry/issue-detection-backend
+/src/sentry/anomaly_detection/                                           @getsentry/issue-detection-backend
+/tests/sentry/anomaly_detection/                                         @getsentry/issue-detection-backend
 
 /static/app/components/events/eventStatisticalDetector/                     @getsentry/data-browsing @getsentry/profiling
 

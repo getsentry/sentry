@@ -201,11 +201,7 @@ class Chart extends Component<ChartProps, ChartState> {
     selected: Record<string, boolean>;
     type: 'legendselectchanged';
   }> = ({selected}) => {
-    const seriesSelection = Object.keys(selected).reduce((state, key) => {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      state[key] = selected[key];
-      return state;
-    }, {});
+    const seriesSelection = {...selected};
 
     // we have to force an update here otherwise ECharts will
     // update its internal state and disable the series

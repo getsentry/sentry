@@ -1,17 +1,12 @@
-import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useReleaseStats} from 'sentry/utils/useReleaseStats';
 
 import {
   isTimeseriesAnnotationTypeEnabled,
   timeseriesAnnotationToItem,
-  type TimeseriesAnnotation,
 } from './timeseriesAnnotation';
 import type {AnnotationItem, AnnotationKind} from './types';
 import {useTimeseriesAnnotations} from './useTimeseriesAnnotations';
-
-const FLAG_CHANGE_TYPE: TimeseriesAnnotation['annotationType'] = 'feature_flag_change';
 
 type AnnotationItemsByKind = Partial<Record<AnnotationKind, AnnotationItem[]>>;
 
@@ -27,35 +22,17 @@ export function useAnnotationItems({
   enabled,
 }: UseAnnotationItemsParams): AnnotationItemsByKind {
   const organization = useOrganization();
-  const {selection} = usePageFilters();
-  const {releases} = useReleaseStats(selection, {enabled});
-  const timeseriesAnnotations = useTimeseriesAnnotations({
-    dataset,
-    interval,
-    enabled,
-  })?.filter(annotation =>
-    isTimeseriesAnnotationTypeEnabled(annotation.annotationType, organization)
-  );
-  const areFlagChangesEnabled = isTimeseriesAnnotationTypeEnabled(
-    FLAG_CHANGE_TYPE,
-    organization
-  );
+  const items = useTimeseriesAnnotations({dataset, interval, enabled})
+    ?.filter(
+      row =>
+        row.annotationType === 'releases' ||
+        isTimeseriesAnnotationTypeEnabled(row.annotationType, organization)
+    )
+    .map(timeseriesAnnotationToItem);
 
   return {
-    release: releases?.map(({date, version}): AnnotationItem => ({
-      id: `release:${version}`,
-      kind: 'release',
-      category: 'release',
-      start: new Date(date).getTime(),
-      title: version,
-    })),
-    flag: areFlagChangesEnabled
-      ? timeseriesAnnotations
-          ?.filter(annotation => annotation.annotationType === FLAG_CHANGE_TYPE)
-          .map(timeseriesAnnotationToItem)
-      : undefined,
-    timeseriesAnnotation: timeseriesAnnotations
-      ?.filter(annotation => annotation.annotationType !== FLAG_CHANGE_TYPE)
-      .map(timeseriesAnnotationToItem),
+    release: items?.filter(item => item.kind === 'release'),
+    flag: items?.filter(item => item.kind === 'flag'),
+    timeseriesAnnotation: items?.filter(item => item.kind === 'timeseriesAnnotation'),
   };
 }
