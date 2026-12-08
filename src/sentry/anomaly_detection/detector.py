@@ -81,7 +81,11 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
         if packet.open_anomalies is not None:
             stranded = self._triggered_group_keys() - packet.open_anomalies - values.keys()
             if stranded:
-                metrics.incr("anomaly_detection.stranded_groups_resolved", amount=len(stranded))
+                metrics.incr(
+                    "anomaly_detection.stranded_groups_resolved",
+                    amount=len(stranded),
+                    sample_rate=1.0,
+                )
                 values.update(dict.fromkeys(stranded, DetectorPriorityLevel.OK))
         return DetectorGroupValues(values)
 
