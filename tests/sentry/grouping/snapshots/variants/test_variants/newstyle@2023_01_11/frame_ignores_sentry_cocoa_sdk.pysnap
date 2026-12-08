@@ -2,7 +2,7 @@
 source: tests/sentry/grouping/test_variants.py::test_variants
 ---
 app:
-  hash: "37f5a0a4f2b7f0fd8279bd4c137183bd"
+  hash: "e0573985fdf5e4bcc0d1f920cf42a8ca"
   contributing component: threads
   hint: None
   root_component:
@@ -21,6 +21,24 @@ app:
           frame (marked out of app by the client)
             function*
               "-[UIApplication sendAction:to:from:forEvent:]"
+          frame* (marked in-app by the client)
+            function*
+              "SentrySDKSetup.configure"
+          frame* (marked in-app by the client)
+            function*
+              "SentrySDK.capture"
+          frame* (marked in-app by the client)
+            function*
+              "CustomerSentrySDK.capture"
+          frame* (marked in-app by the client)
+            function*
+              "MyApp.SentrySDKHelper.capture"
+          frame* (marked in-app by the client)
+            function*
+              "SentryDefaultThreadInspector.getCurrentThreads"
+          frame* (marked in-app by the client)
+            function*
+              "SentryDefaultThreadInspector.getThreadName"
           frame* (marked in-app by the client)
             function*
               "ListAppViewController.highCPULoad"
@@ -42,6 +60,9 @@ app:
           frame* (marked in-app by the client)
             function*
               "SentryDefaultThreadInspector.getCurrentThreads"
+          frame (marked in-app by the client but ignored due to recursion)
+            function*
+              "SentryDefaultThreadInspector.getCurrentThreads"
 --------------------------------------------------------------------------
 default:
   hash: null
@@ -53,7 +74,7 @@ default:
         "Something happened"
 --------------------------------------------------------------------------
 system:
-  hash: "cb6b869a5c6a08353e480ccae62e2643"
+  hash: "e84eef509b2bb26fb2d43380d86fff6c"
   contributing component: threads
   hint: None
   root_component:
@@ -74,6 +95,24 @@ system:
               "-[UIApplication sendAction:to:from:forEvent:]"
           frame*
             function*
+              "SentrySDKSetup.configure"
+          frame*
+            function*
+              "SentrySDK.capture"
+          frame*
+            function*
+              "CustomerSentrySDK.capture"
+          frame*
+            function*
+              "MyApp.SentrySDKHelper.capture"
+          frame*
+            function*
+              "SentryDefaultThreadInspector.getCurrentThreads"
+          frame*
+            function*
+              "SentryDefaultThreadInspector.getThreadName"
+          frame*
+            function*
               "ListAppViewController.highCPULoad"
           frame*
             function*
@@ -91,5 +130,8 @@ system:
             function*
               "-[SentryClient captureMessage:withScope:]"
           frame*
+            function*
+              "SentryDefaultThreadInspector.getCurrentThreads"
+          frame (ignored due to recursion)
             function*
               "SentryDefaultThreadInspector.getCurrentThreads"

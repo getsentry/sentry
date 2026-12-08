@@ -30,6 +30,40 @@
               "in_app": false
             },
             {
+              "function": "SentrySDKSetup.configure",
+              "raw_function": "SentrySDKSetup.configure()",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "SentrySDK.capture",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "CustomerSentrySDK.capture",
+              "raw_function": "CustomerSentrySDK.capture(message: Swift.String)",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "MyApp.SentrySDKHelper.capture",
+              "raw_function": "static MyApp.SentrySDKHelper.capture(event: MyApp.Event)",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "SentryDefaultThreadInspector.getCurrentThreads",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "SentryDefaultThreadInspector.getThreadName",
+              "raw_function": "SentryDefaultThreadInspector.getThreadName(_: Swift.UInt32) -> Swift.String",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
               "function": "ListAppViewController.highCPULoad",
               "raw_function": "ListAppViewController.highCPULoad()",
               "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
@@ -66,6 +100,12 @@
             {
               "function": "SentryDefaultThreadInspector.getCurrentThreads",
               "raw_function": "@objc SentryDefaultThreadInspector.getCurrentThreads()",
+              "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
+              "in_app": true
+            },
+            {
+              "function": "SentryDefaultThreadInspector.getCurrentThreads",
+              "raw_function": "SentryDefaultThreadInspector.getCurrentThreads()",
               "package": "/private/var/containers/Bundle/Application/5C2B7E0A-3F4D-4C8E-9B1A-2D6E8F0A1B3C/MyApp.app/MyApp",
               "in_app": true
             }
