@@ -56,11 +56,12 @@ function normalizeIds({
 
 /**
  * Shared by the inline link and the block's header link, so the two cannot
- * drift. Links by the group ID, or by the short ID when that is all Seer sent;
- * the issue route resolves either.
+ * drift. Prefers the short ID for the same reason `issueQuery` does: when Seer
+ * sends a wrong group ID next to a correct short ID, the header link still
+ * opens the issue the block's row shows. The issue route resolves either id.
  */
 function getIssueHref({id, shortId}: IssueEmbedProps): string {
-  return `/issues/${id ?? shortId}/`;
+  return `/issues/${shortId ?? id}/`;
 }
 
 /**
