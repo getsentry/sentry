@@ -1,5 +1,9 @@
 import {t} from 'sentry/locale';
-import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
+import {
+  DisplayType,
+  WidgetType,
+  type LinkedDashboard,
+} from 'sentry/views/dashboards/types';
 import type {
   PrebuiltDashboard,
   PrebuiltWidget,
@@ -9,6 +13,12 @@ import {SpanFields} from 'sentry/views/insights/types';
 import {DASHBOARD_DESCRIPTION, DASHBOARD_TITLE} from './settings';
 
 const SPAN_COUNT = `count(${SpanFields.SPAN_DURATION})`;
+
+const PROJECT_HEALTH_LINK: LinkedDashboard = {
+  dashboardId: '-1',
+  field: 'project',
+  staticDashboardId: 31,
+};
 
 const WIDGETS: PrebuiltWidget[] = [
   {
@@ -24,6 +34,7 @@ const WIDGETS: PrebuiltWidget[] = [
         aggregates: ['count()', 'count_unique(user)'],
         columns: ['project'],
         fieldAliases: [t('Projects'), t('Events'), t('Users')],
+        linkedDashboards: [PROJECT_HEALTH_LINK],
         conditions: '',
         orderby: '-count()',
       },
@@ -63,6 +74,7 @@ const WIDGETS: PrebuiltWidget[] = [
         aggregates: [SPAN_COUNT, 'failure_rate()'],
         columns: ['project'],
         fieldAliases: [t('Projects'), t('Spans'), t('Failure Rate')],
+        linkedDashboards: [PROJECT_HEALTH_LINK],
         conditions: '',
         orderby: `-${SPAN_COUNT}`,
       },
@@ -102,6 +114,7 @@ const WIDGETS: PrebuiltWidget[] = [
         aggregates: ['crash_free_rate(session)'],
         columns: ['project'],
         fieldAliases: [t('Projects'), t('Crash Free Rate')],
+        linkedDashboards: [PROJECT_HEALTH_LINK],
         conditions: '',
         orderby: 'crash_free_rate(session)',
       },
