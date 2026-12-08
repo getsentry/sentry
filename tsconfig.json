@@ -33,6 +33,7 @@
   },
   "include": [
     "*.config.*s",
+    "build-utils",
     "static/app",
     "static/gsApp",
     "static/gsAdmin",
