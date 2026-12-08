@@ -136,11 +136,11 @@ function AutoTopUpHeader({Header}: Pick<ModalRenderProps, 'Header'>) {
     <Header closeButton>
       <Stack gap="xs">
         <Heading as="h2" size="xl">
-          {t('Auto-reload credits')}
+          {t('Auto-reload credit')}
         </Heading>
         <Text size="lg" variant="muted">
           {t(
-            'Automatically purchase credits when your balance is low, for uninterrupted Seer usage'
+            'Automatically purchase credit when your balance is low, for uninterrupted Seer usage'
           )}
         </Text>
       </Stack>
@@ -151,7 +151,7 @@ function AutoTopUpHeader({Header}: Pick<ModalRenderProps, 'Header'>) {
 // Members can't read auto-reload, so the message says only what stopped Seer.
 const MEMBER_MESSAGE: Record<SeerCreditDenialReason | 'unknown', string> = {
   not_enough_credits: t(
-    'Your organization does not have enough Seer credits. Only owners and billing members can manage auto-reload, so ask your admin to check it.'
+    'Your organization does not have enough Seer credit. Only owners and billing members can manage auto-reload, so ask your admin to check it.'
   ),
   daily_cap_exceeded: t(
     'Your organization hit its daily Seer usage limit. Only owners and billing members can change the limit, so ask your admin to raise it.'
@@ -360,13 +360,13 @@ function AutoTopUpSettingsLoader(props: AutoTopUpModalProps) {
     <Fragment>
       <Header closeButton>
         <Heading as="h2" size="xl">
-          {t('Auto-reload credits')}
+          {t('Auto-reload credit')}
         </Heading>
       </Header>
       <Body>
         {isError ? (
           <LoadingError
-            message={t('Unable to load your Seer credits.')}
+            message={t('Unable to load your Seer credit.')}
             onRetry={() => {
               balanceQuery.refetch();
               autoTopUpQuery.refetch();
@@ -508,9 +508,7 @@ function AutoTopUpForm({
       <Fragment>
         <Header closeButton>
           <Heading as="h2" size="xl">
-            {pendingPayment.verification
-              ? t('Verify payment')
-              : t('Pay for Seer credits')}
+            {pendingPayment.verification ? t('Verify payment') : t('Pay for Seer credit')}
           </Heading>
         </Header>
         <Body>
@@ -698,7 +696,7 @@ function AutoTopUpForm({
                   {t('Due now')}
                 </Text>
                 <Text size="sm" variant="muted">
-                  {t('Purchased credits expire after 12 months')}
+                  {t('Purchased credit expires after 12 months')}
                 </Text>
               </Stack>
               <Stack gap="xs" align="end">
@@ -823,18 +821,18 @@ function TurnOffMessage({
   purchased: SeerWalletBalance['purchased'];
 }) {
   if (purchased.remaining <= 0) {
-    return t('When your included credits run out, Seer pauses until they reset.');
+    return t('When your included credit runs out, Seer pauses until it resets.');
   }
 
   const amount = displayPriceWithCents({cents: purchased.remaining * creditPriceCents});
   if (purchased.expiresAt) {
     return tct(
-      'Your remaining [amount] of purchased credits will stay, and expire on [date]. When they run out, Seer pauses until your included credits reset.',
+      'Your remaining [amount] of purchased credit will stay, and expire on [date]. When it runs out, Seer pauses until your included credit resets.',
       {amount, date: moment(purchased.expiresAt).format('MMM D, YYYY')}
     );
   }
   return tct(
-    'Your remaining [amount] of purchased credits will stay. When they run out, Seer pauses until your included credits reset.',
+    'Your remaining [amount] of purchased credit will stay. When it runs out, Seer pauses until your included credit resets.',
     {amount}
   );
 }
