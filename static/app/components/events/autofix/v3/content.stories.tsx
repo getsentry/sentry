@@ -614,7 +614,7 @@ export default Storybook.story('SeerDrawerContent', story => {
 
   story('With credits: PR iteration stopped partway', () => (
     <DrawerStory
-      description="The stopped iteration after a top-up. Continue and the feedback form are enabled. Continue prefills a continue instruction, since Seer still has the stopped feedback."
+      description="The stopped iteration after a top-up. Continue and the feedback form are enabled. Seer still has the stopped feedback, so either can tell it to continue."
       runState={makeRun(STOPPED_PR_ITERATION_BLOCKS, STOPPED_RUN)}
       hasEnoughCredits
     />

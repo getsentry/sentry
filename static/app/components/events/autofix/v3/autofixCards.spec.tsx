@@ -3403,16 +3403,12 @@ describe('out of credits', () => {
         'Seer can pick up where it stopped. Add anything else you want it to do.'
       )
     ).toBeInTheDocument();
-    expect(screen.getByRole('textbox')).toHaveValue('Continue where you left off.');
-
-    await waitFor(() =>
-      expect(screen.getByRole('button', {name: 'Submit'})).toBeEnabled()
-    );
+    await userEvent.type(screen.getByRole('textbox'), 'Keep going');
     await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
 
     expect(startStep).toHaveBeenCalledWith('pr_iteration', {
       runId: 123,
-      userContext: 'Continue where you left off.',
+      userContext: 'Keep going',
     });
   });
 

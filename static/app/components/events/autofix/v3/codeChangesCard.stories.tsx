@@ -514,8 +514,8 @@ export default Storybook.story('CodeChangesCard Feedback', story => {
     <Fragment>
       <Text size="sm" variant="muted">
         The same stopped iteration once the organization has added credits. Continue is
-        enabled. Click it: the form opens with “Continue where you left off.” already
-        filled in, so continuing takes one click.
+        enabled and opens the feedback form, where the user can tell Seer to continue or
+        add more.
       </Text>
       <SeerCreditCheckStub hasEnoughCredits>
         <PrIterationStoppedForCredits />
