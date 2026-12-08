@@ -16,7 +16,7 @@ import {Pagination} from '@sentry/scraps/pagination';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import ChartZoom from 'sentry/components/charts/chartZoom';
+import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {LineChart} from 'sentry/components/charts/lineChart';
 import {Count} from 'sentry/components/count';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';

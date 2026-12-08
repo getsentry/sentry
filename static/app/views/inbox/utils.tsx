@@ -22,33 +22,28 @@ export const INBOX_SUBJECT_CONFIG: Record<InboxSubjectType, InboxSubjectConfig> 
   notebook: {icon: IconSeer, label: t('Investigation')},
 };
 
+export const INBOX_EVENT_GROUP_LABELS = {
+  assignedOrAdded: t('Assigned or added'),
+  mentioned: t('Mentioned'),
+  completed: t('Completed'),
+  prReady: t('PR ready'),
+};
+
 interface InboxEventTypeConfig {
-  label: string;
+  filterGroup: keyof typeof INBOX_EVENT_GROUP_LABELS;
   subjectType: InboxSubjectType;
 }
 
 export const INBOX_EVENT_TYPE_CONFIG: Record<InboxEventType, InboxEventTypeConfig> = {
-  'issue.user_assigned': {label: t('Issue assigned to you'), subjectType: 'issue'},
-  'issue.team_assigned': {label: t('Issue assigned to your team'), subjectType: 'issue'},
-  'issue.user_mentioned': {label: t('Issue mentioned you'), subjectType: 'issue'},
-  'issue.team_mentioned': {label: t('Issue mentioned your team'), subjectType: 'issue'},
-  'issue.pr_ready_for_review': {
-    label: t('Issue pull request ready for review'),
-    subjectType: 'issue',
-  },
-  'notebook.completed': {label: t('Investigation completed'), subjectType: 'notebook'},
-  'notebook.user_mentioned': {
-    label: t('Investigation mentioned you'),
-    subjectType: 'notebook',
-  },
-  'notebook.team_mentioned': {
-    label: t('Investigation mentioned your team'),
-    subjectType: 'notebook',
-  },
-  'notebook.participant_added': {
-    label: t('Investigation added as participant'),
-    subjectType: 'notebook',
-  },
+  'issue.user_assigned': {subjectType: 'issue', filterGroup: 'assignedOrAdded'},
+  'issue.team_assigned': {subjectType: 'issue', filterGroup: 'assignedOrAdded'},
+  'issue.user_mentioned': {subjectType: 'issue', filterGroup: 'mentioned'},
+  'issue.team_mentioned': {subjectType: 'issue', filterGroup: 'mentioned'},
+  'issue.pr_ready_for_review': {subjectType: 'issue', filterGroup: 'prReady'},
+  'notebook.completed': {subjectType: 'notebook', filterGroup: 'completed'},
+  'notebook.user_mentioned': {subjectType: 'notebook', filterGroup: 'mentioned'},
+  'notebook.team_mentioned': {subjectType: 'notebook', filterGroup: 'mentioned'},
+  'notebook.participant_added': {subjectType: 'notebook', filterGroup: 'assignedOrAdded'},
 };
 
 export const INBOX_RECIPIENT_LABELS: Record<InboxRecipient, string> = {

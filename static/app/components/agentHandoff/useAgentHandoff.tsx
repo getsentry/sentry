@@ -1,4 +1,4 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {useMutation} from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
 
@@ -69,10 +69,16 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
   const organization = useOrganization();
   const handoff = useRef<CachedHandoff<Flow> | null>(null);
   const copyOperation = useRef<Promise<string> | null>(null);
+  // The mutation clears its error as soon as a new attempt starts. Holding the last
+  // error until the next attempt settles keeps the error and its Retry button in place
+  // while the retry runs, so the button can show that it is busy.
+  const [error, setError] = useState<Error | null>(null);
   const mutation = useMutation({
     gcTime: 0,
     retry: false,
     mutationFn: (operation: Promise<string>) => operation,
+    onSuccess: () => setError(null),
+    onError: mutationError => setError(mutationError),
   });
 
   useEffect(() => {
@@ -117,7 +123,7 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
         text: formatHandoffPrompt(minted.code, flow, promptTarget),
       };
     } catch {
-      throw new Error(t('Unable to create your agent prompt. Try again.'));
+      throw new Error(t('Unable to create your agent prompt.'));
     }
   }
 
@@ -182,7 +188,7 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
 
   return {
     copyPrompt,
-    error: mutation.error,
+    error,
     isPending: mutation.isPending,
     isSuccess: mutation.isSuccess,
   };

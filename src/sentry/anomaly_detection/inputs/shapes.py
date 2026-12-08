@@ -51,6 +51,9 @@ USER_DAYS = 15  # Hourly history behind a day's new failure thresholds.
 # Hourly history a build collects: the day before needs its own full history.
 LOOKBACK = DAY + timedelta(days=max(SHAPE_DAYS, USER_DAYS))
 SHAPE_TTL = timedelta(days=2)
+# Collecting every project's history can take minutes, and a build that misses its deadline
+# keeps nothing, so the next attempt starts over.
+BUILD_DEADLINE = timedelta(minutes=15)
 _COVERED_HOURS = 48
 _MIN_VALUES = 3
 _STEPS_PER_DOUBLING = 16
@@ -253,10 +256,10 @@ def build_shapes(
     # Validates the day before any query and holds the merged shapes.
     shapes = compute({}, day, by_id)
     # The lock is released when the build ends, failed or not; its duration only bounds
-    # a worker that dies mid-build, and outlasts the build task's 240s deadline.
+    # a worker that dies mid-build, and outlasts the build task's deadline.
     lock = locks.get(
         f"anomaly-detection:shape-build:{organization.id}:{day.date().isoformat()}",
-        duration=300,
+        duration=int((BUILD_DEADLINE + timedelta(minutes=1)).total_seconds()),
         name="anomaly_detection_shape_build",
     )
     try:

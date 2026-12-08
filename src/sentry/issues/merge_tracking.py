@@ -16,6 +16,7 @@ from sentry.issues.models.issuemergeoperation import (
 from sentry.models.group import Group, bulk_get_latest_event_samples
 from sentry.models.grouphash import GroupHash
 from sentry.models.project import Project
+from sentry.seer.similarity.utils import project_uses_seer_similarity
 
 logger = logging.getLogger(__name__)
 
@@ -51,19 +52,25 @@ def record_merge_request(
 
 def record_unmerge_request(
     source: Group, hashes: Sequence[str], creator: CreatorReference
-) -> int | None:
+) -> IssueUnmergeOperation | None:
     if source.issue_category != GroupCategory.ERROR or not features.has(
-        "organizations:issue-merge-operation-tracking", source.project.organization
+        "organizations:resumable-issue-unmerge", source.project.organization
     ):
         return None
 
+    # Rebuilding legacy MinHash similarity requires all source events, including the ones
+    # that stay behind. The resumable worker only reads events for the selected hashes.
+    if features.has(
+        "projects:similarity-indexing", source.project
+    ) and not project_uses_seer_similarity(source.project):
+        return None
     return IssueUnmergeOperation.objects.create(
         project_id=source.project_id,
         source_group_id=source.id,
         group_hashes=list(hashes),
         actor_id=creator["created_by_id"],
         service_account_id=creator["created_by_service_account_id"],
-    ).id
+    )
 
 
 def record_progress(
@@ -103,6 +110,10 @@ def record_local_move_completion(
             operation_id,
             historical_cutoff=cutoff,
             status=OperationStatus.WAITING_FOR_SNUBA,
+            # All local batches have finished, so there is no cursor to resume or claim to hold.
+            batch_cursor={},
+            worker_token=None,
+            lease_expires_at=None,
         )
 
 

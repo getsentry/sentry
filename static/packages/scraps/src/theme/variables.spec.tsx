@@ -4,7 +4,7 @@ import path from 'node:path';
 import {darkAshTheme, darkMidnightTheme, darkTheme, lightTheme} from './theme';
 import {themeVariables} from './variables';
 
-const css = readFileSync(path.join(__dirname, 'variables.css'), 'utf8');
+const css = readFileSync(path.join(import.meta.dirname, 'variables.css'), 'utf8');
 
 /**
  * Custom properties declared by each rule, keyed by its enclosing at-rules and

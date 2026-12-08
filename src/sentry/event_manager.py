@@ -598,81 +598,110 @@ class EventManager:
             old_bytes = job["event_metrics"].get(key) or 0
             job["event_metrics"][key] = old_bytes + attachment.size
 
-        _nodestore_save_many(jobs=jobs, app_feature="errors")
+        event = _persist_error_event(
+            project=project,
+            job=job,
+            group_info=group_info,
+            attachments=attachments,
+            is_reprocessed=is_reprocessed,
+            raw=raw,
+            cache_key=cache_key,
+        )
 
-        if not raw:
-            if not project.first_event:
-                project.update(first_event=job["event"].datetime)
-                first_event_received.send_robust(
-                    project=project, event=job["event"], sender=Project
-                )
+        self._data = event.data.data
 
-            if has_event_minified_stack_trace(job["event"]):
-                set_project_flag_and_signal(
-                    project,
-                    "has_minified_stack_trace",
-                    first_event_with_minified_stack_trace_received,
-                    event=job["event"],
-                )
+        return event
 
-        if is_reprocessed:
-            safe_execute(
-                reprocessing2.buffered_delete_old_primary_hash,
-                project_id=job["event"].project_id,
-                group_id=reprocessing2.get_original_group_id(job["event"]),
-                event_id=job["event"].event_id,
-                datetime=job["event"].datetime,
-                old_primary_hash=reprocessing2.get_original_primary_hash(job["event"]),
-                current_primary_hash=job["event"].get_primary_hash(),
+
+@traces.trace
+def _persist_error_event(
+    project: Project,
+    job: Job,
+    group_info: GroupInfo,
+    attachments: list[CachedAttachment],
+    is_reprocessed: bool,
+    raw: bool = False,
+    cache_key: str | None = None,
+) -> Event:
+    """
+    Store and publish an error event whose payload and group have already been finalized.
+
+    Writes the event to nodestore, updates project flags, inserts the event into the
+    eventstream, saves its attachments and tracks the accepted outcome. The event payload
+    must not be mutated by this point.
+    """
+    jobs = [job]
+    _nodestore_save_many(jobs=jobs, app_feature="errors")
+
+    if not raw:
+        if not project.first_event:
+            project.update(first_event=job["event"].datetime)
+            first_event_received.send_robust(project=project, event=job["event"], sender=Project)
+
+        if has_event_minified_stack_trace(job["event"]):
+            set_project_flag_and_signal(
+                project,
+                "has_minified_stack_trace",
+                first_event_with_minified_stack_trace_received,
+                event=job["event"],
             )
 
-        _eventstream_insert_many(jobs)
-
-        # Do this last to ensure signals get emitted even if connection to the
-        # file store breaks temporarily.
-        #
-        # We do not need this for reprocessed events as for those we update the
-        # group_id on existing models in post_process_group, which already does
-        # this because of indiv. attachments.
-        if not is_reprocessed and attachments:
-            save_attachments(cache_key, attachments, job)
-
-        # Attachments that were ingested before this event became a pending attachment;
-        # now that the event exists, they can be promoted to real attachments.
-        #
-        # NOTE: this might work with is_reprocessed, but let's be conservative for now.
-        # Reprocessed events keep their existing attachments and have their `group_id`
-        # fixed up in `post_process_group` instead.
-        if not is_reprocessed:
-            safe_execute(
-                save_pending_attachments,
-                project=project,
-                event_id=job["event"].event_id,
-                group_id=group_info.group.id,
-                source="event_manager",
-            )
-
-        metric_tags = {"from_relay": str("_relay_processed" in job["data"])}
-
-        metrics.timing(
-            "events.latency",
-            job["received_timestamp"] - job["recorded_timestamp"],
-            tags=metric_tags,
-        )
-        metrics.distribution(
-            "events.size.data.post_save", job["event"].size, tags=metric_tags, unit="byte"
-        )
-        metrics.incr(
-            "events.post_save.normalize.errors",
-            amount=len(job["data"].get("errors") or ()),
-            tags=metric_tags,
+    if is_reprocessed:
+        safe_execute(
+            reprocessing2.buffered_delete_old_primary_hash,
+            project_id=job["event"].project_id,
+            group_id=reprocessing2.get_original_group_id(job["event"]),
+            event_id=job["event"].event_id,
+            datetime=job["event"].datetime,
+            old_primary_hash=reprocessing2.get_original_primary_hash(job["event"]),
+            current_primary_hash=job["event"].get_primary_hash(),
         )
 
-        _track_outcome_accepted_many(jobs)
+    _eventstream_insert_many(jobs)
 
-        self._data = job["event"].data.data
+    # Do this last to ensure signals get emitted even if connection to the
+    # file store breaks temporarily.
+    #
+    # We do not need this for reprocessed events as for those we update the
+    # group_id on existing models in post_process_group, which already does
+    # this because of indiv. attachments.
+    if not is_reprocessed and attachments:
+        save_attachments(cache_key, attachments, job)
 
-        return _event_from_job(job)
+    # Attachments that were ingested before this event became a pending attachment;
+    # now that the event exists, they can be promoted to real attachments.
+    #
+    # NOTE: this might work with is_reprocessed, but let's be conservative for now.
+    # Reprocessed events keep their existing attachments and have their `group_id`
+    # fixed up in `post_process_group` instead.
+    if not is_reprocessed:
+        safe_execute(
+            save_pending_attachments,
+            project=project,
+            event_id=job["event"].event_id,
+            group_id=group_info.group.id,
+            source="event_manager",
+        )
+
+    metric_tags = {"from_relay": str("_relay_processed" in job["data"])}
+
+    metrics.timing(
+        "events.latency",
+        job["received_timestamp"] - job["recorded_timestamp"],
+        tags=metric_tags,
+    )
+    metrics.distribution(
+        "events.size.data.post_save", job["event"].size, tags=metric_tags, unit="byte"
+    )
+    metrics.incr(
+        "events.post_save.normalize.errors",
+        amount=len(job["data"].get("errors") or ()),
+        tags=metric_tags,
+    )
+
+    _track_outcome_accepted_many(jobs)
+
+    return _event_from_job(job)
 
 
 @traces.trace
@@ -1124,6 +1153,9 @@ def _nodestore_save_many(jobs: Sequence[Job], app_feature: str) -> None:
                     sample_rate=1.0,
                 )
 
+        job["event"].data["nodestore_insert"] = inserted_time
+        job["event"].data.save(subkeys=subkeys)
+
         if app_feature:
             event_size = 0
             event_metrics = job.get("event_metrics")
@@ -1135,8 +1167,6 @@ def _nodestore_save_many(jobs: Sequence[Job], app_feature: str) -> None:
                 amount=event_size,
                 usage_type=UsageUnit.BYTES,
             )
-        job["event"].data["nodestore_insert"] = inserted_time
-        job["event"].data.save(subkeys=subkeys)
 
 
 def _eventstream_insert_many(jobs: Sequence[Job]) -> None:
@@ -1518,6 +1548,14 @@ def create_group_with_grouphashes(job: Job, grouphashes: list[GroupHash]) -> Gro
     # of this function all the way back to `save_error_events`, preventing group creation
     check_for_group_creation_load_shed(project, event)
 
+    # Reserve the short id before opening the group creation transaction. Incrementing the project
+    # counter can fall back to an upsert on the `sentry_projectcounter` row, and if that happens
+    # inside the transaction below, the row lock is held until the whole group creation commits
+    # (including slow work like the severity call), which makes concurrent group creations in the
+    # same project hit the counter's statement timeout. If we end up losing the race below, the
+    # reserved short id is simply skipped, which is acceptable.
+    short_id = _get_next_short_id(project)
+
     with (
         traces.start_span(
             name="event_manager.create_group_transaction",
@@ -1560,7 +1598,9 @@ def create_group_with_grouphashes(job: Job, grouphashes: list[GroupHash]) -> Gro
             metrics_timer_tags["outcome"] = "new_group"
             record_new_group_metrics(event)
 
-            group = _create_group(project, event, **_get_group_processing_kwargs(job))
+            group = _create_group(
+                project, event, short_id=short_id, **_get_group_processing_kwargs(job)
+            )
             associate_new_group_with_detector(group)
             add_group_id_to_grouphashes(group, grouphashes)
 
@@ -1580,9 +1620,11 @@ def _create_group(
     event: Event,
     *,
     first_release: Release | None = None,
+    short_id: int | None = None,
     **group_creation_kwargs: Any,
 ) -> Group:
-    short_id = _get_next_short_id(project)
+    if short_id is None:
+        short_id = _get_next_short_id(project)
 
     # it's possible the release was deleted between
     # when we queried for the release and now, so

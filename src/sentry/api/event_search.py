@@ -268,7 +268,7 @@ def cross_attribute_search_grammar() -> Grammar:
     return Grammar(_event_search_rules + f'cross_attribute_key = "{CROSS_ATTRIBUTE_KEY}"\n')
 
 
-MAX_REGEX_PATTERN_LENGTH = 64
+MAX_REGEX_PATTERN_LENGTH = 256
 
 # Each regex filter compiles on the web worker before any Snuba query runs, so we
 # bound how many (potentially expensive) filters can take parsing time per query
