@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from sentry.models.eventattachment import EventAttachment
 from sentry.testutils.cases import APITestCase
@@ -39,7 +39,7 @@ class ProjectNativeToolsMetadataTest(APITestCase):
         )
 
     @patch("sentry.symbolicator.tools.Symbolicator")
-    def test_simple(self, mock_symbolicator) -> None:
+    def test_simple(self, mock_symbolicator: MagicMock) -> None:
         self.create_minidump()
         mock_symbolicator.return_value.get_minidump_metadata.return_value = SYSTEM_INFO
 
@@ -82,7 +82,7 @@ class ProjectNativeToolsMetadataTest(APITestCase):
         assert response.status_code == 400, response.content
 
     @patch("sentry.symbolicator.tools.Symbolicator")
-    def test_symbolicator_failure(self, mock_symbolicator) -> None:
+    def test_symbolicator_failure(self, mock_symbolicator: MagicMock) -> None:
         self.create_minidump()
         mock_symbolicator.return_value.get_minidump_metadata.return_value = {
             "status": "failed",
