@@ -53,6 +53,7 @@ from sentry.notebooks.services.notebooks import (
     update_notebook_row,
 )
 from sentry.users.services.user.service import user_service
+from sentry.utils import metrics
 from sentry.viewer_context import ActorId, ActorType, viewer_context_scope
 
 if TYPE_CHECKING:
@@ -635,6 +636,19 @@ def start_detector_investigation_workflow(
             },
         )
         return False
+
+    filtered_project_count = len(project_evidence) - len(readable)
+    metrics.distribution(
+        "workflow_engine.seer_investigation.filtered_projects",
+        filtered_project_count,
+        tags={"access_filtered": "true" if filtered_project_count else "false"},
+        sample_rate=1,
+    )
+    if filtered_project_count:
+        logger.info(
+            "investigations.detector_workflow.projects_filtered",
+            extra={"request_id": request_id, "filtered_project_count": filtered_project_count},
+        )
     return True
 
 

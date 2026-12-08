@@ -248,8 +248,22 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         anomaly.members[episode_key(readable_alias)].alias_parent = representative
         anomaly.members[episode_key(private_alias)].alias_parent = representative
         (decision,) = DecisionLog({}).record([AnomalyAction(MINUTE, "open", anomaly, root=root)])
-        self.open(decision)
+        with (
+            patch.object(metrics, "distribution") as distribution,
+            patch("sentry.investigations.services.orchestration.logger.info") as log_info,
+        ):
+            investigation = self.open(decision)
 
+        distribution.assert_any_call(
+            "workflow_engine.seer_investigation.filtered_projects",
+            1,
+            tags={"access_filtered": "true"},
+            sample_rate=1,
+        )
+        log_info.assert_called_once_with(
+            "investigations.detector_workflow.projects_filtered",
+            extra={"request_id": investigation.id, "filtered_project_count": 1},
+        )
         sent = self.seer.call_args.kwargs["data"]["input"]
         assert sent["projectIds"] == [self.project.id]
         assert [change["dimension_value"] for change in sent["related"]] == [
@@ -366,6 +380,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         assert isinstance(evaluations["group"].result, DetectorInvestigation)
         assert DetectorState.objects.get(detector=self.detector).is_triggered
         [enqueued] = enqueue.call_args_list
+        distribution = self.enterContext(patch.object(metrics, "distribution"))
         self.seer.return_value = Response(status=502)
         with pytest.raises(RuntimeError):
             create_detector_investigation(*enqueued.args, **enqueued.kwargs)
@@ -375,6 +390,12 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             create_detector_investigation(*enqueued.args, **enqueued.kwargs)
         first, retried = self.seer.call_args_list
         assert retried == first
+        distribution.assert_called_once_with(
+            "workflow_engine.seer_investigation.filtered_projects",
+            0,
+            tags={"access_filtered": "false"},
+            sample_rate=1,
+        )
         incr.assert_any_call(
             "workflow_engine.seer_investigation.started",
             tags={"detector_type": DetectorType.ANOMALY_DETECTION.value},
