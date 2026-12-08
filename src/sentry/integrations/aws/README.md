@@ -15,8 +15,8 @@ MCP provider like any other.
 
 Deploy Seer's AWS runtime provider to **all** Seer workers and API pods first. The connection is an ordinary `header_auth` one, so older Seer
 pods accept it; they have no `aws` provider and leave it unused.
-Deploy the external-ID migration and provisioning RPC to the cells before
-deploying the setup code that calls it. Deploy the Sentry backend and the setup
+The setup code calls the external-ID provisioning RPC on the cells, so it can
+only succeed once the cells have deployed. Deploy the Sentry backend and the setup
 UI in separate PRs. Keep `organizations:integrations-aws` disabled until all
 cells and control have deployed (including the conditional integration-config
 update), runtime configuration is in place, and live verification is complete.
