@@ -27,6 +27,10 @@ and multi-key commands (`MGET`, `MULTI`) work across them:
         inputs.shapes; TTL `SHAPE_TTL` (2 days).
         zlib-compressed msgpack of the day's hour-of-day shapes per series, the
         projects they cover, and per-service user medians.
+    anomaly-detection:{<org_id>}:shape-part:v1:<YYYY-MM-DD>:<project_id>
+        inputs.shapes; TTL 1 day.
+        One project's part of the day's shapes, in the same format, kept so a build that
+        fails partway resumes after the projects it finished.
     anomaly-detection:{<org_id>}:environments:v1:<project_id>:<errors|spans>:<granularity_secs>
         inputs.measurements; TTL 10 minutes.
         msgpack of a project's environment ranking over the lookback: `errors` stores

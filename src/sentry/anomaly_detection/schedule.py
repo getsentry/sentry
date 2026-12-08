@@ -233,7 +233,7 @@ def _run_organization(organization_id: int, target: datetime) -> bool:
     # observation closing by `end`. Evaluating without them would misjudge seasonality.
     day = day_of(end)
     shapes = load_shapes(organization_id, day)
-    if shapes is None or not shapes.projects >= detectors.keys():
+    if shapes is None or not shapes.projects.issuperset(detectors.keys()):
         reason = "missing" if shapes is None else "scope"
         metrics.incr("anomaly_detection.shapes_unavailable", tags={"reason": reason})
         build_anomaly_detection_shapes.delay(organization_id, day.isoformat())
