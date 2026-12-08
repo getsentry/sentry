@@ -104,7 +104,11 @@ export function useOAuthDeviceFlow() {
       void contextQuery.refetch();
     },
 
-    decide: (op: OAuthDecision, selectedOrganizationId?: string) => {
+    decide: (
+      op: OAuthDecision,
+      selectedOrganizationId?: string,
+      selectedServiceAccountId?: string
+    ) => {
       if (
         consentQuery.data &&
         !decision.isPending &&
@@ -116,6 +120,7 @@ export function useOAuthDeviceFlow() {
           userCode: consentQuery.data.userCode,
           op,
           selectedOrganizationId,
+          selectedServiceAccountId,
         });
       }
     },

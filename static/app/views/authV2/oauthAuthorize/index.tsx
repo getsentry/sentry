@@ -6,6 +6,7 @@ import {Text} from '@sentry/scraps/text';
 import {t} from 'sentry/locale';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {AccountBadge} from 'sentry/views/authV2/components/accountBadge';
+import {ActingAsConsentCard} from 'sentry/views/authV2/oauth/actingAsConsentCard';
 import {ApplicationSummary} from 'sentry/views/authV2/oauth/applicationSummary';
 import {ConsentActions} from 'sentry/views/authV2/oauth/consentActions';
 import {OAuthAuthentication} from 'sentry/views/authV2/oauth/oauthAuthentication';
@@ -13,6 +14,7 @@ import {OAuthFlowTransition} from 'sentry/views/authV2/oauth/oauthFlowTransition
 import {OAuthLayout} from 'sentry/views/authV2/oauth/oauthLayout';
 import {OrganizationConsentCard} from 'sentry/views/authV2/oauth/organizationConsentCard';
 import {useOAuthOrganization} from 'sentry/views/authV2/oauth/useOAuthOrganization';
+import {useOAuthServiceAccount} from 'sentry/views/authV2/oauth/useOAuthServiceAccount';
 import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
 
 import {useOAuthAuthorizeFlow} from './useOAuthAuthorizeFlow';
@@ -23,6 +25,13 @@ export default function OAuthAuthorize() {
     state.status === 'consent' ? state.consent.organizationOptions : [],
     state.status === 'consent' ? state.consent.transactionId : undefined
   );
+  const serviceAccount = useOAuthServiceAccount({
+    consentKey: state.status === 'consent' ? state.consent.transactionId : undefined,
+    enabled:
+      state.status === 'consent' && state.context.application.requiresOrgLevelAccess,
+    organization,
+    scopes: state.context?.scopes ?? [],
+  });
   const isLoading = state.status === 'loading' || state.status === 'submitting';
   useAuthPageLoading(isLoading);
 
@@ -74,7 +83,7 @@ export default function OAuthAuthorize() {
           <form
             onSubmit={event => {
               event.preventDefault();
-              actions.decide('approve', organization?.id);
+              actions.decide('approve', organization?.id, serviceAccount.selected?.id);
             }}
           >
             <Stack gap="lg">
@@ -91,12 +100,27 @@ export default function OAuthAuthorize() {
                   />
                 </Stack>
               )}
+              {serviceAccount.available && organization && state.user?.id && (
+                <Stack gap="sm">
+                  <Text as="p" size="sm" variant="muted" align="left">
+                    {t('Acting as…')}
+                  </Text>
+                  <ActingAsConsentCard
+                    defaultName={state.context.application.name}
+                    disabled={state.busy}
+                    organization={organization}
+                    serviceAccount={serviceAccount}
+                    user={state.user}
+                  />
+                </Stack>
+              )}
               <ConsentActions
                 application={state.context.application}
                 busy={state.isSubmitting}
                 disabled={state.busy}
                 canApprove={
-                  !state.context.application.requiresOrgLevelAccess || !!organization
+                  !state.context.application.requiresOrgLevelAccess ||
+                  (!!organization && !serviceAccount.isDrafting)
                 }
                 onDeny={() => actions.decide('deny')}
               />

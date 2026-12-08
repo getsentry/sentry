@@ -6,3 +6,14 @@ export async function waitForAuthorization() {
   await waitFor(() => expect(button).toBeEnabled(), {timeout: 2000});
   return button;
 }
+
+/** Answer the service account lookup as it does for accounts that can't manage them. */
+export function mockServiceAccountsUnavailable(...organizationSlugs: string[]) {
+  for (const slug of organizationSlugs) {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${slug}/service-accounts/authorizable/`,
+      statusCode: 403,
+      body: {detail: 'You do not have permission to perform this action.'},
+    });
+  }
+}

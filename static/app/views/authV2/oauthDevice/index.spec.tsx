@@ -6,7 +6,10 @@ import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingL
 import {ConfigStore} from 'sentry/stores/configStore';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {mockElementFromPoint} from 'sentry/views/authV2/authLogin/components/testUtils';
-import {waitForAuthorization} from 'sentry/views/authV2/oauth/testUtils';
+import {
+  mockServiceAccountsUnavailable,
+  waitForAuthorization,
+} from 'sentry/views/authV2/oauth/testUtils';
 
 import OAuthDevice from '.';
 
@@ -19,6 +22,7 @@ describe('OAuthDevice', () => {
   mockElementFromPoint();
   const originalConfig = ConfigStore.getState();
   beforeEach(() => {
+    mockServiceAccountsUnavailable('org-slug');
     ConfigStore.set('user', UserFixture());
     MockApiClient.addMockResponse({
       url: '/auth/oauth/device/context/',
@@ -136,6 +140,62 @@ describe('OAuthDevice', () => {
         expect.anything(),
         expect.objectContaining({
           data: {op: 'approve', userCode: 'ABCD-EFGH', selectedOrganizationId: '1'},
+        })
+      )
+    );
+  });
+
+  it('sends the chosen service account with approval', async () => {
+    const context = OAuthContextFixture();
+    MockApiClient.addMockResponse({
+      url: '/auth/oauth/device/context/',
+      body: {
+        ...context,
+        application: {...context.application, requiresOrgLevelAccess: true},
+        userCode: 'ABCD-EFGH',
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: '/auth/oauth/device/',
+      body: {
+        ...consent,
+        organizationOptions: [{id: '1', name: 'Example Org', slug: 'org-slug'}],
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/service-accounts/authorizable/',
+      body: [
+        {id: '7', name: 'ci-triage', scopes: context.scopes},
+        {id: '8', name: 'read-only-bot', scopes: []},
+      ],
+    });
+    const approve = MockApiClient.addMockResponse({
+      url: '/auth/oauth/device/',
+      method: 'POST',
+      body: {stage: 'approved'},
+    });
+    render(<OAuthDevice />, {initialRouterConfig: {location}});
+
+    expect(await screen.findByText('Acting as…')).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole('button', {name: 'Change'}).at(-1)!);
+    // An account that lacks a requested permission can't be chosen.
+    expect(screen.getByRole('option', {name: /read-only-bot/})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    await userEvent.click(screen.getByRole('option', {name: 'ci-triage'}));
+    await userEvent.click(await waitForAuthorization());
+
+    await waitFor(() =>
+      expect(approve).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: {
+            op: 'approve',
+            userCode: 'ABCD-EFGH',
+            selectedOrganizationId: '1',
+            selectedServiceAccountId: '7',
+          },
         })
       )
     );

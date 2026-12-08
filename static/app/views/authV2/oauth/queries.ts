@@ -9,6 +9,7 @@ import type {
   DeviceContext,
   OAuthContext,
   OAuthRedirect,
+  OAuthServiceAccount,
 } from './types';
 
 const preparationPolicy = {
@@ -99,6 +100,20 @@ export function deviceConsentQueryOptions(userCode: string, sessionKey: string) 
   return {
     ...options,
     queryKey: [...queryKey, {sessionKey}] as const,
+    ...preparationPolicy,
+  };
+}
+
+/**
+ * Service accounts the signed-in account may authorize in an organization. It fails
+ * for accounts that can't manage service accounts, which hides the choice.
+ */
+export function authorizableServiceAccountsQueryOptions(organizationSlug: string) {
+  return {
+    ...apiOptions.as<OAuthServiceAccount[]>()(
+      '/organizations/$organizationIdOrSlug/service-accounts/authorizable/',
+      {path: {organizationIdOrSlug: organizationSlug}, staleTime: 0, allowAuthError: true}
+    ),
     ...preparationPolicy,
   };
 }

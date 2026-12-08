@@ -7,7 +7,10 @@ import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingL
 import {ConfigStore} from 'sentry/stores/configStore';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {mockElementFromPoint} from 'sentry/views/authV2/authLogin/components/testUtils';
-import {waitForAuthorization} from 'sentry/views/authV2/oauth/testUtils';
+import {
+  mockServiceAccountsUnavailable,
+  waitForAuthorization,
+} from 'sentry/views/authV2/oauth/testUtils';
 
 import OAuthAuthorize from '.';
 
@@ -23,6 +26,13 @@ describe('OAuthAuthorize', () => {
   mockElementFromPoint();
   const originalConfig = ConfigStore.getState();
   beforeEach(() => {
+    mockServiceAccountsUnavailable(
+      'org-slug',
+      'first-org',
+      'second-org',
+      'another-org',
+      'other-org'
+    );
     ConfigStore.set('user', UserFixture());
     MockApiClient.addMockResponse({
       url: '/auth/oauth/authorize/context/',
