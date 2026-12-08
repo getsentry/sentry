@@ -671,6 +671,16 @@ class StatusActionTest(BaseEventTest, PerformanceIssueTestCase, HybridCloudTestM
             "integration": ActivityIntegration.SLACK.value,
         }
 
+    def test_action_without_message_is_rejected(self) -> None:
+        resp = self.post_webhook_block_kit(
+            action_data=[self.get_archive_status_action()],
+            data={"callback_id": None, "message": None},
+        )
+
+        assert resp.status_code == 403, resp.content
+        self.group.refresh_from_db()
+        assert self.group.status == GroupStatus.UNRESOLVED
+
     def test_assign_issue_where_team_not_in_project(self) -> None:
         self.organization.flags.allow_joinleave = False
         self.organization.save()

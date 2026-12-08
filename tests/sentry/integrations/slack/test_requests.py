@@ -682,6 +682,19 @@ class SlackActionRequestTest(TestCase):
     def test_callback_data(self) -> None:
         assert self.slack_request.callback_data == {"issue": "I1"}
 
+    def test_callback_data_for_block_actions_without_message(self) -> None:
+        self.request.data["payload"] = orjson.dumps(
+            {
+                "type": "block_actions",
+                "team": {"id": "T001"},
+                "user": {"id": "2"},
+                "token": settings.SENTRY_SLACK_VERIFICATION_TOKEN,
+                "container": {"type": "message", "is_ephemeral": True},
+            }
+        ).decode()
+
+        assert self.slack_request.callback_data == {}
+
     def test_validates_existence_of_payload(self) -> None:
         self.request.data.pop("payload")
 

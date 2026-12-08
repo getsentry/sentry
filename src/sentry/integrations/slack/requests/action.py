@@ -55,7 +55,11 @@ class SlackActionRequest(SlackRequest):
                 return orjson.loads(
                     self.data["app_unfurl"]["blocks"][0]["block_id"],
                 )
-            return orjson.loads(self.data["message"]["blocks"][0]["block_id"])
+            # Slack can omit the message, such as for actions on ephemeral messages.
+            message = self.data.get("message")
+            if not message:
+                return {}
+            return orjson.loads(message["blocks"][0]["block_id"])
 
         if self.data["type"] == "view_submission":
             return orjson.loads(self.data["view"]["private_metadata"])
