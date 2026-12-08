@@ -4855,6 +4855,15 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Skip the ingestion delay lookup for events-timeseries requests whose window ended long ago,
+# since ingestion has caught up for those windows and the lookup only adds Snuba load.
+register(
+    "ingestion-delay.skip-for-past-windows",
+    type=Bool,
+    default=True,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 register(
     "integrations.client.disable_retries",
     default=False,
