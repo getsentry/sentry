@@ -482,7 +482,10 @@ class BuildInvestigationDetailsTest(TestCase):
         assert payload["fields"] == {
             "status": {"value": "Complete", "tag_color": "blue"},
             "date_created": {"value": int(self.notebook.date_added.timestamp())},
-            "description": {"value": "Latency rose 4x right after release 1.2."},
+            "description": {
+                "value": "Latency rose 4x right after release 1.2.",
+                "format": "markdown",
+            },
         }
         custom = {field["key"]: field for field in payload["custom_fields"]}
         assert custom["next_step"]["value"] == "Roll back release 1.2"
@@ -519,7 +522,10 @@ class BuildInvestigationDetailsTest(TestCase):
 
         assert payload["fields"]["status"] == {"value": "Draft", "tag_color": "gray"}
         # Without a longer description, the summary stands in.
-        assert payload["fields"]["description"] == {"value": "A deploy slowed checkout."}
+        assert payload["fields"]["description"] == {
+            "value": "A deploy slowed checkout.",
+            "format": "markdown",
+        }
         assert payload["display_order"] == ["description", "status", "source", "date_created"]
 
     def test_every_status_has_a_color(self) -> None:
