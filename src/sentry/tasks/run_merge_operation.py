@@ -6,6 +6,7 @@ from taskbroker_client.state import current_task
 
 from sentry import eventstream
 from sentry.db.models.fields.bounded import I32_MAX
+from sentry.inbox.issue_merge import merge_issue_inbox_items
 from sentry.issues.derived.processing import invalidate_group_derived_data
 from sentry.issues.merge_tracking import get_merge_samples
 from sentry.issues.models.issuemergeoperation import (
@@ -160,6 +161,7 @@ def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> None:
             times_seen=min(I32_MAX, destination.times_seen + source.times_seen_with_pending),
             num_comments=min(I32_MAX, (destination.num_comments or 0) + (source.num_comments or 0)),
         )
+        merge_issue_inbox_items(source, destination)
         GroupRedirect.create_for_group(source, destination)
         source.delete()
     delete_logger.info(
