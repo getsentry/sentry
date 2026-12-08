@@ -46,7 +46,7 @@ import {
 } from './baseForm';
 import {hasDuplicateCrontabs, isValidCrontab, ScheduleField} from './scheduleField';
 import {
-  DEFAULT_SERVICE_ACCOUNT_SCOPES,
+  DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES,
   getServiceAccountProjectIds,
   getServiceAccountProjectSelection,
   ProjectSelector,
@@ -243,7 +243,9 @@ export function ScheduledInvestigationForm(
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
       scopes:
         serviceAccount?.scopes ??
-        DEFAULT_SERVICE_ACCOUNT_SCOPES.filter(scope => grantableScopes.has(scope)),
+        DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES.filter(scope =>
+          grantableScopes.has(scope)
+        ),
       slackChannel: getSlackChannelDraft(savedSlackDestination),
     },
     validators: {onDynamic: schema},

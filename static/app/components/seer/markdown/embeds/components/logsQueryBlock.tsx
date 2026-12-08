@@ -36,7 +36,7 @@ import {
   resolveLogsYAxes,
   type LogsQueryData,
 } from './logsQueryUtils';
-import {toPageFilters} from './queryEmbedParams';
+import {getQueryEmbedInterval, toPageFilters} from './queryEmbedParams';
 
 type LogRow = Record<string, unknown>;
 
@@ -106,7 +106,7 @@ function LogsQueryChart({
       enabled: !unsupportedTransformations,
       yAxis: resolveLogsYAxes(data),
       transformations: data.transformations,
-      interval: data.interval,
+      interval: getQueryEmbedInterval(data),
       query: data.query,
       groupBy: groupBy.length > 0 ? groupBy : undefined,
       topEvents: groupBy.length > 0 ? QUERY_EMBED_ROW_LIMIT : undefined,

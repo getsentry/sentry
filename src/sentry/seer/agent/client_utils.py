@@ -156,6 +156,7 @@ class SeerFeatureRunRequest(TypedDict):
     user_org_context: NotRequired[UserOrgContext]
     monitoring_providers: NotRequired[list[dict[str, Any]]]
     referrer: str
+    enable_turn_queue: NotRequired[bool]
 
 
 class SeerFeatureRunWireRequest(SeerFeatureRunRequest):

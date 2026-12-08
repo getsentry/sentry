@@ -1,6 +1,8 @@
+from __future__ import annotations
+
 import logging
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING
 
 from rest_framework.exceptions import PermissionDenied
 from taskbroker_client.retry import Retry
@@ -10,9 +12,11 @@ from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import workflow_engine_tasks
 from sentry.utils import metrics
-from sentry.viewer_context import ActorId, ActorType
 from sentry.workflow_engine.models import Detector
 from sentry.workflow_engine.types import DetectorId
+
+if TYPE_CHECKING:
+    from sentry.investigations.services.orchestration import AnomalyInput
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +27,7 @@ class SkipReason(StrEnum):
     PROJECT_INACTIVE = "project_inactive"
     CREATOR_REJECTED = "creator_rejected"
     ALREADY_INVESTIGATING = "already_investigating"
+    REJECTED = "rejected"
 
 
 def record_investigation_started(detector_type: str) -> None:
@@ -52,8 +57,8 @@ def create_detector_investigation(
     detector_id: DetectorId,
     detector_type: str,
     service_account_id: int,
-    title: str,
-    source: dict[str, Any],
+    investigation_workflow: str,
+    source: AnomalyInput,
     occurrence_id: str,
 ) -> None:
     """
@@ -65,11 +70,8 @@ def create_detector_investigation(
 
     A rejected service account can't succeed on retry and is skipped.
     """
-    from sentry.investigations.services import create_agentic_detector_investigation
-    from sentry.notebooks.services.notebooks import (
-        MAX_NOTEBOOK_TITLE_LENGTH,
-        NotebookValidationError,
-    )
+    from sentry.investigations.services import start_detector_investigation_workflow
+    from sentry.notebooks.services.notebooks import NotebookValidationError
 
     detector = Detector.objects.select_related("project__organization").get_or_none(
         id=detector_id, project__isnull=False
@@ -84,14 +86,13 @@ def create_detector_investigation(
         return
 
     try:
-        _, created = create_agentic_detector_investigation(
+        started = start_detector_investigation_workflow(
             organization=project.organization,
-            creator=ActorId(ActorType.SERVICE_ACCOUNT, service_account_id),
-            title=title[:MAX_NOTEBOOK_TITLE_LENGTH],
-            source=source,
-            detector_id=detector.id,
-            occurrence_id=occurrence_id,
+            service_account_id=service_account_id,
             project_ids=[project.id],
+            workflow=investigation_workflow,
+            input=source,
+            request_id=occurrence_id,
         )
 
     except (PermissionDenied, NotebookValidationError) as error:
@@ -108,8 +109,10 @@ def create_detector_investigation(
         record_investigation_skipped(detector_type, SkipReason.CREATOR_REJECTED)
         return
 
-    if not created:
-        record_investigation_skipped(detector_type, SkipReason.ALREADY_INVESTIGATING)
+    # TODO: Record ALREADY_INVESTIGATING once Seer's /runs response says whether it reused
+    # an existing run for this requestId.
+    if not started:
+        record_investigation_skipped(detector_type, SkipReason.REJECTED)
         return
 
     record_investigation_started(detector_type)

@@ -6,9 +6,9 @@ import type {Location} from 'history';
 import {getDuration} from '@sentry/scraps/duration';
 
 import {
-  getStacktrace,
-  StackTracePreviewContent,
-} from 'sentry/components/groupPreviewTooltip/stackTracePreview';
+  getStackTracePreviewData,
+  IssueStackTracePreview,
+} from 'sentry/components/stackTrace/issueStackTrace/issueStackTracePreview';
 import {t} from 'sentry/locale';
 import type {Event, EventTransaction} from 'sentry/types/event';
 import type {Project} from 'sentry/types/project';
@@ -123,7 +123,7 @@ export function EventContext(props: EventContextProps) {
     );
   }
 
-  const stackTrace = getStacktrace(data);
+  const stackTrace = getStackTracePreviewData(data)?.stacktrace;
 
   return stackTrace ? (
     <Fragment>
@@ -147,7 +147,7 @@ export function EventContext(props: EventContextProps) {
         </ErrorTitleContainer>
       )}
       <StackTraceWrapper>
-        <StackTracePreviewContent event={data} stacktrace={stackTrace} />
+        <IssueStackTracePreview event={data} stacktrace={stackTrace} />
       </StackTraceWrapper>
     </Fragment>
   ) : (
@@ -211,10 +211,6 @@ const StackTraceWrapper = styled('div')`
   max-height: 300px;
   width: 500px;
   overflow-y: auto;
-  .traceback {
-    margin-bottom: 0;
-    border: 0;
-  }
   border-radius: ${p => p.theme.radius.md};
 `;
 

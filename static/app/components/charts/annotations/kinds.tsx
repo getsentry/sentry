@@ -27,7 +27,7 @@ export const ANNOTATION_CATEGORIES: Record<AnnotationCategory, AnnotationCategor
   };
 
 export function annotationCategoriesIn(
-  items: readonly AnnotationItem[]
+  items: ReadonlyArray<Pick<AnnotationItem, 'category'>>
 ): AnnotationCategory[] {
   const categories = new Set(items.map(item => item.category));
   return (Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[]).filter(category =>

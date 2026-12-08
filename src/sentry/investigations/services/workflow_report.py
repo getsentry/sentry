@@ -8,6 +8,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
+from sentry.investigations.types import PARTICIPANTS_NODE, parse_participants_artifact
 from sentry.notebooks.models import Notebook, NotebookWorkflowRun
 
 
@@ -200,6 +201,7 @@ def notebook_report(notebook: Notebook, *, viewer_id: int | None = None) -> dict
                 ]
             )
             | Q(checkpoint__node_id="notebook/metadata")
+            | Q(checkpoint__node_id=PARTICIPANTS_NODE, checkpoint__status="succeeded")
         )
         .order_by("id")
         .values(
@@ -227,6 +229,12 @@ def notebook_report(notebook: Notebook, *, viewer_id: int | None = None) -> dict
     )
     cards: list[dict[str, Any]] = report["hypotheses"]
     for row in rows:
+        if row["name"] == PARTICIPANTS_NODE:
+            if row["status"] == "succeeded" and (
+                artifact := parse_participants_artifact(row["output"])
+            ):
+                report["participants"] = artifact["participants"]
+            continue
         if row["schema"] != "BroadScanArtifact":
             continue
         output = row["output"] or {}

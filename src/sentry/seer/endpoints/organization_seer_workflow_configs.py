@@ -30,8 +30,15 @@ from sentry.auth.principal import acting_user_id
 from sentry.cadence.api import ScheduledTriggerInfo, ScheduledTriggerType, get_schedules
 from sentry.constants import ALL_ACCESS_PROJECT_ID, ALL_ACCESS_PROJECTS, ObjectStatus
 from sentry.db.models.fields.bounded import I64_MAX
+from sentry.integrations.services.integration import RpcIntegration
 from sentry.integrations.services.integration.service import integration_service
-from sentry.integrations.slack.utils.channel import resolve_slack_channel_destination
+from sentry.integrations.slack.utils.channel import (
+    get_channel_id,
+    get_slack_entity_info,
+    get_slack_entity_name,
+    is_input_a_user_id,
+    strip_channel_name,
+)
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.organization import Organization
 from sentry.models.project import Project
@@ -70,7 +77,11 @@ from sentry.service_accounts.models import (
     ServiceAccountReplica,
 )
 from sentry.service_accounts.services.service_account import RpcServiceAccount
-from sentry.shared_integrations.exceptions import IntegrationError
+from sentry.shared_integrations.exceptions import (
+    ApiRateLimitedError,
+    DuplicateDisplayNameError,
+    IntegrationError,
+)
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.utils import metrics
 from sentry.utils.dates import AVAILABLE_TIMEZONES
@@ -184,6 +195,53 @@ class ActionSettingsSerializer(serializers.Serializer):
         return data
 
 
+def _resolve_slack_channel_destination(
+    *, integration: RpcIntegration, input_id: str | None, input_name: str | None
+) -> tuple[str, str]:
+    if input_name is not None and not strip_channel_name(input_name):
+        raise DjangoValidationError("Provide a Slack channel or user name.")
+
+    channel_id = input_id
+    prefix = ""
+    if channel_id is None:
+        if input_name is None:
+            raise DjangoValidationError("Provide a Slack channel or user ID or name.")
+        try:
+            lookup = get_channel_id(integration, input_name)
+        except DuplicateDisplayNameError as exc:
+            raise DjangoValidationError(
+                "Multiple Slack users match that name. Provide the user ID."
+            ) from exc
+        except ApiRateLimitedError as exc:
+            raise DjangoValidationError(
+                "Slack rate limited the lookup. Try again or provide the ID."
+            ) from exc
+
+        if lookup.timed_out:
+            raise DjangoValidationError("Slack lookup timed out. Provide the channel or user ID.")
+        channel_id = lookup.channel_id
+        if channel_id is None:
+            raise DjangoValidationError("Slack channel or user not found.")
+        prefix = lookup.prefix
+
+    info = get_slack_entity_info(integration_id=integration.id, input_id=channel_id)
+    if is_input_a_user_id(channel_id):
+        if info.get("user", {}).get("deleted"):
+            raise DjangoValidationError("Choose an active Slack user.")
+    else:
+        channel = info.get("channel", {})
+        if not (channel.get("is_channel") or channel.get("is_group")) or channel.get("is_mpim"):
+            raise DjangoValidationError("Choose a Slack channel.")
+        if channel.get("is_archived"):
+            raise DjangoValidationError("Choose an active Slack channel.")
+
+    name_to_verify = input_name if input_id is not None else None
+    resolved_name = get_slack_entity_name(info, input_name=name_to_verify)
+    # Match the label SlackNotifyServiceForm constructs from the lookup result.
+    label = prefix + strip_channel_name(input_name or resolved_name)
+    return channel_id, label
+
+
 class SlackChannelSerializer(serializers.Serializer):
     integrationId = serializers.IntegerField(min_value=1, max_value=I64_MAX)
     channelId = serializers.CharField(max_length=255, required=False)
@@ -211,10 +269,10 @@ class SlackChannelSerializer(serializers.Serializer):
             raise ValidationError({"slackChannel": "Choose an active Slack workspace."})
         integration, _ = active
         try:
-            channel_id, channel_name = resolve_slack_channel_destination(
+            channel_id, label = _resolve_slack_channel_destination(
                 integration=integration,
-                channel_id=channel.get("channelId"),
-                channel_name=channel.get("channelName"),
+                input_id=channel.get("channelId"),
+                input_name=channel.get("channelName"),
             )
         except DjangoValidationError as exc:
             raise ValidationError({"slackChannel": exc.messages}) from exc
@@ -222,8 +280,9 @@ class SlackChannelSerializer(serializers.Serializer):
             raise ValidationError(
                 {"slackChannel": "Could not validate this Slack destination."}
             ) from exc
+
         return WorkflowSlackDestination(
-            integration_id=integration_id, channel_id=channel_id, channel_name=channel_name
+            integration_id=integration_id, channel_id=channel_id, channel_name=label
         )
 
 
@@ -494,8 +553,8 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         ``filters`` contains strategy-specific filters. ``seededDefault`` records
         the seeded strategy even after edits.
         ``outputPolicy`` is the saved, opaque policy document.
-        ``slackChannel`` contains the integration ID and the saved ID and name of the
-        Slack channel or user, or is null when no destination is configured.
+        ``slackChannel`` contains the integration ID, the saved destination ID, and
+        the saved label. It is null when no destination is configured.
         ``name`` is the user-supplied name, omitted if unset.
         ``createdBy`` is the ID of the user who created the config, omitted if unset.
         ``updatedBy`` is the ID of the user who last changed it, omitted if unset.
@@ -560,6 +619,9 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         ``integrationId`` and a ``channelId`` or ``channelName``. Both fields accept
         channels and users. Name lookup strips leading ``#`` or ``@`` and checks channels
         before users, as Slack alerts do. When both ID and name are supplied, they must match.
+        The saved label follows Slack alerts. Name-only entry adds ``#`` or ``@`` to
+        the submitted name. When an ID is supplied, the label is the submitted or
+        resolved name with the prefix removed.
 
         Scheduled investigations (``scheduled_investigation``) take ``actionSettings``
         (a ``prompt`` or a ``skill``) and require ``cronSchedules``: a non-empty list of

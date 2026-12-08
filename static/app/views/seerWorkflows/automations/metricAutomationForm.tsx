@@ -50,7 +50,7 @@ import {
 import {ConnectMonitorsDrawer} from './connectMonitorsDrawer';
 import {MonitorTable} from './monitorTable';
 import {
-  DEFAULT_SERVICE_ACCOUNT_SCOPES,
+  DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES,
   getMonitorScopeProjects,
   getServiceAccountProjectIds,
   getServiceAccountProjectSelection,
@@ -153,7 +153,9 @@ export function MetricAutomationForm(props: Props) {
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
       scopes:
         serviceAccount?.scopes ??
-        DEFAULT_SERVICE_ACCOUNT_SCOPES.filter(scope => grantableScopes.has(scope)),
+        DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES.filter(scope =>
+          grantableScopes.has(scope)
+        ),
       slackChannel: getSlackChannelDraft(savedSlackDestination),
     },
     validators: {onDynamic: schema},

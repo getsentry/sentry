@@ -11,7 +11,7 @@ import {Button} from '@sentry/scraps/button';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -21,7 +21,6 @@ import {Duration} from 'sentry/components/duration/duration';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {replayBulkDeleteAuditLogApiOptions} from 'sentry/components/replays/bulkDelete/replayBulkDeleteAuditLogApiOptions';
 import {KeyValueTableCard} from 'sentry/components/tables/keyValueTable';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
@@ -202,10 +201,10 @@ function ReplayPreviewTable({
     <SimpleTableWithTwoColumns
       columns={REPLAY_COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Replay')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Duration')}</SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Replay')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Duration')}</Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
       {selectedIds.map(id => {
@@ -219,8 +218,8 @@ function ReplayPreviewTable({
         );
 
         return (
-          <SimpleTable.Row key={id}>
-            <SimpleTable.RowCell>
+          <Table.Row key={id}>
+            <Table.RowCell>
               <Flex key="session" align="center" gap="md">
                 <UserAvatar
                   user={{
@@ -247,14 +246,14 @@ function ReplayPreviewTable({
                   </Flex>
                 </SubText>
               </Flex>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
+            </Table.RowCell>
+            <Table.RowCell justify="end">
               <Duration
                 duration={[replay.duration.asMilliseconds() ?? 0, 'ms']}
                 precision="sec"
               />
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         );
       })}
     </SimpleTableWithTwoColumns>
@@ -283,7 +282,7 @@ function Title({children, project}: {children: React.ReactNode; project: Project
   );
 }
 
-const SimpleTableWithTwoColumns = styled(SimpleTable)`
+const SimpleTableWithTwoColumns = styled(Table)`
   max-height: calc(100vh - 315px);
   min-height: 200px;
   overflow-y: auto;
