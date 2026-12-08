@@ -73,7 +73,10 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
     def service_account(self, name: str, project_ids: list[int]) -> int:
         with outbox_runner():
             return self.create_service_account(
-                organization=self.organization, name=name, project_ids=project_ids
+                organization=self.organization,
+                name=name,
+                project_ids=project_ids,
+                scope_list=["org:read", "seer:write"],
             ).id
 
     def decision(
