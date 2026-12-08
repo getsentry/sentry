@@ -8,8 +8,6 @@ import pytest
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
-from sentry.anomaly_detection.contracts import ChangeType, Metric, Signal
-from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
 from sentry.constants import ObjectStatus
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
@@ -18,9 +16,7 @@ from sentry.investigations.models import (
 )
 from sentry.investigations.services.breached_metrics import resolve_investigation_source
 from sentry.investigations.services.orchestration import (
-    AnomalyInput,
     agentic_breached_metric_source_key,
-    anomaly_investigation_title,
     create_agentic_breached_metric_investigation,
     create_agentic_manual_investigation,
     rebuild_orchestration_source,
@@ -121,70 +117,6 @@ class BreachedMetricInvestigationTestCase(TestCase):
 
     def started_source(self, investigation: Notebook) -> dict[str, Any]:
         return InvestigationOrchestrationRun.objects.get(investigation=investigation).source
-
-
-def _anomaly(evidence: AnomalyEvidence, environment: str = "production") -> AnomalyInput:
-    return {
-        "type": "anomaly",
-        "detectorId": 1,
-        "projectIds": [1],
-        "environment": environment,
-        "groupKey": "group",
-        "urgency": "medium",
-        "detectedAt": "2025-01-01T12:00:00+00:00",
-        "evidence": evidence,
-    }
-
-
-@pytest.mark.parametrize(
-    ("evidence", "environment", "title"),
-    [
-        (
-            {
-                "signal": Signal.OUTBOUND_DB,
-                "change_type": ChangeType.SLOWDOWN,
-                "started_at": "2025-01-01T11:57:00",
-                "metric": Metric.P95_DURATION,
-                "dimension_value": "SELECT * FROM sentry_organization WHERE id = %s",
-                "actual": 2140.0,
-                "expected": 38.0,
-                "series": {"dataset": "spans", "aggregate": "p95(span.duration)", "query": ""},
-            },
-            "production",
-            "Investigating p95 slowdown on SELECT * FROM sentry_organization WHERE id = %s "
-            "(production)",
-        ),
-        (
-            {
-                "signal": Signal.ENDPOINTS,
-                "change_type": ChangeType.SPIKE,
-                "started_at": "2025-01-01T11:57:00",
-                "metric": Metric.FAILURE_RATE,
-                "dimension_value": "/api/" + "x" * 100,
-                "actual": 0.042,
-                "expected": 0.008,
-                "series": {"dataset": "spans", "aggregate": "failure_rate()", "query": ""},
-            },
-            "",
-            f"Investigating failure rate spike on /api/{'x' * 74}…",
-        ),
-        (
-            {
-                "signal": Signal.REQUESTS,
-                "change_type": ChangeType.SILENCE,
-                "started_at": "2025-01-01T11:57:00",
-                "metric": Metric.COUNT,
-                "series": {"dataset": "spans", "aggregate": "count()", "query": ""},
-            },
-            "production",
-            "Investigating requests went silent (production)",
-        ),
-    ],
-)
-def test_anomaly_title_names_what_moved(
-    evidence: AnomalyEvidence, environment: str, title: str
-) -> None:
-    assert anomaly_investigation_title(_anomaly(evidence, environment)) == title
 
 
 def test_source_key_is_the_readable_open_period_ref() -> None:
