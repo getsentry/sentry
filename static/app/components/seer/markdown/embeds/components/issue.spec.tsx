@@ -67,8 +67,11 @@ describe('issue embed', () => {
 
   it('reports and shows an error when Seer sends neither id', () => {
     const captureException = jest.spyOn(Sentry, 'captureException');
+    const setContext = jest.spyOn(Sentry.Scope.prototype, 'setContext');
 
-    renderEmbed({name: 'issue', data: {}});
+    // A misnamed id is the likeliest way to send neither, so the report has to
+    // keep the keys that did arrive.
+    renderEmbed({name: 'issue', data: {issueId: '7716642857'}});
 
     expect(
       screen.getByText(
@@ -78,6 +81,7 @@ describe('issue embed', () => {
     expect(captureException).toHaveBeenCalledWith(
       expect.objectContaining({message: '[Issue] embed has neither an id nor a shortId'})
     );
+    expect(setContext).toHaveBeenCalledWith('seer_embed', {received_keys: ['issueId']});
   });
 
   it('links by the short id when Seer has no group id', () => {

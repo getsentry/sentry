@@ -223,9 +223,12 @@ export const SEER_EMBED_SCHEMAS = {
     // Seer's investigation summaries put a short ID in `id`, or the group ID in
     // `shortId`, and those still have to render. So the shapes are not enforced.
     // An embed with neither id still parses, so the embed can show its own
-    // error for it instead of rendering nothing. New writes still need one of
-    // the two: `seerEmbedsToJsonSchemas` adds that rule for the agent only.
-    schema: z.object({
+    // error for it instead of rendering nothing. `seerEmbedsToJsonSchemas`
+    // requires one of the two, but only Seer's `embed()` and the notebook writer
+    // check against it: tags the agent writes straight into a reply reach this
+    // reader unchecked. Loose, so a body with neither id keeps the keys it did
+    // send, and the embed's report can show how the agent named them.
+    schema: z.looseObject({
       id: idString
         .optional()
         .describe(

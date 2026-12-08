@@ -136,10 +136,10 @@ const MISSING_IDS_MESSAGE = '[Issue] embed has neither an id nor a shortId';
  */
 const reportedMissingIds = new Set<string>();
 
-function reportMissingIds(level: 'block' | 'inline') {
+function reportMissingIds(level: 'block' | 'inline', receivedKeys: string[]) {
   if (NODE_ENV === 'development') {
     // eslint-disable-next-line no-console
-    console.warn(MISSING_IDS_MESSAGE);
+    console.warn(MISSING_IDS_MESSAGE, {receivedKeys});
     return;
   }
 
@@ -152,6 +152,9 @@ function reportMissingIds(level: 'block' | 'inline') {
     scope.setLevel('warning');
     scope.setTag('seer_embed.name', 'issue');
     scope.setTag('seer_embed.level', level);
+    // The keys Seer did send, such as `issueId` or `short_id`, show how it
+    // misnamed the ids. Same context key as `reportInvalidEmbed` uses.
+    scope.setContext('seer_embed', {received_keys: receivedKeys});
     scope.setFingerprint(['seer-issue-embed-missing-ids']);
     Sentry.captureException(new Error(MISSING_IDS_MESSAGE));
   });
@@ -169,7 +172,7 @@ export const Issue = defineSeerEmbed({
       if (level === 'markdown') {
         return null;
       }
-      reportMissingIds(level);
+      reportMissingIds(level, Object.keys(props));
       return level === 'block' ? (
         <SeerEmbedBlock title={t('Issue')} testId="seer-issue-embed">
           <Text variant="danger">
