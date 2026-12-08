@@ -12,6 +12,7 @@ import {Link} from '@sentry/scraps/link';
 import {Separator} from '@sentry/scraps/separator';
 import {Heading, Text} from '@sentry/scraps/text';
 
+import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {t, tct, tn} from 'sentry/locale';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
@@ -71,6 +72,7 @@ import {
   shouldDisplayInvestigationBlock,
 } from './block';
 import {InvestigationBlockPlaceholder} from './blockPlaceholder';
+import {InvestigationHighlight} from './investigationHighlight';
 import {
   ACTIVITY_ELEMENT_ID,
   getInvestigationOutline,
@@ -527,6 +529,14 @@ export function InvestigationPageContent({
                     <Text role="alert">{t('Unable to retry the investigation.')}</Text>
                   )}
                 </Stack>
+              )}
+              {investigation.highlightQuery && (
+                <ErrorBoundary mini>
+                  <InvestigationHighlight
+                    query={investigation.highlightQuery}
+                    groupId={source.groupId}
+                  />
+                </ErrorBoundary>
               )}
               <InvestigationSummaryCard
                 id={SUMMARY_ELEMENT_ID}
