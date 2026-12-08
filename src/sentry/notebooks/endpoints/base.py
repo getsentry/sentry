@@ -20,6 +20,8 @@ from sentry.constants import ObjectStatus
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.notebooks.access import (
+    NOTEBOOK_SCOPES,
+    NOTEBOOK_WRITE_SCOPES,
     has_notebooks_access,
     service_account_reaches,
     service_account_reaches_notebook,
@@ -127,11 +129,11 @@ class NotebookPermission(OrganizationPermission):
     """
 
     scope_map = {
-        "GET": ["org:read", "org:write", "org:admin"],
-        "PATCH": ["org:write", "org:admin", "seer:write"],
-        "POST": ["org:write", "org:admin", "seer:write"],
-        "PUT": ["org:write", "org:admin", "seer:write"],
-        "DELETE": ["org:write", "org:admin", "seer:write"],
+        "GET": sorted(NOTEBOOK_SCOPES),
+        "PATCH": sorted(NOTEBOOK_WRITE_SCOPES),
+        "POST": sorted(NOTEBOOK_WRITE_SCOPES),
+        "PUT": sorted(NOTEBOOK_WRITE_SCOPES),
+        "DELETE": sorted(NOTEBOOK_WRITE_SCOPES),
     }
 
 
