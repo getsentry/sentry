@@ -8,7 +8,6 @@ export type TimeseriesAnnotationType =
   | 'inbound_filter_change'
   | 'infrastructure_change'
   | 'sdk_update'
-  | 'sentry_outage'
   | 'custom'
   | 'feature_flag_change';
 
@@ -72,9 +71,6 @@ export interface TimeseriesAnnotation {
   severity: TimeseriesAnnotationSeverity;
   startTimestamp: string;
   tags: Record<string, unknown> | null;
-  /**
-   * Empty on annotations created before titles existed.
-   */
   title: string;
 }
 

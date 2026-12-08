@@ -80,11 +80,7 @@ describe('AnnotationsPanel', () => {
             title: 'new-checkout updated',
             description: 'Roll out to 10% of users',
           },
-          {
-            ...change('Delayed ingestion'),
-            category: 'sentry_outage',
-            description: 'Delayed ingestion',
-          },
+          {...change('Delayed ingestion'), description: 'Delayed ingestion'},
         ]}
       />,
       {organization}
@@ -98,9 +94,7 @@ describe('AnnotationsPanel', () => {
     expect(screen.getByText("Release '1.2.0' created")).toBeInTheDocument();
     expect(screen.getByText('new-checkout updated')).toBeInTheDocument();
     expect(screen.getByText('Roll out to 10% of users')).toBeInTheDocument();
-    // A description that repeats the title is shown once
     expect(screen.getByText('Delayed ingestion')).toBeInTheDocument();
-    expect(screen.getByRole('img', {name: 'Sentry outage'})).toBeInTheDocument();
   });
 
   it('marks pinned annotations with a pin', () => {
@@ -174,7 +168,7 @@ describe('AnnotationsPanel', () => {
         items={[
           release,
           change('deploy'),
-          {...change('outage'), category: 'sentry_outage'},
+          {...change('outage'), category: 'infrastructure_change'},
         ]}
       />,
       {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'release'}}}}
@@ -216,7 +210,7 @@ describe('AnnotationsPanel', () => {
           change('deploy', Date.parse('2026-01-01T02:10:00Z')),
           {
             ...change('outage', Date.parse('2026-01-01T04:00:00Z')),
-            category: 'sentry_outage',
+            category: 'infrastructure_change',
           },
         ]}
       />,
@@ -276,7 +270,7 @@ describe('AnnotationsPanel', () => {
           change('rollback', Date.parse('2026-01-01T02:20:00Z')),
           {
             ...change('outage', Date.parse('2026-01-01T04:00:00Z')),
-            category: 'sentry_outage',
+            category: 'infrastructure_change',
           },
         ]}
       />,
@@ -289,7 +283,7 @@ describe('AnnotationsPanel', () => {
       within(screen.getByRole('grid')).getByRole('row', {name: /Custom/})
     ).toHaveTextContent('2');
     expect(
-      within(screen.getByRole('grid')).queryByRole('row', {name: /Sentry outage/})
+      within(screen.getByRole('grid')).queryByRole('row', {name: /Infrastructure change/})
     ).not.toBeInTheDocument();
   });
 
