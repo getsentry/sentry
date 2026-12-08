@@ -2521,6 +2521,53 @@ describe('useSeerExplorer', () => {
       });
     });
 
+    it("refetches a chat's state when chat no longer offers its successor", async () => {
+      MockApiClient.addMockResponse({
+        url: pickUrl,
+        body: {
+          last_model_selection: null,
+          default_model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'},
+        },
+      });
+      const getMock = MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'GET',
+        body: {
+          session: {
+            ...sessionBody.session,
+            model_selection: {model: 'opus-6', reasoning_effort: 'high'},
+          },
+          is_chat: true,
+          model_selection_replaced: true,
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'POST',
+        statusCode: 400,
+        body: {model_selection: {model: ['Seer chat does not offer this model.']}},
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization: tokenBilledOrg,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      act(() => {
+        result.current.switchToRun(runId);
+      });
+      await waitFor(() => {
+        expect(result.current.chatModelSelection?.sentSelection).toBeDefined();
+      });
+      expect(getMock).toHaveBeenCalledTimes(1);
+      act(() => {
+        result.current.sendMessage('Second question');
+      });
+
+      await waitFor(() => {
+        expect(getMock).toHaveBeenCalledTimes(2);
+      });
+    });
+
     it("keeps a new chat's pick open when its first message fails", async () => {
       MockApiClient.addMockResponse({
         url: pickUrl,

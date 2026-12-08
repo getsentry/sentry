@@ -332,6 +332,12 @@ export const useSeerExplorer = () => {
       // The model or effort we sent may have left seer.chat.models since we cached it.
       if (error.status === 400 && error.responseJSON?.model_selection) {
         invalidateSeerModelQueries(queryClient, params.orgSlug);
+        // A started chat sends the successor its cached state named, which may be gone too.
+        if (params.runId !== null) {
+          queryClient.invalidateQueries({
+            queryKey: makeSeerExplorerQueryKey(params.orgSlug, params.runId),
+          });
+        }
       }
       if (error.status === 409) {
         queryClient.invalidateQueries({

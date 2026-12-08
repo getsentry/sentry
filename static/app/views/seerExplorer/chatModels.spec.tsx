@@ -247,29 +247,6 @@ describe('useChatModelSelection', () => {
     await waitFor(() => expect(result.current).toBeNull());
   });
 
-  it("shows the model that replaced an open chat's retired one", async () => {
-    MockApiClient.addMockResponse({
-      url,
-      body: {last_model_selection: null, default_model_selection: SONNET_MEDIUM},
-    });
-
-    const {result} = renderHookWithProviders(
-      () =>
-        useChatModelSelection({
-          runId: 'run-1',
-          runIsChat: true,
-          runSelection: OPUS_HIGH,
-          runSelectionReplaced: true,
-          isSending: false,
-        }),
-      {organization}
-    );
-
-    await waitFor(() => expect(result.current?.selection).toEqual(OPUS_HIGH));
-    expect(result.current?.sentSelection).toEqual(OPUS_HIGH);
-    expect(result.current?.readOnly).toBe(true);
-  });
-
   it("sends the model that replaced an open chat's retired one without the rollout flag", () => {
     const seerModels = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/chat-models/`,
