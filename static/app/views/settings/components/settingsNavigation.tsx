@@ -251,15 +251,46 @@ function SettingsHeaderSelectTrigger({
 
 // The desktop header has `xs` padding on its sides and none above or below.
 // The negative margin cancels that padding and the height fills the header
-// above its bottom border, so the trigger reaches the header borders. The
-// extra padding keeps the icon and label where they were.
+// above its bottom border, so the whole header is clickable. The extra padding
+// keeps the icon and label where they were. The hover, pressed and focus
+// surface stays inset, level with the back button in the primary navigation.
 const HeaderEdgeTriggerButton = styled(OverlayTrigger.Button)`
   width: calc(100% + 2 * ${p => p.theme.space.xs});
   max-width: none;
   height: ${PRIMARY_HEADER_HEIGHT - 1}px;
   margin: 0 -${p => p.theme.space.xs};
   padding-inline: calc(${p => p.theme.space.lg} + ${p => p.theme.space.xs});
-  border-radius: 0;
+  isolation: isolate;
+
+  &::before {
+    display: block;
+    content: '';
+    position: absolute;
+    inset: ${p => p.theme.space.md} ${p => p.theme.space.xs};
+    z-index: -1;
+    border-radius: ${p => p.theme.radius.md};
+  }
+
+  &:hover,
+  &:active {
+    background-color: transparent;
+  }
+
+  &:not([aria-disabled='true']):hover::before {
+    background-color: ${p => p.theme.colors.gray100};
+  }
+
+  &:not([aria-disabled='true']):active::before {
+    background-color: ${p => p.theme.colors.gray200};
+  }
+
+  &:focus-visible {
+    box-shadow: none;
+  }
+
+  &:focus-visible::before {
+    ${p => p.theme.focusRing()}
+  }
 `;
 
 function SettingsOrganizationHeader() {
