@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from functools import cmp_to_key
 from typing import Annotated, Any, NotRequired, TypedDict, cast
 
 from django.db.models import Q
 from django.utils import timezone
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -190,79 +191,111 @@ class TimeseriesAnnotationKeysetPage(TypedDict):
 
 TimeseriesAnnotationListBody = list[TimeseriesAnnotationRow] | TimeseriesAnnotationKeysetPage
 
-_SCOPE_PARAM = OpenApiParameter(
-    name="scope",
-    location="query",
-    required=False,
-    type=str,
-    many=True,
-    enum=["global", "spans", "logs", "tracemetrics", "errors", "occurrences"],
-    description="Limit stored annotations to these scopes. Repeat the parameter for more than one. Does not filter releases.",
-)
-_ANNOTATION_TYPE_PARAM = OpenApiParameter(
-    name="annotationType",
-    location="query",
-    required=False,
-    type=str,
-    many=True,
-    enum=[
-        "custom",
-        "feature_flag_change",
-        "inbound_filter_change",
-        "infrastructure_change",
-        "releases",
-        "sdk_config_change_experimental",
-        "sdk_update",
-        "sentry_outage",
-    ],
-    description="Limit the list to these types. Include releases to add release markers. Repeat the parameter for more than one. Omit it to return every stored type and releases.",
-)
-_SEVERITY_PARAM = OpenApiParameter(
-    name="severity",
-    location="query",
-    required=False,
-    type=str,
-    many=True,
-    enum=["low", "medium", "high"],
-    description="Limit stored annotations to these severities. Repeat the parameter for more than one. Does not filter releases.",
-)
-_SORT_PARAM = OpenApiParameter(
-    name="sort",
-    location="query",
-    required=False,
-    type=str,
-    enum=["timestamp", "-timestamp", "annotationType", "-annotationType"],
-    description="Order the list by this attribute. A leading - is descending. The default is timestamp, oldest first. Send the same value with the cursors.",
-)
-_PIN_PARAM = OpenApiParameter(
-    name="pin",
-    location="query",
-    required=False,
-    type=str,
-    enum=["pinned"],
-    description="Send pin=pinned to list pinned annotations before the others. Without it, pinned does not change order. Send the same value with the cursors.",
-)
-_PAGE_SIZE_PARAM = OpenApiParameter(
-    name="pageSize",
-    location="query",
-    required=False,
-    type=int,
-    description="Rows in one keyset page. The default and the maximum are 100. Sending pageSize, annotationCursor, or releaseCursor selects keyset pagination instead of cursor and per_page.",
-)
-_ANNOTATION_CURSOR_PARAM = OpenApiParameter(
-    name="annotationCursor",
-    location="query",
-    required=False,
-    type=str,
-    description="Cursor for stored annotations from the previous keyset page. Omit it on the first page. Omit it on a later page when the previous response had no annotationCursor.",
-)
-_RELEASE_CURSOR_PARAM = OpenApiParameter(
-    name="releaseCursor",
-    location="query",
-    required=False,
-    type=str,
-    description="Cursor for releases from the previous keyset page. Omit it on the first page. Omit it on a later page when the previous response had no releaseCursor.",
-)
+_SCOPE_LABELS = [label for _, label in AnnotationScope.as_choices()]
+_SEVERITY_LABELS = [label for _, label in Severity.as_choices()]
+_ANNOTATION_TYPE_LABELS = [label for _, label in AnnotationType.as_choices()] + [
+    RELEASES_ANNOTATION_TYPE
+]
+_SORT_VALUES = ("timestamp", "-timestamp", "annotationType", "-annotationType")
+
+
+class TimeseriesAnnotationListQuerySerializer(serializers.Serializer[Mapping[str, Any]]):
+    """Query string for the published timeseries annotations list."""
+
+    statsPeriod = serializers.CharField(
+        required=False,
+        help_text=(
+            "The period of time for the query, a number followed by one of `d`, `h`, `m`, `s`, "
+            "or `w`. For example, `24h`. Overrides start and end."
+        ),
+    )
+    statsPeriodStart = serializers.CharField(
+        required=False,
+        help_text=(
+            "How long ago the query period starts, in the same format as statsPeriod. "
+            "Must be sent with statsPeriodEnd, and is ignored when statsPeriod is sent."
+        ),
+    )
+    statsPeriodEnd = serializers.CharField(
+        required=False,
+        help_text=(
+            "How long ago the query period ends, in the same format as statsPeriod. "
+            "Must be sent with statsPeriodStart, and is ignored when statsPeriod is sent."
+        ),
+    )
+    start = serializers.CharField(
+        required=False,
+        help_text="The start of the period, in ISO-8601 format. Send end with it.",
+    )
+    end = serializers.CharField(
+        required=False,
+        help_text="The end of the period, in ISO-8601 format. Send start with it.",
+    )
+    scope = serializers.ListField(
+        child=serializers.ChoiceField(choices=_SCOPE_LABELS),
+        required=False,
+        help_text=(
+            "Limit stored timeseries annotations to these scopes. Repeat the parameter for more "
+            "than one. Does not filter releases."
+        ),
+    )
+    annotationType = serializers.ListField(
+        child=serializers.ChoiceField(choices=_ANNOTATION_TYPE_LABELS),
+        required=False,
+        help_text=(
+            "Limit the list to these timeseries annotation types. Include releases to add release "
+            "markers. Repeat the parameter for more than one. Omit it to return every stored type "
+            "and releases."
+        ),
+    )
+    severity = serializers.ListField(
+        child=serializers.ChoiceField(choices=_SEVERITY_LABELS),
+        required=False,
+        help_text=(
+            "Limit stored timeseries annotations to these severities. Repeat the parameter for "
+            "more than one. Does not filter releases."
+        ),
+    )
+    sort = serializers.ChoiceField(
+        choices=_SORT_VALUES,
+        required=False,
+        help_text=(
+            "Order the timeseries annotations by this attribute. A leading - is descending. "
+            "The default is timestamp, oldest first. Send the same value with the cursors."
+        ),
+    )
+    pin = serializers.ChoiceField(
+        choices=("pinned",),
+        required=False,
+        help_text=(
+            "Send pin=pinned to list pinned timeseries annotations before the others. Without it, "
+            "pinned does not change order. Send the same value with the cursors."
+        ),
+    )
+    pageSize = serializers.IntegerField(
+        required=False,
+        min_value=1,
+        help_text=(
+            "Rows in one keyset page of timeseries annotations. The default and the maximum are "
+            "100. Sending pageSize, annotationCursor, or releaseCursor selects keyset pagination "
+            "instead of cursor and per_page."
+        ),
+    )
+    annotationCursor = serializers.CharField(
+        required=False,
+        help_text=(
+            "Cursor for stored timeseries annotations from the previous keyset page. Omit it on "
+            "the first page. Omit it on a later page when the previous response had no "
+            "annotationCursor."
+        ),
+    )
+    releaseCursor = serializers.CharField(
+        required=False,
+        help_text=(
+            "Cursor for releases from the previous keyset page. Omit it on the first page. Omit "
+            "it on a later page when the previous response had no releaseCursor."
+        ),
+    )
 
 
 @extend_schema(tags=["Timeseries Annotations"])
@@ -281,19 +314,9 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
         summary="List an Organization's Timeseries Annotations",
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
-            GlobalParams.STATS_PERIOD,
-            GlobalParams.START,
-            GlobalParams.END,
             GlobalParams.ENVIRONMENT,
             OrganizationParams.PROJECT,
-            _SCOPE_PARAM,
-            _ANNOTATION_TYPE_PARAM,
-            _SEVERITY_PARAM,
-            _SORT_PARAM,
-            _PIN_PARAM,
-            _PAGE_SIZE_PARAM,
-            _ANNOTATION_CURSOR_PARAM,
-            _RELEASE_CURSOR_PARAM,
+            TimeseriesAnnotationListQuerySerializer,
             CursorQueryParam,
             VisibilityParams.PER_PAGE,
         ],
@@ -316,16 +339,18 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
 
         ``sort`` is ``timestamp`` or ``annotationType``, with a leading ``-`` for
         descending. The default is ``timestamp``. ``pin=pinned`` leads with pinned
-        rows, the same idea as dashboards' ``pin=favorites``. Without ``pin``, the
-        pinned flag does not change order. Pinned rows still use the same filters
-        and the same page.
+        timeseries annotations. Without ``pin``, the pinned flag does not change
+        order. Pinned rows still use the same filters and the same page.
         """
         if not features.has(
             "organizations:timeseries-annotations", organization, actor=request.user
         ):
             raise ResourceDoesNotExist
 
-        start, end = get_date_range_from_params(request.GET)
+        query = TimeseriesAnnotationListQuerySerializer(data=request.GET)
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+        start, end = get_date_range_from_params(params)
 
         # Scope project-level annotations to projects the caller can access; org-wide
         # annotations (null project) apply to every chart. Unconditional: with no access the
@@ -335,13 +360,13 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
         environments = self.get_environments(request, organization)
         environment_ids = {e.id for e in environments}
 
-        scopes = _parse_labels(request.GET.getlist("scope"), AnnotationScope, "scope")
-        annotation_type_labels = request.GET.getlist("annotationType")
+        scopes = _parse_labels(params.get("scope", []), AnnotationScope, "scope")
+        annotation_type_labels = list(params.get("annotationType", []))
         include_releases, types = _annotation_types(annotation_type_labels)
-        severities = _parse_labels(request.GET.getlist("severity"), Severity, "severity")
-        sort = _parse_sort(request)
+        severities = _parse_labels(params.get("severity", []), Severity, "severity")
+        sort = _parse_sort(params)
 
-        if _uses_keyset(request):
+        if _uses_keyset(params):
             return cast(
                 "Response[TimeseriesAnnotationListBody]",
                 _keyset_page(
@@ -357,6 +382,7 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
                     severities=severities,
                     include_releases=include_releases,
                     sort=sort,
+                    params=params,
                 ),
             )
 
@@ -594,8 +620,8 @@ _SORT_FIELDS = ("timestamp", "annotationType")
 _PIN_VALUE = "pinned"
 
 
-def _uses_keyset(request: Request) -> bool:
-    return any(name in request.GET for name in _KEYSET_PARAMS)
+def _uses_keyset(params: Mapping[str, Any]) -> bool:
+    return any(name in params for name in _KEYSET_PARAMS)
 
 
 def _keyset_page(
@@ -612,21 +638,22 @@ def _keyset_page(
     severities: Sequence[int],
     include_releases: bool,
     sort: ListSort,
+    params: Mapping[str, Any],
 ) -> Response[TimeseriesAnnotationKeysetPage]:
     """One merged page. Each source is limited, then the two slices share one order."""
-    page_size = _page_size(request)
+    page_size = _page_size(params)
     # A continuation sends at least one cursor. A missing cursor on that request means
     # that source is finished. The first request sends neither, so both sources start
     # at the window.
-    continuation = "annotationCursor" in request.GET or "releaseCursor" in request.GET
+    continuation = "annotationCursor" in params or "releaseCursor" in params
     annotation_after = (
-        _parse_cursor(request.GET.get("annotationCursor"), "annotationCursor", sort, releases=False)
-        if "annotationCursor" in request.GET
+        _parse_cursor(params.get("annotationCursor"), "annotationCursor", sort, releases=False)
+        if "annotationCursor" in params
         else None
     )
     release_after = (
-        _parse_cursor(request.GET.get("releaseCursor"), "releaseCursor", sort, releases=True)
-        if "releaseCursor" in request.GET
+        _parse_cursor(params.get("releaseCursor"), "releaseCursor", sort, releases=True)
+        if "releaseCursor" in params
         else None
     )
     read_annotations = types != [] and (not continuation or annotation_after is not None)
@@ -864,35 +891,31 @@ def _is_after(row: TimeseriesAnnotation, cursor: ListCursor | None, sort: ListSo
     return _cmp_cursors(cursor, _row_cursor(row), sort) < 0
 
 
-def _page_size(request: Request) -> int:
-    raw = request.GET.get("pageSize")
+def _page_size(params: Mapping[str, Any]) -> int:
+    raw = params.get("pageSize")
     if raw is None:
         return _DEFAULT_PAGE_SIZE
-    try:
-        size = int(raw)
-    except ValueError:
+    if not isinstance(raw, int) or raw < 1:
         raise ParseError(detail="Invalid pageSize: must be a positive integer")
-    if size < 1:
-        raise ParseError(detail="Invalid pageSize: must be a positive integer")
-    return min(size, _MAX_PAGE_SIZE)
+    return min(raw, _MAX_PAGE_SIZE)
 
 
-def _parse_sort(request: Request) -> ListSort:
-    raw = request.GET.get("sort")
-    pin = _parse_pin(request)
+def _parse_sort(params: Mapping[str, Any]) -> ListSort:
+    raw = params.get("sort")
+    pin = _parse_pin(params)
     if not raw:
         return ListSort("timestamp", False, pin)
-    descending = raw.startswith("-")
-    field = raw[1:] if descending else raw
+    descending = str(raw).startswith("-")
+    field = str(raw)[1:] if descending else str(raw)
     if field not in _SORT_FIELDS:
         raise ParseError(detail="Invalid sort: must be timestamp or annotationType")
     return ListSort(field, descending, pin)
 
 
-def _parse_pin(request: Request) -> bool:
-    if "pin" not in request.GET:
+def _parse_pin(params: Mapping[str, Any]) -> bool:
+    if "pin" not in params:
         return False
-    if request.GET.get("pin") == _PIN_VALUE:
+    if params.get("pin") == _PIN_VALUE:
         return True
     raise ParseError(detail="Invalid pin: must be pinned")
 

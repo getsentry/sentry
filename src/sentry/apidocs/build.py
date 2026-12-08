@@ -251,7 +251,7 @@ OPENAPI_TAGS = [
     },
     {
         "name": "Timeseries Annotations",
-        "description": "Endpoints for listing timeseries annotations on organization charts",
+        "description": "Endpoints for timeseries annotations. An annotation marks a point in time when an external event could change the shape of the data.",
         "x-display-description": False,
         "externalDocs": {
             "description": "Found an error? Let us know.",
