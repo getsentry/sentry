@@ -40,6 +40,14 @@ export function useNotificationUuid(): string | undefined {
   if (typeof fromQuery === 'string') {
     return fromQuery;
   }
-  return (location.state as NotificationTrackingState | null | undefined)
-    ?.notificationUuid;
+  const state: unknown = location.state;
+  if (
+    typeof state === 'object' &&
+    state !== null &&
+    'notificationUuid' in state &&
+    typeof state.notificationUuid === 'string'
+  ) {
+    return state.notificationUuid;
+  }
+  return undefined;
 }
