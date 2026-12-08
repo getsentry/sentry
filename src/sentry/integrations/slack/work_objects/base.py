@@ -56,6 +56,20 @@ class LabelledCustomField(EntityCustomField):
         return {"label": self.label, **super().to_dict()}
 
 
+class RefreshableEntityMetadata(EntityMetadata):
+    """slack_sdk has no `is_refreshable` yet, so this sends it when it's set."""
+
+    def __init__(self, *, is_refreshable: bool | None = None, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.is_refreshable = is_refreshable
+
+    def to_dict(self) -> dict[str, Any]:
+        data = super().to_dict()
+        if self.is_refreshable is not None:
+            data["is_refreshable"] = self.is_refreshable
+        return data
+
+
 def _org_link_regexes(path: str) -> list[re.Pattern[str]]:
     """Matchers for an org-scoped Sentry path, with and without customer domains."""
     end = r"/?(?=[?#]|$)"
@@ -285,15 +299,17 @@ def build_entity(
     fields: EntityFields,
     custom_fields: Sequence[EntityCustomField | None],
     display_order: Sequence[str],
+    is_refreshable: bool | None = None,
 ) -> EntityMetadata:
     """
     A Work Object entity, sent as `metadata=EventAndEntityMetadata(entities=[...])` to
     `chat.unfurl` or `chat.postMessage`, or as the flexpane's `metadata` to
-    `entity.presentDetails`.
+    `entity.presentDetails`. `is_refreshable=False` hides the card's refresh button.
     """
     present_custom_fields = [field for field in custom_fields if field is not None]
     present = {*fields.to_dict(), *(field.key for field in present_custom_fields)}
-    return EntityMetadata(
+    return RefreshableEntityMetadata(
+        is_refreshable=is_refreshable,
         url=url,
         app_unfurl_url=app_unfurl_url or None,
         external_ref=create_external_ref(

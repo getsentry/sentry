@@ -1548,6 +1548,14 @@ def create_group_with_grouphashes(job: Job, grouphashes: list[GroupHash]) -> Gro
     # of this function all the way back to `save_error_events`, preventing group creation
     check_for_group_creation_load_shed(project, event)
 
+    # Reserve the short id before opening the group creation transaction. Incrementing the project
+    # counter can fall back to an upsert on the `sentry_projectcounter` row, and if that happens
+    # inside the transaction below, the row lock is held until the whole group creation commits
+    # (including slow work like the severity call), which makes concurrent group creations in the
+    # same project hit the counter's statement timeout. If we end up losing the race below, the
+    # reserved short id is simply skipped, which is acceptable.
+    short_id = _get_next_short_id(project)
+
     with (
         traces.start_span(
             name="event_manager.create_group_transaction",
@@ -1590,7 +1598,9 @@ def create_group_with_grouphashes(job: Job, grouphashes: list[GroupHash]) -> Gro
             metrics_timer_tags["outcome"] = "new_group"
             record_new_group_metrics(event)
 
-            group = _create_group(project, event, **_get_group_processing_kwargs(job))
+            group = _create_group(
+                project, event, short_id=short_id, **_get_group_processing_kwargs(job)
+            )
             associate_new_group_with_detector(group)
             add_group_id_to_grouphashes(group, grouphashes)
 
@@ -1610,9 +1620,11 @@ def _create_group(
     event: Event,
     *,
     first_release: Release | None = None,
+    short_id: int | None = None,
     **group_creation_kwargs: Any,
 ) -> Group:
-    short_id = _get_next_short_id(project)
+    if short_id is None:
+        short_id = _get_next_short_id(project)
 
     # it's possible the release was deleted between
     # when we queried for the release and now, so

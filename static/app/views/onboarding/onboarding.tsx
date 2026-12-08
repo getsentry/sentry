@@ -486,7 +486,7 @@ function SyncFooterOffset({
   return null;
 }
 
-function Onboarding() {
+export default function Onboarding() {
   return (
     <OnboardingContextProvider>
       <OnboardingWithoutContext />
@@ -495,5 +495,3 @@ function Onboarding() {
 }
 
 const OnboardingStep = motion.create(Stack);
-
-export default Onboarding;

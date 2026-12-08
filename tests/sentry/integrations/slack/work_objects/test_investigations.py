@@ -207,11 +207,12 @@ class BuildInvestigationEntityTest(TestCase):
             },
         }
 
-    def test_messages_leave_out_the_unfurl_url(self) -> None:
+    def test_messages_leave_out_the_unfurl_url_and_refresh_button(self) -> None:
         entity = self.build()
 
         assert "app_unfurl_url" not in entity
         assert entity["url"] == self.notebook.get_absolute_url()
+        assert entity["is_refreshable"] is False
 
     def test_next_step_is_the_live_primary_of_the_latest_run(self) -> None:
         self.start_run(status="succeeded")
@@ -469,6 +470,7 @@ class BuildInvestigationDetailsTest(TestCase):
         ).to_dict()
 
         assert "app_unfurl_url" not in details
+        assert "is_refreshable" not in details
         assert details["url"] == self.notebook.get_absolute_url()
         assert details["external_ref"] == {
             "id": f"{self.organization.id}:{self.notebook.id}",
