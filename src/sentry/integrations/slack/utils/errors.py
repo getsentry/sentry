@@ -41,6 +41,7 @@ SLACK_SDK_ERROR_CATEGORIES = (
     INVALID_AUTH := SlackSdkErrorCategory("invalid_auth"),
     MESSAGE_NOT_FOUND := SlackSdkErrorCategory("message_not_found"),
     NON_JSON_RESPONSE := SlackSdkErrorCategory("non_json_response"),
+    CANNOT_UNFURL_MESSAGE := SlackSdkErrorCategory("cannot_unfurl_message"),
 )
 
 # Errors that are not actionable (external/ambiguous) and should be recorded as a halt for SLOs.
@@ -57,6 +58,7 @@ SLACK_SDK_HALT_ERROR_CATEGORIES = (
     INTERNAL_ERROR,
     INVALID_AUTH,
     NON_JSON_RESPONSE,
+    CANNOT_UNFURL_MESSAGE,
 )
 
 # Errors that mean the message being edited no longer exists, so retrying can't succeed.

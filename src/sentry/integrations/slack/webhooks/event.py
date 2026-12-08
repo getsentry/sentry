@@ -27,6 +27,7 @@ from sentry.integrations.slack.analytics import SlackIntegrationChartUnfurl
 from sentry.integrations.slack.integration import SlackIntegration
 from sentry.integrations.slack.message_builder.help import SlackHelpMessageBuilder
 from sentry.integrations.slack.message_builder.prompt import SlackPromptLinkMessageBuilder
+from sentry.integrations.slack.metrics import record_lifecycle_termination_level
 from sentry.integrations.slack.requests.base import SlackDMRequest, SlackRequestError
 from sentry.integrations.slack.requests.event import COMMANDS, SlackEventRequest
 from sentry.integrations.slack.sdk_client import SlackSdkClient
@@ -412,7 +413,7 @@ class SlackEventEndpoint(SlackDMEndpoint):
                 lifecycle.add_extras(logger_params)
                 if options.get("slack.log-unfurl-payload", False):
                     lifecycle.add_extra("unfurls", results)
-                lifecycle.record_failure(e)
+                record_lifecycle_termination_level(lifecycle, e)
                 return False
 
         return True

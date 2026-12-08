@@ -159,6 +159,53 @@ class LinkSharedEventTest(BaseEventTest):
 
         assert_slo_metric_calls(mock_record.mock_calls[-2:], EventLifecycleOutcome.FAILURE)
 
+    @patch(
+        "sentry.integrations.slack.webhooks.event.match_link",
+        # match_link will be called twice, for each our links. Resolve into
+        # two unique links and one duplicate.
+        side_effect=[
+            ("mock_link", {"arg1": "value1"}),
+            ("mock_link", {"arg2": "value2"}),
+            ("mock_link", {"arg1": "value1"}),
+        ],
+    )
+    @patch(
+        "sentry.integrations.slack.webhooks.event.link_handlers",
+        {
+            "mock_link": Handler(
+                matcher=[re.compile(r"test")],
+                arg_mapper=make_type_coercer({}),
+                fn=Mock(
+                    return_value={
+                        "link1": build_test_block(LINK_SHARED_EVENT["links"][0]["url"]),
+                        "link2": build_test_block(LINK_SHARED_EVENT["links"][1]["url"]),
+                    }
+                ),
+            )
+        },
+    )
+    def test_share_links_cannot_unfurl_message_halts(
+        self, mock_match_link: MagicMock, mock_record: MagicMock
+    ) -> None:
+        with patch("slack_sdk.web.client.WebClient.chat_unfurl") as custom_mock:
+            custom_mock.side_effect = TypedSlackApiError(
+                message="beep boop",
+                response=SlackResponse(
+                    client=None,
+                    http_verb="POST",
+                    api_url="https://slack.com/api/chat.unfurl",
+                    req_args={},
+                    data={"ok": False, "error": "cannot_unfurl_message"},
+                    headers={},
+                    status_code=200,
+                ),
+            )
+            resp = self.post_webhook(event_data=LINK_SHARED_EVENT)
+
+        assert resp.status_code == 200, resp.content
+
+        assert_slo_metric_calls(mock_record.mock_calls[-2:], EventLifecycleOutcome.HALTED)
+
     def test_share_links_no_matches(self, mock_record: MagicMock) -> None:
         event_data = {**LINK_SHARED_EVENT}
         event_data["links"] = [{}]
