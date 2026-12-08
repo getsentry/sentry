@@ -42,9 +42,11 @@ an integration.
 7. Add a `ProviderSpec` to `tests/sentry/integrations/seer_context/test_base.py` and append it
    to `SPECS`, which parametrizes `TestTokenRequests` and `TestFetchOrganization`. Add a
    concrete subclass of each case class there (`TokenRefreshCases`, `ProviderCases`,
-   `PipelineCases`, `MonitoringConnectionCases`). Tests skip silently for a provider missing
-   from either. Test only what is specific to the provider, such as its scope rules,
-   under `tests/sentry/integrations/<key>/`.
+   `PipelineCases`, `MonitoringConnectionCases`). The shared cases skip a provider missing
+   from either, so `test_provider_coverage.py` fails unless every registered Seer Context
+   provider, and no other, has a spec in `SPECS` and a concrete subclass with
+   `__test__ = True` of each case class. Test only what is specific to the provider, such as
+   its scope rules, under `tests/sentry/integrations/<key>/`.
 
 ## Provider OAuth app
 
