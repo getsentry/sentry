@@ -35,6 +35,13 @@ ruleTester.run('no-raw-values', noRawValues, {
 \`;`,
     },
     {
+      name: 'color functions that read a variable',
+      code: `${emotion}const C = styled.div\`
+  color: rgb(var(--color-channels));
+  background: hsla(var(--hue), 50%, 50%, 0.5);
+\`;`,
+    },
+    {
       name: 'properties without a token scale',
       code: `${emotion}const C = styled.div\`
   width: 240px;

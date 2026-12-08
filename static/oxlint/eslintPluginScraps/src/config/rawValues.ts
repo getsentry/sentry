@@ -24,7 +24,11 @@ const FONT_WEIGHT = /^(?:\d{3}|bold|normal)$/i;
 
 const isLength = (component: string) => LENGTH.test(component) && !ZERO.test(component);
 
-const color: RawValueScale = {theme: 'theme.tokens', matches: c => COLOR.test(c)};
+// `rgb(var(--channels))` takes its color from a variable, so it isn't hardcoded.
+const color: RawValueScale = {
+  theme: 'theme.tokens',
+  matches: c => COLOR.test(c) && !/\bvar\(/i.test(c),
+};
 const space: RawValueScale = {theme: 'theme.space', matches: isLength};
 const radius: RawValueScale = {theme: 'theme.radius', matches: isLength};
 const border: RawValueScale = {theme: 'theme.border', matches: isLength};
