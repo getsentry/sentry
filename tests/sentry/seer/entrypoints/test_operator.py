@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any, TypedDict, cast
 from unittest.mock import MagicMock, Mock, patch
@@ -52,6 +53,7 @@ from sentry.seer.entrypoints.metrics import (
 )
 from sentry.seer.entrypoints.operator import (
     SEER_EVENT_TO_ACTIVITY_TYPE,
+    AutofixUpdate,
     SeerAgentOperator,
     SeerAutofixOperator,
     SeerInvestigationOperator,
@@ -137,6 +139,13 @@ class MockAutofixEntrypoint(SeerAutofixEntrypoint[MockCachePayload]):
     def on_autofix_update(
         event_type: SentryAppEventType,
         event_payload: dict[str, Any],
+        cache_payload: MockCachePayload,
+    ) -> None:
+        MockCachePayload(**cache_payload)
+
+    @staticmethod
+    def on_autofix_updates(
+        updates: Sequence[tuple[SentryAppEventType, dict[str, Any]]],
         cache_payload: MockCachePayload,
     ) -> None:
         MockCachePayload(**cache_payload)
@@ -687,6 +696,53 @@ class SeerOperatorTest(TestCase):
         mock_entrypoint_cls.on_autofix_update.assert_called_once_with(
             event_type=event_type,
             event_payload=event_payload,
+            cache_payload=cache_payload,
+        )
+
+    @patch.object(SeerAutofixOperator, "has_access", return_value=True)
+    @patch("sentry.seer.entrypoints.cache.SeerOperatorAutofixCache.get")
+    def test_process_autofix_updates_delivers_following_updates_together_in_order(
+        self, mock_autofix_cache_get: MagicMock, _mock_has_access: MagicMock
+    ) -> None:
+        cache_payload = self.entrypoint.create_autofix_cache_payload()
+        mock_autofix_cache_get.return_value = SeerOperatorCacheResult(
+            payload=cache_payload, source="run_id", key="abc"
+        )
+        mock_entrypoint_cls = Mock(spec=SeerAutofixEntrypoint)
+        mock_entrypoint_cls.has_access.return_value = True
+        root_cause = {"run_id": MOCK_RUN_ID, "group_id": self.group.id, "root_cause": {}}
+        coding = {"run_id": MOCK_RUN_ID, "group_id": self.group.id, "code_changes": {}}
+
+        with patch.dict(
+            "sentry.seer.entrypoints.operator.autofix_entrypoint_registry.registrations",
+            {MockAutofixEntrypoint.key: mock_entrypoint_cls},
+            clear=True,
+        ):
+            process_autofix_updates(
+                event_type=SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED,
+                event_payload=root_cause,
+                organization_id=self.organization.id,
+                activity_already_recorded=True,
+                then=[
+                    AutofixUpdate(
+                        event_type=SentryAppEventType.ISSUE_CREATED,
+                        event_payload={},
+                        activity_already_recorded=True,
+                    ),
+                    AutofixUpdate(
+                        event_type=SentryAppEventType.SEER_CODING_COMPLETED,
+                        event_payload=coding,
+                        activity_already_recorded=True,
+                    ),
+                ],
+            )
+
+        mock_entrypoint_cls.on_autofix_update.assert_not_called()
+        mock_entrypoint_cls.on_autofix_updates.assert_called_once_with(
+            updates=[
+                (SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED, root_cause),
+                (SentryAppEventType.SEER_CODING_COMPLETED, coding),
+            ],
             cache_payload=cache_payload,
         )
 

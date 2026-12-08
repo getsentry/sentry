@@ -418,6 +418,60 @@ class SlackAutofixEntrypoint(
         event_payload: dict[str, Any],
         cache_payload: SlackAutofixCachePayload,
     ) -> None:
+        SlackAutofixEntrypoint.on_autofix_updates(
+            updates=[(event_type, event_payload)], cache_payload=cache_payload
+        )
+
+    @staticmethod
+    def on_autofix_updates(
+        updates: Sequence[tuple[SentryAppEventType, dict[str, Any]]],
+        cache_payload: SlackAutofixCachePayload,
+    ) -> None:
+        messages = [
+            (event_type, message)
+            for event_type, event_payload in updates
+            if (
+                message := SlackAutofixEntrypoint._autofix_update_message(
+                    event_type, event_payload, cache_payload
+                )
+            )
+            is not None
+        ]
+        if not messages:
+            return
+        schedule_all_thread_updates(
+            threads=cache_payload["threads"],
+            integration_id=cache_payload["integration_id"],
+            organization_id=cache_payload["organization_id"],
+            data=messages[0][1],
+            then=[message for _, message in messages[1:]],
+        )
+        for event_type, message in messages:
+            logging_ctx = {
+                "event_type": event_type,
+                "cache_payload": cache_payload,
+                "entrypoint_key": SeerEntrypointKey.SLACK.value,
+            }
+            tags: dict[str, str | int] = {
+                "event_type": str(event_type),
+                "thread_count": len(cache_payload["threads"]),
+            }
+            if isinstance(message, SeerAutofixUpdate):
+                logger.info("seer.entrypoint.slack.autofix_update_scheduled", extra=logging_ctx)
+                tags["current_point"] = str(message.current_point)
+            elif event_type == SentryAppEventType.SEER_STOPPED:
+                logger.info("seer.entrypoint.slack.autofix_stop_scheduled", extra=logging_ctx)
+            else:
+                logger.info("seer.entrypoint.slack.autofix_error_scheduled", extra=logging_ctx)
+            metrics.incr("seer.entrypoint.slack.autofix_update_scheduled", tags=tags)
+
+    @staticmethod
+    def _autofix_update_message(
+        event_type: SentryAppEventType,
+        event_payload: dict[str, Any],
+        cache_payload: SlackAutofixCachePayload,
+    ) -> SeerAutofixUpdate | SeerAutofixError | SeerAutofixOutOfCredits | SeerAutofixStopped | None:
+        """The Slack message for an autofix update, or None if the update posts nothing."""
         logging_ctx = {
             "event_type": event_type,
             "cache_payload": cache_payload,
@@ -455,27 +509,7 @@ class SlackAutofixEntrypoint(
                         organization_id=cache_payload["organization_id"],
                         error_message=AUTOFIX_RUN_FAILED_MESSAGE,
                     )
-                # Posted to the whole thread: the run may have been started by anyone.
-                schedule_all_thread_updates(
-                    threads=cache_payload["threads"],
-                    integration_id=cache_payload["integration_id"],
-                    organization_id=cache_payload["organization_id"],
-                    data=message,
-                )
-                logger.info(
-                    "seer.entrypoint.slack.autofix_stop_scheduled"
-                    if stopped
-                    else "seer.entrypoint.slack.autofix_error_scheduled",
-                    extra=logging_ctx,
-                )
-                metrics.incr(
-                    "seer.entrypoint.slack.autofix_update_scheduled",
-                    tags={
-                        "event_type": str(event_type),
-                        "thread_count": len(cache_payload["threads"]),
-                    },
-                )
-                return
+                return message
             case SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED:
                 root_cause = event_payload.get("root_cause", {})
 
@@ -569,7 +603,7 @@ class SlackAutofixEntrypoint(
             # mark PRs ready for review (after fixing CI in draft, or giving up on CI), and we plan
             # to post a separate "ready for a human to review" message in Slack at that point.
             case SentryAppEventType.SEER_PR_READY_FOR_REVIEW:
-                return
+                return None
             case SentryAppEventType.SEER_PR_CREATED:
                 pull_requests = [
                     pr_payload.get("pull_request", {})
@@ -589,24 +623,9 @@ class SlackAutofixEntrypoint(
             case _:
                 logging_ctx["event_type"] = event_type
                 logger.info("seer.entrypoint.slack.unsupported_event_type", extra=logging_ctx)
-                return
+                return None
 
-        data = SeerAutofixUpdate(**data_kwargs)
-        schedule_all_thread_updates(
-            threads=cache_payload["threads"],
-            integration_id=cache_payload["integration_id"],
-            organization_id=cache_payload["organization_id"],
-            data=data,
-        )
-        logger.info("seer.entrypoint.slack.autofix_update_scheduled", extra=logging_ctx)
-        metrics.incr(
-            "seer.entrypoint.slack.autofix_update_scheduled",
-            tags={
-                "event_type": str(event_type),
-                "current_point": str(data.current_point),
-                "thread_count": len(cache_payload["threads"]),
-            },
-        )
+        return SeerAutofixUpdate(**data_kwargs)
 
 
 class SlackAgentEntrypoint(

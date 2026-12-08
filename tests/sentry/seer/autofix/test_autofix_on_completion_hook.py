@@ -3603,6 +3603,15 @@ class TestSingleRunCompletion(TestCase):
     def _events(mocks: dict[str, MagicMock]) -> list[str]:
         return [c.kwargs["event_name"] for c in mocks["broadcast"].call_args_list]
 
+    @staticmethod
+    def _sent(mocks: dict[str, MagicMock]) -> list[dict[str, Any]]:
+        """The updates sent to entrypoints, each task's in the order it delivers them."""
+        return [
+            update
+            for c in mocks["updates"].call_args_list
+            for update in [c.kwargs["kwargs"], *c.kwargs["kwargs"].get("then", [])]
+        ]
+
     def test_root_cause_only_announces_root_cause(self) -> None:
         mocks = self._execute(self._state(single_run_memory_block(_ROOT_CAUSE)))
 
@@ -3626,6 +3635,19 @@ class TestSingleRunCompletion(TestCase):
         assert self._events(mocks) == ["root_cause_completed", "coding_completed", "pr_created"]
         mocks["ready"].assert_called_once()
         mocks["push"].assert_not_called()
+
+    def test_stages_go_to_entrypoints_in_one_task_in_order(self) -> None:
+        state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True))
+        state.repo_pr_states = _created_pr()
+
+        mocks = self._execute(state)
+
+        mocks["updates"].assert_called_once()
+        assert [update["event_type"] for update in self._sent(mocks)] == [
+            SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED,
+            SentryAppEventType.SEER_CODING_COMPLETED,
+            SentryAppEventType.SEER_PR_CREATED,
+        ]
 
     def test_draft_pr_is_not_marked_ready(self) -> None:
         state = self._state(single_run_memory_block(_ROOT_CAUSE, with_code=True))
@@ -3702,10 +3724,10 @@ class TestSingleRunCompletion(TestCase):
                 }
 
                 failures = [
-                    c.kwargs["kwargs"]["event_payload"]["failure_reason"]
+                    update["event_payload"]["failure_reason"]
                     for mocks in (self._execute(state), self._execute(state))
-                    for c in mocks["updates"].call_args_list
-                    if c.kwargs["kwargs"]["event_type"] == SentryAppEventType.SEER_ERRORED
+                    for update in self._sent(mocks)
+                    if update["event_type"] == SentryAppEventType.SEER_ERRORED
                 ]
 
                 assert failures == [reason]
@@ -3760,7 +3782,7 @@ class TestSingleRunCompletion(TestCase):
 
         mocks = self._execute(state)
 
-        sent = [c.kwargs["kwargs"]["event_type"] for c in mocks["updates"].call_args_list]
+        sent = [update["event_type"] for update in self._sent(mocks)]
         assert SentryAppEventType.SEER_STOPPED not in sent
 
     def test_errored_run_announces_nothing_but_the_failure(self) -> None:

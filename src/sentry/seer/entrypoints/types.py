@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from enum import StrEnum
 from typing import Any, Literal, Protocol, TypedDict
 
@@ -116,6 +117,17 @@ class SeerAutofixEntrypoint[CachePayloadT](Protocol):
 
         Note: This is a static method, the entrypoint instance will NOT be persisted while autofix
         updates are being received, so leverage the cached payload to persist any state.
+        """
+        ...
+
+    @staticmethod
+    def on_autofix_updates(
+        updates: Sequence[tuple[SentryAppEventType, dict[str, Any]]],
+        cache_payload: CachePayloadT,
+    ) -> None:
+        """
+        Like `on_autofix_update`, for several updates that happened at once, such as every stage a
+        single run reached. Implementations must deliver them in the order given.
         """
         ...
 

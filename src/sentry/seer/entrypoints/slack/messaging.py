@@ -222,12 +222,46 @@ def process_thread_update(
     thread: SlackThreadDetails,
     serialized_data: dict[str, Any],
     ephemeral_user_id: str | None = None,
+    then: list[dict[str, Any]] | None = None,
 ) -> None:
     """
     Wraps 'send_thread_update' to get a SlackIntegration, so both the task and function can use the same
     sending logic.
-    """
 
+    `then` holds serialized updates to post after this one, in order. The next one is scheduled only
+    once Slack has answered for this one, so a thread always shows them in that order.
+    """
+    try:
+        _process_thread_update(
+            integration_id=integration_id,
+            organization_id=organization_id,
+            thread=thread,
+            serialized_data=serialized_data,
+            ephemeral_user_id=ephemeral_user_id,
+        )
+    finally:
+        # Also after a failed post: the updates after it still belong in the thread.
+        if then:
+            process_thread_update.apply_async(
+                kwargs={
+                    "integration_id": integration_id,
+                    "organization_id": organization_id,
+                    "thread": thread,
+                    "serialized_data": then[0],
+                    "ephemeral_user_id": ephemeral_user_id,
+                    "then": then[1:],
+                },
+            )
+
+
+def _process_thread_update(
+    *,
+    integration_id: int,
+    organization_id: int,
+    thread: SlackThreadDetails,
+    serialized_data: dict[str, Any],
+    ephemeral_user_id: str | None,
+) -> None:
     from sentry.integrations.slack.integration import SlackIntegration
 
     with SlackEntrypointEventLifecycleMetric(
@@ -265,14 +299,19 @@ def schedule_all_thread_updates(
     organization_id: int,
     data: NotificationData,
     ephemeral_user_id: str | None = None,
+    then: Sequence[NotificationData] = (),
 ) -> None:
-    """Schedules a task for each thread update to allow retries."""
+    """
+    Schedules a task for each thread update to allow retries. Each thread gets the updates in
+    `then` after `data`, in order.
+    """
     with SlackEntrypointEventLifecycleMetric(
         interaction_type=SlackEntrypointInteractionType.SCHEDULE_ALL_THREAD_UPDATES,
         integration_id=integration_id,
         organization_id=organization_id,
     ).capture() as lifecycle:
         serialized_data = serialize_notification_data(data)
+        serialized_then = [serialize_notification_data(update) for update in then]
         # Bound here too, so an already oversized cache entry can't fan out.
         latest_threads = get_latest_thread_per_channel(threads)
         lifecycle.add_extra("thread_count", len(latest_threads))
@@ -285,6 +324,7 @@ def schedule_all_thread_updates(
                     "thread": thread,
                     "serialized_data": serialized_data,
                     "ephemeral_user_id": ephemeral_user_id,
+                    "then": serialized_then,
                 },
             )
 

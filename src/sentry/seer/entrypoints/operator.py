@@ -82,6 +82,15 @@ from sentry.utils.locking import UnableToAcquireLock
 from sentry.utils.safe import get_path, safe_execute
 from sentry.viewer_context import ActorId, ActorType
 
+
+class AutofixUpdate(TypedDict):
+    """An autofix update, as `process_autofix_updates` takes it."""
+
+    event_type: SentryAppEventType
+    event_payload: dict[str, Any]
+    activity_already_recorded: bool
+
+
 SEER_EVENT_TO_ACTIVITY_TYPE: dict[SentryAppEventType, ActivityType] = {
     SentryAppEventType.SEER_ROOT_CAUSE_STARTED: ActivityType.SEER_RCA_STARTED,
     SentryAppEventType.SEER_ROOT_CAUSE_COMPLETED: ActivityType.SEER_RCA_COMPLETED,
@@ -975,6 +984,13 @@ def record_seer_activity(
         )
 
 
+def _is_delivered(event_type: SentryAppEventType) -> bool:
+    """Whether `process_autofix_updates` passes this event to entrypoints."""
+    return (
+        event_type in SEER_EVENT_TO_ACTIVITY_TYPE or event_type == SentryAppEventType.SEER_ERRORED
+    )
+
+
 @instrumented_task(
     name="sentry.seer.entrypoints.operator.process_autofix_updates",
     namespace=seer_tasks,
@@ -989,10 +1005,13 @@ def process_autofix_updates(
     activity_attribution: SeerActivityAttribution | None = None,
     activity_datetime: str | None = None,
     activity_already_recorded: bool = False,
+    then: list[AutofixUpdate] | None = None,
 ) -> None:
     """
     Use the registry to iterate over all entrypoints and check if this payload's run_id or group_id
     has a cache. If so, call the entrypoint's handler with the payload it had previously cached.
+
+    `then` holds updates of the same run to deliver after this one, in order.
 
     activity_datetime is accepted for compatibility with already queued tasks and intentionally
     ignored.
@@ -1015,10 +1034,15 @@ def process_autofix_updates(
             lifecycle.record_failure(failure_reason="missing_identifiers")
             return
 
-        if (
-            event_type not in SEER_EVENT_TO_ACTIVITY_TYPE
-            and event_type != SentryAppEventType.SEER_ERRORED
-        ):
+        head = AutofixUpdate(
+            event_type=event_type,
+            event_payload=event_payload,
+            activity_already_recorded=activity_already_recorded,
+        )
+        updates = [
+            update for update in [head, *(then or ())] if _is_delivered(update["event_type"])
+        ]
+        if not updates:
             lifecycle.record_halt(halt_reason="skipped")
             return
 
@@ -1034,13 +1058,14 @@ def process_autofix_updates(
             lifecycle.record_halt(halt_reason="no_operator_access")
             return
 
-        if not activity_already_recorded:
-            record_seer_activity(
-                group=group,
-                event_type=event_type,
-                event_payload=event_payload,
-                activity_attribution=activity_attribution,
-            )
+        for update in updates:
+            if not update["activity_already_recorded"]:
+                record_seer_activity(
+                    group=group,
+                    event_type=SentryAppEventType(update["event_type"]),
+                    event_payload=update["event_payload"],
+                    activity_attribution=activity_attribution if update is head else None,
+                )
 
         for entrypoint_key, entrypoint_cls in autofix_entrypoint_registry.registrations.items():
             logging_ctx = {
@@ -1067,11 +1092,20 @@ def process_autofix_updates(
             ).capture() as ept_lifecycle:
                 # We need to wrap here so that no one entrypoint failure can fail the whole task
                 try:
-                    entrypoint_cls.on_autofix_update(
-                        event_type=event_type,
-                        event_payload=event_payload,
-                        cache_payload=cache_result["payload"],
-                    )
+                    if len(updates) == 1:
+                        entrypoint_cls.on_autofix_update(
+                            event_type=SentryAppEventType(updates[0]["event_type"]),
+                            event_payload=updates[0]["event_payload"],
+                            cache_payload=cache_result["payload"],
+                        )
+                    else:
+                        entrypoint_cls.on_autofix_updates(
+                            updates=[
+                                (SentryAppEventType(u["event_type"]), u["event_payload"])
+                                for u in updates
+                            ],
+                            cache_payload=cache_result["payload"],
+                        )
                 except Exception as e:
                     ept_lifecycle.record_failure(failure_reason=e)
 

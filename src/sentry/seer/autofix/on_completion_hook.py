@@ -71,6 +71,7 @@ from sentry.seer.autofix.utils import (
 )
 from sentry.seer.credits import OUT_OF_CREDITS, SeerCreditDenialReason, get_run_denial_reason
 from sentry.seer.entrypoints.operator import (
+    AutofixUpdate,
     SeerActivityAttribution,
     SeerAutofixOperator,
     process_autofix_updates,
@@ -403,13 +404,27 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
         cls._record_triggered(organization, run_id, group)
         base = {"run_id": run_id, "sentry_run_id": str(seer_run.uuid), "group_id": group.id}
         actor_user_id = get_acting_user_id(get_viewer_context())
+        # The run reports every stage at once, so they go to entrypoints in one task, which posts
+        # each only after the one before it.
+        updates: list[AutofixUpdate] = []
         for stage in stages:
             if stage == "stopped":
-                cls._announce_run_end(organization, SeerActionType.STOPPED, {**base, "stop": stop})
+                cls._announce_run_end(
+                    organization,
+                    SeerActionType.STOPPED,
+                    {**base, "stop": stop},
+                    updates=updates,
+                )
                 continue
             if stage == "pr_failed":
                 cls._announce_failure(
-                    organization, run_id, group, seer_run, state, _pr_failure_reason(state)
+                    organization,
+                    run_id,
+                    group,
+                    seer_run,
+                    state,
+                    _pr_failure_reason(state),
+                    updates=updates,
                 )
                 continue
             if stage == "root_cause":
@@ -436,6 +451,12 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
                 referrer=referrer,
                 actor_user_id=actor_user_id,
                 mode="single_run",
+                updates=updates,
+            )
+        if updates:
+            first, *then = updates
+            process_autofix_updates.apply_async(
+                kwargs={**first, "organization_id": organization.id, "then": then}
             )
 
     @classmethod
@@ -535,6 +556,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
         seer_run: SeerRun | None,
         state: SeerRunState,
         failure_reason: str | None,
+        updates: list[AutofixUpdate] | None = None,
     ) -> None:
         entrypoint_payload: dict[str, object] = {}
         if failure_reason == OUT_OF_CREDITS:
@@ -549,6 +571,7 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
                 "failure_reason": failure_reason,
             },
             entrypoint_payload=entrypoint_payload,
+            updates=updates,
         )
 
     @classmethod
@@ -584,21 +607,35 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
         action_type: SeerActionType,
         event_payload: dict[str, object],
         entrypoint_payload: dict[str, object] | None = None,
+        updates: list[AutofixUpdate] | None = None,
     ) -> None:
-        """Tells entrypoints and Sentry Apps that the run stopped or errored."""
+        """
+        Tells entrypoints and Sentry Apps that the run stopped or errored. With `updates`, the
+        entrypoint update is added to it for the caller to send, instead of sent right away.
+        """
         event_type = SentryAppEventType(f"seer.{action_type}")
         if SeerAutofixOperator.has_access(organization=organization):
             metrics.incr(
                 "autofix.on_completion_hook.process_autofix_updates",
                 tags={"event_type": str(event_type)},
             )
-            process_autofix_updates.apply_async(
-                kwargs={
-                    "event_type": event_type,
-                    "event_payload": {**event_payload, **(entrypoint_payload or {})},
-                    "organization_id": organization.id,
-                }
-            )
+            update_payload = {**event_payload, **(entrypoint_payload or {})}
+            if updates is not None:
+                updates.append(
+                    AutofixUpdate(
+                        event_type=event_type,
+                        event_payload=update_payload,
+                        activity_already_recorded=False,
+                    )
+                )
+            else:
+                process_autofix_updates.apply_async(
+                    kwargs={
+                        "event_type": event_type,
+                        "event_payload": update_payload,
+                        "organization_id": organization.id,
+                    }
+                )
         cls._broadcast(organization, action_type.value, event_payload)
 
     @classmethod
@@ -756,7 +793,12 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
         referrer: AutofixReferrer | None,
         actor_user_id: int | None,
         mode: str = "steps",
+        updates: list[AutofixUpdate] | None = None,
     ) -> None:
+        """
+        Tells entrypoints, Sentry Apps, and analytics that a step completed. With `updates`, the
+        entrypoint update is added to it for the caller to send, instead of sent right away.
+        """
         is_pr_created = action_type == SeerActionType.PR_CREATED
         sentry_run_id = str(seer_run.uuid) if seer_run is not None else None
         event_name = action_type.value
@@ -781,14 +823,17 @@ class AutofixOnCompletionHook(AgentOnCompletionHook):
                     event_payload=payload,
                     activity_attribution=activity_attribution,
                 )
-                process_autofix_updates.apply_async(
-                    kwargs={
-                        "event_type": sentry_app_event_type,
-                        "event_payload": payload,
-                        "organization_id": organization.id,
-                        "activity_already_recorded": True,
-                    }
+                update = AutofixUpdate(
+                    event_type=sentry_app_event_type,
+                    event_payload=payload,
+                    activity_already_recorded=True,
                 )
+                if updates is not None:
+                    updates.append(update)
+                else:
+                    process_autofix_updates.apply_async(
+                        kwargs={**update, "organization_id": organization.id}
+                    )
         except ValueError:
             logger.exception(
                 "autofix.on_completion_hook.webhook_invalid_event_type",
