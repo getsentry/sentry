@@ -800,8 +800,9 @@ def test_retry_persist_error_event_retries_until_attempts_run_out(
 
 @django_db_all
 @override_options({"store.save-event-error.persist-retry.rollout": 0.0})
+@mock.patch("sentry.tasks.store.metrics.incr")
 def test_save_event_raises_nodestore_failure_outside_retry_rollout(
-    default_project: Project,
+    mock_incr: MagicMock, default_project: Project
 ) -> None:
     cache_key = _store_error_event(default_project)
 
@@ -813,6 +814,7 @@ def test_save_event_raises_nodestore_failure_outside_retry_rollout(
         save_event(cache_key=cache_key, start_time=time())
 
     assert not any(task.name == RETRY_TASK_NAME for task, _, _ in burst.queue)
+    mock_incr.assert_any_call("events.save_event.persist_retry.skipped", tags={"reason": "rollout"})
     assert event_processing_store.get(cache_key) is None
     assert event_processing_store.get(cache_key, unprocessed=True) is None
 

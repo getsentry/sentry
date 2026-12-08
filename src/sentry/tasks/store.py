@@ -705,15 +705,18 @@ def _do_save_event(
                             persist_failure=persist_failure,
                         )
                     except BigtableTransientError:
-                        # Only a failed nodestore write fills in `persist_failure`. The
-                        # retry doesn't carry attachments.
-                        if (
-                            persist_failure.state is None
-                            or all_attachments
-                            or not in_rollout_group(
-                                "store.save-event-error.persist-retry.rollout", cleanup_event_id
-                            )
+                        # Only a failed nodestore write fills in `persist_failure`.
+                        if persist_failure.state is None:
+                            raise
+                        # The retry doesn't carry attachments. Events outside the rollout
+                        # would be retried once it reaches 100%.
+                        if all_attachments or not in_rollout_group(
+                            "store.save-event-error.persist-retry.rollout", cleanup_event_id
                         ):
+                            metrics.incr(
+                                "events.save_event.persist_retry.skipped",
+                                tags={"reason": "attachments" if all_attachments else "rollout"},
+                            )
                             raise
                         retry_persist_error_event.apply_async(
                             kwargs={"state": persist_failure.state},
