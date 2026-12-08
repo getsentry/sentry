@@ -1195,6 +1195,16 @@ register(
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Share of error events (by event id) whose failed nodestore write, from a transient
+# Bigtable error, is finished later in `retry_persist_error_event` instead of dropped.
+# 0 turns retries off.
+register(
+    "store.save-event-error.persist-retry.rollout",
+    type=Float,
+    default=0.0,
+    flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 
 # Enable sending the flag to the microservice to tell it to purposefully take longer than our
 # timeout, to see the effect on the overall error event processing backlog
