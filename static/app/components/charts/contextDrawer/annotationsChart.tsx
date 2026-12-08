@@ -74,10 +74,6 @@ export function getAnnotationBucket(
   );
 }
 
-/**
- * Sums annotation counts into one bar per `interval`. The counts' buckets must
- * each fall inside one bar.
- */
 export function annotationsToSeries(
   counts: readonly AnnotationCount[],
   interval: number,

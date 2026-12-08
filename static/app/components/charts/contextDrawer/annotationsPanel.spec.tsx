@@ -38,7 +38,6 @@ function change(id: string, start = 0, pinned = false): AnnotationItem {
   return {id, kind: 'timeseriesAnnotation', category: 'custom', start, title: id, pinned};
 }
 
-// Counts and pins the given rows, the way the stats endpoint would
 function annotations(items: AnnotationItem[]) {
   return {
     items,

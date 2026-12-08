@@ -96,7 +96,6 @@ export function AnnotationsPanel({
   } = useAnnotationListRows(items, isSelected);
 
   const focusedCounts = isSelected ? counts.filter(isSelected) : counts;
-  // Keep filtered types listed when none are in range, so the menu shows the filter.
   const categoryCounts = CATEGORY_ORDER.filter(
     category =>
       selectedTypes?.includes(category) ||
