@@ -608,7 +608,7 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                             },
                             status=status.HTTP_409_CONFLICT,
                         )
-                    if not cache.add(f"autofix:new-run:{group.id}", True, timeout=10):
+                    if not cache.add(f"autofix:new-run:{group.id}", True, timeout=90):
                         return Response(
                             {"detail": in_flight_detail, "code": RUN_IN_FLIGHT_CODE},
                             status=status.HTTP_409_CONFLICT,
