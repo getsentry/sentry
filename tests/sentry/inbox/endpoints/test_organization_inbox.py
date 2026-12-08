@@ -2,6 +2,7 @@ import os
 from dataclasses import asdict
 from datetime import timedelta
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from django.db import connections, router
@@ -357,7 +358,11 @@ class OrganizationInboxIndexTest(APITestCase):
             ),
             ("user", "notebook.completed", NotebookCompletedData(seer_run_id=1, generation=1)),
             ("user", "notebook.user_mentioned", NotebookMentionedData(comment_id=1)),
-            ("user", "notebook.participant_added", NotebookParticipantAddedData()),
+            (
+                "user",
+                "notebook.participant_added",
+                NotebookParticipantAddedData(investigation_run_uuid=str(uuid4())),
+            ),
         ):
             subject_type = event_type.partition(".")[0]
             subject = (
