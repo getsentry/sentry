@@ -136,6 +136,28 @@ class TableQuery:
     limit_by: LimitBy | None = None
 
 
+TOP_EVENTS_REFERRER_SUFFIX = ".find-topn"
+
+
+def record_table_result_size(dataset: str, query: TableQuery, result: EAPResponse) -> None:
+    try:
+        result_bytes = len(json.dumps(result).encode())
+        sentry_sdk.set_attribute("query.table.result_bytes", result_bytes)
+        sentry_sdk.metrics.distribution(
+            "events.table.result_bytes",
+            result_bytes,
+            unit="byte",
+            attributes={
+                "dataset": dataset,
+                "first_page": query.offset == 0 and query.page_token is None,
+                "top_events": query.referrer.endswith(TOP_EVENTS_REFERRER_SUFFIX),
+                "referrer_source": query.referrer.split(".", 1)[0],
+            },
+        )
+    except Exception:
+        logger.exception("events.table.result_bytes")
+
+
 def ensure_flextime_query_orderby(query: TableQuery) -> None:
     """Put flextime's id sort last, appending it when it is missing.
 
@@ -586,9 +608,11 @@ class RPCBase:
             "query.storage_meta.tier", rpc_response.meta.downsampled_storage_meta.tier
         )
 
-        return cls.process_table_response(
+        result = cls.process_table_response(
             rpc_response, table_request, debug=debug, context=cls.build_rpc_table_row_context(query)
         )
+        record_table_result_size(cls.__name__, query, result)
+        return result
 
     @classmethod
     def run_table_query(
@@ -1259,7 +1283,7 @@ class RPCBase:
                 orderby=orderby,
                 offset=0,
                 limit=limit,
-                referrer=f"{referrer}.find-topn",
+                referrer=f"{referrer}{TOP_EVENTS_REFERRER_SUFFIX}",
                 sampling_mode=sampling_mode,
                 resolver=table_search_resolver,
                 equations=all_equations,
