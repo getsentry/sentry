@@ -50,15 +50,31 @@ def test_validates_public_client_document() -> None:
     assert metadata.redirect_uris == ("https://client.example.com/callback",)
 
 
+def test_selects_none_when_client_also_offers_private_key_jwt() -> None:
+    metadata = validate_metadata(
+        CLIENT_ID,
+        DOCUMENT
+        | {
+            "token_endpoint_auth_method": "private_key_jwt",
+            "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"],
+            "jwks_uri": "https://client.example.com/oauth/jwks.json",
+        },
+    )
+    assert metadata.client_id == CLIENT_ID
+
+
 @pytest.mark.parametrize(
     "change",
     [
         {"client_id": "https://other.example.com/client.json"},
+        {"client_name": None},
         {"redirect_uris": ["https://client.example.com/" + "a" * 256]},
         {"redirect_uris": []},
         {"redirect_uris": ["http://other.example.com/callback"]},
         {"token_endpoint_auth_method": "client_secret_basic"},
         {"token_endpoint_auth_methods_supported": ["none", "client_secret_basic"]},
+        {"token_endpoint_auth_methods_supported": ["private_key_jwt"]},
+        {"jwks": {}, "jwks_uri": "https://client.example.com/jwks.json"},
         {"client_secret": "secret"},
         {"grant_types": ["client_credentials"]},
         {"response_types": ["token"]},

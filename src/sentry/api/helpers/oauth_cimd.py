@@ -98,11 +98,21 @@ def validate_metadata(
         raise CIMDError("Client ID mismatch")
     methods = document.get("token_endpoint_auth_methods_supported")
     method = document.get("token_endpoint_auth_method")
-    if (methods is not None and methods != ["none"]) or (method is not None and method != "none"):
-        raise CIMDError("Unsupported client authentication")
-    if any(
-        key in document for key in ("client_secret", "client_secret_expires_at", "jwks", "jwks_uri")
+    if methods is not None and (
+        not isinstance(methods, list)
+        or "none" not in methods
+        or any(value not in ("none", "private_key_jwt") for value in methods)
     ):
+        raise CIMDError("Unsupported client authentication")
+    if method is not None and (
+        method not in ("none", "private_key_jwt")
+        or (methods is None and method != "none")
+        or (methods is not None and method not in methods)
+    ):
+        raise CIMDError("Unsupported client authentication")
+    if any(key in document for key in ("client_secret", "client_secret_expires_at")):
+        raise CIMDError("Unsupported client credentials")
+    if "jwks" in document and "jwks_uri" in document:
         raise CIMDError("Unsupported client credentials")
     grant_types = document.get("grant_types")
     if grant_types is not None and (
@@ -120,7 +130,7 @@ def validate_metadata(
     for uri in redirects:
         parse_cimd_redirect_uri(uri)
     name = document.get("client_name")
-    if name is not None and (not isinstance(name, str) or len(name) > 64):
+    if not isinstance(name, str) or not name or len(name) > 64:
         raise CIMDError("Invalid client name")
     return CIMDMetadata(
         client_id=client_id,
