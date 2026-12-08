@@ -618,8 +618,8 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         allow_null=True,
         help_text=(
             "Dataset the widget queries: `spans` for most widgets, `error-events` for errors, "
-            "`logs`, `tracemetrics` for application metrics, or `issue` for issues. `discover` "
-            "and `transaction-like` are deprecated. Text widgets have none."
+            "`logs`, `tracemetrics` for application metrics, or `issue` for issues. Text widgets "
+            "have none."
         ),
     )
     limit = serializers.IntegerField(
