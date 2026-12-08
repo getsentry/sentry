@@ -31,22 +31,36 @@ def test_endpoints() -> None:
 @pytest.mark.parametrize(
     "scope",
     [
-        None,
         [],
         "read_databases",
         " ".join(PLANETSCALE.scopes) + " write_databases",
         " ".join(PLANETSCALE.scopes) + " organization:manage_passwords",
+        " ".join(PLANETSCALE.scopes) + " organization:write_databases",
+        "user:read_organizations organization:read_databases organization:read_branches "
+        "organization:write_insights_agents",
         " ".join(PLANETSCALE.scopes) + " read_members",
         " ".join(PLANETSCALE.scopes) + " read_deploy_requests",
     ],
 )
 def test_rejects_incorrect_scopes(scope: Any) -> None:
-    body = PLANETSCALE_SPEC.token_response(scope=scope)
-    if scope is None:
-        del body["scope"]
-    responses.add(responses.POST, PLANETSCALE.token_url, json=body)
+    responses.add(
+        responses.POST, PLANETSCALE.token_url, json=PLANETSCALE_SPEC.token_response(scope=scope)
+    )
     with pytest.raises(IntegrationConfigurationError) as excinfo:
         PLANETSCALE.refresh_access_token("refresh-token")
+    assert str(excinfo.value) == PLANETSCALE.permissions_error
+
+
+@responses.activate
+def test_code_exchange_rejects_missing_scope() -> None:
+    # Refresh responses have no scope, so the code exchange is where the grant is checked.
+    body = PLANETSCALE_SPEC.token_response()
+    del body["scope"]
+    responses.add(responses.POST, PLANETSCALE.token_url, json=body)
+    with pytest.raises(IntegrationConfigurationError) as excinfo:
+        PLANETSCALE.exchange_authorization_code(
+            "authorization-code", "https://example.com/extensions/planetscale/setup/", "verifier"
+        )
     assert str(excinfo.value) == PLANETSCALE.permissions_error
 
 

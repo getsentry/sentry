@@ -110,6 +110,15 @@ class TestTokenRequests:
         assert refreshed.as_metadata()["refresh_token"] == f"{spec.key}-refresh-token"
 
     @responses.activate
+    def test_refresh_response_without_scope_keeps_the_grant(self, spec: ProviderSpec) -> None:
+        # PlanetScale's refresh responses have no scope.
+        body = spec.token_response()
+        body.pop("scope", None)
+        responses.add(responses.POST, spec.app.token_url, json=body)
+        refreshed = spec.app.refresh_access_token("previous-refresh-token")
+        assert refreshed.as_metadata()["access_token"] == f"{spec.key}-access-token"
+
+    @responses.activate
     def test_revoked_refresh_grant(self, spec: ProviderSpec) -> None:
         responses.add(
             responses.POST,
