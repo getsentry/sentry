@@ -26,6 +26,7 @@ from sentry import features, search
 from sentry.api.client import client
 from sentry.api.event_search import SearchFilter
 from sentry.api.helpers.group_index.index import parse_and_convert_issue_search_query
+from sentry.auth.access import ServiceAccountAccess, from_service_account_auth
 from sentry.cadence.api import (
     Schedule,
     ScheduledTriggerType,
@@ -332,11 +333,16 @@ def _start_autofix_workflow(
             return
 
         assert config is not None  # A config is needed to resolve the service account.
+        principal, credential = service_account
+        config_scope_projects = list(ScheduleDefinition().projects(config).order_by("id"))
+        # Every scheduled automation's service account is expected to reach all the projects in
+        # the automation's scope.
+        access = from_service_account_auth(credential, run.organization_id)
+        assert isinstance(access, ServiceAccountAccess)
+        assert set(access.accessible_project_ids) >= {p.id for p in config_scope_projects}
         # TODO: The top issue by volume is a temporary input for the scheduled investigation proof
         # of concept. Future versions will delegate issue triage and discovery to Seer.
-        issue = top_issue_by_volume(
-            run.organization_id, list(ScheduleDefinition().projects(config).order_by("id"))
-        )
+        issue = top_issue_by_volume(run.organization_id, config_scope_projects)
         if issue is None:
             logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)
             run.complete_execution(
@@ -348,7 +354,6 @@ def _start_autofix_workflow(
             )
             return
 
-        principal, credential = service_account
         # A cron run has no viewer context, and the request to Seer needs one to be signed.
         viewer_context = ViewerContext(
             organization_id=run.organization_id,

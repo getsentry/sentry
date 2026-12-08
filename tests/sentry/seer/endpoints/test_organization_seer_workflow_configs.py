@@ -1749,7 +1749,9 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         top_issue.return_value = issue
         # Add sva for seer request
         with outbox_runner():
-            account = self.create_service_account(organization=self.organization)
+            account = self.create_service_account(
+                organization=self.organization, project_ids=[self.project.id]
+            )
         self.config.update(service_account_id=account.id)
         notebook = self.create_notebook(organization=self.organization)
         # Mock seer response

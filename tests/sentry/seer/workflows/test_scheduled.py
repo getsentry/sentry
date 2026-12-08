@@ -164,7 +164,9 @@ class RecordScheduledAutomationRunTest(TestCase):
         Factories.create_seer_workflow_config_project(self.config, self.project)
         self.create_project(organization=self.organization)  # Outside the automation's scope.
         with outbox_runner():
-            account = self.create_service_account(organization=self.organization)
+            account = self.create_service_account(
+                organization=self.organization, project_ids=[self.project.id]
+            )
         self.config.update(service_account_id=account.id)
         notebook = self.create_notebook(organization=self.organization)
         viewer_contexts: list[ViewerContext | None] = []
@@ -217,7 +219,9 @@ class RecordScheduledAutomationRunTest(TestCase):
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_cron_run_sends_a_signed_start_request_to_seer(self, _: MagicMock) -> None:
         with outbox_runner():
-            account = self.create_service_account(organization=self.organization)
+            account = self.create_service_account(
+                organization=self.organization, project_ids=[self.project.id]
+            )
         self.config.update(service_account_id=account.id)
         notebook = self.create_notebook(organization=self.organization)
         # The run Seer's storage request would have created, with the notebook it opened.
@@ -263,7 +267,9 @@ class RecordScheduledAutomationRunTest(TestCase):
     @patch("sentry.seer.workflows.scheduled.client.post")
     def test_autofix_workflow_does_not_start_without_feature(self, post: MagicMock) -> None:
         with outbox_runner():
-            account = self.create_service_account(organization=self.organization)
+            account = self.create_service_account(
+                organization=self.organization, project_ids=[self.project.id]
+            )
         self.config.update(service_account_id=account.id)
 
         with self.captureOnCommitCallbacks(execute=True):
@@ -278,7 +284,9 @@ class RecordScheduledAutomationRunTest(TestCase):
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
     def test_autofix_workflow_failed_start(self, _: MagicMock, post: MagicMock) -> None:
         with outbox_runner():
-            account = self.create_service_account(organization=self.organization)
+            account = self.create_service_account(
+                organization=self.organization, project_ids=[self.project.id]
+            )
         self.config.update(service_account_id=account.id)
         post.side_effect = client.ApiError(409, {"detail": "Conflicting workflow request."})
 
@@ -296,7 +304,9 @@ class RecordScheduledAutomationRunTest(TestCase):
         self, _: MagicMock, post: MagicMock
     ) -> None:
         with outbox_runner():
-            account = self.create_service_account(organization=self.organization)
+            account = self.create_service_account(
+                organization=self.organization, project_ids=[self.project.id]
+            )
         self.config.update(service_account_id=account.id)
         post.return_value.data = {"id": str(uuid4()), "notebook": False, "notebookId": None}
 
@@ -314,7 +324,9 @@ class RecordScheduledAutomationRunTest(TestCase):
         self, _: MagicMock, post: MagicMock
     ) -> None:
         with outbox_runner():
-            account = self.create_service_account(organization=self.organization)
+            account = self.create_service_account(
+                organization=self.organization, project_ids=[self.project.id]
+            )
         self.config.update(service_account_id=account.id)
 
         with self.captureOnCommitCallbacks(execute=True):
