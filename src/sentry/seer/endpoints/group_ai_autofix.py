@@ -124,6 +124,7 @@ USER_CONTEXT_MAX_LENGTH = 10000
 # the run named in the body is alive, so polling it is the whole remedy.
 RunInFlightCode = Literal["run_in_flight"]
 RUN_IN_FLIGHT_CODE: Final[RunInFlightCode] = "run_in_flight"
+NEW_RUN_IN_FLIGHT_DETAIL = "An autofix run is already running for this issue"
 
 # The API schema documents these codes as an enum, so a new code has to be added here.
 AutofixSetupCode = Literal["scm_integration_required", "repos_not_linked"]
@@ -154,13 +155,19 @@ class AutofixConflictResponse(TypedDict):
                 "Set when a client can act on the conflict. `scm_integration_required` and "
                 "`repos_not_linked` mean the organization or project must finish Seer setup "
                 "before a new run can start. `run_in_flight` means a step is already running "
-                "for the run in `run_id` (or a run is already running on this issue), so poll "
-                "it instead of retrying"
+                "for the run in `run_id`, or a new run was refused because one is already "
+                "running on this issue, so poll it instead of retrying"
             ),
         ]
     ]
     run_id: NotRequired[
-        Annotated[int, ApiDescription("ID of the run in Seer. Set with `run_in_flight`")]
+        Annotated[
+            int | None,
+            ApiDescription(
+                "ID of the run in Seer. Set with `run_in_flight`, null when the running run "
+                "isn't known yet"
+            ),
+        ]
     ]
     sentry_run_id: NotRequired[
         Annotated[
@@ -272,6 +279,18 @@ def _record_user_context_length(request_data: Any) -> None:
         "seer.autofix.user_context.length",
         len(user_context) if isinstance(user_context, str) else 0,
         sample_rate=1.0,  # data should be sparse enough
+    )
+
+
+def _run_in_flight_response(detail: str, run_id: int | None, sentry_run_id: str | None) -> Response:
+    return Response(
+        {
+            "detail": detail,
+            "code": RUN_IN_FLIGHT_CODE,
+            "run_id": run_id,
+            "sentry_run_id": sentry_run_id,
+        },
+        status=status.HTTP_409_CONFLICT,
     )
 
 
@@ -597,7 +616,6 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                             status=status.HTTP_409_CONFLICT,
                         )
 
-                    in_flight_detail = "An autofix run is already running for this issue"
                     try:
                         latest_state = get_autofix_agent_state(group.organization, group.id)
                     except Exception:
@@ -606,19 +624,11 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                         )
                         latest_state = None
                     if latest_state is not None and latest_state.status == "processing":
-                        return Response(
-                            {
-                                "detail": in_flight_detail,
-                                "code": RUN_IN_FLIGHT_CODE,
-                                "run_id": latest_state.run_id,
-                            },
-                            status=status.HTTP_409_CONFLICT,
+                        return _run_in_flight_response(
+                            NEW_RUN_IN_FLIGHT_DETAIL, latest_state.run_id, None
                         )
                     if not cache.add(f"autofix:new-run:{group.id}", True, timeout=90):
-                        return Response(
-                            {"detail": in_flight_detail, "code": RUN_IN_FLIGHT_CODE},
-                            status=status.HTTP_409_CONFLICT,
-                        )
+                        return _run_in_flight_response(NEW_RUN_IN_FLIGHT_DETAIL, None, None)
 
                 billing_feature: int | None = None
                 if resolved_run_id is not None:
@@ -648,14 +658,10 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                     # The code, not the detail text, is what callers branch on: this
                     # 409 is recoverable, the re-run 409 below is not.
                     if run_state.status == "processing":
-                        return Response(
-                            {
-                                "detail": "A step is already running for this autofix run",
-                                "code": RUN_IN_FLIGHT_CODE,
-                                "run_id": resolved_run_id,
-                                "sentry_run_id": resolved_sentry_run_id,
-                            },
-                            status=status.HTTP_409_CONFLICT,
+                        return _run_in_flight_response(
+                            "A step is already running for this autofix run",
+                            resolved_run_id,
+                            resolved_sentry_run_id,
                         )
 
                     if is_single_run(run_state):
