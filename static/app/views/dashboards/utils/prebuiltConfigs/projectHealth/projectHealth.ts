@@ -232,13 +232,12 @@ const WIDGETS: PrebuiltWidget[] = [
     queries: [
       {
         name: '',
-        fields: ['issue', 'title', 'isHandled', 'lastSeen', 'events', 'assignee'],
+        fields: ['issue', 'title', 'lastSeen', 'events', 'assignee'],
         aggregates: [],
-        columns: ['issue', 'title', 'isHandled', 'lastSeen', 'events', 'assignee'],
+        columns: ['issue', 'title', 'lastSeen', 'events', 'assignee'],
         fieldAliases: [
           t('Issue ID'),
           t('Title'),
-          t('Unhandled'),
           t('Last Seen'),
           t('Events'),
           t('Assignee'),
