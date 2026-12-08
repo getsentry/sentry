@@ -1,18 +1,16 @@
 import {useCallback, useState} from 'react';
-import {IconIssues} from '@sentry/icons/issues';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {Flex} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 
 import {AreaChart} from 'sentry/components/charts/areaChart';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
 import {t} from 'sentry/locale';
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
 import {getUtcDateString} from 'sentry/utils/dates';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {limitDateTimeParamsToMaxPoints} from 'sentry/views/detectors/components/details/common/buildDetectorZoomQuery';
 import {useMetricDetectorChart} from 'sentry/views/detectors/components/details/metric/chart';
 import {useDetectorQuery} from 'sentry/views/detectors/hooks';
@@ -28,8 +26,7 @@ type ChartRange = {end: string; start: string};
  * looks at, with the breach that triggered it highlighted.
  */
 export function InvestigationTriggerChart({trigger}: {trigger: TriggerChartSource}) {
-  const organization = useOrganization();
-  // Zoom stays on the card instead of the URL, which belongs to the notebook.
+  // Zoom stays on the chart instead of the URL, which belongs to the notebook.
   const [zoom, setZoom] = useState<ChartRange | null>(null);
   const onZoom = useCallback(
     ({start, end}: {end: number; start: number}) =>
@@ -44,20 +41,17 @@ export function InvestigationTriggerChart({trigger}: {trigger: TriggerChartSourc
   } = useDetectorQuery<MetricDetector>(trigger.detectorId);
 
   return (
-    <SeerEmbedBlock
-      testId="investigation-trigger-chart"
-      title={trigger.monitorName}
-      href={`/organizations/${organization.slug}/issues/${trigger.groupId}/`}
-      icon={IconIssues}
-      linkLabel={t('View Issue')}
-      actions={
-        zoom ? (
+    <Stack gap="xs" data-test-id="investigation-trigger-chart">
+      <Flex align="center" justify="between" gap="md" minHeight="24px">
+        <Text size="sm" variant="muted">
+          {t('Breach that triggered this investigation')}
+        </Text>
+        {zoom ? (
           <Button size="zero" variant="transparent" onClick={() => setZoom(null)}>
             {t('Reset zoom')}
           </Button>
-        ) : undefined
-      }
-    >
+        ) : null}
+      </Flex>
       {isError ? (
         <Alert variant="danger">
           {error instanceof RequestError && error.status === 404
@@ -74,7 +68,7 @@ export function InvestigationTriggerChart({trigger}: {trigger: TriggerChartSourc
           onZoom={onZoom}
         />
       )}
-    </SeerEmbedBlock>
+    </Stack>
   );
 }
 

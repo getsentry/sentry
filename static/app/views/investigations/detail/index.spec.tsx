@@ -507,7 +507,7 @@ describe('Investigation detail', () => {
       });
     });
 
-    it('sits under the run status while Seer works', async () => {
+    it('sits in the header, above the run status, while Seer works', async () => {
       MockApiClient.addMockResponse({
         url: detailUrl,
         body: InvestigationAgenticDetailFixture({
@@ -524,8 +524,10 @@ describe('Investigation detail', () => {
 
       const chart = await screen.findByTestId('investigation-trigger-chart');
       expect(await within(chart).findByTestId('area-chart')).toBeInTheDocument();
-      expect(isBefore(screen.getByTestId('seer-status-block'), chart)).toBe(true);
-      expect(isBefore(chart, screen.getByTestId('investigation-run-panel'))).toBe(true);
+      expect(
+        within(screen.getByRole('banner')).getByTestId('investigation-trigger-chart')
+      ).toBe(chart);
+      expect(isBefore(chart, await screen.findByTestId('seer-status-block'))).toBe(true);
       expect(statsRequest).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({
@@ -537,7 +539,7 @@ describe('Investigation detail', () => {
       );
     });
 
-    it('opens the report under the hypotheses once the run is done', async () => {
+    it('stays in the header once the run is done', async () => {
       MockApiClient.addMockResponse({
         url: detailUrl,
         body: InvestigationAgenticDetailFixture({
@@ -563,10 +565,10 @@ describe('Investigation detail', () => {
 
       const chart = await screen.findByTestId('investigation-trigger-chart');
       expect(await within(chart).findByTestId('area-chart')).toBeInTheDocument();
-      expect(isBefore(await screen.findByTestId('investigation-run-panel'), chart)).toBe(
-        true
-      );
-      expect(isBefore(chart, screen.getByTestId('investigation-block-block-1'))).toBe(
+      expect(
+        within(screen.getByRole('banner')).getByTestId('investigation-trigger-chart')
+      ).toBe(chart);
+      expect(isBefore(chart, await screen.findByTestId('investigation-run-panel'))).toBe(
         true
       );
     });
