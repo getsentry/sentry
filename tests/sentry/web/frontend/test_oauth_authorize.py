@@ -119,6 +119,9 @@ class OAuthAuthorizeIdpHintTest(TestCase):
         }
         return list(params.items())
 
+    def authorize_params_without_hint(self) -> list[tuple[str, str]]:
+        return [(k, v) for k, v in self.authorize_params() if k != "idp_hint"]
+
     def get(self, params: list[tuple[str, str]]) -> HttpResponse:
         return self.client.get(f"{self.path}?{urlencode(params)}")
 
@@ -134,8 +137,7 @@ class OAuthAuthorizeIdpHintTest(TestCase):
         location = urlparse(response["Location"])
         assert location.path == IDP_LOGIN_PATH
         (next_url,) = parse_qs(location.query)["next"]
-        expected_params = [(k, v) for k, v in self.authorize_params() if k != "idp_hint"]
-        assert next_url == f"{self.path}?{urlencode(expected_params)}"
+        assert next_url == f"{self.path}?{urlencode(self.authorize_params_without_hint())}"
         assert self.client.session["_next"] == next_url
 
     def test_replaces_existing_login_state(self) -> None:
@@ -154,15 +156,10 @@ class OAuthAuthorizeIdpHintTest(TestCase):
     def test_authenticated_user_renders_consent_page(self) -> None:
         self.login_as(self.user)
 
-        response = self.get(self.authorize_params())
-
-        assert response.status_code == 200
-        self.assertTemplateUsed(response, "sentry/base-react.html")
+        self.assert_renders_consent_page(self.get(self.authorize_params()))
 
     def test_without_hint_renders_consent_page(self) -> None:
-        params = [(k, v) for k, v in self.authorize_params() if k != "idp_hint"]
-
-        self.assert_renders_consent_page(self.get(params))
+        self.assert_renders_consent_page(self.get(self.authorize_params_without_hint()))
 
     def test_unregistered_hint_renders_consent_page(self) -> None:
         response = self.get(self.authorize_params(idp_hint="other-idp"))

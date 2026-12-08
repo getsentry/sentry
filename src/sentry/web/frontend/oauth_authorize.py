@@ -34,6 +34,8 @@ class IdpHintResolvers:
         self._resolvers[hint] = resolver
 
     def unregister(self, hint: str) -> None:
+        # Only for tests:
+        # lets tests remove a resolver they registered, since the registry is module-global.
         self._resolvers.pop(hint, None)
 
     def resolve(self, hint: str, request: HttpRequest) -> str | None:
@@ -56,7 +58,6 @@ def get_idp_hint_redirect(request: HttpRequest) -> HttpResponseRedirect | None:
         return None
 
     hints = request.GET.getlist(IDP_HINT_PARAM)
-    # RFC 6749 §3.1: a repeated parameter makes the request ambiguous.
     if len(hints) != 1:
         return None
 
@@ -89,7 +90,7 @@ class OAuthAuthorizePageView(GenericReactPageView):
     """
     The OAuth consent page. An unauthenticated request whose `idp_hint` has a
     registered resolver goes straight to that identity provider's login,
-    which returns to this page afterwards.
+    which returns to this page afterward.
     """
 
     auth_required = False
