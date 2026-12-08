@@ -16,9 +16,10 @@ export interface RawValueScale {
 
 const COLOR = /^(?:#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})|(?:rgba?|hsla?)\(.*\))$/i;
 const NUMBER = /^(?:\d+|\d*\.\d+)$/;
-const LENGTH = /^(?:\d+|\d*\.\d+)(?:px|r?em)$/i;
+// `em` scales with the parent's font size, which no token does.
+const LENGTH = /^(?:\d+|\d*\.\d+)(?:px|rem)$/i;
 // Unitless and unit zeros never need a token.
-const ZERO = /^(?:0+|0*\.0+)(?:px|r?em)?$/i;
+const ZERO = /^(?:0+|0*\.0+)(?:px|rem)?$/i;
 const FONT_WEIGHT = /^(?:\d{3}|bold|normal)$/i;
 
 const isLength = (component: string) => LENGTH.test(component) && !ZERO.test(component);

@@ -70,6 +70,24 @@ ruleTester.run('no-raw-values', noRawValues, {
       name: 'numbers in object styles',
       code: `${emotion}const C = styled.div({padding: 8, fontWeight: 600});`,
     },
+    {
+      name: 'numeric object values that are not lengths',
+      code: `${emotion}const C = styled.div({lineHeight: 1.25});`,
+    },
+    {
+      name: 'line-height keyword',
+      code: `${emotion}const C = styled.div\`
+  line-height: normal;
+\`;`,
+    },
+    {
+      name: 'relative em lengths',
+      code: `${emotion}const C = styled.div\`
+  font-size: 0.9em;
+  line-height: 1em;
+  margin-left: 0.5em;
+\`;`,
+    },
     ...['eslint', 'oxlint'].map(prefix => ({
       name: `${prefix} next-line directive inside CSS`,
       code: `${emotion}const C = styled.div\`
@@ -184,6 +202,25 @@ const el = <div style={{color: '#000'}} css={{padding: '2px 4px'}} />;`,
       errors: [
         {...error('8px', 'padding', 'theme.space'), line: 3, column: 11, endColumn: 14},
         {...error('4px', 'padding', 'theme.space'), line: 3, column: 25, endColumn: 28},
+      ],
+    },
+    {
+      name: 'value inside a comment',
+      code: `${emotion}const C = styled.div\`
+  padding: 8px /* was 4px */;
+\`;`,
+      errors: [error('8px', 'padding', 'theme.space')],
+    },
+    {
+      name: 'strings inside interpolations',
+      code: `${emotion}const C = styled.div\`
+  color: \${p => (p.on ? '#fff' : '#000')};
+  padding: \${p => p.on && '8px'};
+\`;`,
+      errors: [
+        error('#fff', 'color', 'theme.tokens'),
+        error('#000', 'color', 'theme.tokens'),
+        error('8px', 'padding', 'theme.space'),
       ],
     },
     {

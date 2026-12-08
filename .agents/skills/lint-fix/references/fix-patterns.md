@@ -277,12 +277,13 @@ Other steps, such as `gray800`, `surface200`, `surface100`, and the `200` and `3
 
 ### @sentry/scraps/no-raw-values
 
-**What the rule flags**: A hardcoded value on a theme token scale in Emotion styles: colors (hex, `rgb()`, `hsl()`), spacing, radius, border width, font size, font weight, and line height. Zero, keywords, `calc()`, and `var()` are allowed. The message names the theme scale to use, such as `theme.space`.
+**What the rule flags**: A hardcoded value on a theme token scale in Emotion styles: colors (hex, `rgb()`, `hsl()`), spacing, radius, border width, font size, font weight, and line height. Zero, keywords, `em` lengths, `calc()`, and `var()` are allowed. The message names the theme scale to use, such as `theme.space`.
 
 **Fix**: Replace the value with a token from that scale.
 
 - If the value equals a token, use it: `padding: 8px` → `padding: ${p => p.theme.space.md}`.
 - If it doesn't, pick the nearest token and check that the layout still looks right. When the exact value matters (for example, to line up with an icon or a third-party element), leave it suppressed.
+- Font weights off the scale (`bold`, `600`) are reported on purpose, so code moves to the scale. The nearest weight changes how the text looks, so check it.
 - For colors, pick the semantic token for the element's role (`theme.tokens.content.*`, `background.*`, `border.*`), not the token whose light-mode value matches. The color changes in dark mode, so check both schemes.
 - In an inline `style` on a Scraps primitive, use the primitive's prop when it has one: `<Stack padding="xl">`.
 

@@ -108,6 +108,15 @@ export function createStyleVisitors(
           checkValue(property, node.body);
         }
         break;
+      case 'Literal':
+        if (checkStatic && typeof node.value === 'string') {
+          checkStatic(property, {
+            node,
+            start: node.range[0] + 1,
+            value: context.sourceCode.getText(node).slice(1, -1),
+          });
+        }
+        break;
       case 'MemberExpression': {
         const token = checkToken && findTokenReference(node);
         if (token) {
@@ -140,11 +149,7 @@ export function createStyleVisitors(
       const propertyName = normalizePropertyName(name);
       checkValue(propertyName, property.value);
       const {value} = property;
-      if (
-        checkStatic &&
-        ((value.type === 'Literal' && typeof value.value === 'string') ||
-          value.type === 'TemplateLiteral')
-      ) {
+      if (checkStatic && value.type === 'TemplateLiteral') {
         checkStatic(propertyName, {
           node: value,
           start: value.range[0] + 1,

@@ -71,7 +71,7 @@
   "components/trialEndingModal.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
     "@sentry/scraps/no-legacy-colors": {"count": 2},
-    "@sentry/scraps/no-raw-values": {"count": 3},
+    "@sentry/scraps/no-raw-values": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 5}
   },
   "components/trialStartedSidebarItem.tsx": {
@@ -88,6 +88,7 @@
   },
   "components/upgradeNowModal/planTable.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
+    "@sentry/scraps/no-raw-values": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/upsellModal/details.spec.tsx": {
@@ -121,7 +122,7 @@
   },
   "overrides/integrationFeatures.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 3},
-    "@sentry/scraps/no-raw-values": {"count": 7},
+    "@sentry/scraps/no-raw-values": {"count": 6},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "overrides/orgStatsBanner.tsx": {
@@ -143,6 +144,7 @@
   "views/amCheckout/components/cartDiff.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
     "@sentry/scraps/no-legacy-colors": {"count": 4},
+    "@sentry/scraps/no-raw-values": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
   "views/amCheckout/components/checkoutSuccess.tsx": {
@@ -171,7 +173,7 @@
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
   "views/legalAndCompliance/policyRow.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 2},
+    "@sentry/scraps/no-raw-values": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
   "views/seerAutomation/onboarding/onboardingLegacy.tsx": {
