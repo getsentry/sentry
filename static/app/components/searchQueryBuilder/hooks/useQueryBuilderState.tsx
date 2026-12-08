@@ -711,7 +711,7 @@ function getQueryAroundTokens(
 
   let before = sliceQueryWithout(query, 0, start, unmatchedPartners);
   let after = sliceQueryWithout(query, end, query.length, unmatchedPartners);
-  if (text === '') {
+  if (text.trim() === '') {
     while (before.trimEnd().endsWith('(') && after.trimStart().startsWith(')')) {
       before = before.trimEnd().slice(0, -1);
       after = after.trimStart().slice(1);

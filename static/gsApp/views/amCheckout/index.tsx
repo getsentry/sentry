@@ -39,7 +39,6 @@ import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {OnDemandBudgetMode, PlanName} from 'getsentry/types';
 import type {
   BillingConfig,
-  CheckoutAddOns,
   EventBucket,
   Invoice,
   OnDemandBudgets,
@@ -260,7 +259,7 @@ function AMCheckoutContent(props: Props) {
 
   const getValidData = useCallback(
     (plan: Plan, data: Omit<CheckoutFormData, 'plan'>): CheckoutFormData => {
-      const {onDemandMaxSpend, onDemandBudget, addOns} = data;
+      const {onDemandMaxSpend, onDemandBudget} = data;
 
       // Verify next plan data volumes before updating form data
       // finds the approximate bucket if event level does not exist
@@ -302,7 +301,6 @@ function AMCheckoutContent(props: Props) {
         onDemandMaxSpend: newOnDemandMaxSpend,
         onDemandBudget: newOnDemandBudget,
         reserved: nextReserved,
-        addOns,
       };
     },
     [organization, subscription]
@@ -367,18 +365,6 @@ function AMCheckoutContent(props: Props) {
         reserved: {...config.defaultReserved, ...reservedOverlapping},
         ...(onDemandMaxSpend > 0 && {onDemandMaxSpend}),
         onDemandBudget: parseOnDemandBudgetsFromSubscription(subscription),
-        addOns: Object.values(subscription.addOns ?? {})
-          .filter(
-            // only populate add-ons that are launched
-            addOn => addOn.isAvailable
-          )
-          .reduce<CheckoutAddOns>((acc, addOn) => {
-            acc[addOn.apiName] = {
-              // don't prepopulate add-ons from trial state
-              enabled: addOn.enabled && !subscription.onTrialPlan,
-            };
-            return acc;
-          }, {}),
       };
 
       if (isNewPayingCustomer(subscription, organization)) {
