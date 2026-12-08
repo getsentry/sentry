@@ -725,6 +725,37 @@ function TrialManagementActions({
   );
 }
 
+/**
+ * The data categories whose product trials staff can manage from _admin.
+ */
+export function getAdminProductTrialCategories(
+  customer: Subscription,
+  organization: Organization
+) {
+  return Object.values(BILLED_DATA_CATEGORY_INFO).filter(categoryInfo => {
+    // Category must be in the plan's categories
+    if (!customer.planDetails?.categories.includes(categoryInfo.plural)) {
+      return false;
+    }
+    // Include if regular product trial is enabled
+    if (categoryInfo.canProductTrial) {
+      return true;
+    }
+    // Include admin-only product trials if graduated (true) or feature flag is enabled
+    if (categoryInfo.adminOnlyProductTrialFeature === true) {
+      // Graduated flag - always include without feature flag check
+      return true;
+    }
+    if (
+      typeof categoryInfo.adminOnlyProductTrialFeature === 'string' &&
+      organization.features?.includes(categoryInfo.adminOnlyProductTrialFeature)
+    ) {
+      return true;
+    }
+    return false;
+  });
+}
+
 export function CustomerOverview({customer, onAction, organization}: Props) {
   const runAction = (data: Record<string, unknown>) => {
     onAction(data).catch(() => {
@@ -745,30 +776,7 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
   // TODO(cells) We also should show the customer's cell.
   const locality = localityMap[organization.links.regionUrl] ?? '??';
 
-  const productTrialCategories = Object.values(BILLED_DATA_CATEGORY_INFO).filter(
-    categoryInfo => {
-      // Category must be in the plan's categories
-      if (!customer.planDetails?.categories.includes(categoryInfo.plural)) {
-        return false;
-      }
-      // Include if regular product trial is enabled
-      if (categoryInfo.canProductTrial) {
-        return true;
-      }
-      // Include admin-only product trials if graduated (true) or feature flag is enabled
-      if (categoryInfo.adminOnlyProductTrialFeature === true) {
-        // Graduated flag - always include without feature flag check
-        return true;
-      }
-      if (
-        typeof categoryInfo.adminOnlyProductTrialFeature === 'string' &&
-        organization.features?.includes(categoryInfo.adminOnlyProductTrialFeature)
-      ) {
-        return true;
-      }
-      return false;
-    }
-  );
+  const productTrialCategories = getAdminProductTrialCategories(customer, organization);
 
   const productTrialAddOns = Object.values(customer.addOns || {}).filter(
     // TODO(billing): Right now all our add-ons can use product trials, but in future we should distinguish this
