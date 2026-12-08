@@ -56,7 +56,6 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 import {ProjectPermissionAlert} from 'sentry/views/settings/project/projectPermissionAlert';
 import {useProjectSettingsOutlet} from 'sentry/views/settings/project/projectSettingsLayout';
 import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {ConnectedRepositoriesPanel} from './connectedRepositoriesPanel';
 
@@ -631,7 +630,6 @@ function TransferProjectModal({
 }
 
 export function ProjectGeneralSettings({project, onChangeSlug}: Props) {
-  const settingsV3 = useSettingsV3();
   const navigate = useNavigate();
   const isSelfHosted = useStore(ConfigStore, state => state.isSelfHosted);
 
@@ -735,7 +733,7 @@ export function ProjectGeneralSettings({project, onChangeSlug}: Props) {
         title={getSettingsScopeTitle('project')}
         projectSlug={project.slug}
       />
-      <SettingsPageHeader title={settingsV3 ? t('General') : t('Project Settings')} />
+      <SettingsPageHeader title={t('General')} />
       <ProjectPermissionAlert project={project} />
 
       <FormSearch route="/settings/:orgId/projects/:projectId/">

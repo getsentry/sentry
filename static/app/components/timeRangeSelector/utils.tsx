@@ -110,6 +110,12 @@ export function parseStatsPeriod(
   };
 }
 
+export function getDefaultRelativePeriodLabel(period: string): string | undefined {
+  return Object.hasOwn(DEFAULT_RELATIVE_PERIODS, period)
+    ? DEFAULT_RELATIVE_PERIODS[period as keyof typeof DEFAULT_RELATIVE_PERIODS]
+    : undefined;
+}
+
 /**
  * Given a relative stats period, e.g. `1h`, return a pretty string if it
  * is a default stats period. Otherwise if it's a valid period (can be any number
@@ -120,8 +126,7 @@ export function parseStatsPeriod(
  */
 export function getRelativeSummary(relative: string): string {
   try {
-    const defaultRelativePeriodString =
-      DEFAULT_RELATIVE_PERIODS[relative as keyof typeof DEFAULT_RELATIVE_PERIODS];
+    const defaultRelativePeriodString = getDefaultRelativePeriodLabel(relative);
 
     if (defaultRelativePeriodString) {
       return defaultRelativePeriodString;
