@@ -478,6 +478,19 @@ describe('regex filters', () => {
     ).toBe(`message:${WildcardOperators.STARTS_WITH}"abc"`);
   });
 
+  it('drops the anchors when switching a converted is value from matches regex to contains', () => {
+    const isQuery = 'message:foo';
+    const query = modifyFilterOperatorQuery(
+      isQuery,
+      getRegexFilterToken(isQuery),
+      TermOperator.MATCHES
+    );
+
+    expect(
+      modifyFilterOperatorQuery(query, getRegexFilterToken(query), TermOperator.CONTAINS)
+    ).toBe(`message:${WildcardOperators.CONTAINS}"foo"`);
+  });
+
   it('replaces only the pattern when updating a regex value', () => {
     const query = 'message://^foo$// level:error';
 
