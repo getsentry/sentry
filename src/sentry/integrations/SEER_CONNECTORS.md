@@ -77,8 +77,9 @@ existing connector's code. It doesn't cover:
 | `src/sentry/conf/server.py`                | Add the integration provider to `SENTRY_DEFAULT_INTEGRATIONS`       |
 | `src/sentry/integrations/<slug>/README.md` | The OAuth app's configuration and anything specific to the provider |
 
-Seer sends requests only to the `api_base_url` in its own registry and ignores the URL on the
-connection, so Seer's registry decides where the token goes.
+Seer's registry decides where the token goes. For a provider with a fixed `api_base_url`, such as
+Supabase or PlanetScale, Seer ignores the URL on the connection. Only an `api_base_url` with a
+`{site}` placeholder, such as Datadog's or Grafana's, takes its host from the connection URL.
 
 If the provider doesn't fit (no PKCE, no refresh tokens, a grant tied to a Sentry user), extend
 `seer_context` in its own PR first, or write the integration by hand; the README's steps still
@@ -122,26 +123,37 @@ The connect flow and the Seer side each need setup. Doing it in this order avoid
 problems below.
 
 1. **HTTPS for Sentry.** Create a certificate with `mkcert dev.getsentry.net`, run `mkcert -install`
-   so the browser trusts it, and put Caddy in front of the devserver:
+   so the browser trusts it, and put Caddy in front of the devserver. Keep everything for the
+   connector, including the certificate files and this Caddyfile, in `~/.sentry/<slug>/`, outside
+   every repository, and run `caddy run --config ~/.sentry/<slug>/Caddyfile`:
 
    ```
-   dev.getsentry.net {
-       tls dev.getsentry.net.pem dev.getsentry.net-key.pem
-       reverse_proxy localhost:8000
+   {
+   	auto_https disable_redirects
+   	admin localhost:2019
+   }
+
+   https://dev.getsentry.net {
+   	tls {$HOME}/.sentry/<slug>/dev.getsentry.net.pem {$HOME}/.sentry/<slug>/dev.getsentry.net-key.pem
+
+   	# Caddy listens on all interfaces, so refuse anything that is not this machine.
+   	@remote not remote_ip 127.0.0.1 ::1
+   	abort @remote
+
+   	reverse_proxy localhost:8000
    }
    ```
 
    Register `https://dev.getsentry.net/extensions/<slug>/setup/` as the OAuth app's redirect URI.
-   Keep the certificate files outside the repository.
 
 2. **A separate Sentry config.** Keep the connector's settings out of your everyday
-   `~/.sentry/sentry.conf.py` by giving them their own directory, and export `SENTRY_CONF` wherever
+   `~/.sentry/sentry.conf.py` by giving them the same directory, and export `SENTRY_CONF` wherever
    you run the devserver or setup:
 
    ```bash
-   mkdir -p ~/.sentry/<slug>-conf
-   cp ~/.sentry/sentry.conf.py ~/.sentry/config.yml ~/.sentry/<slug>-conf/
-   export SENTRY_CONF=~/.sentry/<slug>-conf
+   mkdir -p ~/.sentry/<slug>
+   cp ~/.sentry/sentry.conf.py ~/.sentry/config.yml ~/.sentry/<slug>/
+   export SENTRY_CONF=~/.sentry/<slug>
    ```
 
    Add the HTTPS settings to that copy:
@@ -162,8 +174,8 @@ problems below.
    `gcloud auth login --update-adc`).
 
 5. **Connect Sentry and Seer** with [seer-test-sandbox](https://github.com/getsentry/seer-test-sandbox).
-   Put the OAuth app's `CLIENT_ID` and `CLIENT_SECRET` in a `KEY=value` file outside every
-   repository, then, from a sandbox checkout, with the devserver running and the same `SENTRY_CONF`:
+   Put the OAuth app's `CLIENT_ID` and `CLIENT_SECRET` in a `KEY=value` file in the same directory,
+   then, from a sandbox checkout, with the devserver running and the same `SENTRY_CONF`:
 
    ```bash
    SENTRY_REPO=<sentry worktree> SEER_REPO=<seer worktree> \
