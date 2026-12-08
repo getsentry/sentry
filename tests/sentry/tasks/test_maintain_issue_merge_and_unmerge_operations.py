@@ -208,7 +208,10 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
             maintain_issue_merge_and_unmerge_operations()
         run_merge.assert_called_once_with(merge.project_id, merge.id)
         run_unmerge.assert_called_once_with(unmerge.project_id, unmerge.id)
-        assert [r.msg for r in logs.records] == ["issue_move.recovery_retry_requested"] * 2
+        assert [r.msg for r in logs.records] == [
+            "issue_merge.recovery_retry_requested",
+            "issue_unmerge.recovery_retry_requested",
+        ]
         merge_retry, unmerge_retry = (vars(r) for r in logs.records)
         assert (merge_retry["kind"], merge_retry["operation_id"]) == ("merge", merge.id)
         assert merge_retry["batch_cursor"] == {}
@@ -235,7 +238,7 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
         unmerge.refresh_from_db()
         assert unmerge.retries_without_progress == 0
 
-    def test_recovery_logs_a_failed_dispatch_for_the_same_attempt(self) -> None:
+    def test_recovery_records_the_attempt_even_when_dispatch_fails(self) -> None:
         operation = self.create_issue_unmerge_operation(3, ["a" * 32])
         operation.update(date_updated=before_now(minutes=20))
         with (
@@ -247,13 +250,13 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
             pytest.raises(RuntimeError, match="enqueue failed"),
         ):
             maintain_issue_merge_and_unmerge_operations()
-        requested, failed = logs.records
-        assert requested.msg == "issue_move.recovery_retry_requested"
-        assert failed.msg == "issue_move.recovery_dispatch_failed"
-        assert failed.exc_info
-        for record in (requested, failed):
-            assert vars(record)["operation_id"] == operation.id
-            assert vars(record)["retries_without_progress"] == 1
+        [requested] = logs.records
+        assert requested.msg == "issue_unmerge.recovery_retry_requested"
+        assert vars(requested)["operation_id"] == operation.id
+        operation.refresh_from_db()
+        assert (
+            vars(requested)["retries_without_progress"] == operation.retries_without_progress == 1
+        )
 
     def test_recovers_queued_unmerge_with_empty_cursor(self) -> None:
         unmerge = self.create_issue_unmerge_operation(3, ["a" * 32])
@@ -379,7 +382,7 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
 
         dispatch.assert_not_called()
         alert.assert_called_once_with(
-            "issue_move.needs_attention",
+            "issue_unmerge.needs_attention",
             extra={
                 "kind": "unmerge",
                 "operation_id": operation.id,

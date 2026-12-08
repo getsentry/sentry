@@ -152,7 +152,9 @@ def recover_stalled_operations(
                 date_updated=Now(),
             ):
                 logger.error(
-                    "issue_move.needs_attention",
+                    "issue_merge.needs_attention"
+                    if kind == "merge"
+                    else "issue_unmerge.needs_attention",
                     extra={
                         **fields,
                         "reason": "retries_exhausted",
@@ -163,18 +165,18 @@ def recover_stalled_operations(
         # Record the attempt before dispatch so a missed delivery also counts.
         if not still_stalled.update(retries_without_progress=retries + 1, date_updated=Now()):
             continue
-        attempt = {**fields, "retries_without_progress": retries + 1}
-        logger.info("issue_move.recovery_retry_requested", extra=attempt)
-        try:
-            if status == OperationStatus.REFRESHING_SOURCE:
-                refresh_unmerge_source_group_records.delay(project_id, operation_id)
-            elif model is IssueMergeOperation:
-                run_merge_operation.delay(project_id, operation_id)
-            else:
-                run_unmerge_operation.delay(project_id, operation_id)
-        except Exception:
-            logger.exception("issue_move.recovery_dispatch_failed", extra=attempt)
-            raise
+        logger.info(
+            "issue_merge.recovery_retry_requested"
+            if kind == "merge"
+            else "issue_unmerge.recovery_retry_requested",
+            extra={**fields, "retries_without_progress": retries + 1},
+        )
+        if status == OperationStatus.REFRESHING_SOURCE:
+            refresh_unmerge_source_group_records.delay(project_id, operation_id)
+        elif model is IssueMergeOperation:
+            run_merge_operation.delay(project_id, operation_id)
+        else:
+            run_unmerge_operation.delay(project_id, operation_id)
 
 
 @instrumented_task(
