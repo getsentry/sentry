@@ -75,7 +75,7 @@ export function FeedbackActions({
       errorMessage: t('Failed to copy feedback'),
     });
   }, [copy, eventData, feedbackItem, organization]);
-  const {integrations, linkedIssues, isLoading} = useGroupExternalIssues({
+  const {integrations, isLoading} = useGroupExternalIssues({
     group: feedbackItem as unknown as Group,
     event: eventData,
   });
@@ -101,12 +101,6 @@ export function FeedbackActions({
       key: 'spam',
       label: isSpam ? t('Move to Inbox') : t('Mark as Spam'),
       onAction: onSpamClick,
-    },
-    {
-      key: 'setup-issue-tracking',
-      label: t('Set Up Issue Tracking'),
-      hidden: isLoading || integrations.length > 0 || linkedIssues.length > 0,
-      to: `/settings/${organization.slug}/integrations/?category=issue%20tracking`,
     },
     {
       key: 'delete',
