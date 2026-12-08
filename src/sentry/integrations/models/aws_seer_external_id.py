@@ -1,7 +1,7 @@
 """
-This can be replaced with "sentry-org-<organization_id>" as the external_id. You don't
-need to keep this table. The organization_id is stable. Because organization_ids are
-created in the control silo this is multi-region safe.
+Customers paste the external ID into their role's trust policy, so it must be
+stored before setup returns the CloudFormation template and stay stable across
+setup restarts and reinstalls.
 """
 
 from django.db import models
