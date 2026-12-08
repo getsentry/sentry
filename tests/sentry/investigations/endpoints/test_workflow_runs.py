@@ -106,12 +106,8 @@ class OrganizationWorkflowRunsTest(APITestCase):
                 "POST",
                 f"/v1/automation/investigation-workflows/runs/{run_id}/commands",
             )
-            assert orjson.loads(pool.urlopen.call_args.kwargs["body"]) == {"command": "cancel"}
-            retry = {"command": "retry", "requestId": str(uuid4())}
-            pool.urlopen.return_value = HTTPResponse(body=orjson.dumps(accepted), status=200)
-            assert self.client.post(url + "commands/", retry, format="json").status_code == 200
             assert orjson.loads(pool.urlopen.call_args.kwargs["body"]) == {
-                **retry,
+                "command": "cancel",
                 "monitoringProviders": [],
             }
 

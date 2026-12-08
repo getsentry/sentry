@@ -162,8 +162,7 @@ class OrganizationWorkflowCommandsEndpoint(WorkflowEndpoint):
                 if source is None:
                     return Response({"detail": "The source monitor is unavailable."}, status=409)
                 payload["source"] = source
-        if payload["command"] in ("retry", "recheck"):
-            payload["monitoringProviders"] = viewer_monitoring_providers()
+        payload["monitoringProviders"] = viewer_monitoring_providers()
         return forward_workflow_request(
             "POST", f"/runs/{UUID(str(run_id))}/commands", operation="commands", data=payload
         )
