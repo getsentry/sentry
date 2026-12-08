@@ -771,7 +771,7 @@ register(
 register(
     "slack-staging.extra-oauth-scopes",
     type=Sequence,
-    default=["assistant:write", "reactions:write"],
+    default=["assistant:write", "reactions:read", "reactions:write"],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
