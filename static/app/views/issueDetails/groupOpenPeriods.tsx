@@ -51,7 +51,7 @@ function getOpenPeriodActivityTypeLabel(activity: GroupOpenPeriodActivity): stri
   }
 }
 
-function IssueOpenPeriodsList() {
+export default function IssueOpenPeriodsList() {
   const organization = useOrganization();
   const [cursor] = useQueryState('cursor', parseAsString);
   const groupId = useGroupId();
@@ -188,5 +188,3 @@ const EventIdLink = styled(Link)`
     }
   }
 `;
-
-export default IssueOpenPeriodsList;
