@@ -1,17 +1,16 @@
-FROM scratch AS odiff-amd64
-ADD --chmod=755 \
-    --checksum=sha256:2c17e6bcf92a58e6668f19f17f4a27fa4b1d70840994f31bd837b55bb6b297d7 \
-    https://github.com/dmtrKovalenko/odiff/releases/download/v4.3.2/odiff-linux-x64 \
-    /odiff
-
-FROM scratch AS odiff-arm64
-ADD --chmod=755 \
-    --checksum=sha256:d65f748c463a6aa78fa7bcdd31acd797eaed5160867e7769a3b291cfea42c9a0 \
-    https://github.com/dmtrKovalenko/odiff/releases/download/v4.3.2/odiff-linux-arm64 \
-    /odiff
-
+# odiff comes from the odiff-bin package that package.json pins, as in backend CI's install-odiff.sh.
+FROM ghcr.io/getsentry/image-mirror-library-python:3.13.18-slim-trixie AS odiff
 ARG TARGETARCH
-FROM odiff-${TARGETARCH} AS odiff
+ADD --checksum=sha256:cf5a344223fdbbdd6367a08a412410a0c9e98fea65c9b14efbc745c42f054fb3 \
+    https://registry.npmjs.org/odiff-bin/-/odiff-bin-4.3.8.tgz \
+    /tmp/odiff-bin.tgz
+RUN case "$TARGETARCH" in \
+      amd64) binary=odiff-linux-x64 ;; \
+      arm64) binary=odiff-linux-arm64 ;; \
+      *) echo "no odiff binary for $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && tar -xzf /tmp/odiff-bin.tgz -C /tmp --strip-components=2 "package/raw_binaries/$binary" \
+    && install -m 755 "/tmp/$binary" /odiff
 
 FROM ghcr.io/getsentry/image-mirror-library-python:3.13.18-slim-trixie AS application
 
