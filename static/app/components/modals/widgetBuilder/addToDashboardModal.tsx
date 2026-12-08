@@ -99,7 +99,7 @@ function getFallbackWidgetTitle(widget: Widget): string {
     : widget.title;
 }
 
-function AddToDashboardModal({
+export function AddToDashboardModal({
   Header,
   Body,
   Footer,
@@ -534,8 +534,6 @@ function AddToDashboardModal({
     </Fragment>
   );
 }
-
-export default AddToDashboardModal;
 
 const WidgetCardWrapper = styled('div')`
   height: ${WIDGET_PREVIEW_HEIGHT};
