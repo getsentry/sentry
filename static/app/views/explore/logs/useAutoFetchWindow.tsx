@@ -119,7 +119,7 @@ export function useAutoFetchWindow({
   }, [resumeCount]);
 
   const shouldAutoFetchNextPage =
-    canAutoFetchNextPage && (!deadlineMs || nowMs < deadlineMs);
+    canAutoFetchNextPage && !isError && (!deadlineMs || nowMs < deadlineMs);
 
   return {shouldAutoFetchNextPage, resumeAutoFetch};
 }

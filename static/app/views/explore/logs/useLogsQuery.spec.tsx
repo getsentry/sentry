@@ -1238,8 +1238,7 @@ describe('useInfiniteLogsQuery', () => {
       ]);
     });
 
-    it('counts a page only when it is requested when next pages fail during the budget', async () => {
-      mockNowAdvancingBy(100);
+    it('stops auto-fetching and surfaces the error when a next page fails during the budget', async () => {
       MockApiClient.addMockResponse(
         makeMockEventsResponse({cursor: '', nextCursor: 'page2'})
       );
@@ -1248,21 +1247,18 @@ describe('useInfiniteLogsQuery', () => {
         statusCode: 500,
       });
 
-      renderHookWithProviders(() => useInfiniteLogsQuery({highFidelity: true}), {
-        additionalWrapper: createWrapper(),
-      });
-
-      await waitFor(() =>
-        expect(getPagesBeforeDataReports()).toContainEqual([
-          'out_of_time',
-          expect.any(Number),
-        ])
-      );
-      const fetchingReports = getPagesBeforeDataReports().filter(
-        ([status]) => status === 'fetching'
+      const {result} = renderHookWithProviders(
+        () => useInfiniteLogsQuery({highFidelity: true}),
+        {additionalWrapper: createWrapper()}
       );
 
-      expect(fetchingReports).toHaveLength(mockNextPageRequest.mock.calls.length);
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      await act(async () => {});
+
+      expect(mockNextPageRequest).toHaveBeenCalledTimes(1);
+      expect(result.current.isError).toBe(true);
+      expect(result.current.isPending).toBe(false);
+      expect(getPagesBeforeDataReports()).toEqual([['fetching', 0]]);
     });
 
     it('auto fetches until limit', async () => {
