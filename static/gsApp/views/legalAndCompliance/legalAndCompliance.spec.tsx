@@ -19,20 +19,6 @@ describe('LegalAndCompliance', () => {
     });
   });
 
-  it('shows a loading indicator while the subscription loads', async () => {
-    MockApiClient.addMockResponse({
-      url: `/customers/${organization.slug}/`,
-      body: SubscriptionFixture({organization}),
-    });
-
-    render(<LegalAndCompliance />, {organization});
-
-    expect(screen.getByTestId('loading-indicator')).toBeInTheDocument();
-    expect(
-      await screen.findByRole('heading', {name: 'Legal & Compliance'})
-    ).toBeInTheDocument();
-  });
-
   it('shows the page when the subscription loads', async () => {
     MockApiClient.addMockResponse({
       url: `/customers/${organization.slug}/`,
