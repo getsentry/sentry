@@ -597,25 +597,22 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                             status=status.HTTP_409_CONFLICT,
                         )
 
-                    in_flight: dict[str, Any] = {
-                        "detail": "An autofix run is already running for this issue",
-                        "code": RUN_IN_FLIGHT_CODE,
-                    }
-                    try:
-                        latest_state = get_autofix_agent_state(group.organization, group.id)
-                    except Exception:
-                        logger.exception(
-                            "autofix.new_run.in_flight_check_failed", extra={"group_id": group.id}
-                        )
-                        latest_state = None
+                    in_flight_detail = "An autofix run is already running for this issue"
+                    latest_state = get_autofix_agent_state(group.organization, group.id)
                     if latest_state is not None and latest_state.status == "processing":
-                        in_flight_run = get_seer_run(latest_state.run_id, group.organization)
-                        in_flight["run_id"] = latest_state.run_id
-                        if in_flight_run is not None:
-                            in_flight["sentry_run_id"] = str(in_flight_run.uuid)
-                        return Response(in_flight, status=status.HTTP_409_CONFLICT)
+                        return Response(
+                            {
+                                "detail": in_flight_detail,
+                                "code": RUN_IN_FLIGHT_CODE,
+                                "run_id": latest_state.run_id,
+                            },
+                            status=status.HTTP_409_CONFLICT,
+                        )
                     if not cache.add(f"autofix:new-run:{group.id}", True, timeout=10):
-                        return Response(in_flight, status=status.HTTP_409_CONFLICT)
+                        return Response(
+                            {"detail": in_flight_detail, "code": RUN_IN_FLIGHT_CODE},
+                            status=status.HTTP_409_CONFLICT,
+                        )
 
                 billing_feature: int | None = None
                 if resolved_run_id is not None:

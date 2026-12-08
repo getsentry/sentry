@@ -744,7 +744,6 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         self, mock_trigger_explorer: MagicMock, mock_agent_state: MagicMock
     ) -> None:
         group = self.create_group()
-        run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
         mock_agent_state.return_value = SeerRunState(
             run_id=123, blocks=[], status="processing", updated_at="2024-01-01T00:00:00Z"
         )
@@ -757,7 +756,6 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert response.status_code == 409, response.data
         assert response.data["code"] == "run_in_flight"
         assert response.data["run_id"] == 123
-        assert response.data["sentry_run_id"] == str(run.uuid)
         mock_trigger_explorer.assert_not_called()
 
     @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state")
@@ -770,25 +768,6 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
             organization=self.organization, seer_run_state_id=124
         )
         mock_agent_state.return_value = self._state(123, single_run=False)
-
-        self.login_as(user=self.user)
-        response = self.client.post(
-            self._get_url(group.id), data={"step": "root_cause"}, format="json"
-        )
-
-        assert response.status_code == 202, response.data
-        mock_trigger_explorer.assert_called_once()
-
-    @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state")
-    @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
-    def test_post_new_run_starts_when_latest_state_lookup_fails(
-        self, mock_trigger_explorer: MagicMock, mock_agent_state: MagicMock
-    ) -> None:
-        group = self.create_group()
-        mock_trigger_explorer.return_value = self.create_seer_run(
-            organization=self.organization, seer_run_state_id=124
-        )
-        mock_agent_state.side_effect = SeerPermissionError("boom")
 
         self.login_as(user=self.user)
         response = self.client.post(
@@ -1017,8 +996,11 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert response.status_code == 202, response.data
         mock_trigger_explorer.assert_called_once()
 
+    @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state", return_value=None)
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
-    def test_post_kickoff_reports_single_run(self, mock_trigger_explorer: MagicMock) -> None:
+    def test_post_kickoff_reports_single_run(
+        self, mock_trigger_explorer: MagicMock, mock_agent_state: MagicMock
+    ) -> None:
         group = self.create_group()
         run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
         self.create_seer_agent_run(run=run, source=SINGLE_RUN_FEATURE_ID, group=group)
@@ -1030,8 +1012,11 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert response.status_code == 202, response.data
         assert response.data["feature_id"] == SINGLE_RUN_FEATURE_ID
 
+    @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state", return_value=None)
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
-    def test_post_kickoff_reports_step_run(self, mock_trigger_explorer: MagicMock) -> None:
+    def test_post_kickoff_reports_step_run(
+        self, mock_trigger_explorer: MagicMock, mock_agent_state: MagicMock
+    ) -> None:
         group = self.create_group()
         run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
         self.create_seer_agent_run(run=run, source="autofix", group=group)
