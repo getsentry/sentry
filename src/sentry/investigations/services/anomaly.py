@@ -98,10 +98,12 @@ def anomaly_investigation_title(input: AnomalyInput) -> str:
     evidence = input["evidence"]
     subject = _anomaly_subject(Signal(evidence["signal"]), Metric(evidence["metric"]))
     change = _anomaly_change(ChangeType(evidence["change_type"]))
-    dimension = evidence.get("dimension_value")
-    where = f" on {_shorten(dimension)}" if dimension else ""
-    environment = f" ({input['environment']})" if input["environment"] else ""
-    return f"Investigating {subject} {change}{where}{environment}"
+    words = ["Investigating", subject, change]
+    if dimension := evidence.get("dimension_value"):
+        words += ["on", _shorten(dimension)]
+    if input["environment"]:
+        words.append(f"({input['environment']})")
+    return " ".join(words)
 
 
 def start_detector_investigation_workflow(
