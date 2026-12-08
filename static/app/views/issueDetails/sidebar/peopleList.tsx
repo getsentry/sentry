@@ -1,56 +1,46 @@
-import {TeamAvatar, UserAvatar} from '@sentry/scraps/avatar';
+import {css} from '@emotion/react';
+
+import {UserAvatar} from '@sentry/scraps/avatar';
 import {Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {TimeSince} from 'sentry/components/timeSince';
-import {t, tn} from 'sentry/locale';
-import type {Team} from 'sentry/types/organization';
+import {t} from 'sentry/locale';
 import type {User} from 'sentry/types/user';
 
 export interface PeopleListProps {
   participating: User[];
-  teams: Team[];
   viewers: User[];
 }
 
-export function PeopleList({participating, teams, viewers}: PeopleListProps) {
+export function PeopleList({participating, viewers}: PeopleListProps) {
   const groups = [
-    {label: t('Participating'), users: participating, teams, showLastViewed: false},
-    {label: t('Viewers'), users: viewers, teams: [], showLastViewed: true},
-  ].filter(group => group.users.length || group.teams.length);
+    {label: t('Participating'), users: participating, showLastViewed: false},
+    {label: t('Viewers'), users: viewers, showLastViewed: true},
+  ].filter(group => group.users.length > 0);
 
   return (
     <Stack
-      width="min(280px, calc(100vw - 32px))"
+      gap="lg"
       maxHeight="min(400px, 60vh)"
       overflowY="auto"
+      css={theme => css`
+        margin-inline: -${theme.space.xl};
+      `}
     >
       {groups.map((group, index) => (
         <Stack
           as="section"
           aria-label={group.label}
           key={group.label}
-          padding="lg"
+          padding="0 xl"
+          paddingTop={index > 0 ? 'lg' : undefined}
           gap="md"
           borderTopColor={index > 0 ? 'primary' : undefined}
         >
           <Text size="sm" variant="muted">
             {group.label}
           </Text>
-          {group.teams.map(team => (
-            <Grid
-              key={team.id}
-              align="center"
-              columns="auto minmax(0, 1fr) auto"
-              gap="md"
-            >
-              <TeamAvatar team={team} size={24} />
-              <Text ellipsis>{`#${team.slug}`}</Text>
-              <Text size="sm" variant="muted">
-                {tn('%s member', '%s members', team.memberCount)}
-              </Text>
-            </Grid>
-          ))}
           {group.users.map(user => (
             <Grid
               key={user.id}

@@ -1234,10 +1234,6 @@ export interface UserParticipant extends User {
   type: 'user';
 }
 
-export interface TeamParticipant extends Team {
-  type: 'team';
-}
-
 /**
  * The payload sent when updating a group's status
  */
@@ -1317,7 +1313,7 @@ export interface BaseGroup {
   logger: string | null;
   metadata: EventMetadata;
   numComments: number;
-  participants: Array<UserParticipant | TeamParticipant>;
+  participants: UserParticipant[];
   permalink: string;
   platform: PlatformKey;
   priority: PriorityLevel;

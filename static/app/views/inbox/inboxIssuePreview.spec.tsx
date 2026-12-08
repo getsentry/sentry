@@ -162,8 +162,8 @@ describe('InboxIssuePreview', () => {
     });
     render(<InboxIssuePreview groupId={group.id} />, {organization});
 
-    await userEvent.click(
-      await screen.findByRole('button', {name: 'Participants and viewers'})
+    await userEvent.hover(
+      await screen.findByRole('group', {name: 'Participants and viewers'})
     );
     const viewers = screen.getByRole('region', {name: 'Viewers'});
     expect(within(viewers).getByText(viewer.name)).toBeVisible();
