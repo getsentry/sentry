@@ -759,16 +759,19 @@ class SlackActionEndpoint(Endpoint):
                 continue
 
             if action_data.get("type") in ("static_select", "external_select"):
+                selected_option = action_data.get("selected_option")
+                # Slack can send a select action with a null selected_option.
+                # There is nothing to apply, so skip it.
+                if not selected_option:
+                    continue
                 action = BlockKitMessageAction(
                     name=action_name,
-                    label=action_data["selected_option"]["text"]["text"],
+                    label=selected_option["text"]["text"],
                     type=action_data["type"],
-                    value=action_data["selected_option"]["value"],
+                    value=selected_option["value"],
                     action_id=action_data["action_id"],
                     block_id=action_data["block_id"],
-                    selected_options=[
-                        {"value": action_data.get("selected_option", {}).get("value")}
-                    ],
+                    selected_options=[{"value": selected_option["value"]}],
                 )
                 # TODO: selected_options is kinda ridiculous, I think this is built to handle multi-select?
             else:

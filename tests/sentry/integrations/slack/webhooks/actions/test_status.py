@@ -671,6 +671,18 @@ class StatusActionTest(BaseEventTest, PerformanceIssueTestCase, HybridCloudTestM
             "integration": ActivityIntegration.SLACK.value,
         }
 
+    def test_assign_issue_with_cleared_selection(self) -> None:
+        status_action = self.get_assign_status_action("user", self.user.email, self.user.id)
+        status_action["selected_option"] = None
+        original_message = self.get_original_message(self.group.id)
+
+        resp = self.post_webhook_block_kit(
+            action_data=[status_action], original_message=original_message
+        )
+
+        assert resp.status_code == 200, resp.content
+        assert not GroupAssignee.objects.filter(group=self.group).exists()
+
     def test_assign_issue_where_team_not_in_project(self) -> None:
         self.organization.flags.allow_joinleave = False
         self.organization.save()
