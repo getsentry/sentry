@@ -817,6 +817,22 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert "sentry_run_id" not in response.data
         mock_trigger_explorer.assert_not_called()
 
+    @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state", return_value=None)
+    @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
+    def test_post_new_run_releases_claim_when_start_fails(
+        self, mock_trigger_explorer: MagicMock, mock_agent_state: MagicMock
+    ) -> None:
+        group = self.create_group()
+        mock_trigger_explorer.side_effect = NoSeerQuotaException()
+
+        self.login_as(user=self.user)
+        response = self.client.post(
+            self._get_url(group.id), data={"step": "root_cause"}, format="json"
+        )
+
+        assert response.status_code == 402, response.data
+        assert cache.get(f"autofix:new-run:{group.id}") is None
+
     def _mint_agent_token(self) -> str:
         self.login_as(user=self.user)
         response = self.client.post(

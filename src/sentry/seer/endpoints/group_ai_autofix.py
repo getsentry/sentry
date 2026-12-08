@@ -734,6 +734,9 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                     if _is_unknown_run_id_error(e):
                         return Response(status=status.HTTP_404_NOT_FOUND)
                     raise PermissionDenied(SEER_PERMISSION_DENIED)
+                finally:
+                    if is_autofix_kickoff:
+                        cache.delete(f"autofix:new-run:{group.id}")
 
                 run_id = run.seer_run_state_id
                 if is_single_run_record(run):
