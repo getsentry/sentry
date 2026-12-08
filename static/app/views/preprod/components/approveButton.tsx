@@ -5,7 +5,7 @@ import {useResponsivePropValue} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
 
-interface SnapshotApproveButtonProps {
+interface ApproveButtonProps {
   disabled: boolean;
   onApprove: () => void;
 }
@@ -16,7 +16,7 @@ interface SnapshotApproveButtonProps {
  * the breakpoint here reads that container; resolving it in the consumer's body
  * would read the page, where there is none.
  */
-export function SnapshotApproveButton({disabled, onApprove}: SnapshotApproveButtonProps) {
+export function ApproveButton({disabled, onApprove}: ApproveButtonProps) {
   const showLabel = useResponsivePropValue<boolean>({zero: false, md: true});
 
   return (
