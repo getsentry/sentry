@@ -769,7 +769,7 @@ class SeerOperatorTest(TestCase):
                 activity_already_recorded=True,
                 then=[
                     {
-                        "event_type": SentryAppEventType.SEER_CODING_COMPLETED.value,
+                        "event_type": SentryAppEventType.SEER_CODING_COMPLETED,
                         "event_payload": {"run_id": MOCK_RUN_ID, "group_id": self.group.id},
                         "activity_already_recorded": False,
                     }
