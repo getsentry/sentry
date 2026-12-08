@@ -15,6 +15,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {CreateSampleEventButton} from './onboarding/createSampleEventButton';
+import {PeekingBug} from './peekingBug/peekingBug';
 
 type Props = {
   org: Organization;
@@ -28,7 +29,11 @@ type Props = {
   sampleIssueId?: string;
 };
 
-function WaitingForEvents({org, project, sampleIssueId: sampleIssueIdProp}: Props) {
+export default function WaitingForEvents({
+  org,
+  project,
+  sampleIssueId: sampleIssueIdProp,
+}: Props) {
   const {data, error, isPending} = useQuery(
     apiOptions.as<Array<{id: string}>>()(
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/issues/',
@@ -84,16 +89,18 @@ function WaitingForEvents({org, project, sampleIssueId: sampleIssueIdProp}: Prop
       action={
         <Fragment>
           {project && (
-            <LinkButton
-              data-test-id="install-instructions"
-              variant="primary"
-              to={makeProjectsPathname({
-                path: `/${project.slug}/getting-started/`,
-                organization: org,
-              })}
-            >
-              {t('Installation Instructions')}
-            </LinkButton>
+            <PeekingBug>
+              <LinkButton
+                data-test-id="install-instructions"
+                variant="primary"
+                to={makeProjectsPathname({
+                  path: `/${project.slug}/getting-started/`,
+                  organization: org,
+                })}
+              >
+                {t('Installation Instructions')}
+              </LinkButton>
+            </PeekingBug>
           )}
           {sampleLink}
         </Fragment>
@@ -101,5 +108,3 @@ function WaitingForEvents({org, project, sampleIssueId: sampleIssueIdProp}: Prop
     />
   );
 }
-
-export default WaitingForEvents;

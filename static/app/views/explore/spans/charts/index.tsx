@@ -324,12 +324,6 @@ function Chart({
   const isCombinedChart = visualizes.length > 1;
   const heatMapYAxis = getSpansHeatMapYAxis(visualize);
   const isHeatMap = !isCombinedChart && isSpansHeatMap(visualize, organization);
-  const {droppedData, annotations, layerControl, onAnnotationClick} = useChartLayers({
-    dataset,
-    interval: chartInterval,
-    source: 'explore',
-    enabled: !isHeatMap,
-  });
   const showTransformationControls =
     visualize.visible &&
     organization.features.includes('explore-interpolation-and-smoothing');
@@ -366,6 +360,20 @@ function Chart({
   );
 
   const plottables = useChartInfosPlottables(chartInfos);
+  const {
+    droppedData,
+    annotationCounts,
+    pinnedAnnotations,
+    layerControl,
+    onAnnotationClick,
+    showConfidence,
+  } = useChartLayers({
+    dataset,
+    interval: chartInterval,
+    plottables,
+    source: 'explore',
+    enabled: !isHeatMap,
+  });
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
 
   const Title = (
@@ -526,7 +534,12 @@ function Chart({
   const chartRemountKey = `${isAttributeBreakdown ? 'attribute-breakdown' : 'zoom'}|${period}|${start}|${end}|${query}|${chartType}|${chartInterval}|${topEvents}|${groupBys.join(',')}`;
 
   return (
-    <ChartWrapper ref={chartWrapperRef} border="primary" radius="md" background="primary">
+    <ChartWrapper
+      ref={chartWrapperRef}
+      borderColor="primary"
+      radius="md"
+      background="primary"
+    >
       <Widget
         Title={Title}
         TitleBadges={TitleBadges}
@@ -553,8 +566,10 @@ function Chart({
               tooltipLimit={MAX_TOOLTIP_SERIES}
               droppedData={droppedData.band}
               isDroppedDataLoading={droppedData.isLoading}
-              annotations={annotations}
+              annotationCounts={annotationCounts}
+              pinnedAnnotations={pinnedAnnotations}
               onAnnotationClick={onAnnotationClick}
+              showConfidence={showConfidence}
               chartXRangeSelection={
                 isAttributeBreakdown
                   ? {

@@ -72,7 +72,6 @@ from sentry.issues.models.groupderiveddata import GroupDerivedData
 from sentry.models.activity import Activity
 from sentry.models.eventattachment import EventAttachment
 from sentry.models.group import Group
-from sentry.models.groupinbox import get_inbox_details
 from sentry.models.grouplink import GroupLink
 from sentry.models.groupowner import get_owner_details
 from sentry.models.groupseen import GroupSeen
@@ -120,6 +119,7 @@ class GroupDetailsEndpoint(GroupEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "PUT": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "response:/project/id"}
     idempotent_methods = frozenset()
     enforce_rate_limit = True
     rate_limits = RateLimitConfig(
@@ -313,11 +313,6 @@ class GroupDetailsEndpoint(GroupEndpoint):
                     group_id=group.id, environment_id__in=environment_ids
                 )
             )
-
-            if "inbox" in expand:
-                inbox_map = get_inbox_details([group])
-                inbox_reason = inbox_map.get(group.id)
-                data.update({"inbox": inbox_reason})
 
             if "owners" in expand:
                 owner_details = get_owner_details([group])
@@ -604,7 +599,6 @@ def send_issue_view_attribution(request: Request, response: Response, group: Any
                 user_id=acting_user_id(request.user),
             )
         )
-        if features.has("organizations:mcp-issue-view-attribution", group.project.organization):
-            cache.set(
-                cache_key_for_issue_view(group.id, "mcp"), client_family, ISSUE_VIEW_CACHE_KEY_TTL
-            )
+        cache.set(
+            cache_key_for_issue_view(group.id, "mcp"), client_family, ISSUE_VIEW_CACHE_KEY_TTL
+        )

@@ -3,6 +3,7 @@ import {useMutation, useQueryClient, useQuery} from '@tanstack/react-query';
 import cloneDeep from 'lodash/cloneDeep';
 import some from 'lodash/some';
 
+import {openModal} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
@@ -28,6 +29,7 @@ import {addGiftBudgetAction} from 'admin/components/addGiftBudgetAction';
 import {AddGiftEventsAction} from 'admin/components/addGiftEventsAction';
 import {triggerAddToStartupProgramModal} from 'admin/components/addToStartupProgramAction';
 import {CancelSubscriptionAction} from 'admin/components/cancelSubscriptionAction';
+import {openChangeAgenticTriageCohortModal} from 'admin/components/changeAgenticTriageCohortModal';
 import {triggerChangeBalanceModal} from 'admin/components/changeBalanceAction';
 import {openChangeDashboardsParallelLimitModal} from 'admin/components/changeDashboardsParallelLimitModal';
 import {triggerChangeDatesModal} from 'admin/components/changeDatesAction';
@@ -54,7 +56,7 @@ import type {ActionItem, BadgeItem} from 'admin/components/detailsPage';
 import {DetailsPage} from 'admin/components/detailsPage';
 import {ForkCustomerAction} from 'admin/components/forkCustomer';
 import {triggerGrantLedgerCreditModal} from 'admin/components/grantLedgerCreditAction';
-import {MigrateLegacySeerAction} from 'admin/components/migrateLegacySeerAction';
+import {ManualPausesTable} from 'admin/components/manualPausesTable';
 import {triggerEndPeriodEarlyModal} from 'admin/components/nextBillingPeriodAction';
 import {triggerProvisionSubscription} from 'admin/components/provisionSubscriptionAction';
 import {refundVercelRequest} from 'admin/components/refundVercelRequestModal';
@@ -71,7 +73,6 @@ import {RESERVED_BUDGET_QUOTA} from 'getsentry/constants';
 import type {BilledDataCategoryInfo, BillingConfig, Subscription} from 'getsentry/types';
 import {
   hasActiveVCFeature,
-  hasPerformance,
   isBizPlanFamily,
   isTrial,
   isUnlimitedReserved,
@@ -665,14 +666,17 @@ export function CustomerDetails() {
             name: 'Suspend Account',
             help: 'Suspend this account for abuse.',
             visible: !subscription.isSuspended,
-            confirmModalOpts: {
-              disableConfirmButton: true,
-              priority: 'danger',
-              confirmText: 'Suspend Account',
-              renderModalSpecificContent: deps => <SuspendAccountAction {...deps} />,
-            },
-            onAction: ({suspensionReason}) =>
-              onUpdateMutation.mutate({suspended: true, suspensionReason}),
+            // SuspendAccountAction provides its own confirmation dialog.
+            skipConfirmModal: true,
+            onAction: () =>
+              openModal(deps => (
+                <SuspendAccountAction
+                  {...deps}
+                  onConfirm={params =>
+                    onUpdateMutation.mutateAsync({...params, suspended: true})
+                  }
+                />
+              )),
           },
           {
             key: 'unsuspendAccount',
@@ -971,28 +975,13 @@ export function CustomerDetails() {
             },
           },
           {
-            key: 'migrateLegacySeer',
-            name: 'Migrate From Legacy Seer',
-            help: 'Migrate a user off Legacy Seer to allow them to use the seat-based Seer plan, effective immediately or at the next billing period. Applies a prorated credit for eligible annual plans. Optionally adds a 14-day Seer seat trial.',
-            disabled:
-              !hasPerformance(subscription.planDetails) ||
-              !subscription.addOns?.legacySeer?.enabled,
-            disabledReason: hasPerformance(subscription.planDetails)
-              ? 'Only available for organizations with active legacy Seer that have not yet been migrated.'
-              : 'Only available for AM1, AM2, and AM3 plans.',
-            confirmModalOpts: {
-              priority: 'danger',
-              confirmText: 'Migrate',
-              showAuditFields: false,
-              renderModalSpecificContent: deps => (
-                <MigrateLegacySeerAction
-                  orgId={orgId}
-                  subscription={subscription}
-                  {...deps}
-                />
-              ),
+            key: 'changeAgenticTriageCohort',
+            name: 'Change Agentic Triage Cohort',
+            help: 'Force the agentic triage (night shift) cohort used to gate and bill Seer agentic triage for this organization.',
+            skipConfirmModal: true,
+            onAction: () => {
+              openChangeAgenticTriageCohortModal({organization, onSuccess: reloadData});
             },
-            onAction: params => onUpdateMutation.mutate({...params}),
           },
         ]}
         sections={[
@@ -1040,16 +1029,17 @@ export function CustomerDetails() {
               />
             ),
           },
+          {noPanel: true, content: <ManualPausesTable orgId={orgId} />},
           {noPanel: true, content: <CustomerMembers orgId={orgId} />},
           {noPanel: true, content: <CustomerProjects orgId={orgId} />},
           {noPanel: true, content: <CustomerIntegrationDebugDetails orgId={orgId} />},
-          {noPanel: true, content: billingDetails},
-          {noPanel: true, content: <CustomerPolicies orgId={orgId} />},
           {
             noPanel: true,
             visible: subscription.hasMigratedToBillingPlatform,
             content: <CustomerContracts key={contractsKey} orgId={orgId} />,
           },
+          {noPanel: true, content: billingDetails},
+          {noPanel: true, content: <CustomerPolicies orgId={orgId} />},
           {
             name: 'Admin Audit Log',
             content: <CustomerAuditLog targetId={organization.id} orgSlug={orgId} />,

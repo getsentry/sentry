@@ -15,7 +15,6 @@ import {t, tct} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
-import {SeerPricingChangeAlert} from 'getsentry/components/ai/seerPricingChangeAlert';
 import {AddOnCategory} from 'getsentry/types';
 import {
   displayUnitPrice,
@@ -153,7 +152,7 @@ export function ProductSelect({
                       </Flex>
                     </Flex>
                   </Flex>
-                  <Separator orientation="horizontal" border="primary" />
+                  <Separator orientation="horizontal" borderColor="primary" />
                   <Stack gap="xl" paddingTop="xl">
                     {Object.entries(SUBCATEGORY_TEXT).map(([category, info]) => {
                       const pricingInfo =
@@ -212,7 +211,6 @@ export function ProductSelect({
                   {t('Find and fix issues anywhere with Seer AI debugger')}
                 </Heading>
               </Flex>
-              <SeerPricingChangeAlert />
               {!isSelected && subscription.addOns?.[AddOnCategory.SEER]?.enabled && (
                 <Alert variant="warning" icon={<IconWarning />}>
                   {t(
@@ -246,7 +244,7 @@ export function ProductSelect({
                       </Flex>
                     </Flex>
                   </Flex>
-                  <Separator orientation="horizontal" border="primary" />
+                  <Separator orientation="horizontal" borderColor="primary" />
                   <Stack gap="lg" data-test-id="product-option-description">
                     <Text variant="muted">
                       {t(

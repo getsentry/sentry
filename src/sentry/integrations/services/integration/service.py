@@ -17,6 +17,7 @@ from sentry.integrations.services.integration.model import (
     RpcIntegrationIdentityContext,
     RpcOrganizationContext,
     RpcOrganizationContextList,
+    RpcScmRepoSyncState,
 )
 from sentry.silo.base import SiloMode
 
@@ -364,12 +365,39 @@ class IntegrationService(RpcService):
 
     @rpc_method
     @abstractmethod
+    def get_scm_repo_sync_state(
+        self,
+        *,
+        organization_id: int,
+        providers: list[str],
+        sync_integration_ids: list[int] | None = None,
+    ) -> RpcScmRepoSyncState:
+        """Whether supported SCM is connected, and sync state for the selected active integrations.
+
+        With no IDs supplied, check syncs for all active integrations from these providers.
+        """
+
+    @rpc_method
+    @abstractmethod
     def get_gcp_service_account_email(
         self,
         *,
         organization_id: int,
     ) -> str | None:
         pass
+
+    @rpc_method
+    @abstractmethod
+    def get_jira_integration_by_client_key(
+        self,
+        *,
+        client_key: str,
+    ) -> RpcIntegration | None:
+        """
+        Returns the Jira integration for a Connect clientKey, including one already
+        rekeyed to its cloud ID. Temporary, for Connect requests while Jira integrations
+        move to cloud ID keys.
+        """
 
 
 integration_service = IntegrationService.create_delegation()

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hmac
 from collections.abc import Iterable, Mapping, MutableMapping
+from enum import StrEnum
 from hashlib import sha256
 from wsgiref.util import is_hop_by_hop
 
@@ -14,6 +15,9 @@ PROXY_SIGNATURE_HEADER = "X-Sentry-Subnet-Signature"
 PROXY_PATH = "X-Sentry-Subnet-Path"
 PROXY_KEYID_HEADER = "X-Sentry-Subnet-Keyid"
 PROXY_TIMEOUT_HEADER = "X-Sentry-Subnet-Timeout"
+# Set by the integration proxy when it couldn't get an answer from the provider. Its value is a
+# ProxyErrorType.
+PROXY_ERROR_HEADER = "X-Sentry-Subnet-Error"
 PROXY_DIRECT_LOCATION_HEADER = "X-Sentry-Proxy-URL"
 PROXY_APIGATEWAY_HEADER = "X-Apigateway"
 WEBHOOK_DELIVERY_SIGNATURE_HEADER = "X-Sentry-Webhook-Delivery-Signature"
@@ -28,7 +32,19 @@ INVALID_OUTBOUND_HEADERS = INVALID_PROXY_HEADERS | {
     PROXY_BASE_URL_HEADER,
     PROXY_PATH,
     PROXY_TIMEOUT_HEADER,
+    PROXY_ERROR_HEADER,
 }
+
+
+class ProxyErrorType(StrEnum):
+    """
+    Values of PROXY_ERROR_HEADER. Control and the cells deploy separately, so a value can't be
+    renamed or removed while a deployed silo still uses it.
+    """
+
+    HOST_UNREACHABLE = "host_unreachable"
+    HOST_TIMEOUT = "host_timeout"
+
 
 # url_names whose request body is forwarded raw through the gateway and whose
 # Content-Encoding header must therefore be preserved (it is otherwise stripped

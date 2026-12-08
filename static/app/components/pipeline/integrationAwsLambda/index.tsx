@@ -372,7 +372,9 @@ function InstrumentationStep({
         onClick={() => setEnabled(prev => ({...prev, [fn.name]: !prev[fn.name]}))}
       >
         <Container
-          border={failure ? 'danger' : isSelected ? 'accent' : 'secondary'}
+          borderColor={
+            failure ? 'danger.vibrant' : isSelected ? 'accent.vibrant' : 'secondary'
+          }
           radius="md"
           padding="md"
         >

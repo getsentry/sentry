@@ -1,5 +1,6 @@
 import os
 from collections.abc import Mapping
+from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -27,9 +28,15 @@ from sentry.preprod.snapshots.manifest import (
 )
 from sentry.preprod.snapshots.models import PreprodSnapshotComparison, PreprodSnapshotMetrics
 from sentry.preprod.snapshots.precompute import build_head_images_payload
+from sentry.preprod.vcs.status_checks.snapshots.config import ENABLED_OPTION_KEY
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import assert_last_analytics_event
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.silo import assume_test_silo_mode_of
+from sentry.users.models.user_avatar import UserAvatar, UserAvatarType
+from sentry.utils.avatar import get_gravatar_url
+from sentry.utils.http import absolute_uri
 from sentry.utils.outcomes import Outcome
 
 
@@ -303,6 +310,61 @@ class ProjectPreprodSnapshotTest(APITestCase):
         assert commit_comparison.provider == "github"
         assert commit_comparison.head_repo_name == "owner/repo"
         assert commit_comparison.pr_number == 123
+
+    def test_snapshot_upload_without_head_ref_creates_commit_comparison(self) -> None:
+        data = {
+            "app_id": "com.example.app",
+            "head_sha": "a" * 40,
+            "provider": "github",
+            "head_repo_name": "owner/repo",
+            "images": {
+                "img1": {
+                    "content_hash": "img1",
+                    "display_name": "Screen 1",
+                    "image_file_name": "screen1.png",
+                    "width": 100,
+                    "height": 200,
+                },
+            },
+        }
+
+        response = self.client.post(self._get_create_url(), data, format="json")
+
+        assert response.status_code == 200
+        artifact = PreprodArtifact.objects.get(id=response.data["artifactId"])
+        commit_comparison = artifact.commit_comparison
+        assert commit_comparison is not None
+        assert commit_comparison.head_sha == "a" * 40
+        assert commit_comparison.head_repo_name == "owner/repo"
+        assert commit_comparison.provider == "github"
+        assert commit_comparison.head_ref is None
+
+    @freeze_time("2026-01-01T00:00:00Z")
+    def test_snapshot_upload_stamps_snapshot_expiry(self) -> None:
+        retention = {DataCategory.SIZE_ANALYSIS: 30, DataCategory.INSTALLABLE_BUILD: 396}
+        data = {
+            "app_id": "com.example.app",
+            "images": {
+                "hash1": {
+                    "content_hash": "hash1",
+                    "display_name": "Screen 1",
+                    "image_file_name": "screen1.png",
+                    "width": 100,
+                    "height": 200,
+                },
+            },
+        }
+
+        with patch(
+            "sentry.quotas.backend.get_event_retention",
+            side_effect=lambda organization, category: retention[category],
+        ):
+            response = self.client.post(self._get_create_url(), data, format="json")
+
+        assert response.status_code == 200
+        artifact = PreprodArtifact.objects.get(id=response.data["artifactId"])
+        assert artifact.date_expires == artifact.date_added + timedelta(days=30)
+        assert artifact.date_size_analysis_expires is None
 
     def test_snapshot_upload_stores_manifest_key(self) -> None:
         url = self._get_create_url()
@@ -690,6 +752,136 @@ class ProjectPreprodSnapshotTest(APITestCase):
         assert comparison.state == PreprodSnapshotComparison.State.PENDING
 
         # The comparison task should have been queued for the waiting head.
+        mock_compare_snapshots.apply_async.assert_called_once_with(
+            kwargs={
+                "project_id": self.project.id,
+                "org_id": self.org.id,
+                "head_artifact_id": head_artifact.id,
+                "base_artifact_id": base_artifact.id,
+            }
+        )
+
+    @patch("sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.get_snapshot_storage")
+    @patch("sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.compare_snapshots")
+    def test_head_upload_without_base_repo_name_compares_against_same_repo_base(
+        self, mock_compare_snapshots: MagicMock, mock_get_session: MagicMock
+    ) -> None:
+        head_sha = "a" * 40
+        base_sha = "b" * 40
+        repo_name = "owner/repo"
+        app_id = "com.example.app"
+
+        base_commit_comparison = CommitComparison.objects.create(
+            organization_id=self.org.id,
+            head_repo_name=repo_name,
+            head_sha=base_sha,
+            provider="github",
+            head_ref="main",
+        )
+        base_artifact = PreprodArtifact.objects.create(
+            project=self.project,
+            state=PreprodArtifact.ArtifactState.UPLOADED,
+            app_id=app_id,
+            commit_comparison=base_commit_comparison,
+        )
+        base_metrics = PreprodSnapshotMetrics.objects.create(
+            preprod_artifact=base_artifact,
+            image_count=1,
+            extras={
+                "manifest_key": f"{self.org.id}/{self.project.id}/{base_artifact.id}/manifest.json"
+            },
+        )
+
+        data = {
+            "app_id": app_id,
+            "head_sha": head_sha,
+            "base_sha": base_sha,
+            "provider": "github",
+            "head_repo_name": repo_name,
+            "head_ref": "feature-branch",
+            "images": {
+                "img1": {
+                    "content_hash": "img1",
+                    "display_name": "Screen 1",
+                    "width": 375,
+                    "height": 812,
+                },
+            },
+        }
+
+        response = self.client.post(self._get_create_url(), data, format="json")
+
+        assert response.status_code == 200
+        head_artifact = PreprodArtifact.objects.get(id=response.data["artifactId"])
+        assert head_artifact.commit_comparison is not None
+        assert head_artifact.commit_comparison.base_repo_name is None
+
+        comparison = PreprodSnapshotComparison.objects.get(
+            head_snapshot_metrics__preprod_artifact=head_artifact,
+            base_snapshot_metrics=base_metrics,
+        )
+        assert comparison.state == PreprodSnapshotComparison.State.PENDING
+        mock_compare_snapshots.apply_async.assert_called_once_with(
+            kwargs={
+                "project_id": self.project.id,
+                "org_id": self.org.id,
+                "head_artifact_id": head_artifact.id,
+                "base_artifact_id": base_artifact.id,
+            }
+        )
+
+    @patch("sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.get_snapshot_storage")
+    @patch("sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.compare_snapshots")
+    def test_base_upload_triggers_comparison_for_waiting_head_without_base_repo_name(
+        self, mock_compare_snapshots: MagicMock, mock_get_session: MagicMock
+    ) -> None:
+        head_sha = "a" * 40
+        base_sha = "b" * 40
+        repo_name = "owner/repo"
+        app_id = "com.example.app"
+        images = {
+            "img1": {
+                "content_hash": "img1",
+                "display_name": "Screen 1",
+                "width": 375,
+                "height": 812,
+            },
+        }
+        url = self._get_create_url()
+
+        head_response = self.client.post(
+            url,
+            {
+                "app_id": app_id,
+                "head_sha": head_sha,
+                "base_sha": base_sha,
+                "provider": "github",
+                "head_repo_name": repo_name,
+                "head_ref": "feature-branch",
+                "images": images,
+            },
+            format="json",
+        )
+
+        assert head_response.status_code == 200
+        mock_compare_snapshots.apply_async.assert_not_called()
+        head_artifact = PreprodArtifact.objects.get(id=head_response.data["artifactId"])
+
+        base_response = self.client.post(
+            url,
+            {
+                "app_id": app_id,
+                "head_sha": base_sha,
+                "provider": "github",
+                "head_repo_name": repo_name,
+                "head_ref": "main",
+                "images": images,
+            },
+            format="json",
+        )
+
+        assert base_response.status_code == 200
+        base_artifact = PreprodArtifact.objects.get(id=base_response.data["artifactId"])
         mock_compare_snapshots.apply_async.assert_called_once_with(
             kwargs={
                 "project_id": self.project.id,
@@ -1296,6 +1488,66 @@ class ProjectPreprodSnapshotGetTest(APITestCase):
         assert response.data["approval_status"] == "approved"
         assert len(response.data["approvers"]) == 1
         assert response.data["approvers"][0]["source"] == "sentry"
+        assert response.data["approvers"][0]["avatar_url"] is None
+
+    @patch("sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.get_snapshot_storage")
+    def test_get_snapshot_sentry_approver_uploaded_avatar(
+        self, mock_get_session: MagicMock
+    ) -> None:
+        with assume_test_silo_mode_of(UserAvatar):
+            avatar = UserAvatar.objects.create(user=self.user, avatar_type=UserAvatarType.UPLOAD)
+        artifact, _, _, manifest_json, _ = self._create_artifact_with_manifest()
+        self.create_preprod_comparison_approval(
+            preprod_artifact=artifact,
+            approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+            approved_by_id=self.user.id,
+        )
+        mock_get_session.return_value = self._create_mock_session(manifest_json)
+
+        response = self.client.get(self._get_detail_url(artifact.id))
+
+        assert response.status_code == 200
+        assert response.data["approvers"][0]["avatar_url"] == absolute_uri(
+            f"/avatar/{avatar.ident}/"
+        )
+
+    @patch("sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.get_snapshot_storage")
+    def test_get_snapshot_sentry_approver_gravatar(self, mock_get_session: MagicMock) -> None:
+        with assume_test_silo_mode_of(UserAvatar):
+            UserAvatar.objects.create(user=self.user, avatar_type=UserAvatarType.GRAVATAR)
+        artifact, _, _, manifest_json, _ = self._create_artifact_with_manifest()
+        self.create_preprod_comparison_approval(
+            preprod_artifact=artifact,
+            approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+            approved_by_id=self.user.id,
+        )
+        mock_get_session.return_value = self._create_mock_session(manifest_json)
+
+        response = self.client.get(self._get_detail_url(artifact.id))
+
+        assert response.status_code == 200
+        assert response.data["approvers"][0]["avatar_url"] == get_gravatar_url(
+            self.user.email, default="404"
+        )
+
+    @patch("sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.get_snapshot_storage")
+    def test_get_snapshot_hides_approval_for_a_changed_result(
+        self, mock_get_session: MagicMock
+    ) -> None:
+        artifact, _, _, manifest_json, _ = self._create_artifact_with_manifest()
+        self.create_preprod_comparison_approval(
+            preprod_artifact=artifact,
+            approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+            approved_by_id=self.user.id,
+            extras={"result": {"comparison_id": 123, "state": 3}},
+        )
+        mock_get_session.return_value = self._create_mock_session(manifest_json)
+
+        response = self.client.get(self._get_detail_url(artifact.id))
+
+        assert response.status_code == 200
+        assert response.data["approval_status"] is None
+        assert response.data["approvers"] == []
 
     @patch("sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.get_snapshot_storage")
     def test_get_snapshot_flat_fields_auto_approved(self, mock_get_session: MagicMock) -> None:
@@ -1333,6 +1585,63 @@ class ProjectPreprodSnapshotGetTest(APITestCase):
         assert response.status_code == 200
         assert response.data["comparison_state"] == "waiting_for_base"
         assert response.data["comparison_type"] == "waiting_for_base"
+
+    def _fetch_status_with_base(self, images_changed: int) -> str | None:
+        head_comparison = CommitComparison.objects.create(
+            organization_id=self.org.id,
+            head_sha="a" * 40,
+            base_sha="b" * 40,
+            provider="github",
+            head_repo_name="org/repo",
+            head_ref="feature",
+        )
+        base_comparison = CommitComparison.objects.create(
+            organization_id=self.org.id,
+            head_sha="b" * 40,
+            provider="github",
+            head_repo_name="org/repo",
+            head_ref="main",
+        )
+        artifact, snapshot_metrics, _, manifest_json, _ = self._create_artifact_with_manifest(
+            commit_comparison=head_comparison,
+        )
+        base_artifact = PreprodArtifact.objects.create(
+            project=self.project,
+            state=PreprodArtifact.ArtifactState.UPLOADED,
+            app_id="com.example.app",
+            commit_comparison=base_comparison,
+        )
+        base_metrics = PreprodSnapshotMetrics.objects.create(
+            preprod_artifact=base_artifact,
+            image_count=2,
+            extras={"manifest_key": "base-key"},
+        )
+        self.create_preprod_snapshot_comparison(
+            head_snapshot_metrics=snapshot_metrics,
+            base_snapshot_metrics=base_metrics,
+            images_changed=images_changed,
+            images_unchanged=2 - images_changed,
+        )
+
+        with patch(
+            "sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.get_snapshot_storage"
+        ) as mock_get_session:
+            mock_get_session.return_value = self._create_mock_session(manifest_json)
+            response = self.client.get(self._get_detail_url(artifact.id))
+
+        assert response.status_code == 200
+        return response.data["status"]
+
+    def test_get_snapshot_status_null_when_status_checks_off(self) -> None:
+        self.project.update_option(ENABLED_OPTION_KEY, False)
+
+        assert self._fetch_status_with_base(images_changed=1) is None
+
+    def test_get_snapshot_status_action_required_with_unapproved_changes(self) -> None:
+        assert self._fetch_status_with_base(images_changed=1) == "action_required"
+
+    def test_get_snapshot_status_success_with_no_changes(self) -> None:
+        assert self._fetch_status_with_base(images_changed=0) == "success"
 
 
 class OrganizationPreprodLatestBaseSnapshotTest(APITestCase):

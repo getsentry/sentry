@@ -33,6 +33,7 @@ from sentry.notifications.platform.tracking import NotificationLinkDecorator
 from sentry.notifications.platform.types import (
     BoldTextBlock,
     LinkTextBlock,
+    MarkdownSection,
     NotificationData,
     NotificationProviderKey,
     NotificationRenderedTemplate,
@@ -172,6 +173,27 @@ class EmailRendererTest(TestCase):
         # Malicious tags should NOT be present in unescaped form
         assert "<script>" not in str(html_content)
 
+    def test_markdown_section(self) -> None:
+        markdown = "**@Jane Doe** see `**x**`\n\n<b>hi</b> [docs](https://docs.sentry.io)"
+        sections: list[NotificationSection] = [
+            MarkdownSection(blocks=[PlainTextBlock(text=markdown)])
+        ]
+
+        assert EmailRenderer.render_body_blocks_to_html_string(sections) == (
+            "<p><strong>@Jane Doe</strong> see <code>**x**</code></p>\n"
+            '<p>&lt;b&gt;hi&lt;/b&gt; <a href="https://docs.sentry.io">docs</a></p>\n'
+        )
+        assert EmailRenderer.render_body_blocks_to_txt_string(sections) == f"\n{markdown}"
+
+    def test_markdown_section_drops_unsafe_links(self) -> None:
+        sections: list[NotificationSection] = [
+            MarkdownSection(blocks=[PlainTextBlock(text="[click](javascript:alert(1))")])
+        ]
+
+        html = EmailRenderer.render_body_blocks_to_html_string(sections)
+
+        assert "javascript:" not in html
+
     def test_xss_protection_link_block(self) -> None:
         xss_template = NotificationRenderedTemplate(
             subject="Test XSS Link",
@@ -214,6 +236,16 @@ class EmailRendererTest(TestCase):
         email = render_email(self.data, rendered_template)
 
         assert email.subject == "[Project] Injected: Test subject"
+
+    def test_subject_removes_control_characters(self) -> None:
+        rendered_template = NotificationRenderedTemplate(
+            subject="Error: a\x00b\x1bc\x7fd",
+            body=[],
+        )
+
+        email = render_email(self.data, rendered_template)
+
+        assert email.subject == "Error: abcd"
 
     def test_subject_prefix_uses_project_option_with_global_fallback(self) -> None:
         with override_settings(EMAIL_SUBJECT_PREFIX="[Global]"):

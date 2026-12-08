@@ -23,12 +23,19 @@ import {ActionTarget, ActionType} from 'sentry/types/workflowEngine/actions';
 import AutomationConfiguration from './detail/configuration';
 import AutomationDetail from './detail';
 import {MetricAutomationForm} from './metricAutomationForm';
-import NewMetricAutomation from './new';
+import NewAutomationPage from './new';
 
 describe('MetricAutomationForm', () => {
   const organization = OrganizationFixture({
     features: ['seer-automations', 'service-accounts'],
-    access: [...OrganizationFixture().access, 'event:read', 'event:write', 'member:read'],
+    access: [
+      ...OrganizationFixture().access,
+      'event:read',
+      'event:write',
+      'member:read',
+      'seer:read',
+      'seer:write',
+    ],
   });
   const configsUrl = `/organizations/${organization.slug}/seer/workflows/configs/`;
   const serviceAccount = {
@@ -140,7 +147,7 @@ describe('MetricAutomationForm', () => {
       method: 'POST',
       body: config,
     });
-    const {router} = render(<NewMetricAutomation />, {
+    const {router} = render(<NewAutomationPage />, {
       organization,
       initialRouterConfig: {
         location: {pathname: '/organizations/org-slug/seer/automations/new/'},
@@ -157,9 +164,9 @@ describe('MetricAutomationForm', () => {
     expect(await screen.findAllByText('#checkout-alerts')).not.toHaveLength(0);
     await userEvent.click(screen.getByRole('button', {name: 'Close Drawer'}));
     await userEvent.click(
-      screen.getByRole('button', {name: /1 project · 5 permissions/})
+      screen.getByRole('button', {name: /1 project · 6 permissions/})
     );
-    expect(screen.getByText('1 connected monitor')).toBeInTheDocument();
+    expect(screen.getByText('Connected Monitors')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', {name: 'Remove checkout-api'})
     ).not.toBeInTheDocument();
@@ -189,7 +196,12 @@ describe('MetricAutomationForm', () => {
           enabled: false,
           monitorIds: [1],
           serviceAccount: {
-            scopes: [...serviceAccount.scopes, 'event:write'].sort(),
+            scopes: [
+              ...serviceAccount.scopes,
+              'event:write',
+              'seer:read',
+              'seer:write',
+            ].sort(),
             projectIds: [1, 2],
             allProjects: false,
           },
@@ -233,7 +245,7 @@ describe('MetricAutomationForm', () => {
     );
   });
 
-  it('defaults service account access to the monitor projects when there is no service account', async () => {
+  it('defaults service account access to the monitor projects and Seer when there is no service account', async () => {
     const update = MockApiClient.addMockResponse({
       url: `${configsUrl}42/`,
       method: 'PUT',
@@ -252,7 +264,15 @@ describe('MetricAutomationForm', () => {
             monitorIds: [1],
             name: 'Checkout errors',
             serviceAccount: {
-              scopes: serviceAccount.scopes,
+              scopes: [
+                'event:read',
+                'member:read',
+                'org:read',
+                'project:read',
+                'seer:read',
+                'seer:write',
+                'team:read',
+              ],
               projectIds: [1],
               allProjects: false,
             },

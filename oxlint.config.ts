@@ -2,6 +2,7 @@ import {defineConfig, type OxlintConfig} from 'oxlint';
 
 import base, {
   CSS_TYPES_MESSAGE,
+  ariaDisabledAssertionRules,
   coreComponentRules,
   fakeTimerRules,
   restrictedConventionsImportPattern,
@@ -108,6 +109,8 @@ const config = defineConfig({
     // Analyze both static and dynamic imports for boundary checks.
     // https://www.jsboundaries.dev/docs/setup/settings/#boundariesdependency-nodes
     'boundaries/dependency-nodes': ['import', 'dynamic-import'],
+    // Match repo-relative patterns even when an editor runs lint from a subdirectory.
+    'boundaries/root-path': import.meta.dirname,
     // Order matters because several element roots are nested inside static/app.
     'boundaries/elements': [
       {type: 'icons', pattern: 'static/packages/icons/src', partialMatch: false},
@@ -138,7 +141,6 @@ const config = defineConfig({
       // Sentry application and assets.
       {type: 'sentry-images', pattern: 'static/images'},
       {type: 'sentry-logos', pattern: 'src/sentry/static/sentry/images/logos'},
-      {type: 'sentry-fonts', pattern: 'static/fonts'},
       {type: 'sentry', pattern: 'static/app'},
       // GetSentry application.
       {type: 'getsentry', pattern: 'static/gsApp'},
@@ -167,6 +169,7 @@ const config = defineConfig({
       {
         category: 'test',
         pattern: [
+          'scripts/testCi.test.ts',
           'static/**/*.spec.{js,jsx,ts,tsx}',
           'static/**/*.test.{js,jsx,ts,tsx}',
           'static/**/*.snapshots.{js,jsx,ts,tsx}',
@@ -178,6 +181,7 @@ const config = defineConfig({
         category: 'test-support',
         pattern: [
           'jest.config.mjs',
+          'scripts/jestLimits.js',
           'scripts/testCi.js',
           'static/{app,gsApp,gsAdmin}/jest.config.mjs',
           'static/oxlint/*/jest.config.mjs',
@@ -232,6 +236,7 @@ const config = defineConfig({
     '**/dist/**/*',
     'tests/**/fixtures/**/*',
     '!tests/js/**/*',
+    'static/oxlint/**/fixtures/**/*',
     '**/vendor/**/*',
     'build-utils/**/*',
     'config/chartcuterie/config.js',
@@ -417,6 +422,7 @@ const config = defineConfig({
         'static/oxlint/oxlintCompat/*.ts',
         'tests/js/*-transform.*',
         'tests/js/test-*/*',
+        'tests/js/sentry-test/testCountReporter.ts',
       ],
       rules: {'@sentry/no-default-exports': 'off'},
     },
@@ -516,6 +522,7 @@ const config = defineConfig({
         'static/oxlint/**/*.js',
         'scripts/**/*.{js,ts}',
         'tests/js/test-balancer/*.ts',
+        'tests/js/sentry-test/testCountReporter.ts',
       ],
       rules: {'no-console': 'off', 'import/no-nodejs-modules': 'off'},
       env: {node: true},
@@ -602,6 +609,7 @@ const config = defineConfig({
         'no-loss-of-precision': 'off',
         '@sentry/no-relative-api-url': 'off',
         '@sentry/prefer-react-component': 'off',
+        ...ariaDisabledAssertionRules,
         'no-restricted-imports': [
           'error',
           {

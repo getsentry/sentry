@@ -64,6 +64,7 @@ import {
   getAIToolOutput,
 } from 'sentry/views/performance/traceDetails/traceDrawer/details/span/eapSections/aiOutput';
 import {AttributesContent} from 'sentry/views/performance/traceDetails/traceDrawer/details/span/eapSections/attributes';
+import {AISpanErrorCard} from 'sentry/views/performance/traceDetails/traceDrawer/details/span/sections/aiSpanErrorCard';
 import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/traceDrawer/details/styles';
 import {isEAPSpanNode} from 'sentry/views/performance/traceDetails/traceGuards';
 import {traceGridCssVariables} from 'sentry/views/performance/traceDetails/traceWaterfallStyles';
@@ -276,6 +277,11 @@ export function ConversationSpanDetail({
         organization={organization}
         traceSlug={traceId}
       />
+      {/* AI span errors (e.g. tool failures) aren't always application errors, so
+       * they rarely have an issue. Show them in the issue slot when there isn't one. */}
+      {node.uniqueIssues.length === 0 ? (
+        <AISpanErrorCard node={node} attributes={attributes} />
+      ) : null}
 
       {/*
        * The per-span fetch backs both the metadata and the tab content, and it
@@ -292,6 +298,7 @@ export function ConversationSpanDetail({
         <Container display="contents">
           {tabsRootProps => (
             <Tabs
+              aria-label={t('Span details')}
               value={getVisibleTab(activeTab, combinedTab)}
               onChange={onTabChange}
               {...tabsRootProps}
@@ -630,13 +637,13 @@ const StyledIssueList = styled(IssueList)`
 function SpanDetailSkeleton({embedded}: {embedded?: boolean}) {
   return (
     <SpanDetailCard embedded={embedded}>
-      <Container flexShrink={0}>
+      <Stack gap="sm" flexShrink={0}>
         <Flex align="center" gap="lg">
           <Placeholder height="16px" width="16px" />
           <Placeholder height="16px" width="180px" />
         </Flex>
         <Placeholder height="14px" width="160px" />
-      </Container>
+      </Stack>
       <Stack gap="md" flexShrink={0}>
         <Placeholder height="16px" width="60px" />
         <SpanMetadataSkeleton />

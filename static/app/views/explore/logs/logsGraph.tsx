@@ -12,9 +12,9 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {ChartLayersControl} from 'sentry/components/charts/chartLayersControl';
+import {useChartLayers} from 'sentry/components/charts/useChartLayers';
 import {DroppedDataFilterNote} from 'sentry/components/droppedData/droppedDataFilterNote';
 import {DroppedDataLLMContext} from 'sentry/components/droppedData/droppedDataLLMContext';
-import {useDroppedDataLayer} from 'sentry/components/droppedData/useDroppedDataLayer';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {NewQuery} from 'sentry/types/organization';
@@ -82,6 +82,7 @@ import {
   getConditionalFilterInvalidSeriesMessageForYAxis,
   isConditionalAggregateYAxisValid,
 } from 'sentry/views/explore/utils/conditionalAggregate';
+import {isFormulaAggregate} from 'sentry/views/explore/utils/formulaAggregate';
 import {getSaveAsAlertMenuItem} from 'sentry/views/explore/utils/saveAsAlertMenuItem';
 import {visualizesToWidgetTransformations} from 'sentry/views/explore/utils/visualizesToWidgetTransformations';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
@@ -184,10 +185,6 @@ function Graph({
   const groupBys = useQueryParamsGroupBys();
 
   const [chartInterval, setChartInterval, intervalOptions] = useChartInterval();
-  const droppedData = useDroppedDataLayer(
-    {dataset: DiscoverDatasets.OURLOGS, interval: chartInterval},
-    {source: 'explore', hidden: tableIsEmpty || tableIsPending}
-  );
 
   // Invalid `_if` filters skip the backend request; surface that as a chart error
   // instead of an empty/no-data state.
@@ -247,6 +244,13 @@ function Graph({
   ]);
 
   const plottables = useChartVisualizationPlottables(chartInfo);
+  const {droppedData, layerControl, showConfidence} = useChartLayers({
+    dataset: DiscoverDatasets.OURLOGS,
+    interval: chartInterval,
+    plottables,
+    source: 'explore',
+    hidden: tableIsEmpty || tableIsPending,
+  });
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
 
   const Title = (
@@ -283,9 +287,7 @@ function Graph({
 
   const Actions = visualize.visible ? (
     <Fragment>
-      {droppedData.layerControl ? (
-        <ChartLayersControl {...droppedData.layerControl} />
-      ) : null}
+      {layerControl ? <ChartLayersControl {...layerControl} /> : null}
       <CompactSelect
         trigger={triggerProps => (
           <OverlayTrigger.Button
@@ -343,7 +345,7 @@ function Graph({
   const chartRemountKey = `${period}|${start}|${end}|${userQuery}|${aggregate}|${visualize.chartType}|${chartInterval}|${topEventsLimit}|${groupBys.join(',')}`;
 
   return (
-    <Container minWidth="0" border="primary" radius="md" background="primary">
+    <Container minWidth="0" borderColor="primary" radius="md" background="primary">
       <Widget
         Title={Title}
         TitleBadges={TitleBadges}
@@ -356,6 +358,7 @@ function Graph({
               droppedData={droppedData.band}
               plottables={plottables}
               isDroppedDataLoading={droppedData.isLoading}
+              showConfidence={showConfidence}
             />
           )
         }
@@ -453,7 +456,7 @@ function ContextMenu({interval, visualize}: {interval: string; visualize: Visual
     return [
       {
         ...getSaveAsAlertMenuItem({
-          disabled: hasTransformations,
+          disabled: hasTransformations || isFormulaAggregate(visualize.yAxis),
           to: getAlertsUrl({
             project,
             query: search.formatString(),

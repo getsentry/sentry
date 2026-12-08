@@ -1,0 +1,98 @@
+---
+title: BottomSheet
+description: A modal dialog that slides up from the bottom of the screen.
+category: overlays
+source: '@sentry/scraps/bottomSheet'
+resources:
+  js: https://github.com/getsentry/sentry/blob/master/static/packages/scraps/src/bottomSheet/bottomSheet.tsx
+  a11y:
+    WAI-ARIA Modal Dialog Pattern: https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/
+---
+
+import * as Storybook from 'sentry/stories';
+
+import {
+  BasicDemo,
+  DrawerDemo,
+  ModalDemo,
+  ScrollingDemo,
+  TooltipDemo,
+} from 'sentry/components/core/bottomSheet/__stories__/demos';
+
+export const documentation = import('!!type-loader!@sentry/scraps/bottomSheet');
+
+Use `BottomSheet` to show content or choices in a modal dialog on touch devices. Control it with `isOpen` and `onOpenChange`. The sheet calls `onOpenChange(false)` when a user closes it with Escape, the backdrop, or a drag down.
+
+<Storybook.Demo>
+  <BasicDemo />
+</Storybook.Demo>
+
+```tsx
+import {Fragment, useState} from 'react';
+
+import {BottomSheet} from '@sentry/scraps/bottomSheet';
+import {Button} from '@sentry/scraps/button';
+import {Stack} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
+
+function BasicDemo() {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <Fragment>
+      <Button aria-haspopup="dialog" onClick={() => setIsOpen(true)}>
+        Open details
+      </Button>
+      <BottomSheet isOpen={isOpen} onOpenChange={setIsOpen} aria-label="Project details">
+        <Stack gap="lg" padding="xl" align="start">
+          <Text>View the details for this project.</Text>
+          <Button onClick={() => setIsOpen(false)}>Close</Button>
+        </Stack>
+      </BottomSheet>
+    </Fragment>
+  );
+}
+```
+
+## Scrolling Content
+
+Long content scrolls inside the sheet while the page stays in place. The sheet's height limit adjusts to the space available when the on-screen keyboard opens.
+
+<Storybook.Demo>
+  <ScrollingDemo />
+</Storybook.Demo>
+
+```tsx
+<BottomSheet isOpen={isOpen} onOpenChange={setIsOpen} aria-label="Projects">
+  <Stack gap="md" padding="xl" align="start">
+    {projects.map(project => (
+      <Button key={project} onClick={() => setIsOpen(false)}>
+        {project}
+      </Button>
+    ))}
+  </Stack>
+</BottomSheet>
+```
+
+## Tooltips
+
+Tooltips render inside the sheet, so users can move the pointer into them and use their links.
+
+<Storybook.Demo>
+  <TooltipDemo />
+</Storybook.Demo>
+
+## Inside a Modal or Drawer
+
+A sheet can open from inside the global modal or drawer. Escape, backdrop presses, and drags close only the sheet. Focus returns to the button that opened the sheet.
+
+<Storybook.Demo>
+  <ModalDemo />
+  <DrawerDemo />
+</Storybook.Demo>
+
+## Accessibility
+
+Give the sheet a name with `aria-label` or reference its visible heading with `aria-labelledby`.
+Focus moves into the sheet on open, stays inside while the sheet is open, and returns to the trigger on close.
+Backdrop presses and Escape always close the sheet.

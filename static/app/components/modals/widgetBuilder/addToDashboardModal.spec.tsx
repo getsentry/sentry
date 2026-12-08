@@ -19,7 +19,7 @@ import {
   WidgetType,
 } from 'sentry/views/dashboards/types';
 
-import AddToDashboardModal from './addToDashboardModal';
+import {AddToDashboardModal} from './addToDashboardModal';
 
 const stubEl = (props: {children?: React.ReactNode}) => <div>{props.children}</div>;
 
@@ -759,7 +759,7 @@ describe('add to dashboard modal', () => {
     await selectEvent.openMenu(screen.getByText('Select Dashboard'));
 
     // Check that "Create New Dashboard" option exists but is disabled
-    const createNewOption = await screen.findByRole('menuitemradio', {
+    const createNewOption = await screen.findByRole('option', {
       name: '+ Create New Dashboard',
     });
     expect(createNewOption).toBeInTheDocument();

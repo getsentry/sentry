@@ -28,6 +28,7 @@ from sentry.notifications.platform.templates.activity.base import (
     get_activity_email_threading_options,
     get_issue_description,
 )
+from sentry.notifications.platform.templates.activity.note import get_note_body
 from sentry.notifications.platform.templates.activity.seer.base import (
     get_subject,
 )
@@ -36,10 +37,12 @@ from sentry.notifications.platform.templates.activity.status_change.base import 
 )
 from sentry.notifications.platform.types import (
     LinkTextBlock,
+    MarkdownSection,
     NotificationProviderKey,
     NotificationSource,
     NotificationTargetResourceType,
     NotificationTextBlockType,
+    PlainTextBlock,
 )
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
@@ -532,3 +535,15 @@ class ActivityEmailThreadingTest(TestCase):
             )
             not in mock_incr.call_args_list
         )
+
+
+class NoteActivityTemplateTest(TestCase):
+    def test_comment_is_quoted_markdown(self) -> None:
+        text = "**@Jane Doe** take a look\n\n- one\n- two"
+        data = create_activity_notification_example(ActivityType.NOTE, activity_data={"text": text})
+
+        assert get_note_body(data) == [
+            MarkdownSection(
+                blocks=[PlainTextBlock(text="> **@Jane Doe** take a look\n>\n> - one\n> - two")]
+            )
+        ]

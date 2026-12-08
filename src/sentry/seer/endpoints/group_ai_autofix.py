@@ -64,7 +64,11 @@ from sentry.seer.autofix.coding_agent import (
 from sentry.seer.autofix.commit_author import commit_author_for_user
 from sentry.seer.autofix.constants import PUBLISH_SCOPES, AutofixReferrer
 from sentry.seer.autofix.exceptions import NoSeerQuotaException, SeerOutOfCreditsException
-from sentry.seer.autofix.feature.dispatch import get_run_billing_feature
+from sentry.seer.autofix.feature.dispatch import (
+    get_run_billing_feature,
+    should_use_single_run,
+    single_run_stopping_point,
+)
 from sentry.seer.autofix.feature.models import FEATURE_ID as AUTOFIX_FEATURE_ID
 from sentry.seer.autofix.feature.models import SINGLE_RUN_FEATURE_ID
 from sentry.seer.autofix.on_completion_hook import get_run_stopping_point
@@ -98,6 +102,7 @@ from sentry.seer.endpoints.utils import (
     SEER_PERMISSION_DENIED,
     SeerPaymentRequiredCode,
     get_seer_run,
+    record_manual_continuation,
     refuse_service_account_token,
     resolve_seer_run,
     seer_out_of_credits_response,
@@ -132,6 +137,11 @@ AUTOFIX_SETUP_REQUIRED_DETAIL: dict[AutofixSetupCode, str] = {
         "before a new run can be started."
     ),
 }
+
+SINGLE_RUN_STEP_DETAIL = (
+    "This Autofix run goes from root cause to code changes in one pass, so it can't run "
+    "a separate step. Fetch the run for its result, or leave out the run ID to start a new one."
+)
 
 
 class AutofixConflictResponse(TypedDict):
@@ -435,7 +445,16 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
         data = serializer.validated_data
         step = data.get("step", "root_cause")
         stopping_point = data.get("stopping_point")
-        _require_publish_scope(request, group, step, {stopping_point})
+        stopping_points = {stopping_point}
+        is_new_run = data.get("sentry_run_id") is None and data.get("run_id") is None
+        if (
+            stopping_point is None
+            and is_new_run
+            and should_use_single_run(group, step)
+            and single_run_stopping_point(group.project, None) == AutofixStoppingPoint.OPEN_PR
+        ):
+            stopping_points.add(AutofixStoppingPoint.OPEN_PR.value)
+        _require_publish_scope(request, group, step, stopping_points)
 
         # Prefer sentry_run_id (a uuid.UUID) over numeric run_id; None = new run.
         sentry_run_id_param: uuid.UUID | None = data.get("sentry_run_id")
@@ -614,6 +633,11 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                             status=status.HTTP_409_CONFLICT,
                         )
 
+                    if is_single_run(run_state):
+                        return Response(
+                            {"detail": SINGLE_RUN_STEP_DETAIL}, status=status.HTTP_409_CONFLICT
+                        )
+
                     # A truncating re-run would strand a PR/coding agent (they live
                     # outside the blocks). Refuse it, mirroring the frontend gate.
                     if data.get("insert_index") is not None and (
@@ -697,6 +721,9 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                     sentry_run_id = str(run.uuid)
                 else:
                     sentry_run_id = resolved_sentry_run_id
+
+        if resolved_run_id is not None:
+            record_manual_continuation(request, run_id=resolved_run_id)
 
         kickoff_body = {
             "run_id": run_id,
@@ -785,6 +812,7 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                     "feature_id": SINGLE_RUN_FEATURE_ID if single_run else AUTOFIX_FEATURE_ID,
                     "status": state.status,
                     "failure_reason": state.failure_reason,
+                    "credit_denial_reason": state.credit_denial_reason,
                     "billing_feature": state.billing_feature,
                     "blocks": blocks,
                     "updated_at": state.updated_at,

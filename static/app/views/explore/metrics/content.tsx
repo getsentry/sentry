@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useQueryStates} from 'nuqs';
 
 import {Stack} from '@sentry/scraps/layout';
 
@@ -9,9 +10,8 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
 import {defined} from 'sentry/utils/defined';
-import {decodeScalar} from 'sentry/utils/queryString';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {ExploreSavedQueryBreadcrumbs} from 'sentry/views/explore/components/exploreSavedQueryBreadcrumbs';
@@ -78,9 +78,12 @@ const metricsFeedbackOptions = {
 };
 
 function MetricsHeader() {
-  const location = useLocation();
-  const pageId = decodeScalar(location.query[ID_KEY]);
-  const title = decodeScalar(location.query[TITLE_KEY]);
+  const [savedQueryParams] = useQueryStates({
+    [ID_KEY]: parseAsScalar,
+    [TITLE_KEY]: parseAsScalar,
+  });
+  const pageId = savedQueryParams[ID_KEY] ?? undefined;
+  const title = savedQueryParams[TITLE_KEY];
   const organization = useOrganization();
   const {data: savedQuery} = useGetSavedQuery(pageId);
   const hasSavedQueryTitle =

@@ -1,5 +1,6 @@
 import {MemoryRouter} from 'react-router';
 
+import {DateTimeProvider} from '@sentry/scraps/dateTime';
 import type {EntityHeaderProps} from '@sentry/scraps/entityHeader';
 import {EntityHeader} from '@sentry/scraps/entityHeader';
 
@@ -42,6 +43,20 @@ const props: EntityHeaderProps = {
   },
 };
 
+// Only sizes on the container scale type-check, so a header can only be capped
+// to a width a body column can share.
+const maxWidths = {
+  token: '2xl',
+  // @ts-expect-error The cap is a single size, not a responsive object.
+  responsive: {zero: '2xl', xl: '3xl'},
+  // @ts-expect-error Leave the prop out to keep the content full width.
+  none: 'none',
+  // @ts-expect-error Free CSS values are not on the container scale.
+  cssValue: '960px',
+  // @ts-expect-error A 0px cap is meaningless.
+  zero: 'zero',
+} satisfies Record<string, EntityHeaderProps['maxWidth']>;
+
 const toolNames = [
   'search_flights',
   'book_hotel',
@@ -83,7 +98,7 @@ function ToolsHeader({maxVisible}: {maxVisible?: {md: number; zero: number}}) {
 }
 
 describe('EntityHeader', () => {
-  // The stats sit beside the title above the `lg` container breakpoint (640px)
+  // The stats sit beside the title above the `xl` container breakpoint (768px)
   // and drop below the metadata under it. The header establishes its own query
   // container at full width, so the viewport drives the reflow here.
   it.snapshot('stacked', () => <EntityHeader {...props} />, {
@@ -95,6 +110,20 @@ describe('EntityHeader', () => {
     viewport: 900,
     tags: {layout: 'side-by-side', area: 'core'},
   });
+
+  // The content is capped to 896px and centered, while the band's background
+  // and border still span the page.
+  it.snapshot('max width', () => <EntityHeader {...props} maxWidth={maxWidths.token} />, {
+    viewport: 1280,
+    tags: {layout: 'max-width', area: 'core'},
+  });
+
+  // Below the cap nothing changes: this should match `stacked`.
+  it.snapshot(
+    'max width stacked',
+    () => <EntityHeader {...props} maxWidth={maxWidths.token} />,
+    {viewport: 480, tags: {layout: 'stacked', area: 'core'}}
+  );
 
   it.snapshot('loading', () => <EntityHeader {...props} isLoading />, {
     viewport: 900,
@@ -275,5 +304,38 @@ describe('EntityHeader', () => {
       </MemoryRouter>
     ),
     {viewport: 240, tags: {area: 'core'}}
+  );
+
+  // The harness does not freeze time, so the relative date is anchored to the
+  // render rather than fixed: it always reads "5min ago". The provider pins
+  // the absolute one's timezone and clock.
+  it.snapshot(
+    'dates',
+    () => (
+      <DateTimeProvider value={{timezone: 'America/Los_Angeles', clock: '12'}}>
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'anonymous@example.com'}}
+          metadata={{
+            label: 'Replay properties',
+            items: [
+              {
+                label: 'Started at',
+                type: 'date',
+                mode: 'full',
+                date: '2025-06-09T04:05:09Z',
+              },
+              {
+                label: 'Last seen',
+                type: 'date',
+                mode: 'full',
+                date: new Date(Date.now() - 5 * 60 * 1000),
+                format: 'relative',
+              },
+            ],
+          }}
+        />
+      </DateTimeProvider>
+    ),
+    {viewport: 640, tags: {area: 'core'}}
   );
 });

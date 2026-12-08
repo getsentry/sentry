@@ -1,17 +1,8 @@
-import {
-  type ComponentProps,
-  Fragment,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import {type ComponentProps, Fragment, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import type {LocationDescriptor} from 'history';
-import {parseAsString} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -41,14 +32,9 @@ import type {
 import {defined} from 'sentry/utils/defined';
 import {SavedQueryDatasets} from 'sentry/utils/discover/types';
 import {getExactDuration} from 'sentry/utils/duration/getExactDuration';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {
-  buildDetectorZoomQuery,
-  computeZoomRangeMs,
-} from 'sentry/views/detectors/components/details/common/buildDetectorZoomQuery';
+import {calculateStartOfInterval} from 'sentry/views/detectors/components/details/common/buildDetectorZoomQuery';
 import {getConditionDescription} from 'sentry/views/detectors/components/details/metric/detect';
 import {getDetectorOpenInDestination} from 'sentry/views/detectors/components/details/metric/getDetectorOpenInDestination';
 import {getDatasetConfig} from 'sentry/views/detectors/datasetConfig/getDatasetConfig';
@@ -60,25 +46,30 @@ import {
 } from 'sentry/views/detectors/hooks/useOpenPeriods';
 import {getMetricDetectorSuffix} from 'sentry/views/detectors/utils/metricDetectorSuffix';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
 import {
   investigationCandidatesQueryOptions,
   getInvestigationDetailQueryOptions,
+  workflowPollInterval,
   investigationOrchestrationQueryOptions,
   useLaunchInvestigationMutation,
 } from 'sentry/views/investigations/api';
 import {shouldPollInvestigationBlocks} from 'sentry/views/investigations/detail/block';
 import {shouldPollInvestigationRun} from 'sentry/views/investigations/hypotheses/investigationHypotheses';
-import {getSeerStatusBlock} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
+import {
+  getSeerStatusBlock,
+  getWorkflowStatusBlock,
+} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
 import {SeerStatusBlock} from 'sentry/views/investigations/statusBlock/seerStatusBlock';
 import type {
   InvestigationDetail,
   InvestigationOrchestration,
   MetricOpenPeriodInvestigationSource,
 } from 'sentry/views/investigations/types';
-import {getInvestigationPath} from 'sentry/views/investigations/utils';
+import {
+  getInvestigationPath,
+  useInvestigationsEnabled,
+} from 'sentry/views/investigations/utils';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
-import {useGroupId} from 'sentry/views/issueDetails/groupIdContext';
 
 import {AttributeComparisonSection} from './attributeComparisonSection';
 import {OpenPeriodTimelineSection} from './openPeriodTimelineSection';
@@ -141,27 +132,6 @@ interface RelatedIssuesProps {
   start: string;
 }
 
-function calculateStartOfInterval({
-  openPeriodStart,
-  timeWindow,
-}: {
-  openPeriodStart: string;
-  timeWindow: number;
-}) {
-  const eventTimestamp = new Date(openPeriodStart).getTime();
-  const startOfInterval = new Date(
-    eventTimestamp -
-      // Subtract the time window (which is in seconds)
-      timeWindow * 1000 -
-      // Subtract one extra minute to account for delay in processing
-      60 * 1000
-  );
-  // Start from the beginning of the minute
-  startOfInterval.setSeconds(0, 0);
-
-  return startOfInterval;
-}
-
 function getFormattedEvaluatedValue({
   aggregate,
   detectionType,
@@ -177,75 +147,6 @@ function getFormattedEvaluatedValue({
 
   const unitSuffix = getMetricDetectorSuffix(detectionType, aggregate);
   return `${value.toLocaleString()}${unitSuffix}`;
-}
-
-const timePeriodParsers = {
-  statsPeriod: parseAsString,
-  start: parseAsString,
-  end: parseAsString,
-};
-
-/**
- * Once the open period loads, this hook will set the time range to visibly center the open period.
- * If the URL already has a time period, this hook will do nothing
- */
-function useZoomTimeRangeToOpenPeriod({
-  eventId,
-  intervalSeconds,
-  openPeriodStart,
-  openPeriodEnd,
-}: {
-  eventId: string;
-  intervalSeconds: number | undefined;
-  openPeriodEnd: string | null;
-  openPeriodStart: string | null;
-}) {
-  const organization = useOrganization();
-  const groupId = useGroupId();
-  const location = useLocation();
-  const navigate = useNavigate();
-
-  const zoomTimeRangeToOpenPeriod = useEffectEvent(() => {
-    const {statsPeriod, start, end} = loadQueryParamsFromLocation(
-      timePeriodParsers,
-      location
-    );
-
-    if (statsPeriod !== null || start !== null || end !== null) {
-      return;
-    }
-
-    if (openPeriodStart) {
-      const zoomRange = computeZoomRangeMs({
-        startMs: new Date(openPeriodStart).getTime(),
-        endMs: openPeriodEnd ? new Date(openPeriodEnd).getTime() : Date.now(),
-        intervalSeconds,
-      });
-
-      const query = buildDetectorZoomQuery(location.query, zoomRange);
-
-      navigate(
-        {
-          pathname: normalizeUrl(
-            `/organizations/${organization.slug}/issues/${groupId}/events/${eventId}/`
-          ),
-          query,
-        },
-        {replace: true}
-      );
-    }
-  });
-
-  useEffect(() => {
-    zoomTimeRangeToOpenPeriod();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [openPeriodStart, openPeriodEnd, intervalSeconds]);
-}
-
-function ZoomToOpenPeriod(props: Parameters<typeof useZoomTimeRangeToOpenPeriod>[0]) {
-  useZoomTimeRangeToOpenPeriod(props);
-
-  return null;
 }
 
 /**
@@ -443,14 +344,6 @@ function TriggeredConditionDetails({
 
   return (
     <Fragment>
-      {!isOpenPeriodLoading && (
-        <ZoomToOpenPeriod
-          eventId={eventId}
-          intervalSeconds={snubaQuery?.timeWindow}
-          openPeriodStart={startDate}
-          openPeriodEnd={endDate}
-        />
-      )}
       <FoldSection
         title="Triggered Condition"
         sectionKey="triggered_condition"
@@ -595,57 +488,52 @@ function SeerInvestigationSection({
   });
   const existingInvestigationId =
     candidate?.status === 'view' ? candidate.investigationId : null;
-  const {
-    data: existingInvestigation,
-    isPending: isExistingInvestigationPending,
-    isError: isExistingInvestigationError,
-  } = useQuery({
-    ...getInvestigationDetailQueryOptions(
-      organization.slug,
-      existingInvestigationId ?? 'disabled'
-    ),
-    enabled: existingInvestigationId !== null,
-    select: response => response.json,
-    refetchInterval: query => {
-      const investigation = query.state.data?.json;
-      if (!investigation || (investigation.summary && investigation.summaryDescription)) {
-        return false;
-      }
-      const blocks = investigation.blocks ?? [];
-      // Matches the investigation page: an agentic run keeps the detail polling
-      // until it settles, so the summary lands without a refresh.
-      const orchestrationActive =
-        investigation.orchestration &&
-        shouldPollInvestigationRun(investigation.orchestration.status);
-      if (
-        orchestrationActive ||
-        shouldPollInvestigationBlocks(blocks) ||
-        isTitleGenerationActive(investigation.titleGeneration?.status)
-      ) {
-        metadataIdleSince.current = null;
-        return INVESTIGATION_POLL_INTERVAL;
-      }
-      if (
-        investigation.titleGeneration?.status === 'failed' ||
-        blocks.some(
-          block =>
-            block.config.autoRun === true &&
-            (block.currentExecution?.status === 'failed' ||
-              block.currentExecution?.status === 'cancelled')
-        )
-      ) {
-        return false;
-      }
-      const idleSince =
-        metadataIdleSince.current?.id === investigation.id
-          ? metadataIdleSince.current.timestamp
-          : Date.now();
-      metadataIdleSince.current = {id: investigation.id, timestamp: idleSince};
-      return Date.now() - idleSince < INVESTIGATION_METADATA_GRACE_PERIOD
-        ? INVESTIGATION_POLL_INTERVAL
-        : false;
-    },
-  });
+  const {data: existingInvestigation, isPending: isExistingInvestigationPending} =
+    useQuery({
+      ...getInvestigationDetailQueryOptions(
+        organization.slug,
+        existingInvestigationId ?? 'disabled'
+      ),
+      enabled: existingInvestigationId !== null,
+      select: response => response.json,
+      refetchInterval: query => {
+        const investigation = query.state.data?.json;
+        if (
+          !investigation ||
+          (investigation.summary && investigation.summaryDescription)
+        ) {
+          return false;
+        }
+        const blocks = investigation.blocks ?? [];
+        // Matches the investigation page: an agentic run keeps the detail polling
+        // until it settles, so the summary lands without a refresh.
+        const orchestrationActive =
+          investigation.orchestration &&
+          shouldPollInvestigationRun(investigation.orchestration.status);
+        if (orchestrationActive || shouldPollInvestigationBlocks(blocks)) {
+          metadataIdleSince.current = null;
+          return INVESTIGATION_POLL_INTERVAL;
+        }
+        if (
+          blocks.some(
+            block =>
+              block.config.autoRun === true &&
+              (block.currentExecution?.status === 'failed' ||
+                block.currentExecution?.status === 'cancelled')
+          )
+        ) {
+          return false;
+        }
+        const idleSince =
+          metadataIdleSince.current?.id === investigation.id
+            ? metadataIdleSince.current.timestamp
+            : Date.now();
+        metadataIdleSince.current = {id: investigation.id, timestamp: idleSince};
+        return Date.now() - idleSince < INVESTIGATION_METADATA_GRACE_PERIOD
+          ? INVESTIGATION_POLL_INTERVAL
+          : false;
+      },
+    });
   const hasSummary = Boolean(
     existingInvestigation?.summary && existingInvestigation.summaryDescription
   );
@@ -676,37 +564,62 @@ function SeerInvestigationSection({
     orchestrationReceivedAt
   );
 
-  const launchMutation = useLaunchInvestigationMutation(organization.slug, {
-    onSuccess: launchedInvestigation => {
-      queryClient.setQueryData(candidateOptions.queryKey, {
-        json: {items: [{status: 'view', investigationId: launchedInvestigation.id}]},
-        headers: {},
-      });
-      queryClient.setQueryData(
-        getInvestigationDetailQueryOptions(organization.slug, launchedInvestigation.id)
-          .queryKey,
-        {json: launchedInvestigation, headers: {}}
-      );
-      navigate(getInvestigationPath(organization.slug, launchedInvestigation.id));
-    },
-    onError: () => toast.error(t('Unable to launch investigation.')),
+  const workflowNotebookId = candidate?.workflowInvestigationId;
+  const workflow = useQuery({
+    ...getInvestigationDetailQueryOptions(
+      organization.slug,
+      workflowNotebookId ?? 'disabled'
+    ),
+    enabled: Boolean(workflowNotebookId),
+    select: response => response.json.workflowReport,
+    refetchInterval: query => workflowPollInterval(query.state.data?.json),
+    refetchOnWindowFocus: 'always',
   });
 
-  const investigationPath =
-    candidate?.status === 'view'
-      ? getInvestigationPath(organization.slug, candidate.investigationId)
-      : null;
+  const launchMutation = useLaunchInvestigationMutation(
+    organization.slug,
+    {
+      onSuccess: notebook => {
+        void queryClient.invalidateQueries({queryKey: candidateOptions.queryKey});
+        navigate(getInvestigationPath(organization.slug, notebook.id));
+      },
+      onError: () => toast.error(t('Unable to launch investigation. Please try again.')),
+    },
+    2
+  );
+
+  const investigationPath = existingInvestigation
+    ? getInvestigationPath(organization.slug, existingInvestigation.id)
+    : null;
 
   if (
     source === null ||
     !candidate ||
     candidate.status === 'unavailable' ||
     isOpenPeriodError ||
-    isCandidateError ||
-    (existingInvestigationId !== null && isExistingInvestigationError)
+    isCandidateError
   ) {
     return null;
   }
+
+  const workflowButton = workflowNotebookId ? (
+    <LinkButton
+      size={statusBlock ? 'sm' : 'md'}
+      variant="primary"
+      to={getInvestigationPath(organization.slug, workflowNotebookId)}
+    >
+      {t('View Investigation')}
+    </LinkButton>
+  ) : (
+    <Button
+      size={statusBlock ? 'sm' : 'md'}
+      variant="primary"
+      busy={launchMutation.isPending}
+      onClick={() => launchMutation.mutate(source)}
+    >
+      {t('Launch Investigation')}
+    </Button>
+  );
 
   return (
     <FoldSection
@@ -719,48 +632,31 @@ function SeerInvestigationSection({
       titleLabel={t('Seer Investigation')}
       sectionKey="seer_investigation"
     >
-      {existingInvestigationId !== null && isExistingInvestigationPending ? (
-        <Placeholder height="40px" width="160px" />
-      ) : (
-        <Stack gap="xl">
-          {statusBlock ? (
-            <SeerStatusBlock
-              {...statusBlock}
-              trailing={
-                investigationPath ? (
-                  <LinkButton size="sm" variant="primary" to={investigationPath}>
-                    {t('View Investigation')}
-                  </LinkButton>
-                ) : undefined
-              }
-            />
-          ) : investigationPath ? null : (
-            <Text size="md" variant="muted">
-              {t(
-                'Launch a Seer investigation to understand what happened, identify what drove the breach, and get evidence-backed next steps.'
-              )}
-            </Text>
+      <Stack gap="xl">
+        {workflow.data ? (
+          <SeerStatusBlock
+            {...getWorkflowStatusBlock(workflow.data, workflow.dataUpdatedAt)}
+          />
+        ) : existingInvestigationId && isExistingInvestigationPending ? (
+          <Placeholder height="40px" width="160px" />
+        ) : statusBlock ? (
+          <SeerStatusBlock {...statusBlock} />
+        ) : !investigationPath && !workflowNotebookId ? (
+          <Text size="md" variant="muted">
+            {t(
+              'Launch a Seer investigation to understand what happened, identify what drove the breach, and get evidence-backed next steps.'
+            )}
+          </Text>
+        ) : null}
+        <Flex gap="sm" wrap="wrap">
+          {workflowButton}
+          {investigationPath && (
+            <LinkButton size={statusBlock ? 'sm' : 'md'} to={investigationPath}>
+              {t('View previous investigation')}
+            </LinkButton>
           )}
-          {statusBlock && investigationPath ? null : (
-            <Flex>
-              {investigationPath ? (
-                <LinkButton size="md" variant="primary" to={investigationPath}>
-                  {t('View Investigation')}
-                </LinkButton>
-              ) : (
-                <Button
-                  size="md"
-                  variant="primary"
-                  busy={launchMutation.isPending}
-                  onClick={() => launchMutation.mutate(source)}
-                >
-                  {t('Launch Investigation')}
-                </Button>
-              )}
-            </Flex>
-          )}
-        </Stack>
-      )}
+        </Flex>
+      </Stack>
     </FoldSection>
   );
 }
@@ -819,16 +715,12 @@ function getInvestigationStatusBlock(
   };
 }
 
-function isTitleGenerationActive(status: string | null | undefined) {
-  return status === 'pending' || status === 'running';
-}
-
 export function MetricIssueSeerInvestigationSection({
   group,
   event,
 }: MetricDetectorTriggeredSectionProps) {
-  const organization = useOrganization();
-  if (!organization.openMembership) {
+  const investigationsEnabled = useInvestigationsEnabled();
+  if (!investigationsEnabled) {
     return null;
   }
 

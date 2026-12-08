@@ -155,6 +155,28 @@ describe('Dashboards - DashboardTable', () => {
     );
   });
 
+  it('links the name header to the descending sort when the URL sorts by name ascending', async () => {
+    const sortedLocationConfig = {
+      pathname: '/organizations/org-slug/dashboards/',
+      query: {sort: 'title'},
+    };
+    render(
+      <DashboardTable
+        onDashboardsChange={jest.fn()}
+        organization={organization}
+        dashboards={dashboards}
+        location={LocationFixture(sortedLocationConfig)}
+        isOnlyPrebuilt={false}
+      />,
+      {initialRouterConfig: {location: sortedLocationConfig}}
+    );
+
+    expect(await screen.findByRole('link', {name: 'Name'})).toHaveAttribute(
+      'href',
+      '/organizations/org-slug/dashboards/?sort=-title'
+    );
+  });
+
   it('can delete dashboards', async () => {
     render(
       <DashboardTable
@@ -267,7 +289,7 @@ describe('Dashboards - DashboardTable', () => {
 
     renderGlobalModal();
 
-    expect(await screen.findAllByTestId('grid-head-cell')).toHaveLength(4);
+    expect(await screen.findAllByTestId('grid-head-cell')).toHaveLength(5);
     expect(screen.queryByText('Access')).not.toBeInTheDocument();
 
     await openRowActions(1);
@@ -430,11 +452,7 @@ describe('Dashboards - DashboardTable', () => {
     );
   });
 
-  describe('with dashboards-user-last-visited feature flag', () => {
-    const organizationWithLastVisited = OrganizationFixture({
-      features: ['discover-query', 'dashboards-user-last-visited'],
-    });
-
+  describe('last visited column', () => {
     let lastVisitedDashboards: DashboardListItem[];
 
     beforeEach(() => {
@@ -458,12 +476,12 @@ describe('Dashboards - DashboardTable', () => {
       render(
         <DashboardTable
           onDashboardsChange={jest.fn()}
-          organization={organizationWithLastVisited}
+          organization={organization}
           dashboards={lastVisitedDashboards}
           location={location}
           isOnlyPrebuilt={false}
         />,
-        {organization: organizationWithLastVisited}
+        {organization}
       );
 
       const headers = await screen.findAllByTestId('grid-head-cell');
@@ -485,12 +503,12 @@ describe('Dashboards - DashboardTable', () => {
       render(
         <DashboardTable
           onDashboardsChange={jest.fn()}
-          organization={organizationWithLastVisited}
+          organization={organization}
           dashboards={lastVisitedDashboards}
           location={location}
           isOnlyPrebuilt
         />,
-        {organization: organizationWithLastVisited}
+        {organization}
       );
 
       const headers = await screen.findAllByTestId('grid-head-cell');
@@ -509,12 +527,12 @@ describe('Dashboards - DashboardTable', () => {
       render(
         <DashboardTable
           onDashboardsChange={jest.fn()}
-          organization={organizationWithLastVisited}
+          organization={organization}
           dashboards={lastVisitedDashboards}
           location={location}
           isOnlyPrebuilt
         />,
-        {organization: organizationWithLastVisited}
+        {organization}
       );
 
       expect(

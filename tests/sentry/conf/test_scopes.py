@@ -5,6 +5,7 @@ from django.conf import settings
 from sentry.conf.server import (
     GRANULAR_SCOPES,
     SENTRY_READONLY_SCOPES,
+    SENTRY_SCOPE_BUNDLES,
     SENTRY_SCOPE_HIERARCHY_MAPPING,
     SENTRY_SCOPES,
 )
@@ -14,12 +15,13 @@ from sentry.testutils.cases import TestCase
 
 SERVICE_ACCOUNT_SCOPES = {"service_account:read", "service_account:write"}
 # Resources whose scopes are explicit, so write does not imply read.
-EXPLICIT_SCOPE_RESOURCES = {"service_account"}
+EXPLICIT_SCOPE_RESOURCES = {"replay", "saved_query", "service_account", "user_preference"}
 
 # Scopes are `<resource>:<action>`, see src/AGENTS.md. Adding a verb here should be a
 # deliberate choice made in review, not a way to name a resource.
 SCOPE_ACTIONS = {"read", "write", "admin", "create", "invite"}
 SCOPE_RESOURCE_RE = re.compile(r"[a-z]+(_[a-z]+)*")
+BUNDLE_NAME_RE = re.compile(r"bundle:[a-z]+(_[a-z]+)*")
 # OIDC requires these exact names.
 OIDC_SCOPES = {"openid", "profile", "email"}
 # Older scopes that name a resource or capability in the action slot. Do not add to this.
@@ -61,12 +63,17 @@ class ScopesTest(TestCase):
                 assert resource + ":write" in SENTRY_SCOPE_HIERARCHY_MAPPING[scope]
 
     def test_scope_names_follow_resource_action(self) -> None:
-        for scope in SENTRY_SCOPES - OIDC_SCOPES - LEGACY_SCOPE_NAMES:
+        for scope in SENTRY_SCOPES - OIDC_SCOPES - LEGACY_SCOPE_NAMES - SENTRY_SCOPE_BUNDLES.keys():
             resource, _, action = scope.partition(":")
             assert SCOPE_RESOURCE_RE.fullmatch(resource) and action in SCOPE_ACTIONS, (
                 f"{scope!r} must be <resource>:<action>, with a snake_case resource "
                 f"(e.g. project_key) and an action in {sorted(SCOPE_ACTIONS)}. See src/AGENTS.md."
             )
+
+    def test_bundle_names(self) -> None:
+        # A bundle names a set of scopes, not an action on a resource.
+        for bundle in SENTRY_SCOPE_BUNDLES:
+            assert BUNDLE_NAME_RE.fullmatch(bundle), f"{bundle!r} must be bundle:<snake_case>"
 
     def test_legacy_scope_names_still_exist(self) -> None:
         # Drop an entry here once its scope is removed or renamed.
@@ -98,6 +105,21 @@ class ScopesTest(TestCase):
         for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
             granted = {role["id"] for role in roles if "service_account:read" in role["scopes"]}
             assert granted == {"member", "admin", "manager", "owner"}
+
+    def test_replay_scopes_granted_to_roles(self) -> None:
+        # replay:write matches project:write, which deleting a replay required before it.
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            readers = {role["id"] for role in roles if "replay:read" in role["scopes"]}
+            writers = {role["id"] for role in roles if "replay:write" in role["scopes"]}
+            assert readers == {"member", "admin", "manager", "owner"}
+            assert writers == {"admin", "manager", "owner"}
+
+        team_readers = {r["id"] for r in settings.SENTRY_TEAM_ROLES if "replay:read" in r["scopes"]}
+        team_writers = {
+            r["id"] for r in settings.SENTRY_TEAM_ROLES if "replay:write" in r["scopes"]
+        }
+        assert team_readers == {"contributor", "admin"}
+        assert team_writers == {"admin"}
 
     def test_service_account_scopes_not_grantable_to_non_humans(self) -> None:
         assert SERVICE_ACCOUNT_SCOPES <= SENTRY_SCOPES

@@ -4,8 +4,6 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {
-  act,
-  cleanup,
   render,
   renderGlobalModal,
   screen,
@@ -23,7 +21,6 @@ import {getPaginationPageLink} from 'sentry/views/organizationStats/utils';
 import {
   investigationCandidatesQueryOptions,
   getInvestigationDetailQueryOptions,
-  investigationListQueryOptions,
 } from './api';
 import {InvestigationListItemFixture as InvestigationFixture} from './fixtures';
 import type {InvestigationDetail} from './types';
@@ -124,7 +121,11 @@ describe('Explore Investigations', () => {
           id: '3',
           trigger: {
             type: 'automation',
-            automation: {id: '8', name: 'Telemetry audit', strategy: 'agentic_triage_v2'},
+            automation: {
+              id: '8',
+              name: 'Telemetry audit',
+              strategy: 'scheduled_investigation',
+            },
             runId: '43',
           },
         }),
@@ -139,7 +140,7 @@ describe('Explore Investigations', () => {
     });
 
     expect(await screen.findByText('Ivy Sanders Schneider')).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Breached metrics · Run 42'})).toHaveAttribute(
+    expect(screen.getByRole('link', {name: 'Breached Metrics · Run 42'})).toHaveAttribute(
       'href',
       '/organizations/org-slug/seer/automations/7/runs/'
     );
@@ -165,9 +166,9 @@ describe('Explore Investigations', () => {
 
     renderView();
 
-    expect(await screen.findByText('Breached metrics · Run 42')).toBeInTheDocument();
+    expect(await screen.findByText('Breached Metrics · Run 42')).toBeInTheDocument();
     expect(
-      screen.queryByRole('link', {name: 'Breached metrics · Run 42'})
+      screen.queryByRole('link', {name: 'Breached Metrics · Run 42'})
     ).not.toBeInTheDocument();
   });
 
@@ -184,6 +185,11 @@ describe('Explore Investigations', () => {
       url: listUrl,
       body: [
         InvestigationFixture({id: 'manual', title: 'manual'}),
+        InvestigationFixture({
+          id: 'workflow',
+          title: 'Workflow checkout',
+          workflowStatus: 'running',
+        }),
         ...statuses.map(([status]) =>
           InvestigationFixture({
             id: status,
@@ -205,8 +211,8 @@ describe('Explore Investigations', () => {
     const rows = screen.getAllByRole('row').map(row => row.textContent);
     expect(rows).toEqual(
       expect.arrayContaining(
-        [['manual', 'Active'], ...statuses].map(([title, label]) =>
-          expect.stringMatching(new RegExp(`${title}.*${label}`))
+        [['manual', 'Active'], ['Workflow checkout', 'Running'], ...statuses].map(
+          ([title, label]) => expect.stringMatching(new RegExp(`${title}.*${label}`))
         )
       )
     );
@@ -279,7 +285,6 @@ describe('Explore Investigations', () => {
         parameters: [],
         projectIds: [],
         source: {type: 'manual', ref: {}, revision: null},
-        titleGeneration: {status: null},
       },
     });
 
@@ -289,61 +294,6 @@ describe('Explore Investigations', () => {
     );
 
     await waitFor(() => expect(detailRequest).toHaveBeenCalledTimes(1));
-  });
-
-  describe('refreshes running title and summary generation in the list with fake timers', () => {
-    beforeEach(() => {
-      jest.useFakeTimers();
-    });
-
-    afterEach(async () => {
-      try {
-        cleanup();
-        await act(() => jest.runOnlyPendingTimersAsync());
-      } finally {
-        jest.useRealTimers();
-      }
-    });
-
-    it('refreshes running title and summary generation in the list', async () => {
-      MockApiClient.addMockResponse({
-        url: listUrl,
-        body: [
-          InvestigationFixture({
-            title: 'Untitled investigation',
-            titleGeneration: {status: 'running'},
-          }),
-        ],
-      });
-
-      const {queryClient} = renderView();
-      await screen.findByText('Untitled investigation');
-      const completedRequest = MockApiClient.addMockResponse({
-        url: listUrl,
-        body: [
-          InvestigationFixture({
-            title: 'Checkout errors across releases',
-            summary: 'Errors rose across releases',
-            summaryDescription: 'All active releases increased together.',
-            titleGeneration: {status: 'completed'},
-          }),
-        ],
-      });
-
-      await act(() => jest.advanceTimersByTimeAsync(2000));
-      expect(screen.getByText('Checkout errors across releases')).toBeInTheDocument();
-      expect(completedRequest).toHaveBeenCalled();
-      expect(
-        queryClient.getQueryData(
-          investigationListQueryOptions({organizationSlug: 'org-slug'}).queryKey
-        )?.json[0]
-      ).toEqual(
-        expect.objectContaining({
-          summary: 'Errors rose across releases',
-          summaryDescription: 'All active releases increased together.',
-        })
-      );
-    });
   });
 
   it('toggles an investigation favorite and refreshes the list', async () => {

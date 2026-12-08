@@ -73,6 +73,14 @@ function getAccountNavigationConfiguration({
           ),
         },
         {
+          id: 'account_appearance',
+          path: `${userSettingsPathPrefix}/appearance/`,
+          title: t('Appearance'),
+          keywords: [t('theme'), t('dark mode'), t('light mode')],
+          description: t('Choose how Sentry looks, like light or dark mode'),
+          show: ({organization}) => !!organization?.features.includes('theme-variants'),
+        },
+        {
           id: 'account_security',
           path: `${userSettingsPathPrefix}/security/`,
           icon: <IconLock />,
@@ -288,9 +296,7 @@ function getOrganizationNavigationConfiguration({
           description: t("Manage Seer's automated code review settings"),
           id: 'seer-code-review',
           show: ({organization}) =>
-            !!organization &&
-            (organization.features.includes('seat-based-seer-enabled') ||
-              organization.features.includes('code-review-beta')),
+            !!organization && organization.features.includes('seat-based-seer-enabled'),
         },
         {
           path: `${organizationSettingsPathPrefix}/seer/connectors/`,

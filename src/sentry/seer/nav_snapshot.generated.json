@@ -91,59 +91,33 @@
       "crumbs": "Issues → Inbox",
       "path": "/issues/inbox/",
       "when": {
-        "flag": "issue-inbox"
+        "all": [
+          {
+            "flag": "issue-inbox"
+          },
+          {
+            "not": {
+              "flag": "universal-inbox"
+            }
+          }
+        ]
       }
     },
     {
-      "crumbs": "Issues → User Feedback",
+      "crumbs": "Issues → Feedback",
       "path": "/issues/feedback/"
     },
     {
       "crumbs": "Issues → Autofix → Overview",
-      "path": "/issues/autofix/",
-      "when": {
-        "all": [
-          {
-            "any": [
-              {
-                "flag": "seer-night-shift-ui"
-              },
-              {
-                "not": {
-                  "flag": "issue-inbox"
-                }
-              }
-            ]
-          },
-          {
-            "flag": "seer-night-shift-ui"
-          }
-        ]
-      }
+      "path": "/issues/autofix/"
     },
     {
       "crumbs": "Issues → Autofix → Recently Run",
       "path": "/issues/autofix/recent/",
       "when": {
-        "all": [
-          {
-            "any": [
-              {
-                "flag": "seer-night-shift-ui"
-              },
-              {
-                "not": {
-                  "flag": "issue-inbox"
-                }
-              }
-            ]
-          },
-          {
-            "not": {
-              "flag": "issue-inbox"
-            }
-          }
-        ]
+        "not": {
+          "flag": "issue-inbox"
+        }
       }
     },
     {
@@ -228,6 +202,13 @@
         "not": {
           "flag": "settings-v3"
         }
+      }
+    },
+    {
+      "crumbs": "Settings → Account → Appearance",
+      "path": "/settings/account/appearance/",
+      "when": {
+        "flag": "theme-variants"
       }
     },
     {
@@ -355,11 +336,6 @@
                   }
                 },
                 {
-                  "not": {
-                    "flag": "code-review-beta"
-                  }
-                },
-                {
                   "flag": "seer-user-billing-launch"
                 }
               ]
@@ -387,11 +363,6 @@
                 }
               },
               {
-                "not": {
-                  "flag": "code-review-beta"
-                }
-              },
-              {
                 "flag": "seer-user-billing-launch"
               }
             ]
@@ -403,14 +374,7 @@
       "crumbs": "Settings → Seer → Code Review",
       "path": "/settings/seer/repos/",
       "when": {
-        "any": [
-          {
-            "flag": "seat-based-seer-enabled"
-          },
-          {
-            "flag": "code-review-beta"
-          }
-        ]
+        "flag": "seat-based-seer-enabled"
       }
     },
     {
@@ -431,11 +395,6 @@
                   {
                     "not": {
                       "flag": "seer-added"
-                    }
-                  },
-                  {
-                    "not": {
-                      "flag": "code-review-beta"
                     }
                   },
                   {
@@ -467,11 +426,6 @@
               {
                 "not": {
                   "flag": "seer-added"
-                }
-              },
-              {
-                "not": {
-                  "flag": "code-review-beta"
                 }
               },
               {
@@ -563,7 +517,7 @@
       }
     },
     {
-      "crumbs": "Settings → Organization → Projects → <project> → Project → User Feedback",
+      "crumbs": "Settings → Organization → Projects → <project> → Project → Feedback",
       "path": "/settings/projects/{project_slug}/user-feedback/",
       "when": {
         "not": {
@@ -880,7 +834,6 @@
         "Logs",
         "Metrics",
         "Errors",
-        "Errors",
         "Profiles",
         "Replays",
         "Releases",
@@ -893,20 +846,23 @@
       ],
       "insights": [
         "Insights",
+        "Domains",
         "AI",
+        "Monitors",
         "Moved",
         "Crons",
-        "Moved",
-        "Uptime"
+        "Uptime",
+        "Projects"
       ],
       "issues": [
         "Issues",
         "Feed",
         "Inbox",
-        "User Feedback",
+        "Feedback",
         "Autofix",
         "Overview",
         "Recently Run",
+        "Views",
         "All Views"
       ],
       "monitors": [
@@ -938,6 +894,7 @@
       "Backend Overview",
       "Caches",
       "Domain Details",
+      "Elixir Runtime Metrics",
       "Frontend Assets",
       "Frontend Assets Summary",
       "Frontend Overview",
@@ -969,8 +926,6 @@
     ],
     "flags": [
       "dashboards-prebuilt-insights-dashboards",
-      "dashboards-starred",
-      "dashboards-user-last-visited",
       "discover-basic",
       "explore-errors",
       "explore-saved-formulas",
@@ -979,7 +934,6 @@
       "ourlogs-enabled",
       "preprod-size-monitors-frontend",
       "profiling",
-      "seer-night-shift-ui",
       "seer-primary-nav",
       "session-replay-ui",
       "tracemetrics-enabled",
