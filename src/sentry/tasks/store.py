@@ -811,6 +811,10 @@ def retry_persist_error_event(state: PersistRetryState, **kwargs: Any) -> None:
     retrying = False
     result = "failure"
     try:
+        if options.get("store.save-event-error.persist-retry.disabled"):
+            result = "killswitched"
+            return
+
         project = resolve_project(project_id)
         with (
             viewer_context_scope(

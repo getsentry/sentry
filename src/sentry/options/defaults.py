@@ -1204,6 +1204,14 @@ register(
     default=0.0,
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Killswitch for `retry_persist_error_event`: queued retries drop their event instead
+# of retrying the write. The rollout above only stops new retries from being queued.
+register(
+    "store.save-event-error.persist-retry.disabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
 
 
 # Enable sending the flag to the microservice to tell it to purposefully take longer than our
