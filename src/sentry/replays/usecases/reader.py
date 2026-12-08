@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import uuid
 import zlib
+from collections import deque
 from collections.abc import Generator, Iterator
 from datetime import datetime, timedelta
+from itertools import islice
 from typing import Any, TypedDict
 
 from django.conf import settings
@@ -276,14 +278,28 @@ def download_segments(segments: list[RecordingSegmentStorageMeta]) -> Iterator[b
 def iter_segment_data(
     segments: list[RecordingSegmentStorageMeta],
 ) -> Generator[tuple[int, memoryview]]:
+    # Keep a sliding window of downloads in flight so a slow segment only delays its own
+    # position, not the start of the next batch.
+    remaining = iter(segments)
     with ContextPropagatingThreadPoolExecutor(max_workers=SEGMENT_DOWNLOAD_WINDOW) as pool:
-        for start in range(0, len(segments), SEGMENT_DOWNLOAD_WINDOW):
-            batch = segments[start : start + SEGMENT_DOWNLOAD_WINDOW]
-            for offset, result in enumerate(pool.map(_download_segment, batch)):
-                if result is None:
-                    yield start + offset, memoryview(b"[]")
-                else:
-                    yield start + offset, result[1]
+        pending = deque(
+            pool.submit(_download_segment, segment)
+            for segment in islice(remaining, SEGMENT_DOWNLOAD_WINDOW)
+        )
+        index = 0
+        while pending:
+            yield index, _segment_rrweb(pending.popleft().result())
+            index += 1
+
+            # Refill only after the consumer releases the yielded segment, so no more than
+            # SEGMENT_DOWNLOAD_WINDOW segments are held at once.
+            next_segment = next(remaining, None)
+            if next_segment is not None:
+                pending.append(pool.submit(_download_segment, next_segment))
+
+
+def _segment_rrweb(result: tuple[memoryview | None, memoryview] | None) -> memoryview:
+    return memoryview(b"[]") if result is None else result[1]
 
 
 def download_segment(segment: RecordingSegmentStorageMeta, span: Any) -> bytes:
@@ -316,7 +332,7 @@ def _download_segment(
 
 @traces.trace
 def decompress(buffer: bytes) -> bytes | None:
-    """Return decompressed output, or None if it is malformed or exceeds the ingest size limit."""
+    """Return decompressed output, or None if it is malformed or exceeds the read size limit."""
     # If the file starts with a valid JSON character we assume its uncompressed.
     #
     # Going forward all replays are compressed by Relay regardless of their SDK compression
@@ -324,7 +340,7 @@ def decompress(buffer: bytes) -> bytes | None:
     if buffer.startswith(b"["):
         return buffer
 
-    max_size = options.get("replay.consumer.max-segment-decompressed-size")
+    max_size = options.get("replay.reader.max-segment-decompressed-size")
     decompressor = zlib.decompressobj(zlib.MAX_WBITS | 32)
     try:
         # One byte past the limit is enough to detect an oversized segment.

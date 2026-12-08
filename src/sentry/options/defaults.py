@@ -655,6 +655,16 @@ register(
     default=100 * 1024 * 1024,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Maximum number of bytes a stored recording segment may decompress to when read. Segments
+# over the limit are served as empty. Kept separate from the ingest limit, which only covers
+# rrweb: video segments are stored packed with their video, which Relay bounds at about 15 MiB
+# per recording message. It also keeps lowering the ingest limit from hiding stored replays.
+register(
+    "replay.reader.max-segment-decompressed-size",
+    type=NonNegativeInt,
+    default=128 * 1024 * 1024,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Enable new database query caching.
 register(
     "replay.consumer.enable_new_query_caching_system",

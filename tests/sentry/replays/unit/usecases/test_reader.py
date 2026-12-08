@@ -13,7 +13,7 @@ from sentry.testutils.helpers.options import override_options
 
 @pytest.fixture(autouse=True)
 def max_size() -> Generator[None]:
-    with override_options({"replay.consumer.max-segment-decompressed-size": 1024}):
+    with override_options({"replay.reader.max-segment-decompressed-size": 1024}):
         yield
 
 
@@ -44,6 +44,18 @@ def test_download_oversized_segment_is_empty() -> None:
     with mock.patch("sentry.replays.usecases.reader.storage.get", return_value=blob):
         assert reader.download_segment(_meta(0), span=None) == b"[]"
         assert reader.download_video(_meta(0)) is None
+
+
+def test_download_video_segment_over_ingest_limit() -> None:
+    # Ingest caps only the rrweb payload, so a stored video segment can exceed that limit.
+    rrweb, video = b"[" + b"x" * 510 + b"]", b"v" * 400
+    blob = zlib.compress(pack(rrweb, video))
+    with (
+        override_options({"replay.consumer.max-segment-decompressed-size": 512}),
+        mock.patch("sentry.replays.usecases.reader.storage.get", return_value=blob),
+    ):
+        assert reader.download_segment(_meta(0), span=None) == rrweb
+        assert reader.download_video(_meta(0)) == video
 
 
 def test_iter_segment_data_is_ordered_and_windowed() -> None:
