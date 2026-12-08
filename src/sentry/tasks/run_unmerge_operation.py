@@ -9,7 +9,7 @@ from django.db.models import F
 from django.utils import timezone
 from taskbroker_client.state import current_task
 
-from sentry import eventstream, options
+from sentry import eventstream
 from sentry.issues.action_log import ActionSource, action_context_scope
 from sentry.issues.merge_logging import log_operation
 from sentry.issues.models.issuemergeoperation import (

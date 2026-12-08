@@ -38,7 +38,6 @@ from sentry.models.userreport import UserReport
 from sentry.services.eventstore.models import GroupEvent
 from sentry.similarity import _make_index_backend, features
 from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
-    MAX_RECOVERY_ATTEMPTS,
     maintain_issue_merge_and_unmerge_operations,
     poll_issue_merge_operation,
 )
@@ -394,100 +393,73 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         assert operation.worker_token is None
         assert operation.batch_cursor == {}
 
-    def test_missing_destination_payload_recovers_when_payload_arrives(self) -> None:
+    def test_maintenance_recovers_unmerge_after_nodestore_read_error(self) -> None:
         event = self.store_group_event({"message": "selected"})
         group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
         operation = self.create_issue_unmerge_operation(event.group_id, [group_hash.hash])
-        with self.options({"issues.merge-recovery.batch-size": 1}):
-            with patch.object(nodestore.backend, "get", return_value=None):
-                run_unmerge_operation(self.project.id, operation.id)
-            operation.refresh_from_db()
-            group_hash.refresh_from_db()
-            assert operation.status == OperationStatus.MOVING
-            assert operation.destination_group_id is None
-            assert group_hash.group_id == event.group_id
-            assert group_hash.state == GroupHash.State.UNLOCKED
-            operation.update(
-                date_updated=before_now(minutes=20), lease_expires_at=before_now(minutes=1)
-            )
-            with self.tasks():
-                maintain_issue_merge_and_unmerge_operations()
+        with (
+            patch.object(nodestore.backend, "get", side_effect=TimeoutError("Nodestore timed out")),
+            pytest.raises(TimeoutError, match="Nodestore timed out"),
+        ):
+            run_unmerge_operation(self.project.id, operation.id)
+        operation.refresh_from_db()
+        group_hash.refresh_from_db()
+        assert operation.status == OperationStatus.MOVING
+        assert operation.destination_group_id is None
+        assert group_hash.group_id == event.group_id
+        assert group_hash.state == GroupHash.State.UNLOCKED
+
+        operation.update(
+            date_updated=before_now(minutes=20), lease_expires_at=before_now(minutes=1)
+        )
+        with self.options({"issues.merge-recovery.batch-size": 1}), self.tasks():
+            maintain_issue_merge_and_unmerge_operations()
         operation.refresh_from_db()
         group_hash.refresh_from_db()
         assert operation.status == OperationStatus.WAITING_FOR_SNUBA
         assert operation.destination_group_id == group_hash.group_id != event.group_id
         assert operation.retries_without_progress == 0
 
-    def test_missing_destination_payload_exhausts_retries_once(self) -> None:
-        event = self.store_group_event({"message": "selected"})
-        group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
-        operation = self.create_issue_unmerge_operation(event.group_id, [group_hash.hash])
-        with (
-            self.options({"issues.merge-recovery.batch-size": 1}),
-            patch.object(nodestore.backend, "get", return_value=None),
-            patch("sentry.tasks.maintain_issue_merge_and_unmerge_operations.logger.error") as alert,
-            self.tasks(),
-        ):
-            run_unmerge_operation(self.project.id, operation.id)
-            for attempt in range(1, MAX_RECOVERY_ATTEMPTS + 1):
-                operation.update(
-                    date_updated=before_now(minutes=20), lease_expires_at=before_now(minutes=1)
-                )
-                maintain_issue_merge_and_unmerge_operations()
-                operation.refresh_from_db()
-                assert operation.status == OperationStatus.MOVING
-                assert operation.retries_without_progress == attempt
-                alert.assert_not_called()
-            operation.update(
-                date_updated=before_now(minutes=20), lease_expires_at=before_now(minutes=1)
-            )
-            maintain_issue_merge_and_unmerge_operations()
-            maintain_issue_merge_and_unmerge_operations()
-        operation.refresh_from_db()
-        group_hash.refresh_from_db()
-        assert operation.status == OperationStatus.NEEDS_ATTENTION
-        assert operation.destination_group_id is None
-        assert operation.worker_token is None
-        assert group_hash.group_id == event.group_id
-        assert group_hash.state == GroupHash.State.UNLOCKED
-        alert.assert_called_once_with(
-            "issue_merge.recovery.exhausted",
-            extra={
-                "kind": "unmerge",
-                "project_id": operation.project_id,
-                "operation_id": operation.id,
-                "status": OperationStatus.MOVING,
-                "batch_cursor": {},
-                "retries_without_progress": MAX_RECOVERY_ATTEMPTS,
-            },
-        )
-
     def test_missing_destination_event_payload_needs_attention(self) -> None:
         event = self.store_group_event({"message": "selected"})
         group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
-        operation = self.create_issue_unmerge_operation(event.group_id, [group_hash.hash])
-        with (
-            patch.object(nodestore.backend, "get", return_value=None),
-            self.assertLogs("sentry.issues.merge_logging", level="WARNING") as logs,
-            patch.object(run_unmerge_operation, "delay") as dispatch,
-        ):
-            run_unmerge_operation(self.project.id, operation.id)
+        for batch_size in (0, 1):
+            with (
+                self.subTest(batch_size=batch_size),
+                self.options({"issues.merge-recovery.batch-size": batch_size}),
+                patch.object(nodestore.backend, "get", return_value=None),
+                self.assertLogs("sentry.issues.merge_logging", level="WARNING") as logs,
+                patch.object(run_unmerge_operation, "delay") as dispatch,
+            ):
+                operation = self.create_issue_unmerge_operation(event.group_id, [group_hash.hash])
+                run_unmerge_operation(self.project.id, operation.id)
+                operation.refresh_from_db()
+                group_hash.refresh_from_db()
+                assert operation.status == OperationStatus.NEEDS_ATTENTION
+                assert operation.retries_without_progress == 0
+                assert operation.worker_token is None
+                assert operation.lease_expires_at is None
+                assert operation.destination_group_id is None
+                assert operation.batch_cursor == {}
+                assert group_hash.group_id == event.group_id
+                assert group_hash.state == GroupHash.State.UNLOCKED
+                dispatch.assert_not_called()
+            [record] = logs.records
+            assert record.getMessage() == "issue_unmerge.needs_attention"
+            assert record.__dict__["reason"] == "destination_event_payload_missing"
+            assert record.__dict__["operation_id"] == operation.id
+            assert record.__dict__["event_id"] == event.event_id
 
-        dispatch.assert_not_called()
-        [record] = logs.records
-        assert record.getMessage() == "issue_unmerge.needs_attention"
-        assert record.__dict__["reason"] == "destination_event_payload_missing"
-        assert record.__dict__["operation_id"] == operation.id
-        assert record.__dict__["event_id"] == event.event_id
+    def test_no_matching_event_before_destination_needs_attention_immediately(self) -> None:
+        source = self.create_group()
+        operation = self.create_issue_unmerge_operation(source.id, ["a" * 32])
+        with self.options({"issues.merge-recovery.batch-size": 1}):
+            run_unmerge_operation(self.project.id, operation.id)
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.retries_without_progress == 0
         assert operation.worker_token is None
-        assert operation.lease_expires_at is None
-        assert operation.batch_cursor == {}
         assert operation.destination_group_id is None
-        group_hash.refresh_from_db()
-        assert group_hash.state == GroupHash.State.UNLOCKED
-        assert group_hash.group_id == event.group_id
 
     def test_killswitch_pauses_and_resumes_into_the_same_destination(self) -> None:
         event = self.store_group_event({"message": "selected"})

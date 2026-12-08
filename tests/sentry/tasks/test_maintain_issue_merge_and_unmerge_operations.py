@@ -322,6 +322,42 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
         assert refresh.retries_without_progress == 1
         assert refresh.status == OperationStatus.REFRESHING_SOURCE
 
+    def test_unmerge_worker_dies_on_final_attempt(self) -> None:
+        operation = self.create_issue_unmerge_operation(
+            1, ["a" * 32], status=OperationStatus.MOVING
+        )
+        expired = before_now(minutes=20)
+        operation.update(
+            worker_token=uuid4(),
+            lease_expires_at=expired,
+            date_updated=expired,
+            retries_without_progress=MAX_RECOVERY_ATTEMPTS,
+        )
+        with (
+            self.options({"issues.merge-recovery.batch-size": 1}),
+            patch.object(run_unmerge_operation, "delay") as dispatch,
+            patch("sentry.tasks.maintain_issue_merge_and_unmerge_operations.logger.error") as alert,
+        ):
+            maintain_issue_merge_and_unmerge_operations()
+            maintain_issue_merge_and_unmerge_operations()
+
+        dispatch.assert_not_called()
+        alert.assert_called_once_with(
+            "issue_merge.recovery.exhausted",
+            extra={
+                "kind": "unmerge",
+                "operation_id": operation.id,
+                "project_id": operation.project_id,
+                "status": OperationStatus.MOVING,
+                "batch_cursor": {},
+                "retries_without_progress": MAX_RECOVERY_ATTEMPTS,
+            },
+        )
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.worker_token is None
+        assert operation.lease_expires_at is None
+
     def test_live_worker_renewing_during_recovery_keeps_its_last_attempt(self) -> None:
         operation = self.create_issue_merge_operation(
             [1],
