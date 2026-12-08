@@ -91,16 +91,6 @@ ALL_KILLSWITCH_OPTIONS = {
             "platform": "The event platform as defined in the event payload's platform field.",
         },
     ),
-    "store.save-event-error.persist-retry.killswitch-projects": KillswitchInfo(
-        description="""
-        Drop error events in retry_persist_error_event instead of retrying their nodestore
-        write. Unlike setting store.save-event-error.persist-retry.rollout to 0, this also
-        stops retries that are already queued.
-        """,
-        fields={
-            "project_id": "A project ID to filter events by.",
-        },
-    ),
     "store.load-shed-save-event-projects": KillswitchInfo(
         description="Drop events in save_event",
         fields={

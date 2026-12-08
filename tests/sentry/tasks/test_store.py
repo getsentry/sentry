@@ -761,13 +761,7 @@ def test_retry_persist_error_event_drops_queued_event_when_killswitched(
             save_event(cache_key=cache_key, start_time=time())
 
         # The killswitch is set after the retry was queued.
-        with override_options(
-            {
-                "store.save-event-error.persist-retry.killswitch-projects": [
-                    {"project_id": str(default_project.id)}
-                ]
-            }
-        ):
+        with override_options({"store.save-event-error.persist-retry.disabled": True}):
             burst()
 
     mock_insert.assert_not_called()
