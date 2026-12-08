@@ -229,8 +229,10 @@ class UserUpdateCellsTest(TestCase):
 
     def test_granting_staff_access_reaches_every_cell(self) -> None:
         promoted = self.create_na_member()
+        superuser = self.create_na_member()
 
         assert self.cells_cleared_by(lambda: promoted.update(is_staff=True)) == {"na", "eu"}
+        assert self.cells_cleared_by(lambda: superuser.update(is_superuser=True)) == {"na", "eu"}
 
     def test_losing_staff_access_reaches_every_cell(self) -> None:
         saved = self.create_na_member(is_staff=True)
