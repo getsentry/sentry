@@ -48,11 +48,6 @@
   "components/users/userEmailLog.tsx": {"@sentry/scraps/no-manual-table": {"count": 9}},
   "components/users/userEmails.tsx": {"@sentry/scraps/no-manual-table": {"count": 4}},
   "globalStyles.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 3}},
-  "views/billingPlans.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 3},
-    "@sentry/scraps/no-manual-table": {"count": 13},
-    "@sentry/scraps/prefer-primitives": {"count": 9}
-  },
   "views/customerDetails.tsx": {"@sentry/prefer-nuqs": {"count": 1}},
   "views/debuggingTools.tsx": {"@sentry/scraps/prefer-primitives": {"count": 3}},
   "views/dynamicSamplingPanel.tsx": {

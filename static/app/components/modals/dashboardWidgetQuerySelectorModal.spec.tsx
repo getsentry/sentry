@@ -4,7 +4,7 @@ import {render, screen} from 'sentry-test/reactTestingLibrary';
 import type {Widget} from 'sentry/views/dashboards/types';
 import {DisplayType} from 'sentry/views/dashboards/types';
 
-import DashboardWidgetQuerySelectorModal from './dashboardWidgetQuerySelectorModal';
+import {DashboardWidgetQuerySelectorModal} from './dashboardWidgetQuerySelectorModal';
 
 const stubEl: any = (props: any) => <div>{props.children}</div>;
 

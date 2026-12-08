@@ -44,6 +44,7 @@ from sentry.integrations.slack.webhooks.base import SlackDMEndpoint
 from sentry.integrations.slack.webhooks.command import SlackCommandsEndpoint
 from sentry.integrations.slack.webhooks.event import SlackEventEndpoint
 from sentry.integrations.slack.webhooks.options_load import SlackOptionsLoadEndpoint
+from sentry.integrations.slack.work_objects.base import parse_external_ref, parse_work_object_url
 from sentry.integrations.types import EXTERNAL_PROVIDERS, ExternalProviders
 from sentry.middleware.integrations.tasks import (
     convert_to_async_slack_response,
@@ -58,7 +59,14 @@ logger = logging.getLogger(__name__)
 ACTIONS_ENDPOINT_ALL_SILOS_ACTIONS = UNFURL_ACTION_OPTIONS + NOTIFICATION_SETTINGS_ACTION_OPTIONS
 
 SLACK_WEBHOOK_METRIC_EVENT_TYPES = frozenset(
-    ["app_mention", "assistant_thread_started", "link_shared", "message", "reaction_added"]
+    [
+        "app_mention",
+        "assistant_thread_started",
+        "entity_details_requested",
+        "link_shared",
+        "message",
+        "reaction_added",
+    ]
 )
 
 # Slack retries for ~5 minutes after http_timeout; keep keys long enough to cover that window.
@@ -306,7 +314,45 @@ class SlackRequestParser(BaseRequestParser):
                 )
                 return [action_organization]
 
+        elif self.view_class == SlackEventEndpoint and isinstance(
+            self.slack_request, SlackEventRequest
+        ):
+            work_object_organization = self._get_work_object_organization(
+                self.slack_request, organizations
+            )
+            if work_object_organization:
+                logger.info(
+                    "slack.control.routed_to_organization",
+                    extra={"view_class": self.view_class, "event_type": self.slack_request.type},
+                )
+                return [work_object_organization]
+
         return organizations
+
+    def _get_work_object_organization(
+        self, slack_request: SlackEventRequest, organizations: list[RpcOrganizationMapping]
+    ) -> RpcOrganizationMapping | None:
+        """
+        Work Objects are rendered by the cell holding their organization, which may not be the
+        first cell the integration is installed in.
+        """
+        if slack_request.type == "entity_details_requested":
+            parsed_ref = parse_external_ref(slack_request.dm_data.get("external_ref"))
+            if parsed_ref is None:
+                return None
+            return next((org for org in organizations if org.id == parsed_ref[1]), None)
+
+        if slack_request.type == "link_shared":
+            # shortcut: a message with Work Objects from orgs in different cells only unfurls the
+            # first org's, upgrade to fanning out per cell if that comes up.
+            slugs = [
+                parsed[1]
+                for url in slack_request.links
+                if (parsed := parse_work_object_url(url)) is not None
+            ]
+            return next((org for slug in slugs for org in organizations if org.slug == slug), None)
+
+        return None
 
     def _is_seer_agent_request(
         self, slack_request: SlackRequest | None

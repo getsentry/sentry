@@ -2404,9 +2404,8 @@ describe('ActivitySection', () => {
       </GroupDataContextProvider>
     );
     expect(await screen.findByText('Seer stopped early')).toBeInTheDocument();
-    expect(
-      screen.getByText('The API key expired. Suggestion: Rotate the key.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('The API key expired.')).toBeInTheDocument();
+    expect(screen.queryByText(/Rotate the key/)).not.toBeInTheDocument();
   });
 
   it('collapses Seer activity pairs across other activity', async () => {
@@ -3018,15 +3017,32 @@ describe('ActivitySection', () => {
     });
   });
 
-  it('renders an investigation started by a Seer automation', async () => {
-    const captureMessage = jest.spyOn(Sentry, 'captureMessage');
+  describe('started investigations', () => {
     const startedGroup = GroupFixture({
       activity: [
         {
           type: GroupActivityType.INVESTIGATION_STARTED,
           id: 'investigation-started-1',
           dateCreated: '2020-01-01T00:00:00',
-          data: {investigation: {id: '42', title: 'Checkout latency', status: 'active'}},
+          data: {
+            investigation: {
+              id: '42',
+              title: 'Checkout latency',
+              status: 'active',
+              summary: 'Checkout retries increased',
+              summaryDescription: 'The connection pool was exhausted.',
+              suggestedActions: [
+                {
+                  id: '1',
+                  title: 'Widen the monitor interval',
+                  primary: true,
+                  kind: 'update_monitor',
+                  rationale: 'Retries usually recover within ten minutes.',
+                  impact: 'Fewer alerts during recovery.',
+                },
+              ],
+            },
+          },
           source: 'system',
           user: null,
         },
@@ -3034,21 +3050,57 @@ describe('ActivitySection', () => {
       project,
     });
 
-    render(
-      <GroupDataContextProvider group={startedGroup} project={startedGroup.project}>
-        <ActivitySection group={startedGroup} />
-      </GroupDataContextProvider>,
-      {organization: OrganizationFixture()}
-    );
+    it('shows findings and read-only suggestions in the full timeline', async () => {
+      render(
+        <GroupDataContextProvider group={startedGroup} project={project}>
+          <ActivitySection group={startedGroup} variant="standalone" />
+        </GroupDataContextProvider>
+      );
 
-    const timeline = await screen.findByTestId('activity-timeline');
-    expect(timeline).toHaveTextContent('Started investigation Checkout latency');
-    expect(screen.getByRole('link', {name: 'Checkout latency'})).toHaveAttribute(
-      'href',
-      '/organizations/org-slug/seer/investigations/42/'
-    );
-    expect(screen.getByLabelText('Seer activity')).toBeInTheDocument();
-    expect(screen.queryByTestId('user-activity-actor')).not.toBeInTheDocument();
-    expect(captureMessage).not.toHaveBeenCalled();
+      const preview = within(
+        await screen.findByRole('region', {name: 'Investigation details'})
+      );
+      expect(
+        preview.getByText(
+          'Checkout retries increased. The connection pool was exhausted.'
+        )
+      ).toBeVisible();
+      await userEvent.click(preview.getByRole('button', {name: 'Show more'}));
+      expect(preview.getByText('Widen the monitor interval.')).toBeVisible();
+      expect(
+        preview.getByText('Retries usually recover within ten minutes.')
+      ).toBeVisible();
+      expect(preview.getByText('Fewer alerts during recovery.')).toBeVisible();
+      expect(preview.getAllByRole('button')).toEqual([
+        preview.getByRole('button', {name: 'Show less'}),
+      ]);
+      expect(screen.getByRole('link', {name: 'Checkout latency'})).toHaveAttribute(
+        'href',
+        '/organizations/org-slug/seer/investigations/42/'
+      );
+    });
+
+    it('renders the Seer activity in the sidebar without the preview', async () => {
+      const captureMessage = jest.spyOn(Sentry, 'captureMessage');
+      render(
+        <GroupDataContextProvider group={startedGroup} project={startedGroup.project}>
+          <ActivitySection group={startedGroup} />
+        </GroupDataContextProvider>,
+        {organization: OrganizationFixture()}
+      );
+
+      const timeline = await screen.findByTestId('activity-timeline');
+      expect(timeline).toHaveTextContent('Started investigation Checkout latency');
+      expect(screen.getByRole('link', {name: 'Checkout latency'})).toHaveAttribute(
+        'href',
+        '/organizations/org-slug/seer/investigations/42/'
+      );
+      expect(screen.getByLabelText('Seer activity')).toBeInTheDocument();
+      expect(screen.queryByTestId('user-activity-actor')).not.toBeInTheDocument();
+      expect(captureMessage).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole('region', {name: 'Investigation details'})
+      ).not.toBeInTheDocument();
+    });
   });
 });

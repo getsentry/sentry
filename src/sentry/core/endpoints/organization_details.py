@@ -17,7 +17,7 @@ from rest_framework.exceptions import PermissionDenied
 from sentry_sdk import capture_exception
 
 from bitfield.types import BitHandler
-from sentry import analytics, audit_log, roles
+from sentry import analytics, audit_log, features, roles
 from sentry.analytics.events.organization_removed import OrganizationRemoved
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import ONE_DAY, cell_silo_endpoint
@@ -45,6 +45,7 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.examples.organization_examples import OrganizationExamples
 from sentry.apidocs.parameters import GlobalParams, OrganizationParams
 from sentry.apidocs.response_types import ValidationErrorResponse, as_validation_errors
+from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id, require_user
 from sentry.auth.services.auth import auth_service
 from sentry.auth.staff import is_active_staff
@@ -246,6 +247,12 @@ ORG_OPTIONS = (
         AUTO_ENABLE_CODE_REVIEW,
     ),
     (
+        "seerInvestigationSlackChannelId",
+        "sentry:first_class_slack_seer_channel",
+        str,
+        None,
+    ),
+    (
         "defaultCodeReviewTriggers",
         "sentry:default_code_review_triggers",
         list,
@@ -362,6 +369,9 @@ class OrganizationSerializer(BaseOrganizationSerializer):
         allow_null=True,
     )
     defaultCodingAgentIntegrationId = serializers.IntegerField(required=False, allow_null=True)
+    seerInvestigationSlackChannelId = serializers.CharField(
+        required=False, allow_null=True, max_length=255
+    )
     defaultAutomatedRunStoppingPoint = serializers.CharField(required=False)
     autoOpenPrs = serializers.BooleanField(required=False)
     autoEnableCodeReview = serializers.BooleanField(required=False)
@@ -408,6 +418,16 @@ class OrganizationSerializer(BaseOrganizationSerializer):
             integration_id=value, organization_id=organization.id
         ):
             raise serializers.ValidationError("Integration does not exist.")
+        return value
+
+    def validate_seerInvestigationSlackChannelId(self, value: str | None) -> str | None:
+        # Clearing the channel always works, so only setting one needs the flag.
+        if value is not None and not features.has(
+            "organizations:investigations-first-class-slack",
+            self.context["organization"],
+            actor=self.context["user"],
+        ):
+            raise serializers.ValidationError("This organization can't choose a channel yet.")
         return value
 
     def validate_defaultAutomatedRunStoppingPoint(self, value: str) -> str:
@@ -1081,7 +1101,13 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
         parameters=[GlobalParams.ORG_ID_OR_SLUG, OrganizationParams.DETAILED],
         request=None,
         responses={
-            200: org_serializers.OrganizationSummarySerializer,
+            # what get() returns depends on the caller's scope and ?detailed=
+            200: inline_sentry_response_serializer(
+                "OrganizationSummary",
+                OrganizationWithProjectsAndTeamsSerializerResponse
+                | OrganizationSerializerResponse
+                | OrganizationSummarySerializerResponse,
+            ),
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
@@ -1090,11 +1116,11 @@ class OrganizationDetailsEndpoint(OrganizationEndpoint):
     )
     def get(
         self, request: Request, organization: Organization
-    ) -> (
-        Response[OrganizationSummarySerializerResponse]
-        | Response[OrganizationSerializerResponse]
-        | Response[OrganizationWithProjectsAndTeamsSerializerResponse]
-    ):
+    ) -> Response[
+        OrganizationWithProjectsAndTeamsSerializerResponse
+        | OrganizationSerializerResponse
+        | OrganizationSummarySerializerResponse
+    ]:
         """
         Return details on an individual organization, including various details
         such as membership access and teams.

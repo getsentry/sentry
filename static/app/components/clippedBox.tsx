@@ -157,7 +157,7 @@ export function ClippedBox(props: ClippedBoxProps) {
         const currentHeight =
           contentRef.current.clientHeight + calculateAddedHeight({wrapperRef});
         wrapperRef.current.style.maxHeight = `${currentHeight}px`;
-        void wrapperRef.current.offsetHeight;
+        wrapperRef.current.getBoundingClientRect();
         wrapperRef.current.style.maxHeight = `${clipHeight}px`;
       }
     }

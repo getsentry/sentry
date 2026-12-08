@@ -11,6 +11,7 @@ import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 
 import type {Extraction} from './extractDomNodes';
 import {extractDomNodes} from './extractDomNodes';
+import {getFeedbackWidgetOpenedAtMs} from './getFeedbackWidgetOpenedAtMs';
 import {hydrateBreadcrumbs, replayInitBreadcrumb} from './hydrateBreadcrumbs';
 import {hydrateErrors} from './hydrateErrors';
 import {hydrateFrames} from './hydrateFrames';
@@ -41,9 +42,9 @@ import {
   isConsoleFrame,
   isDeadClick,
   isDeadRageClick,
+  isFeedbackFrame,
   isMetaFrame,
   isMemoryFrame,
-  isPaintFrame,
   isSlowClickFrame,
   isTouchEndFrame,
   isTouchMoveFrame,
@@ -359,7 +360,15 @@ export class ReplayReader {
     this._duration = this._replayRecord.duration;
 
     if (clipWindow) {
-      this._applyClipWindow(clipWindow, eventTimestampMs);
+      this._applyClipWindow(
+        this._moveClipBeforeFeedbackWidget({
+          clipWindow,
+          eventTimestampMs,
+          feedbackEvents,
+          feedbackFrames,
+        }),
+        eventTimestampMs
+      );
     }
   }
 
@@ -381,6 +390,60 @@ export class ReplayReader {
   private _replayerQuery: ReturnType<
     typeof replayerDomQuery<ReplayFrame | RecordingFrame, Extraction>
   > | null = null;
+
+  /**
+   * When the clip ends at a feedback sent from the SDK's feedback widget, shift
+   * it earlier so it ends right before the widget opened, keeping its length.
+   * The clip then shows what happened before the user wrote feedback, instead
+   * of the writing.
+   */
+  private _moveClipBeforeFeedbackWidget = ({
+    clipWindow,
+    eventTimestampMs,
+    feedbackEvents,
+    feedbackFrames,
+  }: {
+    clipWindow: ClipWindow;
+    eventTimestampMs: number | undefined;
+    feedbackEvents: FeedbackEvent[] | undefined;
+    feedbackFrames: BreadcrumbFrame[];
+  }): ClipWindow => {
+    const submittedAtMs = clipWindow.endTimestampMs;
+    if (submittedAtMs !== eventTimestampMs) {
+      return clipWindow;
+    }
+
+    const feedbackFrame = feedbackFrames
+      .filter(isFeedbackFrame)
+      .find(frame => frame.timestampMs === submittedAtMs);
+    const feedbackEvent = feedbackEvents?.find(
+      event => event.id === feedbackFrame?.data.eventId
+    );
+    if (feedbackEvent?.contexts?.feedback?.source !== 'widget') {
+      return clipWindow;
+    }
+
+    const openedAtMs =
+      this._sortedBreadcrumbFrames.findLast(
+        frame =>
+          frame.category === 'sentry.feedback.open' && frame.timestampMs <= submittedAtMs
+      )?.timestampMs ??
+      // For SDKs older than getsentry/sentry-javascript#27185 (Dec 2026), which
+      // don't send the breadcrumb. Consider removing around Dec 2027.
+      getFeedbackWidgetOpenedAtMs({rrwebFrames: this._sortedRRWebEvents, submittedAtMs});
+    if (openedAtMs === undefined) {
+      return clipWindow;
+    }
+    // The dialog renders at the same moment the widget opens.
+    const endTimestampMs = openedAtMs - 1;
+    // Keep the clip when nothing was recorded before the widget opened.
+    if (endTimestampMs <= this._replayRecord.started_at.getTime()) {
+      return clipWindow;
+    }
+
+    const shiftMs = submittedAtMs - endTimestampMs;
+    return {startTimestampMs: clipWindow.startTimestampMs - shiftMs, endTimestampMs};
+  };
 
   private _applyClipWindow = (clipWindow: ClipWindow, eventTimestampMs?: number) => {
     let clipStartTimestampMs: number;
@@ -783,26 +846,6 @@ export class ReplayReader {
     )
   );
 
-  getDOMFrames = memoize(() =>
-    [
-      ...removeDuplicateClicks(
-        this._sortedBreadcrumbFrames
-          .filter(frame => 'nodeId' in (frame.data ?? {}))
-          .filter(
-            frame =>
-              !(
-                (frame.category === 'ui.slowClickDetected' &&
-                  !(isSlowClickFrame(frame) && isDeadClick(frame))) ||
-                frame.category === 'ui.multiClick'
-              )
-          )
-      ),
-      ...this._sortedSpanFrames.filter(
-        frame => 'nodeId' in (frame.data ?? {}) || 'nodeIds' in (frame.data ?? {})
-      ),
-    ].sort(sortFrames)
-  );
-
   getMemoryFrames = memoize(() => this._sortedSpanFrames.filter(isMemoryFrame));
 
   getCustomFrames = memoize(() =>
@@ -897,8 +940,6 @@ export class ReplayReader {
   });
 
   getVideoEvents = () => this._videoEvents;
-
-  getPaintFrames = memoize(() => this._sortedSpanFrames.filter(isPaintFrame));
 
   getSDKOptions = () => this._optionFrame;
 

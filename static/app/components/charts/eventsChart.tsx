@@ -46,7 +46,7 @@ import {AreaChart} from './areaChart';
 import type {BarChartProps} from './barChart';
 import {BarChart} from './barChart';
 import type {ZoomRenderProps} from './chartZoom';
-import ChartZoom from './chartZoom';
+import {ChartZoom} from './chartZoom';
 import {ErrorPanel} from './errorPanel';
 import {EventsRequest} from './eventsRequest';
 import type {LineChartProps} from './lineChart';

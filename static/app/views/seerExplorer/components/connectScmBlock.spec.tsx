@@ -99,7 +99,9 @@ describe('ConnectScmBlock', () => {
       screen.getByText('Checking whether Seer can access acme/app')
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', {name: 'Continue without code'})
+      screen.queryByText(
+        'Or tell Seer in the chat to use a different repo or to continue without code.'
+      )
     ).not.toBeInTheDocument();
 
     expect(await screen.findByText("Seer can't access acme/app")).toBeInTheDocument();
@@ -306,31 +308,6 @@ describe('ConnectScmBlock', () => {
     ).toBeDisabled();
   });
 
-  it('stops offering to correct the repo name once a member has requested it', async () => {
-    mockRepoAccess('no_scm_integration');
-    MockApiClient.addMockResponse({
-      url: INTEGRATION_REQUEST_URL,
-      method: 'POST',
-      statusCode: 201,
-    });
-    renderBlock({org: memberOrganization});
-    expect(
-      await screen.findByRole('button', {name: 'Correct repo name'})
-    ).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('button', {name: 'Request installation'}));
-
-    expect(
-      await screen.findByRole('button', {name: 'Installation requested'})
-    ).toBeDisabled();
-    expect(
-      screen.queryByRole('button', {name: 'Correct repo name'})
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('button', {name: 'Continue without code'})
-    ).toBeInTheDocument();
-  });
-
   it("keeps a member's request when the chat moves", async () => {
     function MovingChat() {
       const [place, setPlace] = useState('sidebar');
@@ -371,9 +348,6 @@ describe('ConnectScmBlock', () => {
     expect(
       await screen.findByRole('button', {name: 'Installation requested'})
     ).toBeDisabled();
-    expect(
-      screen.queryByRole('button', {name: 'Correct repo name'})
-    ).not.toBeInTheDocument();
     expect(request).toHaveBeenCalledTimes(1);
   });
 
@@ -444,10 +418,9 @@ describe('ConnectScmBlock', () => {
       await screen.findByText("Seer couldn't open this repository.")
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', {name: 'Correct repo name'})
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', {name: 'Continue without code'})
+      screen.queryByText(
+        'Or tell Seer in the chat to use a different repo or to continue without code.'
+      )
     ).not.toBeInTheDocument();
     expect(respondToUserInput).not.toHaveBeenCalled();
   });
@@ -588,7 +561,9 @@ describe('ConnectScmBlock', () => {
       expect(failed).toHaveBeenCalled();
       expect(screen.getByText("Seer can't access acme/app")).toBeInTheDocument();
       expect(
-        screen.getByRole('button', {name: 'Continue without code'})
+        screen.getByText(
+          'Or tell Seer in the chat to use a different repo or to continue without code.'
+        )
       ).toBeInTheDocument();
     });
 
@@ -614,6 +589,9 @@ describe('ConnectScmBlock', () => {
         await screen.findByText(
           "Source control is connected. Getting this organization's repos."
         )
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Or tell Seer in the chat to continue without code.')
       ).toBeInTheDocument();
       expect(screen.queryByText("Seer couldn't open this repo.")).not.toBeInTheDocument();
       expect(
@@ -688,10 +666,9 @@ describe('ConnectScmBlock', () => {
         ).not.toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Continue'})).toBeInTheDocument();
         expect(
-          screen.getByRole('button', {name: 'Correct repo name'})
-        ).toBeInTheDocument();
-        expect(
-          screen.getByRole('button', {name: 'Continue without code'})
+          screen.getByText(
+            'Or tell Seer in the chat to use a different repo or to continue without code.'
+          )
         ).toBeInTheDocument();
       });
 
@@ -858,10 +835,7 @@ describe('ConnectScmBlock', () => {
         screen.getByText('No source control is connected to this organization.')
       ).toBeInTheDocument();
       expect(
-        screen.queryByRole('button', {name: 'Correct repo name'})
-      ).not.toBeInTheDocument();
-      expect(
-        screen.getByRole('button', {name: 'Continue without code'})
+        screen.getByText('Or tell Seer in the chat to continue without code.')
       ).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', {name: 'Connect source control'}));
@@ -910,34 +884,6 @@ describe('ConnectScmBlock', () => {
           },
         })
       );
-    });
-  });
-
-  it('answers when continuing without the code', async () => {
-    mockRepoAccess('no_scm_integration');
-    const respondToUserInput = renderBlock();
-
-    await userEvent.click(
-      await screen.findByRole('button', {name: 'Continue without code'})
-    );
-
-    expect(respondToUserInput).toHaveBeenCalledWith('input-id', {decision: 'skip'});
-  });
-
-  it('sends the corrected name', async () => {
-    mockRepoAccess('repo_not_in_sentry');
-    const respondToUserInput = renderBlock({failureReason: 'repo_not_in_sentry'});
-
-    await userEvent.click(await screen.findByRole('button', {name: 'Correct repo name'}));
-    const field = screen.getByRole('textbox', {name: 'Repository name'});
-    expect(field).toHaveValue('acme/app');
-    await userEvent.clear(field);
-    await userEvent.type(field, 'acme/real');
-    await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
-
-    expect(respondToUserInput).toHaveBeenCalledWith('input-id', {
-      decision: 'correct_repo',
-      repo_name: 'acme/real',
     });
   });
 });

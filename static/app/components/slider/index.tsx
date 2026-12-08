@@ -7,7 +7,7 @@ import type {AriaSliderProps, AriaSliderThumbOptions} from '@react-aria/slider';
 import {useSlider} from '@react-aria/slider';
 import {useSliderState} from '@react-stately/slider';
 
-import {Flex} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {SliderThumb} from './thumb';
@@ -207,7 +207,13 @@ export function Slider({
       position="bottom"
       offset={-15}
     >
-      <SliderGroup {...groupProps} className={className}>
+      <Stack
+        {...groupProps}
+        className={className}
+        justify="center"
+        width="100%"
+        whiteSpace="nowrap"
+      >
         {label && (
           <Flex justify="between" marginBottom="lg" className="label-container">
             <SliderLabel {...labelProps}>{label}</SliderLabel>
@@ -295,18 +301,10 @@ export function Slider({
             />
           ))}
         </SliderTrack>
-      </SliderGroup>
+      </Stack>
     </Tooltip>
   );
 }
-
-const SliderGroup = styled('div')`
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  white-space: nowrap;
-`;
 
 const SliderLabel = styled('label')`
   font-weight: ${p => p.theme.font.weight.sans.regular};

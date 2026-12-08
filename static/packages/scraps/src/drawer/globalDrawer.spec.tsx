@@ -11,6 +11,7 @@ import {
   useDrawer,
   type DrawerOptions,
 } from '@sentry/scraps/drawer';
+import {GlobalModal, closeModal, openModal} from '@sentry/scraps/modal';
 import {OverlayContextProvider} from '@sentry/scraps/overlayContext';
 import {lightTheme} from '@sentry/scraps/theme';
 
@@ -19,9 +20,11 @@ const wrapper = ({children}: {children: React.ReactNode}) => (
 );
 
 function DrawerControl({
+  children,
   label = 'Details',
   options,
 }: {
+  children?: React.ReactNode;
   label?: string;
   options?: Partial<DrawerOptions>;
 }) {
@@ -34,7 +37,10 @@ function DrawerControl({
             () => (
               <Fragment>
                 <DrawerHeader />
-                <DrawerBody>{label} content</DrawerBody>
+                <DrawerBody>
+                  {label} content
+                  {children}
+                </DrawerBody>
               </Fragment>
             ),
             {ariaLabel: label, ...options}
@@ -56,6 +62,7 @@ describe('GlobalDrawer', () => {
   });
 
   afterEach(() => {
+    closeModal();
     jest.restoreAllMocks();
   });
   it('opens, locks scrolling, and closes through the header without app providers', async () => {
@@ -75,6 +82,84 @@ describe('GlobalDrawer', () => {
     );
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(document.body).not.toHaveStyle({position: 'fixed'});
+  });
+
+  it('keeps keyboard focus in a blocking drawer and returns it on close', async () => {
+    render(
+      <GlobalDrawer>
+        <DrawerControl>
+          <button>Drawer action</button>
+        </DrawerControl>
+        <button>Page action</button>
+      </GlobalDrawer>,
+      {wrapper}
+    );
+
+    const trigger = screen.getByRole('button', {name: 'Open Details'});
+    await userEvent.tab();
+    expect(trigger).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+
+    const closeButton = await screen.findByRole('button', {name: 'Close Drawer'});
+    await waitFor(() => expect(closeButton).toHaveFocus());
+
+    const drawerAction = screen.getByRole('button', {name: 'Drawer action'});
+    await userEvent.tab({shift: true});
+    expect(drawerAction).toHaveFocus();
+    await userEvent.tab();
+    expect(closeButton).toHaveFocus();
+
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it('keeps focus in a modal opened from the drawer until the modal closes', async () => {
+    // jsdom has no layout. Give the modal's focus trap a visible rectangle for its controls.
+    const rect = new DOMRect(0, 0, 20, 20);
+    jest
+      .spyOn(HTMLElement.prototype, 'getClientRects')
+      .mockReturnValue(
+        Object.assign([rect], {item: (index: number) => [rect][index] ?? null})
+      );
+
+    render(
+      <Fragment>
+        <GlobalDrawer>
+          <DrawerControl>
+            <button
+              onClick={() =>
+                openModal(({CloseButton}) => (
+                  <Fragment>
+                    <CloseButton />
+                    <button>Modal action</button>
+                  </Fragment>
+                ))
+              }
+            >
+              Open modal
+            </button>
+          </DrawerControl>
+        </GlobalDrawer>
+        <GlobalModal />
+      </Fragment>,
+      {wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open Details'}));
+    const modalTrigger = await screen.findByRole('button', {name: 'Open modal'});
+    await userEvent.click(modalTrigger);
+
+    const closeModalButton = await screen.findByRole('button', {name: 'Close Modal'});
+    await waitFor(() => expect(closeModalButton).toHaveFocus());
+    await userEvent.tab({shift: true});
+    expect(screen.getByRole('button', {name: 'Modal action'})).toHaveFocus();
+    await userEvent.tab();
+    expect(closeModalButton).toHaveFocus();
+
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(modalTrigger).toHaveFocus());
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Close Drawer'})).toHaveFocus();
   });
 
   it('keeps open state scoped to the hook caller', async () => {
