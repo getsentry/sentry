@@ -442,6 +442,45 @@ describe('AnnotationsPanel', () => {
     expect(screen.getByText('Ongoing')).toBeInTheDocument();
   });
 
+  it('links a release to its page in the selected project', () => {
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: [2]}));
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[release, change('deploy')]}
+      />,
+      {organization}
+    );
+
+    expect(screen.getByRole('link', {name: 'frontend@1.2.0'})).toHaveAttribute(
+      'href',
+      `/organizations/${organization.slug}/explore/releases/frontend%401.2.0/?project=2`
+    );
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('links a release without a project when all projects are selected', () => {
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: [-1]}));
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[release]}
+      />,
+      {organization}
+    );
+
+    expect(screen.getByRole('link', {name: 'frontend@1.2.0'})).toHaveAttribute(
+      'href',
+      `/organizations/${organization.slug}/explore/releases/frontend%401.2.0/`
+    );
+  });
+
   it('says when there are no annotations', () => {
     render(
       <AnnotationsPanel

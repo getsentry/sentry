@@ -4,6 +4,7 @@ import {IconPin} from '@sentry/icons/pin';
 
 import {getDuration} from '@sentry/scraps/duration';
 import {Stack} from '@sentry/scraps/layout';
+import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
@@ -11,9 +12,13 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
+import {useOrganization} from 'sentry/utils/useOrganization';
+import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 
 import type {AnnotationCategoryColors} from './annotationCategoryColors';
 
@@ -81,16 +86,37 @@ export function AnnotationsList({
   );
 }
 
-function AnnotationText({item: {title, description}}: {item: AnnotationItem}) {
+function AnnotationText({item: {kind, title, description}}: {item: AnnotationItem}) {
   return (
     <Stack gap="2xs">
-      <Text wordBreak="break-word">{title}</Text>
+      <Text wordBreak="break-word">
+        {kind === 'release' ? <ReleaseLink version={title} /> : title}
+      </Text>
       {description && description !== title ? (
         <Text variant="muted" wordBreak="break-word">
           {description}
         </Text>
       ) : null}
     </Stack>
+  );
+}
+
+function ReleaseLink({version}: {version: string}) {
+  const organization = useOrganization();
+  const {selection} = usePageFilters();
+  return (
+    <Link
+      to={{
+        pathname: makeReleasesPathname({
+          organization,
+          path: `/${encodeURIComponent(version)}/`,
+        }),
+        // "All Projects" isn't a project the release page can show.
+        query: {project: selection.projects.filter(id => id !== ALL_ACCESS_PROJECTS)},
+      }}
+    >
+      {version}
+    </Link>
   );
 }
 
