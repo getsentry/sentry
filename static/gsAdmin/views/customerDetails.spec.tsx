@@ -1605,7 +1605,7 @@ describe('Customer Details', () => {
   describe('billing platform migration', () => {
     const migrationOrg = OrganizationFixture();
 
-    async function openMigrationAction(name: string) {
+    function renderMigrationOrg() {
       render(<CustomerDetails />, {
         initialRouterConfig: {
           location: {pathname: `/customers/${migrationOrg.slug}`},
@@ -1613,26 +1613,6 @@ describe('Customer Details', () => {
         },
         organization: migrationOrg,
       });
-
-      await screen.findByRole('heading', {name: 'Customers'});
-
-      const isMigrated = name.includes('Unmigrate');
-      const header = within(screen.getByRole('banner'));
-      expect(
-        header.getByText(isMigrated ? 'Billing Platform' : 'Legacy Billing')
-      ).toBeInTheDocument();
-      expect(
-        header.queryByText(isMigrated ? 'Legacy Billing' : 'Billing Platform')
-      ).not.toBeInTheDocument();
-
-      await userEvent.click(
-        screen.getAllByRole('button', {name: 'Customers Actions'})[0]!
-      );
-
-      await userEvent.click(screen.getByText(name));
-
-      renderGlobalModal();
-      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
     }
 
     it('migrates an org to the billing platform', async () => {
@@ -1643,7 +1623,18 @@ describe('Customer Details', () => {
         method: 'POST',
       });
 
-      await openMigrationAction('[Do Not Use] Migrate to Billing Platform');
+      renderMigrationOrg();
+      await screen.findByRole('heading', {name: 'Customers'});
+
+      const header = within(screen.getByRole('banner'));
+      expect(header.getByText('Legacy Billing')).toBeInTheDocument();
+      expect(header.queryByText('Billing Platform')).not.toBeInTheDocument();
+
+      await openCustomerActions();
+      await userEvent.click(screen.getByText('[Do Not Use] Migrate to Billing Platform'));
+
+      renderGlobalModal();
+      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
 
       await waitFor(() => {
         expect(migrateMock).toHaveBeenCalledWith(
@@ -1653,22 +1644,17 @@ describe('Customer Details', () => {
       });
     });
 
-    it('unmigrates an org from the billing platform', async () => {
+    it('is hidden for orgs on the billing platform', async () => {
       setUpMocks(migrationOrg, {hasMigratedToBillingPlatform: true});
+      renderMigrationOrg();
 
-      const unmigrateMock = MockApiClient.addMockResponse({
-        url: `/_admin/customers/${migrationOrg.slug}/billing-platform-migration/`,
-        method: 'POST',
-      });
+      await openCustomerActions();
 
-      await openMigrationAction('[Do Not Use] Unmigrate from Billing Platform');
-
-      await waitFor(() => {
-        expect(unmigrateMock).toHaveBeenCalledWith(
-          `/_admin/customers/${migrationOrg.slug}/billing-platform-migration/`,
-          expect.objectContaining({method: 'POST', data: {migrated: false}})
-        );
-      });
+      expect(screen.getByText('Recreate Billing Platform Models')).toBeInTheDocument();
+      expect(screen.queryByText(/Migrate to Billing Platform/)).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/Unmigrate from Billing Platform/)
+      ).not.toBeInTheDocument();
     });
   });
 
