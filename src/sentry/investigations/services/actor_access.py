@@ -9,6 +9,7 @@ from sentry.investigations.models import WorkflowRun
 from sentry.models.organization import Organization
 from sentry.notebooks.access import (
     NOTEBOOK_SCOPES,
+    NOTEBOOK_WRITE_SCOPES,
     has_notebooks_access,
     service_account_reaches,
     service_account_reaches_notebook,
@@ -58,7 +59,7 @@ def resolve_investigation_service_account(
     access = _investigation_service_account_access(organization, account_id)
     if (
         access is None
-        or not access.has_scope("seer:write")
+        or not any(access.has_scope(scope) for scope in NOTEBOOK_WRITE_SCOPES)
         or not service_account_reaches(access, _validate_project_ids(organization.id, project_ids))
     ):
         raise PermissionDenied
