@@ -97,6 +97,10 @@ server, and explicitly denies everything else, including role chaining. Changing
 the customer's role policy cannot widen a session beyond that ceiling, and Seer
 has no way to request a different role, external ID, or policy.
 
+The policy allows `logs:StartQuery`, and CloudWatch Logs Insights bills the
+customer per GB scanned. Seer's agent chooses its own queries through the AWS MCP
+server's generic script tool, so investigations can add to the customer's AWS bill.
+
 The token request is signed by hand in `client.py` because the pinned botocore
 predates the `signin` service model. Once [getsentry/pypi](https://github.com/getsentry/pypi)
 carries a botocore that has it, replace `_create_mcp_token`'s request with
