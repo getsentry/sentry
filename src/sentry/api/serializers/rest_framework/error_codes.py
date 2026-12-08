@@ -1,5 +1,7 @@
 from collections.abc import Collection, Mapping, Sequence
+from typing import Any
 
+from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
 
 
@@ -20,11 +22,14 @@ def find_error_code(detail: object, codes: Collection[str]) -> str | None:
     return None
 
 
-def with_error_code(errors: Mapping[str, object], codes: Collection[str]) -> dict[str, object]:
+def validation_error_with_code(
+    errors: Mapping[str, Any], codes: Collection[str]
+) -> serializers.ValidationError:
     """
-    `errors` with a top-level `code` from `codes`, so API clients can tell
-    failures apart without matching on messages. `code` goes after the field
-    errors: the frontend shows the first string in the body as the message.
+    A ValidationError for serializer `errors`, with a top-level `code` from
+    `codes` so API clients can tell failures apart without matching on
+    messages. `code` goes after the field errors: the frontend shows the first
+    string in the body as the message.
     """
     code = find_error_code(errors, codes)
-    return {**errors, "code": code} if code else dict(errors)
+    return serializers.ValidationError({**errors, "code": code} if code else errors)

@@ -33,7 +33,7 @@ from sentry.api.event_search import parse_search_query as base_parse_search_quer
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
-from sentry.api.serializers.rest_framework.error_codes import with_error_code
+from sentry.api.serializers.rest_framework.error_codes import validation_error_with_code
 from sentry.api.utils import to_valid_int_id, to_valid_int_id_list
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
@@ -445,9 +445,7 @@ class OrganizationWorkflowIndexEndpoint(OrganizationEndpoint):
             context={"organization": organization, "request": request},
         )
         if not validator.is_valid():
-            raise serializers.ValidationError(
-                with_error_code(validator.errors, WORKFLOW_ERROR_CODES)
-            )
+            raise validation_error_with_code(validator.errors, WORKFLOW_ERROR_CODES)
         enforce_workflow_creation_permissions(
             request,
             organization,

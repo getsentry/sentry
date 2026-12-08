@@ -14,7 +14,6 @@ from django.contrib.auth.models import AnonymousUser
 from django.db import IntegrityError, router, transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone as django_timezone
-from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -25,7 +24,7 @@ from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.actor import ActorSerializer, ActorSerializerResponse
 from sentry.api.serializers.models.groupactionlogentry import get_serialized_activity_items
-from sentry.api.serializers.rest_framework.error_codes import with_error_code
+from sentry.api.serializers.rest_framework.error_codes import validation_error_with_code
 from sentry.auth.principal import has_user
 from sentry.deletions.tasks.groups import discard_group
 from sentry.exceptions import InvalidSearchQuery
@@ -400,9 +399,7 @@ def validate_request(
             },
         )
         if not serializer.is_valid():
-            raise serializers.ValidationError(
-                with_error_code(serializer.errors, STATUS_DETAILS_ERROR_CODES)
-            )
+            raise validation_error_with_code(serializer.errors, STATUS_DETAILS_ERROR_CODES)
     return serializer
 
 
