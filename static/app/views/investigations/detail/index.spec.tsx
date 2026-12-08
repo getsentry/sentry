@@ -496,6 +496,25 @@ describe('Investigation detail', () => {
     expect(screen.queryByRole('link', {name: 'View issue'})).not.toBeInTheDocument();
   });
 
+  it('labels an investigation a detector started', async () => {
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      body: InvestigationDetailFixture({
+        sourceType: 'detector',
+        source: {
+          type: 'detector',
+          ref: {detectorId: '7', occurrenceId: 'b8a0a3a4-6a5e-4c35-9d7e-0c6f1b5d2e11'},
+          revision: 1,
+        },
+      }),
+    });
+
+    renderView();
+
+    expect(await screen.findByText('Detector')).toBeInTheDocument();
+    expect(screen.queryByText('Manual investigation')).not.toBeInTheDocument();
+  });
+
   it('renders the summary as one paragraph above the investigation details', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,

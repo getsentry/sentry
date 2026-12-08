@@ -738,6 +738,9 @@ function formatSourceType(sourceType: string) {
   if (sourceType === 'manual') {
     return t('Manual investigation');
   }
+  if (sourceType === 'detector') {
+    return t('Detector');
+  }
   return sourceType.replaceAll('_', ' ');
 }
 
