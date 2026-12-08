@@ -360,14 +360,20 @@ function Chart({
   );
 
   const plottables = useChartInfosPlottables(chartInfos);
-  const {droppedData, annotations, layerControl, onAnnotationClick, showConfidence} =
-    useChartLayers({
-      dataset,
-      interval: chartInterval,
-      plottables,
-      source: 'explore',
-      enabled: !isHeatMap,
-    });
+  const {
+    droppedData,
+    annotationCounts,
+    pinnedAnnotations,
+    layerControl,
+    onAnnotationClick,
+    showConfidence,
+  } = useChartLayers({
+    dataset,
+    interval: chartInterval,
+    plottables,
+    source: 'explore',
+    enabled: !isHeatMap,
+  });
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
 
   const Title = (
@@ -560,7 +566,8 @@ function Chart({
               tooltipLimit={MAX_TOOLTIP_SERIES}
               droppedData={droppedData.band}
               isDroppedDataLoading={droppedData.isLoading}
-              annotations={annotations}
+              annotationCounts={annotationCounts}
+              pinnedAnnotations={pinnedAnnotations}
               onAnnotationClick={onAnnotationClick}
               showConfidence={showConfidence}
               chartXRangeSelection={

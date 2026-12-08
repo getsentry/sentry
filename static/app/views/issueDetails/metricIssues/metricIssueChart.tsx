@@ -40,6 +40,7 @@ import {RESERVED_EVENT_IDS} from 'sentry/views/issueDetails/useGroupEvent';
 interface MetricIssueChartProps {
   event: Event | undefined;
   group: Group;
+  onZoom?: (zoomRange: ZoomRangeMs) => void;
 }
 
 const CHART_HEIGHT = 180;
@@ -57,7 +58,7 @@ function getDetectorErrorMessage(detectorError: Error): string {
   return t('The metric monitor could not be loaded.');
 }
 
-export function MetricIssueChart({group, event}: MetricIssueChartProps) {
+export function MetricIssueChart({group, event, onZoom}: MetricIssueChartProps) {
   const {eventId: routeEventId} = useParams<{eventId?: string}>();
   const isOverview = !routeEventId;
   const location = useLocation();
@@ -140,6 +141,7 @@ export function MetricIssueChart({group, event}: MetricIssueChartProps) {
     <MetricIssueChartContent
       detector={detector}
       group={group}
+      onZoom={onZoom}
       openPeriod={openPeriod}
       period={period}
     />
@@ -204,11 +206,13 @@ function useZoomToEventOpenPeriod({
 function MetricIssueChartContent({
   detector,
   group,
+  onZoom,
   openPeriod,
   period,
 }: {
   detector: MetricDetector;
   group: Group;
+  onZoom: MetricIssueChartProps['onZoom'];
   openPeriod: GroupOpenPeriod | null | undefined;
   period: ReturnType<typeof normalizeDateTimeParams>;
 }) {
@@ -224,13 +228,25 @@ function MetricIssueChartContent({
     ...cappedDateTimeParams,
   });
 
-  const navigateToOpenPeriodIssue = useCallback(
-    (clickedOpenPeriod: GroupOpenPeriod) =>
+  const handleOpenPeriodClick = useCallback(
+    (clickedOpenPeriod: GroupOpenPeriod) => {
+      if (onZoom) {
+        onZoom(
+          getOpenPeriodZoomRange({
+            openPeriodStart: clickedOpenPeriod.start,
+            openPeriodEnd: clickedOpenPeriod.end,
+            timeWindow: intervalSeconds,
+          })
+        );
+        return;
+      }
+
       navigate({
         pathname: getOpenPeriodIssuePath(clickedOpenPeriod, organization.slug),
         query: location.query,
-      }),
-    [navigate, organization.slug, location.query]
+      });
+    },
+    [intervalSeconds, navigate, onZoom, organization.slug, location.query]
   );
 
   const {
@@ -241,7 +257,8 @@ function MetricIssueChartContent({
     detector,
     openPeriods,
     highlightedOpenPeriodId: openPeriod?.id,
-    onOpenPeriodClick: navigateToOpenPeriodIssue,
+    onOpenPeriodClick: handleOpenPeriodClick,
+    onZoom,
     height: CHART_HEIGHT,
     ...cappedDateTimeParams,
   });

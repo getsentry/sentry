@@ -8,11 +8,6 @@ export function deviceNameMapper(model: string | undefined): string | null {
     return null;
   }
 
-  // If module has not loaded yet, render the unparsed model
-  if (module === null) {
-    return model;
-  }
-
   const [identifier, ...rest] = model.split(' ');
 
   const modelName = iOSDeviceMapping[identifier!];

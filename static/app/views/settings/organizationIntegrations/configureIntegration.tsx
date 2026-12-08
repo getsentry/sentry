@@ -411,7 +411,7 @@ function IntegrationTabContent({
   }
 }
 
-function ConfigureIntegration() {
+export default function ConfigureIntegration() {
   const navigate = useNavigate();
   const [{tab: tabParam}, setQueryParams] = useQueryStates({
     tab: parseAsString,
@@ -618,7 +618,7 @@ function ConfigureIntegration() {
       />
       {allTabs.length > 1 && (
         <TabsContainer>
-          <Tabs value={tab} onChange={onTabChange}>
+          <Tabs aria-label={t('Integration settings')} value={tab} onChange={onTabChange}>
             {({TabList}) => (
               <TabList>
                 {allTabs.map(tabTuple => (
@@ -704,5 +704,3 @@ function PagerdutyAddServicesButton({
 const TabsContainer = styled('div')`
   margin-bottom: ${p => p.theme.space.xl};
 `;
-
-export default ConfigureIntegration;

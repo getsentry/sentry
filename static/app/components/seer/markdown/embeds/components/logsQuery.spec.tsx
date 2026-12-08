@@ -1,3 +1,5 @@
+import {OrganizationFixture} from 'sentry-fixture/organization';
+
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {SeerMarkdown} from 'sentry/components/seer/markdown';
@@ -24,6 +26,62 @@ function ExampleLogsQueryEmbed({data}: {data: Record<string, unknown>}) {
 }
 
 describe('logs query embed', () => {
+  it('forwards log transformations and the interval to events-timeseries', async () => {
+    const timeseries = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: TIME_SERIES},
+    });
+
+    render(
+      <ExampleLogsQueryEmbed
+        data={{
+          mode: 'aggregate',
+          query: 'severity:error',
+          interval: '5m',
+          transformations: [['fill(locf)', 'smooth(sma,3)']],
+        }}
+      />,
+      {
+        organization: OrganizationFixture({
+          features: ['explore-interpolation-and-smoothing'],
+        }),
+      }
+    );
+
+    expect(await screen.findByTestId('seer-chart-content')).toBeInTheDocument();
+    expect(timeseries).toHaveBeenCalledWith(
+      '/organizations/org-slug/events-timeseries/',
+      expect.objectContaining({
+        query: expect.objectContaining({
+          dataset: 'ourlogs',
+          yAxis: ['count(message)'],
+          query: 'severity:error',
+          interval: '5m',
+          'transformations[0]': ['fill(locf)', 'smooth(sma,3)'],
+        }),
+      })
+    );
+  });
+
+  it('warns without fetching a chart when log transformations are unavailable', async () => {
+    const timeseries = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: TIME_SERIES},
+    });
+
+    render(
+      <ExampleLogsQueryEmbed
+        data={{mode: 'aggregate', transformations: [['fill(zero)']]}}
+      />,
+      {organization: OrganizationFixture({features: []})}
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Chart transformations are not available for this organization'
+    );
+    expect(timeseries).not.toHaveBeenCalled();
+  });
+
   it('builds a logs query using the logs-prefixed params', () => {
     const href = getEmbedLinkHref('logsQuery', 'Error logs', {
       query: 'severity:error',
@@ -103,6 +161,8 @@ describe('logs query embed', () => {
         expect.objectContaining({
           query: expect.objectContaining({
             dataset: 'ourlogs',
+            // Explore's Logs chart starts on 5m buckets for a day.
+            interval: '5m',
             // A samples query names no aggregate, so it charts log volume.
             yAxis: ['count(message)'],
           }),
@@ -183,6 +243,53 @@ describe('logs query embed', () => {
       expect(table).toHaveBeenCalledWith(
         '/organizations/org-slug/events/',
         expect.objectContaining({query: expect.objectContaining({sort: 'severity'})})
+      );
+    });
+  });
+
+  it('sorts the table and chart groups by an aggregate the embed names', async () => {
+    const timeseries = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: TIME_SERIES},
+    });
+    const table = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: [{severity: 'error', 'count(message)': 42}]},
+    });
+
+    render(
+      <ExampleLogsQueryEmbed
+        data={{
+          query: '',
+          mode: 'aggregate',
+          groupBy: ['severity'],
+          // The sort names the first y-axis, so falling back to the trailing
+          // one would rank the rows by something else.
+          yAxes: ['count(message)', 'count_unique(trace)'],
+          sort: '-count(message)',
+          statsPeriod: '7d',
+        }}
+      />
+    );
+
+    expect(await screen.findByText('error')).toBeInTheDocument();
+
+    // `EventView` keeps only the alias spelling, and drops a sort in any other.
+    await waitFor(() => {
+      expect(table).toHaveBeenCalledWith(
+        '/organizations/org-slug/events/',
+        expect.objectContaining({
+          query: expect.objectContaining({sort: '-count_message'}),
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(timeseries).toHaveBeenCalledWith(
+        '/organizations/org-slug/events-timeseries/',
+        expect.objectContaining({
+          query: expect.objectContaining({sort: '-count_message'}),
+        })
       );
     });
   });

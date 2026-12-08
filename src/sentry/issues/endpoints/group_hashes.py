@@ -4,13 +4,14 @@ from typing import Annotated, TypedDict
 
 from django.contrib.auth.models import AnonymousUser
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.helpers.deprecation import deprecated
 from sentry.api.paginator import GenericOffsetPaginator
 from sentry.api.serializers import EventSerializer, SimpleEventSerializer, serialize
@@ -31,10 +32,12 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
 from sentry.constants import CELL_API_DEPRECATION_DATE
 from sentry.issues.endpoints.bases.group import GroupEndpoint
+from sentry.issues.merge_tracking import record_unmerge_request
 from sentry.models.group import Group
 from sentry.models.grouphash import GroupHash
 from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.services import eventstore
+from sentry.tasks.run_unmerge_operation import run_unmerge_operation
 from sentry.tasks.unmerge import start_unmerge
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
@@ -139,6 +142,32 @@ class GroupHashesEndpoint(GroupEndpoint):
             paginator=GenericOffsetPaginator(data_fn=data_fn),
         )
 
+    @extend_schema(
+        operation_id="unmergeOrganizationIssueHashes",
+        summary="Unmerge Hashes From an Issue",
+        parameters=[
+            GlobalParams.ORG_ID_OR_SLUG,
+            IssueParams.ISSUES_OR_GROUPS,
+            IssueParams.ISSUE_ID,
+            OpenApiParameter(
+                name="id",
+                location=OpenApiParameter.QUERY,
+                required=True,
+                many=True,
+                type=OpenApiTypes.STR,
+                description="The hashes to split off, from the `id` field of the issue's hashes. Hashes that aren't on the issue are ignored.",
+            ),
+        ],
+        responses={
+            202: OpenApiResponse(description="The unmerge has started."),
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+            409: OpenApiResponse(
+                description="None of the given hashes can be unmerged: they aren't on the issue, or are already being unmerged."
+            ),
+        },
+    )
     @deprecated(
         CELL_API_DEPRECATION_DATE,
         suggested_api="sentry-api-0-organization-group-group-hashes",
@@ -146,11 +175,12 @@ class GroupHashesEndpoint(GroupEndpoint):
     )
     def put(self, request: Request, group: Group) -> Response:
         """
-        Perform an unmerge by reassigning events with hash values corresponding to the given
-        grouphash ids from being part of the given group to being part of a new group.
+        Split hashes off an issue into a new issue. All hashes in one request end up in the
+        same new issue, so send one request per issue you want to create.
 
-        Note that if multiple grouphash ids are given, all their corresponding events will end up in
-        a single new group together, rather than each hash's events ending in their own new group.
+        The new issue gets a new ID and short ID. Comments, assignee and linked tickets stay
+        on the original issue. Events move to the new issue in the background, so it can look
+        empty at first.
         """
         grouphash_ids = request.GET.getlist("id")
         if not grouphash_ids:
@@ -173,9 +203,17 @@ class GroupHashesEndpoint(GroupEndpoint):
             tags={"platform": group.platform or "unknown", "sdk": group.sdk or "unknown"},
         )
 
-        start_unmerge.delay(
-            group.project_id, group.id, None, grouphashes, acting_user_id(request.user)
-        )
+        operation = record_unmerge_request(group, grouphashes, get_creator_reference(request))
+        if operation is not None:
+            run_unmerge_operation.delay(group.project_id, operation.id)
+        else:
+            start_unmerge.delay(
+                group.project_id,
+                group.id,
+                None,
+                grouphashes,
+                acting_user_id(request.user),
+            )
 
         return Response(status=202)
 

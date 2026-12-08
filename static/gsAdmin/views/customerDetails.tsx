@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {useMutation, useQueryClient, useQuery} from '@tanstack/react-query';
 import cloneDeep from 'lodash/cloneDeep';
 import some from 'lodash/some';
+import moment from 'moment-timezone';
 
 import {openModal} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
@@ -17,6 +18,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {getLocalities} from 'sentry/utils/cells';
 import {defined} from 'sentry/utils/defined';
+import {getExactDuration} from 'sentry/utils/duration/getExactDuration';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
@@ -56,7 +58,7 @@ import type {ActionItem, BadgeItem} from 'admin/components/detailsPage';
 import {DetailsPage} from 'admin/components/detailsPage';
 import {ForkCustomerAction} from 'admin/components/forkCustomer';
 import {triggerGrantLedgerCreditModal} from 'admin/components/grantLedgerCreditAction';
-import {MigrateLegacySeerAction} from 'admin/components/migrateLegacySeerAction';
+import {ManualPausesTable} from 'admin/components/manualPausesTable';
 import {triggerEndPeriodEarlyModal} from 'admin/components/nextBillingPeriodAction';
 import {triggerProvisionSubscription} from 'admin/components/provisionSubscriptionAction';
 import {refundVercelRequest} from 'admin/components/refundVercelRequestModal';
@@ -73,7 +75,6 @@ import {RESERVED_BUDGET_QUOTA} from 'getsentry/constants';
 import type {BilledDataCategoryInfo, BillingConfig, Subscription} from 'getsentry/types';
 import {
   hasActiveVCFeature,
-  hasPerformance,
   isBizPlanFamily,
   isTrial,
   isUnlimitedReserved,
@@ -481,6 +482,48 @@ export function CustomerDetails() {
     'delete-billing-metric-history-admin'
   );
 
+  // Billing platform trials run in whole UTC days: ending one early stops it at the next
+  // 00:00 UTC, and no other subscription trial can start while it runs.
+  const now = moment.utc();
+  const isPlatformTrial =
+    subscription.hasMigratedToBillingPlatform && isTrial(subscription);
+  const trialStopsAt = subscription.trialEnd ? moment.utc(subscription.trialEnd) : null;
+  const trialStopsAtLabel = trialStopsAt
+    ? `${trialStopsAt.format('MMM D, YYYY HH:mm')} UTC`
+    : 'the end of its last day';
+  // An exact duration, because a rounded one ("in a day") can't tell tonight from
+  // tomorrow night.
+  const timeUntilTrialStops = trialStopsAt
+    ? getExactDuration(Math.ceil(trialStopsAt.diff(now, 'seconds') / 60) * 60)
+    : null;
+  const platformTrialEndsTonight =
+    isPlatformTrial &&
+    trialStopsAt !== null &&
+    !trialStopsAt.isAfter(now.clone().add(1, 'day').startOf('day'));
+  // The page was loaded before 00:00 UTC, and the trial has stopped since.
+  const platformTrialHasStopped =
+    platformTrialEndsTonight && trialStopsAt !== null && !trialStopsAt.isAfter(now);
+
+  let endTrialEarlyDisabledReason = 'This account is not on trial.';
+  if (platformTrialHasStopped) {
+    endTrialEarlyDisabledReason = `This trial stopped at ${trialStopsAtLabel}. Reload the page.`;
+  } else if (platformTrialEndsTonight) {
+    endTrialEarlyDisabledReason = `This trial already stops at ${trialStopsAtLabel}, in ${timeUntilTrialStops}.`;
+  }
+
+  let startEnterpriseTrialDisabledReason = 'Already on an enterprise trial.';
+  if (subscription.isPartner) {
+    startEnterpriseTrialDisabledReason = 'This account is managed by a third-party.';
+  } else if (isPlatformTrial && !subscription.isEnterpriseTrial) {
+    if (platformTrialHasStopped) {
+      startEnterpriseTrialDisabledReason = `The current trial stopped at ${trialStopsAtLabel}. Reload the page to start the enterprise trial.`;
+    } else if (platformTrialEndsTonight) {
+      startEnterpriseTrialDisabledReason = `Available once the current trial stops at ${trialStopsAtLabel}, in ${timeUntilTrialStops}.`;
+    } else {
+      startEnterpriseTrialDisabledReason = `Another trial runs until ${trialStopsAtLabel}, in ${timeUntilTrialStops}. End it early, then start the enterprise trial after the next 00:00 UTC.`;
+    }
+  }
+
   return (
     <ErrorBoundary>
       <DetailsPage
@@ -498,9 +541,11 @@ export function CustomerDetails() {
           {
             key: 'endTrialEarly',
             name: 'End Trial Early',
-            help: 'End the current trial immediately.',
-            disabled: !isTrial(subscription),
-            disabledReason: 'This account is not on on trial.',
+            help: subscription.hasMigratedToBillingPlatform
+              ? 'End the current trial at the next 00:00 UTC. Billing platform trials cannot end sooner.'
+              : 'End the current trial immediately.',
+            disabled: !isTrial(subscription) || platformTrialEndsTonight,
+            disabledReason: endTrialEarlyDisabledReason,
             onAction: params => onUpdateMutation.mutate({...params, endTrialEarly: true}),
           },
           {
@@ -692,10 +737,9 @@ export function CustomerDetails() {
             help: 'Start enterprise trial with capped event limits (includes SSO).',
             // Enterprise trials from admin are only offered on free/developer plans.
             visible: subscription.isFree,
-            disabled: subscription.isPartner || subscription.isEnterpriseTrial,
-            disabledReason: subscription.isPartner
-              ? 'This account is managed by a third-party.'
-              : 'Already on an enterprise trial.',
+            disabled:
+              subscription.isPartner || subscription.isEnterpriseTrial || isPlatformTrial,
+            disabledReason: startEnterpriseTrialDisabledReason,
             confirmModalOpts: {
               renderModalSpecificContent: deps => (
                 <TrialSubscriptionAction
@@ -984,30 +1028,6 @@ export function CustomerDetails() {
               openChangeAgenticTriageCohortModal({organization, onSuccess: reloadData});
             },
           },
-          {
-            key: 'migrateLegacySeer',
-            name: 'Migrate From Legacy Seer',
-            help: 'Migrate a user off Legacy Seer to allow them to use the seat-based Seer plan, effective immediately or at the next billing period. Applies a prorated credit for eligible annual plans. Optionally adds a 14-day Seer seat trial.',
-            disabled:
-              !hasPerformance(subscription.planDetails) ||
-              !subscription.addOns?.legacySeer?.enabled,
-            disabledReason: hasPerformance(subscription.planDetails)
-              ? 'Only available for organizations with active legacy Seer that have not yet been migrated.'
-              : 'Only available for AM1, AM2, and AM3 plans.',
-            confirmModalOpts: {
-              priority: 'danger',
-              confirmText: 'Migrate',
-              showAuditFields: false,
-              renderModalSpecificContent: deps => (
-                <MigrateLegacySeerAction
-                  orgId={orgId}
-                  subscription={subscription}
-                  {...deps}
-                />
-              ),
-            },
-            onAction: params => onUpdateMutation.mutate({...params}),
-          },
         ]}
         sections={[
           {
@@ -1054,16 +1074,17 @@ export function CustomerDetails() {
               />
             ),
           },
+          {noPanel: true, content: <ManualPausesTable orgId={orgId} />},
           {noPanel: true, content: <CustomerMembers orgId={orgId} />},
           {noPanel: true, content: <CustomerProjects orgId={orgId} />},
           {noPanel: true, content: <CustomerIntegrationDebugDetails orgId={orgId} />},
-          {noPanel: true, content: billingDetails},
-          {noPanel: true, content: <CustomerPolicies orgId={orgId} />},
           {
             noPanel: true,
             visible: subscription.hasMigratedToBillingPlatform,
             content: <CustomerContracts key={contractsKey} orgId={orgId} />,
           },
+          {noPanel: true, content: billingDetails},
+          {noPanel: true, content: <CustomerPolicies orgId={orgId} />},
           {
             name: 'Admin Audit Log',
             content: <CustomerAuditLog targetId={organization.id} orgSlug={orgId} />,

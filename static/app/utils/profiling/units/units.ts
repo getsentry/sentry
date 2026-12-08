@@ -67,7 +67,7 @@ export function makeFormatTo(
     throw new Error(`Cannot format unit ${from}, duration mapping is not defined`);
   }
   if (durationMappings[to as ProfilingFormatterUnit] === undefined) {
-    throw new Error(`Cannot format unit ${from}, duration mapping is not defined`);
+    throw new Error(`Cannot format unit ${to}, duration mapping is not defined`);
   }
   if (from === to) {
     return (v: number) => {

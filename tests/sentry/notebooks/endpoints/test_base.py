@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 from uuid import uuid4
 
@@ -18,6 +19,7 @@ from sentry.utils.security.orgauthtoken_token import generate_token, hash_token
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 SECRET = "notebook-writer-test-secret-thirty-two-bytes"
+WRITE_SCOPES = ("org:read", "seer:write")
 
 
 @override_settings(SEER_API_SHARED_SECRET=SECRET)
@@ -42,7 +44,7 @@ class NotebookWriterTest(APITestCase):
         token, _ = agent_token.encode_agent_token(
             user_id=self.user.id,
             organization_id=self.organization.id,
-            scopes=["org:read"],
+            scopes=WRITE_SCOPES,
             session_id="notebook-writer",
         )
         client = APIClient()
@@ -58,12 +60,14 @@ class NotebookWriterTest(APITestCase):
         )
         return client
 
-    def service_account_client(self, project_ids: list[int] | None = None) -> tuple[APIClient, int]:
+    def service_account_client(
+        self, project_ids: list[int] | None = None, scope_list: Sequence[str] = WRITE_SCOPES
+    ) -> tuple[APIClient, int]:
         """An account linked to `project_ids`, or to every project when it's None."""
         service_account = self.create_service_account(
             organization=self.organization,
             name="all-projects" if project_ids is None else "limited-projects",
-            scope_list=["org:read"],
+            scope_list=scope_list,
             project_ids=project_ids or (),
             all_projects=project_ids is None,
         )

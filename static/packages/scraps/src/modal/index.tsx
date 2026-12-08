@@ -2,7 +2,7 @@ import type * as React from 'react';
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {css, useTheme} from '@emotion/react';
-import {ariaHideOutside} from '@react-aria/overlays';
+import {ariaHideOutside, UNSAFE_PortalProvider} from '@react-aria/overlays';
 import type {FocusTrap} from 'focus-trap';
 import {createFocusTrap} from 'focus-trap';
 import {AnimatePresence, motion} from 'framer-motion';
@@ -16,6 +16,8 @@ import {Heading} from '@sentry/scraps/text';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 import {useScrollLock} from '@sentry/scraps/useScrollLock';
+
+import {useRegisterOverlayHost} from '../overlayHosts';
 
 import {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
 import {DefaultModalBoundary} from './errorBoundary';
@@ -56,6 +58,7 @@ function ModalContent({
 }
 
 export function GlobalModal() {
+  useRegisterOverlayHost('GlobalModal');
   const [portal] = useState(getModalPortal);
   useLayoutEffect(() => {
     if (!portal.isConnected) {
@@ -104,6 +107,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
   // Use the portal's breakpoint here so responsive props agree with its CSS
   // container queries instead of inheriting the app's breakpoint.
   const portalRef = useRef(portal);
+  const getPortalContainer = useCallback(() => portal, [portal]);
   const focusTrap = useRef<FocusTrap | null>(null);
 
   useEffect(() => {
@@ -195,95 +199,98 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
   const {Header} = renderProps;
 
   return createPortal(
-    <ContainerQueryProvider elementRef={portalRef}>
-      <AnimatePresence>
-        {backdrop && visible && (
-          <Backdrop
-            key="backdrop"
-            zIndex="modal"
-            {...(typeof backdrop === 'object' ? backdrop : {})}
-          />
-        )}
-      </AnimatePresence>
-      <Flex
-        data-test-id="modal-backdrop"
-        ref={containerRef}
-        position="fixed"
-        top="0"
-        bottom="0"
-        left="0"
-        right="var(--scrollbar-size, 0)"
-        justify="center"
-        align="start"
-        overflowY="auto"
-        css={css`
-          z-index: ${theme.zIndex.modal};
-        `}
-        style={{pointerEvents: visible ? 'auto' : 'none'}}
-        onClick={backdrop ? clickClose : undefined}
-      >
-        <TooltipContext
-          value={{
-            // To ensure tooltips within the modal remain interactive (e.g., clickable or selectable),
-            // they need to be rendered inside the modal's DOM node.
-            container: portal,
-          }}
+    // React Aria overlays, like BottomSheet, must render inside the focus trap.
+    <UNSAFE_PortalProvider getContainer={getPortalContainer}>
+      <ContainerQueryProvider elementRef={portalRef}>
+        <AnimatePresence>
+          {backdrop && visible && (
+            <Backdrop
+              key="backdrop"
+              zIndex="modal"
+              {...(typeof backdrop === 'object' ? backdrop : {})}
+            />
+          )}
+        </AnimatePresence>
+        <Flex
+          data-test-id="modal-backdrop"
+          ref={containerRef}
+          position="fixed"
+          top="0"
+          bottom="0"
+          left="0"
+          right="var(--scrollbar-size, 0)"
+          justify="center"
+          align="start"
+          overflowY="auto"
+          css={css`
+            z-index: ${theme.zIndex.modal};
+          `}
+          style={{pointerEvents: visible ? 'auto' : 'none'}}
+          onClick={backdrop ? clickClose : undefined}
         >
-          <AnimatePresence>
-            {visible && (
-              <MotionContainer
-                role="dialog"
-                aria-modal
-                width="640px"
-                maxWidth="100%"
-                pointerEvents="auto"
-                padding={{zero: 'xl lg', '3xl': '3xl xl'}}
-                css={[
-                  css`
-                    margin-top: 64px;
-                    @container (min-width: ${theme.container['3xl']}) {
-                      margin-top: 50px;
-                    }
-                  `,
-                  options.modalCss,
-                ]}
-                initial={{opacity: 0, scale: 0.98}}
-                animate={{opacity: 1, scale: 1}}
-                exit={{
-                  opacity: 0,
-                  scale: 0.99,
-                  transition: theme.motion.framer.exit.fast,
-                }}
-                transition={theme.motion.framer.enter.moderate}
-              >
-                <Surface variant="overlay" elevation="high">
-                  {p => (
-                    <Container
-                      role="document"
-                      position="relative"
-                      padding={{zero: '3xl 2xl', '3xl': '3xl'}}
-                      {...p}
-                    >
-                      <Boundary
-                        resetKey={modalId}
-                        onDismiss={onCloseButtonClick}
-                        header={
-                          <Header>
-                            <Heading as="h2">{t('Something went wrong')}</Heading>
-                          </Header>
-                        }
+          <TooltipContext
+            value={{
+              // To ensure tooltips within the modal remain interactive (e.g., clickable or selectable),
+              // they need to be rendered inside the modal's DOM node.
+              container: portal,
+            }}
+          >
+            <AnimatePresence>
+              {visible && (
+                <MotionContainer
+                  role="dialog"
+                  aria-modal
+                  width="640px"
+                  maxWidth="100%"
+                  pointerEvents="auto"
+                  padding={{zero: 'xl lg', '3xl': '3xl xl'}}
+                  css={[
+                    css`
+                      margin-top: 64px;
+                      @container (min-width: ${theme.container['3xl']}) {
+                        margin-top: 50px;
+                      }
+                    `,
+                    options.modalCss,
+                  ]}
+                  initial={{opacity: 0, scale: 0.98}}
+                  animate={{opacity: 1, scale: 1}}
+                  exit={{
+                    opacity: 0,
+                    scale: 0.99,
+                    transition: theme.motion.framer.exit.fast,
+                  }}
+                  transition={theme.motion.framer.enter.moderate}
+                >
+                  <Surface variant="overlay" elevation="high">
+                    {p => (
+                      <Container
+                        role="document"
+                        position="relative"
+                        padding={{zero: '3xl 2xl', '3xl': '3xl'}}
+                        {...p}
                       >
-                        <ModalContent renderer={renderer} renderProps={renderProps} />
-                      </Boundary>
-                    </Container>
-                  )}
-                </Surface>
-              </MotionContainer>
-            )}
-          </AnimatePresence>
-        </TooltipContext>
-      </Flex>
-    </ContainerQueryProvider>,
+                        <Boundary
+                          resetKey={modalId}
+                          onDismiss={onCloseButtonClick}
+                          header={
+                            <Header>
+                              <Heading as="h2">{t('Something went wrong')}</Heading>
+                            </Header>
+                          }
+                        >
+                          <ModalContent renderer={renderer} renderProps={renderProps} />
+                        </Boundary>
+                      </Container>
+                    )}
+                  </Surface>
+                </MotionContainer>
+              )}
+            </AnimatePresence>
+          </TooltipContext>
+        </Flex>
+      </ContainerQueryProvider>
+    </UNSAFE_PortalProvider>,
     portal
   );
 }
