@@ -90,6 +90,8 @@ class SeerContextOAuthApiStep:
         )
         params = urlencode(
             {
+                # First, so that a provider's parameters can't replace the state or PKCE.
+                **self.app.authorize_params(),
                 "client_id": self.app.client_id,
                 "response_type": "code",
                 "state": state,

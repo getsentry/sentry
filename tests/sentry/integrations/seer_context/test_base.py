@@ -8,6 +8,8 @@ from typing import Any
 
 from responses import matchers
 
+from sentry.integrations.linear.client import LINEAR
+from sentry.integrations.linear.integration import LinearIntegration, LinearIntegrationProvider
 from sentry.integrations.seer_context.integration import (
     SeerContextIntegration,
     SeerContextIntegrationProvider,
@@ -60,6 +62,10 @@ class ProviderSpec:
         }
 
     @property
+    def organizations_method(self) -> str:
+        return self.app.organizations_request()["method"]
+
+    @property
     def redirect_path(self) -> str:
         return f"/extensions/{self.key}/setup/"
 
@@ -100,4 +106,28 @@ SUPABASE_SPEC = ProviderSpec(
     ),
 )
 
-SPECS = [SUPABASE_SPEC]
+
+def _linear_organizations(organizations: list[Any]) -> Any:
+    # Linear's GraphQL query returns one workspace. Several, which a grant can't cover, are
+    # given as a list, which Linear's app rejects like any other malformed response.
+    organization = organizations[0] if len(organizations) == 1 else organizations or None
+    return {"data": {"organization": organization}}
+
+
+LINEAR_SPEC = ProviderSpec(
+    app=LINEAR,
+    integration_cls=LinearIntegration,
+    provider_cls=LinearIntegrationProvider,
+    organization_id_field="id",
+    organization_metadata={"workspace_id": "linear-org"},
+    wrap_organizations=_linear_organizations,
+    token_client_params={"client_id": CLIENT_ID, "client_secret": CLIENT_SECRET},
+    token_client_headers={"Accept": "application/json"},
+    token_response_extra={"scope": "read write"},
+    revoke_status=200,
+    revoke_matcher=lambda refresh_token: matchers.urlencoded_params_matcher(
+        {"token": refresh_token, "token_type_hint": "refresh_token"}
+    ),
+)
+
+SPECS = [SUPABASE_SPEC, LINEAR_SPEC]

@@ -22,7 +22,12 @@ from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.silo import all_silo_test, assume_test_silo_mode
 from sentry.utils import json
 from sentry.utils.locking import UnableToAcquireLock
-from tests.sentry.integrations.seer_context.test_base import SPECS, SUPABASE_SPEC, ProviderSpec
+from tests.sentry.integrations.seer_context.test_base import (
+    LINEAR_SPEC,
+    SPECS,
+    SUPABASE_SPEC,
+    ProviderSpec,
+)
 
 MALFORMED_TOKEN_FIELDS: list[dict[str, Any]] = [
     {"access_token": ""},
@@ -182,7 +187,9 @@ class TestTokenRequests:
 class TestFetchOrganization:
     @responses.activate
     def test_identifies_the_authorized_organization(self, spec: ProviderSpec) -> None:
-        responses.add(responses.GET, spec.app.organizations_url, json=spec.organizations_body())
+        responses.add(
+            spec.organizations_method, spec.app.organizations_url, json=spec.organizations_body()
+        )
         assert spec.app.fetch_organization("token") == {
             "external_id": spec.external_id,
             "name": "Example",
@@ -206,7 +213,7 @@ class TestFetchOrganization:
         self, spec: ProviderSpec, organizations: Callable[[ProviderSpec], list[Any]]
     ) -> None:
         body = spec.wrap_organizations(organizations(spec))
-        responses.add(responses.GET, spec.app.organizations_url, json=body)
+        responses.add(spec.organizations_method, spec.app.organizations_url, json=body)
         with pytest.raises(IntegrationConfigurationError) as excinfo:
             spec.app.fetch_organization("token")
         assert str(excinfo.value) == spec.app.response_error
@@ -214,7 +221,7 @@ class TestFetchOrganization:
     @responses.activate
     @pytest.mark.parametrize("body", [{}, [], "not a list"])
     def test_rejects_malformed_organizations_response(self, spec: ProviderSpec, body: Any) -> None:
-        responses.add(responses.GET, spec.app.organizations_url, json=body)
+        responses.add(spec.organizations_method, spec.app.organizations_url, json=body)
         with pytest.raises(IntegrationConfigurationError) as excinfo:
             spec.app.fetch_organization("token")
         assert str(excinfo.value) == spec.app.response_error
@@ -222,7 +229,7 @@ class TestFetchOrganization:
     @responses.activate
     def test_rejects_grant_for_several_organizations(self, spec: ProviderSpec) -> None:
         responses.add(
-            responses.GET,
+            spec.organizations_method,
             spec.app.organizations_url,
             json=spec.organizations_body(spec.organization(), spec.organization("other-org")),
         )
@@ -240,21 +247,23 @@ class TestFetchOrganization:
         ],
     )
     def test_provider_errors(self, spec: ProviderSpec, status: int, message: str) -> None:
-        responses.add(responses.GET, spec.app.organizations_url, status=status)
+        responses.add(spec.organizations_method, spec.app.organizations_url, status=status)
         with pytest.raises(IntegrationConfigurationError) as excinfo:
             spec.app.fetch_organization("token")
         assert str(excinfo.value) == getattr(spec.app, message)
 
     @responses.activate
     def test_malformed_response(self, spec: ProviderSpec) -> None:
-        responses.add(responses.GET, spec.app.organizations_url, body="not json")
+        responses.add(spec.organizations_method, spec.app.organizations_url, body="not json")
         with pytest.raises(IntegrationConfigurationError) as excinfo:
             spec.app.fetch_organization("token")
         assert str(excinfo.value) == spec.app.response_error
 
     @responses.activate
     def test_network_error(self, spec: ProviderSpec) -> None:
-        responses.add(responses.GET, spec.app.organizations_url, body=requests.ConnectionError())
+        responses.add(
+            spec.organizations_method, spec.app.organizations_url, body=requests.ConnectionError()
+        )
         with pytest.raises(IntegrationConfigurationError) as excinfo:
             spec.app.fetch_organization("token")
         assert str(excinfo.value) == spec.app.unreachable_error
@@ -479,3 +488,11 @@ class TokenRefreshCases(TestCase):
 class SupabaseTokenRefreshTest(TokenRefreshCases):
     __test__ = True
     spec = SUPABASE_SPEC
+
+
+@all_silo_test
+@override_settings(**LINEAR_SPEC.settings)
+@freeze_time("2025-01-01T00:00:00Z")
+class LinearTokenRefreshTest(TokenRefreshCases):
+    __test__ = True
+    spec = LINEAR_SPEC

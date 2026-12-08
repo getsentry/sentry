@@ -67,7 +67,7 @@ class OAuthToken(BaseModel):
 
 
 class SeerContextOAuthApp(ABC):
-    """A provider's OAuth app that grants Seer read-only access to one provider organization.
+    """A provider's OAuth app that gives Seer access to one provider organization.
 
     Subclasses describe how the provider's OAuth endpoints differ; token storage, rotation
     and revocation are shared.
@@ -114,6 +114,19 @@ class SeerContextOAuthApp(ABC):
         if not client_id or not client_secret:
             raise IntegrationConfigurationError(f"{self.name} OAuth is not configured in Sentry.")
         return client_id, client_secret
+
+    def authorize_params(self) -> dict[str, str]:
+        """Query parameters the provider needs in the authorization URL, such as scopes."""
+        return {}
+
+    def organizations_request(self) -> dict[str, Any]:
+        """The `method`, and any `json` body, of the request to `organizations_url`."""
+        return {"method": "GET"}
+
+    def organizations_error_status(self, body: Any) -> int | None:
+        """The HTTP status that an error in a 200 response's body stands for, for APIs such
+        as GraphQL that report authentication and permission errors there."""
+        return None
 
     @abstractmethod
     def token_request(
@@ -222,18 +235,22 @@ class SeerContextOAuthApp(ABC):
                 self.organizations_url,
                 headers={"Accept": "application/json", "Authorization": f"Bearer {access_token}"},
                 timeout=10,
+                **self.organizations_request(),
             )
         except (RestrictedIPAddress, RequestException):
             raise IntegrationConfigurationError(self.unreachable_error) from None
-        if response.status_code == 401:
-            raise IntegrationConfigurationError(self.authorization_error)
-        if response.status_code == 403:
-            raise IntegrationConfigurationError(self.permissions_error)
         try:
             body = orjson.loads(safe_urlread(response))
         except orjson.JSONDecodeError:
             body = None
-        organizations = self.organizations(body) if response.status_code == 200 else None
+        status = response.status_code
+        if status == 200:
+            status = self.organizations_error_status(body) or status
+        if status == 401:
+            raise IntegrationConfigurationError(self.authorization_error)
+        if status == 403:
+            raise IntegrationConfigurationError(self.permissions_error)
+        organizations = self.organizations(body) if status == 200 else None
         if not organizations:
             raise IntegrationConfigurationError(self.response_error)
         if len(organizations) > 1:
