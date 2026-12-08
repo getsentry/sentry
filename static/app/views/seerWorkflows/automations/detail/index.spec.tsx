@@ -3,6 +3,8 @@ import {SeerWorkflowConfigFixture} from 'sentry-fixture/seerWorkflowConfig';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {
+  act,
+  cleanup,
   render,
   renderGlobalModal,
   screen,
@@ -13,6 +15,7 @@ import {
 
 import AutomationDetail from 'sentry/views/seerWorkflows/automations/detail';
 import type {SeerWorkflowConfigResponse} from 'sentry/views/seerWorkflows/types';
+import {AUTO_REFRESH_INTERVAL} from 'sentry/views/seerWorkflows/utils';
 
 /**
  * Resolves once the automation has loaded and the page header is shown
@@ -270,10 +273,70 @@ describe('AutomationDetail', () => {
     await userEvent.click(disable);
 
     await waitFor(() => {
-      expect(screen.getByRole('button', {name: 'Enable'})).toBeEnabled();
+      expect(screen.getByRole('button', {name: 'Enable'})).toHaveAttribute(
+        'aria-disabled',
+        'false'
+      );
     });
     expect(refresh).toHaveBeenCalled();
     expect(screen.getByText('Paused')).toBeInTheDocument();
+  });
+
+  describe('when polling for config updates', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(async () => {
+      try {
+        cleanup();
+        await act(() => jest.runOnlyPendingTimersAsync());
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('keeps a run loaded while a pause is saving when the next refresh fails', async () => {
+      const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+      const config = SeerWorkflowConfigFixture({id: '42', enabled: true, version: 1});
+      const paused = {...config, enabled: false, version: 2};
+      const saveResponse = Promise.withResolvers<void>();
+      mockConfig(config);
+      const save = MockApiClient.addMockResponse({
+        url: configUrl,
+        method: 'PUT',
+        body: paused,
+        asyncDelay: saveResponse.promise,
+      });
+      render(<AutomationDetail />, {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: '/organizations/org-slug/seer/automations/42/'},
+          route: '/organizations/:orgId/seer/automations/:automationId/',
+        },
+      });
+
+      await user.click(await screen.findByRole('button', {name: 'Disable'}));
+      expect(save).toHaveBeenCalled();
+      mockConfig({...paused, dateLastRun: '2026-12-08T15:00:00Z'});
+      await act(() => jest.advanceTimersByTimeAsync(AUTO_REFRESH_INTERVAL));
+      expect(await screen.findByText(/^Last run/)).toBeInTheDocument();
+
+      const refresh = MockApiClient.addMockResponse({
+        url: configsUrl,
+        statusCode: 500,
+        match: [MockApiClient.matchQuery({id: ['42']})],
+      });
+      saveResponse.resolve();
+      await waitFor(() => {
+        expect(screen.getByRole('button', {name: 'Enable'})).toHaveAttribute(
+          'aria-disabled',
+          'false'
+        );
+      });
+      expect(refresh).toHaveBeenCalled();
+      expect(screen.getByText(/^Last run/)).toBeInTheDocument();
+    });
   });
 
   it('runs the automation now', async () => {

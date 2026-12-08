@@ -113,11 +113,23 @@ export function useUpdateConfig({configId}: {configId: string}) {
             ...previous,
             json: {
               ...previous.json,
-              configs: previous.json.configs.map(config =>
-                config.id === updated.id && config.version <= updated.version
-                  ? updated
-                  : config
-              ),
+              configs: previous.json.configs.map(config => {
+                if (config.id !== updated.id || config.version > updated.version) {
+                  return config;
+                }
+
+                // Runs can change between responses with the same config version.
+                const {dateLastRun, lastRunStatus} = config;
+                if (
+                  dateLastRun &&
+                  (!updated.dateLastRun ||
+                    Date.parse(dateLastRun) > Date.parse(updated.dateLastRun))
+                ) {
+                  return {...updated, dateLastRun, lastRunStatus};
+                }
+
+                return updated;
+              }),
             },
           }
       );
