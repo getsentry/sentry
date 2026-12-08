@@ -1,4 +1,5 @@
 from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -8,6 +9,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.serializers import serialize
+from sentry.api.serializers.rest_framework.error_codes import with_error_code
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
     RESPONSE_FORBIDDEN,
@@ -29,6 +31,7 @@ from sentry.workflow_engine.endpoints.serializers.workflow_serializer import (
     WorkflowSerializerResponse,
 )
 from sentry.workflow_engine.endpoints.validators.base.workflow import WorkflowValidator
+from sentry.workflow_engine.endpoints.validators.error_codes import WORKFLOW_ERROR_CODES
 from sentry.workflow_engine.endpoints.validators.utils import (
     can_edit_workflows,
     enforce_workflow_edit_permissions,
@@ -110,7 +113,10 @@ class OrganizationWorkflowDetailsEndpoint(OrganizationWorkflowEndpoint):
             },
         )
 
-        validator.is_valid(raise_exception=True)
+        if not validator.is_valid():
+            raise serializers.ValidationError(
+                with_error_code(validator.errors, WORKFLOW_ERROR_CODES)
+            )
         validator.update(workflow, validator.validated_data)
 
         create_audit_entry(
