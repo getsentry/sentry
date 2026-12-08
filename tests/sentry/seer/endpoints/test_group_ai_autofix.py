@@ -73,6 +73,7 @@ from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_snuba
 from sentry.types.activity import ActivityType
+from sentry.utils.cache import cache
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 # Note: Detailed tests for the implementation of functions in seer/autofix.py
@@ -736,6 +737,85 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert response.status_code == 202, response.data
         assert response.data["run_id"] == 123
         mock_trigger_explorer.assert_called_once()
+
+    @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state")
+    @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
+    def test_post_new_run_returns_409_while_latest_run_processing(
+        self, mock_trigger_explorer: MagicMock, mock_agent_state: MagicMock
+    ) -> None:
+        group = self.create_group()
+        run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
+        mock_agent_state.return_value = SeerRunState(
+            run_id=123, blocks=[], status="processing", updated_at="2024-01-01T00:00:00Z"
+        )
+
+        self.login_as(user=self.user)
+        response = self.client.post(
+            self._get_url(group.id), data={"step": "root_cause"}, format="json"
+        )
+
+        assert response.status_code == 409, response.data
+        assert response.data["code"] == "run_in_flight"
+        assert response.data["run_id"] == 123
+        assert response.data["sentry_run_id"] == str(run.uuid)
+        mock_trigger_explorer.assert_not_called()
+
+    @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state")
+    @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
+    def test_post_new_run_starts_when_latest_run_finished(
+        self, mock_trigger_explorer: MagicMock, mock_agent_state: MagicMock
+    ) -> None:
+        group = self.create_group()
+        mock_trigger_explorer.return_value = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=124
+        )
+        mock_agent_state.return_value = self._state(123, single_run=False)
+
+        self.login_as(user=self.user)
+        response = self.client.post(
+            self._get_url(group.id), data={"step": "root_cause"}, format="json"
+        )
+
+        assert response.status_code == 202, response.data
+        mock_trigger_explorer.assert_called_once()
+
+    @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state")
+    @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
+    def test_post_new_run_starts_when_latest_state_lookup_fails(
+        self, mock_trigger_explorer: MagicMock, mock_agent_state: MagicMock
+    ) -> None:
+        group = self.create_group()
+        mock_trigger_explorer.return_value = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=124
+        )
+        mock_agent_state.side_effect = SeerPermissionError("boom")
+
+        self.login_as(user=self.user)
+        response = self.client.post(
+            self._get_url(group.id), data={"step": "root_cause"}, format="json"
+        )
+
+        assert response.status_code == 202, response.data
+        mock_trigger_explorer.assert_called_once()
+
+    @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state", return_value=None)
+    @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
+    def test_post_new_run_returns_409_when_another_start_is_claimed(
+        self, mock_trigger_explorer: MagicMock, mock_agent_state: MagicMock
+    ) -> None:
+        group = self.create_group()
+        cache.set(f"autofix:new-run:{group.id}", True, 10)
+
+        self.login_as(user=self.user)
+        response = self.client.post(
+            self._get_url(group.id), data={"step": "root_cause"}, format="json"
+        )
+
+        assert response.status_code == 409, response.data
+        assert response.data["code"] == "run_in_flight"
+        assert "run_id" not in response.data
+        assert "sentry_run_id" not in response.data
+        mock_trigger_explorer.assert_not_called()
 
     def _mint_agent_token(self) -> str:
         self.login_as(user=self.user)

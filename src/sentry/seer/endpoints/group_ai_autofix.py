@@ -111,6 +111,7 @@ from sentry.seer.models import UNKNOWN_RUN_ID_FOR_GROUP, SeerPermissionError
 from sentry.types.activity import ActivityType
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.utils import metrics
+from sentry.utils.cache import cache
 from sentry.utils.http import is_mcp_request
 
 logger = logging.getLogger(__name__)
@@ -153,7 +154,8 @@ class AutofixConflictResponse(TypedDict):
                 "Set when a client can act on the conflict. `scm_integration_required` and "
                 "`repos_not_linked` mean the organization or project must finish Seer setup "
                 "before a new run can start. `run_in_flight` means a step is already running "
-                "for the run in `run_id`, so poll it instead of retrying"
+                "for the run in `run_id` (or a run is already running on this issue), so poll "
+                "it instead of retrying"
             ),
         ]
     ]
@@ -594,6 +596,26 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                             },
                             status=status.HTTP_409_CONFLICT,
                         )
+
+                    in_flight: dict[str, Any] = {
+                        "detail": "An autofix run is already running for this issue",
+                        "code": RUN_IN_FLIGHT_CODE,
+                    }
+                    try:
+                        latest_state = get_autofix_agent_state(group.organization, group.id)
+                    except Exception:
+                        logger.exception(
+                            "autofix.new_run.in_flight_check_failed", extra={"group_id": group.id}
+                        )
+                        latest_state = None
+                    if latest_state is not None and latest_state.status == "processing":
+                        in_flight_run = get_seer_run(latest_state.run_id, group.organization)
+                        in_flight["run_id"] = latest_state.run_id
+                        if in_flight_run is not None:
+                            in_flight["sentry_run_id"] = str(in_flight_run.uuid)
+                        return Response(in_flight, status=status.HTTP_409_CONFLICT)
+                    if not cache.add(f"autofix:new-run:{group.id}", True, timeout=10):
+                        return Response(in_flight, status=status.HTTP_409_CONFLICT)
 
                 billing_feature: int | None = None
                 if resolved_run_id is not None:
