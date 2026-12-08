@@ -812,7 +812,9 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         self.organization.save()
         with outbox_runner():
             account = self.create_service_account(
-                organization=self.organization, project_ids=[self.project.id]
+                organization=self.organization,
+                project_ids=[self.project.id],
+                scope_list=["org:read", "seer:write"],
             )
         self.config.update(service_account_id=account.id)
 
