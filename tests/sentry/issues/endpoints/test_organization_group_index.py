@@ -4013,6 +4013,33 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         assert GroupResolution.has_resolution(group=group, release=release_2)
         assert not GroupResolution.has_resolution(group=group, release=release_3)
 
+    def test_set_resolved_in_missing_release(self) -> None:
+        group = self.create_group(status=GroupStatus.UNRESOLVED)
+
+        self.login_as(user=self.user)
+
+        response = self.get_response(
+            qs_params={"id": group.id}, status="resolved", statusDetails={"inRelease": "missing"}
+        )
+        assert response.status_code == 400
+        assert response.data["statusDetails"]["inRelease"] == [
+            "Unable to find a release with the given version."
+        ]
+        assert response.data["code"] == "release_not_found"
+        assert Group.objects.get(id=group.id).status == GroupStatus.UNRESOLVED
+
+    def test_set_resolved_in_next_release_without_releases(self) -> None:
+        group = self.create_group(status=GroupStatus.UNRESOLVED)
+
+        self.login_as(user=self.user)
+
+        response = self.get_response(
+            qs_params={"id": group.id}, status="resolved", statusDetails={"inNextRelease": True}
+        )
+        assert response.status_code == 400
+        assert response.data["code"] == "no_releases"
+        assert Group.objects.get(id=group.id).status == GroupStatus.UNRESOLVED
+
     def test_set_resolved_in_next_release(self) -> None:
         release = Release.objects.create(organization_id=self.project.organization_id, version="a")
         release.add_project(self.project)
@@ -4177,6 +4204,7 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
             response.data["statusDetails"]["inCommit"]["commit"][0]
             == "Unable to find the given commit."
         )
+        assert response.data["code"] == "commit_not_found"
         assert not GroupHistory.objects.filter(
             group=group, status=GroupHistoryStatus.SET_RESOLVED_IN_COMMIT
         ).exists()
