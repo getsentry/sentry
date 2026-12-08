@@ -1,6 +1,4 @@
 import {isValidElement, memo, useRef, useState} from 'react';
-import type {Theme} from '@emotion/react';
-import {withTheme} from '@emotion/react';
 import {IconWarning} from '@sentry/icons/warning';
 import type {
   EChartsOption,
@@ -13,7 +11,7 @@ import type {Location, Query} from 'history';
 import isEqual from 'lodash/isEqual';
 import {parseAsString, useQueryState} from 'nuqs';
 
-import {resolveTheme} from '@sentry/scraps/theme';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {Client} from 'sentry/api';
 import {useDroppedDataBand} from 'sentry/components/droppedData/band/useDroppedDataBand';
@@ -67,7 +65,6 @@ type ChartProps = {
   previousSeriesNames: string[];
   reloading: boolean;
   stacked: boolean;
-  theme: Theme;
   timeseriesData: Series[];
   yAxis: string;
   zoomRenderProps: ZoomRenderProps;
@@ -107,7 +104,6 @@ type ChartProps = {
 };
 
 function Chart({
-  theme: themeProp,
   loading: _loading,
   reloading: _reloading,
   yAxis,
@@ -135,7 +131,7 @@ function Chart({
   droppedData,
   ...props
 }: ChartProps) {
-  const theme = resolveTheme(themeProp);
+  const theme = useResolvedTheme();
   const [seriesSelection, setSeriesSelection] = useState<Record<string, boolean>>({});
   const chartRef = useRef<ReactEchartsRef>(null);
   const droppedDataBand = useDroppedDataBand({droppedData});
@@ -301,7 +297,7 @@ function Chart({
   );
 }
 
-const ThemedChart = memo(withTheme(Chart), (prevProps, nextProps) => {
+const MemoizedChart = memo(Chart, (prevProps, nextProps) => {
   if (nextProps.reloading || !nextProps.timeseriesData) {
     return true;
   }
@@ -588,7 +584,7 @@ export function EventsChart(props: EventsChartProps) {
 
                   {isValidElement(chartHeader) && chartHeader}
 
-                  <ThemedChart
+                  <MemoizedChart
                     forceChartType={forceChartType}
                     zoomRenderProps={zoomRenderProps}
                     loading={loading || !!loadingAdditionalSeries}

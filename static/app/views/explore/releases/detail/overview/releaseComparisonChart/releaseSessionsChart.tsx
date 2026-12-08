@@ -1,11 +1,10 @@
 import {Component} from 'react';
 import type {Theme} from '@emotion/react';
-import {withTheme} from '@emotion/react';
 import type {Location} from 'history';
 import round from 'lodash/round';
 
 import {InfoTip} from '@sentry/scraps/info';
-import {resolveTheme} from '@sentry/scraps/theme';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
@@ -54,7 +53,7 @@ type Props = {
   utc?: boolean;
 };
 
-class ReleaseSessionsChart extends Component<Props> {
+class BaseReleaseSessionsChart extends Component<Props> {
   formatTooltipValue = (value: string | number | null, label?: string) => {
     if (label && Object.values(releaseMarkLinesLabels).includes(label)) {
       return '';
@@ -683,15 +682,8 @@ class ReleaseSessionsChart extends Component<Props> {
   }
 }
 
-function WithLocation(props: Omit<Props, 'location'>) {
+export function ReleaseSessionsChart(props: Omit<Props, 'location' | 'theme'>) {
   const location = useLocation();
-  return (
-    <ReleaseSessionsChart
-      {...props}
-      theme={resolveTheme(props.theme)}
-      location={location}
-    />
-  );
+  const theme = useResolvedTheme();
+  return <BaseReleaseSessionsChart {...props} theme={theme} location={location} />;
 }
-
-export default withTheme(WithLocation);
