@@ -361,7 +361,7 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
         <Flex>
           <Button
             variant="primary"
-            icon={<IconRefresh />}
+            icon={stoppedStep === 'pr_iteration' ? undefined : <IconRefresh />}
             disabled={!canReset}
             tooltipProps={{title: outOfCreditsRetry.tooltip}}
             onClick={() =>
