@@ -234,7 +234,6 @@ function MetricDefaultCell({
   const shouldRemoveAddFilter = source === 'issueDetails';
   const discoverColumn: TableColumn<keyof TableDataRow> = {
     column: {field, kind: 'field'},
-    // CellAction filters on the column name
     name: isMetricValue && valueFilterKey ? valueFilterKey : field,
     key: field,
     isSortable: true,

@@ -94,7 +94,6 @@ export function MetricsSamplesTable({
         [TraceMetricKnownFieldKey.METRIC_VALUE]: Number(row[attribute]),
       }))
     : data;
-  // Filters take the number form of the attribute
   const valueFilterKey = attribute?.replace(',percentage]', ',number]');
 
   return (
