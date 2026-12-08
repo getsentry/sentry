@@ -88,7 +88,14 @@ def maintain_issue_merge_and_unmerge_operations() -> None:
 def operation_page[T: tuple[object, ...]](
     operations: QuerySet[Model, T], key: str, size: int
 ) -> Iterator[T]:
-    """Page newest first without starving older rows. The first selected field must be the ID."""
+    """Yield up to `size` eligible operations in descending ID order.
+
+    If another page remains, cache the last yielded ID so the next run starts
+    below it. This gives older operations a turn even when newer ones are still
+    eligible. After the last page, the next run starts from the newest ID again.
+
+    The first field in each row must be the operation ID used for pagination.
+    """
     if size <= 0:
         return
     before_id = cache.get(key)
@@ -105,31 +112,26 @@ def operation_page[T: tuple[object, ...]](
 def recover_stalled_operations(
     kind: str, model: type[IssueMergeOperation] | type[IssueUnmergeOperation], size: int
 ) -> None:
-    queued = Q(status=OperationStatus.QUEUED)
-    if model is IssueMergeOperation:
-        # The merge worker needs the eventstream state saved when the request was accepted.
-        queued &= Q(batch_cursor__has_key="eventstream_state")
-    eligible = Q(historical_cutoff__isnull=True) & (
-        queued
-        | Q(status=OperationStatus.MOVING, worker_token__isnull=False, lease_expires_at__lte=Now())
+    eligible = Q(status=OperationStatus.QUEUED) | Q(
+        status=OperationStatus.MOVING, lease_expires_at__lte=Now()
     )
     if model is IssueUnmergeOperation:
         eligible |= REFRESH_READY_TO_CLAIM
     stalled = model.objects.filter(eligible, date_updated__lte=Now() - DISPATCH_GRACE)
     rows = stalled.values_list(
-        "id", "project_id", "status", "date_updated", "retries_without_progress", "batch_cursor"
+        "id", "project_id", "status", "retries_without_progress", "batch_cursor"
     )
-    for operation_id, project_id, status, updated_at, retries, cursor in operation_page(
+    for operation_id, project_id, status, retries, cursor in operation_page(
         rows, f"issue-merge-recovery:before-id:{kind}", size
     ):
         if killswitch_matches_context(f"{kind}.killswitch-projects", {"project_id": project_id}):
             continue
 
-        # Recheck the lease and last update. A worker may have advanced or another
-        # maintenance tick may already have dispatched a retry from this cursor.
-        unchanged = stalled.filter(id=operation_id, date_updated=updated_at)
+        # The worker may have renewed its lease or committed a batch since the scan.
+        # Only retry or mark it as needing attention if the row is still stalled.
+        still_stalled = stalled.filter(id=operation_id)
         if retries >= MAX_RECOVERY_ATTEMPTS:
-            if unchanged.update(
+            if still_stalled.update(
                 status=OperationStatus.NEEDS_ATTENTION,
                 lease_expires_at=None,
                 worker_token=None,
@@ -149,13 +151,15 @@ def recover_stalled_operations(
                     },
                 )
             continue
-        if unchanged.update(retries_without_progress=retries + 1, date_updated=Now()):
-            if status == OperationStatus.REFRESHING_SOURCE:
-                refresh_unmerge_source_group_records.delay(project_id, operation_id)
-            elif model is IssueMergeOperation:
-                run_merge_operation.delay(project_id, operation_id)
-            else:
-                run_unmerge_operation.delay(project_id, operation_id)
+        # Record the attempt before dispatch so a missed delivery also counts.
+        if not still_stalled.update(retries_without_progress=retries + 1, date_updated=Now()):
+            continue
+        if status == OperationStatus.REFRESHING_SOURCE:
+            refresh_unmerge_source_group_records.delay(project_id, operation_id)
+        elif model is IssueMergeOperation:
+            run_merge_operation.delay(project_id, operation_id)
+        else:
+            run_unmerge_operation.delay(project_id, operation_id)
 
 
 @instrumented_task(

@@ -235,7 +235,7 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
 
     def test_recovery_skips_tracking_only_active_and_historical_work(self) -> None:
         overdue = before_now(minutes=20)
-        merge = self.create_issue_merge_operation([1], 2)
+        complete = self.create_merge_for_polling(OperationStatus.COMPLETE)
         legacy_in_flight = self.create_issue_unmerge_operation(
             4,
             ["b" * 32],
@@ -258,7 +258,7 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
             ["d" * 32],
             status=OperationStatus.NEEDS_ATTENTION,
         )
-        for operation in (merge, legacy_in_flight, live, waiting, repair):
+        for operation in (complete, legacy_in_flight, live, waiting, repair):
             operation.update(date_updated=overdue)
         with (
             self.options(
@@ -275,7 +275,7 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
         run_merge.assert_not_called()
         run_unmerge.assert_not_called()
         poll.assert_called_once_with("merge", waiting.id, waiting.project_id)
-        for operation in (merge, legacy_in_flight, live, waiting, repair):
+        for operation in (complete, legacy_in_flight, live, waiting, repair):
             operation.refresh_from_db()
             assert operation.retries_without_progress == 0
 
