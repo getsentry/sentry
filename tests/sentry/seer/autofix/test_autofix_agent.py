@@ -25,6 +25,7 @@ from sentry.seer.agent.client_models import (
 )
 from sentry.seer.autofix.analytics import record_autofix_event
 from sentry.seer.autofix.autofix_agent import (
+    _REPO_PIN_MAX_WORKERS,
     SEER_FIXES_SENTRY_ISSUE_MARKER,
     _build_repo_pins,
     build_pr_description_suffix,
@@ -1197,7 +1198,7 @@ class TestBuildRepoPins(TestCase):
     def test_caps_the_pool_and_queues_the_other_repos(
         self, mock_scm_new: MagicMock, mock_executor: MagicMock
     ) -> None:
-        repo_count = MAX_SEER_REPOS_PER_PROJECT + 2
+        repo_count = _REPO_PIN_MAX_WORKERS + 2
         for i in range(repo_count):
             self._make_repo_and_projectrepo(name=f"repo-{i}", external_id=str(i))
         mock_scm_new.return_value = _make_scm_mock(
@@ -1207,7 +1208,7 @@ class TestBuildRepoPins(TestCase):
 
         result = _build_repo_pins(self.group, AutofixReferrer.UNKNOWN)
 
-        assert mock_executor.call_args.kwargs["max_workers"] == MAX_SEER_REPOS_PER_PROJECT
+        assert mock_executor.call_args.kwargs["max_workers"] == _REPO_PIN_MAX_WORKERS
         assert result is not None
         assert list(result) == [f"owner/repo-{i}" for i in range(repo_count)]
 

@@ -70,7 +70,6 @@ from sentry.seer.autofix.single_run import (
 from sentry.seer.autofix.steps import AutofixStep
 from sentry.seer.autofix.types import AutofixHandoffResponse
 from sentry.seer.autofix.utils import (
-    MAX_SEER_REPOS_PER_PROJECT,
     AutofixStoppingPoint,
     get_agentic_triage_cohort,
     get_event_matched_project_repo_ids,
@@ -103,6 +102,9 @@ if TYPE_CHECKING:
     from sentry.users.services.user import RpcUser
 
 logger = logging.getLogger(__name__)
+
+# Most provider calls a single autofix kickoff makes at once while pinning repos.
+_REPO_PIN_MAX_WORKERS = 8
 
 
 class StepConfig:
@@ -416,8 +418,8 @@ def _build_repo_pins(group: Group, referrer: AutofixReferrer) -> RepoPins | None
     # import back into sentry.seer.autofix.
     from sentry.scm import factory as scm_factory
 
-    # Building a client reads the database, so it stays on this thread. Only the
-    # provider calls, one or two round trips per repo, run in the pool.
+    # Building a client reads the database, so do it on this thread and run
+    # only the provider calls (one or two per repo) in the pool.
     clients: list[tuple[SeerRepoDefinition, SourceCodeManager]] = []
     for repo in preference.repositories:
         if repo.repository_id is None:
@@ -437,11 +439,11 @@ def _build_repo_pins(group: Group, referrer: AutofixReferrer) -> RepoPins | None
 
     # Each repo's lookups are independent, so resolve them all at once: a kickoff
     # waits for the slowest repo instead of the sum of all of them. A project can
-    # still have more repos than the limit, so cap the pool to keep the burst of
-    # provider calls small; the extra repos queue until a worker is free.
+    # have many repos, so cap the pool to keep the burst of provider calls small;
+    # the extra repos queue until a worker is free.
     with ContextPropagatingThreadPoolExecutor(
         thread_name_prefix=__name__,
-        max_workers=min(len(clients), MAX_SEER_REPOS_PER_PROJECT),
+        max_workers=min(len(clients), _REPO_PIN_MAX_WORKERS),
     ) as executor:
         pins = list(executor.map(lambda client: _resolve_repo_pin(group, *client), clients))
 
