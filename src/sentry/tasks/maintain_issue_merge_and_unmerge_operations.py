@@ -6,6 +6,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from sentry import options
+from sentry.issues.merge_logging import log_operation, log_worker_errors
 from sentry.issues.models.issuemergeoperation import (
     REFRESH_READY_TO_CLAIM,
     IssueMergeOperation,
@@ -19,7 +20,6 @@ from sentry.taskworker.namespaces import issues_merge_tasks
 from sentry.types.cell import get_local_cell
 from sentry.utils import metrics
 
-logger = logging.getLogger("sentry.issues.merge_completion")
 MAX_WAIT_FOR_SNUBA = timedelta(hours=25)
 
 OPERATION_MODELS: dict[str, type[IssueMergeOperation] | type[IssueUnmergeOperation]] = {
@@ -109,16 +109,17 @@ def poll_issue_merge_operation(kind: str, operation_id: int, project_id: int) ->
     if operation is None or operation.historical_cutoff is None:
         return
 
-    if advance_if_events_moved(operation):
-        # This timer measures the historical event move. An unmerge still has to refresh its source.
-        metrics.timing(
-            "issue_merge.completion_check.time_to_completion",
-            (timezone.now() - operation.historical_cutoff).total_seconds(),
-            tags={"kind": kind},
-            sample_rate=1.0,
-        )
-        if isinstance(operation, IssueUnmergeOperation):
-            refresh_unmerge_source_group_records.delay(project_id, operation_id)
+    with log_worker_errors(operation, "wait_for_snuba"):
+        if advance_if_events_moved(operation):
+            # This timer measures the historical event move. An unmerge still has to refresh its source.
+            metrics.timing(
+                "issue_merge.completion_check.time_to_completion",
+                (timezone.now() - operation.historical_cutoff).total_seconds(),
+                tags={"kind": kind},
+                sample_rate=1.0,
+            )
+            if isinstance(operation, IssueUnmergeOperation):
+                refresh_unmerge_source_group_records.delay(project_id, operation_id)
 
 
 def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperation) -> bool:
@@ -127,18 +128,29 @@ def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperati
         return False
 
     if operation.check_for_snuba_completion():
-        return operation.on_snuba_completion()
+        if not operation.on_snuba_completion():
+            return False
+        status = (
+            OperationStatus.COMPLETE
+            if isinstance(operation, IssueMergeOperation)
+            else OperationStatus.REFRESHING_SOURCE
+        )
+        log_operation(
+            operation,
+            "issue_move.snuba_confirmed",
+            status=status,
+            historical_cutoff=operation.historical_cutoff.isoformat(),
+        )
+        return True
     if timezone.now() < operation.historical_cutoff + MAX_WAIT_FOR_SNUBA:
         return False
 
     if operation.update_if_waiting_for_snuba(status=OperationStatus.NEEDS_ATTENTION):
-        logger.warning(
-            "issue_merge.completion_check.needs_attention",
-            extra={
-                "model": type(operation).__name__,
-                "operation_id": operation.id,
-                "project_id": operation.project_id,
-                "historical_cutoff": operation.historical_cutoff.isoformat(),
-            },
+        log_operation(
+            operation,
+            "issue_move.needs_attention",
+            level=logging.WARNING,
+            reason="snuba_timeout",
+            historical_cutoff=operation.historical_cutoff.isoformat(),
         )
     return False

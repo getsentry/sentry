@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from django.db import connections
+from django.db import connections, router, transaction
 
 from sentry import buffer, eventstream
 from sentry.issues.models.groupderiveddata import GroupDerivedData
@@ -137,6 +137,34 @@ class ResumableMergeTest(TestCase):
         assert operation.sample_event_ids_by_source == samples
         assert operation.historical_cutoff == cutoff
         assert operation.status == OperationStatus.WAITING_FOR_SNUBA
+
+    def test_batch_progress_is_logged_only_after_commit(self) -> None:
+        source, survivor = self.create_group(), self.create_group()
+        group_hash = GroupHash.objects.create(project=self.project, group=source, hash="b" * 32)
+        operation = self.create_merge([source], survivor)
+        operation.update(
+            batch_cursor={"eventstream_state": {}, "source_index": 0},
+            sample_event_ids_by_source={str(source.id): None},
+        )
+        db = router.db_for_write(IssueMergeOperation)
+        with (
+            patch.object(run_merge_operation, "delay"),
+            self.assertLogs("sentry.issues.merge_logging", level="INFO") as logs,
+            self.captureOnCommitCallbacks(using=db, execute=True),
+        ):
+            with pytest.raises(RuntimeError), transaction.atomic(using=db):
+                run_merge_operation(self.project.id, operation.id)
+                raise RuntimeError("roll back the batch")
+            run_merge_operation(self.project.id, operation.id)
+
+        [batch] = [record for record in logs.records if record.msg == "issue_move.batch_complete"]
+        fields = vars(batch)
+        assert fields["operation_id"] == operation.id
+        assert fields["kind"] == "merge"
+        assert fields["source_group_id"] == source.id
+        assert fields["destination_group_id"] == survivor.id
+        assert fields["rows_processed"] == 1
+        assert fields["last_object_id"] == group_hash.id
 
     def test_uncertain_send_waits_for_polling_without_resending(self) -> None:
         state = {"transaction_id": "saved"}
