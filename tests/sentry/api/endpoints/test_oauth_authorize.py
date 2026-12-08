@@ -371,6 +371,9 @@ class OAuthAuthorizePostTest(APITestCase):
             format="multipart",
         )
         assert exchanged.status_code == 200
+        # The token acts as the account, so the approver's identity stays out of the response.
+        assert "user" not in exchanged.json()
+        assert exchanged.json()["service_account_id"] == str(service_account.id)
         token = ApiToken.objects.get(application=self.application)
         assert token.user_id == self.user.id
         assert token.scoping_organization_id == organization.id
