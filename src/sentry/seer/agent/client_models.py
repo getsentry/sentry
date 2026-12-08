@@ -309,6 +309,13 @@ class AgentTurn:
                 return block
         return None
 
+    @property
+    def prompt_metadata(self) -> dict[str, str]:
+        """The metadata sent with the turn's user message."""
+        if not self.blocks or self.blocks[0].message.role != "user":
+            return {}
+        return self.blocks[0].message.metadata or {}
+
     def get_code_mode_calls(self) -> list[LibCallRecord]:
         """Every library call the agent made in the turn, in order."""
         calls: list[LibCallRecord] = []
