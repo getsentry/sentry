@@ -14,17 +14,19 @@ describe('makeSeerLocation', () => {
   const withoutPage = OrganizationFixture({features: []});
 
   it('points at the issue details drawer without the feature', () => {
-    expect(readSeerDestination({organization: withoutPage, groupId: '101'})).toEqual({
-      pathname: '/organizations/org-slug/issues/101/',
-      query: {seerDrawer: 'true'},
+    const {pathname, search} = makeSeerLocation({
+      organization: withoutPage,
+      groupId: '101',
     });
+    expect(pathname).toBe('/organizations/org-slug/issues/101/');
+    expect(search).toMatch(/^\?[^?]/);
+    expect(qs.parse(search)).toEqual({seerDrawer: 'true'});
   });
 
   it('points at the standalone page with the feature', () => {
-    expect(readSeerDestination({organization: withPage, groupId: '101'})).toEqual({
-      pathname: '/organizations/org-slug/issues/101/autofix/',
-      query: {},
-    });
+    const {pathname, search} = makeSeerLocation({organization: withPage, groupId: '101'});
+    expect(pathname).toBe('/organizations/org-slug/issues/101/autofix/');
+    expect(search).toBe('');
   });
 
   it('carries an action through to either destination', () => {

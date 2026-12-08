@@ -95,7 +95,11 @@ describe('getGroupStatItems', () => {
       />
     );
 
-    expect(screen.getByText(formatAbbreviatedNumber(4321))).toBeVisible();
+    const count = screen.getByText(formatAbbreviatedNumber(4321));
+    expect(count).toBeVisible();
+    await userEvent.hover(count);
+    expect(await screen.findByText((4321).toLocaleString())).toBeVisible();
+    await userEvent.unhover(count);
     await userEvent.click(screen.getByRole('link', {name: 'Users (30d)'}));
 
     expect(router.location.pathname).toBe('/organizations/org-slug/issues/1/');
