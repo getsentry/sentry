@@ -554,6 +554,26 @@ class OrganizationGroupSearchViewsPostTest(APITestCase):
         ).exists()
 
     @with_feature({"organizations:issue-views": True})
+    def test_invalid_priority_value(self) -> None:
+        """A query that parses but names an unknown priority would 400 when the view opens."""
+        data = {
+            "name": "Unknown Priority View",
+            "query": "is:unresolved issue.priority:[critical, high]",
+            "querySort": "date",
+            "projects": [],
+            "environments": [],
+            "timeFilters": {"period": "14d"},
+        }
+
+        response = self.get_error_response(self.organization.slug, **data)
+        assert str(response.data["query"][0]) == (
+            "Invalid issue search query: Invalid priority value of 'critical'"
+        )
+        assert not GroupSearchView.objects.filter(
+            organization=self.organization, name="Unknown Priority View"
+        ).exists()
+
+    @with_feature({"organizations:issue-views": True})
     def test_create_view_with_issue_list_query(self) -> None:
         """The list form is how you match several issues; it must keep working."""
         data = {

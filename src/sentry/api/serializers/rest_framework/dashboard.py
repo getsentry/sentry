@@ -20,7 +20,7 @@ from sentry.apidocs.omissions import sentry_schema_serializer
 from sentry.constants import ALL_ACCESS_PROJECTS
 from sentry.discover.arithmetic import ArithmeticError, categorize_columns
 from sentry.exceptions import InvalidSearchQuery
-from sentry.issues.issue_search import parse_search_query
+from sentry.issues.issue_search import validate_issue_search_query
 from sentry.models.dashboard import Dashboard
 from sentry.models.dashboard_permissions import DashboardPermissions
 from sentry.models.dashboard_widget import (
@@ -415,7 +415,7 @@ class DashboardWidgetQuerySerializer(CamelSnakeSerializer[Dashboard]):
         }
 
         try:
-            parse_search_query(conditions, params=params)
+            validate_issue_search_query(conditions, params=params)
         except InvalidSearchQuery as err:
             # We don't know if the widget that this query belongs to is an
             # Issue widget or Discover widget. Pass the error back to the

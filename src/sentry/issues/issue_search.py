@@ -32,6 +32,7 @@ from sentry.models.project import Project
 from sentry.models.team import Team
 from sentry.search.events.constants import EQUALITY_OPERATORS, INEQUALITY_OPERATORS
 from sentry.search.events.filter import ParsedTerm, to_list
+from sentry.search.events.types import ParamsType
 from sentry.search.utils import (
     DEVICE_CLASS,
     get_teams_for_users,
@@ -322,6 +323,35 @@ value_converters: Mapping[str, ValueConverter] = {
     "detector": convert_detector_value,  # TODO - delete this once the UI has been updated
     "monitor": convert_detector_value,
 }
+
+# Keys whose converters check values against a fixed set of choices and need no
+# database or request state, so a stored query can be checked when it is saved.
+_FIXED_CHOICE_KEYS = frozenset(
+    {
+        "status",
+        "substatus",
+        "issue.category",
+        "issue.priority",
+        "issue.type",
+        "device.class",
+        "issue.seer_actionability",
+        "issue.progress",
+        "issue.autofix_state",
+    }
+)
+
+
+def validate_issue_search_query(query: str, params: ParamsType | None = None) -> None:
+    """
+    Raise `InvalidSearchQuery` for a query that would fail when it runs, such as
+    `issue.priority:critical`. `parse_search_query` alone checks syntax but not
+    these values. Values that resolve against the database, such as users and
+    releases, are not checked.
+    """
+    for search_filter in parse_search_query(query, params=params):
+        if isinstance(search_filter, SearchFilter) and search_filter.key.name in _FIXED_CHOICE_KEYS:
+            raw_value = cast(str | list[str], search_filter.value.raw_value)
+            value_converters[search_filter.key.name](to_list(raw_value), [], None, None)
 
 
 # makes testing easier for the common case
