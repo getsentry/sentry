@@ -136,6 +136,7 @@ const GroupExtra = styled('div')`
   grid-auto-flow: column dense;
   justify-content: start;
   align-items: center;
+  gap: ${p => p.theme.space.sm};
   position: relative;
   z-index: 1;
   color: ${p => p.theme.tokens.content.secondary};
@@ -156,7 +157,6 @@ const GroupExtra = styled('div')`
   /* Adds a 1px vertical separator between visible siblings, automatically
      skipping children that render null */
   & > * + * {
-    margin-left: ${p => p.theme.space.sm};
     padding-left: ${p => p.theme.space.sm};
     /* eslint-disable @sentry/scraps/use-semantic-token */
     background-image: linear-gradient(

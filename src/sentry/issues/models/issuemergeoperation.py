@@ -15,20 +15,29 @@ from sentry.backup.scopes import RelocationScope
 from sentry.db.models import BoundedBigIntegerField, FlexibleForeignKey, cell_silo_model
 from sentry.db.models.base import DefaultFieldsModel
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
+from sentry.issues.merge_completion import merge_samples_on_destination, unmerge_source_has_events
+from sentry.models.grouphash import GroupHash
 
 
 class OperationStatus(models.TextChoices):
     QUEUED = "queued"
     MOVING = "moving"
     WAITING_FOR_SNUBA = "waiting_for_snuba"
+    REFRESHING_SOURCE = "refreshing_source"
     COMPLETE = "complete"
     NEEDS_ATTENTION = "needs_attention"
+
+
+REFRESH_READY_TO_CLAIM = Q(status=OperationStatus.REFRESHING_SOURCE) & (
+    Q(lease_expires_at__isnull=True) | Q(lease_expires_at__lte=Now())
+)
 
 
 UNFINISHED_STATUSES = (
     OperationStatus.QUEUED,
     OperationStatus.MOVING,
     OperationStatus.WAITING_FOR_SNUBA,
+    OperationStatus.REFRESHING_SOURCE,
     OperationStatus.NEEDS_ATTENTION,
 )
 
@@ -63,37 +72,74 @@ class BaseIssueOperation(DefaultFieldsModel):
             ),
         ]
 
-    def claim(self, *, lease_duration: timedelta) -> UUID | None:
-        """Claim a queued move or replace an expired worker. Only one claimant wins."""
+    def claim(
+        self, *, lease_duration: timedelta, status: OperationStatus = OperationStatus.MOVING
+    ) -> UUID | None:
+        """Claim an available worker lease for the requested status."""
         token = uuid4()
+        if status == OperationStatus.MOVING:
+            eligible = Q(status=OperationStatus.QUEUED) | Q(
+                status=OperationStatus.MOVING, lease_expires_at__lte=Now()
+            )
+        elif status == OperationStatus.REFRESHING_SOURCE:
+            eligible = REFRESH_READY_TO_CLAIM
+        else:
+            return None
         claimed = (
             type(self)
-            .objects.filter(
-                Q(status=OperationStatus.QUEUED)
-                | Q(status=OperationStatus.MOVING, lease_expires_at__lte=Now()),
-                id=self.id,
-            )
+            .objects.filter(eligible, id=self.id)
             .update(
                 worker_token=token,
-                status=OperationStatus.MOVING,
+                status=status,
                 lease_expires_at=Now() + lease_duration,
                 date_updated=Now(),
             )
         )
         return token if claimed else None
 
+    def renew_move_lease(self, worker_token: UUID, lease_duration: timedelta) -> bool:
+        """A delayed batch may renew an expired lease until another worker claims it."""
+        return (
+            type(self)
+            .objects.filter(
+                project_id=self.project_id,
+                pk=self.pk,
+                status=OperationStatus.MOVING,
+                worker_token=worker_token,
+            )
+            .update(lease_expires_at=Now() + lease_duration)
+            == 1
+        )
+
+    def update_if_waiting_for_snuba(self, **fields: Any) -> bool:
+        """Update the operation only if it is still waiting for Snuba.
+
+        Return True if the row was updated, or False if it is no longer waiting.
+        """
+        return (
+            type(self)
+            .objects.filter(
+                project_id=self.project_id,
+                id=self.id,
+                status=OperationStatus.WAITING_FOR_SNUBA,
+            )
+            .update(worker_token=None, lease_expires_at=None, date_updated=Now(), **fields)
+            == 1
+        )
+
     @contextmanager
     def apply_batch(
         self,
         *,
         worker_token: UUID,
-        expected_cursor: dict[str, Any],
-        next_cursor: dict[str, Any],
+        next_cursor: dict[str, Any] | None = None,
         lease_duration: timedelta,
     ) -> Iterator[Self]:
-        """Commit the caller's local writes and the cursor in the same transaction."""
-        if expected_cursor == next_cursor:
-            raise ValueError("A batch must advance the cursor")
+        """Apply a batch only if the stored cursor still matches this instance.
+
+        Omit next_cursor when another field, such as destination_group_id or status,
+        records the progress.
+        """
         cls = type(self)
         with transaction.atomic(using=router.db_for_write(cls)):
             operation = cls.objects.select_for_update().get_or_none(
@@ -101,14 +147,14 @@ class BaseIssueOperation(DefaultFieldsModel):
                 status=OperationStatus.MOVING,
                 worker_token=worker_token,
                 lease_expires_at__gt=Now(),
-                batch_cursor=expected_cursor,
+                batch_cursor=self.batch_cursor,
             )
             if operation is None:
                 raise StaleOperationBatch(self.id)
             yield operation
             cls.objects.filter(pk=operation.pk).update(
-                batch_cursor=next_cursor,
-                lease_expires_at=Now() + lease_duration,
+                batch_cursor=operation.batch_cursor if next_cursor is None else next_cursor,
+                lease_expires_at=Now() + lease_duration if operation.worker_token else None,
                 retries_without_progress=0,
                 date_updated=Now(),
             )
@@ -127,6 +173,29 @@ class IssueMergeOperation(BaseIssueOperation):
         app_label = "sentry"
         db_table = "sentry_issuemergeoperation"
 
+    def check_for_snuba_completion(self) -> bool:
+        if not self.source_group_ids:
+            return False
+
+        samples = self.sample_event_ids_by_source
+        retained = []
+        for source_id in set(self.source_group_ids):
+            key = str(source_id)
+            # A missing key means we never sampled this source. A saved null
+            # means we checked it and found no retained event to wait for.
+            if key not in samples:
+                return False
+            sample = samples[key]
+            if sample is not None:
+                retained.append(sample)
+
+        return not retained or merge_samples_on_destination(
+            self.project, self.destination_group_id, retained
+        )
+
+    def on_snuba_completion(self) -> bool:
+        return self.update_if_waiting_for_snuba(status=OperationStatus.COMPLETE)
+
 
 @cell_silo_model
 class IssueUnmergeOperation(BaseIssueOperation):
@@ -138,6 +207,21 @@ class IssueUnmergeOperation(BaseIssueOperation):
     class Meta(BaseIssueOperation.Meta):
         app_label = "sentry"
         db_table = "sentry_issueunmergeoperation"
+
+    def check_for_snuba_completion(self) -> bool:
+        hashes = sorted(set(self.group_hashes))
+        if not hashes or self.destination_group_id is None or self.historical_cutoff is None:
+            return False
+        owned = GroupHash.objects.filter(
+            project_id=self.project_id, group_id=self.destination_group_id, hash__in=hashes
+        ).count()
+        # The hashes can already point at the destination while Snuba is still moving events.
+        return owned == len(hashes) and not unmerge_source_has_events(
+            self.project, self.source_group_id, hashes, self.historical_cutoff
+        )
+
+    def on_snuba_completion(self) -> bool:
+        return self.update_if_waiting_for_snuba(status=OperationStatus.REFRESHING_SOURCE)
 
 
 class UnfinishedIssueOperations(NamedTuple):

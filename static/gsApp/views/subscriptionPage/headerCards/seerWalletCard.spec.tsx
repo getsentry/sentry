@@ -82,7 +82,7 @@ describe('SeerWalletCard', () => {
     render(<SeerWalletCard organization={organization} />);
 
     expect(await screen.findByText('Paused until Nov 1')).toBeInTheDocument();
-    expect(screen.getByText('$0.00')).toBeInTheDocument();
+    expect(screen.getByText('-$0.20')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Set up'})).toBeInTheDocument();
   });
 

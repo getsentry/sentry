@@ -63,7 +63,7 @@ export function SeerWalletCard({organization}: {organization: Organization}) {
         </Flex>,
         <Stack key="balance" gap="xs">
           <Text size="xl" density="compressed" bold>
-            {displayPriceWithCents({cents: creditsToCents(Math.max(wallet.balance, 0))})}
+            {displayPriceWithCents({cents: creditsToCents(wallet.balance)})}
           </Text>
           {hasPurchasedCredits ? (
             <Flex align="center" gap="xs">
@@ -184,9 +184,7 @@ function CreditBreakdown({wallet}: {wallet: SeerWalletBalance}) {
       <Stack gap="xs">
         <Text size="sm" align="left" bold>
           {tct('[remaining] of included credits remaining', {
-            remaining: displayPriceWithCents({
-              cents: creditsToCents(Math.max(included.remaining, 0)),
-            }),
+            remaining: displayPriceWithCents({cents: creditsToCents(included.remaining)}),
           })}
         </Text>
         {included.resetsAt && (
@@ -202,7 +200,7 @@ function CreditBreakdown({wallet}: {wallet: SeerWalletBalance}) {
         <Text size="sm" align="left" bold>
           {tct('[remaining] of purchased credits remaining', {
             remaining: displayPriceWithCents({
-              cents: creditsToCents(Math.max(purchased.remaining, 0)),
+              cents: creditsToCents(purchased.remaining),
             }),
           })}
         </Text>

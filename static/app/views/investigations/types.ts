@@ -183,6 +183,7 @@ export type WorkflowReport = {
   elapsedSeconds?: number | null;
   error?: string | null;
   nextStepStatus?: string | null;
+  participants?: Array<{name: string; email?: string}>;
   pendingInputs?: Array<{inputId: string; nodeId: string; questions: string[]}>;
   phase?: InvestigationOrchestrationPhase;
   primaryHypothesisId?: string | null;

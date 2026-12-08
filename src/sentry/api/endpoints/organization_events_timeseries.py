@@ -8,13 +8,14 @@ from typing import Any
 
 import sentry_sdk
 from django.db import connections
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_sdk import traces
 
-from sentry import features, quotas
+from sentry import features, options, quotas
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
@@ -146,6 +147,15 @@ def record_dashboard_timeseries_result_size(
 
 
 INGESTION_DELAY_TIMEOUT = 1.0  # p99 returns in less than 1 second
+# Windows that ended longer ago than this have finished ingesting, so the lookup is skipped.
+INGESTION_DELAY_MAX_WINDOW_AGE = timedelta(hours=24)
+
+
+def _window_needs_ingestion_delay(snuba_params: SnubaParams) -> bool:
+    if not options.get("ingestion-delay.skip-for-past-windows"):
+        return True
+    end = snuba_params.end_date
+    return end >= timezone.now() - INGESTION_DELAY_MAX_WINDOW_AGE
 
 
 def _get_ingestion_delay_status_in_thread(
@@ -355,6 +365,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     if include_measured_ingestion_delay_metadata
                     and isinstance(dataset, type)
                     and issubclass(dataset, RPCBase)
+                    and _window_needs_ingestion_delay(snuba_params)
                     else None
                 )
                 # Memoized so the cache write and the response share one wait and one answer,

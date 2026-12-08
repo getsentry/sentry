@@ -208,6 +208,13 @@ class AuthConfigEndpointTest(APITestCase):
         assert response.status_code == 200
         assert response.data["canRegister"]
 
+    @override_settings(SENTRY_SIGNUP_URL="https://example.com/signup/")
+    def test_signup_url(self) -> None:
+        response = self.client.get(self.path)
+
+        assert response.status_code == 200
+        assert response.data["signupUrl"] == "https://example.com/signup/"
+
     def test_session_expired(self) -> None:
         self.client.cookies["session_expired"] = "1"
         response = self.client.get(self.path)

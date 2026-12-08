@@ -12,7 +12,26 @@ interface CommentCall {
   issue_number?: number;
 }
 
+interface SignatureParts {
+  rule: string;
+  path: string;
+  scope: string;
+  key: string | null;
+}
+
+// the shape check_new writes, so a fixture matches a signature from python. The array
+// keeps python's [rule, path, scope, key] order
+function signature({rule, path, scope, key}: SignatureParts) {
+  return JSON.stringify([rule, path, scope, key]);
+}
+
 const FINDING = {
+  signature: signature({
+    rule: 'S026',
+    path: 'src/sentry/api/endpoints/example.py',
+    scope: 'ExampleEndpoint.get',
+    key: 'query:id',
+  }),
   path: 'src/sentry/api/endpoints/example.py',
   line: 12,
   rule: 'S026',
@@ -22,8 +41,21 @@ const FINDING = {
   publish_status: 'public',
 };
 
+// a different read in the same file, so a different signature
+const OTHER_FINDING = {
+  ...FINDING,
+  signature: signature({
+    rule: 'S026',
+    path: 'src/sentry/api/endpoints/example.py',
+    scope: 'ExampleEndpoint.get',
+    key: 'query:cursor',
+  }),
+  line: 20,
+};
+
 const marked = {id: 99, body: '<!-- NEW_API_FINDINGS -->\nold'};
 const FIXED_MARKER = '<!-- NEW_API_FINDINGS_FIXED -->';
+const PING_MARKER = '<!-- NEW_API_FINDINGS_PING -->';
 
 function writeFindings(findings: unknown): string {
   const findingsPath = join(mkdtempSync(join(tmpdir(), 'api-findings-')), 'out.json');
@@ -35,7 +67,8 @@ function writeFindings(findings: unknown): string {
 async function run(
   findingsPath: string,
   comments: Array<{id: number; body: string}> = [],
-  checkFailed = false
+  checkFailed = false,
+  pingsEnabled = false
 ) {
   const calls = {create: [] as CommentCall[], update: [] as CommentCall[]};
   const github = {
@@ -66,6 +99,7 @@ async function run(
     core,
     findingsPath,
     checkFailed,
+    pingsEnabled,
   } as any);
   return calls;
 }
@@ -78,6 +112,28 @@ async function afterRun(
 ) {
   const calls = await run(findingsPath, [existing], checkFailed);
   return {id: existing.id, body: calls.update[0]!.body!};
+}
+
+// the comment the first push with `findings` posts, with pings on
+async function firstPost(findings: unknown[]) {
+  const calls = await run(writeFindings(findings), [], false, true);
+  return {id: 99, body: calls.create[0]!.body!};
+}
+
+// the ping comments a push makes on top of `comments`, with pings on
+async function pings(
+  findings: unknown[],
+  comments: Array<{id: number; body: string}>,
+  checkFailed = false
+) {
+  const calls = await run(writeFindings(findings), comments, checkFailed, true);
+  const found: CommentCall[] = [];
+  for (const call of calls.create) {
+    if (call.body!.includes(PING_MARKER)) {
+      found.push(call);
+    }
+  }
+  return found;
 }
 
 describe('syncNewApiFindingsComment', () => {
@@ -202,6 +258,98 @@ describe('syncNewApiFindingsComment', () => {
     const calls = await run(writeFindings([]));
 
     assert.deepEqual(calls, {create: [], update: []});
+  });
+
+  it('asks Junior to fix the first findings', async () => {
+    const calls = await run(writeFindings([FINDING]), [], false, true);
+
+    assert.equal(calls.create.length, 2);
+    assert.equal(calls.create[0]!.body!.includes('@sentry-junior'), false);
+    assert.ok(calls.create[1]!.body!.startsWith(PING_MARKER));
+    assert.ok(calls.create[1]!.body!.includes('@sentry-junior'));
+    assert.ok(
+      calls.create[1]!.body!.includes(
+        '- [src/sentry/api/endpoints/example.py#L12](https://github.com/getsentry/sentry/blob/deadbeef/src/sentry/api/endpoints/example.py#L12)'
+      )
+    );
+  });
+
+  it("doesn't ping when a push only moves a finding's line", async () => {
+    const sticky = await firstPost([FINDING]);
+
+    const found = await pings([{...FINDING, line: 30}], [sticky]);
+
+    assert.deepEqual(found, []);
+  });
+
+  it('pings only the findings with a new signature', async () => {
+    const sticky = await firstPost([FINDING]);
+
+    const found = await pings([FINDING, OTHER_FINDING], [sticky]);
+
+    assert.equal(found.length, 1);
+    assert.ok(found[0]!.body!.includes('example.py#L20'));
+    assert.equal(found[0]!.body!.includes('example.py#L12'), false);
+  });
+
+  it("doesn't re-ping after a failed run", async () => {
+    const sticky = await firstPost([FINDING]);
+    const failed = await afterRun(writeFindings([]), sticky, true);
+
+    const found = await pings([FINDING], [failed]);
+
+    assert.deepEqual(found, []);
+  });
+
+  // the dev already saw the fix once, and the findings comment still lists it
+  it("doesn't re-ping a resolved finding that comes back", async () => {
+    const sticky = await firstPost([FINDING]);
+    const resolved = await afterRun(writeFindings([]), sticky);
+
+    const found = await pings([FINDING], [resolved]);
+
+    assert.deepEqual(found, []);
+  });
+
+  it('stops pinging after 3 pings', async () => {
+    const sticky = await firstPost([FINDING]);
+    const earlier = {id: 100, body: `${PING_MARKER}\nearlier`};
+
+    const found = await pings(
+      [FINDING, OTHER_FINDING],
+      [sticky, earlier, earlier, earlier]
+    );
+
+    assert.deepEqual(found, []);
+  });
+
+  it('records the findings of a comment from before the marker without pinging', async () => {
+    const found = await pings([FINDING], [marked]);
+    const recorded = await afterRun(writeFindings([FINDING]), marked);
+
+    assert.deepEqual(found, []);
+    assert.deepEqual(await pings([FINDING], [recorded]), []);
+  });
+
+  it("treats a marker that isn't a list of signatures like a missing one", async () => {
+    const notAList = {
+      id: 99,
+      body: '<!-- NEW_API_FINDINGS -->\n<!-- NEW_API_FINDINGS_SIGNATURES: "abc" -->\nold',
+    };
+
+    const found = await pings([FINDING], [notAList]);
+
+    assert.deepEqual(found, []);
+  });
+
+  it('records the findings without pinging while pings are off', async () => {
+    const calls = await run(writeFindings([FINDING]));
+    const sticky = {id: 99, body: calls.create[0]!.body!};
+
+    const found = await pings([FINDING], [sticky]);
+
+    assert.equal(calls.create.length, 1);
+    assert.deepEqual(found, []);
   });
 
   it("says the check couldn't run when it failed", async () => {

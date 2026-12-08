@@ -21,7 +21,7 @@ function isRangeSelection(rangesByKey: RangeKeyDict): rangesByKey is RangeSelect
   return rangesByKey?.[PRIMARY_RANGE_KEY] !== undefined;
 }
 
-function DateRangePicker({
+export default function DateRangePicker({
   onChange: incomingOnChange,
   startDate,
   endDate,
@@ -48,5 +48,3 @@ function DateRangePicker({
     </CalendarStylesWrapper>
   );
 }
-
-export default DateRangePicker;

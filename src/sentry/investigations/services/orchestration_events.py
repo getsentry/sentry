@@ -1027,24 +1027,13 @@ def _lock_run_after_investigation(
     )
 
 
-def schedule_investigation_updates(investigation_id: int, database: str) -> None:
-    from sentry.seer.entrypoints.operator import process_investigation_updates
-    from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
-
-    transaction.on_commit(
-        lambda: process_investigation_updates.delay(investigation_id=investigation_id),
-        using=database,
-    )
-    transaction.on_commit(
-        lambda: finish_investigation_executions.delay(investigation_id=investigation_id),
-        using=database,
-    )
-
-
 def _apply_available_events(
     orchestration_run_id: int, delivered_event_id: int
 ) -> _OrchestrationEventApplication:
     """Consume contiguous events after rollback; only a valid terminal snapshot may skip a gap."""
+    # Imported here to avoid a circular import through the entrypoint and output tasks.
+    from sentry.seer.entrypoints.operator import process_investigation_updates
+    from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
 
     database = router.db_for_write(InvestigationOrchestrationRun)
     projection_applied = False
@@ -1156,7 +1145,15 @@ def _apply_available_events(
             ]
         )
         if projection_applied:
-            schedule_investigation_updates(run.investigation_id, database)
+            investigation_id = run.investigation_id
+            transaction.on_commit(
+                lambda: process_investigation_updates.delay(investigation_id=investigation_id),
+                using=database,
+            )
+            transaction.on_commit(
+                lambda: finish_investigation_executions.delay(investigation_id=investigation_id),
+                using=database,
+            )
         delivered.refresh_from_db()
         return _OrchestrationEventApplication(
             event=delivered,
@@ -1287,6 +1284,10 @@ def _synchronize_orchestration_projection(
     expected_last_event_sequence: int | None = None,
     expected_workflow_version: int | None = None,
 ) -> InvestigationOrchestrationRun:
+    # Imported here to avoid a circular import through the entrypoint and output tasks.
+    from sentry.seer.entrypoints.operator import process_investigation_updates
+    from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
+
     if (
         isinstance(seer_run_id, bool)
         or not isinstance(seer_run_id, int)
@@ -1347,7 +1348,15 @@ def _synchronize_orchestration_projection(
                         _bump_notebook(run, writes)
             _record_completed_inbox_event(run)
             _schedule_issue_links(run)
-            schedule_investigation_updates(run.investigation_id, database)
+            investigation_id = run.investigation_id
+            transaction.on_commit(
+                lambda: process_investigation_updates.delay(investigation_id=investigation_id),
+                using=database,
+            )
+            transaction.on_commit(
+                lambda: finish_investigation_executions.delay(investigation_id=investigation_id),
+                using=database,
+            )
         run.date_updated = timezone.now()
         run.save(
             update_fields=[
