@@ -1,4 +1,5 @@
 import {ThemeProvider} from '@emotion/react';
+import moment from 'moment-timezone';
 import {ConfigFixture} from 'sentry-fixture/config';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ThemeFixture} from 'sentry-fixture/theme';
@@ -1063,6 +1064,69 @@ describe('Customer Details', () => {
     expect(
       screen.queryByRole('option', {name: /Start Enterprise Trial/})
     ).not.toBeInTheDocument();
+  });
+
+  describe('billing platform trials', () => {
+    function renderTrialOrg(trialEnd: string, hasMigratedToBillingPlatform = true) {
+      setUpMocks(organization, {
+        plan: 'am1_f',
+        isFree: true,
+        trialPlan: 'am1_t',
+        trialEnd,
+        hasMigratedToBillingPlatform,
+      });
+
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${organization.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization,
+      });
+    }
+
+    it('explains that ending a platform trial early takes effect at 00:00 UTC', async () => {
+      renderTrialOrg(moment.utc().add(3, 'days').startOf('day').toISOString());
+
+      await openCustomerActions();
+
+      expect(screen.getByTestId('endTrialEarly')).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+      expect(screen.getByText(/at 00:00 UTC tonight/)).toBeInTheDocument();
+      expect(screen.getByTestId('startEnterpriseTrial')).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+
+    it('disables ending a platform trial that already stops tonight', async () => {
+      renderTrialOrg(moment.utc().add(1, 'day').startOf('day').toISOString());
+
+      await openCustomerActions();
+
+      expect(screen.getByTestId('endTrialEarly')).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+      expect(screen.getByTestId('startEnterpriseTrial')).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+
+    it('keeps legacy trials ending immediately', async () => {
+      renderTrialOrg(moment.utc().add(3, 'days').toISOString(), false);
+
+      await openCustomerActions();
+
+      expect(screen.getByText('End the current trial immediately.')).toBeInTheDocument();
+      expect(screen.getByTestId('startEnterpriseTrial')).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
   });
 
   describe('clear pending changes', () => {

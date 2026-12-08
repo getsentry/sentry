@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {useMutation, useQueryClient, useQuery} from '@tanstack/react-query';
 import cloneDeep from 'lodash/cloneDeep';
 import some from 'lodash/some';
+import moment from 'moment-timezone';
 
 import {openModal} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
@@ -480,6 +481,32 @@ export function CustomerDetails() {
     'delete-billing-metric-history-admin'
   );
 
+  // Billing platform trials run in whole UTC days: ending one early stops it at the next
+  // 00:00 UTC, and no other subscription trial can start while it runs.
+  const isPlatformTrial =
+    subscription.hasMigratedToBillingPlatform && isTrial(subscription);
+  const trialStopsAt = subscription.trialEnd ? moment.utc(subscription.trialEnd) : null;
+  const trialStopsAtLabel = trialStopsAt
+    ? `${trialStopsAt.format('MMM D, YYYY HH:mm')} UTC (${trialStopsAt.fromNow()})`
+    : 'the end of its last day';
+  const platformTrialEndsTonight =
+    isPlatformTrial &&
+    trialStopsAt !== null &&
+    !trialStopsAt.isAfter(moment.utc().add(1, 'day').startOf('day'));
+
+  const endTrialEarlyDisabledReason = platformTrialEndsTonight
+    ? `This trial already stops at ${trialStopsAtLabel}.`
+    : 'This account is not on trial.';
+
+  let startEnterpriseTrialDisabledReason = 'Already on an enterprise trial.';
+  if (subscription.isPartner) {
+    startEnterpriseTrialDisabledReason = 'This account is managed by a third-party.';
+  } else if (isPlatformTrial && !subscription.isEnterpriseTrial) {
+    startEnterpriseTrialDisabledReason = platformTrialEndsTonight
+      ? `Available once the current trial stops at ${trialStopsAtLabel}.`
+      : `Another trial runs until ${trialStopsAtLabel}. End it early, then start the enterprise trial after 00:00 UTC.`;
+  }
+
   return (
     <ErrorBoundary>
       <DetailsPage
@@ -497,9 +524,11 @@ export function CustomerDetails() {
           {
             key: 'endTrialEarly',
             name: 'End Trial Early',
-            help: 'End the current trial immediately.',
-            disabled: !isTrial(subscription),
-            disabledReason: 'This account is not on on trial.',
+            help: subscription.hasMigratedToBillingPlatform
+              ? 'End the current trial at 00:00 UTC tonight. Billing platform trials cannot end sooner.'
+              : 'End the current trial immediately.',
+            disabled: !isTrial(subscription) || platformTrialEndsTonight,
+            disabledReason: endTrialEarlyDisabledReason,
             onAction: params => onUpdateMutation.mutate({...params, endTrialEarly: true}),
           },
           {
@@ -691,10 +720,9 @@ export function CustomerDetails() {
             help: 'Start enterprise trial with capped event limits (includes SSO).',
             // Enterprise trials from admin are only offered on free/developer plans.
             visible: subscription.isFree,
-            disabled: subscription.isPartner || subscription.isEnterpriseTrial,
-            disabledReason: subscription.isPartner
-              ? 'This account is managed by a third-party.'
-              : 'Already on an enterprise trial.',
+            disabled:
+              subscription.isPartner || subscription.isEnterpriseTrial || isPlatformTrial,
+            disabledReason: startEnterpriseTrialDisabledReason,
             confirmModalOpts: {
               renderModalSpecificContent: deps => (
                 <TrialSubscriptionAction
