@@ -1867,9 +1867,6 @@
   "views/issueList/issueViews/createIssueViewModal.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "views/issueList/issueViews/issueViewSaveButton.tsx": {
-    "@sentry/prefer-nuqs": {"count": 1}
-  },
   "views/issueList/issueViews/issueViewsList/issueViewsList.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
@@ -1885,7 +1882,6 @@
   "views/issueList/overview.polling.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
-  "views/issueList/overview.tsx": {"@sentry/prefer-nuqs": {"count": 2}},
   "views/issueList/pages/inbox/index.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
