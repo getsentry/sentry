@@ -7,6 +7,7 @@ import {Redirect} from 'sentry/components/redirect';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {useNotificationUuid} from 'sentry/utils/notificationTracking';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
@@ -203,10 +204,8 @@ export const withMetricIssueRedirect = <P extends Record<string, any>>(
   Component: React.ComponentType<P>
 ) => {
   return function MetricIssueRedirectWrapper(props: P) {
-    const [{alert: alertId, notification_uuid: notificationUuid}] = useQueryStates({
-      alert: parseAsString,
-      notification_uuid: parseAsString,
-    });
+    const [alertId] = useQueryState('alert', parseAsString);
+    const notificationUuid = useNotificationUuid();
 
     const shouldRedirectToIssue = notificationUuid && alertId;
 
@@ -298,6 +297,7 @@ function RedirectToIssue({
           openPeriodId: incidentGroupOpenPeriod.openPeriodId,
           query: location.query,
         })}
+        state={location.state}
       />
     );
   }
@@ -513,6 +513,7 @@ export function withOpenPeriodRedirect<P extends Record<string, any>>(
             openPeriodId: incidentGroupOpenPeriod.openPeriodId,
             query: location.query,
           })}
+          state={location.state}
         />
       );
     }

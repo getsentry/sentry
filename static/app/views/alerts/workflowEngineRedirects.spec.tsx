@@ -189,6 +189,40 @@ describe('workflowEngineRedirects', () => {
         notification_uuid: 'notification-uuid',
       });
     });
+
+    it('redirects and keeps the notification UUID after it moved into history state', async () => {
+      const organization = OrganizationFixture({slug: 'org-slug'});
+
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/incident-groupopenperiod/`,
+        body: {
+          groupId: 'group-1',
+          incidentId: null,
+          incidentIdentifier: 'alert-1',
+          openPeriodId: 'open-1',
+        },
+        match: [MockApiClient.matchQuery({incident_identifier: 'alert-1'})],
+      });
+
+      const Wrapped = withMetricIssueRedirect(TestComponent);
+      const initialRouterConfig: RouterConfig = {
+        location: {
+          pathname: `/organizations/${organization.slug}/alerts/`,
+          query: {alert: 'alert-1'},
+          state: {notificationUuid: 'notification-uuid'},
+        },
+      };
+
+      const {router} = render(<Wrapped />, {organization, initialRouterConfig});
+
+      await waitFor(() => {
+        expect(router.location.pathname).toBe(
+          `/organizations/${organization.slug}/issues/group-1/`
+        );
+      });
+      expect(router.location.query).not.toHaveProperty('notification_uuid');
+      expect(router.location.state).toEqual({notificationUuid: 'notification-uuid'});
+    });
   });
 
   describe('withDetectorDetailsRedirect', () => {

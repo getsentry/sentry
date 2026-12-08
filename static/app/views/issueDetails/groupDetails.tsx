@@ -41,6 +41,7 @@ import {
   getTitle,
 } from 'sentry/utils/events';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
+import {useNotificationUuid} from 'sentry/utils/notificationTracking';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {getAnalyicsDataForProject} from 'sentry/utils/projects';
 import {RequestError} from 'sentry/utils/requestError/requestError';
@@ -107,7 +108,6 @@ const trackViewQueryParsers = {
   alert_date: parseAsString,
   alert_rule_id: parseAsString,
   alert_type: parseAsString,
-  notification_uuid: parseAsString,
   query: parseAsString,
   ref_fallback: parseAsString,
 };
@@ -497,8 +497,9 @@ function useTrackView({
   project?: Project;
 }) {
   const location = useLocation();
-  const {alert_date, alert_rule_id, alert_type, ref_fallback, query, notification_uuid} =
+  const {alert_date, alert_rule_id, alert_type, ref_fallback, query} =
     loadQueryParamsFromLocation(trackViewQueryParsers, location);
+  const notificationUuid = useNotificationUuid();
   const groupEventType = useLoadedEventType();
   const user = useUser();
 
@@ -520,7 +521,7 @@ function useTrackView({
     enforced_streamlined_ui: user?.options?.prefersIssueDetailsStreamlinedUI === null,
     org_streamline_only: organization.streamlineOnly ?? undefined,
     has_seer_access: hasAutofixQuota,
-    notification_uuid: notification_uuid ?? undefined,
+    notification_uuid: notificationUuid,
   });
   // Set default values for properties that may be updated in subcomponents.
   // Must be separate from the above values, otherwise the actual values filled in
