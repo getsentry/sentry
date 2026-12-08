@@ -12,6 +12,12 @@ import {
   PriorityLevel,
 } from 'sentry/types/group';
 
+/**
+ * Generic so the conditional distributes over the Activity union.
+ * The result is:
+ * - For GroupActivityNote, everything is optional
+ * - For other Activity constituents, their 'data' and 'type' are required; everything else is optional
+ */
 type ActivityFeedFixtureParams<T extends Activity = Activity> =
   T extends GroupActivityNote ? Partial<T> : Partial<T> & Pick<T, 'data' | 'type'>;
 
