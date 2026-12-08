@@ -743,6 +743,37 @@ register(
     default=0.3,
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Bot scopes requested when installing the Slack app. Existing installs keep
+# the scopes they were granted; code must check them with has_scope().
+register(
+    "slack.oauth-scopes",
+    type=Sequence,
+    default=[
+        "channels:read",
+        "channels:history",
+        "groups:read",
+        "groups:history",
+        "users:read",
+        "chat:write",
+        "links:read",
+        "links:write",
+        "team:read",
+        "im:read",
+        "im:history",
+        "chat:write.public",
+        "chat:write.customize",
+        "commands",
+        "app_mentions:read",
+    ],
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Extra bot scopes the Slack (Staging) app requests on top of slack.oauth-scopes.
+register(
+    "slack-staging.extra-oauth-scopes",
+    type=Sequence,
+    default=["assistant:write", "reactions:write"],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
 
 # Issue Summary Auto-trigger rate (max number of autofix runs auto-triggered per project per hour)
 register(

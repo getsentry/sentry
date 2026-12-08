@@ -13,10 +13,12 @@ from slack_sdk.errors import SlackApiError
 from slack_sdk.models.metadata import EventAndEntityMetadata
 from slack_sdk.web import SlackResponse
 
+from sentry import options
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.slack import SlackIntegration, SlackIntegrationProvider
+from sentry.integrations.slack.staging.integration import SlackStagingIntegrationProvider
 from sentry.integrations.slack.utils.constants import SlackScope
 from sentry.integrations.slack.utils.errors import TypedSlackApiError
 from sentry.integrations.slack.utils.users import SLACK_GET_USERS_PAGE_SIZE
@@ -30,6 +32,7 @@ from sentry.notifications.platform.types import (
 from sentry.organizations.services.organization.serial import serialize_rpc_organization
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
 from sentry.testutils.cases import APITestCase, TestCase
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.notifications.platform import MockNotification, MockNotificationTemplate
 from sentry.testutils.silo import control_silo_test
 from sentry.users.models.identity import Identity, IdentityStatus
@@ -650,7 +653,20 @@ class SlackApiPipelineTest(APITestCase):
         parsed = urlparse(oauth_url)
         params = parse_qs(parsed.query)
         requested_scopes = set(params["scope"][0].split(" "))
-        assert requested_scopes == SlackIntegrationProvider.identity_oauth_scopes
+        assert requested_scopes == set(options.get("slack.oauth-scopes"))
+
+    @override_options(
+        {
+            "slack.oauth-scopes": ["chat:write"],
+            "slack-staging.extra-oauth-scopes": ["assistant:write"],
+        }
+    )
+    def test_oauth_scopes_come_from_options(self) -> None:
+        assert SlackIntegrationProvider()._get_oauth_scopes() == {"chat:write"}
+        assert SlackStagingIntegrationProvider()._get_oauth_scopes() == {
+            "chat:write",
+            "assistant:write",
+        }
 
     @responses.activate
     def test_oauth_step_missing_code(self) -> None:

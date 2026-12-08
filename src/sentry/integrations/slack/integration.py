@@ -10,6 +10,7 @@ from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
 from slack_sdk.web import SlackResponse
 
+from sentry import options
 from sentry.identity.slack.provider import SlackIdentityProvider
 from sentry.integrations.base import (
     FeatureDescription,
@@ -331,33 +332,6 @@ class SlackIntegrationProvider(IntegrationProvider):
     features = frozenset([IntegrationFeatures.CHAT_UNFURL, IntegrationFeatures.ALERT_RULE])
     integration_cls = SlackIntegration
 
-    # some info here: https://api.slack.com/authentication/quickstart
-    # If you're adding a new scope to perform an action,
-    # you must check whether the user's app installation has the appropriate scope.
-    # This is because they may have an outdated installation of the Slack App without the new scope.
-    identity_oauth_scopes = frozenset(
-        [
-            "channels:read",
-            SlackScope.CHANNELS_HISTORY,
-            "groups:read",
-            SlackScope.GROUPS_HISTORY,
-            "users:read",
-            "chat:write",
-            "links:read",
-            "links:write",
-            "team:read",
-            "im:read",
-            "im:history",
-            "chat:write.public",
-            "chat:write.customize",
-            "commands",
-            SlackScope.APP_MENTIONS_READ,
-        ]
-    )
-    # Stage new scopes here to test them via SlackStagingIntegrationProvider
-    # (which unions these into its install scopes) before promoting to
-    # identity_oauth_scopes. Empty in steady state.
-    staging_oauth_scopes: frozenset[str] = frozenset()
     user_scopes = frozenset(
         [
             "links:read",
@@ -369,8 +343,13 @@ class SlackIntegrationProvider(IntegrationProvider):
     def _get_oauth_scopes(self) -> frozenset[str]:
         """
         Returns the OAuth scopes to request during installation.
+
+        If you're adding a new scope to perform an action, you must check whether the
+        user's app installation has the appropriate scope, because they may have an
+        outdated installation of the Slack App without the new scope.
+        See https://api.slack.com/authentication/quickstart
         """
-        return self.identity_oauth_scopes
+        return frozenset(options.get("slack.oauth-scopes"))
 
     setup_url_path = "/extensions/slack/setup/"
 
@@ -416,7 +395,11 @@ class SlackIntegrationProvider(IntegrationProvider):
         # Use actual granted scopes from Slack's OAuth response
         granted_scopes_str = data.get("scope")  # "channels:read,links:write,..."
         # If we did not get scopes from data, be conservative and use only the old permissions without extensions
-        scopes = granted_scopes_str.split(",") if granted_scopes_str else self.identity_oauth_scopes
+        scopes = (
+            granted_scopes_str.split(",")
+            if granted_scopes_str
+            else options.get("slack.oauth-scopes")
+        )
         team_data = self._get_team_info(access_token)
 
         metadata = {
