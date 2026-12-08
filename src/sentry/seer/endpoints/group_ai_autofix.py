@@ -616,6 +616,8 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                             status=status.HTTP_409_CONFLICT,
                         )
 
+                    if not cache.add(f"autofix:new-run:{group.id}", True, timeout=90):
+                        return _run_in_flight_response(NEW_RUN_IN_FLIGHT_DETAIL, None, None)
                     try:
                         latest_state = get_autofix_agent_state(group.organization, group.id)
                     except Exception:
@@ -624,11 +626,10 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
                         )
                         latest_state = None
                     if latest_state is not None and latest_state.status == "processing":
+                        cache.delete(f"autofix:new-run:{group.id}")
                         return _run_in_flight_response(
                             NEW_RUN_IN_FLIGHT_DETAIL, latest_state.run_id, None
                         )
-                    if not cache.add(f"autofix:new-run:{group.id}", True, timeout=90):
-                        return _run_in_flight_response(NEW_RUN_IN_FLIGHT_DETAIL, None, None)
 
                 billing_feature: int | None = None
                 if resolved_run_id is not None:
