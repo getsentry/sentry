@@ -100,6 +100,7 @@ def decode(blob: bytes) -> Checkpoint | None:
             return _containers(type_, obj, dec_hook)
 
         payload = msgspec.msgpack.decode(envelope.payload, type=_Payload, dec_hook=dec_hook)
+        # msgspec doesn't check Minute alignment; misaligned checkpoints are unreadable.
         if payload.state.next_minute is not None:
             as_minute(payload.state.next_minute)
         series = {key: _sparse(dense) for key, dense in payload.series.items()}
