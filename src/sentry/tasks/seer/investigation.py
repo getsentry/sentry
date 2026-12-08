@@ -33,6 +33,7 @@ from sentry.investigations.seer_client import (
     create_investigation_orchestration_run,
     dispatch_investigation_orchestration_command,
     get_investigation_orchestration_run,
+    monitoring_providers,
 )
 from sentry.investigations.services.action_kinds.connect_telemetry import (
     TELEMETRY_FEATURE,
@@ -82,6 +83,7 @@ from sentry.utils import metrics
 from sentry.utils.cache import cache
 from sentry.viewer_context import (
     Actor,
+    ActorId,
     ActorType,
     ViewerContext,
     get_viewer_context,
@@ -726,6 +728,11 @@ def mark_investigation_telemetry_connected(
         connect_requests,
         applied_by=user_id,
         details=ConnectTelemetryAppliedDetails(provider=provider),
+        monitoring_providers=monitoring_providers(
+            organization,
+            actor=ActorId(ActorType.USER, user_id) if user_id is not None else None,
+            skip_rpc_errors=True,
+        ),
     )
 
 

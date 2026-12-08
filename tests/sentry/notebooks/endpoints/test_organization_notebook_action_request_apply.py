@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import timedelta
 from typing import Any
+from unittest import mock
 from uuid import uuid4
 
 from django.test import override_settings
@@ -52,6 +53,7 @@ from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_kafka, requires_snuba
+from sentry.viewer_context import ActorId, ActorType
 from sentry.workflow_engine.models import DataConditionGroup, Detector
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import DetectorPriorityLevel
@@ -242,6 +244,7 @@ class OrganizationNotebookActionRequestApplyTest(APITestCase):
             "sentry-api-0-organization-notebook-action-request-retry-follow-up",
             kwargs={**kwargs, "action_request_id": action.id},
         )
+        connection = {"provider_key": "datadog", "url": "https://mcp.example.com"}
         for status in ("failed", "cancelled", "succeeded"):
             run.update(checkpoint={"status": status, "followups": followups})
             retryable = status == "succeeded"
@@ -249,15 +252,28 @@ class OrganizationNotebookActionRequestApplyTest(APITestCase):
             assert response.status_code == 200, response.data
             (request,) = response.data["actionRequests"]
             assert request["followUp"]["retryable"] is retryable
-            response = self.client.post(
-                retry, data={"action": action.action_payload}, format="json"
+            with mock.patch(
+                "sentry.investigations.notebook_producer.monitoring_providers",
+                return_value=[connection],
+            ) as providers:
+                response = self.client.post(
+                    retry, data={"action": action.action_payload}, format="json"
+                )
+            providers.assert_called_once_with(
+                self.organization,
+                actor=ActorId(ActorType.USER, self.user.id),
+                skip_rpc_errors=True,
             )
             writer.refresh_from_db()
             run.refresh_from_db()
             if retryable:
                 assert response.status_code == 200, response.data
                 assert writer.next_check_at is not None
-                assert run.checkpoint["followups"][str(key)]["status"] == "accepted"
+                assert run.checkpoint["followups"][str(key)] == {
+                    "status": "accepted",
+                    "command": {"type": "rerun"},
+                    "monitoring_providers": [connection],
+                }
             else:
                 assert response.status_code == 409, response.data
                 assert response.data["code"] == "not_retryable"
@@ -309,6 +325,7 @@ class OrganizationNotebookActionRequestApplyTest(APITestCase):
             ),
             applied_by=self.user.id,
             details={},
+            monitoring_providers=[],
         )
         live.refresh_from_db()
         stale.refresh_from_db()
@@ -469,6 +486,7 @@ class OrganizationNotebookActionRequestApplyTest(APITestCase):
             NotebookActionRequest.objects.filter(id=action_request.id),
             applied_by=self.user.id,
             details={},
+            monitoring_providers=[],
         )
 
         action_request.refresh_from_db()

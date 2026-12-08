@@ -19,7 +19,7 @@ from sentry.investigations.models import (
     InvestigationOrchestrationStatus,
     WorkflowRun,
 )
-from sentry.investigations.seer_client import CommandRejectionCode
+from sentry.investigations.seer_client import CommandRejectionCode, monitoring_providers
 from sentry.investigations.services.orchestration import (
     FOLLOW_UP_COMMAND_TYPES,
     accept_orchestration_command,
@@ -48,7 +48,7 @@ from sentry.notebooks.services.action_kinds.base import (
     FollowUpCommand,
 )
 from sentry.notebooks.services.producer import NotebookProducer, NotebookProducerRun
-from sentry.viewer_context import ActorId
+from sentry.viewer_context import ActorId, ActorType
 
 _OUTCOME_NAMESPACE = UUID("3d84e9e2-ed0b-4707-8dfc-8fce87c899ae")
 
@@ -173,9 +173,12 @@ def _workflow_accepts_follow_ups(status: str) -> bool:
 
 
 class WorkflowProducerRun(NotebookProducerRun):
-    def __init__(self, notebook: Notebook, run: WorkflowRun) -> None:
+    def __init__(
+        self, notebook: Notebook, run: WorkflowRun, monitoring_providers: list[dict[str, Any]]
+    ) -> None:
         self.notebook = notebook
         self.run = run
+        self.monitoring_providers = monitoring_providers
 
     def record_applied(
         self, action_request: NotebookActionRequest, *, applied_by: int | None
@@ -221,6 +224,7 @@ class WorkflowProducerRun(NotebookProducerRun):
             "command": command,
             "actor": actor_id,
             "source": source,
+            "monitoring_providers": self.monitoring_providers,
         }
         self.run.update(checkpoint=self.run.checkpoint, version=self.run.version + 1)
         self.wake_writer()
@@ -255,6 +259,7 @@ class WorkflowProducerRun(NotebookProducerRun):
     def resend_follow_up(self, action_request: NotebookActionRequest) -> None:
         item = self.run.checkpoint["followups"][str(action_request.followup_request_id)]
         item["status"] = "accepted"
+        item["monitoring_providers"] = self.monitoring_providers
         self.run.update(checkpoint=self.run.checkpoint, version=self.run.version + 1)
         self.wake_writer()
 
@@ -332,7 +337,12 @@ class OrchestrationProducer(NotebookProducer):
     run_statuses = InvestigationOrchestrationStatus.values
 
     def lock_run(
-        self, notebook: Notebook, *, lock: bool, workflow_binding_id: int | None = None
+        self,
+        notebook: Notebook,
+        *,
+        lock: bool,
+        monitoring_providers: list[dict[str, Any]],
+        workflow_binding_id: int | None = None,
     ) -> NotebookProducerRun:
         if workflow_binding_id is not None:
             binding = NotebookWorkflowRun.objects.filter(notebook=notebook).order_by("-id").first()
@@ -354,11 +364,23 @@ class OrchestrationProducer(NotebookProducer):
                         "code": ApplyErrorCode.NOT_RETRYABLE,
                     }
                 )
-            return WorkflowProducerRun(notebook, run)
+            return WorkflowProducerRun(notebook, run, monitoring_providers)
         runs = InvestigationOrchestrationRun.objects.all()
         if lock:
             runs = runs.select_for_update()
         return OrchestrationProducerRun(notebook, runs.get(investigation=notebook))
+
+    def follow_up_monitoring_providers(
+        self, notebook: Notebook, *, actor_id: int, workflow_binding_id: int | None
+    ) -> list[dict[str, Any]]:
+        if workflow_binding_id is None:
+            # Seer gets the legacy run's connections with each command.
+            return []
+        return monitoring_providers(
+            notebook.organization,
+            actor=ActorId(ActorType.USER, actor_id),
+            skip_rpc_errors=True,
+        )
 
     def follow_ups(
         self, item_list: Sequence[NotebookActionRequest]
