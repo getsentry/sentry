@@ -68,24 +68,9 @@ class NotebookProducer(abc.ABC):
 
     @abc.abstractmethod
     def lock_run(
-        self,
-        notebook: Notebook,
-        *,
-        lock: bool,
-        monitoring_providers: list[dict[str, Any]],
-        workflow_binding_id: int | None = None,
+        self, notebook: Notebook, *, lock: bool, workflow_binding_id: int | None = None
     ) -> NotebookProducerRun:
-        """Read the notebook's run, locking it if asked. Callers hold the notebook lock.
-        A follow-up the run queues starts with `monitoring_providers`.
-        """
-
-    @abc.abstractmethod
-    def follow_up_monitoring_providers(
-        self, notebook: Notebook, *, actor_id: int, workflow_binding_id: int | None
-    ) -> list[dict[str, Any]]:
-        """The actor's current monitoring connections, for `lock_run`. This makes a silo call,
-        so call it before taking locks.
-        """
+        """Read the notebook's run, locking it if asked. Callers hold the notebook lock."""
 
     @abc.abstractmethod
     def follow_ups(

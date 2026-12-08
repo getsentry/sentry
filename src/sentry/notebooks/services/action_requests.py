@@ -379,11 +379,10 @@ def complete_action_requests(
     *,
     applied_by: int | None,
     details: Mapping[str, object],
-    monitoring_providers: list[dict[str, Any]],
 ) -> None:
     """Record these requests as applied and tell Seer, under the apply endpoint's locks. Use it
     when Sentry applies requests itself. Requests no one can apply now, like ones in archived
-    investigations, are skipped. A follow-up run starts with `monitoring_providers`.
+    investigations, are skipped.
     """
 
     notebook_ids = list(action_requests.values_list("notebook_id", flat=True).distinct())
@@ -403,10 +402,7 @@ def complete_action_requests(
                 if shared_cannot_apply_reason(notebook, row) is None:
                     try:
                         run = producer.lock_run(
-                            notebook,
-                            lock=True,
-                            monitoring_providers=monitoring_providers,
-                            workflow_binding_id=row.workflow_run_id,
+                            notebook, lock=True, workflow_binding_id=row.workflow_run_id
                         )
                     except ApplyFailed:
                         # An expired or superseded producer cannot act on this request.
@@ -482,7 +478,6 @@ def _locked_context(
     actor_id: int,
     *,
     lock: bool,
-    monitoring_providers: list[dict[str, Any]],
 ) -> ApplyContext:
     notebooks = Notebook.objects.select_related("organization")
     action_requests = NotebookActionRequest.objects.all()
@@ -498,10 +493,7 @@ def _locked_context(
     return ApplyContext(
         notebook=locked,
         run=producer.lock_run(
-            locked,
-            lock=lock,
-            monitoring_providers=monitoring_providers,
-            workflow_binding_id=action_request.workflow_run_id,
+            locked, lock=lock, workflow_binding_id=action_request.workflow_run_id
         ),
         action_request=action_requests.get(id=action_request.id),
         request=request,
@@ -517,16 +509,8 @@ def _apply(
     actor_id: int,
     dry_run: bool,
     expected_action: Mapping[str, Any] | None,
-    monitoring_providers: list[dict[str, Any]],
 ) -> NotebookActionRequest:
-    context = _locked_context(
-        notebook,
-        action_request,
-        request,
-        actor_id,
-        lock=not dry_run,
-        monitoring_providers=monitoring_providers,
-    )
+    context = _locked_context(notebook, action_request, request, actor_id, lock=not dry_run)
     kind = _check_can_apply(context.notebook, context.action_request, request)
     _check_action_unchanged(context.action_request, expected_action)
     try:
@@ -562,16 +546,8 @@ def _recheck(
     request: Request,
     actor_id: int,
     expected_action: Mapping[str, Any] | None,
-    monitoring_providers: list[dict[str, Any]],
 ) -> NotebookActionRequest:
-    context = _locked_context(
-        notebook,
-        action_request,
-        request,
-        actor_id,
-        lock=True,
-        monitoring_providers=monitoring_providers,
-    )
+    context = _locked_context(notebook, action_request, request, actor_id, lock=True)
     action_request = context.action_request
     if _failed_recheck(context):
         _check_can_apply(context.notebook, action_request, request, retry=True)
@@ -601,16 +577,8 @@ def _retry_follow_up(
     request: Request,
     actor_id: int,
     expected_action: Mapping[str, Any] | None,
-    monitoring_providers: list[dict[str, Any]],
 ) -> NotebookActionRequest:
-    context = _locked_context(
-        notebook,
-        action_request,
-        request,
-        actor_id,
-        lock=True,
-        monitoring_providers=monitoring_providers,
-    )
+    context = _locked_context(notebook, action_request, request, actor_id, lock=True)
     action_request = context.action_request
     if not _undelivered_follow_up(context):
         raise ApplyFailed(
@@ -627,17 +595,6 @@ def _get_action_request(notebook: Notebook, action_request_id: str) -> NotebookA
         return NotebookActionRequest.objects.get(id=action_request_id, notebook=notebook)
     except (NotebookActionRequest.DoesNotExist, ValueError):
         raise ResourceDoesNotExist
-
-
-def _monitoring_providers(
-    notebook: Notebook, action_request: NotebookActionRequest, actor_id: int
-) -> list[dict[str, Any]]:
-    producer = get_producer(notebook.source_type)
-    if producer is None:
-        raise ResourceDoesNotExist
-    return producer.follow_up_monitoring_providers(
-        notebook, actor_id=actor_id, workflow_binding_id=action_request.workflow_run_id
-    )
 
 
 def _commit_then_raise(run: Callable[[], NotebookActionRequest]) -> NotebookActionRequest:
@@ -674,9 +631,6 @@ def apply_action_request(
         kind.check_remote(notebook, action_request)
     except ActionInvalid as invalid:
         raise ApplyFailed(_invalid_error(invalid))
-    monitoring_providers = (
-        [] if dry_run else _monitoring_providers(notebook, action_request, actor_id)
-    )
     return _commit_then_raise(
         lambda: _apply(
             notebook=notebook,
@@ -685,7 +639,6 @@ def apply_action_request(
             actor_id=actor_id,
             dry_run=dry_run,
             expected_action=expected_action,
-            monitoring_providers=monitoring_providers,
         )
     )
 
@@ -704,7 +657,6 @@ def recheck_action_request(
     """
 
     action_request = _get_action_request(notebook, action_request_id)
-    monitoring_providers = _monitoring_providers(notebook, action_request, actor_id)
     return _commit_then_raise(
         lambda: _recheck(
             notebook=notebook,
@@ -712,7 +664,6 @@ def recheck_action_request(
             request=request,
             actor_id=actor_id,
             expected_action=expected_action,
-            monitoring_providers=monitoring_providers,
         )
     )
 
@@ -730,7 +681,6 @@ def retry_follow_up(
     """
 
     action_request = _get_action_request(notebook, action_request_id)
-    monitoring_providers = _monitoring_providers(notebook, action_request, actor_id)
     return _commit_then_raise(
         lambda: _retry_follow_up(
             notebook=notebook,
@@ -738,6 +688,5 @@ def retry_follow_up(
             request=request,
             actor_id=actor_id,
             expected_action=expected_action,
-            monitoring_providers=monitoring_providers,
         )
     )
