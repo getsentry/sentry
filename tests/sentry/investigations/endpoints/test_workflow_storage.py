@@ -564,6 +564,35 @@ class WorkflowStorageTest(APITestCase):
         assert card["agentVerdict"]["supportingEvidenceIds"] == [card["evidence"][0]["id"]]
         assert card["verificationSteps"][0]["evidence"][0]["url"] == evidence["url"]
 
+    def test_report_exposes_people_from_the_completed_participants_node(self) -> None:
+        output = {
+            "participants": [
+                {"name": "Alex Chen", "email": "alex@example.com", "extra": "ignored"},
+                {"name": "Sam Lee"},
+                {"email": "nameless@example.com"},
+            ]
+        }
+        self.leaf.update(
+            node_id="participants",
+            state={"output_schema": "ParticipantsArtifact", "output": output},
+        )
+        assert (
+            self.client.post(self.url, self.payload, format="json", **self.system).status_code
+            == 200
+        )
+        notebook = NotebookWorkflowRun.objects.get(run_id=self.run_id).notebook
+        self.login_as(self.user)
+        detail = f"/api/0/organizations/{self.organization.slug}/notebooks/{notebook.id}/"
+        assert "participants" not in self.client.get(detail).data["workflowReport"]
+
+        update = {"version": 1, "run": {}, "nodes": [{**self.leaf, "status": "succeeded"}]}
+        response = self.client.put(self.url, update, format="json", **self.system)
+        assert response.status_code == 204, response.data
+        assert self.client.get(detail).data["workflowReport"]["participants"] == [
+            {"name": "Alex Chen", "email": "alex@example.com"},
+            {"name": "Sam Lee"},
+        ]
+
     def test_unrelated_workflow_does_not_promise_hypotheses(self) -> None:
         self.leaf.update(
             status="pending", state={"definition": {"output_schema": "CustomArtifact"}}
