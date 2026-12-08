@@ -50,6 +50,7 @@ from sentry.api.serializers.rest_framework.oauth_consent import (
     ConsentDecisionSerializer,
 )
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.auth.principal import require_user
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.service_accounts.models import ServiceAccount
@@ -167,7 +168,7 @@ class OAuthAuthorizeEndpoint(Endpoint):
             organizations=organizations,
             service_accounts=get_service_account_options(
                 application,
-                request.user.id,
+                require_user(request).id,
                 [organization.id for organization in organizations],
                 authorization.scopes,
             ),

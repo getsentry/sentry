@@ -48,6 +48,7 @@ from sentry.api.serializers.rest_framework.oauth_device import (
     OAuthUserCodeField,
 )
 from sentry.auth.email import emails_match
+from sentry.auth.principal import require_user
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.models.apidevicecode import ApiDeviceCode
 from sentry.ratelimits.config import RateLimitConfig
@@ -177,7 +178,7 @@ class OAuthDeviceEndpoint(Endpoint):
 
         service_accounts = get_service_account_options(
             device.application,
-            request.user.id,
+            require_user(request).id,
             [organization.id for organization in organizations],
             device.get_scopes(),
         )
