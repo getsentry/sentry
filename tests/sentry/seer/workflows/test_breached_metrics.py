@@ -623,7 +623,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
             return Response(status=201)
 
         with mock.patch(
-            "sentry.tasks.seer.investigation.forward_workflow_request",
+            "sentry.investigations.services.workflow_client.forward_workflow_request",
             side_effect=accept,
         ):
             dispatch_metric_workflow(*dispatch.call_args.args)
@@ -678,7 +678,9 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
             self.captureOnCommitCallbacks(execute=True),
         ):
             archive_notebook_row(notebook=notebook, expected_version=notebook.version)
-        with mock.patch("sentry.tasks.seer.investigation.forward_workflow_request") as submit:
+        with mock.patch(
+            "sentry.investigations.services.workflow_client.forward_workflow_request"
+        ) as submit:
             dispatch_metric_workflow(*enqueue.call_args.args)
         submit.assert_not_called()
         execution = SeerWorkflowRunExecution.objects.get(run__workflow_config=self.config)
@@ -821,7 +823,9 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         self.organization.save()
         with outbox_runner():
             account = self.create_service_account(
-                organization=self.organization, project_ids=[self.project.id]
+                organization=self.organization,
+                project_ids=[self.project.id],
+                scope_list=["org:read", "seer:write"],
             )
         self.config.update(service_account_id=account.id)
 
