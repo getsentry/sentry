@@ -616,6 +616,7 @@ function ValueComboboxCustomMenu(
     showDatePicker,
     token,
     valueHint,
+    valueRowCanScroll,
     wrapperRef,
   } = useValueComboboxMenuContext();
 
@@ -635,7 +636,7 @@ function ValueComboboxCustomMenu(
     <ValueListBox
       {...props}
       portalTarget={
-        canSelectMultipleValues || isRegexOperator(token.operator)
+        valueRowCanScroll
           ? // oxlint-disable-next-line react/refs
             (props.portalTarget ?? wrapperRef.current)
           : props.portalTarget
@@ -707,6 +708,7 @@ export function SearchQueryBuilderValueCombobox({
   );
   const valueType = getFilterValueType(token, fieldDefinition);
   const isRegexValue = isRegexOperator(token.operator);
+  const valueRowCanScroll = canSelectMultipleValues || isRegexValue;
   const canUseWildcard =
     disallowWildcard || isRegexValue
       ? false
@@ -964,6 +966,7 @@ export function SearchQueryBuilderValueCombobox({
       showDatePicker,
       token,
       valueHint,
+      valueRowCanScroll,
       wrapperRef: topLevelWrapperRef,
     }),
     [
@@ -979,6 +982,7 @@ export function SearchQueryBuilderValueCombobox({
       showDatePicker,
       token,
       topLevelWrapperRef,
+      valueRowCanScroll,
     ]
   );
 
@@ -1481,7 +1485,7 @@ export function SearchQueryBuilderValueCombobox({
   // A multi-value row scrolls sideways, unless every value is to stay in view,
   // in which case the chips wrap onto new lines instead.
   const rowWraps = canSelectMultipleValues && showAllFilterValues;
-  const rowScrolls = (canSelectMultipleValues || isRegexValue) && !rowWraps;
+  const rowScrolls = valueRowCanScroll && !rowWraps;
 
   return (
     <ValueComboboxContext.Provider value={valueComboboxContextValue}>
