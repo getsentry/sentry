@@ -31,6 +31,23 @@ from sentry.snuba.entity_subscription import ENTITY_TIME_COLUMNS, get_entity_key
 
 value_converters = {"status": convert_status_value}
 
+# Discover shares these functions with the transactions dataset, but their
+# implementations depend on transaction fields or functions absent from errors.
+TRANSACTION_ONLY_FUNCTIONS = frozenset(
+    {
+        "apdex",
+        "count_miserable",
+        "count_scores",
+        "count_web_vitals",
+        "failure_count",
+        "failure_rate",
+        "fn_span_count",
+        "opportunity_score",
+        "performance_score",
+        "user_misery",
+    }
+)
+
 
 class ErrorsQueryBuilderMixin(BaseQueryBuilder):
     def __init__(
@@ -41,6 +58,9 @@ class ErrorsQueryBuilderMixin(BaseQueryBuilder):
         self.match: Join | Entity | None = None
         self.entities: set[Entity] = set()
         super().__init__(*args, **kwargs)
+
+    def is_function(self, function: str) -> bool:
+        return function not in TRANSACTION_ONLY_FUNCTIONS and super().is_function(function)
 
     def parse_query(self, query: str | None) -> ParsedTerms:
         parsed_terms = super().parse_query(query)

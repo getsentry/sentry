@@ -7,7 +7,7 @@ from snuba_sdk.conditions import Condition, Op
 from snuba_sdk.function import Function
 
 from sentry.exceptions import InvalidSearchQuery
-from sentry.search.events.builder.errors import ErrorsQueryBuilder
+from sentry.search.events.builder.errors import ErrorsQueryBuilder, ErrorsTimeseriesQueryBuilder
 from sentry.search.events.types import QueryBuilderConfig, SnubaParams
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.errors import PARSER_CONFIG_OVERRIDES
@@ -76,6 +76,37 @@ class ErrorsQueryBuilderTest(TestCase):
                 config=QueryBuilderConfig(
                     skip_time_conditions=True,
                 ),
+            )
+
+    def test_transaction_only_function_is_invalid_search_query(self) -> None:
+        for function in (
+            "apdex",
+            "count_miserable",
+            "count_scores",
+            "count_web_vitals",
+            "failure_count",
+            "failure_rate",
+            "fn_span_count",
+            "opportunity_score",
+            "performance_score",
+            "user_misery",
+        ):
+            with pytest.raises(InvalidSearchQuery, match=f"{function} is not a valid function"):
+                ErrorsQueryBuilder(
+                    dataset=Dataset.Events,
+                    selected_columns=[f"{function}()"],
+                    params={"project_id": self.projects},
+                    config=QueryBuilderConfig(skip_time_conditions=True),
+                )
+
+    def test_transaction_only_function_is_invalid_in_timeseries(self) -> None:
+        with pytest.raises(InvalidSearchQuery, match="failure_rate is not a valid function"):
+            ErrorsTimeseriesQueryBuilder(
+                dataset=Dataset.Events,
+                selected_columns=["failure_rate()"],
+                params={"project_id": self.projects},
+                interval=3600,
+                config=QueryBuilderConfig(skip_time_conditions=True),
             )
 
     def test_upsampled_count_legacy_discover_function(self) -> None:
