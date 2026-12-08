@@ -142,6 +142,13 @@ def get_sentry_principal_arn() -> str:
     return _parse_iam_role_arn(principal_arn)
 
 
+def get_external_id(organization_id: int) -> str:
+    # AWS requires an external ID that is unique per customer and chosen by Sentry, not
+    # a secret. Organization IDs are allocated in control, so they are unique across
+    # cells, and deriving the ID keeps it stable without storing it.
+    return f"sentry-org-{organization_id}"
+
+
 def get_mcp_url(region: str) -> str:
     if region not in AWS_MCP_REGIONS:
         raise IntegrationConfigurationError("Select a supported AWS MCP region.")

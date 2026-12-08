@@ -899,7 +899,7 @@ class AwsApiPipelineTest(APITestCase):
         assert step["step"] == "aws_role"
         setup = step["data"]
         external_id = setup["externalId"]
-        assert external_id
+        assert external_id == f"sentry-org-{self.organization.id}"
         trust = setup["cloudFormationTemplate"]["Resources"]["SeerRole"]["Properties"][
             "AssumeRolePolicyDocument"
         ]
@@ -1095,14 +1095,8 @@ class AwsIntegrationProviderTest(IntegrationTestCase):
             "last_verified_at": None,
         }
 
-    def test_build_requires_server_generated_external_id(self) -> None:
+    def test_build_requires_role_configuration(self) -> None:
         provider = self.provider()
         provider.set_pipeline(self.pipeline)
-        for state in [{}, {"config": {"region": "us-east-1"}}]:
-            with (
-                self.subTest(state=state),
-                pytest.raises(
-                    IntegrationConfigurationError, match="Missing AWS role configuration"
-                ),
-            ):
-                provider.build_integration(state)
+        with pytest.raises(IntegrationConfigurationError, match="Missing AWS role configuration"):
+            provider.build_integration({})

@@ -1,7 +1,7 @@
 # AWS for Seer
 
 AWS access is shared across the Sentry organization. This integration stores a
-customer role ARN, MCP region, and server-generated external ID. It never stores
+customer role ARN, MCP region, and Sentry-chosen external ID. It never stores
 customer AWS access keys.
 
 Sentry owns authorization: it holds the AWS workload identity, assumes the
@@ -15,9 +15,7 @@ MCP provider like any other.
 
 Deploy Seer's AWS runtime provider to **all** Seer workers and API pods first. The connection is an ordinary `header_auth` one, so older Seer
 pods accept it; they have no `aws` provider and leave it unused.
-The setup code calls the external-ID provisioning RPC on the cells, so it can
-only succeed once the cells have deployed. Deploy the Sentry backend and the setup
-UI in separate PRs. Keep `organizations:integrations-aws` disabled until all
+Deploy the Sentry backend and the setup UI in separate PRs. Keep `organizations:integrations-aws` disabled until all
 cells and control have deployed (including the conditional integration-config
 update), runtime configuration is in place, and live verification is complete.
 
@@ -35,9 +33,8 @@ ignores browser-supplied statuses and error details. After a settings change or
 workload principal rotation, investigations receive no AWS connection until
 verification succeeds for the new configuration.
 
-Setup uses cell RPCs in `sentry/integrations/services/aws_seer` to look up the
-cell's workload role ARN and provision the organization's external ID for the
-CloudFormation template. The STS and token issuance code in `client.py`
+Setup uses a cell RPC in `sentry/integrations/services/aws_seer` to look up the
+cell's workload role ARN for the CloudFormation template. The STS and token issuance code in `client.py`
 runs only in cells, and investigations build connections there too. As a result,
 `aws-seer.principal-arn` is read only in cells and may differ per cell.
 
@@ -68,11 +65,12 @@ This is an allowlist: roles that trust Sentry's whole AWS account, such as the A
 Lambda integration's `SentryRole`, stay out of Seer's reach. A path change
 also requires updating the workload policy in ops.
 
-The cell stores a per-organization `AwsSeerExternalId` record before setup
-returns the CloudFormation template. The ID survives pipeline expiry, setup
-restarts, reinstalls, and full-instance restores. It does not travel with an
-organization export or import; a relocated organization gets a new ID during
-setup. After installation, the runtime uses the copy in the integration config.
+The external ID is `sentry-org-<organization_id>` (`get_external_id`). AWS requires
+it to be unique per customer and chosen by Sentry, not secret; the customer cannot
+make Sentry present another organization's ID. Because it is derived, it survives
+pipeline expiry, setup restarts, and reinstalls without being stored. A relocated
+organization gets a new ID. After installation, the runtime uses the copy in the
+integration config.
 
 ## Tokens and Permission Boundary
 

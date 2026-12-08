@@ -1,5 +1,4 @@
 __all__ = (
-    "AwsSeerExternalId",
     "DataForwarder",
     "DataForwarderProject",
     "DocIntegration",
@@ -16,7 +15,6 @@ __all__ = (
 )
 
 # REQUIRED for migrations to run.
-from .aws_seer_external_id import AwsSeerExternalId
 from .data_forwarder import DataForwarder
 from .data_forwarder_project import DataForwarderProject
 from .doc_integration import DocIntegration

@@ -19,11 +19,11 @@ from sentry.integrations.aws.client import (
     AWS_NOT_CONFIGURED_MESSAGE,
     AWS_VERIFICATION_MESSAGE,
     AwsVerifyConnectionResult,
+    get_external_id,
     verify_aws_connection,
 )
 from sentry.integrations.aws.serializers import AwsRoleInput, AwsRoleSerializer
 from sentry.integrations.aws.verification import verification_fields, verification_signer
-from sentry.integrations.models.aws_seer_external_id import AwsSeerExternalId
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.organization import Organization
@@ -83,17 +83,8 @@ class OrganizationMonitoringProviderAwsVerifyConnectionEndpoint(OrganizationEndp
             return Response(serializer.errors, status=400)
 
         data = serializer.validated_data
-
-        # The server-generated trust identifier is persisted before setup returns a
-        # CloudFormation template; it is never accepted from the request.
-        provisioning = AwsSeerExternalId.objects.get_or_none(organization_id=organization.id)
-        if provisioning is None:
-            return Response(
-                {"detail": "No Sentry external ID configured for this organization."},
-                status=404,
-            )
-
-        external_id = provisioning.external_id
+        # Never accepted from the request: the customer must not choose the external ID.
+        external_id = get_external_id(organization.id)
         try:
             result = verify_aws_connection(data["role_arn"], external_id, data["region"])
         except IntegrationConfigurationError:

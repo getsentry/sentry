@@ -1067,7 +1067,6 @@ class ExhaustiveFixtures(Fixtures):
             },
         )
         self.create_exhaustive_sentry_app("test app", owner, org)
-        Factories.create_aws_seer_external_id(org)
         self.create_exhaustive_global_configs(owner)
 
     @assume_test_silo_mode(SiloMode.CONTROL)

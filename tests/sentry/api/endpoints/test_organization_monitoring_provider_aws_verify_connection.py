@@ -8,7 +8,6 @@ from sentry.integrations.services.integration import integration_service
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
-from sentry.testutils.factories import Factories
 from sentry.testutils.silo import assume_test_silo_mode, assume_test_silo_mode_of
 
 _PATCH_VERIFY = (
@@ -18,7 +17,6 @@ _PATCH_VERIFY = (
 
 _ROLE_ARN = "arn:aws:iam::123456789012:role/sentry-seer/SentrySeer"
 _OTHER_ROLE_ARN = "arn:aws:iam::123456789012:role/sentry-seer/Other"
-_EXTERNAL_ID = "11111111-1111-4111-8111-111111111111"
 
 _PRINCIPAL_ARN = "arn:aws:iam::987654321098:role/SeerWorkload"
 _CONNECTED = {
@@ -44,7 +42,7 @@ class OrganizationMonitoringProviderAwsVerifyConnectionTest(APITestCase):
         super().setUp()
         self.login_as(self.user)
         self.enterContext(self.feature("organizations:integrations-aws"))
-        self.provisioning = Factories.create_aws_seer_external_id(self.organization, _EXTERNAL_ID)
+        self.external_id = f"sentry-org-{self.organization.id}"
         self.verify = self.enterContext(patch(_PATCH_VERIFY, return_value=_CONNECTED))
 
     def _verify_role(self, *, status_code: int = 200, **overrides: str) -> dict[str, Any]:
@@ -62,7 +60,7 @@ class OrganizationMonitoringProviderAwsVerifyConnectionTest(APITestCase):
                 "config": {
                     "role_arn": _ROLE_ARN,
                     "region": "us-east-1",
-                    "external_id": _EXTERNAL_ID,
+                    "external_id": self.external_id,
                     "connection_status": "unverified",
                     "error_detail": None,
                     "last_verified_at": None,
@@ -94,7 +92,7 @@ class OrganizationMonitoringProviderAwsVerifyConnectionTest(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {manage_token.token}")
         self._verify_role()
 
-    def test_verifies_in_the_cell_with_the_stored_external_id(self) -> None:
+    def test_verifies_in_the_cell_with_the_organization_external_id(self) -> None:
         result = self._verify_role()
         assert result.pop("verificationReceipt")
         assert result == {
@@ -103,16 +101,11 @@ class OrganizationMonitoringProviderAwsVerifyConnectionTest(APITestCase):
             "roleArn": _ROLE_ARN,
             "region": "us-east-1",
         }
-        self.verify.assert_called_once_with(_ROLE_ARN, _EXTERNAL_ID, "us-east-1")
+        self.verify.assert_called_once_with(_ROLE_ARN, self.external_id, "us-east-1")
 
     def test_ignores_external_id_from_request_body(self) -> None:
         self._verify_role(external_id="customer-controlled-value")
-        self.verify.assert_called_once_with(_ROLE_ARN, _EXTERNAL_ID, "us-east-1")
-
-    def test_requires_server_generated_external_id(self) -> None:
-        self.provisioning.delete()
-        assert "external ID" in self._verify_role(status_code=404)["detail"]
-        self.verify.assert_not_called()
+        self.verify.assert_called_once_with(_ROLE_ARN, self.external_id, "us-east-1")
 
     def test_rejects_invalid_role_configuration(self) -> None:
         for data, field in [

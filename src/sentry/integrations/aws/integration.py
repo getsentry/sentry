@@ -18,6 +18,7 @@ from sentry.integrations.aws.client import (
     AWS_STATUS_UNVERIFIED,
     AwsVerifyConnectionResult,
     build_cloudformation_template,
+    get_external_id,
     get_mcp_url,
     issue_seer_token,
     parse_role_arn,
@@ -117,8 +118,7 @@ class AwsRoleApiStep:
         assert pipeline.organization is not None
         organization = pipeline.organization
         principal_arn = get_cell_principal_arn(organization.id)
-        external_id = aws_seer_service.get_or_create_external_id(organization_id=organization.id)
-        pipeline.bind_state("aws_external_id", external_id)
+        external_id = get_external_id(organization.id)
         return {
             "externalId": external_id,
             "principalArn": principal_arn,
@@ -135,8 +135,6 @@ class AwsRoleApiStep:
         pipeline: IntegrationPipeline,
         request: HttpRequest,
     ) -> PipelineStepResult:
-        if not pipeline.fetch_state("aws_external_id"):
-            return PipelineStepResult.error("Restart setup to generate a Sentry external ID.")
         pipeline.bind_state("config", dict(validated_data))
         return PipelineStepResult.advance()
 
@@ -145,11 +143,12 @@ class AwsVerificationApiStep:
     step_name = "aws_verification"
 
     def get_step_data(self, pipeline: IntegrationPipeline, request: HttpRequest) -> dict[str, Any]:
+        assert pipeline.organization is not None
         config: dict[str, Any] = pipeline.fetch_state("config") or {}
         return {
             "roleArn": config.get("role_arn", ""),
             "region": config.get("region", ""),
-            "externalId": pipeline.fetch_state("aws_external_id") or "",
+            "externalId": get_external_id(pipeline.organization.id),
         }
 
     def get_serializer_cls(self) -> type:
@@ -163,14 +162,13 @@ class AwsVerificationApiStep:
     ) -> PipelineStepResult:
         config: dict[str, Any] = pipeline.fetch_state("config") or {}
         assert pipeline.organization is not None
-        external_id = pipeline.fetch_state("aws_external_id")
-        if not external_id or not config:
+        if not config:
             return PipelineStepResult.error("Restart setup to configure the AWS role.")
         signer = verification_signer(
             organization_id=pipeline.organization.id,
             role_arn=config["role_arn"],
             region=config["region"],
-            external_id=external_id,
+            external_id=get_external_id(pipeline.organization.id),
         )
         try:
             verification: AwsVerifyConnectionResult = signer.unsign_object(
@@ -283,8 +281,7 @@ class AwsIntegrationProvider(IntegrationProvider):
 
     def build_integration(self, state: Mapping[str, Any]) -> IntegrationData:
         config = state.get("config")
-        external_id = state.get("aws_external_id")
-        if not config or not external_id:
+        if not config:
             raise IntegrationConfigurationError("Missing AWS role configuration.")
         role_arn = parse_role_arn(config["role_arn"])
         get_mcp_url(config["region"])
@@ -297,7 +294,7 @@ class AwsIntegrationProvider(IntegrationProvider):
                 "config": {
                     "role_arn": role_arn,
                     "region": config["region"],
-                    "external_id": external_id,
+                    "external_id": get_external_id(self.pipeline.organization.id),
                 },
                 "verification": state.get("verification"),
             },
