@@ -197,6 +197,15 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "replays",
+        "Session replays",
+        ("replay:read", "replay:write"),
+        access_descriptions={
+            "read": "View session replays.",
+            "write": "Delete session replays.",
+        },
+    ),
+    OAuthPermissionResource(
         "saved_queries",
         "Saved queries",
         ("saved_query:read", "saved_query:write"),
@@ -221,6 +230,15 @@ _PERMISSION_RESOURCES = (
         access_descriptions={
             "read": "View service accounts and their project access.",
             "write": "Create, update, and delete service accounts.",
+        },
+    ),
+    OAuthPermissionResource(
+        "inbox",
+        "Your inbox",
+        ("inbox:read", "inbox:write"),
+        access_descriptions={
+            "read": "View items and activity in your personal inbox.",
+            "write": "Mark items as read or unread, restore items, and remove items from your inbox.",
         },
     ),
     OAuthPermissionResource(
@@ -264,6 +282,8 @@ _PERMISSION_ACTIONS = {
     "invite": ("invite",),
     # Granular write scopes do not imply read.
     "dashboard:write": ("write",),
+    "inbox:write": ("write",),
+    "replay:write": ("write",),
     "saved_query:write": ("write",),
     "service_account:write": ("write",),
     "user_preference:write": ("write",),

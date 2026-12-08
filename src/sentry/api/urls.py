@@ -523,6 +523,7 @@ from sentry.notifications.api.endpoints.user_notification_settings_providers imp
 from sentry.notifications.platform.api.endpoints import urls as notification_platform_urls
 from sentry.objectstore.endpoints.organization import ObjectstoreEndpoint
 from sentry.preprod.api.endpoints import urls as preprod_urls
+from sentry.releases.endpoints.organization_deploys import OrganizationDeploysEndpoint
 from sentry.releases.endpoints.organization_release_assemble import (
     OrganizationReleaseAssembleEndpoint,
 )
@@ -2335,6 +2336,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/legacy-webhooks/$",
         OrganizationLegacyWebhooksEndpoint.as_view(),
         name="sentry-api-0-organization-legacy-webhooks",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/deploys/$",
+        OrganizationDeploysEndpoint.as_view(),
+        name="sentry-api-0-organization-deploys",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/releases/$",

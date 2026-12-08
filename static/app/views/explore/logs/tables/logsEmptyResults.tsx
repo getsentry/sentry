@@ -1,10 +1,10 @@
 import {Button} from '@sentry/scraps/button';
 import {Container} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
 import {FileSize} from 'sentry/components/fileSize';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent';
@@ -37,7 +37,7 @@ export function LogsEmptyResults({
     );
 
     return (
-      <SimpleTable.Empty>
+      <Table.Empty>
         <EmptyStateWarning variant="accent">
           <EmptyStateText size="xl">{t('No logs found yet')}</EmptyStateText>
           <EmptyStateText size="md">
@@ -74,12 +74,12 @@ export function LogsEmptyResults({
             </Button>
           </Container>
         </EmptyStateWarning>
-      </SimpleTable.Empty>
+      </Table.Empty>
     );
   }
 
   return (
-    <SimpleTable.Empty>
+    <Table.Empty>
       <EmptyStateWarning variant="accent">
         <EmptyStateText size="xl">{t('No logs found')}</EmptyStateText>
         <EmptyStateText size="md">
@@ -95,6 +95,6 @@ export function LogsEmptyResults({
           )}
         </EmptyStateText>
       </EmptyStateWarning>
-    </SimpleTable.Empty>
+    </Table.Empty>
   );
 }

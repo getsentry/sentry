@@ -164,11 +164,14 @@ def _filter_releases_by_query(
             elif search_filter.operator == "IN":
                 query_q = Q(version__in=value_o)
             elif value_o == "latest":
-                latest_releases = get_latest_release(
-                    projects=filter_params["project_id"],
-                    environments=filter_params.get("environment_objects"),
-                    organization_id=organization.id,
-                )
+                try:
+                    latest_releases = get_latest_release(
+                        projects=filter_params["project_id"],
+                        environments=filter_params.get("environment_objects"),
+                        organization_id=organization.id,
+                    )
+                except Release.DoesNotExist:
+                    latest_releases = []
                 query_q = Q(version__in=latest_releases)
             else:
                 query_q = Q(version=search_filter.value.value)
