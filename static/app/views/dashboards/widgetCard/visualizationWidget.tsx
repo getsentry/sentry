@@ -1,11 +1,14 @@
 import {Fragment, memo} from 'react';
 import {Link} from 'react-router';
-import {useTheme} from '@emotion/react';
+import {IconArrow} from '@sentry/icons/arrow';
 import isEqual from 'lodash/isEqual';
 import omit from 'lodash/omit';
+import trimStart from 'lodash/trimStart';
 
+import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack, type ContainerProps} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {
@@ -18,11 +21,13 @@ import {
 } from 'sentry/components/droppedData/droppedDataFilterNote';
 import type {DroppedDataProps} from 'sentry/components/droppedData/types';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
+import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {EChartDataZoomHandler} from 'sentry/types/echarts';
 import type {Confidence} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import type {TableDataWithTitle} from 'sentry/utils/discover/discoverQuery';
+import {isAggregateField} from 'sentry/utils/discover/fields';
 import type {IngestionMeta} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -280,7 +285,7 @@ function VisualizationWidgetContent({
   layerControl,
   widgetInterval,
 }: VisualizationWidgetContentProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const organization = useOrganization();
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
   const location = useLocation();
@@ -337,6 +342,8 @@ function VisualizationWidgetContent({
     usesTimeSeriesData(widget.displayType) &&
     tableResults &&
     tableResults.length > 0;
+
+  const breakdownSort = showBreakdownData ? getBreakdownSort(widget) : null;
 
   const footerTable = showBreakdownData ? (
     <WidgetFooterTable>
@@ -544,6 +551,28 @@ function VisualizationWidgetContent({
         {footer}
         <Stack flex={1} borderTopColor="primary" overflowY="auto">
           <Container flex={1} width="100%">
+            {breakdownSort && (
+              <Container padding="sm xl" borderBottomColor="primary">
+                <InfoText
+                  size="sm"
+                  variant="muted"
+                  title={t(
+                    'Every series shows the same top groups, ranked by %s',
+                    breakdownSort.field
+                  )}
+                >
+                  {t('Sorted by %s', breakdownSort.field)}{' '}
+                  <IconArrow
+                    aria-label={
+                      breakdownSort.kind === 'desc' ? t('High to low') : t('Low to high')
+                    }
+                    direction={breakdownSort.kind === 'desc' ? 'down' : 'up'}
+                    size="xs"
+                    variant="muted"
+                  />
+                </InfoText>
+              </Container>
+            )}
             {footerTable}
           </Container>
         </Stack>
@@ -571,6 +600,31 @@ function VisualizationWidgetContent({
       {footer}
     </Stack>
   );
+}
+
+/**
+ * Returns the sort that picks the top groups of a grouped time series widget,
+ * when the breakdown legend should say what it is. The same top groups are
+ * shown for every aggregate, so without it it looks like each aggregate has
+ * its own ranking.
+ */
+function getBreakdownSort(widget: TWidget): {field: string; kind: 'asc' | 'desc'} | null {
+  // Each query has its own sort, so one sort only describes a single query.
+  const query = widget.queries[0];
+  if (widget.queries.length !== 1 || !query?.orderby || query.columns.length === 0) {
+    return null;
+  }
+
+  const field = trimStart(query.orderby, '-');
+  // A sort on the only plotted aggregate needs no explanation.
+  if (
+    !isAggregateField(field) ||
+    query.aggregates.every(aggregate => aggregate === field)
+  ) {
+    return null;
+  }
+
+  return {field, kind: query.orderby.startsWith('-') ? 'desc' : 'asc'};
 }
 
 /**

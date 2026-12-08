@@ -76,7 +76,7 @@ function IntegrationPanel({
   );
 }
 
-function OrganizationDeveloperSettings() {
+export default function OrganizationDeveloperSettings() {
   const organization = useOrganization();
   const api = useApi({persistInFlight: true});
 
@@ -154,7 +154,7 @@ function OrganizationDeveloperSettings() {
       />
       <TabsContainer>
         <Flex align="center" justify="between" gap="md">
-          <Tabs value={tab} onChange={setTab}>
+          <Tabs aria-label={t('Integration types')} value={tab} onChange={setTab}>
             {({TabList}) => (
               <TabList>
                 {TABS.map(key => (
@@ -185,5 +185,3 @@ function OrganizationDeveloperSettings() {
 const TabsContainer = styled('div')`
   margin-bottom: ${p => p.theme.space.xl};
 `;
-
-export default OrganizationDeveloperSettings;

@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 from sentry import buffer, eventstream
 from sentry.issues.models.groupderiveddata import GroupDerivedData
+from sentry.issues.models.issuemergeoperation import OperationStatus
 from sentry.models.group import Group
 from sentry.models.groupenvironment import GroupEnvironment
 from sentry.models.groupmeta import GroupMeta
@@ -36,6 +37,56 @@ class MergeGroupTest(TestCase, SnubaTestCase):
             merge_groups([group1.id], group2.id, eventstream_state=eventstream_state)
 
         mock_eventstream.end_merge.assert_called_once_with(eventstream_state)
+
+    def test_sampling_failure_still_sends_end_message(self) -> None:
+        source = self.create_group()
+        survivor = self.create_group()
+        operation = self.create_issue_merge_operation([source.id], survivor.id)
+        state = {"previous_group_ids": [source.id]}
+        cutoff = before_now(seconds=1)
+        with (
+            self.tasks(),
+            patch(
+                "sentry.issues.merge_tracking.bulk_get_latest_event_samples",
+                side_effect=RuntimeError("unavailable"),
+            ) as sample,
+            patch.object(eventstream.backend, "end_merge", return_value=cutoff) as send,
+        ):
+            start_merge_groups(
+                [source.id], survivor.id, eventstream_state=state, operation_id=operation.id
+            )
+        sample.assert_called_once()
+        send.assert_called_once_with(state)
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.WAITING_FOR_SNUBA
+        assert operation.historical_cutoff == cutoff
+        assert operation.sample_event_ids_by_source == {}
+
+    def test_merge_without_an_end_message_needs_attention(self) -> None:
+        source = self.create_group()
+        survivor = self.create_group()
+        operation = self.create_issue_merge_operation([source.id], survivor.id)
+        with self.tasks(), patch.object(eventstream.backend, "end_merge") as send:
+            merge_groups([source.id], survivor.id, operation_id=operation.id)
+        send.assert_not_called()
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
+
+        assert operation.historical_cutoff is None
+
+    def test_missing_destination_marks_merge_as_needing_attention(self) -> None:
+        source = self.create_group()
+        destination = self.create_group()
+        operation = self.create_issue_merge_operation([source.id], destination.id)
+        destination.delete()
+
+        assert (
+            merge_groups([source.id], operation.destination_group_id, operation_id=operation.id)
+            is False
+        )
+
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
 
     @patch("sentry.tasks.merge.current_task")
     def test_selfchain_skips_when_already_spawned(self, mock_current_task: MagicMock) -> None:
@@ -333,6 +384,31 @@ class MergeGroupTest(TestCase, SnubaTestCase):
 
 
 class StartMergeGroupsTest(TestCase):
+    def test_saves_samples_before_first_batch_and_reuses_them_on_redelivery(self) -> None:
+        source = self.create_group()
+        survivor = self.create_group()
+        operation = self.create_issue_merge_operation([source.id], survivor.id)
+        state = {"previous_group_ids": [source.id]}
+        event_sample = {"event_id": "a" * 32, "event_day": before_now().date().isoformat()}
+        with (
+            patch.object(merge_groups, "delay") as dispatch,
+            patch(
+                "sentry.issues.merge_tracking.bulk_get_latest_event_samples",
+                return_value={source.id: event_sample},
+            ) as sample,
+        ):
+            start_merge_groups(
+                [source.id], survivor.id, eventstream_state=state, operation_id=operation.id
+            )
+            dispatch.assert_called_once()
+            operation.refresh_from_db()
+            assert operation.sample_event_ids_by_source == {str(source.id): event_sample}
+
+            start_merge_groups(
+                [source.id], survivor.id, eventstream_state=state, operation_id=operation.id
+            )
+            sample.assert_called_once()
+
     def test_delegates_to_merge_groups(self) -> None:
         group1 = self.create_group(self.project)
         group2 = self.create_group(self.project)

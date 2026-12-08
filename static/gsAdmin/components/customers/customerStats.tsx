@@ -9,7 +9,7 @@ import moment from 'moment-timezone';
 import {Container} from '@sentry/scraps/layout';
 
 import {BarChart} from 'sentry/components/charts/barChart';
-import ChartZoom from 'sentry/components/charts/chartZoom';
+import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {legend as makeLegend} from 'sentry/components/charts/components/legend';
 import {MarkArea} from 'sentry/components/charts/components/markArea';
 import type {TooltipSubLabel} from 'sentry/components/charts/components/tooltip';
@@ -199,7 +199,10 @@ export function populateChartData(
   const {accepted, totalFiltered, totalDiscarded, totalDropped, overQuota} =
     cloneDeep(series);
 
-  const outcomeMapping = {accepted, totalDiscarded};
+  const outcomeMapping: Record<string, SeriesItem | undefined> = {
+    accepted,
+    totalDiscarded,
+  };
 
   const filteredData: Record<string, SeriesItem> = {};
   const discardedData: Record<string, SeriesItem> = {};
@@ -234,16 +237,13 @@ export function populateChartData(
         return;
       }
 
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      if (outcomeMapping[point.by.outcome]) {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        if (dateIndex >= outcomeMapping[point.by.outcome].data.length) {
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          outcomeMapping[point.by.outcome].data.push(dataObject);
+      const outcomeSeries = outcomeMapping[point.by.outcome];
+      if (outcomeSeries) {
+        if (dateIndex >= outcomeSeries.data.length) {
+          outcomeSeries.data.push(dataObject);
           return;
         }
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        outcomeMapping[point.by.outcome].data[dateIndex].value += dataObject.value;
+        outcomeSeries.data[dateIndex]!.value += dataObject.value;
         return;
       }
 

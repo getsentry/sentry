@@ -18,7 +18,6 @@ import {SectionKey} from 'sentry/views/issueDetails/context';
 import {SidebarFoldSection} from 'sentry/views/issueDetails/foldSection';
 import {makeIssueDrawerLocation} from 'sentry/views/issueDetails/issueDrawer';
 import {IssueDrawer} from 'sentry/views/issueDetails/types';
-import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
 
 import {
   buildActivityFeedItems,
@@ -66,7 +65,6 @@ export function ActivitySection({
   placeholder = t('Add a comment\u2026'),
 }: ActivitySectionProps) {
   const organization = useOrganization();
-  const {baseUrl} = useGroupDetailsRoute();
   const location = useLocation();
   const activities = providedActivities ?? group.activity;
   const {createComment, deleteComment, updateComment} = useMutateActivity({
@@ -126,11 +124,7 @@ export function ActivitySection({
   const isStandalone = variant === 'standalone';
   const activityLink = makeIssueDrawerLocation({
     drawer: IssueDrawer.ACTIVITY,
-    // Open the drawer on top of the current issue page, or go to the issue
-    // when this section is shown elsewhere, such as an issue preview.
-    location: location.pathname.startsWith(baseUrl)
-      ? location
-      : {pathname: baseUrl, query: location.query},
+    location,
     query: {cursor: undefined},
   });
   const commentsLink = {

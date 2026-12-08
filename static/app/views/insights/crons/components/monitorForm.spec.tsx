@@ -112,9 +112,9 @@ describe('MonitorForm', () => {
     await userEvent.clear(schedule);
     await userEvent.type(schedule, '5 * * * *');
 
-    await selectEvent.select(
+    await userEvent.type(
       screen.getByRole('combobox', {name: 'Timezone'}),
-      'Los Angeles'
+      'Los Angeles{Enter}'
     );
 
     await userEvent.type(screen.getByRole('spinbutton', {name: 'Grace Period'}), '5');
@@ -200,10 +200,9 @@ describe('MonitorForm', () => {
     );
 
     // Schedule timezone
-    await selectEvent.openMenu(screen.getByRole('combobox', {name: 'Timezone'}));
-    const losAngelesOption = screen.getByRole('option', {name: 'Los Angeles'});
-    expect(losAngelesOption).toHaveAttribute('aria-selected', 'true');
-    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('combobox', {name: 'Timezone'})).toHaveAccessibleDescription(
+      /^Selected: America Los Angeles\b/
+    );
 
     // Margins
     expect(screen.getByRole('spinbutton', {name: 'Grace Period'})).toHaveValue(5);

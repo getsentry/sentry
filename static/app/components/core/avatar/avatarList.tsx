@@ -18,6 +18,8 @@ type Props = {
   renderTooltip?: UserAvatarProps['renderTooltip'];
   teams?: Team[];
   tooltipOptions?: UserAvatarProps['tooltipOptions'];
+  /** Total users when only a page of users is available. */
+  totalUsers?: number;
   typeAvatars?: string;
   users?: Array<Actor | AvatarUser>;
 };
@@ -44,8 +46,10 @@ export function AvatarList({
   className,
   users = [],
   teams = [],
+  totalUsers,
   renderTooltip,
 }: Props) {
+  const numUsers = Math.max(users.length, totalUsers ?? 0);
   const numTeams = teams.length;
   const numVisibleTeams = maxVisibleAvatars - numTeams > 0 ? numTeams : maxVisibleAvatars;
   const maxVisibleUsers =
@@ -55,9 +59,9 @@ export function AvatarList({
   const visibleTeamAvatars = teams.slice(0, numVisibleTeams).reverse();
   const visibleUserAvatars = users.slice(0, maxVisibleUsers).reverse();
   let numCollapsedAvatars =
-    users.length + teams.length - (visibleUserAvatars.length + visibleTeamAvatars.length);
+    numUsers + numTeams - visibleUserAvatars.length - visibleTeamAvatars.length;
 
-  if (numCollapsedAvatars === 1) {
+  if (numCollapsedAvatars === 1 && numUsers === users.length) {
     if (visibleTeamAvatars.length < teams.length) {
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
       visibleTeamAvatars.unshift(teams[teams.length - 1]!);

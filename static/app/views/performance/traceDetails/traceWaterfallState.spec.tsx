@@ -35,9 +35,10 @@ function createTraceResult(partial: Partial<TraceQueryResult>) {
   return {failureCount: 0, ...partial} as TraceQueryResult;
 }
 
-function createRequestError(status: number) {
+function createRequestError(status: number, detail?: string) {
   const error = new RequestError('GET', '/trace/', new Error('Failed to load trace'));
   error.status = status;
+  error.responseJSON = {detail};
   return error;
 }
 
@@ -79,6 +80,31 @@ describe('TraceWaterfallState', () => {
         expect(screen.getByText(/The request was invalid/i)).toBeInTheDocument();
       }
     );
+
+    it('shows retention copy when the backend rejects the trace for retention', () => {
+      const trace = createTraceResult({
+        error: createRequestError(
+          400,
+          'Query dates our outside of retention, try again with a date within retention'
+        ),
+      });
+
+      render(<TraceWaterfallState.Error trace={trace} />);
+
+      expect(screen.getByText(/data retention period/i)).toBeInTheDocument();
+      expect(screen.queryByText(/The request was invalid/i)).not.toBeInTheDocument();
+    });
+
+    it('shows invalid-request copy when a 400 is not about retention', () => {
+      const trace = createTraceResult({
+        error: createRequestError(400, 'eventId: abc needs to be a valid uuid'),
+      });
+
+      render(<TraceWaterfallState.Error trace={trace} />);
+
+      expect(screen.getByText(/The request was invalid/i)).toBeInTheDocument();
+      expect(screen.queryByText(/data retention period/i)).not.toBeInTheDocument();
+    });
 
     it('shows not-found copy when the error status is 404', () => {
       const trace = createTraceResult({error: createRequestError(404)});

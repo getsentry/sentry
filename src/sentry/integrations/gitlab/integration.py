@@ -194,6 +194,10 @@ class GitlabIntegration(
         if isinstance(exc, ApiError):
             if exc.code == 404:
                 return "configuration_error"
+            # The instance URL redirects, e.g. http to https. Redirects aren't followed for a
+            # token refresh, so it fails until the URL is fixed.
+            if exc.code is not None and 300 <= exc.code < 400:
+                return "configuration_error"
             if exc.code == 403:
                 return "unauthorized"
         return super().is_broken_integration_error(exc)

@@ -38,9 +38,14 @@ register(
     default=0,
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# A lookup renews a debug file, release file or artifact bundle only once it is older than this
+# many days. Artifact bundles are documented to stay for 90 days after their last use, so they
+# are deleted, and expire in Objectstore, 90 days plus this threshold after `date_added` (see
+# `artifact_bundle_retention`). The `cleanup` command never uses a shorter cutoff for them.
+# Raising the threshold keeps bundles longer; lowering it renews them more often.
 register(
     "system.debug-files-renewal-age-threshold-days",
-    default=30,
+    default=7,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register("system.secret-key", flags=FLAG_CREDENTIAL | FLAG_NOSTORE)
@@ -358,6 +363,14 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Maximum completion checks and outstanding source refreshes dispatched per operation table per tick.
+register(
+    "issues.merge-completion.poll-batch-size",
+    default=0,
+    type=Int,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Idempotency guard for self-chaining tasks (e.g. merge_groups, unmerge): dedupe the chain-step
 # spawn keyed on the broker activation id so a broker re-pend cannot fork the chain.
 register(
@@ -524,6 +537,13 @@ register(
     "replay.consumer.enable_new_query_caching_system",
     type=Bool,
     default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Page size of the Snuba query that the bulk replay deletion task runs per activation.
+register(
+    "replay.bulk-delete.batch-size",
+    type=NonNegativeInt,
+    default=100,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 # Trace sampling rates for replay summary endpoint.
@@ -886,6 +906,13 @@ register(
 register(
     "snuba.search.max-pre-snuba-candidates",
     default=5000,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Statement timeout (ms) for the issue search pre-Snuba candidate query. On timeout, search
+# proceeds as if there were too many candidates. 0 disables the timeout.
+register(
+    "snuba.search.candidate-query-timeout-ms",
+    default=0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register("snuba.search.chunk-growth-rate", default=1.5, flags=FLAG_AUTOMATOR_MODIFIABLE)
@@ -2854,6 +2881,14 @@ register(
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Outbox contexts opened at this depth or deeper are counted, tagged with their depth and
+# the calling endpoint or task. The outermost context is depth 1; 0 reports nothing.
+register(
+    "hybridcloud.outbox.context_depth_metric.min_depth",
+    type=Int,
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Replicate Organization writes to control asynchronously, except where control needs
 # the change right away.
 register(
@@ -3123,6 +3158,58 @@ register(
 # Enables statistical detectors for a project
 register(
     "statistical_detectors.enable",
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Anomaly detection rollout limits (sentry.anomaly_detection.schedule)
+# Whether this cell scans for anomaly detectors to schedule and cleans up their state.
+register(
+    "anomaly_detection.schedule.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "anomaly_detection.max_organizations_per_tick",
+    type=Int,
+    default=20,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "anomaly_detection.max_projects_per_organization",
+    type=Int,
+    default=10,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "anomaly_detection.max_catchup_minutes",
+    type=Int,
+    default=15,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Checkpoints further behind than this restart cold instead of replaying the gap.
+register(
+    "anomaly_detection.max_resume_lag_minutes",
+    type=Int,
+    default=60,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Optional evaluator stages. Off until their precision is proven in production.
+register(
+    "anomaly_detection.rate_shifts.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "anomaly_detection.novelty_admission.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "anomaly_detection.shared_dependencies.enabled",
+    type=Bool,
     default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
@@ -4765,6 +4852,15 @@ register(
     "ingestion-delay.measurement-cache-seconds",
     type=Int,
     default=30,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Skip the ingestion delay lookup for events-timeseries requests whose window ended long ago,
+# since ingestion has caught up for those windows and the lookup only adds Snuba load.
+register(
+    "ingestion-delay.skip-for-past-windows",
+    type=Bool,
+    default=True,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 

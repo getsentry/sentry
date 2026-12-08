@@ -1,0 +1,61 @@
+import {DateTime} from '@sentry/scraps/dateTime';
+import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
+
+import {ResultGrid} from 'sentry/components/resultGrid';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+
+import {getCategoryTitleFromApiName} from 'admin/utils';
+import type {ManualPause} from 'getsentry/types';
+
+type ManualPausesTableProps = {
+  orgId: string;
+  /**
+   * Shows only the pauses that apply to this project, by ID: the organization
+   * pause and the pauses of the project.
+   */
+  projectId?: string;
+};
+
+export function ManualPausesTable({orgId, projectId}: ManualPausesTableProps) {
+  return (
+    <ResultGrid
+      // ResultGrid does not refetch when defaultParams change.
+      key={projectId}
+      inPanel
+      panelTitle="Ingestion Pauses"
+      path={`/_admin/customers/${orgId}/`}
+      endpoint={getApiUrl('/_admin/customers/$organizationIdOrSlug/pauses/', {
+        path: {organizationIdOrSlug: orgId},
+      })}
+      defaultParams={projectId ? {per_page: 10, project: projectId} : {per_page: 10}}
+      useQueryString={false}
+      columns={[
+        {key: 'project', label: 'Project'},
+        {key: 'category', label: 'Category'},
+        {key: 'reason', label: 'Reason'},
+        {key: 'since', label: 'Paused Since', align: 'right'},
+      ]}
+      columnsForRow={(row: ManualPause) => [
+        <Table.RowCell key="project">
+          {row.project === null ? (
+            'All projects'
+          ) : projectId ? (
+            row.project.slug
+          ) : (
+            <Link to={`/_admin/customers/${orgId}/projects/${row.project.slug}/`}>
+              {row.project.slug}
+            </Link>
+          )}
+        </Table.RowCell>,
+        <Table.RowCell key="category">
+          {row.category ? getCategoryTitleFromApiName(row.category) : 'All categories'}
+        </Table.RowCell>,
+        <Table.RowCell key="reason">{row.reason}</Table.RowCell>,
+        <Table.RowCell key="since" justify="end">
+          <DateTime date={row.dateCreated} />
+        </Table.RowCell>,
+      ]}
+    />
+  );
+}

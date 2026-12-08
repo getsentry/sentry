@@ -64,7 +64,7 @@ export function getTooltipText({
       );
     }
 
-    const rules = convertRelayPiiConfig(organization?.relayPiiConfig);
+    const rules = convertRelayPiiConfig(organization.relayPiiConfig);
     const rule = rules.find(({id}) => String(id) === ruleId);
 
     if (rule && hideRuleDescription) {
@@ -99,7 +99,7 @@ export function getTooltipText({
                   <Link
                     to={`/settings/${organization.slug}/security-and-privacy/advanced-data-scrubbing/${ruleId}/`}
                   >
-                    {rule ? getRuleDescription(rule) : ruleId}
+                    {getRuleDescription(rule)}
                   </Link>
                 ),
                 orgSettingsLink: (
@@ -135,7 +135,7 @@ export function getTooltipText({
     );
   }
 
-  const rules = convertRelayPiiConfig(project?.relayPiiConfig);
+  const rules = convertRelayPiiConfig(project.relayPiiConfig);
   const rule = rules.find(({id}) => String(id) === ruleId);
 
   if (rule && hideRuleDescription) {
@@ -174,12 +174,12 @@ export function getTooltipText({
                 <Link
                   to={`/settings/${organization.slug}/projects/${project.slug}/security-and-privacy/advanced-data-scrubbing/${ruleId}/`}
                 >
-                  {rule ? getRuleDescription(rule) : ruleId}
+                  {getRuleDescription(rule)}
                 </Link>
               ),
               projectSlug: (
                 <Link
-                  to={`/settings/${organization.slug}/projects/${project?.slug}/security-and-privacy/`}
+                  to={`/settings/${organization.slug}/projects/${project.slug}/security-and-privacy/`}
                 >
                   {project.slug}
                 </Link>
@@ -192,7 +192,7 @@ export function getTooltipText({
               method,
               projectSlug: (
                 <Link
-                  to={`/settings/${organization.slug}/projects/${project?.slug}/security-and-privacy/`}
+                  to={`/settings/${organization.slug}/projects/${project.slug}/security-and-privacy/`}
                 >
                   {project.slug}
                 </Link>

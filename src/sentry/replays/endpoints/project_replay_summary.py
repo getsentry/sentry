@@ -42,10 +42,8 @@ SEER_POLL_STATE_ENDPOINT_PATH = "/v1/automation/summarize/replay/breadcrumbs/sta
 
 class ReplaySummaryPermission(ProjectPermission):
     scope_map = {
-        "GET": ["event:read", "event:write", "event:admin"],
+        "GET": ["event:read", "event:write", "event:admin", "replay:read"],
         "POST": ["event:write", "event:admin"],
-        "PUT": [],
-        "DELETE": [],
     }
 
 

@@ -362,6 +362,7 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
     });
     await Promise.all([
       tableData.refetch(),
+      mode === Mode.AGGREGATE && aggregatesTableResult.refetch(),
       queryClient.refetchQueries({
         ...makeEventsTimeSeriesFilter(organization.slug),
         type: 'active',
@@ -426,7 +427,7 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
    * or if auto-refresh is disabled.
    */
   const {canManuallyRefresh, manualRefreshDisabledReason} = useMemo(() => {
-    if (autorefreshEnabled) {
+    if (autorefreshEnabled && mode === Mode.SAMPLES) {
       return {
         canManuallyRefresh: false,
         manualRefreshDisabledReason: t(
@@ -469,7 +470,7 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
         'Manual refresh is only available for time ranges of 1 hour or less.'
       ),
     };
-  }, [pageFilters.selection.datetime, autorefreshEnabled]);
+  }, [pageFilters.selection.datetime, autorefreshEnabled, mode]);
 
   const {infiniteLogsQueryResult} = useLogsPageData();
 
@@ -518,7 +519,12 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
               />
             </LogsGraphContainer>
             <LogsTableActionsContainer>
-              <Tabs value={tableTab} onChange={setTableTab} size="sm">
+              <Tabs
+                aria-label={t('Log data')}
+                value={tableTab}
+                onChange={setTableTab}
+                size="sm"
+              >
                 {({TabList}) => (
                   <TabList variant="floating">
                     <TabList.Item key="logs">{t('Logs')}</TabList.Item>
@@ -526,22 +532,24 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
                   </TabList>
                 )}
               </Tabs>
-              {tableTab === 'logs' && (
-                <TableActionsContainer>
+              <TableActionsContainer>
+                {tableTab === 'logs' && (
                   <AutorefreshToggle averageLogsPerSecond={averageLogsPerSecond} />
-                  <Tooltip
-                    title={manualRefreshDisabledReason}
-                    disabled={!manualRefreshDisabledReason}
-                    skipWrapper
-                  >
-                    <Button
-                      size="sm"
-                      icon={<IconRefresh />}
-                      disabled={!canManuallyRefresh}
-                      onClick={refreshData}
-                      aria-label={t('Refresh')}
-                    />
-                  </Tooltip>
+                )}
+                <Tooltip
+                  title={manualRefreshDisabledReason}
+                  disabled={!manualRefreshDisabledReason}
+                  skipWrapper
+                >
+                  <Button
+                    size="sm"
+                    icon={<IconRefresh />}
+                    disabled={!canManuallyRefresh}
+                    onClick={refreshData}
+                    aria-label={t('Refresh')}
+                  />
+                </Tooltip>
+                {tableTab === 'logs' && (
                   <TableActionButton
                     mobile={
                       <Button
@@ -564,8 +572,8 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
                       </Button>
                     }
                   />
-                </TableActionsContainer>
-              )}
+                )}
+              </TableActionsContainer>
             </LogsTableActionsContainer>
             <LogsItemContainer minHeight="max(25vh, 20rem)" overflowX="auto">
               {tableTab === 'logs' ? (

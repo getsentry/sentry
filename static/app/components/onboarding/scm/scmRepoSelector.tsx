@@ -177,7 +177,6 @@ export function ScmRepoSelector({
       clearable
       searchable
       leadingItems={<IconSearch size="sm" variant="muted" aria-hidden />}
-      virtualized
       styles={{container: base => ({...base, width: '100%'})}}
     />
   );

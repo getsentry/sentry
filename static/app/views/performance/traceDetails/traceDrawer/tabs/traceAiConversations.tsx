@@ -164,7 +164,12 @@ function TraceAiConversationsContent({
       <Stack height="100%">
         <Stack minHeight="0" flex="1">
           {tabsRootProps => (
-            <Tabs value={activeSubTab} onChange={handleTabChange} {...tabsRootProps}>
+            <Tabs
+              aria-label={t('AI conversation spans')}
+              value={activeSubTab}
+              onChange={handleTabChange}
+              {...tabsRootProps}
+            >
               {({TabList, TabPanels}) => (
                 <Fragment>
                   <Flex

@@ -94,8 +94,10 @@ function HovercardWrapper({
   body: React.ReactNode;
   children: React.ReactNode;
 }) {
+  // Without skipWrapper the hovercard wraps the nav button in a span, which
+  // pulls it out of the footer ButtonBar's sibling styles.
   return (
-    <StyledHovercard forceVisible position="right" body={body}>
+    <StyledHovercard forceVisible skipWrapper position="right" body={body}>
       {children}
     </StyledHovercard>
   );

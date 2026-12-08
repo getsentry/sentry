@@ -1,15 +1,20 @@
-import type {LineSeriesOption} from 'echarts';
+import type {ECharts, LineSeriesOption} from 'echarts';
 import type {CallbackDataParams} from 'echarts/types/dist/shared';
 import {OutcomeRowFixture} from 'sentry-fixture/outcomeRow';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
 import {act, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import type {
+  AnnotationCount,
+  AnnotationItem,
+} from 'sentry/components/charts/annotations/types';
 import {BAND_Z} from 'sentry/components/charts/bands/bandShapes';
 import {ANNOTATION_BAND_SERIES_ID} from 'sentry/components/charts/bands/useAnnotationBand';
 import {BaseChart} from 'sentry/components/charts/baseChart';
+import {ANNOTATION_MARKERS_SERIES_ID} from 'sentry/components/charts/markers/useAnnotationMarkers';
 import {DROPPED_DATA_SERIES_ID} from 'sentry/components/droppedData/band/useDroppedDataBand';
+import type {EChartClickHandler} from 'sentry/types/echarts';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
 import {sampleDurationTimeSeries} from './fixtures/sampleDurationTimeSeries';
@@ -43,14 +48,8 @@ const releases = [
   },
 ];
 
-const annotations: AnnotationItem[] = [
-  {
-    id: 'release:ui@0.1.2',
-    kind: 'release',
-    category: 'release',
-    start: sampleThroughputTimeSeries.values[2]!.timestamp,
-    title: 'ui@0.1.2',
-  },
+const annotationCounts: AnnotationCount[] = [
+  {category: 'release', count: 1, start: sampleThroughputTimeSeries.values[2]!.timestamp},
 ];
 
 describe('TimeSeriesWidgetVisualization', () => {
@@ -83,9 +82,12 @@ describe('TimeSeriesWidgetVisualization', () => {
     expect(screen.queryByRole('option', {name: 'Releases'})).not.toBeInTheDocument();
   });
 
-  it('draws annotations as a band aligned to the chart buckets', () => {
+  it('draws annotation counts as a band aligned to the chart buckets', () => {
     render(
-      <TimeSeriesWidgetVisualization plottables={plottables} annotations={annotations} />
+      <TimeSeriesWidgetVisualization
+        plottables={plottables}
+        annotationCounts={annotationCounts}
+      />
     );
 
     const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
@@ -93,7 +95,10 @@ describe('TimeSeriesWidgetVisualization', () => {
 
     expect(annotationBand?.data).toEqual(
       sampleThroughputTimeSeries.values.map(({timestamp}, index) =>
-        expect.objectContaining({start: timestamp, items: index === 2 ? annotations : []})
+        expect.objectContaining({
+          start: timestamp,
+          items: index === 2 ? annotationCounts : [],
+        })
       )
     );
     expect(series?.find(({name}) => name === 'Releases')).toBeUndefined();
@@ -105,7 +110,7 @@ describe('TimeSeriesWidgetVisualization', () => {
     render(
       <TimeSeriesWidgetVisualization
         plottables={plottables}
-        annotations={annotations}
+        annotationCounts={annotationCounts}
         droppedData={{
           dataset: DiscoverDatasets.SPANS,
           droppedEvents: [OutcomeRowFixture({start, count: 10})],
@@ -130,7 +135,7 @@ describe('TimeSeriesWidgetVisualization', () => {
     render(
       <TimeSeriesWidgetVisualization
         plottables={plottables}
-        annotations={annotations}
+        annotationCounts={annotationCounts}
         droppedData={{
           dataset: DiscoverDatasets.SPANS,
           droppedEvents: [OutcomeRowFixture({start, end, count: 10})],
@@ -152,6 +157,44 @@ describe('TimeSeriesWidgetVisualization', () => {
     expect(fromAnnotations).toBe(fromDroppedData);
     expect(fromAnnotations).toContain('Dropped Spans');
     expect(fromAnnotations).toContain('Release');
+  });
+
+  it('calls onAnnotationClick with the bucket of a clicked pinned marker', () => {
+    const {timestamp: start} = sampleThroughputTimeSeries.values[2]!;
+    const pinned: AnnotationItem = {
+      id: 'timeseriesAnnotation:1',
+      kind: 'timeseriesAnnotation',
+      category: 'sentry_outage',
+      start,
+      title: 'Span ingestion outage',
+      pinned: true,
+    };
+    const onAnnotationClick = jest.fn();
+
+    render(
+      <TimeSeriesWidgetVisualization
+        plottables={plottables}
+        pinnedAnnotations={[pinned]}
+        onAnnotationClick={onAnnotationClick}
+      />
+    );
+
+    const {onClick} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    onClick?.(
+      {
+        seriesId: ANNOTATION_MARKERS_SERIES_ID,
+        dataIndex: 0,
+      } as Parameters<EChartClickHandler>[0],
+      {} as ECharts
+    );
+
+    expect(onAnnotationClick).toHaveBeenCalledWith(
+      expect.objectContaining({
+        start,
+        end: start + sampleThroughputTimeSeries.meta.interval,
+        items: [pinned],
+      })
+    );
   });
 
   describe('confidence', () => {

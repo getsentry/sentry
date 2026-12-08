@@ -17,6 +17,7 @@ Terms:
     decision: what Workflow Engine is told about an anomaly at a minute (`AnomalyDecision`).
 """
 
+import math
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, Literal, NamedTuple, NewType
@@ -123,13 +124,20 @@ AnomalyKey = NewType("AnomalyKey", str)
 
 
 class ExpectedValue(NamedTuple):
+    """A series' expected value at ts and its band, measured in log space."""
+
     key: SeriesKey
     ts: datetime
     expected: float
     point_count: int
-    sigma: float
+    sigma: float  # Spread of log((value + offset) / (expected + offset)).
     lower: float
     upper: float
+    offset: float  # Added before taking logs, so a zero stays finite.
+
+    def zscore(self, actual: float) -> float:
+        """How many sigmas actual sits from expected; the band's edges are at +-k."""
+        return math.log((actual + self.offset) / (self.expected + self.offset)) / self.sigma
 
 
 class ChangeType(StrEnum):

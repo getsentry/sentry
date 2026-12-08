@@ -5,10 +5,10 @@ import {Tag} from '@sentry/scraps/badge';
 import {Button, ButtonBar} from '@sentry/scraps/button';
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {Flex, Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {t} from 'sentry/locale';
 import {
@@ -111,13 +111,13 @@ export function FileInsightItemDiffTable({fileDiffItems}: FileInsightItemDiffTab
         header={<DiffTableHeader headers={tableHeaders} onSort={setSort} sort={sort} />}
       >
         {sortedDiffItems.length === 0 && (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <Stack gap="lg" align="center" justify="center">
               <Text size="lg" variant="muted" bold>
                 {t('No results found')}
               </Text>
             </Stack>
-          </SimpleTable.Empty>
+          </Table.Empty>
         )}
         {currentDiffItems.map(fileDiffItem => {
           // oxlint-disable-next-line react/immutability
@@ -132,13 +132,13 @@ export function FileInsightItemDiffTable({fileDiffItems}: FileInsightItemDiffTab
 
           return (
             <Fragment key={rowIndex}>
-              <SimpleTable.Row key={rowIndex}>
-                <SimpleTable.RowCell>
+              <Table.Row key={rowIndex}>
+                <Table.RowCell>
                   <Tag icon={fileDiffItemChange.icon} variant={fileDiffItemChange.type}>
                     {fileDiffItemChange.label}
                   </Tag>
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell justify="start" style={{minWidth: 0}}>
+                </Table.RowCell>
+                <Table.RowCell justify="start" style={{minWidth: 0}}>
                   <Tooltip
                     title={
                       fileDiffItem.path ? (
@@ -164,11 +164,11 @@ export function FileInsightItemDiffTable({fileDiffItems}: FileInsightItemDiffTab
                       {fileDiffItem.path ?? ''}
                     </TextOverflow>
                   </Tooltip>
-                </SimpleTable.RowCell>
+                </Table.RowCell>
                 <DiffTableChangeAmountCell changeType={fileDiffItem.type}>
                   {changeAmount}
                 </DiffTableChangeAmountCell>
-              </SimpleTable.Row>
+              </Table.Row>
             </Fragment>
           );
         })}

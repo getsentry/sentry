@@ -197,6 +197,15 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "replays",
+        "Session replays",
+        ("replay:read", "replay:write"),
+        access_descriptions={
+            "read": "View session replays.",
+            "write": "Delete session replays.",
+        },
+    ),
+    OAuthPermissionResource(
         "saved_queries",
         "Saved queries",
         ("saved_query:read", "saved_query:write"),
@@ -224,6 +233,15 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "inbox",
+        "Your inbox",
+        ("inbox:read", "inbox:write"),
+        access_descriptions={
+            "read": "View items and activity in your personal inbox.",
+            "write": "Mark items as read or unread, restore items, and remove items from your inbox.",
+        },
+    ),
+    OAuthPermissionResource(
         "user_preferences",
         "Your preferences",
         ("user_preference:read", "user_preference:write"),
@@ -231,6 +249,11 @@ _PERMISSION_RESOURCES = (
             "read": "View your starred dashboards and issue views, recent searches, and dismissed prompts.",
             "write": "Star and unstar dashboards, saved queries, issue views, and Insights segments, and reorder your starred items. Save recent searches and dismiss prompts.",
         },
+    ),
+    OAuthPermissionResource(
+        "read_only_bundle",
+        "Read-only bundle",
+        ("bundle:read_only",),
     ),
     OAuthPermissionResource(
         "openid",
@@ -259,6 +282,8 @@ _PERMISSION_ACTIONS = {
     "invite": ("invite",),
     # Granular write scopes do not imply read.
     "dashboard:write": ("write",),
+    "inbox:write": ("write",),
+    "replay:write": ("write",),
     "saved_query:write": ("write",),
     "service_account:write": ("write",),
     "user_preference:write": ("write",),

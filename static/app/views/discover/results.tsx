@@ -32,7 +32,6 @@ import {openSaveQueryModal} from 'sentry/actionCreators/modal';
 import {fetchProjectsCount} from 'sentry/actionCreators/projects';
 import {loadOrganizationTags} from 'sentry/actionCreators/tags';
 import {Client} from 'sentry/api';
-import {Banner} from 'sentry/components/banner';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -73,6 +72,7 @@ import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {MarkedText} from 'sentry/utils/marked/markedText';
 import {generateQueryWithTag, decodeList} from 'sentry/utils/queryString';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useApi} from 'sentry/utils/useApi';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -86,7 +86,6 @@ import {DashboardWidgetSource} from 'sentry/views/dashboards/types';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
 import {SavedQueryType} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {useStarQuery} from 'sentry/views/explore/hooks/useStarQuery';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 import {getSaveAsAlertMenuItem} from 'sentry/views/explore/utils/saveAsAlertMenuItem';
@@ -172,10 +171,8 @@ type State = {
   showTags: boolean;
   tips: string[];
   totalValues: null | number;
-  homepageQuery?: SavedQuery;
   savedQuery?: SavedQuery;
   savedQueryDataset?: SavedQueryDatasets;
-  showForcedDatasetAlert?: boolean;
   showQueryIncompatibleWithDataset?: boolean;
   showUnparameterizedBanner?: boolean;
   splitDecision?: SavedQueryDatasets;
@@ -233,14 +230,12 @@ class ResultsContent extends Component<Props, State> {
       undefined
     ),
     error: '',
-    homepageQuery: undefined,
     errorCode: 200,
     totalValues: null,
     showTags: readShowTagsState(),
     needConfirmation: false,
     confirmedQuery: false,
     tips: [],
-    showForcedDatasetAlert: true,
     showQueryIncompatibleWithDataset: false,
   };
 
@@ -1254,7 +1249,6 @@ function SaveQueryButton({
       }
     }
     const view = EventView.fromSavedQuery(createdSavedQuery);
-    Banner.dismiss('discover');
     navigate(normalizeUrl(view.getResultsViewUrlTarget(organization)));
     return {id: createdSavedQuery.id};
   };
@@ -1358,8 +1352,7 @@ function SaveQueryButton({
         query: savedQuery,
         yAxis,
         widgetType: hasDatasetSelector(organization)
-          ? // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre...
-            SAVED_QUERY_DATASET_TO_WIDGET_TYPE[
+          ? SAVED_QUERY_DATASET_TO_WIDGET_TYPE[
               getSavedQueryDataset(organization, location, savedQuery)
             ]
           : undefined,

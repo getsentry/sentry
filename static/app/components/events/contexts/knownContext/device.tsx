@@ -81,7 +81,7 @@ const commonDisplayResolutions: Record<string, string> = {
   '3840x2160': '4K UHD',
 };
 
-function getInferredData(data: DeviceContext) {
+function getInferredData(data: DeviceContext): DeviceContext {
   const screenResolution = data[DeviceContextKey.SCREEN_RESOLUTION];
   const screenWidth = data[DeviceContextKey.SCREEN_WIDTH_PIXELS];
   const screenHeight = data[DeviceContextKey.SCREEN_HEIGHT_PIXELS];
@@ -127,7 +127,7 @@ function getInferredData(data: DeviceContext) {
 }
 
 export function getDeviceContextData({
-  data,
+  data: rawData,
   event,
   meta,
 }: {
@@ -135,7 +135,8 @@ export function getDeviceContextData({
   event?: Event;
   meta?: Record<string, Record<string, unknown> | undefined>;
 }): KeyValueListData {
-  return getContextKeys({data: getInferredData(data)}).map(ctxKey => {
+  const data = getInferredData(rawData);
+  return getContextKeys({data}).map(ctxKey => {
     switch (ctxKey) {
       case DeviceContextKey.NAME:
         return {key: ctxKey, subject: t('Name'), value: data.name};

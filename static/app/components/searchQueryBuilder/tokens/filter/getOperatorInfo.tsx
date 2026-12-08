@@ -19,7 +19,7 @@ import {FilterKeyDetailsTooltip} from './filterKeyDetailsTooltip';
 import {
   DATE_OP_LABELS,
   DATE_OPTIONS,
-  getLabelAndOperatorFromToken,
+  getOperatorFromToken,
   getValidOpsForFilter,
   OP_LABELS,
 } from './utils';
@@ -42,17 +42,11 @@ function FilterKeyOperatorLabel({
   keyValue,
   keyLabel,
   opLabel,
-  includeKeyLabel,
 }: {
   keyLabel: string;
   keyValue: string;
-  includeKeyLabel?: boolean;
   opLabel?: string;
 }) {
-  if (!includeKeyLabel) {
-    return <OpLabel>{opLabel}</OpLabel>;
-  }
-
   return (
     <Flex align="center" gap="sm">
       <FilterKeyDetailsTooltip keyName={keyValue}>
@@ -106,7 +100,7 @@ export function getOperatorInfo({
     };
   }
 
-  const {operator} = getLabelAndOperatorFromToken(filterToken);
+  const operator = getOperatorFromToken(filterToken);
 
   if (filterToken.filter === FilterType.IS) {
     return {
@@ -116,7 +110,6 @@ export function getOperatorInfo({
           keyValue={filterToken.key.value}
           keyLabel={filterToken.key.text}
           opLabel={operator === TermOperator.NOT_EQUAL ? 'not' : undefined}
-          includeKeyLabel
         />
       ),
       options: [
@@ -126,7 +119,6 @@ export function getOperatorInfo({
             <FilterKeyOperatorLabel
               keyLabel={filterToken.key.text}
               keyValue={filterToken.key.value}
-              includeKeyLabel
             />
           ),
           textValue: 'is',
@@ -141,7 +133,6 @@ export function getOperatorInfo({
                     keyLabel={filterToken.key.text}
                     keyValue={filterToken.key.value}
                     opLabel="not"
-                    includeKeyLabel
                   />
                 ),
                 textValue: 'is not',
@@ -158,18 +149,13 @@ export function getOperatorInfo({
         <FilterKeyOperatorLabel
           keyValue={filterToken.key.value}
           keyLabel={operator === TermOperator.NOT_EQUAL ? 'does not have' : 'has'}
-          includeKeyLabel
         />
       ),
       options: [
         {
           value: TermOperator.DEFAULT,
           label: (
-            <FilterKeyOperatorLabel
-              keyLabel="has"
-              keyValue={filterToken.key.value}
-              includeKeyLabel
-            />
+            <FilterKeyOperatorLabel keyLabel="has" keyValue={filterToken.key.value} />
           ),
           textValue: 'has',
         },
@@ -182,7 +168,6 @@ export function getOperatorInfo({
                   <FilterKeyOperatorLabel
                     keyLabel="does not have"
                     keyValue={filterToken.key.value}
-                    includeKeyLabel
                   />
                 ),
                 textValue: 'does not have',

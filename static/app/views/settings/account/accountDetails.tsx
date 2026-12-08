@@ -90,7 +90,7 @@ const userOptions = apiOptions.as<User>()('/users/$userId/', {
   staleTime: 0,
 });
 
-function AccountDetails() {
+export default function AccountDetails() {
   const settingsV3 = useSettingsV3();
   const organization = useOrganization({allowNull: true});
   // The theme field moves to the Appearance page when theme variants are on
@@ -302,7 +302,6 @@ function AccountDetails() {
                   value={field.state.value}
                   onChange={field.handleChange}
                   options={timezoneOptions}
-                  virtualized
                 />
               </field.Layout.Row>
             )}
@@ -372,5 +371,3 @@ function AccountDetails() {
     </Fragment>
   );
 }
-
-export default AccountDetails;
