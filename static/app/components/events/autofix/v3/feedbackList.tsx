@@ -898,12 +898,12 @@ function FeedbackStatusIcon({
       );
     case 'waiting_for_credits':
       return (
-        <Tooltip title={t('This feedback is waiting for available credits')} skipWrapper>
+        <Tooltip title={t('This feedback is waiting for available credit')} skipWrapper>
           <Flex
             align="center"
             justify="center"
             role="img"
-            aria-label={t('Waiting for credits')}
+            aria-label={t('Waiting for credit')}
           >
             <IconClock variant="warning" />
           </Flex>
