@@ -57,7 +57,7 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
         assert operation.service_account_id is None
         assert set(operation.source_group_ids) == {source.id for source in sources}
         assert set(operation.source_hashes_at_acceptance) == hashes
-        assert operation.batch_cursor == {"completed_source_id": operation.source_group_ids[-1]}
+        assert operation.batch_cursor == {}
         assert operation.sample_event_ids_by_source == {
             str(first.group_id): {
                 "event_id": first.event_id,

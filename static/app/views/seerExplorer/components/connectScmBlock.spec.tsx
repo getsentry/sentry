@@ -2,6 +2,7 @@ import {Fragment, useState} from 'react';
 import {focusManager} from '@tanstack/react-query';
 import {GitHubIntegrationFixture} from 'sentry-fixture/githubIntegration';
 import {GitHubIntegrationProviderFixture} from 'sentry-fixture/githubIntegrationProvider';
+import {GitLabIntegrationFixture} from 'sentry-fixture/gitlabIntegration';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {
@@ -32,6 +33,7 @@ jest.mock('sentry/utils/analytics');
 const REPO_ACCESS_URL = '/organizations/org-slug/seer/repo-access/';
 const REPOS_LINK = '/settings/org-slug/repos/';
 const INTEGRATION_REQUEST_URL = '/organizations/org-slug/integration-requests/';
+const INTEGRATIONS_URL = '/organizations/org-slug/integrations/';
 
 function expectPopupGone() {
   expect(screen.queryByText(/acme\/app/)).not.toBeInTheDocument();
@@ -43,6 +45,10 @@ describe('ConnectScmBlock', () => {
   const memberOrganization = OrganizationFixture({
     slug: 'org-slug',
     access: ['org:read', 'project:read', 'team:read'],
+  });
+
+  beforeEach(() => {
+    MockApiClient.addMockResponse({url: INTEGRATIONS_URL, body: []});
   });
 
   function mockRepoAccess(status: string, connectedAccounts: string[] = []) {
@@ -100,7 +106,7 @@ describe('ConnectScmBlock', () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByText(
-        'Or tell Seer in the chat to use a different repo or to continue without code.'
+        'You can also tell Seer to use a different repo or continue without code.'
       )
     ).not.toBeInTheDocument();
 
@@ -274,6 +280,104 @@ describe('ConnectScmBlock', () => {
     );
   });
 
+  it("links to the GitHub app's repo access when the repo is not in Sentry", async () => {
+    mockRepoAccess('repo_not_in_sentry');
+    MockApiClient.addMockResponse({
+      url: INTEGRATIONS_URL,
+      body: [
+        GitHubIntegrationFixture({
+          id: '2',
+          domainName: 'github.com/other-org',
+          externalId: '999',
+          accountType: 'Organization',
+        }),
+        GitHubIntegrationFixture({
+          domainName: 'github.com/acme',
+          externalId: '123',
+          accountType: 'Organization',
+        }),
+      ],
+    });
+    renderBlock({failureReason: 'repo_not_in_sentry'});
+
+    expect(
+      await screen.findByText(
+        "This repo isn't in Sentry. Check its name. If it's right, give Sentry access to it with Manage repositories."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Manage repositories'})).toHaveAttribute(
+      'href',
+      'https://github.com/organizations/acme/settings/installations/123'
+    );
+  });
+
+  it('skips another provider with the same account name for Manage repositories', async () => {
+    mockRepoAccess('repo_not_in_sentry');
+    MockApiClient.addMockResponse({
+      url: INTEGRATIONS_URL,
+      body: [
+        GitLabIntegrationFixture({
+          id: '2',
+          domainName: 'gitlab.com/acme',
+          externalId: '999',
+        }),
+        GitHubIntegrationFixture({
+          domainName: 'github.com/acme',
+          externalId: '123',
+          accountType: 'Organization',
+        }),
+      ],
+    });
+    renderBlock({failureReason: 'repo_not_in_sentry'});
+
+    expect(
+      await screen.findByRole('button', {name: 'Manage repositories'})
+    ).toHaveAttribute(
+      'href',
+      'https://github.com/organizations/acme/settings/installations/123'
+    );
+  });
+
+  it('shows that it is checking until it knows where Manage repositories goes', async () => {
+    mockRepoAccess('repo_not_in_sentry');
+    const integrationsResponse = Promise.withResolvers<void>();
+    const integrations = MockApiClient.addMockResponse({
+      url: INTEGRATIONS_URL,
+      body: [
+        GitHubIntegrationFixture({
+          domainName: 'github.com/acme',
+          externalId: '123',
+          accountType: 'Organization',
+        }),
+      ],
+      asyncDelay: integrationsResponse.promise,
+    });
+    renderBlock({failureReason: 'repo_not_in_sentry'});
+
+    await waitFor(() => expect(integrations).toHaveBeenCalled());
+    expect(
+      screen.getByText('Checking whether Seer can access acme/app')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: 'Go to repositories'})
+    ).not.toBeInTheDocument();
+
+    integrationsResponse.resolve();
+    expect(
+      await screen.findByRole('button', {name: 'Manage repositories'})
+    ).toBeInTheDocument();
+  });
+
+  it('links to repositories when it cannot look up the integrations', async () => {
+    mockRepoAccess('repo_not_in_sentry');
+    MockApiClient.addMockResponse({url: INTEGRATIONS_URL, statusCode: 500, body: {}});
+    renderBlock({failureReason: 'repo_not_in_sentry'});
+
+    expect(
+      await screen.findByRole('button', {name: 'Go to repositories'})
+    ).toHaveAttribute('href', REPOS_LINK);
+  });
+
   it('lets a member request source control instead of connecting it', async () => {
     mockRepoAccess('scm_account_not_connected', ['acme-labs']);
     const request = MockApiClient.addMockResponse({
@@ -360,7 +464,7 @@ describe('ConnectScmBlock', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Request it from your Sentry organization owners, and you can continue here once they connect it.'
+        'Request source control from your Sentry organization owners. You can also tell Seer to use a different repo or continue without code.'
       )
     ).toBeInTheDocument();
     expect(
@@ -368,16 +472,48 @@ describe('ConnectScmBlock', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('links a member to repositories when the repo is not in Sentry', async () => {
+  it('lets a member request access when the repo is not in Sentry', async () => {
     mockRepoAccess('repo_not_in_sentry');
+    const integrations = MockApiClient.addMockResponse({
+      url: INTEGRATIONS_URL,
+      body: [GitHubIntegrationFixture({domainName: 'github.com/acme'})],
+    });
+    const request = MockApiClient.addMockResponse({
+      url: INTEGRATION_REQUEST_URL,
+      method: 'POST',
+      statusCode: 201,
+    });
     renderBlock({failureReason: 'repo_not_in_sentry', org: memberOrganization});
 
+    await userEvent.click(await screen.findByRole('button', {name: 'Request access'}));
+
     expect(
-      await screen.findByRole('button', {name: 'Go to repositories'})
-    ).toHaveAttribute('href', REPOS_LINK);
+      screen.getByText(
+        'Request access from your Sentry organization owners. You can also tell Seer to use a different repo or continue without code.'
+      )
+    ).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', {name: 'Request installation'})
+      screen.queryByRole('button', {name: 'Manage repositories'})
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: 'Go to repositories'})
+    ).not.toBeInTheDocument();
+    expect(integrations).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledWith(
+      INTEGRATION_REQUEST_URL,
+      expect.objectContaining({
+        data: {
+          providerType: 'category',
+          providerSlug: 'source code management',
+          message:
+            "Seer can't access acme/app. This repo isn't in Sentry. Check its name, and that Sentry has access to it.",
+          repoName: 'acme/app',
+          failureReason: 'repo_not_in_sentry',
+          seerInputId: 'input-id',
+        },
+      })
+    );
+    expect(await screen.findByRole('button', {name: 'Access requested'})).toBeDisabled();
   });
 
   it('resumes the run when Seer can access the repo from the start', async () => {
@@ -419,7 +555,7 @@ describe('ConnectScmBlock', () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByText(
-        'Or tell Seer in the chat to use a different repo or to continue without code.'
+        'You can also tell Seer to use a different repo or continue without code.'
       )
     ).not.toBeInTheDocument();
     expect(respondToUserInput).not.toHaveBeenCalled();
@@ -540,6 +676,7 @@ describe('ConnectScmBlock', () => {
 
       // The check works again.
       MockApiClient.clearMockResponses();
+      MockApiClient.addMockResponse({url: INTEGRATIONS_URL, body: []});
       mockRepoAccess('repo_not_in_sentry');
       await act(() => jest.advanceTimersByTimeAsync(5_000));
 
@@ -562,7 +699,7 @@ describe('ConnectScmBlock', () => {
       expect(screen.getByText("Seer can't access acme/app")).toBeInTheDocument();
       expect(
         screen.getByText(
-          'Or tell Seer in the chat to use a different repo or to continue without code.'
+          'You can also tell Seer to use a different repo or continue without code.'
         )
       ).toBeInTheDocument();
     });
@@ -591,7 +728,7 @@ describe('ConnectScmBlock', () => {
         )
       ).toBeInTheDocument();
       expect(
-        screen.getByText('Or tell Seer in the chat to continue without code.')
+        screen.getByText('You can also tell Seer to continue without code.')
       ).toBeInTheDocument();
       expect(screen.queryByText("Seer couldn't open this repo.")).not.toBeInTheDocument();
       expect(
@@ -667,7 +804,7 @@ describe('ConnectScmBlock', () => {
         expect(screen.getByRole('button', {name: 'Continue'})).toBeInTheDocument();
         expect(
           screen.getByText(
-            'Or tell Seer in the chat to use a different repo or to continue without code.'
+            'You can also tell Seer to use a different repo or continue without code.'
           )
         ).toBeInTheDocument();
       });
@@ -835,7 +972,7 @@ describe('ConnectScmBlock', () => {
         screen.getByText('No source control is connected to this organization.')
       ).toBeInTheDocument();
       expect(
-        screen.getByText('Or tell Seer in the chat to continue without code.')
+        screen.getByText('You can also tell Seer to continue without code.')
       ).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', {name: 'Connect source control'}));
