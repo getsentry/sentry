@@ -251,6 +251,31 @@ describe('AutomationDetail', () => {
     expect(await screen.findByRole('button', {name: 'Disable'})).toBeInTheDocument();
   });
 
+  it('shows a saved pause when refreshing the config fails', async () => {
+    const config = SeerWorkflowConfigFixture({id: '42', enabled: true, version: 1});
+    mockConfig(config);
+    MockApiClient.addMockResponse({
+      url: configUrl,
+      method: 'PUT',
+      body: {...config, enabled: false, version: 2},
+    });
+    renderDetail();
+
+    const disable = await screen.findByRole('button', {name: 'Disable'});
+    const refresh = MockApiClient.addMockResponse({
+      url: configsUrl,
+      statusCode: 500,
+      match: [MockApiClient.matchQuery({id: ['42']})],
+    });
+    await userEvent.click(disable);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', {name: 'Enable'})).toBeEnabled();
+    });
+    expect(refresh).toHaveBeenCalled();
+    expect(screen.getByText('Paused')).toBeInTheDocument();
+  });
+
   it('runs the automation now', async () => {
     mockConfig(
       SeerWorkflowConfigFixture({id: '42', strategy: 'scheduled_investigation'})

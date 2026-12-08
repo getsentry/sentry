@@ -6,6 +6,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
+import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {apiOptions, selectJson} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
@@ -103,7 +104,25 @@ export function useUpdateConfig({configId}: {configId: string}) {
     mutationKey: getUpdateConfigMutationKey(configId),
     mutationFn: (data: SeerWorkflowConfigUpdateRequest) =>
       fetchMutation<SeerWorkflowConfigResponse>({url: configUrl, method: 'PUT', data}),
-    onSuccess: () => queryClient.invalidateQueries(configsFilter),
+    onSuccess: updated => {
+      // Keep the saved config available if the follow-up read fails.
+      queryClient.setQueriesData<ApiResponse<SeerWorkflowConfigsResponse>>(
+        configsFilter,
+        previous =>
+          previous && {
+            ...previous,
+            json: {
+              ...previous.json,
+              configs: previous.json.configs.map(config =>
+                config.id === updated.id && config.version <= updated.version
+                  ? updated
+                  : config
+              ),
+            },
+          }
+      );
+      return queryClient.invalidateQueries(configsFilter);
+    },
   });
 }
 
