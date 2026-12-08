@@ -3,7 +3,6 @@ import moment from 'moment-timezone';
 
 import {MAX_PICKABLE_DAYS} from 'sentry/constants';
 import {DataCategory} from 'sentry/types/core';
-import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {
   ErrorsUpsellFooter,
@@ -50,8 +49,7 @@ export function useMaxPickableDays({
     function getMaxPickableDaysFor(dataCategory: DataCategory) {
       const maxPickableDays = getMaxPickableDaysBySubscription(
         dataCategory,
-        subscription,
-        organization
+        subscription
       );
       if (defined(maxPickableDays)) {
         return maxPickableDays;
@@ -65,8 +63,7 @@ export function useMaxPickableDays({
 
 function getMaxPickableDaysBySubscription(
   dataCategory: DataCategory,
-  subscription: Subscription | null,
-  organization: Organization
+  subscription: Subscription | null
 ): MaxPickableDaysOptions | undefined {
   switch (dataCategory) {
     case DataCategory.SPANS:
@@ -97,18 +94,13 @@ function getMaxPickableDaysBySubscription(
       };
     }
     case DataCategory.TRACE_METRICS: {
-      // EAP stores full-fidelity data for 30 days (EAP_FULL_FIDELITY_RETENTION_DAYS).
-      // Queries beyond that window return downsampled data with reduced fidelity.
-      // Only flagged orgs get a range longer than 30 days.
-      const maxPickableDays = organization.features.includes('tracemetrics-90-day-range')
-        ? Math.max(
-            ...[
-              90,
-              subscription?.effectiveRetentions?.traceMetric?.standard,
-              subscription?.effectiveRetentions?.traceMetric?.downsampled,
-            ].filter<number>(defined)
-          )
-        : 30;
+      const maxPickableDays = Math.max(
+        ...[
+          30,
+          subscription?.effectiveRetentions?.traceMetric?.standard,
+          subscription?.effectiveRetentions?.traceMetric?.downsampled,
+        ].filter<number>(defined)
+      );
       return {maxPickableDays, maxUpgradableDays: maxPickableDays, defaultPeriod: '24h'};
     }
     case DataCategory.LOG_BYTE:

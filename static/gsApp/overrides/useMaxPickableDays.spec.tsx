@@ -76,20 +76,6 @@ describe('useMaxPickableDays', () => {
       });
     });
 
-    it('returns 90/90 for tracemetrics with the 90-day range flag', () => {
-      const {result} = renderHookWithProviders(
-        () => useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]}),
-        {organization: OrganizationFixture({features: ['tracemetrics-90-day-range']})}
-      );
-
-      expect(result.current).toEqual({
-        isLoading: true,
-        defaultPeriod: '24h',
-        maxPickableDays: 90,
-        maxUpgradableDays: 90,
-      });
-    });
-
     it('returns 30/30 days for logs', () => {
       const {result} = renderHookWithProviders(() =>
         useMaxPickableDays({
@@ -266,28 +252,10 @@ describe('useMaxPickableDays', () => {
       });
     });
 
-    it('returns 30/30 days for tracemetrics without the 90-day range flag', () => {
+    it('returns 396/396 for tracemetrics', () => {
       const {result} = renderHookWithProviders(
         () => useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]}),
         {organization}
-      );
-
-      expect(result.current).toEqual({
-        isLoading: false,
-        defaultPeriod: '24h',
-        maxPickableDays: 30,
-        maxUpgradableDays: 30,
-      });
-    });
-
-    it('returns 396/396 for tracemetrics with the 90-day range flag', () => {
-      const flaggedOrganization = OrganizationFixture({
-        features: ['tracemetrics-90-day-range'],
-      });
-
-      const {result} = renderHookWithProviders(
-        () => useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]}),
-        {organization: flaggedOrganization}
       );
 
       expect(result.current).toEqual({
@@ -315,7 +283,7 @@ describe('useMaxPickableDays', () => {
       });
     });
 
-    it('returns 396/396 for many without flag', () => {
+    it('returns 396/396 for many', () => {
       jest.useFakeTimers().setSystemTime(new Date(2027, 0, 1));
       const {result} = renderHookWithProviders(
         () =>
@@ -339,21 +307,40 @@ describe('useMaxPickableDays', () => {
       });
     });
 
-    it('returns 90/90 for tracemetrics with the 90-day range flag and shorter retention', () => {
-      const flaggedOrganization = OrganizationFixture({
-        features: ['tracemetrics-90-day-range'],
-      });
+    it('returns 30/30 for tracemetrics with the default retention', () => {
       SubscriptionStore.set(
-        flaggedOrganization.slug,
+        organization.slug,
         SubscriptionFixture({
-          organization: flaggedOrganization,
+          organization,
           effectiveRetentions: {traceMetric: {standard: 30, downsampled: 30}},
         })
       );
 
       const {result} = renderHookWithProviders(
         () => useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]}),
-        {organization: flaggedOrganization}
+        {organization}
+      );
+
+      expect(result.current).toEqual({
+        isLoading: false,
+        defaultPeriod: '24h',
+        maxPickableDays: 30,
+        maxUpgradableDays: 30,
+      });
+    });
+
+    it('returns 90/90 for tracemetrics with a 90-day downsampled retention', () => {
+      SubscriptionStore.set(
+        organization.slug,
+        SubscriptionFixture({
+          organization,
+          effectiveRetentions: {traceMetric: {standard: 30, downsampled: 90}},
+        })
+      );
+
+      const {result} = renderHookWithProviders(
+        () => useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]}),
+        {organization}
       );
 
       expect(result.current).toEqual({
