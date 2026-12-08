@@ -1,6 +1,7 @@
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import * as webAuthnHandlers from 'sentry/components/webAuthn/handlers';
+import {WebAuthnMovedToOtherTabError} from 'sentry/components/webAuthn/tabHandoff';
 
 import {WebAuthn2FAMethod} from './webAuthn2faMethod';
 
@@ -58,6 +59,40 @@ describe('WebAuthn2FAMethod', () => {
     retryAssertion.resolve(null);
     expect(
       await screen.findByText('Passkey authentication was unsuccessful.')
+    ).toBeInTheDocument();
+  });
+
+  it('requests a new challenge to authenticate here after another tab takes over', async () => {
+    jest
+      .spyOn(webAuthnHandlers, 'handleSign')
+      .mockRejectedValueOnce(new WebAuthnMovedToOtherTabError())
+      .mockReturnValueOnce(new Promise(() => {}));
+    const challengeRequest = MockApiClient.addMockResponse({
+      url: '/auth/2fa/challenge/',
+      method: 'POST',
+      body: {method: 'u2f', challenge: {webAuthnAuthenticationData: 'challenge'}},
+    });
+    render(
+      <WebAuthn2FAMethod
+        isActive
+        isAuthenticating={false}
+        isProcessing={false}
+        submissionFailed={false}
+        onRetrySubmission={jest.fn()}
+        onSubmit={jest.fn()}
+      />
+    );
+
+    expect(
+      await screen.findByText('Authentication started in another tab.')
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', {name: 'Authenticate here instead'})
+    );
+
+    await waitFor(() => expect(challengeRequest).toHaveBeenCalledTimes(2));
+    expect(
+      screen.getByText('Waiting for passkey, biometric, or hardware key')
     ).toBeInTheDocument();
   });
 

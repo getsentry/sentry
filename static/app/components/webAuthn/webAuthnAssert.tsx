@@ -14,6 +14,7 @@ import type {ChallengeData} from 'sentry/types/auth';
 
 import {AuthenticatorIconCarousel} from './authenticatorIconCarousel';
 import {handleSign} from './handlers';
+import {WebAuthnMovedToOtherTabError} from './tabHandoff';
 
 interface WebAuthnParams {
   challenge: string;
@@ -32,7 +33,12 @@ export interface WebAuthnAssertProps {
   onWebAuthn?: (result: WebAuthnParams) => void;
 }
 
-type ResponseError = 'UNKNOWN_ERROR' | 'DEVICE_ERROR' | 'UNKNOWN_DEVICE' | 'BAD_APPID';
+type ResponseError =
+  | 'UNKNOWN_ERROR'
+  | 'DEVICE_ERROR'
+  | 'UNKNOWN_DEVICE'
+  | 'BAD_APPID'
+  | 'MOVED_TO_OTHER_TAB';
 
 /**
  * Extracts response error from bubbled up API errors typically when making
@@ -84,6 +90,11 @@ export function WebAuthnAssert({
       setActivated(true);
       onWebAuthn?.({response: webAuthnResponse, challenge});
     } catch (err) {
+      if (err instanceof WebAuthnMovedToOtherTabError) {
+        setError('MOVED_TO_OTHER_TAB');
+        return;
+      }
+
       // XXX(epurkhiser): Not a great interface, but we handle exceptions
       // bubbled up through the onWebAuthn handler. These typically come back
       // from the auth API.
@@ -178,17 +189,20 @@ function AuthenticatorError({error, triggerWebAuthn}: AuthenticatorErrorProps) {
       'The Sentry server administrator modified the device registrations. You need to remove and re-add the device or passkey. Use a different sign-in method or contact [supportEmail:support] for assistance.',
       {supportEmail: <ExternalLink href={`mailTo:${supportEmail}`} />}
     ),
+    MOVED_TO_OTHER_TAB: t('Authentication started in another tab.'),
   };
+
+  const isMovedToOtherTab = error === 'MOVED_TO_OTHER_TAB';
 
   const retry = (
     <Button size="xs" onClick={triggerWebAuthn}>
-      {t('Try Again')}
+      {isMovedToOtherTab ? t('Authenticate here instead') : t('Try Again')}
     </Button>
   );
 
   return (
     <AlertContainer>
-      <Alert variant="danger" trailingItems={retry}>
+      <Alert variant={isMovedToOtherTab ? 'info' : 'danger'} trailingItems={retry}>
         {errorMessages[error]}
       </Alert>
     </AlertContainer>

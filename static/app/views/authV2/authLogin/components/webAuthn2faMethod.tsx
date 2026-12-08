@@ -7,6 +7,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {AuthenticatorIconCarousel} from 'sentry/components/webAuthn/authenticatorIconCarousel';
 import {handleSign} from 'sentry/components/webAuthn/handlers';
+import {WebAuthnMovedToOtherTabError} from 'sentry/components/webAuthn/tabHandoff';
 import {t} from 'sentry/locale';
 import {
   type WebAuthnResponse,
@@ -22,7 +23,7 @@ interface WebAuthn2FAMethodProps {
   submissionFailed: boolean;
 }
 
-type WebAuthnError = 'unsupported' | 'failed';
+type WebAuthnError = 'unsupported' | 'failed' | 'movedToOtherTab';
 
 export function WebAuthn2FAMethod({
   isActive,
@@ -97,6 +98,11 @@ export function WebAuthn2FAMethod({
           return;
         }
 
+        if (caughtError instanceof WebAuthnMovedToOtherTabError) {
+          setError('movedToOtherTab');
+          return;
+        }
+
         Sentry.captureException(caughtError);
         setError('failed');
       }
@@ -114,7 +120,9 @@ export function WebAuthn2FAMethod({
       ? t('This browser does not support passkey authentication.')
       : error === 'failed'
         ? t('Passkey authentication was unsuccessful.')
-        : null;
+        : error === 'movedToOtherTab'
+          ? t('Authentication started in another tab.')
+          : null;
 
   if (errorMessage || submissionFailed) {
     const retry = submissionFailed
@@ -123,8 +131,9 @@ export function WebAuthn2FAMethod({
           challenge.reset();
           setHasActivated(false);
         }
-      : challenge.errorMessage
+      : challenge.errorMessage || error === 'movedToOtherTab'
         ? () => {
+            setError(null);
             challenge.reset();
             setHasActivated(false);
           }
@@ -155,7 +164,9 @@ export function WebAuthn2FAMethod({
             variant="transparent"
             onClick={retry}
           >
-            {t('Try again')}
+            {error === 'movedToOtherTab'
+              ? t('Authenticate here instead')
+              : t('Try again')}
           </Button>
         )}
       </Stack>
