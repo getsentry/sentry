@@ -27,7 +27,7 @@ class JiraConnectClientKey(DefaultFieldsModel):
         db_table = "sentry_jiraconnectclientkey"
 
 
-def get_jira_integration_by_client_key(client_key: str) -> Integration | None:
+def jira_integration_for_client_key(client_key: str) -> Integration | None:
     """
     The Jira integration for a Connect clientKey, whether or not it has been rekeyed.
 

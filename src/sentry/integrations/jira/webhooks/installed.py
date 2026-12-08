@@ -22,7 +22,7 @@ from sentry.integrations.jira.webhooks.base import JiraWebhookBase
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.jira_connect_client_key import (
     JiraConnectClientKey,
-    get_jira_integration_by_client_key,
+    jira_integration_for_client_key,
 )
 from sentry.integrations.pipeline import ensure_integration
 from sentry.integrations.project_management.metrics import ProjectManagementFailuresReason
@@ -141,10 +141,13 @@ class JiraSentryInstalledWebhook(JiraWebhookBase):
                     # A site already rekeyed to its cloud ID still installs with its clientKey
                     # (the verified `iss` above), so update that integration instead of
                     # creating a second one keyed by clientKey.
-                    existing = get_jira_integration_by_client_key(client_key)
+                    existing = jira_integration_for_client_key(client_key)
                     if existing is not None:
-                        # Lock and re-read it: the rekey job locks the same row, so a rekey
-                        # committing after the lookup can't leave us on the old key.
+                        # Guards against the rekey job committing between this lookup and
+                        # ensure_integration: we'd still hold the clientKey, get_or_create would
+                        # make a second, empty integration, and the mapping would move to it.
+                        # The rekey job locks the same row, so re-reading under the lock gets
+                        # the current key.
                         locked = Integration.objects.select_for_update().get(id=existing.id)
                         data["external_id"] = locked.external_id
                 integration = ensure_integration(self.provider, data, merge_metadata=True)

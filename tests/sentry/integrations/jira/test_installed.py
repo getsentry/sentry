@@ -283,7 +283,7 @@ class JiraInstalledTest(APITestCase):
         self.create_jira_connect_client_key(integration=integration, client_key=self.external_id)
 
         with patch(
-            "sentry.integrations.jira.webhooks.installed.get_jira_integration_by_client_key",
+            "sentry.integrations.jira.webhooks.installed.jira_integration_for_client_key",
             return_value=stale,
         ):
             self.get_success_response(
