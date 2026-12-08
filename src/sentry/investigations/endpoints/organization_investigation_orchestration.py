@@ -22,7 +22,6 @@ from sentry.investigations.services.orchestration import (
 )
 from sentry.models.organization import Organization
 from sentry.notebooks.endpoints.base import (
-    InvestigationRunPermission,
     OrganizationNotebookEndpoint,
     require_authenticated_user,
     service_error,
@@ -75,7 +74,6 @@ class OrganizationInvestigationOrchestrationEndpoint(OrganizationNotebookEndpoin
 class OrganizationInvestigationOrchestrationCommandsEndpoint(OrganizationNotebookEndpoint):
     owner = ApiOwner.ML_AI
     publish_status = {"POST": ApiPublishStatus.PRIVATE}
-    permission_classes = (InvestigationRunPermission,)
 
     @extend_schema(
         operation_id="Send an Investigation Command",

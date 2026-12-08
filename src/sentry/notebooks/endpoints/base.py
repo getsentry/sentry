@@ -123,22 +123,16 @@ class NotebookPermission(OrganizationPermission):
     """
     Members of open-membership organizations can read and manage investigations
     across all projects.
-    Mutations require ``org:read`` rather than the default ``org:write``.
+    Mutations require ``seer:write`` rather than the default ``org:write``.
     """
 
     scope_map = {
         "GET": ["org:read", "org:write", "org:admin"],
-        "PATCH": ["org:read", "org:write", "org:admin"],
-        "POST": ["org:read", "org:write", "org:admin"],
-        "PUT": ["org:read", "org:write", "org:admin"],
-        "DELETE": ["org:read", "org:write", "org:admin"],
+        "PATCH": ["org:write", "org:admin", "seer:write"],
+        "POST": ["org:write", "org:admin", "seer:write"],
+        "PUT": ["org:write", "org:admin", "seer:write"],
+        "DELETE": ["org:write", "org:admin", "seer:write"],
     }
-
-
-class InvestigationRunPermission(NotebookPermission):
-    """Starting or steering an investigation runs Seer, so ``org:read`` isn't enough."""
-
-    scope_map = {**NotebookPermission.scope_map, "POST": ["org:write", "org:admin", "seer:write"]}
 
 
 class OrganizationNotebooksBaseEndpoint(OrganizationEndpoint):

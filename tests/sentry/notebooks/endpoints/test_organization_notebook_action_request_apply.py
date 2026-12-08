@@ -925,7 +925,7 @@ class OrganizationNotebookActionRequestApplyTest(APITestCase):
         token, _ = agent_token.encode_agent_token(
             user_id=self.user.id,
             organization_id=self.organization.id,
-            scopes=["org:read"],
+            scopes=["org:read", "seer:write"],
             session_id="investigation-apply",
         )
         client = APIClient()

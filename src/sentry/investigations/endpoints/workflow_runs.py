@@ -18,11 +18,7 @@ from sentry.investigations.services.orchestration import rebuild_orchestration_s
 from sentry.investigations.services.workflow_client import forward_workflow_request
 from sentry.investigations.services.workflow_runtime import public_snapshot, run_owner
 from sentry.models.organization import Organization
-from sentry.notebooks.endpoints.base import (
-    InvestigationRunPermission,
-    OrganizationNotebooksBaseEndpoint,
-    request_creator_actor,
-)
+from sentry.notebooks.endpoints.base import OrganizationNotebooksBaseEndpoint, request_creator_actor
 from sentry.notebooks.models import NotebookSourceType, NotebookWorkflowRun
 
 RUN_ID = OpenApiParameter(
@@ -73,7 +69,6 @@ class WorkflowEndpoint(OrganizationNotebooksBaseEndpoint):
 @cell_silo_endpoint
 class OrganizationWorkflowRunsEndpoint(WorkflowEndpoint):
     publish_status = {"POST": ApiPublishStatus.PRIVATE}
-    permission_classes = (InvestigationRunPermission,)
 
     @extend_schema(
         request=StartWorkflowRequest,
@@ -122,7 +117,6 @@ class OrganizationWorkflowRunEndpoint(WorkflowEndpoint):
 @cell_silo_endpoint
 class OrganizationWorkflowCommandsEndpoint(WorkflowEndpoint):
     publish_status = {"POST": ApiPublishStatus.PRIVATE}
-    permission_classes = (InvestigationRunPermission,)
 
     @extend_schema(
         parameters=[RUN_ID],
