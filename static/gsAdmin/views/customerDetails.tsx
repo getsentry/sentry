@@ -689,7 +689,7 @@ export function CustomerDetails() {
           {
             key: 'setUpProofOfConcept',
             name: 'Set Up Proof of Concept',
-            help: 'Start an enterprise trial, product trials, and restricted members in one step, with a preview of each change.',
+            help: 'Start an enterprise trial and product trials, and enable restricted members, in one step with a preview of each change.',
             // Like Start Enterprise Trial, this is only offered on free/developer plans.
             visible: subscription.isFree,
             disabled: subscription.isPartner,
@@ -697,6 +697,7 @@ export function CustomerDetails() {
             skipConfirmModal: true,
             onAction: () =>
               openSetUpProofOfConceptModal({
+                canEnableRestrictedMembers: isBillingAdmin,
                 organization,
                 subscription,
                 onSuccess: reloadData,

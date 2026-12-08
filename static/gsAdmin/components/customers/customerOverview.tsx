@@ -575,6 +575,24 @@ function DynamicSampling({organization}: {organization: Organization}) {
   );
 }
 
+/**
+ * On enterprise plans, _admin can only start Seer product trials.
+ */
+export function isProductTrialStartBlockedOnPlan(
+  customer: Subscription,
+  category: DataCategory
+) {
+  // Every Seer product trial (whether triggered via a plan category or the
+  // Seer/Legacy Seer add-on) resolves to one of these billed categories, so a
+  // single category check covers both entry points.
+  const isSeerProductTrial = [
+    DataCategory.SEER_USER,
+    DataCategory.SEER_AUTOFIX,
+    DataCategory.SEER_SCANNER,
+  ].includes(category);
+  return !!customer.planDetails?.isEnterprise && !isSeerProductTrial;
+}
+
 function TrialManagementActions({
   category,
   apiName,
@@ -604,18 +622,11 @@ function TrialManagementActions({
   const hasUsedProductTrial =
     hasActiveProductTrial ||
     getProductTrial(customer.productTrials ?? [], category)?.isStarted;
-  const isEnterprisePlan = !!customer.planDetails?.isEnterprise;
-  // Every Seer product trial (whether triggered via a plan category or the
-  // Seer/Legacy Seer add-on) resolves to one of these billed categories, so a
-  // single category check covers both entry points.
-  const isSeerProductTrial = [
-    DataCategory.SEER_USER,
-    DataCategory.SEER_AUTOFIX,
-    DataCategory.SEER_SCANNER,
-  ].includes(category);
-  // Enterprise plans: only Seer product trials can be started from _admin.
   // Allow Trial and Stop/Extend stay available for any in-flight non-Seer trial.
-  const blockEnterpriseNonSeerStart = isEnterprisePlan && !isSeerProductTrial;
+  const blockEnterpriseNonSeerStart = isProductTrialStartBlockedOnPlan(
+    customer,
+    category
+  );
   const enterpriseNonSeerStartTooltip =
     'Starting a trial for this product is disabled for enterprise plans. Use gifts as needed to add reserved volume.';
 

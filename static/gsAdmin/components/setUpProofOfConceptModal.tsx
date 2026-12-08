@@ -22,7 +22,10 @@ import {
   adminAuditParams,
   adminAuditSchema,
 } from 'admin/components/adminConfirmationModal';
-import {getAdminProductTrialCategories} from 'admin/components/customers/customerOverview';
+import {
+  getAdminProductTrialCategories,
+  isProductTrialStartBlockedOnPlan,
+} from 'admin/components/customers/customerOverview';
 import type {Subscription} from 'getsentry/types';
 import {getProductTrial, isTrial} from 'getsentry/utils/billing';
 import {getPlanCategoryName} from 'getsentry/utils/dataCategory';
@@ -89,6 +92,7 @@ export function getProofOfConceptSteps(
 type Outcome = {completed: string[]; failed: string};
 
 interface SetUpProofOfConceptModalProps extends ModalRenderProps {
+  canEnableRestrictedMembers: boolean;
   onSuccess: () => void;
   organization: Organization;
   subscription: Subscription;
@@ -99,6 +103,7 @@ function SetUpProofOfConceptModal({
   Body,
   Footer,
   closeModal,
+  canEnableRestrictedMembers,
   organization,
   subscription,
   onSuccess,
@@ -108,6 +113,7 @@ function SetUpProofOfConceptModal({
   const productTrialOptions = getAdminProductTrialCategories(subscription, organization)
     .filter(
       categoryInfo =>
+        !isProductTrialStartBlockedOnPlan(subscription, categoryInfo.plural) &&
         !getProductTrial(subscription.productTrials ?? [], categoryInfo.plural)?.isStarted
     )
     .map(categoryInfo => ({
@@ -141,7 +147,7 @@ function SetUpProofOfConceptModal({
     startEnterpriseTrial: !subscription.isEnterpriseTrial,
     trialDays: 28,
     productTrials: [],
-    enableRestrictedMembers: true,
+    enableRestrictedMembers: canEnableRestrictedMembers,
     audit: adminAuditDefaults,
   };
 
@@ -245,16 +251,21 @@ function SetUpProofOfConceptModal({
               )}
             </form.AppField>
           )}
-          <form.AppField name="enableRestrictedMembers">
-            {field => (
-              <field.Layout.Row
-                label="Enable restricted members"
-                hintText="Members the plan's member limit disabled."
-              >
-                <field.Switch checked={field.state.value} onChange={field.handleChange} />
-              </field.Layout.Row>
-            )}
-          </form.AppField>
+          {canEnableRestrictedMembers && (
+            <form.AppField name="enableRestrictedMembers">
+              {field => (
+                <field.Layout.Row
+                  label="Enable restricted members"
+                  hintText="Members the plan's member limit disabled."
+                >
+                  <field.Switch
+                    checked={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Row>
+              )}
+            </form.AppField>
+          )}
           <form.Subscribe selector={state => state.values}>
             {values => {
               const steps = getProofOfConceptSteps(
@@ -283,8 +294,23 @@ function SetUpProofOfConceptModal({
       </Body>
       <Footer>
         <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Set Up</form.SubmitButton>
+          <Button onClick={closeModal}>{outcome ? 'Close' : 'Cancel'}</Button>
+          {/* After a partial failure the account has changed, so a retry starts from a
+              reopened modal that reflects it. */}
+          {!outcome && (
+            <form.Subscribe selector={state => state.values}>
+              {values => (
+                <form.SubmitButton
+                  disabled={
+                    getProofOfConceptSteps(subscription, values, productTrialOptions)
+                      .length === 0
+                  }
+                >
+                  Set Up
+                </form.SubmitButton>
+              )}
+            </form.Subscribe>
+          )}
         </Flex>
       </Footer>
     </form.AppForm>
@@ -292,10 +318,12 @@ function SetUpProofOfConceptModal({
 }
 
 export function openSetUpProofOfConceptModal({
+  canEnableRestrictedMembers,
   organization,
   subscription,
   onSuccess,
 }: {
+  canEnableRestrictedMembers: boolean;
   onSuccess: () => void;
   organization: Organization;
   subscription: Subscription;
@@ -303,6 +331,7 @@ export function openSetUpProofOfConceptModal({
   openModal(modalProps => (
     <SetUpProofOfConceptModal
       {...modalProps}
+      canEnableRestrictedMembers={canEnableRestrictedMembers}
       organization={organization}
       subscription={subscription}
       onSuccess={onSuccess}

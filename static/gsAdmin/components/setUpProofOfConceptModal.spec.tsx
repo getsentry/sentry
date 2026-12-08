@@ -21,9 +21,24 @@ describe('SetUpProofOfConceptModal', () => {
   const customerUrl = `/customers/${organization.slug}/`;
   const membersUrl = `/_admin/customers/${organization.slug}/members/enable-restricted/`;
 
-  function openPocModal(onSuccess = jest.fn()) {
+  function openPocModal({
+    onSuccess = jest.fn(),
+    canEnableRestrictedMembers = true,
+    customer = subscription,
+  }: {
+    canEnableRestrictedMembers?: boolean;
+    customer?: typeof subscription;
+    onSuccess?: jest.Mock;
+  } = {}) {
     renderGlobalModal();
-    act(() => openSetUpProofOfConceptModal({organization, subscription, onSuccess}));
+    act(() =>
+      openSetUpProofOfConceptModal({
+        canEnableRestrictedMembers,
+        organization,
+        subscription: customer,
+        onSuccess,
+      })
+    );
     return onSuccess;
   }
 
@@ -103,6 +118,43 @@ describe('SetUpProofOfConceptModal', () => {
       screen.getByText(/Already done: Start the Spans product trial/)
     ).toBeInTheDocument();
     expect(enableMembers).not.toHaveBeenCalled();
+    // Retrying would repeat the steps that already changed the account.
+    expect(screen.queryByRole('button', {name: 'Set Up'})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Close'})).toBeInTheDocument();
+  });
+
+  it('leaves out restricted members without billing admin', async () => {
+    openPocModal({canEnableRestrictedMembers: false});
+
+    expect(await screen.findByText('What will change')).toBeInTheDocument();
+    expect(screen.queryByText('Enable restricted members')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Enable every member restricted by the member limit')
+    ).not.toBeInTheDocument();
+  });
+
+  it('cannot submit when nothing is selected', async () => {
+    openPocModal({canEnableRestrictedMembers: false});
+
+    await userEvent.click(
+      await screen.findByRole('checkbox', {name: 'Enterprise trial'})
+    );
+
+    expect(screen.getByText('Nothing is selected.')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Set Up'})).toBeDisabled();
+  });
+
+  it('offers no product trials that an enterprise plan blocks', async () => {
+    const enterpriseTrial = SubscriptionFixture({
+      organization,
+      plan: 'am3_t_ent',
+      isFree: true,
+      isEnterpriseTrial: true,
+    });
+    openPocModal({customer: enterpriseTrial});
+
+    expect(await screen.findByText('What will change')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', {name: 'Spans'})).not.toBeInTheDocument();
   });
 
   it('describes replacing a running trial', () => {
