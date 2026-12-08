@@ -1,7 +1,11 @@
 import {t} from 'sentry/locale';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {SessionsAggregate} from 'sentry/views/alerts/rules/metric/types';
 import type {MetricAlertType} from 'sentry/views/alerts/wizard/options';
 import {DetectorDataset} from 'sentry/views/detectors/datasetConfig/types';
+import {makeMetricsAggregate} from 'sentry/views/explore/metrics/utils';
+import {webVitalMetric} from 'sentry/views/explore/metrics/virtualMetrics';
+import type {WebVitalsDataset} from 'sentry/views/insights/browser/webVitals/utils/useWebVitalsDataset';
 
 interface TemplateOption {
   aggregate: string;
@@ -9,6 +13,7 @@ interface TemplateOption {
   key: MetricAlertType;
   label: string;
   query?: string;
+  webVitalsDataset?: WebVitalsDataset;
 }
 
 /**
@@ -53,6 +58,17 @@ export const METRIC_TEMPLATE_OPTIONS: TemplateOption[] = [
     label: t('Largest Contentful Paint'),
     detectorDataset: DetectorDataset.SPANS,
     aggregate: 'p95(measurements.lcp)',
+    webVitalsDataset: DiscoverDatasets.SPANS,
+  },
+  {
+    key: 'trace_item_lcp',
+    label: t('Largest Contentful Paint'),
+    detectorDataset: DetectorDataset.METRICS,
+    aggregate: makeMetricsAggregate({
+      aggregate: 'p95',
+      traceMetric: webVitalMetric('lcp'),
+    }),
+    webVitalsDataset: DiscoverDatasets.TRACEMETRICS,
   },
   {
     key: 'trace_item_logs',
