@@ -1067,13 +1067,14 @@ describe('Customer Details', () => {
   });
 
   describe('billing platform trials', () => {
-    function renderTrialOrg(trialEnd: string, hasMigratedToBillingPlatform = true) {
+    function renderTrialOrg(trialEnd: string, overrides: Partial<MockSubscription> = {}) {
       setUpMocks(organization, {
         plan: 'am1_f',
         isFree: true,
         trialPlan: 'am1_t',
         trialEnd,
-        hasMigratedToBillingPlatform,
+        hasMigratedToBillingPlatform: true,
+        ...overrides,
       });
 
       render(<CustomerDetails />, {
@@ -1083,6 +1084,12 @@ describe('Customer Details', () => {
         },
         organization,
       });
+    }
+
+    async function expectDisabledReason(key: string, name: string, reason: string) {
+      expect(screen.getByTestId(key)).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.hover(within(screen.getByTestId(key)).getByText(name));
+      expect(await screen.findByText(reason)).toBeInTheDocument();
     }
 
     it('explains that ending a platform trial early takes effect at 00:00 UTC', async () => {
@@ -1116,8 +1123,49 @@ describe('Customer Details', () => {
       );
     });
 
+    it('lets staff end a platform trial whose last day is tomorrow', async () => {
+      renderTrialOrg(moment.utc().add(2, 'days').startOf('day').toISOString());
+
+      await openCustomerActions();
+
+      expect(screen.getByTestId('endTrialEarly')).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+
+    it('says a platform enterprise trial is already an enterprise trial', async () => {
+      renderTrialOrg(moment.utc().add(3, 'days').startOf('day').toISOString(), {
+        isEnterpriseTrial: true,
+      });
+
+      await openCustomerActions();
+
+      await expectDisabledReason(
+        'startEnterpriseTrial',
+        'Start Enterprise Trial',
+        'Already on an enterprise trial.'
+      );
+    });
+
+    it('names the third party before the running platform trial', async () => {
+      renderTrialOrg(moment.utc().add(3, 'days').startOf('day').toISOString(), {
+        isPartner: true,
+      });
+
+      await openCustomerActions();
+
+      await expectDisabledReason(
+        'startEnterpriseTrial',
+        'Start Enterprise Trial',
+        'This account is managed by a third-party.'
+      );
+    });
+
     it('keeps legacy trials ending immediately', async () => {
-      renderTrialOrg(moment.utc().add(3, 'days').toISOString(), false);
+      renderTrialOrg(moment.utc().add(3, 'days').toISOString(), {
+        hasMigratedToBillingPlatform: false,
+      });
 
       await openCustomerActions();
 
