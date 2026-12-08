@@ -84,6 +84,7 @@ from sentry.integrations.models.integration_feature import (
     IntegrationFeature,
     IntegrationTypes,
 )
+from sentry.integrations.models.jira_connect_client_key import JiraConnectClientKey
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.models.repository_project_path_config import RepositoryProjectPathConfig
 from sentry.integrations.services.integration import RpcIntegration
@@ -93,6 +94,8 @@ from sentry.investigations.models import (
     InvestigationOrchestrationCommand,
     InvestigationOrchestrationEvent,
     InvestigationOrchestrationRun,
+    WorkflowNodeRun,
+    WorkflowRun,
 )
 from sentry.issue_detection.performance_problem import PerformanceProblem
 from sentry.issues.action_log.types import GroupActionType, GroupActorType
@@ -167,6 +170,7 @@ from sentry.notebooks.models import (
     NotebookFavoriteUser,
     NotebookProject,
     NotebookSeen,
+    NotebookWorkflowRun,
 )
 from sentry.notifications.models.inboxitem import InboxItem
 from sentry.notifications.models.inboxitemevent import InboxActorType, InboxItemEvent
@@ -228,7 +232,11 @@ from sentry.sentry_apps.models.sentry_app_installation_for_provider import (
 from sentry.sentry_apps.models.servicehook import ServiceHook, ServiceHookProject
 from sentry.sentry_apps.services.hook import hook_service
 from sentry.sentry_apps.token_exchange.grant_exchanger import GrantExchanger
-from sentry.service_accounts.models import ServiceAccount, ServiceAccountProject
+from sentry.service_accounts.models import (
+    ServiceAccount,
+    ServiceAccountProject,
+    ServiceAccountToken,
+)
 from sentry.services.eventstore.models import Event, GroupEvent
 from sentry.signals import project_created
 from sentry.silo.base import SiloMode
@@ -560,6 +568,64 @@ class Factories:
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CELL)
+    def create_workflow_run(
+        organization: Organization, user: User, status: str = "running", **kwargs: Any
+    ) -> WorkflowRun:
+        run_id = uuid4()
+        kwargs.setdefault("definition", {"name": "breached_metrics", "notebook": True})
+        kwargs.setdefault(
+            "checkpoint",
+            {
+                "id": str(run_id),
+                "organization_id": organization.id,
+                "execution_identity": {
+                    "actor_type": "user",
+                    "actor_id": user.id,
+                    "organization_id": organization.id,
+                },
+                "status": status,
+            },
+        )
+        return WorkflowRun.objects.create(
+            uuid=run_id,
+            organization=organization,
+            user_id=user.id,
+            request_id=uuid4(),
+            **kwargs,
+        )
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CELL)
+    def create_workflow_node_run(
+        run: WorkflowRun, node_id: str, state: dict[str, Any], status: str = "succeeded"
+    ) -> WorkflowNodeRun:
+        node_uuid = uuid4()
+        return WorkflowNodeRun.objects.create(
+            uuid=node_uuid,
+            run=run,
+            checkpoint={
+                "id": str(node_uuid),
+                "node_id": node_id,
+                "status": status,
+                "workflow_run_id": str(run.uuid),
+                "organization_id": run.organization_id,
+                "item_index": None,
+                "explorer_run_id": None,
+                "state": state,
+                "attempt": 1,
+                "next_check_at": None,
+            },
+        )
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CELL)
+    def create_notebook_workflow_run(notebook: Notebook, run: WorkflowRun) -> NotebookWorkflowRun:
+        return NotebookWorkflowRun.objects.create(
+            organization_id=notebook.organization_id, run_id=run.uuid, notebook=notebook
+        )
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CELL)
     def create_investigation_orchestration_event(
         orchestration_run: InvestigationOrchestrationRun, **kwargs: Any
     ) -> InvestigationOrchestrationEvent:
@@ -780,6 +846,11 @@ class Factories:
         return OrgAuthToken.objects.create(*args, **kwargs)
 
     @staticmethod
+    @assume_test_silo_mode(SiloMode.CONTROL)
+    def create_service_account_token(*args: Any, **kwargs: Any) -> ServiceAccountToken:
+        return ServiceAccountToken.objects.create(*args, **kwargs)
+
+    @staticmethod
     @assume_test_silo_mode(SiloMode.CELL)
     def create_team(organization: Organization, **kwargs: Any) -> Team:
         if not kwargs.get("name"):
@@ -971,6 +1042,7 @@ class Factories:
         data_type: str = DataType.ERROR,
         conditions: list[dict[str, object]] | None = None,
         legacy_filter: str | None = None,
+        updated_by_id: int | None = None,
     ) -> CustomInboundFilter:
         if conditions is None:
             conditions = [{"type": "release", "value": ["1.*"]}]
@@ -982,6 +1054,7 @@ class Factories:
             data_type=data_type,
             conditions=conditions,
             legacy_filter=legacy_filter,
+            updated_by_id=updated_by_id,
         )
 
     @staticmethod
@@ -2433,6 +2506,13 @@ class Factories:
         organization: Organization, external_id: str = "00000000-0000-4000-8000-000000000000"
     ) -> AwsSeerExternalId:
         return AwsSeerExternalId.objects.create(organization=organization, external_id=external_id)
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CONTROL)
+    def create_jira_connect_client_key(
+        integration: Integration, client_key: str
+    ) -> JiraConnectClientKey:
+        return JiraConnectClientKey.objects.create(integration=integration, client_key=client_key)
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CONTROL)

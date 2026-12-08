@@ -2868,6 +2868,56 @@ describe('Investigation detail', () => {
     expect(screen.getByText('shown')).toBeInTheDocument();
   });
 
+  it('totals only observed chart values in the block header', async () => {
+    const investigation = investigationWithQueryResult();
+    const chartOutput = (data: Array<Record<string, unknown>>) => ({
+      schemaVersion: 1,
+      preferredView: 'chart',
+      tableMarkdown: '| fallback |\n| --- |\n| table |',
+      chartUnavailableReason: null,
+      isEmpty: false,
+      queryLinks: [],
+      chart: {
+        title: 'Events over time',
+        visualization: 'line',
+        x_axis: 'time',
+        y_axis_unit: 'number',
+        series: [{label: 'count', data}],
+      },
+    });
+    investigation.blocks = [
+      {
+        ...investigation.blocks[1]!,
+        id: 'mixed-chart-block',
+        output: chartOutput([
+          {x: '2026-08-17T10:00:00Z', y: 400},
+          {x: '2026-08-17T10:05:00Z', y: null},
+          {x: '2026-08-17T10:10:00Z', y: 500, filled: true},
+          {x: '2026-08-17T10:15:00Z', y: 450, smoothed: true},
+          {x: '2026-08-17T10:20:00Z', y: 800},
+        ]),
+      },
+      {
+        ...investigation.blocks[1]!,
+        id: 'derived-chart-block',
+        output: chartOutput([
+          {x: '2026-08-17T10:00:00Z', y: null},
+          {x: '2026-08-17T10:05:00Z', y: 500, filled: true},
+        ]),
+      },
+    ];
+    MockApiClient.addMockResponse({url: detailUrl, body: investigation});
+
+    renderView();
+
+    const headers = await screen.findAllByTestId('query-block-header');
+    expect(
+      within(headers[0]!).getByText(/Aug 17 \| 1,200 total count/)
+    ).toBeInTheDocument();
+    expect(within(headers[1]!).getByText('Aug 17')).toBeInTheDocument();
+    expect(within(headers[1]!).queryByText(/total/)).not.toBeInTheDocument();
+  });
+
   it('renders chart metadata without offering Rerun', async () => {
     const investigation = investigationWithQueryResult();
     const block = {

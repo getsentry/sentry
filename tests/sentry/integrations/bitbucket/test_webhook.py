@@ -134,6 +134,17 @@ class PushEventWebhookTest(WebhookBaseTest):
 
         assert_success_metric(mock_record)
 
+    @patch("sentry.integrations.bitbucket.webhook.logger")
+    def test_logs_integration_without_secret(self, mock_logger: MagicMock) -> None:
+        self.create_repository()
+
+        self.send_webhook()
+
+        mock_logger.info.assert_any_call(
+            "integrations:bitbucket.webhook.no-secret",
+            extra={"organization_id": self.organization_id, "integration_id": self.integration.id},
+        )
+
     @patch("sentry.integrations.bitbucket.webhook.PushEventWebhook.__call__")
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     def test_webhook_error_metric(self, mock_record: MagicMock, mock_event: MagicMock) -> None:

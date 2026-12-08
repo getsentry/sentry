@@ -1,4 +1,4 @@
-import {trimPackage} from 'sentry/components/events/interfaces/frame/utils';
+import {trimPackage} from 'sentry/components/stackTrace/frame/utils';
 
 import {Profile} from './profile/profile';
 import {SampledProfile} from './profile/sampledProfile';

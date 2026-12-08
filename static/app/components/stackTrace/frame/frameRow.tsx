@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 
 import {Flex} from '@sentry/scraps/layout';
 
-import {isExpandable as frameHasExpandableDetails} from 'sentry/components/events/interfaces/frame/utils';
 import {
   StackTraceFrameContext,
   useStackTraceContext,
@@ -16,6 +15,7 @@ import {DefaultFrameActions} from './actions/default';
 import {HiddenFramesToggleAction} from './actions/hiddenFramesToggle';
 import {FrameContent} from './frameContent';
 import {FrameHeader} from './frameHeader';
+import {isExpandable as frameHasExpandableDetails} from './utils';
 
 interface StackTraceFrameRowProps {
   children: React.ReactNode;

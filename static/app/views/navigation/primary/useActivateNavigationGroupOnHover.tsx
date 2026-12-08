@@ -1,9 +1,9 @@
 import {useEffect, useRef, useState} from 'react';
+import {useLocation} from 'react-router';
 
 import type {LinkProps} from '@sentry/scraps/link';
 
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useLocation} from 'sentry/utils/useLocation';
 import {PRIMARY_SIDEBAR_WIDTH} from 'sentry/views/navigation/constants';
 import {
   hasSecondaryNavigation,
@@ -40,7 +40,7 @@ export function useActivateNavigationGroupOnHover({
 }: UseActivateNavigationGroupOnHoverProps) {
   const {layout, features, setActiveGroup, activeGroup} = usePrimaryNavigation();
   const {view, setView} = useSecondaryNavigation();
-  const location = useLocation();
+  const {pathname} = useLocation();
 
   const mouseAccelerationRef = useMouseMovement({ref, disabled: layout !== 'sidebar'});
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -53,7 +53,7 @@ export function useActivateNavigationGroupOnHover({
   ): Omit<Partial<LinkProps>, 'to'> {
     const activePaths = Array.isArray(activeTo) ? activeTo : [activeTo ?? to];
     const isActive = activePaths.some(path =>
-      isPrimaryNavigationLinkActive(normalizeUrl(path), location.pathname)
+      isPrimaryNavigationLinkActive(normalizeUrl(path), pathname)
     );
 
     const onMouseEnter = (e: React.MouseEvent<HTMLAnchorElement>) => {

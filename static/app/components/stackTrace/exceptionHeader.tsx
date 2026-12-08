@@ -5,11 +5,12 @@ import {Heading} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {AnsiText} from 'sentry/components/ansiText';
-import {Mechanism} from 'sentry/components/events/interfaces/crashContent/exception/mechanism';
 import {renderLinksInText} from 'sentry/components/events/interfaces/crashContent/exception/utils';
 import {AnnotatedText} from 'sentry/components/events/meta/annotatedText';
 import {t} from 'sentry/locale';
 import type {StackTraceMechanism} from 'sentry/types/stacktrace';
+
+import {Mechanism} from './mechanism';
 
 interface ExceptionHeaderProps {
   module: string | null;

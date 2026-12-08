@@ -1045,6 +1045,79 @@ describe('LogsTabContent', () => {
     });
   });
 
+  it('refetches both tables when the refresh button is clicked in aggregate mode', async () => {
+    PageFiltersStore.updateDateTime({period: '1h', start: null, end: null, utc: null});
+    const logsTableMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      method: 'GET',
+      body: eventTableResponseBody,
+      match: [MockApiClient.matchQuery({referrer: 'api.explore.logs-table'})],
+    });
+    const aggregatesTableMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      method: 'GET',
+      body: {data: [], meta: {fields: {}, units: {}}},
+      match: [MockApiClient.matchQuery({referrer: 'api.explore.logs-table-aggregates'})],
+    });
+    const aggregateRouterConfig = {
+      ...initialRouterConfig,
+      location: {
+        ...initialRouterConfig.location,
+        query: {
+          ...initialRouterConfig.location.query,
+          mode: Mode.AGGREGATE,
+          [LOGS_AGGREGATE_FIELD_KEY]: [
+            JSON.stringify({groupBy: 'severity'}),
+            JSON.stringify({yAxes: ['count(message)']}),
+          ],
+        },
+      },
+    };
+    render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
+      initialRouterConfig: aggregateRouterConfig,
+      organization,
+      additionalWrapper: ProviderWrapper,
+    });
+    await waitFor(() => {
+      expect(logsTableMock).toHaveBeenCalled();
+      expect(aggregatesTableMock).toHaveBeenCalled();
+      expect(eventsTimeSeriesMock).toHaveBeenCalled();
+    });
+    logsTableMock.mockClear();
+    aggregatesTableMock.mockClear();
+    eventsTimeSeriesMock.mockClear();
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Refresh'}));
+
+    await waitFor(() => {
+      expect(logsTableMock).toHaveBeenCalledTimes(1);
+      expect(aggregatesTableMock).toHaveBeenCalledTimes(1);
+      expect(eventsTimeSeriesMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('enables the refresh button in aggregate mode when autorefresh is enabled', async () => {
+    PageFiltersStore.updateDateTime({period: '1h', start: null, end: null, utc: null});
+    const aggregateRouterConfig = {
+      ...initialRouterConfig,
+      location: {
+        ...initialRouterConfig.location,
+        query: {
+          ...initialRouterConfig.location.query,
+          mode: Mode.AGGREGATE,
+          [LOGS_AUTO_REFRESH_KEY]: 'enabled',
+        },
+      },
+    };
+    render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
+      initialRouterConfig: aggregateRouterConfig,
+      organization,
+      additionalWrapper: ProviderWrapper,
+    });
+
+    expect(await screen.findByRole('button', {name: 'Refresh'})).toBeEnabled();
+  });
+
   it('warns that results may be incomplete when no logs are found and the sort is not timestamp descending', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events/`,

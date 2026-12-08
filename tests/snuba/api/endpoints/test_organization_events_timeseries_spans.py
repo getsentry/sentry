@@ -125,6 +125,12 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             return self.client_get(data=data, url=self.url if url is None else url)
 
     def test_count(self) -> None:
+        self.assert_count("spans")
+
+    def test_span_metrics_alias_count(self) -> None:
+        self.assert_count("spansMetrics")
+
+    def assert_count(self, dataset: str) -> None:
         event_counts = [6, 0, 6, 3, 0, 3]
         spans = []
         for hour, count in enumerate(event_counts):
@@ -146,7 +152,7 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
                 "interval": "1h",
                 "yAxis": "count()",
                 "project": self.project.id,
-                "dataset": "spans",
+                "dataset": dataset,
             },
         )
         assert response.status_code == 200, response.content
@@ -3504,7 +3510,7 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "organizations:discover-basic": True,
             "organizations:explore-incremental-timeseries": True,
         }
-        # An absolute window is not a statsPeriod query, so it stays uncached.
+        # An absolute window that ended hours ago stays uncached.
         absolute = {key: value for key, value in data.items() if key != "statsPeriod"}
         absolute["start"] = self.start
         absolute["end"] = self.end
@@ -3550,6 +3556,82 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             row["value"]
             for row in values_between(first.data["timeSeries"][0]["values"], self.start, self.end)
         ] == event_counts
+
+    def test_absolute_window_ending_now_uses_the_cache(self) -> None:
+        event_counts = [6, 0, 6, 3, 0, 3]
+        spans = []
+        for hour, count in enumerate(event_counts):
+            spans.extend(
+                [
+                    self.create_span(
+                        {"sentry_tags": {"transaction": "foo", "status": "success"}},
+                        start_ts=self.start + timedelta(hours=hour, minutes=minute),
+                    )
+                    for minute in range(count)
+                ]
+            )
+        self.store_spans(spans)
+        data = {
+            "start": self.start,
+            "end": self.end - timedelta(seconds=16),
+            "interval": "1h",
+            "yAxis": "count()",
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        with freeze_time(self.end):
+            first = self._do_request(data=data, features=features)
+            assert first.status_code == 200, first.content
+            second = self._do_request(data=data, features=features)
+            assert second.status_code == 200, second.content
+        assert first.data["meta"]["isCached"] is False
+        assert second.data["meta"]["isCached"] is True
+        assert first.data["timeSeries"] == second.data["timeSeries"]
+        assert [
+            row["value"]
+            for row in values_between(first.data["timeSeries"][0]["values"], self.start, self.end)
+        ] == event_counts
+
+    def test_unaligned_absolute_window_matches_uncached_response(self) -> None:
+        event_counts = [6, 0, 6, 3, 0, 3]
+        spans = []
+        for hour, count in enumerate(event_counts):
+            spans.extend(
+                [
+                    self.create_span(
+                        {"sentry_tags": {"transaction": "foo", "status": "success"}},
+                        start_ts=self.start + timedelta(hours=hour, minutes=30 + minute),
+                    )
+                    for minute in range(count)
+                ]
+            )
+        self.store_spans(spans)
+        data = {
+            "start": self.start + timedelta(minutes=23, seconds=7),
+            "end": self.end - timedelta(seconds=16),
+            "interval": "1h",
+            "yAxis": "count()",
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        with freeze_time(self.end):
+            uncached = self._do_request(data=data)
+            assert uncached.status_code == 200, uncached.content
+            features = {
+                "organizations:discover-basic": True,
+                "organizations:explore-incremental-timeseries": True,
+            }
+            first = self._do_request(data=data, features=features)
+            assert first.status_code == 200, first.content
+            second = self._do_request(data=data, features=features)
+            assert second.status_code == 200, second.content
+        assert second.data["meta"]["isCached"] is True
+        assert first.data["timeSeries"] == uncached.data["timeSeries"]
+        assert second.data["timeSeries"] == uncached.data["timeSeries"]
 
     def test_dashboard_comparison_is_not_cache_candidate(self) -> None:
         features = {
