@@ -27,6 +27,7 @@ from sentry.api.bases.organization import (
     OrganizationEndpoint,
     OrganizationPermission,
     OrganizationReleasesBaseEndpoint,
+    OrganizationTagsPermission,
     OrganizationTelemetryPermission,
     can_read_issue_data,
 )
@@ -671,6 +672,51 @@ class OrganizationTelemetryPermissionTest(TestCase):
             request = self.authorized_request(scope_list, "spans", api_key)
             assert request is not None
             assert can_read_issue_data(request) is expected, (scope_list, api_key)
+
+
+class OrganizationTagsPermissionTest(TestCase):
+    def has_perm(
+        self, scope_list: list[str], params: dict[str, str], api_key: bool = False
+    ) -> bool:
+        user: User | None = self.user
+        auth: ApiKey | ApiToken
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            if api_key:
+                user = None
+                auth = ApiKey.objects.create(
+                    organization_id=self.organization.id, scope_list=scope_list
+                )
+            else:
+                auth = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        request = drf_request_from_request(
+            self.make_request(user=user, auth=auth, method="GET", GET=params)
+        )
+        permission = OrganizationTagsPermission()
+        return permission.has_permission(request, APIView()) and permission.has_object_permission(
+            request, APIView(), self.organization
+        )
+
+    def test_telemetry_read_reads_telemetry_tags(self) -> None:
+        for params in (
+            {},
+            {"dataset": "events"},
+            {"dataset": "discover"},
+            {"includeTransactions": "1"},
+            {"dataset": "events", "includeReplays": "1"},
+        ):
+            assert self.has_perm(["telemetry:read"], params), params
+            assert self.has_perm(["telemetry:read"], params, api_key=True), params
+
+    def test_telemetry_read_does_not_read_other_tags(self) -> None:
+        for params in (
+            {"dataset": "search_issues"},
+            {"dataset": "replays"},
+            {"dataset": "outcomes"},
+            {"includeReplays": "1"},
+        ):
+            assert not self.has_perm(["telemetry:read"], params), params
+            assert not self.has_perm(["telemetry:read"], params, api_key=True), params
+            assert self.has_perm(["org:read"], params), params
 
 
 # Every permission class that stops accepting deprecated scopes in orgs with granular scopes.
