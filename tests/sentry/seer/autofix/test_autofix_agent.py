@@ -1,3 +1,4 @@
+import threading
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -1154,6 +1155,60 @@ class TestBuildRepoPins(TestCase):
                 "base_branch": "main",
             }
         }
+
+    @patch("sentry.scm.factory.new")
+    def test_resolves_repos_concurrently_in_preference_order(self, mock_scm_new: MagicMock) -> None:
+        for i in range(3):
+            self._make_repo_and_projectrepo(name=f"repo-{i}", external_id=str(i))
+
+        # The first repo's lookup only finishes once the last repo's has, which
+        # can't happen if the repos are resolved one after another.
+        last_resolved = threading.Event()
+
+        def first_branch(branch: str) -> dict[str, Any]:
+            if not last_resolved.wait(timeout=5):
+                raise TimeoutError("repos were resolved one after another")
+            return {"data": {"sha": "sha-0"}}
+
+        def last_branch(branch: str) -> dict[str, Any]:
+            last_resolved.set()
+            return {"data": {"sha": "sha-2"}}
+
+        scms = [
+            _make_scm_mock(get_repository={"data": {"default_branch": "main"}}) for _ in range(3)
+        ]
+        scms[0].get_branch.side_effect = first_branch
+        scms[1].get_branch.return_value = {"data": {"sha": "sha-1"}}
+        scms[2].get_branch.side_effect = last_branch
+        mock_scm_new.side_effect = scms
+
+        result = _build_repo_pins(self.group, AutofixReferrer.UNKNOWN)
+
+        assert result is not None
+        assert list(result) == ["owner/repo-0", "owner/repo-1", "owner/repo-2"]
+        assert [pin.sha for pin in result.values()] == ["sha-0", "sha-1", "sha-2"]
+
+    @patch("sentry.seer.autofix.autofix_agent.logger")
+    @patch("sentry.scm.factory.new")
+    def test_skips_repo_when_branch_lookup_raises(
+        self, mock_scm_new: MagicMock, mock_logger: MagicMock
+    ) -> None:
+        self._make_repo_and_projectrepo(name="repo-ok", external_id="1")
+        self._make_repo_and_projectrepo(name="repo-bad", external_id="2")
+
+        ok_scm = _make_scm_mock(
+            get_repository={"data": {"default_branch": "main"}},
+            get_branch={"data": {"sha": "sha-ok"}},
+        )
+        bad_scm = _make_scm_mock(get_repository={"data": {"default_branch": "main"}})
+        bad_scm.get_branch.side_effect = Exception("boom")
+        mock_scm_new.side_effect = [ok_scm, bad_scm]
+
+        result = _build_repo_pins(self.group, AutofixReferrer.UNKNOWN)
+
+        assert result is not None
+        assert list(result) == ["owner/repo-ok"]
+        mock_logger.exception.assert_called_once()
 
 
 @with_feature("organizations:token-billed-seer-enabled")
