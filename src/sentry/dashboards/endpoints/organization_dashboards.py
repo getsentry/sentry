@@ -264,6 +264,7 @@ PREBUILT_DASHBOARDS: list[PrebuiltDashboard] = [
     {
         "prebuilt_id": PrebuiltDashboardId.PROJECT_HEALTH,
         "title": "Project Health",
+        "hidden": True,
     },
 ]
 

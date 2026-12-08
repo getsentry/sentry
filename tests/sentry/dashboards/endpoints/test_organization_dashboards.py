@@ -2617,10 +2617,9 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         )
         assert dashboard.title == "Project Health"
 
-        prebuilt_in_response = [
-            d for d in response.data if d.get("prebuiltId") == PrebuiltDashboardId.PROJECT_HEALTH
-        ]
-        assert len(prebuilt_in_response) == 1
+        assert not any(
+            d.get("prebuiltId") == PrebuiltDashboardId.PROJECT_HEALTH for d in response.data
+        )
 
     def test_endpoint_creates_pre_favorited_prebuilt_dashboards(self) -> None:
         assert (
