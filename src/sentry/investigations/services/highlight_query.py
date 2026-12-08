@@ -1,26 +1,30 @@
-from __future__ import annotations
-
-from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sentry.exceptions import InvalidSearchQuery
 from sentry.search.eap.occurrences.query_utils import build_escaped_term_filter
 from sentry.snuba.dataset import Dataset
 
-if TYPE_CHECKING:
-    from sentry.anomaly_detection.inputs.measurements import SeriesQuery
 
-
-def _snuba_query(series: SeriesQuery, environment: str, dimension: str = "") -> dict[str, Any]:
-    errors = series["dataset"] == "errors"
-    filters = (
-        series["query"],
-        dimension,
-        '(!has:environment OR environment:"")' if environment == "" else "",
-    )
+def _snuba_query(series: dict[str, Any], environment: str) -> dict[str, Any]:
+    filters = [series["query"]]
+    if field := series.get("group_by"):
+        value = series["dimension_value"]
+        if field == "issue.id":
+            # Numeric search fields reject quoted values.
+            filters.append(f"issue.id:{int(value)}")
+        elif value:
+            filters.append(build_escaped_term_filter(field, [value]))
+        else:
+            filters.append(f'(!has:{field} OR {field}:"")')
+    if environment == "":
+        filters.append('(!has:environment OR environment:"")')
+    dataset, event_types = {
+        "errors": (Dataset.Events.value, []),
+        "spans": (Dataset.EventsAnalyticsPlatform.value, ["trace_item_span"]),
+    }[series["dataset"]]
     return {
-        "dataset": Dataset.Events.value if errors else Dataset.EventsAnalyticsPlatform.value,
-        "eventTypes": [] if errors else ["trace_item_span"],
+        "dataset": dataset,
+        "eventTypes": event_types,
         "aggregate": series["aggregate"],
         "query": " AND ".join(filter(None, filters)),
         "environment": environment,
@@ -29,45 +33,42 @@ def _snuba_query(series: SeriesQuery, environment: str, dimension: str = "") -> 
 
 
 def anomaly_highlight(source: dict[str, Any], project_ids: list[int]) -> dict[str, Any] | None:
-    """The root series ADv2 saw move, scoped to its project, environment and dimension."""
-    projects = source.get("project_ids") or []
-    evidence = source.get("evidence") or {}
-    series: SeriesQuery | None = evidence.get("series")
-    if not series or series.get("dataset") not in ("errors", "spans"):
-        return None
-    if len(projects) != 1 or projects[0] not in project_ids:
-        return None
-
-    environment = source["environment"]
-    title = f"{evidence['signal']} · {evidence['metric']} · {evidence['change_type']}"
-    dimension = ""
-    if field := series.get("group_by"):
-        if value := evidence.get("dimension_value"):
-            title += f" · {value}"
-            try:
-                dimension = build_escaped_term_filter(field, [value])
-            except InvalidSearchQuery:
-                return None
-        else:
-            dimension = f'(!has:{field} OR {field}:"")'
-
-    highlight: dict[str, Any] = {
-        "projectId": str(projects[0]),
-        "start": (datetime.fromisoformat(evidence["started_at"]) - timedelta(hours=1)).isoformat(),
-        "end": (datetime.fromisoformat(source["detected_at"]) + timedelta(minutes=1)).isoformat(),
-    }
-    if per := series.get("per"):
-        if series["dataset"] == per["dataset"] == "spans":
-            series = {
-                **per,
-                "aggregate": f"equation|count_if(`{series['query']}`) / {per['aggregate']}",
-            }
-        elif series["dataset"] == "errors" and per["dataset"] == "spans":
-            # Explore cannot divide across datasets. Chart errors and link to the request count.
-            title = "Error count · detector fired on errors per request"
-            highlight["requestsQuery"] = _snuba_query(per, environment)
-        else:
+    """Project Seer's normalized firing series and investigation window into a monitor query."""
+    try:
+        (project,) = source["project_ids"]
+        if project not in project_ids:
             return None
-    elif evidence["signal"] == "new_issue":
-        title = "Users affected by the lead issue"
-    return {**highlight, "title": title, "snubaQuery": _snuba_query(series, environment, dimension)}
+        series = source["firing_series"]
+        query = _snuba_query(series, source["environment"])
+        window = source["query_windows"]
+        evidence = source["evidence"]
+        title = f"{evidence['signal']} · {evidence['metric']} · {evidence['change_type']}"
+        if value := series.get("dimension_value"):
+            title += f" · {value}"
+        highlight: dict[str, Any] = {
+            "projectId": str(project),
+            "start": window["baseline"]["start"],
+            "end": window["incident"]["end"],
+            "snubaQuery": query,
+            "title": title,
+        }
+        if per := series.get("per"):
+            denominator = _snuba_query(per, source["environment"])
+            if series["dataset"] == "errors" and per["dataset"] == "spans":
+                highlight["title"] = "Error count · detector fired on errors per request"
+                highlight["requestsQuery"] = denominator
+            elif (
+                series["dataset"] == per["dataset"] == "spans" and series["aggregate"] == "count()"
+            ):
+                highlight["snubaQuery"] = {
+                    **denominator,
+                    "aggregate": f"equation|count_if(`{series['query']}`) / {per['aggregate']}",
+                }
+            else:
+                return None
+        elif evidence["signal"] == "new_issue":
+            highlight["title"] = "Users affected by the lead issue"
+        return highlight
+    except (KeyError, TypeError, ValueError, InvalidSearchQuery):
+        # Older or unrepresentable evidence can still start an investigation.
+        return None

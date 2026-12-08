@@ -96,19 +96,21 @@ class WorkflowStorageTest(APITestCase):
             "type": "anomaly",
             "project_ids": [self.project.id],
             "environment": "",
-            "detected_at": "2026-01-01T10:05:00Z",
+            "query_windows": {
+                "baseline": {"start": "2026-01-01T09:01:00Z", "end": "2026-01-01T10:01:00Z"},
+                "incident": {"start": "2026-01-01T10:01:00Z", "end": "2026-01-01T10:06:00Z"},
+            },
             "evidence": {
                 "signal": "endpoints",
                 "metric": "failure_rate",
                 "change_type": "spike",
-                "started_at": "2026-01-01T10:01:00Z",
+            },
+            "firing_series": {
+                "dataset": "spans",
+                "aggregate": "failure_rate()",
+                "query": "is_transaction:true",
+                "group_by": "transaction",
                 "dimension_value": "GET /orders/*",
-                "series": {
-                    "dataset": "spans",
-                    "aggregate": "failure_rate()",
-                    "query": "is_transaction:true",
-                    "group_by": "transaction",
-                },
             },
         }
         for _ in range(2):
@@ -117,7 +119,7 @@ class WorkflowStorageTest(APITestCase):
         notebook = NotebookWorkflowRun.objects.get(run_id=self.run_id).notebook
         query = notebook.source["highlightQuery"]
         assert query["projectId"] == str(self.project.id)
-        assert query["start"] == "2026-01-01T09:01:00+00:00"
+        assert (query["start"], query["end"]) == ("2026-01-01T09:01:00Z", "2026-01-01T10:06:00Z")
         assert query["snubaQuery"]["query"] == (
             r'is_transaction:true AND transaction:"GET /orders/\*" AND (!has:environment OR environment:"")'
         )

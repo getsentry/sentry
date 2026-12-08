@@ -7,11 +7,13 @@ from django.utils import timezone
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.integrations.slack.work_objects.investigations import (
+    DETAIL_CHART_SIZE,
     RUN_STATUSES,
     STATUS_COLORS,
     build_investigation_details,
     build_investigation_entity,
     get_breached_metric_query,
+    get_investigation_chart,
     get_notebook,
     get_participants,
     get_status,
@@ -328,6 +330,7 @@ class BuildInvestigationEntityTest(TestCase):
                 }
             }
         )
+        get.return_value.data = {"data": [[1767261600, [{"count": 0}]]]}
         for _ in range(2):
             chart = next(
                 field for field in self.payload()["custom_fields"] if field["key"] == "chart"
@@ -337,6 +340,8 @@ class BuildInvestigationEntityTest(TestCase):
         get.assert_called_once()
         assert get.call_args.kwargs["params"]["project"] == str(self.project.id)
         assert get.call_args.kwargs["params"]["dataset"] == "spans"
+        get.return_value.data = {"data": [[1767261600, []]]}
+        assert get_investigation_chart(self.notebook, size=DETAIL_CHART_SIZE) is None
         render.assert_called_once()
 
     @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")

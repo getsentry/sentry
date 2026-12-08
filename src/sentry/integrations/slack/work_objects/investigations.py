@@ -142,7 +142,7 @@ def get_next_step(*, binding: NotebookWorkflowRun | None) -> NotebookActionReque
     )
 
 
-def _anomaly_chart(notebook: Notebook, highlight: dict[str, Any], size: ChartSize) -> str:
+def _anomaly_chart(notebook: Notebook, highlight: dict[str, Any], size: ChartSize) -> str | None:
     query = highlight["snubaQuery"]
     response = client.get(
         auth=ApiKey(organization_id=notebook.organization_id, scope_list=["org:read"]),
@@ -159,6 +159,10 @@ def _anomaly_chart(notebook: Notebook, highlight: dict[str, Any], size: ChartSiz
             "referrer": Referrer.EXPLORE_SLACK_UNFURL.value,
         },
     )
+    if not any(
+        point["count"] is not None for _, bucket in response.data["data"] for point in bucket
+    ):
+        return None
     return charts.generate_chart(
         ChartType.SLACK_DISCOVER_TOTAL_PERIOD,
         {"seriesName": highlight["title"], "stats": response.data},
