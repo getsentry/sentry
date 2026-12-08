@@ -142,7 +142,10 @@ def _unfurl_dashboards(
         if widget is None:
             continue
 
-        assert widget.widget_type is not None
+        # Legacy Discover widgets have no widget_type and are not unfurled.
+        if widget.widget_type is None:
+            continue
+
         config = _WIDGET_TYPE_TO_CONFIG.get(widget.widget_type)
         if config is None:
             continue

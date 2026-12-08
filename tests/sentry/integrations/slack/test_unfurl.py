@@ -2393,6 +2393,41 @@ class UnfurlTest(TestCase):
 
     @patch("sentry.integrations.slack.unfurl.dashboards.client.get")
     @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    def test_unfurl_dashboards_widget_without_type_is_skipped(
+        self, mock_generate_chart: MagicMock, mock_client_get: MagicMock
+    ) -> None:
+        dashboard = self.create_dashboard(organization=self.organization)
+        widget = self.create_dashboard_widget(
+            dashboard=dashboard,
+            display_type=DashboardWidgetDisplayTypes.LINE_CHART,
+            widget_type=None,
+            order=0,
+        )
+        self.create_dashboard_widget_query(
+            widget=widget,
+            order=0,
+            fields=["count()"],
+            aggregates=["count()"],
+            columns=[],
+            conditions="",
+        )
+
+        url = (
+            f"https://sentry.io/organizations/{self.organization.slug}"
+            f"/dashboard/{dashboard.id}/widget/0/?statsPeriod=7d"
+        )
+        link_type, args = match_link(url)
+        assert link_type is not None and args is not None
+        links = [UnfurlableUrl(url=url, args=args)]
+
+        unfurls = link_handlers[link_type].fn(self.rpc_integration, links, self.user)
+
+        assert len(unfurls) == 0
+        assert mock_client_get.call_count == 0
+        assert mock_generate_chart.call_count == 0
+
+    @patch("sentry.integrations.slack.unfurl.dashboards.client.get")
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
     def test_unfurl_dashboards_unsupported_display_type(
         self, mock_generate_chart: MagicMock, mock_client_get: MagicMock
     ) -> None:
