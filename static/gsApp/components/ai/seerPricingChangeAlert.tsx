@@ -7,18 +7,10 @@ import {LinkButton} from '@sentry/scraps/button';
 import {t} from 'sentry/locale';
 
 import {useSubscription} from 'getsentry/hooks/useSubscription';
-import type {Subscription} from 'getsentry/types';
 import {isSalesAccount} from 'getsentry/utils/billing';
 
 const SEER_PRICING_CHANGE_URL =
   'https://www.sentry.help/en/articles/18300945-seer-pricing-changes-code-review-deprecation-december-8-2026';
-
-export function hasPaidSeer(subscription: Subscription) {
-  return (
-    !subscription.onTrialPlan &&
-    !!(subscription.addOns?.seer?.enabled || subscription.addOns?.legacySeer?.enabled)
-  );
-}
 
 function SeerAnnouncementAlert({children}: {children: ReactNode}) {
   const subscription = useSubscription();
