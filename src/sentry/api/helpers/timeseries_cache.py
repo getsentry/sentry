@@ -217,6 +217,12 @@ def inspect_cached_series(
         rollup,
         cache_key,
     )
+    # A window starting after the refresh point can't re-read the buckets it would drop, so replace the series
+    if rollup > 0 and (cached_timestamps[0] if merge_from is None else merge_from) < (
+        math.floor(snuba_params.start_date.timestamp() / rollup) * rollup
+    ):
+        sentry_sdk.set_attribute("query.cache.invalid_reason", "starts_after_refresh")
+        return SeriesCache(cache_key, None, None, None), None
     if merge_from is None:
         return SeriesCache(cache_key, stored, cached_timestamps, None), None
     return (

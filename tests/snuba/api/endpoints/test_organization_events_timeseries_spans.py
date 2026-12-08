@@ -3428,6 +3428,83 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             == expected_points
         )
 
+    def test_shorter_window_does_not_drop_cached_buckets(self) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    {"sentry_tags": {"transaction": "foo", "status": "success"}},
+                    start_ts=self.start + timedelta(minutes=30 * index + 1),
+                )
+                for index in range(18)
+            ]
+        )
+        data = {
+            "interval": "30m",
+            "yAxis": "count()",
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        with freeze_time(self.start + timedelta(hours=6, minutes=5)):
+            response = self._do_request(data={**data, "statsPeriod": "6h"}, features=features)
+            assert response.status_code == 200, response.content
+        with freeze_time(self.start + timedelta(hours=9, minutes=5)):
+            # Starts after the cached tail, so it can't re-read the buckets in between
+            response = self._do_request(data={**data, "statsPeriod": "1h"}, features=features)
+            assert response.status_code == 200, response.content
+            cached = self._do_request(data={**data, "statsPeriod": "9h"}, features=features)
+            assert cached.status_code == 200, cached.content
+            uncached = self._do_request(
+                data={**data, "statsPeriod": "9h", "skipCache": "1"}, features=features
+            )
+            assert uncached.status_code == 200, uncached.content
+        assert cached.data["timeSeries"] == uncached.data["timeSeries"]
+        assert sum(row["value"] for row in cached.data["timeSeries"][0]["values"]) == 17
+
+    def test_top_events_shorter_window_does_not_drop_cached_buckets(self) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    {"sentry_tags": {"transaction": transaction, "status": "success"}},
+                    start_ts=self.start + timedelta(minutes=30 * index + 1),
+                )
+                for index in range(18)
+                for transaction in ["foo", "bar"]
+            ]
+        )
+        data = {
+            "interval": "30m",
+            "yAxis": "count()",
+            "groupBy": ["transaction"],
+            "orderby": "-count()",
+            "topEvents": 2,
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        with freeze_time(self.start + timedelta(hours=6, minutes=5)):
+            response = self._do_request(data={**data, "statsPeriod": "6h"}, features=features)
+            assert response.status_code == 200, response.content
+        with freeze_time(self.start + timedelta(hours=9, minutes=5)):
+            response = self._do_request(data={**data, "statsPeriod": "1h"}, features=features)
+            assert response.status_code == 200, response.content
+            cached = self._do_request(data={**data, "statsPeriod": "9h"}, features=features)
+            assert cached.status_code == 200, cached.content
+            uncached = self._do_request(
+                data={**data, "statsPeriod": "9h", "skipCache": "1"}, features=features
+            )
+            assert uncached.status_code == 200, uncached.content
+        assert cached.data["timeSeries"] == uncached.data["timeSeries"]
+        assert [
+            sum(row["value"] for row in series["values"]) for series in cached.data["timeSeries"]
+        ] == [17, 17]
+
     def test_comparison_delta_is_not_cache_candidate(self) -> None:
         with (
             mock.patch("sentry.api.helpers.timeseries_cache.default_cache.get") as cache_get,
