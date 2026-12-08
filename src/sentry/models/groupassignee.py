@@ -102,18 +102,18 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
             return
 
         if previous_assignee.team:
-            team_members = list(previous_assignee.team.member_set.values_list("user_id", flat=True))
-            if (
-                new_assignee is not None
-                and new_assignee.type == "user"
-                and new_assignee.id in team_members
-            ):
-                team_members.remove(new_assignee.id)
+            unassigned_user_ids = self._get_member_user_ids(previous_assignee.team)
+            if new_assignee is not None and new_assignee.type == "user":
+                unassigned_user_ids.discard(new_assignee.id)
+            elif new_assignee is not None and new_assignee.type == "team":
+                # Members of both teams are still assigned through the new team.
+                new_team = Team.objects.get(id=new_assignee.id)
+                unassigned_user_ids -= self._get_member_user_ids(new_team)
 
             GroupSubscription.objects.filter(
                 group=group,
                 project=group.project,
-                user_id__in=team_members,
+                user_id__in=unassigned_user_ids,
                 reason=GroupSubscriptionReason.assigned,
             ).delete()
             logger.info(
@@ -138,6 +138,13 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
                 "groupassignee.remove",
                 extra={"group_id": group.id, "user_id": previous_assignee.user_id},
             )
+
+    def _get_member_user_ids(self, team: Team) -> set[int]:
+        return {
+            user_id
+            for user_id in team.member_set.values_list("user_id", flat=True)
+            if user_id is not None
+        }
 
     def assign(
         self,
