@@ -47,6 +47,7 @@ from sentry.notifications.platform.templates.seer import (
     SeerInvestigationConclusionTemplate,
     SeerInvestigationError,
     SeerInvestigationErrorTemplate,
+    SeerInvestigationNextStepsTemplate,
     SeerInvestigationProgress,
     SeerInvestigationStarted,
     SeerInvestigationStartedTemplate,
@@ -888,6 +889,7 @@ class SeerSlackRendererInvestigationTest(TestCase):
         assert next_step.text.text == (
             f"*Suggested next step:* {data.next_step['title']}\n{data.next_step['rationale']}"
         )
+        assert next_step.expand is True
         assert isinstance(divider, DividerBlock)
         assert isinstance(actions, ActionsBlock)
         (button,) = actions.elements
@@ -901,6 +903,25 @@ class SeerSlackRendererInvestigationTest(TestCase):
         assert button.style == "primary"
         assert button.value == "link_clicked"
         assert links == {NotificationLink.INVESTIGATION}
+
+    def test_render_investigation_next_steps(self) -> None:
+        template = SeerInvestigationNextStepsTemplate()
+        data = template.example_data
+
+        renderable, _ = NotificationService.render_template(
+            data=data, template=template, provider=SlackNotificationProvider
+        )
+
+        assert renderable["text"] == "Here's what you should do next:"
+        heading, *steps = renderable["blocks"]
+        assert isinstance(heading, SectionBlock)
+        assert heading.expand is None
+        assert len(steps) == len(data.next_steps)
+        for index, (block, step) in enumerate(zip(steps, data.next_steps), start=1):
+            assert isinstance(block, SectionBlock)
+            assert block.text is not None
+            assert block.text.text == f"*{index}. {step['title']}*\n{step['rationale']}"
+            assert block.expand is True
 
     def test_render_investigation_conclusion_with_only_a_summary(self) -> None:
         template = SeerInvestigationConclusionTemplate()

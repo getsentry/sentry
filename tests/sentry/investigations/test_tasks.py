@@ -119,6 +119,8 @@ class HandleWorkflowRunEventsTest(TestCase):
         assert heading.text.text == "Here's what you should do next:"
         assert first.text.text == "*1. Add an index*\nThe query scans the table."
         assert second.text.text == "*2. Cache the cart*\nThe cart rarely changes."
+        assert first.expand is True
+        assert second.expand is True
 
     def test_finished_summary_with_a_supported_hypothesis_is_posted_to_slack(self) -> None:
         self.add_supported_report()
