@@ -47,7 +47,7 @@ each endpoint is quicker than reading docs, and you can reuse it before each rol
 
 **API**
 
-- The smallest set of read-only scopes Seer needs. Write scopes should not be requested.
+- The smallest set of read-only scopes Seer needs. Don't grant write scopes.
 - Which endpoints work with those scopes, on the resource types customers use. PlanetScale deploy
   requests, for example, exist only for Vitess databases and fail for PostgreSQL.
 - Where the OpenAPI spec is, and its size.
@@ -66,38 +66,19 @@ name: `<SLUG>_FOR_SEER_CLIENT_ID`.
 
 A connector that fits the OAuth flow above is built on `src/sentry/integrations/seer_context/`,
 which handles the PKCE pipeline step, token storage, rotation and revocation, sharing a grant
-between Sentry organizations, and the connection Seer gets. Its
-[README](seer_context/README.md) lists every backend step and file; follow it rather than copying
-an existing connector's code. In short, the connector's own code is:
+between Sentry organizations, and the connection Seer gets. Follow its
+[README](seer_context/README.md) for the provider's `client.py` and `integration.py`, settings,
+feature flag, `REFRESHABLE_ORG_MONITORING_PROVIDERS` and shared tests, rather than copying an
+existing connector's code. It doesn't cover:
 
-- `src/sentry/integrations/<slug>/client.py`: a `SeerContextOAuthApp` subclass with the
-  provider's URLs, scopes and settings names, and the hooks that describe how it differs:
-  how client credentials are sent (`token_request`), which scopes a token must have
-  (`scope_is_valid`), how organizations are read from its API (`organizations`,
-  `parse_organization`, `organization_metadata`) and the revoke request (`revoke_request`).
-  Override `max_token_lifetime` or the success statuses only if the provider needs it.
-- `src/sentry/integrations/<slug>/integration.py`: the integration, integration provider and
-  monitoring provider, each a few lines that set `app`, plus the `IntegrationMetadata`.
-- `src/sentry/integrations/<slug>/README.md`: the OAuth app's configuration and anything
-  specific to the provider.
+| File                                       | Change                                                              |
+| ------------------------------------------ | ------------------------------------------------------------------- |
+| `src/sentry/integrations/types.py`         | Add the slug to `IntegrationProviderSlug`                           |
+| `src/sentry/conf/server.py`                | Add the integration provider to `SENTRY_DEFAULT_INTEGRATIONS`       |
+| `src/sentry/integrations/<slug>/README.md` | The OAuth app's configuration and anything specific to the provider |
 
-Elsewhere in Sentry, as the README describes:
-
-| File                                                  | Change                                                                                                                                                                                |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/sentry/integrations/types.py`                    | Add the slug to `IntegrationProviderSlug` and to `REFRESHABLE_ORG_MONITORING_PROVIDERS`. Without the second, Sentry gives Seer no token and can't refresh one                         |
-| `src/sentry/conf/server.py`                           | Empty `<SLUG>_FOR_SEER_CLIENT_ID` and `_CLIENT_SECRET`, and the provider in `SENTRY_DEFAULT_INTEGRATIONS`                                                                             |
-| `src/sentry/features/temporary.py`                    | `organizations:integrations-<slug>`                                                                                                                                                   |
-| `tests/sentry/integrations/seer_context/test_base.py` | A `ProviderSpec` appended to `SPECS`, and a subclass of each shared case class in the other `seer_context` test modules. The shared tests skip a provider that is missing from either |
-| `tests/sentry/integrations/<slug>/`                   | Tests of what only this provider does, such as its scope rules and URLs                                                                                                               |
-
-Validate the granted scopes in `scope_is_valid`. Sentry doesn't request scopes; they are configured
-on the provider's OAuth app, so the check is what stops a misconfigured app from giving Seer write
-access. The shared code rejects a grant that covers more than one organization; set
-`multiple_organizations_error` to tell the user how to pick one on the provider's consent screen.
-
-Seer sends credentials only to the `api_base_url` in its own registry, never to the URL on the
-connection, so keep `api_url` and Seer's `api_base_url` the same.
+Seer sends requests only to the `api_base_url` in its own registry and ignores the URL on the
+connection, so Seer's registry decides where the token goes.
 
 If the provider doesn't fit (no PKCE, no refresh tokens, a grant tied to a Sentry user), extend
 `seer_context` in its own PR first, or write the integration by hand; the README's steps still
@@ -131,9 +112,6 @@ Sentry frontend and backend changes must be separate PRs. In order:
 
 Test end to end before asking for review: check out all three code branches locally (the Sentry UI
 branch contains the backend) and follow the next section. Opening them as drafts earlier is fine.
-
-Then enable the feature flag for one test organization and check a real question before a wider
-rollout.
 
 Write UI copy, the integration description and the PR text from what you tested. Don't promise data
 Seer can't read.
