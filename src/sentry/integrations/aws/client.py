@@ -237,13 +237,14 @@ def _sts_client(region: str, principal_arn: str) -> Iterator[Any]:
         client.close()
 
 
-def _assume_role(client: Any, role_arn: str, **external_id: str) -> dict[str, Any]:
+def _assume_role(client: Any, role_arn: str, external_id: str | None) -> dict[str, Any]:
+    kwargs = {"ExternalId": external_id} if external_id is not None else {}
     return client.assume_role(
         RoleArn=role_arn,
         RoleSessionName="SentrySeerTelemetry",
         DurationSeconds=SEER_SESSION_SECONDS,
         Policy=SEER_SESSION_POLICY,
-        **external_id,
+        **kwargs,
     )
 
 
@@ -253,7 +254,7 @@ def _is_access_denied(error: ClientError) -> bool:
 
 def _assume_customer_role(client: Any, role_arn: str, external_id: str) -> dict[str, Any]:
     try:
-        return _assume_role(client, role_arn, ExternalId=external_id)["Credentials"]
+        return _assume_role(client, role_arn, external_id)["Credentials"]
     except ClientError as error:
         if _is_access_denied(error):
             raise AwsRoleAccessError(AWS_ROLE_ACCESS_MESSAGE) from None
@@ -262,9 +263,9 @@ def _assume_customer_role(client: Any, role_arn: str, external_id: str) -> dict[
 
 def _requires_external_id(client: Any, role_arn: str) -> bool:
     """Whether the role refuses assumption without this organization's external ID."""
-    for wrong_external_id in ({}, {"ExternalId": str(uuid.uuid4())}):
+    for wrong_external_id in (None, str(uuid.uuid4())):
         try:
-            _assume_role(client, role_arn, **wrong_external_id)
+            _assume_role(client, role_arn, wrong_external_id)
         except ClientError as error:
             # Only an explicit refusal proves the condition; throttling does not.
             if not _is_access_denied(error):
@@ -272,6 +273,16 @@ def _requires_external_id(client: Any, role_arn: str) -> bool:
         else:
             return False
     return True
+
+
+def _check_inputs(role_arn: str, region: str) -> tuple[str, str]:
+    """Return this cell's workload principal and the validated customer role ARN."""
+    principal_arn = get_sentry_principal_arn()
+    role_arn = parse_role_arn(role_arn)
+    get_mcp_url(region)
+    if not settings.SEER_GHE_ENCRYPT_KEY:
+        raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE)
+    return principal_arn, role_arn
 
 
 class AwsSeerToken(TypedDict):
@@ -346,11 +357,7 @@ def issue_seer_token(role_arn: str, external_id: str, region: str) -> AwsSeerTok
     `AwsMcpTokenAccessError` when it refuses the token, and `IntegrationError` when
     AWS cannot be reached.
     """
-    principal_arn = get_sentry_principal_arn()
-    role_arn = parse_role_arn(role_arn)
-    get_mcp_url(region)
-    if not settings.SEER_GHE_ENCRYPT_KEY:
-        raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE)
+    principal_arn, role_arn = _check_inputs(role_arn, region)
     try:
         with _sts_client(region, principal_arn) as client:
             credentials = _assume_customer_role(client, role_arn, external_id)
@@ -371,11 +378,7 @@ def verify_aws_connection(
     role_arn: str, external_id: str, region: str
 ) -> AwsVerifyConnectionResult:
     """Verify the role enforces the external ID and can issue an AWS MCP token in this cell."""
-    principal_arn = get_sentry_principal_arn()
-    role_arn = parse_role_arn(role_arn)
-    get_mcp_url(region)
-    if not settings.SEER_GHE_ENCRYPT_KEY:
-        raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE)
+    principal_arn, role_arn = _check_inputs(role_arn, region)
 
     def result(error_detail: str | None) -> AwsVerifyConnectionResult:
         return {
