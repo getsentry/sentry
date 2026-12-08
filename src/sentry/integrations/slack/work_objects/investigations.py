@@ -24,12 +24,17 @@ from sentry.integrations.slack.work_objects.base import (
     SlackWorkObjectLinkType,
     build_entity,
     image_field,
-    named_users,
+    slack_users,
     text_field,
     users_field,
 )
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.investigations.services.workflow_report import notebook_report
+from sentry.investigations.types import (
+    PARTICIPANTS_NODE,
+    InvestigationParticipant,
+    parse_participants_artifact,
+)
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.organization import Organization
 from sentry.notebooks.access import has_notebooks_access
@@ -61,7 +66,6 @@ DETAIL_CHART_SIZE: ChartSize = {"width": 1200, "height": 400}
 THRESHOLD_SYMBOLS = {"gt": ">", "gte": "≥", "lt": "<", "lte": "≤"}
 ENTITY_TYPE = "slack#/entities/incident"
 DISPLAY_TYPE = "Investigation"
-PARTICIPANTS_NODE = "participants"
 # The flexpane has room for more people than the unfurl card.
 MAX_DETAIL_USERS = 10
 
@@ -102,23 +106,15 @@ def _latest_workflow(notebook: Notebook) -> tuple[NotebookWorkflowRun | None, Wo
     return binding, run
 
 
-def get_participant_names(run: WorkflowRun | None) -> list[str]:
-    """The names of the people the run's participants step found to tag, strongest match first."""
+def get_participants(run: WorkflowRun | None) -> list[InvestigationParticipant]:
+    """The people Seer found to tag for the run, strongest match first."""
     if run is None:
         return []
     outputs = WorkflowNodeRun.objects.filter(
         run_id=run.id, checkpoint__node_id=PARTICIPANTS_NODE, checkpoint__status="succeeded"
-    ).values_list("checkpoint__state__output__participants", flat=True)[:1]
-    participants = next(iter(outputs), None)
-    if not isinstance(participants, list):
-        return []
-    return [
-        participant["name"].strip()
-        for participant in participants
-        if isinstance(participant, dict)
-        and isinstance(participant.get("name"), str)
-        and participant["name"].strip()
-    ]
+    ).values_list("checkpoint__state__output", flat=True)[:1]
+    artifact = parse_participants_artifact(next(iter(outputs), None))
+    return artifact["participants"] if artifact else []
 
 
 def get_status(*, notebook: Notebook, run: WorkflowRun | None) -> str:
@@ -266,8 +262,8 @@ def build_investigation_entity(
 ) -> EntityMetadata:
     """
     The Work Object for a v2 investigation. Unfurls pass the shared link as `app_unfurl_url`;
-    messages that carry or update the Work Object leave it out. Messages posted before the
-    notebook is written pass their own `title` and `summary`.
+    messages that carry or update the Work Object leave it out, which hides the card's refresh
+    button. Messages posted before the notebook is written pass their own `title` and `summary`.
     """
     binding, run = _latest_workflow(notebook)
     next_step = get_next_step(binding=binding)
@@ -305,10 +301,18 @@ def build_investigation_entity(
             users_field(
                 key="participants",
                 label="Participants",
-                users=named_users(get_participant_names(run)),
+                users=slack_users(
+                    integration=integration,
+                    organization_id=notebook.organization_id,
+                    people=get_participants(run),
+                ),
             ),
         ],
         display_order=["summary", "chart", "next_step", "status", "participants"],
+        # The card's refresh button asks the app to unfurl the message's link again, but Slack
+        # never asks an app to unfurl its own messages. Changes reach the cards we post through
+        # update_investigation_work_object instead.
+        is_refreshable=None if app_unfurl_url else False,
     )
 
 
@@ -392,7 +396,12 @@ def build_investigation_details(
             users_field(
                 key="participants",
                 label="Participants",
-                users=named_users(get_participant_names(run), limit=MAX_DETAIL_USERS),
+                users=slack_users(
+                    integration=integration,
+                    organization_id=notebook.organization_id,
+                    people=get_participants(run),
+                    limit=MAX_DETAIL_USERS,
+                ),
             ),
         ],
         display_order=[

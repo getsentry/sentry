@@ -108,8 +108,8 @@ def parse_requested_workflow_types(
     raw_types: Sequence[str], excluded_types: Collection[str]
 ) -> frozenset[WorkflowType]:
     """
-    Handle the requested `type` value
-    - If not specified, every type available for the operation is returned
+    Handle the requested `type` values
+    - If none are specified, return an empty set so the caller applies no type filter
     - Reject any value that is not a workflow type available for the operation
     """
     invalid_types = [

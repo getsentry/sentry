@@ -118,6 +118,43 @@ describe('useMetricSamplesTable', () => {
     );
   });
 
+  it('queries the stored metric and the attribute of a virtual metric', async () => {
+    const mockRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: [], meta: {fields: {}}},
+      method: 'GET',
+    });
+
+    renderHookWithProviders(useMetricSamplesTable, {
+      additionalWrapper: MockMetricQueryParamsContext,
+      initialProps: {
+        traceMetric: {
+          name: 'browser.web_vital.lcp.score',
+          type: 'distribution',
+          unit: 'ratio',
+        },
+        fields: ['trace', 'timestamp'],
+        limit: 50,
+        ingestionDelaySeconds: 0,
+      },
+    });
+
+    await waitFor(() => {
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+    });
+
+    expect(mockRequest).toHaveBeenCalledWith(
+      '/organizations/org-slug/events/',
+      expect.objectContaining({
+        query: expect.objectContaining({
+          query:
+            'metric.name:browser.web_vital.lcp metric.type:distribution metric.unit:millisecond',
+          field: expect.arrayContaining(['tags[score.ratio.lcp,percentage]']),
+        }),
+      })
+    );
+  });
+
   it('uses relative delayed periods for ingestion delay windows', async () => {
     const mockRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',

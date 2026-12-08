@@ -59,9 +59,9 @@ import {
   useExternalIssueList,
 } from 'sentry/views/issueDetails/sidebar/externalIssueList';
 import {
-  ParticipantList,
+  IssuePeopleHovercard,
   useIssuePeople,
-} from 'sentry/views/issueDetails/sidebar/participantList';
+} from 'sentry/views/issueDetails/sidebar/issuePeopleHovercard';
 import {groupApiOptions} from 'sentry/views/issueDetails/useGroup';
 import {useGroupEvent} from 'sentry/views/issueDetails/useGroupEvent';
 import {useIssueDrawersFromUrl} from 'sentry/views/issueDetails/useIssueDrawersFromUrl';
@@ -220,7 +220,7 @@ function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps
         <GroupActions group={group} project={project} event={event ?? null} />
         <Flex align="center" gap="md">
           {impact && <ImpactBadge impact={impact} group={group} hovercard />}
-          {people && <ParticipantList {...people} />}
+          {people && <IssuePeopleHovercard {...people} />}
         </Flex>
       </Flex>
     </Fragment>

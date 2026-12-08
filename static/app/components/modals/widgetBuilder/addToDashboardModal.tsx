@@ -10,6 +10,7 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
 import type {SelectValue} from '@sentry/scraps/select';
+import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {
@@ -98,7 +99,7 @@ function getFallbackWidgetTitle(widget: Widget): string {
     : widget.title;
 }
 
-function AddToDashboardModal({
+export function AddToDashboardModal({
   Header,
   Body,
   Footer,
@@ -419,7 +420,9 @@ function AddToDashboardModal({
   return (
     <Fragment>
       <Header closeButton>
-        <h4>{t('Add to Dashboard')}</h4>
+        <Heading as="h4" size="xl">
+          {t('Add to Dashboard')}
+        </Heading>
       </Header>
       <Body>
         <Container marginBottom="xl">
@@ -531,8 +534,6 @@ function AddToDashboardModal({
     </Fragment>
   );
 }
-
-export default AddToDashboardModal;
 
 const WidgetCardWrapper = styled('div')`
   height: ${WIDGET_PREVIEW_HEIGHT};

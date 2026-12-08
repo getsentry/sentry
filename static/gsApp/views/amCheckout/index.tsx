@@ -21,23 +21,24 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {DataCategory} from 'sentry/types/core';
+import type {Organization} from 'sentry/types/organization';
 import {showIntercom} from 'sentry/utils/intercom';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useApi} from 'sentry/utils/useApi';
 import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {withSubscription} from 'getsentry/components/withSubscription';
+import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
 import {
   ANNUAL,
   BillingConfigTier,
   PAYG_BUSINESS_DEFAULT,
   PAYG_TEAM_DEFAULT,
 } from 'getsentry/constants';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {OnDemandBudgetMode, PlanName} from 'getsentry/types';
 import type {
   BillingConfig,
-  CheckoutAddOns,
   EventBucket,
   Invoice,
   OnDemandBudgets,
@@ -86,7 +87,7 @@ export type State = {
   previewData?: PreviewData;
 };
 
-function AMCheckout(props: Props) {
+function AMCheckoutContent(props: Props) {
   const api = useApi();
   const organization = useOrganization();
   const {location, navigate, subscription} = props;
@@ -258,7 +259,7 @@ function AMCheckout(props: Props) {
 
   const getValidData = useCallback(
     (plan: Plan, data: Omit<CheckoutFormData, 'plan'>): CheckoutFormData => {
-      const {onDemandMaxSpend, onDemandBudget, addOns} = data;
+      const {onDemandMaxSpend, onDemandBudget} = data;
 
       // Verify next plan data volumes before updating form data
       // finds the approximate bucket if event level does not exist
@@ -300,7 +301,6 @@ function AMCheckout(props: Props) {
         onDemandMaxSpend: newOnDemandMaxSpend,
         onDemandBudget: newOnDemandBudget,
         reserved: nextReserved,
-        addOns,
       };
     },
     [organization, subscription]
@@ -365,18 +365,6 @@ function AMCheckout(props: Props) {
         reserved: {...config.defaultReserved, ...reservedOverlapping},
         ...(onDemandMaxSpend > 0 && {onDemandMaxSpend}),
         onDemandBudget: parseOnDemandBudgetsFromSubscription(subscription),
-        addOns: Object.values(subscription.addOns ?? {})
-          .filter(
-            // only populate add-ons that are launched
-            addOn => addOn.isAvailable
-          )
-          .reduce<CheckoutAddOns>((acc, addOn) => {
-            acc[addOn.apiName] = {
-              // don't prepopulate add-ons from trial state
-              enabled: addOn.enabled && !subscription.onTrialPlan,
-            };
-            return acc;
-          }, {}),
       };
 
       if (isNewPayingCustomer(subscription, organization)) {
@@ -824,4 +812,14 @@ const CheckoutStepsContainer = styled('div')`
   }
 `;
 
-export default withSubscription(AMCheckout);
+type AMCheckoutProps = Omit<Props, 'subscription'> & {organization?: Organization};
+
+export function AMCheckout({organization, ...props}: AMCheckoutProps) {
+  const subscription = useSubscription({organization});
+
+  if (!subscription) {
+    return <SubscriptionLoadingFallback organization={organization} />;
+  }
+
+  return <AMCheckoutContent {...props} subscription={subscription} />;
+}

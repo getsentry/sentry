@@ -1419,7 +1419,7 @@ describe('InboxPage', () => {
       await userEvent.hover(retryButton);
       expect(
         await screen.findByText(
-          'Your organization does not have enough Seer credits for this.'
+          'Your organization does not have enough Seer credit for this.'
         )
       ).toBeInTheDocument();
     });
@@ -1441,7 +1441,7 @@ describe('InboxPage', () => {
       await userEvent.hover(retryButton);
       expect(
         await screen.findByText(
-          "Seer couldn't open a pull request in org/repository because your organization does not have enough credits."
+          "Seer couldn't open a pull request in org/repository because your organization does not have enough credit."
         )
       ).toBeInTheDocument();
     });

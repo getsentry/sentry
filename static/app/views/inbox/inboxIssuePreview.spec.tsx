@@ -29,7 +29,7 @@ describe('InboxIssuePreview', () => {
   const project = ProjectFixture();
   const group = GroupFixture({
     project,
-    firstSeen: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+    firstSeen: new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString(),
     lastSeen: new Date(Date.now() - 60 * 1000).toISOString(),
   });
   const metricGroup = GroupFixture({
@@ -143,7 +143,7 @@ describe('InboxIssuePreview', () => {
     expect(
       within(sidebar).getByRole('heading', {name: 'First seen'})
     ).toBeInTheDocument();
-    expect(sidebar).toHaveTextContent(/Last seen\s*1min ago\s*First seen\s*2d ago/);
+    expect(sidebar).toHaveTextContent(/Last seen\s*1m ago\s*First seen\s*12h ago/);
     expect(sidebar).not.toHaveTextContent('in release');
     expect(await within(sidebar).findByText('No related resources')).toBeInTheDocument();
     expect(
@@ -301,8 +301,8 @@ describe('InboxIssuePreview', () => {
 
     const sidebar = await screen.findByRole('complementary', {name: 'Issue overview'});
     expect(await within(sidebar).findByRole('link', {name: '1.1.0'})).toBeInTheDocument();
-    expect(sidebar).toHaveTextContent(/Last seen\s*1min ago\s*in release\s*1\.1\.0/);
-    expect(sidebar).toHaveTextContent(/First seen\s*2d ago\s*in release\s*1\.0\.0/);
+    expect(sidebar).toHaveTextContent(/Last seen\s*1m ago\s*in release\s*1\.1\.0/);
+    expect(sidebar).toHaveTextContent(/First seen\s*12h ago\s*in release\s*1\.0\.0/);
   });
 
   it('links to the linked investigation and the top related issues', async () => {

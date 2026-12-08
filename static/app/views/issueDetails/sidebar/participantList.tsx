@@ -1,71 +1,175 @@
-import {css} from '@emotion/react';
+import {Fragment} from 'react';
+import {useTheme} from '@emotion/react';
+import styled from '@emotion/styled';
 
-import {AvatarList} from '@sentry/scraps/avatar';
+import {AvatarList, TeamAvatar, UserAvatar} from '@sentry/scraps/avatar';
+import {Button} from '@sentry/scraps/button';
+import {DateTime} from '@sentry/scraps/dateTime';
 import {Container, Flex} from '@sentry/scraps/layout';
+import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
+import {Text} from '@sentry/scraps/text';
+import {useOverlay} from '@sentry/scraps/useOverlay';
 
-import {Hovercard} from 'sentry/components/hovercard';
-import {t} from 'sentry/locale';
-import type {Group} from 'sentry/types/group';
-import type {User} from 'sentry/types/user';
-import {useUser} from 'sentry/utils/useUser';
+import {t, tn} from 'sentry/locale';
+import type {Actor} from 'sentry/types/core';
+import type {Team} from 'sentry/types/organization';
+import type {AvatarUser} from 'sentry/types/user';
+import {userDisplayName} from 'sentry/utils/formatters';
 
-import {PeopleList, type PeopleListProps} from './peopleList';
-
-export function useIssuePeople({
-  participants,
-  seenBy,
-}: Pick<Group, 'participants' | 'seenBy'>): PeopleListProps | null {
-  const currentUser = useUser();
-  const unseenParticipants = new Map(participants.map(user => [user.id, user]));
-  const seenParticipants: User[] = [];
-  const viewers: User[] = [];
-  // seenBy is ordered most recent first.
-  for (const user of seenBy) {
-    if (unseenParticipants.delete(user.id)) {
-      seenParticipants.push(user);
-    } else if (user.id !== currentUser.id) {
-      viewers.push(user);
-    }
-  }
-
-  if (!participants.length && !viewers.length) {
-    return null;
-  }
-
-  return {participating: [...seenParticipants, ...unseenParticipants.values()], viewers};
+interface DropdownListProps {
+  users: Array<AvatarUser | Actor>;
+  hideTimestamp?: boolean;
+  label?: string;
+  teams?: Team[];
+  totalUsers?: number;
 }
 
 export function ParticipantList({
-  participating,
-  viewers,
-  align = 'end',
-}: PeopleListProps & {align?: 'start' | 'end'}) {
+  users,
+  teams,
+  hideTimestamp,
+  label,
+  totalUsers,
+}: DropdownListProps) {
+  const {overlayProps, isOpen, triggerProps} = useOverlay({
+    position: 'bottom-start',
+    shouldCloseOnBlur: true,
+    isKeyboardDismissDisabled: false,
+  });
+
+  const theme = useTheme();
+  const showHeaders = users.length > 0 && teams && teams.length > 0;
+
   return (
-    <Flex justify={align}>
-      <Hovercard
-        skipWrapper
-        delay={0}
-        position={`bottom-${align}`}
-        css={css`
-          width: min(280px, calc(100vw - 32px));
-        `}
-        body={<PeopleList participating={participating} viewers={viewers} />}
-      >
-        <Container
-          role="group"
-          aria-label={t('Participants and viewers')}
-          tabIndex={0}
-          cursor="default"
-        >
-          <Container pointerEvents="none" aria-hidden>
-            <AvatarList
-              users={[...participating, ...viewers]}
-              avatarSize={24}
-              maxVisibleAvatars={3}
-            />
-          </Container>
-        </Container>
-      </Hovercard>
+    <Flex align="center" gap="xs">
+      <Button aria-label={label} variant="transparent" size="zero" {...triggerProps}>
+        <StyledAvatarList
+          teams={teams}
+          users={users}
+          totalUsers={totalUsers}
+          avatarSize={24}
+          maxVisibleAvatars={3}
+          renderTooltip={user => {
+            const lastSeen = 'lastSeen' in user ? user.lastSeen : undefined;
+            return (
+              <Fragment>
+                {userDisplayName(user)}
+                {!hideTimestamp && lastSeen && (
+                  <Fragment>
+                    <br />
+                    <LastSeen date={lastSeen} />
+                  </Fragment>
+                )}
+              </Fragment>
+            );
+          }}
+        />
+      </Button>
+      {label}
+      {isOpen && (
+        <PositionWrapper zIndex={theme.zIndex.dropdown} {...overlayProps}>
+          <StyledOverlay>
+            <ParticipantListWrapper>
+              {showHeaders && teams && teams.length > 0 && (
+                <ListTitle>{t('Teams (%s)', teams.length)}</ListTitle>
+              )}
+              {teams?.map(team => (
+                <UserRow key={team.id}>
+                  <TeamAvatar team={team} size={20} />
+                  <div>
+                    {`#${team.slug}`}
+                    <SmallText>
+                      {tn('%s member', '%s members', team.memberCount)}
+                    </SmallText>
+                  </div>
+                </UserRow>
+              ))}
+              {showHeaders && (
+                <ListTitle>{t('Individuals (%s)', users.length)}</ListTitle>
+              )}
+              {users.map(user => {
+                const lastSeen = 'lastSeen' in user ? user.lastSeen : undefined;
+                return (
+                  <UserRow key={user.id}>
+                    <UserAvatar user={user} size={20} />
+                    <NameWrapper>
+                      <div>{user.name}</div>
+                      {user.email && user.email !== user.name && (
+                        <SmallText>{user.email}</SmallText>
+                      )}
+                      {!hideTimestamp && lastSeen && <LastSeen date={lastSeen} />}
+                    </NameWrapper>
+                  </UserRow>
+                );
+              })}
+              {totalUsers !== undefined && totalUsers > users.length && (
+                <Container padding="md lg">
+                  <Text size="sm" variant="muted">
+                    {t('Showing %s of %s', users.length, totalUsers)}
+                  </Text>
+                </Container>
+              )}
+            </ParticipantListWrapper>
+          </StyledOverlay>
+        </PositionWrapper>
+      )}
     </Flex>
   );
 }
+
+const StyledOverlay = styled(Overlay)`
+  display: flex;
+  flex-direction: column;
+`;
+
+const ParticipantListWrapper = styled('div')`
+  max-height: 325px;
+  overflow-y: auto;
+  border-radius: ${p => p.theme.radius.md};
+  color: ${p => p.theme.tokens.content.primary};
+
+  & > div:not(:last-child) {
+    border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
+  }
+`;
+
+const ListTitle = styled('div')`
+  display: flex;
+  align-items: center;
+  padding: ${p => p.theme.space.md} ${p => p.theme.space.lg};
+  background-color: ${p => p.theme.tokens.background.secondary};
+  color: ${p => p.theme.tokens.content.secondary};
+  text-transform: uppercase;
+  font-weight: ${p => p.theme.font.weight.sans.medium};
+  font-size: ${p => p.theme.font.size.sm};
+`;
+
+const UserRow = styled('div')`
+  display: flex;
+  align-items: center;
+  padding: ${p => p.theme.space.md} ${p => p.theme.space.lg};
+  gap: ${p => p.theme.space.md};
+  line-height: 1.2;
+  font-size: ${p => p.theme.font.size.sm};
+  min-height: 45px;
+`;
+
+const NameWrapper = styled('div')`
+  & > div:only-child {
+    margin-top: ${p => p.theme.space['2xs']};
+  }
+`;
+
+const SmallText = styled('div')`
+  font-size: ${p => p.theme.font.size.xs};
+`;
+
+const StyledAvatarList = styled(AvatarList)`
+  justify-content: flex-end;
+  padding-left: ${p => p.theme.space.sm};
+`;
+
+const LastSeen = styled(DateTime)`
+  color: ${p => p.theme.tokens.content.secondary};
+  font-size: ${p => p.theme.font.size.xs};
+`;

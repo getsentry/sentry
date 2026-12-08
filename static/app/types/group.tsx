@@ -1093,10 +1093,22 @@ export interface GroupActivityImpactAssessment extends GroupActivityBase {
   type: GroupActivityType.IMPACT_ASSESSMENT;
 }
 
-interface LinkedInvestigation {
+export interface LinkedInvestigation {
   id: string;
   status: 'active' | 'archived';
   title: string;
+  runPhase?: string | null;
+  runStatus?: string | null;
+  suggestedActions?: Array<{
+    id: string;
+    impact: string | null;
+    kind: string | null;
+    primary: boolean;
+    rationale: string;
+    title: string;
+  }>;
+  summary?: string | null;
+  summaryDescription?: string | null;
 }
 
 export interface GroupActivityInvestigationLinked extends GroupActivityBase {
@@ -1121,7 +1133,7 @@ export interface GroupActivityInvestigationLinked extends GroupActivityBase {
 /**
  * An investigation was started from this issue, by a user or a Seer automation.
  */
-interface GroupActivityInvestigationStarted extends GroupActivityBase {
+export interface GroupActivityInvestigationStarted extends GroupActivityBase {
   data: {
     /**
      * Null once the investigation is deleted.

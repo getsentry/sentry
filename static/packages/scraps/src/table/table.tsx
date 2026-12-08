@@ -3,29 +3,27 @@ import {createContext, Fragment, useContext} from 'react';
 import {css} from '@emotion/react';
 import type {Theme} from '@emotion/react';
 import styled from '@emotion/styled';
-import type {LocationDescriptor} from 'history';
 
+import {Alert} from '@sentry/scraps/alert';
 import type {CSS} from '@sentry/scraps/cssTypes';
 import {Flex, type FlexProps} from '@sentry/scraps/layout';
+import type {LinkProps} from '@sentry/scraps/link';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
-import {
-  fullWidthCellStyle,
-  TableCore,
-  type TableColumnConfig,
-} from '@sentry/scraps/table';
+import {Separator} from '@sentry/scraps/separator';
+import {Spinner} from '@sentry/scraps/spinner';
+import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
-import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {
   type ColumnAlign,
   HeaderCellContent,
   type SortDirection,
-} from 'sentry/components/tables/sortableHeaderCell';
-import {TableEmpty, TableError, TableLoading} from 'sentry/components/tables/statusRows';
-import {defined} from 'sentry/utils/defined';
+} from './sortableHeaderCell';
+import {emptyCellStyle, fullWidthCellStyle} from './styles';
+import {TableCore, type TableColumnConfig} from './tableCore';
 
 type TableDensity = 'compressed' | 'default' | 'comfortable';
 
-export const SIMPLE_TABLE_HEADER_ROW_HEIGHT = {
+export const TABLE_HEADER_ROW_HEIGHT = {
   compressed: 26,
   default: 40,
   comfortable: 40,
@@ -75,7 +73,7 @@ interface HeaderCellProps extends HTMLAttributes<HTMLTableCellElement> {
   handleSortClick?: (event: MouseEvent) => void;
   replace?: boolean;
   sort?: SortDirection;
-  to?: LocationDescriptor;
+  to?: LinkProps['to'];
   variant?: HeaderCellVariant;
 }
 
@@ -86,7 +84,7 @@ interface RowProps extends HTMLAttributes<HTMLTableRowElement> {
 
 type HeaderCellVariant = 'default' | 'first' | 'remaining' | 'full-width';
 
-export function SimpleTable({
+export function Table({
   children,
   columns,
   customSections,
@@ -122,21 +120,23 @@ function HeaderCell({
   handleSortClick,
   to,
   variant = 'default',
-  divider = defined(children) ? true : false,
+  divider,
   ...props
 }: HeaderCellProps) {
   const density = useContext(DensityContext);
+  const showDivider = divider ?? (children !== undefined && children !== null);
 
   return (
     <ColumnHeaderCell
       {...props}
       align={align}
       density={density}
+      interactive={!!(handleSortClick || to)}
       onSort={handleSortClick}
+      // Always truthy, so HeadCell wraps the content even without a divider.
       overlays={
         <Fragment>
-          {divider && <HeaderDivider />}
-          {(handleSortClick || to) && <InteractionStateLayer />}
+          {showDivider && <HeaderDivider orientation="vertical" aria-hidden />}
         </Fragment>
       }
       to={to}
@@ -147,6 +147,15 @@ function HeaderCell({
       {children}
     </ColumnHeaderCell>
   );
+}
+
+type CustomHeaderCellProps = Omit<
+  ComponentProps<typeof TableCore.HeadCell>,
+  'align' | 'onSort' | 'overlays' | 'replace' | 'sort' | 'to'
+>;
+
+function CustomHeaderCell(props: CustomHeaderCellProps) {
+  return <TableCore.HeadCell scope="col" {...props} />;
 }
 
 function HeaderRow(props: Omit<ComponentProps<typeof StyledHeaderRow>, 'density'>) {
@@ -213,13 +222,11 @@ const StyledTable = styled(TableCore, {
     (p.scrollable || p.maxHeight) &&
     css`
       &:has(> thead + tbody) {
-        grid-template-rows: ${SIMPLE_TABLE_HEADER_ROW_HEIGHT[p.density]}px auto;
+        grid-template-rows: ${TABLE_HEADER_ROW_HEIGHT[p.density]}px auto;
       }
 
       &:has(> thead + tbody + tbody) {
-        grid-template-rows: ${SIMPLE_TABLE_HEADER_ROW_HEIGHT[p.density]}px fit-content(
-            100%
-          ) auto;
+        grid-template-rows: ${TABLE_HEADER_ROW_HEIGHT[p.density]}px fit-content(100%) auto;
       }
     `}
 `;
@@ -234,7 +241,7 @@ const StyledHeaderRow = styled(TableCore.Row, {
   text-transform: none;
   justify-content: left;
   padding: 0;
-  min-height: ${p => SIMPLE_TABLE_HEADER_ROW_HEIGHT[p.density]}px;
+  min-height: ${p => TABLE_HEADER_ROW_HEIGHT[p.density]}px;
   align-items: center;
 `;
 
@@ -252,18 +259,22 @@ const StyledRow = styled(TableCore.Row, {shouldForwardProp: prop => prop !== 'va
     `}
 `;
 
-const HeaderDivider = styled('div')`
+const HeaderDivider = styled(Separator)`
   position: absolute;
   left: 0;
-  background-color: ${p => p.theme.colors.gray200};
-  width: 1px;
-  border-radius: ${p => p.theme.radius.md};
+  align-self: center;
   height: 14px;
 `;
 
 const ColumnHeaderCell = styled(TableCore.HeadCell, {
-  shouldForwardProp: prop => prop !== 'density' && prop !== 'variant',
-})<{density: TableDensity; variant: HeaderCellVariant; align?: ColumnAlign}>`
+  shouldForwardProp: prop =>
+    prop !== 'density' && prop !== 'interactive' && prop !== 'variant',
+})<{
+  density: TableDensity;
+  interactive: boolean;
+  variant: HeaderCellVariant;
+  align?: ColumnAlign;
+}>`
   outline: none;
   padding: 0 ${p => (p.density === 'compressed' ? p.theme.space.md : p.theme.space.xl)};
   font-weight: ${p => p.theme.font.weight.sans.medium};
@@ -280,6 +291,25 @@ const ColumnHeaderCell = styled(TableCore.HeadCell, {
     flex: 1;
     height: 100%;
     min-width: 0;
+
+    ${p =>
+      p.interactive &&
+      css`
+        &::after {
+          content: '';
+          inset: 0;
+          pointer-events: none;
+          position: absolute;
+        }
+
+        &:hover:where(:not(:focus-visible))::after {
+          background: ${p.theme.tokens.interactive.transparent.neutral.background.hover};
+        }
+
+        &:active::after {
+          background: ${p.theme.tokens.interactive.transparent.neutral.background.active};
+        }
+      `}
   }
 
   ${p =>
@@ -352,15 +382,59 @@ function FullWidthRow({children, ...props}: RowProps) {
   );
 }
 
-SimpleTable.Body = TableCore.Body;
-SimpleTable.Head = TableCore.Head;
-SimpleTable.HeaderRow = HeaderRow;
-SimpleTable.HeaderCell = HeaderCell;
-SimpleTable.Row = Row;
-SimpleTable.RowCell = RowCell;
-SimpleTable.rowLinkStyle = rowLinkStyle;
-SimpleTable.Empty = TableEmpty;
-SimpleTable.Error = TableError;
-SimpleTable.Loading = TableLoading;
-SimpleTable.FullWidthCell = FullWidthCell;
-SimpleTable.FullWidthRow = FullWidthRow;
+const Empty = styled(TableCore.Status)`
+  ${emptyCellStyle}
+`;
+
+function Loading(props: ComponentProps<typeof Empty>) {
+  return (
+    <Empty {...props}>
+      <Spinner />
+    </Empty>
+  );
+}
+
+interface ErrorStatusProps {
+  className?: string;
+  message?: ReactNode;
+  onRetry?: () => void;
+}
+
+function ErrorStatus({className, message, onRetry}: ErrorStatusProps) {
+  const {t} = useTranslation();
+
+  return (
+    <Empty>
+      <Alert.Container>
+        <Alert
+          variant="danger"
+          data-test-id="loading-error"
+          className={className}
+          trailingItems={
+            onRetry && (
+              <Alert.Button onClick={onRetry} variant="secondary">
+                {t('Retry')}
+              </Alert.Button>
+            )
+          }
+        >
+          {message ?? t('There was an error loading data.')}
+        </Alert>
+      </Alert.Container>
+    </Empty>
+  );
+}
+
+Table.Body = TableCore.Body;
+Table.Head = TableCore.Head;
+Table.HeaderRow = HeaderRow;
+Table.HeaderCell = HeaderCell;
+Table.CustomHeaderCell = CustomHeaderCell;
+Table.Row = Row;
+Table.RowCell = RowCell;
+Table.rowLinkStyle = rowLinkStyle;
+Table.Empty = Empty;
+Table.Error = ErrorStatus;
+Table.Loading = Loading;
+Table.FullWidthCell = FullWidthCell;
+Table.FullWidthRow = FullWidthRow;
