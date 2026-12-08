@@ -70,6 +70,7 @@ from sentry.seer.autofix.single_run import (
 from sentry.seer.autofix.steps import AutofixStep
 from sentry.seer.autofix.types import AutofixHandoffResponse
 from sentry.seer.autofix.utils import (
+    MAX_SEER_REPOS_PER_PROJECT,
     AutofixStoppingPoint,
     get_agentic_triage_cohort,
     get_event_matched_project_repo_ids,
@@ -435,9 +436,12 @@ def _build_repo_pins(group: Group, referrer: AutofixReferrer) -> RepoPins | None
         return None
 
     # Each repo's lookups are independent, so resolve them all at once: a kickoff
-    # waits for the slowest repo instead of the sum of all of them.
+    # waits for the slowest repo instead of the sum of all of them. A project can
+    # still have more repos than the limit, so cap the pool to keep the burst of
+    # provider calls small; the extra repos queue until a worker is free.
     with ContextPropagatingThreadPoolExecutor(
-        thread_name_prefix=__name__, max_workers=len(clients)
+        thread_name_prefix=__name__,
+        max_workers=min(len(clients), MAX_SEER_REPOS_PER_PROJECT),
     ) as executor:
         pins = list(executor.map(lambda client: _resolve_repo_pin(group, *client), clients))
 

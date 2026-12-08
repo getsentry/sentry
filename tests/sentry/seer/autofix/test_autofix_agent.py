@@ -56,6 +56,7 @@ from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
 from sentry.types.activity import ActivityType
 from sentry.utils import json
+from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
 
 
 def mirror_autofix_run(
@@ -1187,6 +1188,28 @@ class TestBuildRepoPins(TestCase):
         assert result is not None
         assert list(result) == ["owner/repo-0", "owner/repo-1", "owner/repo-2"]
         assert [pin.sha for pin in result.values()] == ["sha-0", "sha-1", "sha-2"]
+
+    @patch(
+        "sentry.seer.autofix.autofix_agent.ContextPropagatingThreadPoolExecutor",
+        wraps=ContextPropagatingThreadPoolExecutor,
+    )
+    @patch("sentry.scm.factory.new")
+    def test_caps_the_pool_and_queues_the_other_repos(
+        self, mock_scm_new: MagicMock, mock_executor: MagicMock
+    ) -> None:
+        repo_count = MAX_SEER_REPOS_PER_PROJECT + 2
+        for i in range(repo_count):
+            self._make_repo_and_projectrepo(name=f"repo-{i}", external_id=str(i))
+        mock_scm_new.return_value = _make_scm_mock(
+            get_repository={"data": {"default_branch": "main"}},
+            get_branch={"data": {"sha": "abc"}},
+        )
+
+        result = _build_repo_pins(self.group, AutofixReferrer.UNKNOWN)
+
+        assert mock_executor.call_args.kwargs["max_workers"] == MAX_SEER_REPOS_PER_PROJECT
+        assert result is not None
+        assert list(result) == [f"owner/repo-{i}" for i in range(repo_count)]
 
     @patch("sentry.seer.autofix.autofix_agent.logger")
     @patch("sentry.scm.factory.new")
