@@ -7,7 +7,9 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 from urllib3.response import HTTPResponse
 
+from sentry.investigations.endpoints.workflow_runs import StartWorkflowRequest
 from sentry.investigations.models import WorkflowRun
+from sentry.investigations.services.workflow_client import WorkflowRunStart
 from sentry.service_accounts.services.service_account import service_account_service
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
@@ -22,6 +24,14 @@ from sentry.viewer_context import (
 
 POOL = "sentry.investigations.services.workflow_client.seer_autofix_default_connection_pool"
 SECRET = "workflow-service-test-key-for-signed-requests"
+
+
+def test_start_request_matches_the_typed_payload() -> None:
+    fields = StartWorkflowRequest().fields
+    assert set(fields) == set(WorkflowRunStart.__annotations__)
+    assert {
+        name for name, field in fields.items() if field.required
+    } == WorkflowRunStart.__required_keys__
 
 
 @with_feature("organizations:investigations")
@@ -61,7 +71,12 @@ class OrganizationWorkflowRunsTest(APITestCase):
         with patch(POOL) as pool:
             pool.scheme, pool.host, pool.port = "http", "localhost", 9091
             pool.urlopen.return_value = HTTPResponse(body=orjson.dumps(accepted), status=200)
-            response = self.get_success_response(self.organization.slug, method="post", **draft)
+            response = self.get_success_response(
+                self.organization.slug,
+                method="post",
+                **draft,
+                monitoringProviders=[{"type": "gcp_sa_impersonation", "provider_key": "gcp"}],
+            )
             assert response.data == accepted
             args, kwargs = pool.urlopen.call_args
             assert args == ("POST", "/v1/automation/investigation-workflows/runs")
@@ -71,7 +86,8 @@ class OrganizationWorkflowRunsTest(APITestCase):
             )
             assert viewer.organization_id == self.organization.id
             assert viewer.actor.actor_id == self.user.id
-            assert orjson.loads(kwargs["body"]) == draft
+            # Connections come from Sentry, never from the caller.
+            assert orjson.loads(kwargs["body"]) == {**draft, "monitoringProviders": []}
             url = reverse(
                 "sentry-api-0-organization-investigation-workflow-run",
                 args=[self.organization.slug, run_id],

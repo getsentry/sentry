@@ -17,7 +17,7 @@ from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.investigations.endpoints.validators import InvestigationStartValidator
 from sentry.investigations.services import breached_metric_orchestration_source, start_investigation
-from sentry.investigations.services.workflow_client import forward_workflow_request
+from sentry.investigations.services.workflow_client import start_workflow_run
 from sentry.investigations.services.workflow_runtime import (
     claim_workflow_launch,
     public_workflow_launch,
@@ -132,11 +132,8 @@ class OrganizationInvestigationStartEndpoint(OrganizationNotebooksBaseEndpoint):
                 }
             else:
                 workflow_input = breached_metric_orchestration_source(investigation.source)
-            accepted = forward_workflow_request(
-                "POST",
-                "/runs",
-                operation="runs",
-                data={
+            accepted = start_workflow_run(
+                {
                     "workflow": "breached_metrics",
                     "requestId": attempt["requestId"],
                     "input": {**workflow_input, "notebookId": str(investigation.id)},

@@ -1,13 +1,18 @@
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, NotRequired, TypedDict
 
 import orjson
 from rest_framework.response import Response
 from urllib3.exceptions import HTTPError
 
+from sentry.investigations.seer_client import monitoring_providers
+from sentry.models.organization import Organization
 from sentry.seer.signed_seer_api import (
+    MissingViewerContextError,
     make_signed_seer_api_request,
     seer_autofix_default_connection_pool,
 )
+from sentry.viewer_context import get_viewer_context
 
 
 def forward_workflow_request(
@@ -38,3 +43,23 @@ def forward_workflow_request(
         ]
         return Response({"detail": "\n".join(messages)}, status=422)
     return Response(body, status=upstream.status)
+
+
+# TODO: Share one definition with the endpoint's StartWorkflowRequest serializer.
+class WorkflowRunStart(TypedDict):
+    workflow: str
+    requestId: str
+    input: Mapping[str, object]
+    maxAttempts: NotRequired[int]
+
+
+def start_workflow_run(data: WorkflowRunStart) -> Response:
+    """Start a workflow run with the viewer's monitoring connections."""
+    viewer = get_viewer_context()
+    if viewer is None or viewer.organization_id is None:
+        raise MissingViewerContextError("Starting a workflow run requires an organization viewer")
+    organization = Organization.objects.get_from_cache(id=viewer.organization_id)
+    providers = monitoring_providers(organization, actor=viewer.actor.id, skip_rpc_errors=True)
+    return forward_workflow_request(
+        "POST", "/runs", operation="runs", data={**data, "monitoringProviders": providers}
+    )
