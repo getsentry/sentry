@@ -24,7 +24,7 @@ from sentry.anomaly_detection.inputs.new_failures import (
     collect_new_failure_modes,
     new_failure_thresholds,
 )
-from sentry.anomaly_detection.inputs.shapes import build_shapes, day_of
+from sentry.anomaly_detection.inputs.shapes import BUILD_DEADLINE, build_shapes, day_of
 from sentry.anomaly_detection.inputs.shapes import load as load_shapes
 from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
 from sentry.anomaly_detection.state import delete_state, get_state, set_state
@@ -280,7 +280,7 @@ def _scoped_detectors(organization_id: int, max_projects: int) -> list[Detector]
 @instrumented_task(
     name="sentry.anomaly_detection.schedule.build_anomaly_detection_shapes",
     namespace=workflow_engine_tasks,
-    processing_deadline_duration=240,
+    processing_deadline_duration=int(BUILD_DEADLINE.total_seconds()),
     retry=Retry(times=2, delay=30),
     silo_mode=SiloMode.CELL,
 )

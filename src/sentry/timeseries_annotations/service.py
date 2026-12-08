@@ -207,11 +207,16 @@ def get_annotations(
     scopes: Collection[int],
     annotation_types: Collection[int] | None,
     severities: Collection[int],
+    after: tuple[datetime, int] | None = None,
+    limit: int | None = None,
 ) -> list[TimeseriesAnnotation]:
     """Stored annotations overlapping ``[start, end]``.
 
     ``annotation_types`` of None means every stored type. A project or environment
     filter still includes org-wide rows (null project or environment).
+
+    ``after`` is an exclusive ``(start_timestamp, id)`` keyset. ``limit`` reads that
+    many rows in ``(start_timestamp, id)`` order and stops there.
     """
     queryset = (
         TimeseriesAnnotation.objects.within_retention(organization)
@@ -229,6 +234,14 @@ def get_annotations(
         queryset = queryset.filter(annotation_type__in=annotation_types)
     if severities:
         queryset = queryset.filter(severity__in=severities)
+    if after is not None:
+        cursor_timestamp, cursor_id = after
+        queryset = queryset.filter(
+            Q(start_timestamp__gt=cursor_timestamp)
+            | Q(start_timestamp=cursor_timestamp, id__gt=cursor_id)
+        )
+    if limit is not None:
+        queryset = queryset.order_by("start_timestamp", "id")[:limit]
 
     with traces.start_span(
         name="timeseries_annotations.list.annotations",
@@ -362,18 +375,31 @@ def get_releases(
     environment_ids: Collection[int],
     start: datetime,
     end: datetime,
+    after: tuple[datetime, int] | None = None,
+    limit: int | None = None,
 ) -> list[ReleaseAnnotation]:
     """Releases in the chart window, one row each, with the list description filled in.
 
     The release scan is ``organization_id`` plus ``date_added``, then EXISTS into the
     project or project-environment through table. Deploy environment names are a
     second primary-key lookup, not a join and not a per-release query.
+
+    ``after`` is an exclusive ``(date_added, id)`` keyset. ``limit`` keeps the SELECT
+    from reading the rest of the window.
     """
     with traces.start_span(
         name="timeseries_annotations.list.releases",
         attributes={"sentry.op": "timeseries_annotations.list"},
     ) as span:
-        rows = _release_rows(organization_id, project_ids, environment_ids, start, end)
+        rows = _release_rows(
+            organization_id,
+            project_ids,
+            environment_ids,
+            start,
+            end,
+            after=after,
+            limit=limit,
+        )
         environments = _deploy_environment_names(
             [row.last_deploy_id for row in rows if row.last_deploy_id is not None]
         )
@@ -388,7 +414,29 @@ def _release_rows(
     environment_ids: Collection[int],
     start: datetime,
     end: datetime,
+    *,
+    after: tuple[datetime, int] | None = None,
+    limit: int | None = None,
 ) -> list[_ReleaseRow]:
+    queryset = _releases_in_window(organization_id, project_ids, environment_ids, start, end)
+    if after is not None:
+        cursor_timestamp, cursor_id = after
+        queryset = queryset.filter(
+            Q(date_added__gt=cursor_timestamp) | Q(date_added=cursor_timestamp, id__gt=cursor_id)
+        )
+    if limit is not None:
+        queryset = queryset.order_by("date_added", "id")
+    rows = queryset.values(
+        "id",
+        "version",
+        "date_added",
+        "date_released",
+        "commit_count",
+        "authors",
+        "last_deploy_id",
+    )
+    if limit is not None:
+        rows = rows[:limit]
     return [
         _ReleaseRow(
             id=row["id"],
@@ -399,17 +447,7 @@ def _release_rows(
             authors=row["authors"],
             last_deploy_id=row["last_deploy_id"],
         )
-        for row in _releases_in_window(
-            organization_id, project_ids, environment_ids, start, end
-        ).values(
-            "id",
-            "version",
-            "date_added",
-            "date_released",
-            "commit_count",
-            "authors",
-            "last_deploy_id",
-        )
+        for row in rows
     ]
 
 

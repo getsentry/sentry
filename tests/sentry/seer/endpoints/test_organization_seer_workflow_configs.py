@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 from django.db import connections, router
 from django.test import override_settings
@@ -14,6 +15,8 @@ from sentry.constants import ObjectStatus
 from sentry.db.models.fields.bounded import I64_MAX
 from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
 from sentry.incidents.grouptype import MetricIssue
+from sentry.integrations.slack.actions.form import SlackNotifyServiceForm
+from sentry.integrations.slack.utils.channel import SlackChannelIdData
 from sentry.models.auditlogentry import AuditLogEntry
 from sentry.models.project import Project
 from sentry.seer.endpoints.organization_seer_workflow_configs import (
@@ -40,7 +43,12 @@ from sentry.seer.workflows.base import (
 )
 from sentry.seer.workflows.breached_metrics import ConnectedMonitor
 from sentry.seer.workflows.workflow import SeerWorkflow
-from sentry.service_accounts.models import ServiceAccount, ServiceAccountProject
+from sentry.service_accounts.models import (
+    ServiceAccount,
+    ServiceAccountProject,
+    ServiceAccountToken,
+)
+from sentry.service_accounts.tokens import generate_token, stored_token_fields
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.factories import Factories
@@ -52,6 +60,7 @@ from sentry.testutils.requests import drf_request_from_request
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.users.models.user import User
 from sentry.utils import json
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 from sentry.workflow_engine.models import Detector, DetectorWorkflow, Workflow
 
 GRANT = SeerServiceAccountGrant(scopes=["event:read"])
@@ -437,7 +446,10 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         saved = self.get_success_response(*args, method="put", slackChannel=dest)
         expected = {**dest, "channelName": "ops"}
         assert saved.data["slackChannel"] == expected
-        self.get_success_response(*args, method="put", slackChannel=expected)
+        round_trip = self.get_success_response(
+            *args, method="put", slackChannel=saved.data["slackChannel"]
+        )
+        assert round_trip.data["slackChannel"] == expected
         self.get_error_response(
             *args, method="put", slackChannel={**dest, "channelName": "wrong"}, status_code=400
         )
@@ -449,6 +461,16 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             self.get_success_response(*args, method="put", name="Renamed").data["slackChannel"]
             == expected
         )
+        lookup.return_value = {"channel": {"is_channel": True, "name": "release-updates"}}
+        updated = self.get_success_response(*args, method="put", slackChannel=dest)
+        alerts_form = SlackNotifyServiceForm(
+            {"workspace": integration.id, "input_channel_id": "C123"},
+            integrations=[integration],
+        )
+        assert alerts_form.is_valid(), alerts_form.errors
+        assert updated.data["slackChannel"] == {**dest, "channelName": "release-updates"}
+        assert updated.data["slackChannel"]["channelName"] == alerts_form.cleaned_data["channel"]
+
         self.get_success_response(*args, method="put", slackChannel=None)
         assert self.get_success_response(*args).data["slackChannel"] is None
 
@@ -469,30 +491,68 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         user = {"id": "U123", "name": "alex", "profile": {"display_name": "Alex Example"}}
         list_users.return_value = [[user]]
         user_info.return_value = {"user": user}
-        expected = {
-            "integrationId": str(integration.id),
-            "channelId": "U123",
-            "channelName": "alex",
-        }
-
-        for destination in (
-            {"channelName": "@alex"},
-            {"channelId": "U123"},
-            {"channelId": "U123", "channelName": "Alex Example"},
+        for destination, alerts_input, label in (
+            ({"channelName": "@alex"}, {"channel": "@alex"}, "@alex"),
+            ({"channelName": "Alex Example"}, {"channel": "Alex Example"}, "@Alex Example"),
+            ({"channelId": "U123"}, {"input_channel_id": "U123"}, "alex"),
+            (
+                {"channelId": "U123", "channelName": "@Alex Example"},
+                {"input_channel_id": "U123", "channel": "@Alex Example"},
+                "Alex Example",
+            ),
         ):
+            alerts_form = SlackNotifyServiceForm(
+                {"workspace": integration.id, **alerts_input}, integrations=[integration]
+            )
+            assert alerts_form.is_valid(), alerts_form.errors
             response = self.get_success_response(
                 *args, method="put", slackChannel={"integrationId": integration.id, **destination}
             )
-            assert response.data["slackChannel"] == expected
-        channel_lookup.assert_called_once()
-        assert channel_lookup.call_args.args[1] == "alex"
+            assert response.data["slackChannel"] == {
+                "integrationId": str(integration.id),
+                "channelId": "U123",
+                "channelName": label,
+            }
+            assert label == alerts_form.cleaned_data["channel"]
+        assert [call.args[1] for call in channel_lookup.call_args_list] == [
+            "alex",
+            "alex",
+            "Alex Example",
+            "Alex Example",
+        ]
         user_info.assert_called_with(integration_id=integration.id, input_user_id="U123")
         self.get_error_response(
             *args,
             method="put",
-            slackChannel={**expected, "channelName": "@someone-else"},
+            slackChannel={
+                "integrationId": integration.id,
+                "channelId": "U123",
+                "channelName": "@someone-else",
+            },
             status_code=400,
         )
+
+    @patch(
+        "sentry.integrations.slack.utils.channel.get_channel_id_with_timeout",
+        return_value=SlackChannelIdData(prefix="@", channel_id=None, timed_out=True),
+    )
+    @patch("sentry.seer.endpoints.organization_seer_workflow_configs.get_slack_entity_info")
+    def test_slack_name_lookup_timeout(self, entity_info: MagicMock, lookup: MagicMock) -> None:
+        integration = self.create_integration(
+            self.organization, provider="slack", external_id="T123"
+        )
+        response = self.get_error_response(
+            self.organization.slug,
+            self.create_config().id,
+            method="put",
+            slackChannel={"integrationId": integration.id, "channelName": "@alex"},
+            status_code=400,
+        )
+        assert response.data["slackChannel"] == [
+            "Slack lookup timed out. Provide the channel or user ID.",
+        ]
+        lookup.assert_called_once()
+        entity_info.assert_not_called()
 
     @patch(
         "sentry.integrations.slack.utils.channel._get_channel_info",
@@ -520,10 +580,29 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         lookup.assert_not_called()
 
     def test_get_matches_list_item(self) -> None:
-        config = self.create_config()
+        integration = self.create_integration(
+            self.organization,
+            provider="slack",
+            external_id="T123",
+            oi_params={"status": ObjectStatus.DISABLED},
+        )
+        config = self.create_config(
+            extras={
+                "slack_destination": {
+                    "integration_id": integration.id,
+                    "channel_id": "G123",
+                    "channel_name": "#ops",
+                },
+            },
+        )
         Factories.create_seer_workflow_config_project(config, self.project)
 
         response = self.get_success_response(self.organization.slug, config.id)
+        assert response.data["slackChannel"] == {
+            "integrationId": str(integration.id),
+            "channelId": "G123",
+            "channelName": "#ops",
+        }
 
         listed = self.client.get(
             f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/",
@@ -1662,16 +1741,48 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         with self.workflow.update_config() as update:
             update.set_enabled(True)
 
-    def test_starts_a_manual_run_as_the_caller(self) -> None:
-        response = self.get_success_response(
-            self.organization.slug, configId=self.config.id, status_code=201
-        )
+    @with_feature("organizations:service-accounts")
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
+    def test_starts_a_manual_run_as_the_caller(self, top_issue: MagicMock, post: MagicMock) -> None:
+        issue = {
+            "group_id": 1,
+            "short_id": "P-1",
+            "title": "Error",
+            "culprit": None,
+            "project_id": 2,
+        }
+        top_issue.return_value = issue
+        # Add sva for seer request
+        with outbox_runner():
+            account = self.create_service_account(
+                organization=self.organization, project_ids=[self.project.id]
+            )
+        self.config.update(service_account_id=account.id)
+        notebook = self.create_notebook(organization=self.organization)
+        # Mock seer response
+        post.return_value.data = {
+            "id": str(uuid4()),
+            "notebook": True,
+            "notebookId": str(notebook.id),
+        }
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.get_success_response(
+                self.organization.slug, configId=self.config.id, status_code=201
+            )
 
         run = self.workflow.get_runs().get()
         assert response.data == {"runId": str(run.id)}
         assert run.source == SeerWorkflowRunSource.MANUAL
-        assert run.status == SeerWorkflowRunStatus.COMPLETE
+        # The run stays running until the workflow's terminal checkpoint completes it.
+        assert run.status == SeerWorkflowRunStatus.RUNNING
         assert run.extras["snapshot"]["inputs"] == {"source": "manual", "user_id": self.user.id}
+        # The workflow starts as the automation's service account, not the caller.
+        post.assert_called_once()
+        assert post.call_args.kwargs["data"]["input"] == issue
+        assert post.call_args.kwargs["user"].service_account_id == account.id
+        assert post.call_args.kwargs["auth"].entity_id == account.id
 
     def test_disabled_config_returns_400(self) -> None:
         with self.workflow.update_config() as update:
@@ -1759,11 +1870,17 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             slackChannel=destination,
             status_code=201,
         )
+        alerts_form = SlackNotifyServiceForm(
+            {"workspace": integration.id, "channel": "@Ops"},
+            integrations=[integration],
+        )
+        assert alerts_form.is_valid(), alerts_form.errors
         assert created.data["slackChannel"] == {
             "integrationId": str(integration.id),
             "channelId": "C123",
-            "channelName": "ops",
+            "channelName": "#Ops",
         }
+        assert created.data["slackChannel"]["channelName"] == alerts_form.cleaned_data["channel"]
         listed = self.client.get(
             f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/"
         )
@@ -1844,6 +1961,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         }
         config = SeerWorkflowConfig.objects.get(id=response.data["id"])
         assert config.extras["trigger_settings"] == {"cron_schedules": cron_schedules}
+        assert config.extras["slack_destination"]["channel_name"] == "ops"
 
     @patch(
         "sentry.seer.endpoints.organization_seer_workflow_configs.acting_user_id",
@@ -2030,9 +2148,18 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
 
         assert response.data["actionSettings"] == {"prompt": "Check checkout latency"}
 
-    def test_scheduled_investigation_requires_a_prompt_or_a_skill(self) -> None:
+    def test_scheduled_investigation_without_action_settings(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            projectIds=[self.project.id],
+            status_code=201,
+        )
+
+        assert not response.data["actionSettings"]
+
+    def test_scheduled_investigation_rejects_invalid_action_settings(self) -> None:
         invalid: list[dict[str, Any]] = [
-            {},
             {"actionSettings": {}},
             {"actionSettings": {**PROMPT, "skill": "agentic_triage"}},
         ]
@@ -2399,6 +2526,87 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
                 "project_id", flat=True
             )
         )
+
+
+@override_settings(SENTRY_SELF_HOSTED=False, SEER_API_SHARED_SECRET="service-account-secret")
+@with_feature(["organizations:seer-automations", "organizations:service-accounts"])
+class OrganizationSeerWorkflowConfigServiceAccountTest(APITestCase):
+    SCOPES = ["event:read", "org:admin", "project:read", "seer:write"]
+
+    def setUp(self) -> None:
+        super().setUp()
+        with outbox_runner():
+            self.account = self.create_service_account(
+                organization=self.organization, scope_list=self.SCOPES, all_projects=True
+            )
+        self.config = Factories.create_seer_workflow_config(
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+        )
+        self.index_url = f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/"
+        self.details_url = f"{self.index_url}{self.config.id}/"
+
+    def token_auth(self) -> dict[str, str]:
+        token_str = generate_token(self.organization.slug, "https://test-region.sentry.io")
+        stored = stored_token_fields(token_str)
+        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
+            ServiceAccountToken.objects.create(
+                service_account=self.account,
+                organization_id=self.organization.id,
+                name="ci",
+                token_hashed=stored.token_hashed,
+                token_last_characters=stored.token_last_characters,
+                scope_list=self.SCOPES,
+                created_by=self.user,
+            )
+        return {"HTTP_AUTHORIZATION": f"Bearer {token_str}"}
+
+    def viewer_context_auth(self) -> dict[str, str]:
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=self.account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+        return {"HTTP_X_VIEWER_CONTEXT": viewer_context}
+
+    def assert_user_required(self, response: Response) -> None:
+        assert response.status_code == 403, response.content
+        assert response.data["detail"]["code"] == "user-required"
+
+    def test_service_account_cannot_change_configs(self) -> None:
+        version = self.config.version
+        for auth in (self.token_auth(), self.viewer_context_auth()):
+            self.assert_user_required(
+                self.client.post(
+                    self.index_url,
+                    data={
+                        "strategy": "scheduled_investigation",
+                        "actionSettings": PROMPT,
+                        "cronSchedules": [{"crontab": "0 10 * * *"}],
+                        "serviceAccount": {"scopes": ["event:read"]},
+                    },
+                    format="json",
+                    **auth,
+                )
+            )
+            self.assert_user_required(
+                self.client.put(self.details_url, data={"name": "renamed"}, format="json", **auth)
+            )
+            self.assert_user_required(self.client.delete(self.details_url, **auth))
+
+        self.config.refresh_from_db()
+        assert self.config.version == version
+        assert list(SeerWorkflowConfig.objects.filter(organization=self.organization)) == [
+            self.config
+        ]
+
+    def test_service_account_can_read_configs(self) -> None:
+        for auth in (self.token_auth(), self.viewer_context_auth()):
+            response = self.client.get(self.index_url, **auth)
+            assert response.status_code == 200, response.content
+            response = self.client.get(self.details_url, **auth)
+            assert response.status_code == 200, response.content
 
 
 class WithNoAccessIdsTest(TestCase):
