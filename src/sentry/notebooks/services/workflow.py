@@ -99,15 +99,14 @@ def open_workflow_notebook(
                 binding.update(preserve_title=False)
         if notebook.status != "active":
             raise ConflictError("Archived notebooks are read-only.")
-        # A monitor or detector launch creates its draft before the workflow starts. Only
-        # that launch may replace the untouched placeholder, even if the open is retried.
-        # A detector draft's title is generated, never typed by a person.
+        # A monitor launch creates its draft before the workflow starts. Only that launch
+        # may replace the untouched placeholder, even if the open is retried. A detector
+        # draft's title is generated, so any run may replace it until someone edits it.
         if (
             created
-            and generate_placeholder_title
             and notebook.version == 1
             and (
-                has_default_notebook_title(notebook)
+                (generate_placeholder_title and has_default_notebook_title(notebook))
                 or notebook.source_type == NotebookSourceType.DETECTOR
             )
         ):

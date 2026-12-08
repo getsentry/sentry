@@ -269,6 +269,20 @@ class WorkflowStorageTest(APITestCase):
             notebook=notebook, run_id=self.run_id
         ).preserve_title
 
+    def test_edited_detector_draft_keeps_its_title(self) -> None:
+        notebook = self.create_notebook(
+            organization=self.organization,
+            source_type=NotebookSourceType.DETECTOR,
+            source_key=self.checkpoint["request_id"],
+            source_revision=1,
+            title="Checkout outage",
+        )
+        notebook.update(version=2)
+        self.payload["destination"] = {"projectIds": [], "notebookId": str(notebook.id)}
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        assert NotebookWorkflowRun.objects.get(notebook=notebook, run_id=self.run_id).preserve_title
+
     def test_atomic_creation_checkpoint_activity_and_notebook_projection(self) -> None:
         def create() -> Response:
             return self.client.post(self.url, self.payload, format="json", **self.system)

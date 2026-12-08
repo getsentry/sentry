@@ -337,10 +337,6 @@ def create_run(
                                     and (target.source_key or "").startswith("v2:")
                                     and run.request_id == workflow_launch_request_id(target.id)
                                 )
-                                or (
-                                    target.source_type == NotebookSourceType.DETECTOR
-                                    and target.source_key == str(run.request_id)
-                                )
                             )
                         ),
                         title=definition["name"],
