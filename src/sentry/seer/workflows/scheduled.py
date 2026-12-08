@@ -293,67 +293,67 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         # The caller holds the config's lock in a transaction, so the workflow starts once the
         # execution has committed.
         transaction.on_commit(
-            partial(_start_autofix_workflow, run, execution.id, uuid4()),
+            partial(_start_autofix_workflow, run, execution, uuid4()),
             using=router.db_for_write(SeerWorkflowRunExecution),
         )
 
 
 def _start_autofix_workflow(
-    run: SeerWorkflowRunLifecycle, execution_id: int, request_id: UUID
+    run: SeerWorkflowRunLifecycle, execution: SeerWorkflowRunExecution, request_id: UUID
 ) -> None:
     """Ask Seer to start the workflow and link its notebook as the execution's output.
 
     The finished workflow run finds the execution through that link. The execution fails if
     the request is refused or the run has no notebook.
     """
-    log_extra = {
+    log_extra: dict[str, Any] = {
         "organization_id": run.organization_id,
         "run_id": run.run_id,
-        "execution_id": execution_id,
+        "execution_id": execution.id,
         "request_id": str(request_id),
     }
-    # The workflow runs as the automation's service account, which also owns the workflow run.
-    config = run.get_run().workflow_config
-    service_account = (
-        resolve_service_account(config.service_account_id, run.organization_id)
-        if config is not None and config.service_account_id is not None
-        else None
-    )
-    if service_account is None:
-        logger.warning("scheduled_automation.autofix.no_service_account", extra=log_extra)
-        run.complete_execution(
-            execution_id,
-            error=WorkflowRunError(
-                code="service_account_unavailable",
-                message="The automation has no service account.",
-            ),
-        )
-        return
-
-    assert config is not None  # A config is needed to resolve the service account.
-    # TODO: The top issue by volume is a temporary input for the scheduled investigation proof of
-    # concept. Future versions will delegate issue triage and discovery to Seer.
-    issue = top_issue_by_volume(
-        run.organization_id, list(ScheduleDefinition().projects(config).order_by("id"))
-    )
-    if issue is None:
-        logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)
-        run.complete_execution(
-            execution_id,
-            error=WorkflowRunError(
-                code="no_issue",
-                message="Cancelled - No unresolved issue had events in the last 6 hours.",
-            ),
-        )
-        return
-
-    principal, credential = service_account
-    # A cron run has no viewer context, and the request to Seer needs one to be signed.
-    viewer_context = ViewerContext(
-        organization_id=run.organization_id,
-        actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=principal.service_account_id),
-    )
     try:
+        # The workflow runs as the automation's service account, which also owns the workflow run.
+        config = run.get_run().workflow_config
+        service_account = (
+            resolve_service_account(config.service_account_id, run.organization_id)
+            if config is not None and config.service_account_id is not None
+            else None
+        )
+        if service_account is None:
+            logger.warning("scheduled_automation.autofix.no_service_account", extra=log_extra)
+            run.complete_execution(
+                execution.id,
+                error=WorkflowRunError(
+                    code="service_account_unavailable",
+                    message="The automation has no service account.",
+                ),
+            )
+            return
+
+        assert config is not None  # A config is needed to resolve the service account.
+        # TODO: The top issue by volume is a temporary input for the scheduled investigation proof
+        # of concept. Future versions will delegate issue triage and discovery to Seer.
+        issue = top_issue_by_volume(
+            run.organization_id, list(ScheduleDefinition().projects(config).order_by("id"))
+        )
+        if issue is None:
+            logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)
+            run.complete_execution(
+                execution.id,
+                error=WorkflowRunError(
+                    code="no_issue",
+                    message="Cancelled - No unresolved issue had events in the last 6 hours.",
+                ),
+            )
+            return
+
+        principal, credential = service_account
+        # A cron run has no viewer context, and the request to Seer needs one to be signed.
+        viewer_context = ViewerContext(
+            organization_id=run.organization_id,
+            actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=principal.service_account_id),
+        )
         with viewer_context_scope(viewer_context):
             # TODO: make this request in an outbox handler after notebook/output commit, using a util rather than api client
             response = client.post(
@@ -362,32 +362,32 @@ def _start_autofix_workflow(
                 user=principal,
                 auth=credential,
             )
+        log_extra["workflow_run_id"] = response.data.get("id")
+        notebook_id = response.data.get("notebookId")
+        if notebook_id is None:
+            logger.warning("scheduled_automation.autofix.no_notebook", extra=log_extra)
+            run.complete_execution(
+                execution.id,
+                error=WorkflowRunError(
+                    code="output_unavailable", message="Failed to link notebook output"
+                ),
+            )
+            return
+        SeerWorkflowOutputLink.objects.get_or_create(
+            execution_id=execution.id, notebook_id=int(notebook_id)
+        )
+        logger.info(
+            "scheduled_automation.autofix.started",
+            extra={**log_extra, "notebook_id": notebook_id},
+        )
     except Exception:
         logger.exception("scheduled_automation.autofix.failed", extra=log_extra)
         run.complete_execution(
-            execution_id,
+            execution.id,
             error=WorkflowRunError(
                 code="dispatch_failed", message="Could not start the investigation workflow."
             ),
         )
-        return
-    log_extra = {**log_extra, "workflow_run_id": response.data.get("id")}
-    notebook_id = response.data.get("notebookId")
-    if notebook_id is None:
-        logger.warning("scheduled_automation.autofix.no_notebook", extra=log_extra)
-        run.complete_execution(
-            execution_id,
-            error=WorkflowRunError(
-                code="output_unavailable", message="Failed to link notebook output"
-            ),
-        )
-        return
-    SeerWorkflowOutputLink.objects.get_or_create(
-        execution_id=execution_id, notebook_id=int(notebook_id)
-    )
-    logger.info(
-        "scheduled_automation.autofix.started", extra={**log_extra, "notebook_id": notebook_id}
-    )
 
 
 def top_issue_by_volume(organization_id: int, projects: list[Project]) -> dict[str, Any] | None:
