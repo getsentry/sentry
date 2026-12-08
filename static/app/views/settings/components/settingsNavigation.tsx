@@ -316,8 +316,9 @@ function SettingsOrganizationHeader() {
     return <SettingsOrganizationSelector />;
   }
 
-  // Same height, padding and icon spacing as the selector trigger, so the
-  // header doesn't shift between users with one organization and with several.
+  // Same height, padding, icon spacing and label weight as the selector
+  // trigger, so the header doesn't shift between users with one organization
+  // and with several.
   return (
     <Flex
       align="center"
@@ -330,7 +331,9 @@ function SettingsOrganizationHeader() {
       <Flex flexShrink={0}>
         <OrganizationAvatar organization={organization} size={16} />
       </Flex>
-      <Text ellipsis>{organization.name}</Text>
+      <Text bold ellipsis>
+        {organization.name}
+      </Text>
     </Flex>
   );
 }
