@@ -32,80 +32,6 @@ class AnomalyInput(TypedDict):
     notebookId: NotRequired[str]
 
 
-_TITLE_DIMENSION_CHARS = 80
-
-
-def _anomaly_subject(signal: Signal, metric: Metric) -> str:
-    match metric:
-        case Metric.P95_DURATION:
-            return "p95"
-        case Metric.FAILURE_RATE | Metric.FAILED_PER_REQUEST:
-            return "failure rate"
-        case Metric.ERRORS_PER_REQUEST:
-            return "error rate"
-        case Metric.COUNT_UNIQUE_USER:
-            return "affected users"
-        case Metric.COUNT | Metric.COUNT_SAMPLE:
-            pass
-        case _:
-            assert_never(metric)
-    match signal:
-        case Signal.ERRORS | Signal.ERRORS_BY_RELEASE | Signal.ERROR_RATE | Signal.NEW_ISSUE:
-            return "errors"
-        case Signal.REQUESTS | Signal.ENDPOINTS:
-            return "requests"
-        case Signal.FAILED_REQUESTS | Signal.FAILED_RATE:
-            return "failed requests"
-        case Signal.OUTBOUND_DB:
-            return "queries"
-        case Signal.OUTBOUND_HTTP:
-            return "outbound requests"
-        case _:
-            assert_never(signal)
-
-
-def _anomaly_change(change_type: ChangeType) -> str:
-    match change_type:
-        case ChangeType.SPIKE:
-            return "spike"
-        case ChangeType.DROP:
-            return "drop"
-        case ChangeType.SLOWDOWN:
-            return "slowdown"
-        case ChangeType.CHANGE_POINT:
-            return "shift"
-        case ChangeType.FLAG_REGRESSION:
-            return "flag regression"
-        case ChangeType.NEW_FAILURE_MODE:
-            return "new failure"
-        case ChangeType.SILENCE:
-            return "went silent"
-        case _:
-            assert_never(change_type)
-
-
-def _shorten(text: str) -> str:
-    if len(text) <= _TITLE_DIMENSION_CHARS:
-        return text
-    return text[: _TITLE_DIMENSION_CHARS - 1] + "…"
-
-
-def anomaly_investigation_title(input: AnomalyInput) -> str:
-    """The notebook's title until Seer names it, built from what the detector saw move,
-    e.g. "Investigating p95 slowdown on SELECT ... FROM users (production)". Values are left
-    out because the evidence does not say what unit they are in.
-    """
-    evidence = input["evidence"]
-    subject = _anomaly_subject(Signal(evidence["signal"]), Metric(evidence["metric"]))
-    change = _anomaly_change(ChangeType(evidence["change_type"]))
-    words = ["Investigating", subject, change]
-    if dimension := evidence.get("dimension_value"):
-        words += ["on", _shorten(dimension)]
-    if input["environment"]:
-        words.append(f"({input['environment']})")
-    return " ".join(words)
-
-
 def start_detector_investigation_workflow(
     *,
     organization: Organization,
@@ -169,3 +95,77 @@ def start_detector_investigation_workflow(
         )
         return False
     return True
+
+
+def anomaly_investigation_title(input: AnomalyInput) -> str:
+    """The notebook's title until Seer names it, built from what the detector saw move,
+    e.g. "Investigating p95 slowdown on SELECT ... FROM users (production)". Values are left
+    out because the evidence does not say what unit they are in.
+    """
+    evidence = input["evidence"]
+    subject = _anomaly_subject(Signal(evidence["signal"]), Metric(evidence["metric"]))
+    change = _anomaly_change(ChangeType(evidence["change_type"]))
+    words = ["Investigating", subject, change]
+    if dimension := evidence.get("dimension_value"):
+        words += ["on", _shorten(dimension)]
+    if input["environment"]:
+        words.append(f"({input['environment']})")
+    return " ".join(words)
+
+
+_TITLE_DIMENSION_CHARS = 80
+
+
+def _anomaly_subject(signal: Signal, metric: Metric) -> str:
+    match metric:
+        case Metric.P95_DURATION:
+            return "p95"
+        case Metric.FAILURE_RATE | Metric.FAILED_PER_REQUEST:
+            return "failure rate"
+        case Metric.ERRORS_PER_REQUEST:
+            return "error rate"
+        case Metric.COUNT_UNIQUE_USER:
+            return "affected users"
+        case Metric.COUNT | Metric.COUNT_SAMPLE:
+            pass
+        case _:
+            assert_never(metric)
+    match signal:
+        case Signal.ERRORS | Signal.ERRORS_BY_RELEASE | Signal.ERROR_RATE | Signal.NEW_ISSUE:
+            return "errors"
+        case Signal.REQUESTS | Signal.ENDPOINTS:
+            return "requests"
+        case Signal.FAILED_REQUESTS | Signal.FAILED_RATE:
+            return "failed requests"
+        case Signal.OUTBOUND_DB:
+            return "queries"
+        case Signal.OUTBOUND_HTTP:
+            return "outbound requests"
+        case _:
+            assert_never(signal)
+
+
+def _anomaly_change(change_type: ChangeType) -> str:
+    match change_type:
+        case ChangeType.SPIKE:
+            return "spike"
+        case ChangeType.DROP:
+            return "drop"
+        case ChangeType.SLOWDOWN:
+            return "slowdown"
+        case ChangeType.CHANGE_POINT:
+            return "shift"
+        case ChangeType.FLAG_REGRESSION:
+            return "flag regression"
+        case ChangeType.NEW_FAILURE_MODE:
+            return "new failure"
+        case ChangeType.SILENCE:
+            return "went silent"
+        case _:
+            assert_never(change_type)
+
+
+def _shorten(text: str) -> str:
+    if len(text) <= _TITLE_DIMENSION_CHARS:
+        return text
+    return text[: _TITLE_DIMENSION_CHARS - 1] + "…"
