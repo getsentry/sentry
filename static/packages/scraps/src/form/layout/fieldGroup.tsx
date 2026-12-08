@@ -48,8 +48,9 @@ const PanelHeader = styled('div')<{hasButtons?: boolean}>`
   }
 
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
-  border-radius: calc(${p => p.theme.radius.md} + 1px)
-    calc(${p => p.theme.radius.md} + 1px) 0 0;
+  /* Fit the inside edge of the panel's 1px border. */
+  border-radius: calc(${p => p.theme.radius.md} - 1px)
+    calc(${p => p.theme.radius.md} - 1px) 0 0;
   background: ${p => p.theme.tokens.background.secondary};
   position: relative;
   padding: ${p => (p.hasButtons ? p.theme.space.md : p.theme.space.xl)}
