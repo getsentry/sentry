@@ -29,6 +29,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { srcPath } from "../lib/generated-source.mjs";
+import { declaresArrayResponse } from "./array-response.mjs";
 
 const OUT_PATH = srcPath("pagination.gen.ts");
 
@@ -151,8 +152,8 @@ export function emit({ normalizedSpec: spec }) {
   // =====================================================================
 
   /**
-   * Detect whether an operation's success-200 response is a flat `Array<...>`
-   * shape. We inspect `src/types.gen.ts` directly — much cheaper than `tsc`.
+   * Detect whether an operation's success-200 response is exactly `Array<...>`.
+   * We inspect `src/types.gen.ts` directly — much cheaper than `tsc`.
    *
    * The generated type looks like:
    *     export type <TypeBase>Responses = {
@@ -162,16 +163,13 @@ export function emit({ normalizedSpec: spec }) {
    *         404: ...;
    *     };
    *
-   * We find the first `<indent>200:` line within the type's body and check
-   * whether it begins with `Array<`. Anything else (object literal, named
-   * alias, primitive like `unknown`) is treated as compound — for those,
-   * only `fetchPage_` is emitted, since automatic array-extraction would
-   * require spec-specific knowledge of which field holds the array.
+   * A 200 type that merely starts with `Array<` and then unions an object
+   * (a list body or a keyset page) is compound. Indexing that union with
+   * `[number]` does not typecheck, so only `fetchPage_` is emitted.
+   * Object literals, named aliases, and primitives are compound too.
    *
-   * Important: the regex must be anchored to the *first* `200:` after the
-   * type-def start — not the first one anywhere in the rest of the file.
-   * A naive `/^\s*200:\s*Array</m.test(slice)` would skip past a compound
-   * type's `200: {` and falsely match the next type's `200: Array<`.
+   * The check stays inside this type. A later export's `200: Array<` must
+   * not count.
    */
   const isArrayResponse = (typeBase) => {
     const start = typesSource.indexOf(
@@ -183,11 +181,7 @@ export function emit({ normalizedSpec: spec }) {
       nextExport > 0
         ? typesSource.slice(start, nextExport)
         : typesSource.slice(start);
-    // Strip block comments so JSDoc between the opening brace and the
-    // `200:` member can't fool the regex (e.g. `/** Returns 200: OK */`).
-    const stripped = slice.replace(/\/\*[\s\S]*?\*\//g, "");
-    const m = stripped.match(/200:\s*(\w+)?\s*<?/);
-    return m?.[1] === "Array";
+    return declaresArrayResponse(slice);
   };
 
   // =====================================================================
