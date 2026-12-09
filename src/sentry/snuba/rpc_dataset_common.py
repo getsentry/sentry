@@ -141,7 +141,12 @@ TOP_EVENTS_REFERRER_SUFFIX = ".find-topn"
 
 def record_table_result_size(dataset: str, query: TableQuery, result: EAPResponse) -> None:
     try:
-        result_bytes = len(json.dumps(result).encode())
+        # page_token is a protobuf message, which isn't JSON serializable
+        serializable = {key: value for key, value in result.items() if key != "page_token"}
+        result_bytes = len(json.dumps(serializable).encode())
+        page_token = result.get("page_token")
+        if page_token is not None:
+            result_bytes += page_token.ByteSize()
         sentry_sdk.set_attribute("query.table.result_bytes", result_bytes)
         sentry_sdk.metrics.distribution(
             "events.table.result_bytes",
