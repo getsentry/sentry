@@ -3,6 +3,7 @@ import fetchMock from 'jest-fetch-mock';
 
 import {setWindowLocation} from 'sentry-test/utils';
 
+import {RelativePathSegmentError} from './utils/requestError/requestError';
 import {Client} from './api';
 
 jest.unmock('sentry/api');
@@ -63,7 +64,7 @@ describe('Client request paths', () => {
     jest.mocked(Sentry.captureException).mockClear();
     await expect(
       new Client().requestPromise('/organizations/org-slug/foo/../', {method: 'PUT'})
-    ).rejects.toThrow('API path contains a relative path segment');
+    ).rejects.toThrow(RelativePathSegmentError);
 
     expect(Sentry.captureException).toHaveBeenCalledTimes(1);
   });
