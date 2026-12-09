@@ -4684,13 +4684,6 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-register(
-    "autofix.pr-iteration.check-suite-local-prefilter.enabled",
-    type=Bool,
-    default=False,
-    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
 # Kill switch for the PR comment that says PR iteration stopped for Seer credits.
 register(
     "autofix.pr-iteration.out-of-credits-comment.enabled",
