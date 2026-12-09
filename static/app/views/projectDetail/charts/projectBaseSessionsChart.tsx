@@ -31,7 +31,7 @@ import {sessionTerm} from 'sentry/views/explore/releases/utils/sessionTerm';
 import {DisplayModes} from 'sentry/views/projectDetail/displayModes';
 
 import {ProjectSessionsAnrRequest} from './projectSessionsAnrRequest';
-import ProjectSessionsChartRequest from './projectSessionsChartRequest';
+import {ProjectSessionsChartRequest} from './projectSessionsChartRequest';
 
 type Props = {
   api: Client;
@@ -89,6 +89,7 @@ export function ProjectBaseSessionsChart({
             {zoomRenderProps => (
               <Request
                 api={api}
+                theme={theme}
                 selection={selection}
                 organization={organization}
                 onTotalValuesChange={onTotalValuesChange}

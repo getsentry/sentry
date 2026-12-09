@@ -1,6 +1,5 @@
 import {Component} from 'react';
 import type {Theme} from '@emotion/react';
-import {withTheme} from '@emotion/react';
 import type {LineSeriesOption} from 'echarts';
 import isEqual from 'lodash/isEqual';
 import omit from 'lodash/omit';
@@ -65,7 +64,7 @@ type State = {
   totalSessions: number | null;
 };
 
-class ProjectSessionsChartRequest extends Component<
+export class ProjectSessionsChartRequest extends Component<
   ProjectSessionsChartRequestProps,
   State
 > {
@@ -341,6 +340,3 @@ class ProjectSessionsChartRequest extends Component<
     });
   }
 }
-
-// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
-export default withTheme(ProjectSessionsChartRequest);
