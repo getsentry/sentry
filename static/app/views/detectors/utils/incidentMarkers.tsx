@@ -134,7 +134,9 @@ export const getPriorityColor = ({
   priority: 'high' | 'medium';
   theme: Theme;
 }) => {
-  return priority === 'medium' ? theme.colors.yellow400 : theme.colors.red400;
+  return priority === 'medium'
+    ? theme.tokens.graphics.warning.vibrant
+    : theme.tokens.graphics.danger.vibrant;
 };
 
 /**
@@ -293,7 +295,7 @@ export function createIncidentMarkerSeries({
     yAxisIndex,
     renderItem: renderIncidentHighlight,
     data: incidentPeriods,
-    color: theme.colors.red400,
+    color: theme.tokens.graphics.danger.vibrant,
     animation: false,
     markLine: markLine({silent: false, animation: false, data: markLineData}),
     tooltip: seriesTooltip
