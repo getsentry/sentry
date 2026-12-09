@@ -153,6 +153,7 @@
     "./sliders": "./src/iconSliders.tsx",
     "./sort": "./src/iconSort.tsx",
     "./span": "./src/iconSpan.tsx",
+    "./square": "./src/iconSquare.tsx",
     "./stack": "./src/iconStack.tsx",
     "./star": "./src/iconStar.tsx",
     "./stats": "./src/iconStats.tsx",
@@ -749,6 +750,10 @@
       "./span": {
         "types": "./dist/iconSpan.d.ts",
         "import": "./dist/iconSpan.js"
+      },
+      "./square": {
+        "types": "./dist/iconSquare.d.ts",
+        "import": "./dist/iconSquare.js"
       },
       "./stack": {
         "types": "./dist/iconStack.d.ts",
