@@ -60,7 +60,7 @@ export function getUserOrgNavigationConfiguration() {
     {
       name: t('Organization'),
       items: [
-        {path: `${organizationSettingsPathPrefix}/`, title: settingsV3 ? t('General') : t('General Settings')},
+        {path: `${organizationSettingsPathPrefix}/`, title: isSelfHosted ? t('General') : t('General Settings')},
         {path: `${organizationSettingsPathPrefix}/teams/`, title: t('Teams')},
         {path: `${organizationSettingsPathPrefix}/early-features/`, title: t('Early Features'), show: ({isSelfHosted}) => isSelfHosted || false},
         {path: `${organizationSettingsPathPrefix}/old/`, title: t('Old'), show: false, // deprecated
@@ -158,12 +158,15 @@ def test_settings_show_expressions_become_conditions(frontend_dir: str) -> None:
     assert "Settings → Organization → Old" not in entries
 
 
-def test_flag_dependent_titles_become_one_entry_per_label(frontend_dir: str) -> None:
+def test_conditional_titles_become_one_entry_per_label(frontend_dir: str) -> None:
     entries = {e.crumbs: (e.path, e.when) for e in parse_nav_entries(frontend_dir)}
-    assert entries["Settings → Organization → General"] == ("/settings/", {"flag": "settings-v3"})
+    assert entries["Settings → Organization → General"] == (
+        "/settings/",
+        {"deployment": "self_hosted"},
+    )
     assert entries["Settings → Organization → General Settings"] == (
         "/settings/",
-        {"not": {"flag": "settings-v3"}},
+        {"not": {"deployment": "self_hosted"}},
     )
 
 

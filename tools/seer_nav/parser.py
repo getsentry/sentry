@@ -49,8 +49,6 @@ _SETTINGS_TITLE_RE = re.compile(r"title: t\('([^']+)'\)")
 _SETTINGS_TERNARY_TITLE_RE = re.compile(r"title: ([\w.?!]+) \? t\('([^']+)'\) : t\('([^']+)'\)")
 # Hook results and helpers the nav branches on, with the check each one performs.
 _KNOWN_ALIASES = {
-    # From the deleted views/settings/useSettingsV3.ts; parser test fixtures still use it.
-    "settingsV3": "organization.features.includes('settings-v3')",
     # utils/seer/showNewSeer.ts, with orgHasNewSeerPlan.ts inlined
     "showNewSeer(organization)": (
         "organization.features.includes('seat-based-seer-enabled') || "
@@ -449,7 +447,7 @@ def _settings_nav_entries(frontend_dir: str, gsapp_dir: str | None = None) -> li
             for i, item in enumerate(items):
                 end = items[i + 1].start() if i + 1 < len(items) else len(function_body)
                 segment = function_body[item.start() : end]
-                # A title can depend on a flag (`settingsV3 ? t('General') : t('...')`);
+                # A title can depend on a condition (`isSelfHosted ? t('General') : t('...')`);
                 # emit one entry per label, each under its branch's condition.
                 titles: list[tuple[str, Condition | None]]
                 if ternary := _SETTINGS_TERNARY_TITLE_RE.search(segment):
