@@ -20,6 +20,7 @@ import {BaseChart} from 'sentry/components/charts/baseChart';
 import {ANNOTATION_MARKERS_SERIES_ID} from 'sentry/components/charts/markers/useAnnotationMarkers';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
 import {AnnotationsPanel} from './annotationsPanel';
@@ -53,8 +54,8 @@ function listRow(item: AnnotationItem): AnnotationListRow {
     environmentId: null,
     annotationType: item.category === 'release' ? 'releases' : item.category,
     startTimestamp: timestamp,
-    endTimestamp: null,
-    intervalType: 'point',
+    endTimestamp: typeof item.end === 'number' ? new Date(item.end).toISOString() : null,
+    intervalType: defined(item.end) ? 'range' : 'point',
     scope: 'global',
     severity: 'low',
     pinned: item.pinned ?? false,
@@ -217,7 +218,7 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[change('deploy')]}
+        {...annotations([change('deploy')])}
       />
     );
 
@@ -488,7 +489,7 @@ describe('AnnotationsPanel', () => {
     expect(screen.getByText('inside')).toBeInTheDocument();
   });
 
-  it('shows when each annotation started, relative to now', () => {
+  it('shows when each annotation started, relative to now', async () => {
     const start = Date.now() - 40 * 60 * 1000;
 
     render(
@@ -496,33 +497,33 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[change('deploy', start)]}
+        {...annotations([change('deploy', start)])}
       />
     );
 
-    const time = screen.getByText('40min ago');
+    const time = await screen.findByText('40min ago');
     expect(time.tagName).toBe('TIME');
     expect(time).toHaveAttribute('dateTime', new Date(start).toISOString());
   });
 
-  it('shows how long a range annotation lasted, or that it is ongoing', () => {
+  it('shows how long a range annotation lasted, or that it is ongoing', async () => {
     render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[
+        {...annotations([
           {...change('incident'), end: 45 * 60 * 1000},
           {...change('outage', 1), end: 'ongoing'},
-        ]}
+        ])}
       />
     );
 
-    expect(screen.getByText('for 45m')).toBeInTheDocument();
+    expect(await screen.findByText('for 45m')).toBeInTheDocument();
     expect(screen.getByText('Ongoing')).toBeInTheDocument();
   });
 
-  it('links a release to its page in the selected project', () => {
+  it('links a release to its page in the selected project', async () => {
     PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: [2]}));
 
     render(
@@ -530,19 +531,19 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[release, change('deploy')]}
+        {...annotations([release, change('deploy')])}
       />,
       {organization}
     );
 
-    expect(screen.getByRole('link', {name: 'frontend@1.2.0'})).toHaveAttribute(
+    expect(await screen.findByRole('link', {name: 'frontend@1.2.0'})).toHaveAttribute(
       'href',
       `/organizations/${organization.slug}/explore/releases/frontend%401.2.0/?project=2`
     );
     expect(screen.getAllByRole('link')).toHaveLength(1);
   });
 
-  it('links a release without a project when all projects are selected', () => {
+  it('links a release without a project when all projects are selected', async () => {
     PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: [-1]}));
 
     render(
@@ -550,12 +551,12 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[release]}
+        {...annotations([release])}
       />,
       {organization}
     );
 
-    expect(screen.getByRole('link', {name: 'frontend@1.2.0'})).toHaveAttribute(
+    expect(await screen.findByRole('link', {name: 'frontend@1.2.0'})).toHaveAttribute(
       'href',
       `/organizations/${organization.slug}/explore/releases/frontend%401.2.0/`
     );
