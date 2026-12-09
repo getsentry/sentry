@@ -99,8 +99,9 @@ SEER_MCP_TOKEN_STATEMENT = {
     "Resource": f"arn:aws:signin:*:*:service-principal/{AWS_MCP_TOKEN_RESOURCE}",
 }
 # Supplied on every customer-role assumption, so the customer's role policy cannot
-# widen a session beyond the template's actions. The explicit denial also constrains
-# resource policies that grant directly to a session, and forbids role chaining.
+# widen a session beyond the template's actions. The explicit denial also forbids role
+# chaining. It does not limit a resource policy that names the session ARN; only the
+# customer can write one, and only on their own resources.
 SEER_SESSION_POLICY = orjson.dumps(
     {
         "Version": "2012-10-17",
