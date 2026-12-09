@@ -1358,7 +1358,34 @@ describe('trace view', () => {
       await waitFor(() => {
         expect(warning).toHaveBeenCalledWith('Failed to scroll to node in trace tree');
       });
+      expect(
+        await screen.findByText('Could not find the selected span in this trace.')
+      ).toBeInTheDocument();
       warning.mockRestore();
+    });
+
+    it('explains a missing span when the trace has more spans than were loaded', async () => {
+      mockQueryString('?node=span-not-loaded');
+      setupEAPTraceView();
+      mockTraceMetaResponse({
+        body: {
+          errorsCount: 0,
+          logsCount: 0,
+          metricsCount: 0,
+          performanceIssuesCount: 0,
+          spansCount: 50_000,
+          spansCountMap: {},
+          uptimeCount: 0,
+        },
+      });
+
+      render(<TraceView />, {initialRouterConfig});
+
+      expect(
+        await screen.findByText(
+          'Could not find the selected span. This trace is too large to load all of its spans.'
+        )
+      ).toBeInTheDocument();
     });
   });
 
