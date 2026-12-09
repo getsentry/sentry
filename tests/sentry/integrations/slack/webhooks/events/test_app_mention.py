@@ -37,7 +37,8 @@ class AppMentionEventTest(BaseEventTest):
     def test_app_mention_dispatches_task(self, mock_apply_async: MagicMock) -> None:
         with self.feature(SEER_EXPLORER_FEATURES):
             resp = self.post_webhook(
-                event_data=THREADED_APP_MENTION_EVENT, data=AUTHORIZATIONS_DATA
+                event_data=THREADED_APP_MENTION_EVENT,
+                data={**AUTHORIZATIONS_DATA, "event_id": "EvInvestigationFollowup"},
             )
 
         assert resp.status_code == 200
@@ -52,6 +53,7 @@ class AppMentionEventTest(BaseEventTest):
         assert kwargs["slack_user_id"] == THREADED_APP_MENTION_EVENT["user"]
         assert kwargs["bot_user_id"] == AUTHORIZATIONS_DATA["authorizations"][0]["user_id"]
         assert kwargs["attachments"] is None
+        assert kwargs["event_id"] == "EvInvestigationFollowup"
 
     @patch("sentry.seer.entrypoints.slack.tasks.process_mention_for_slack.apply_async")
     def test_app_mention_forwards_unfurl_attachments(self, mock_apply_async: MagicMock) -> None:

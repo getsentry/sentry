@@ -84,6 +84,14 @@ class NotificationThread(DefaultFieldsModel):
             # Lookups by object (e.g. every thread for an issue) can't use thread_key, which
             # hashes the full key.
             models.Index(fields=["object_type", "object_id"], name="idx_notifthread_object"),
+            models.Index(
+                fields=["thread_identifier", "target_id", "integration_id"],
+                condition=models.Q(
+                    key_type=NotificationSource.SEER_INVESTIGATION_CONCLUSION,
+                    object_type=NotificationThreadObjectType.INVESTIGATION,
+                ),
+                name="idx_notifthread_invest_dest",
+            ),
         ]
 
     __repr__ = sane_repr("id", "thread_key", "provider_key", "thread_identifier")

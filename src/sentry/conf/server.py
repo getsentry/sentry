@@ -991,6 +991,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.seer.code_review.webhooks.task",
     "sentry.seer.entrypoints.operator",
     "sentry.seer.entrypoints.slack.messaging",
+    "sentry.seer.entrypoints.slack.followups",
     "sentry.seer.entrypoints.slack.tasks",
     "sentry.seer.workflows.scheduled",
     "sentry.seer.workflows.slack",
@@ -1078,6 +1079,10 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
 
 # Schedules for taskworker tasks to be spawned on.
 TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
+    "recover-slack-investigation-followups": {
+        "task": "integrations:sentry.seer.entrypoints.slack.followups.recover_deliveries",
+        "schedule": timedelta(seconds=60),
+    },
     "send-beacon": {
         "task": "selfhosted:sentry.tasks.send_beacon",
         "schedule": crontab("0", "*/1", "*", "*", "*"),

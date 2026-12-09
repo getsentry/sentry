@@ -1,7 +1,20 @@
 from collections.abc import Mapping
 from typing import Any
+from unittest.mock import patch
 
+from django.utils import timezone
+from rest_framework.response import Response
+
+from sentry.integrations.slack.integration import SlackIntegration
+from sentry.integrations.slack.requests.event import investigation_announcement_organization
+from sentry.integrations.slack.sdk_client import SlackSdkClient
+from sentry.investigations.models import SlackInvestigationFollowup
 from sentry.notifications.models.notificationthread import NotificationThread
+from sentry.seer.entrypoints.slack.followups import (
+    _project_scope,
+    deliver_slack_followup,
+    submit_slack_followup,
+)
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
     build_investigation_thread_context,
@@ -9,6 +22,7 @@ from sentry.seer.entrypoints.slack.investigation import (
 )
 from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.testutils.cases import TestCase
+from sentry.users.services.user.service import user_service
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
 
 ANNOUNCEMENT_TS = "1712345678.111111"
@@ -118,6 +132,135 @@ class AnnounceInvestigationTest(AnnouncementTestBase):
         }
         assert entity["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
         assert entity["is_refreshable"] is False
+
+
+class InvestigationFollowupTest(AnnouncementTestBase):
+    def test_detector_collaborator_needs_a_current_investigation_grant(self) -> None:
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        collaborator = self.create_user()
+        self.create_member(user=collaborator, organization=self.organization, role="member")
+        user = user_service.get_user(collaborator.id)
+        assert user is not None
+        run = self.create_workflow_run(self.organization, self.user)
+        self.create_notebook_workflow_run(self.investigation, run)
+        account = self.create_service_account(organization=self.organization, all_projects=True)
+        restricted = self.create_service_account(
+            organization=self.organization, name="restricted-investigation", all_projects=False
+        )
+
+        with self.feature(["organizations:investigations", "organizations:service-accounts"]):
+            assert _project_scope(run, self.investigation, user) is None
+            run.update(user_id=None, service_account_id=account.id)
+            assert _project_scope(run, self.investigation, user) == []
+            run.update(service_account_id=restricted.id)
+            assert _project_scope(run, self.investigation, user) is None
+
+    def test_work_object_is_a_routing_hint_only_for_the_installation_bot(self) -> None:
+        install = self.integration.get_installation(self.organization.id)
+        assert isinstance(install, SlackIntegration)
+        entity: dict[str, Any] = {
+            "external_ref": {"type": "investigation", "id": f"{self.organization.id}:1"}
+        }
+        parent = {"ts": ANNOUNCEMENT_TS, "bot_id": "B123", "metadata": {"entities": [entity]}}
+        with (
+            patch(
+                "sentry.integrations.slack.requests.event.get_thread_history",
+                return_value=[parent],
+            ),
+            patch.object(SlackSdkClient, "auth_test", return_value={"bot_id": "B123"}),
+        ):
+            assert (
+                investigation_announcement_organization(install.model, CHANNEL_ID, ANNOUNCEMENT_TS)
+                == self.organization.id
+            )
+            entity["app_unfurl_url"] = "https://example.com/investigation"
+            assert (
+                investigation_announcement_organization(install.model, CHANNEL_ID, ANNOUNCEMENT_TS)
+                is None
+            )
+
+    def test_keeps_the_announced_run_and_one_reply_after_redelivery(self) -> None:
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        original_run = self.create_workflow_run(self.organization, self.user, status="succeeded")
+        newer_run = self.create_workflow_run(self.organization, self.user)
+        self.create_notebook_workflow_run(self.investigation, original_run)
+        self.create_notebook_workflow_run(self.investigation, newer_run)
+        announce_investigation(
+            investigation=self.investigation,
+            headline=self.investigation.title,
+            summary=self.investigation.summary,
+            workflow_run_id=str(original_run.uuid),
+            integration_id=self.integration.id,
+            channel_id=CHANNEL_ID,
+        )
+        install = self.integration.get_installation(self.organization.id)
+        assert isinstance(install, SlackIntegration)
+        user = user_service.get_user(self.user.id)
+        assert user is not None
+        with (
+            self.feature(
+                ["organizations:investigations", "organizations:investigations-slack-followups"]
+            ),
+            patch.object(deliver_slack_followup, "delay") as dispatch,
+            patch("sentry.seer.entrypoints.slack.tasks._resolve_user", return_value=user),
+            patch("sentry.seer.entrypoints.slack.followups.forward_workflow_request") as forward,
+            patch.object(SlackIntegration, "update_message") as update_message,
+            patch.object(SlackIntegration, "send_threaded_ephemeral_message") as ephemeral,
+        ):
+            for _ in range(2):
+                assert submit_slack_followup(
+                    organization=self.organization,
+                    install=install,
+                    user=user,
+                    channel_id=CHANNEL_ID,
+                    thread_ts=ANNOUNCEMENT_TS,
+                    slack_user_id="U12345",
+                    event_id="Ev123",
+                    message_ts=LATER_TS,
+                    prompt="Compare the deployment window.",
+                )
+            followup = SlackInvestigationFollowup.objects.get()
+            assert followup.run_id == original_run.id
+            dispatch.assert_called_once_with(followup_id=followup.id)
+
+            receipt = {
+                "workflowRunId": str(original_run.uuid),
+                "requestId": str(followup.request_id),
+            }
+            forward.return_value = Response({**receipt, "status": "queued"})
+            with mock_slack_response("chat_postMessage", body={"ok": True}) as ack:
+                deliver_slack_followup(followup.id)
+            assert forward.call_args.kwargs["data"]["workflowRunId"] == str(original_run.uuid)
+            assert ack.call_args.kwargs["thread_ts"] == ANNOUNCEMENT_TS
+            assert ack.call_args.kwargs["text"] == "Queued for this investigation."
+
+            followup.update(next_check_at=timezone.now())
+            forward.return_value = Response(
+                {**receipt, "status": "succeeded", "summary": "Deploy verified."}
+            )
+            with (
+                self.feature({"organizations:investigations-slack-followups": False}),
+                patch.object(SlackSdkClient, "auth_test", return_value={"bot_id": "B123"}),
+                patch(
+                    "sentry.seer.entrypoints.slack.followups.get_thread_history",
+                    return_value=[
+                        {
+                            "ts": LATER_TS,
+                            "bot_id": "B123",
+                            "metadata": ack.call_args.kwargs["metadata"],
+                        }
+                    ],
+                ),
+            ):
+                deliver_slack_followup(followup.id)
+            assert forward.call_args.args[1] == "/followups/status"
+            deliver_slack_followup(followup.id)
+            update_message.assert_called_once()
+            assert update_message.call_args.kwargs["message_ts"] == LATER_TS
+            ephemeral.assert_called_once()
+            assert ephemeral.call_args.kwargs["renderable"]["text"] == "Deploy verified."
 
 
 class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):

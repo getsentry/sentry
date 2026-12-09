@@ -527,6 +527,7 @@ class SlackIntegrationNotificationPlatformTest(TestCase):
             oldest=None,
             inclusive=None,
             limit=None,
+            include_all_metadata=None,
         )
 
     @patch("sentry.integrations.slack.sdk_client.SlackSdkClient.conversations_info")

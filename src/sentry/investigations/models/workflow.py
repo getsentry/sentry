@@ -2,7 +2,7 @@ from django.db import models
 from django.db.models import Q
 
 from sentry.backup.scopes import RelocationScope
-from sentry.db.models import FlexibleForeignKey, cell_silo_model
+from sentry.db.models import BoundedBigIntegerField, FlexibleForeignKey, cell_silo_model
 from sentry.db.models.base import DefaultFieldsModel
 
 
@@ -72,3 +72,24 @@ class WorkflowRunEvent(DefaultFieldsModel):
                 name="inv_workflow_event_pending",
             ),
         ]
+
+
+@cell_silo_model
+class SlackInvestigationFollowup(DefaultFieldsModel):
+    """The Slack origin and delivery progress for one investigation follow-up."""
+
+    __relocation_scope__ = RelocationScope.Excluded
+    run = FlexibleForeignKey(WorkflowRun, on_delete=models.CASCADE)
+    request_id = models.UUIDField(unique=True)
+    notification_thread_id = BoundedBigIntegerField()
+    user_id = BoundedBigIntegerField()
+    slack_user_id = models.CharField(max_length=64)
+    message = models.TextField()
+    project_ids = models.JSONField(default=list)
+    accepted = models.BooleanField(default=False, db_default=False)
+    acknowledgement_ts = models.CharField(max_length=64, null=True)
+    posting_acknowledgement = models.BooleanField(default=False, db_default=False)
+    next_check_at = models.DateTimeField(null=True, db_index=True)
+
+    class Meta:
+        app_label = "investigations"

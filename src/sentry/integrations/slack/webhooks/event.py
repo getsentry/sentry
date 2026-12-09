@@ -536,6 +536,11 @@ class SlackEventEndpoint(SlackDMEndpoint):
                     "bot_user_id": bot_user_id,
                     "attachments": data.get("attachments"),
                     "conversation_type": conversation_type,
+                    **(
+                        {"event_id": event_id}
+                        if (event_id := slack_request.data.get("event_id"))
+                        else {}
+                    ),
                 }
             )
             return self.respond()

@@ -15,7 +15,7 @@ from sentry.integrations.models.organization_integration import OrganizationInte
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.slack.requests.action import SlackActionRequest
 from sentry.integrations.slack.requests.base import SlackRequest, SlackRequestError
-from sentry.integrations.slack.requests.event import SlackEventRequest
+from sentry.integrations.slack.requests.event import SlackEventRequest, resolve_seer_organization
 from sentry.integrations.slack.utils.auth import set_signing_secret
 from sentry.integrations.slack.utils.constants import SlackScope
 from sentry.integrations.slack.webhooks.base import SlackDMEndpoint
@@ -455,6 +455,39 @@ class SlackEventRequestSeerResolutionTest(TestCase):
         result = self.slack_request.resolve_seer_organization()
         assert result.organization_id is None
         assert result.halt_reason == SeerSlackHaltReason.NO_VALID_INTEGRATION
+
+    def test_announcement_takes_precedence_over_message_org(self) -> None:
+        target = self._add_second_org()
+        staging = self.create_integration(
+            organization=self.organization, external_id="T_SEER_STAGING", provider="slack_staging"
+        )
+        self.create_organization_integration(organization_id=target.id, integration=staging)
+        self.create_identity(
+            user=self.slack_user,
+            identity_provider=self.create_identity_provider(integration=staging),
+            external_id="U_SLACK",
+        )
+        integration = integration_service.get_integration(integration_id=staging.id)
+        assert integration is not None
+        with (
+            assume_test_silo_mode(SiloMode.CONTROL, can_be_monolith=False),
+            patch(
+                "sentry.integrations.slack.requests.event.investigation_announcement_organization",
+                return_value=target.id,
+            ),
+        ):
+            result = resolve_seer_organization(
+                integration=integration,
+                slack_user_id="U_SLACK",
+                channel_id="C1",
+                thread_ts="1.0",
+                message_ts="2.0",
+                event_type="app_mention",
+                message_text=f"<{self.organization.absolute_url('/issues/1/')}>",
+            )
+
+        assert result.organization_id == target.id
+        assert result.halt_reason is None
 
     def test_org_not_found(self) -> None:
         self.organization.delete()

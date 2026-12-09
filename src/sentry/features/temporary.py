@@ -129,6 +129,7 @@ def register_temporary_features(manager: FeatureManager) -> None:
     manager.add("organizations:investigations-slack", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Lets an organization choose the Slack channel Seer announces investigations in
     manager.add("organizations:investigations-first-class-slack", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
+    manager.add("organizations:investigations-slack-followups", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE)
     # Record the issues an investigation links on their activity. Needs investigations too.
     manager.add("organizations:investigations-issue-links", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Enable AI search bar on the issues page

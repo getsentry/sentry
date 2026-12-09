@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping, Sequence
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_SEER_AGENT_SLACK,
@@ -10,7 +10,7 @@ from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
 from slack_sdk.models.blocks import MarkdownBlock
 from taskbroker_client.retry import Retry
 
-from sentry import analytics
+from sentry import analytics, features
 from sentry.identity.services.identity import identity_service
 from sentry.integrations.messaging.metrics import SeerSlackHaltReason
 from sentry.integrations.services.integration.model import RpcIntegration
@@ -65,6 +65,9 @@ from sentry.taskworker.namespaces import integrations_tasks
 from sentry.users.services.user import RpcUser
 from sentry.users.services.user.service import user_service
 
+if TYPE_CHECKING:
+    from sentry.integrations.models.integration import Integration
+
 _logger = logging.getLogger(__name__)
 
 
@@ -86,6 +89,7 @@ def process_mention_for_slack(
     bot_user_id: str,
     attachments: Sequence[Mapping[str, Any]] | None = None,
     conversation_type: SlackSeerAgentConversation = SlackSeerAgentConversation.DIRECT_MESSAGE,
+    event_id: str | None = None,
 ) -> None:
     """
     Process a Slack @mention for Seer Agent.
@@ -121,9 +125,15 @@ def process_mention_for_slack(
             lifecycle.record_failure(failure_reason=ProcessMentionFailureReason.ORG_NOT_FOUND)
             return
 
-        if not SeerAgentOperator.has_access(
+        allow_followup = (
+            conversation_type == SlackSeerAgentConversation.APP_MENTION
+            and bool(thread_ts)
+            and features.has("organizations:investigations-slack-followups", organization)
+        )
+        agent_has_access = SeerAgentOperator.has_access(
             organization=organization, entrypoint_key=SeerEntrypointKey.SLACK
-        ):
+        )
+        if not allow_followup and not agent_has_access:
             lifecycle.record_failure(failure_reason=ProcessMentionFailureReason.NO_AGENT_ACCESS)
             return
 
@@ -176,6 +186,29 @@ def process_mention_for_slack(
             )
             return
 
+        prompt = extract_prompt(text, bot_user_id)
+        if allow_followup and thread_ts:
+            from sentry.seer.entrypoints.slack.followups import submit_slack_followup
+
+            if submit_slack_followup(
+                organization=organization,
+                install=entrypoint.install,
+                user=user,
+                channel_id=channel_id,
+                thread_ts=thread_ts,
+                slack_user_id=slack_user_id,
+                event_id=event_id,
+                message_ts=ts,
+                prompt=prompt,
+            ):
+                entrypoint.install.set_thread_status(
+                    channel_id=channel_id, thread_ts=thread_ts, status=""
+                )
+                return
+        if not agent_has_access:
+            lifecycle.record_failure(failure_reason=ProcessMentionFailureReason.NO_AGENT_ACCESS)
+            return
+
         # Check credits up front so an org without them gets an answer right away.
         credits = check_seer_operation(
             organization, SEER_BILLING_FEATURE_SEER_AGENT_SLACK, SeerOperation.AGENT_CHAT_MESSAGE
@@ -195,8 +228,6 @@ def process_mention_for_slack(
                 status="",
             )
             return
-
-        prompt = extract_prompt(text, bot_user_id)
 
         linked_result = _resolve_linked_messages(
             text=text,
@@ -298,7 +329,7 @@ def process_mention_for_slack(
 
 def _resolve_user(
     *,
-    integration: RpcIntegration,
+    integration: RpcIntegration | Integration,
     slack_user_id: str,
 ) -> RpcUser | None:
     """Resolve the Sentry user from a Slack user ID via linked identity."""

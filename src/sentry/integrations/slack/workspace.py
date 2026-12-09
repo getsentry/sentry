@@ -117,6 +117,7 @@ def get_thread_history(
     oldest: str | None = None,
     inclusive: bool | None = None,
     limit: int | None = None,
+    include_all_metadata: bool | None = None,
 ) -> list[dict[str, Any]]:
     """Fetch thread replies via conversations.replies. Empty list on missing scope or error."""
     if not has_history_scope(integration_id=integration_id, channel_id=channel_id, scopes=scopes):
@@ -131,6 +132,7 @@ def get_thread_history(
             oldest=oldest,
             inclusive=inclusive,
             limit=limit,
+            include_all_metadata=include_all_metadata,
         )
         return response.get("messages", []) or []
     except SlackApiError as e:

@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
+from slack_sdk.errors import SlackApiError
+
+from sentry import features
 from sentry.constants import ObjectStatus
 from sentry.identity.services.identity import RpcIdentity
 from sentry.identity.services.identity.service import identity_service
@@ -15,6 +18,7 @@ from sentry.integrations.slack.requests.base import (
     SlackDMRequest,
     SlackRequestError,
 )
+from sentry.integrations.slack.sdk_client import SlackSdkClient
 from sentry.integrations.slack.unfurl.handlers import match_link
 from sentry.integrations.slack.unfurl.types import LinkType
 from sentry.integrations.slack.utils.constants import SlackScope
@@ -29,6 +33,9 @@ from sentry.seer.entrypoints.slack.mention import _SLACK_URL_RE, build_thread_co
 from sentry.seer.entrypoints.types import SeerEntrypointKey
 from sentry.silo.base import SiloMode, all_silo_function
 from sentry.users.services.user.service import user_service
+
+if TYPE_CHECKING:
+    from sentry.integrations.models.integration import Integration
 
 COMMANDS = ["link", "unlink", "link team", "unlink team"]
 SLACK_PROVIDERS = [IntegrationProviderSlug.SLACK, IntegrationProviderSlug.SLACK_STAGING]
@@ -59,7 +66,11 @@ class SeerResolutionResult(NamedTuple):
 
 @all_silo_function
 def _resolve_available_organizations(
-    *, user_id: int, organization_ids: list[int], logging_ctx: dict[str, Any]
+    *,
+    user_id: int,
+    organization_ids: list[int],
+    logging_ctx: dict[str, Any],
+    may_follow_up: bool = False,
 ) -> list[RpcUserOrganizationContext]:
     """
     Gets all organizations that adhere to the following:
@@ -85,7 +96,10 @@ def _resolve_available_organizations(
         # In CONTROL silo the getsentry FeatureHandler does _not_ add subscription
         # context, so we skip the full access check — it is re-evaluated at CELL.
         if SiloMode.get_current_mode() != SiloMode.CONTROL:
-            if not SeerAgentOperator.has_access(
+            followups_enabled = may_follow_up and features.has(
+                "organizations:investigations-slack-followups", ctx.organization
+            )
+            if not followups_enabled and not SeerAgentOperator.has_access(
                 organization=ctx.organization, entrypoint_key=SeerEntrypointKey.SLACK
             ):
                 logger.info("_resolve_available_organizations.no_access", extra=logging_ctx)
@@ -166,6 +180,43 @@ def _resolve_organization_from_thread(
     )
 
 
+def investigation_announcement_organization(
+    integration: RpcIntegration | Integration, channel_id: str, thread_ts: str
+) -> int | None:
+    from sentry.integrations.slack.work_objects.base import (
+        SlackWorkObjectLinkType,
+        parse_external_ref,
+    )
+
+    if integration.provider != IntegrationProviderSlug.SLACK_STAGING:
+        return None
+    messages = get_thread_history(
+        integration_id=integration.id,
+        channel_id=channel_id,
+        thread_ts=thread_ts,
+        scopes=integration.metadata.get("scopes"),
+        limit=1,
+        include_all_metadata=True,
+    )
+    if not messages:
+        return None
+    parent = messages[0]
+    if parent.get("ts") != thread_ts or not parent.get("bot_id"):
+        return None
+    for entity in (parent.get("metadata") or {}).get("entities", []):
+        if entity.get("app_unfurl_url"):
+            continue
+        reference = parse_external_ref(entity.get("external_ref"))
+        if reference and reference["link_type"] == SlackWorkObjectLinkType.INVESTIGATION:
+            try:
+                bot = SlackSdkClient(integration_id=integration.id).auth_test()
+            except (SlackApiError, ValueError):
+                return None
+            if parent["bot_id"] == bot.get("bot_id"):
+                return reference["organization_id"]
+    return None
+
+
 @all_silo_function
 def resolve_seer_organization(
     *,
@@ -236,10 +287,27 @@ def resolve_seer_organization(
         for organization_id in organization_ids
         if organization_id in member_organization_ids
     ]
+    may_follow_up = bool(
+        event_type == "app_mention"
+        and channel_id
+        and thread_ts
+        and integration.provider == IntegrationProviderSlug.SLACK_STAGING
+    )
+    if may_follow_up and len(organization_ids) > 1:
+        announcement_org = investigation_announcement_organization(
+            integration, channel_id, thread_ts
+        )
+        if announcement_org is not None and announcement_org in organization_ids:
+            if announcement_org not in candidate_organization_ids:
+                return SeerResolutionResult(None, SeerSlackHaltReason.NO_VALID_ORGANIZATION)
+            candidate_organization_ids = [announcement_org]
     logging_ctx["candidate_organization_ids"] = candidate_organization_ids
 
     available_organizations = _resolve_available_organizations(
-        user_id=user.id, organization_ids=candidate_organization_ids, logging_ctx=logging_ctx
+        user_id=user.id,
+        organization_ids=candidate_organization_ids,
+        logging_ctx=logging_ctx,
+        may_follow_up=may_follow_up,
     )
     logging_ctx["organization_slugs"] = [ctx.organization.slug for ctx in available_organizations]
     if not available_organizations:
