@@ -43,6 +43,6 @@ class OrganizationSeerChatModelsEndpoint(OrganizationEndpoint):
                     }
                     for model in seer_models.models
                 ],
-                "default_selection": get_default_chat_model_selection(seer_models),
+                "default_selection": get_default_chat_model_selection(),
             }
         )
