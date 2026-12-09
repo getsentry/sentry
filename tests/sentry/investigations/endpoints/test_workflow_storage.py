@@ -129,6 +129,24 @@ class WorkflowStorageTest(APITestCase):
         )
 
     def test_detector_highlight_is_saved_before_the_writer_starts(self) -> None:
+        self.assert_detector_highlight_saved()
+
+    def test_highlight_is_attached_to_the_draft_for_the_same_occurrence(self) -> None:
+        source = {"ref": {"occurrenceId": self.checkpoint["request_id"]}}
+        draft = self.create_notebook(
+            organization=self.organization,
+            source_type=NotebookSourceType.DETECTOR,
+            source_key=self.checkpoint["request_id"],
+            source_revision=1,
+            source=source,
+        )
+        self.payload["destination"]["notebookId"] = str(draft.id)
+        self.assert_detector_highlight_saved()
+        draft.refresh_from_db()
+        assert draft.source["ref"] == source["ref"]
+        assert "highlightQuery" in draft.source
+
+    def assert_detector_highlight_saved(self) -> None:
         self.payload["definition"]["name"] = "anomaly_verification_then_full"
         self.payload["destination"]["projectIds"] = [self.project.id]
         self.checkpoint["input"] = {

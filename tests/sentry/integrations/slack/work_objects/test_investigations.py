@@ -10,6 +10,7 @@ from sentry.integrations.slack.work_objects.investigations import (
     DETAIL_CHART_SIZE,
     RUN_STATUSES,
     STATUS_COLORS,
+    _anomaly_chart,
     build_investigation_details,
     build_investigation_entity,
     get_breached_metric_query,
@@ -28,6 +29,7 @@ from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscrip
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import cell_silo_test
+from sentry.utils.snuba import SnubaTSResult
 
 CHART_URL = "https://charts.example.com/breach.png"
 
@@ -310,17 +312,21 @@ class BuildInvestigationEntityTest(TestCase):
         "sentry.integrations.slack.work_objects.investigations.charts.generate_chart",
         return_value=CHART_URL,
     )
-    @patch("sentry.integrations.slack.work_objects.investigations.client.get")
+    @patch("sentry.integrations.slack.work_objects.investigations.Spans.run_timeseries_query")
     def test_detector_highlight_uses_one_cached_chart(
         self, get: MagicMock, render: MagicMock, enabled: MagicMock
     ) -> None:
+        end = timezone.now().replace(second=0, microsecond=0)
+        start = end - timedelta(hours=1)
+        environment = self.create_environment(name="production")
+        self.notebook.evidence_project_links.create(project=self.project)
         self.notebook.update(
             source={
                 "highlightQuery": {
                     "projectId": str(self.project.id),
                     "title": "Failed requests",
-                    "start": "2026-01-01T09:00:00Z",
-                    "end": "2026-01-01T10:01:00Z",
+                    "start": start.isoformat(),
+                    "end": end.isoformat(),
                     "snubaQuery": {
                         "dataset": Dataset.EventsAnalyticsPlatform.value,
                         "query": "is_transaction:true",
@@ -331,7 +337,9 @@ class BuildInvestigationEntityTest(TestCase):
                 }
             }
         )
-        get.return_value.data = {"data": [[1767261600, [{"count": 0}]]]}
+        get.return_value = SnubaTSResult(
+            {"data": [{"time": start.timestamp(), "count()": 0}]}, start, end, 60
+        )
         for _ in range(2):
             chart = next(
                 field for field in self.payload()["custom_fields"] if field["key"] == "chart"
@@ -339,11 +347,50 @@ class BuildInvestigationEntityTest(TestCase):
             assert chart["image_url"] == CHART_URL
             assert chart["alt_text"] == "Failed requests"
         get.assert_called_once()
-        assert get.call_args.kwargs["params"]["project"] == str(self.project.id)
-        assert get.call_args.kwargs["params"]["dataset"] == "spans"
-        get.return_value.data = {"data": [[1767261600, []]]}
+        params = get.call_args.kwargs["params"]
+        assert params.project_ids == [self.project.id]
+        assert params.environments == [environment]
+        assert params.date_range == end - start
+        assert render.call_args.args[1]["stats"]["data"][0] == (start.timestamp(), [{"count": 0}])
+        get.return_value = SnubaTSResult(
+            {"data": [{"time": start.timestamp(), "count()": None}]}, start, end, 60
+        )
         assert get_investigation_chart(self.notebook, size=DETAIL_CHART_SIZE) is None
         render.assert_called_once()
+
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.charts.generate_chart",
+        return_value=CHART_URL,
+    )
+    @patch("sentry.snuba.errors.bulk_snuba_queries")
+    def test_error_chart_only_queries_the_notebooks_evidence_project(
+        self, fetch: MagicMock, render: MagicMock
+    ) -> None:
+        end = timezone.now().replace(second=0, microsecond=0)
+        start = end - timedelta(hours=1)
+        query = {
+            "title": "Affected users",
+            "projectId": str(self.project.id),
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "snubaQuery": {
+                "dataset": Dataset.Events.value,
+                "aggregate": "count_unique(user)",
+                "query": "issue.id:42",
+                "timeWindow": 60,
+                "environment": "",
+            },
+        }
+        assert _anomaly_chart(self.notebook, query, DETAIL_CHART_SIZE) is None
+        fetch.assert_not_called()
+
+        self.notebook.evidence_project_links.create(project=self.project)
+        fetch.return_value = [
+            {"data": [{"events.time": start.isoformat(), "count_unique_user": 3}], "meta": []}
+        ]
+        assert _anomaly_chart(self.notebook, query, DETAIL_CHART_SIZE) == CHART_URL
+        fetch.assert_called_once()
+        assert render.call_args.args[1]["stats"]["data"][0] == (start.timestamp(), [{"count": 3}])
 
     @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
     @patch(

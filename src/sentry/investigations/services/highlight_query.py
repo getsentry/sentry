@@ -1,19 +1,33 @@
+import logging
 from typing import Any
 
+import msgspec
+
+from sentry.anomaly_detection.contracts import Signal
+from sentry.anomaly_detection.inputs.measurements import SeriesQuery
 from sentry.exceptions import InvalidSearchQuery
 from sentry.search.eap.occurrences.query_utils import build_escaped_term_filter
 from sentry.snuba.dataset import Dataset
 
+logger = logging.getLogger(__name__)
 
-def _snuba_query(series: dict[str, Any], environment: str) -> dict[str, Any]:
+
+class FiringSeries(SeriesQuery, total=False):
+    dimension_value: str
+
+
+def _snuba_query(
+    series: SeriesQuery, environment: str, dimension: str | None = None
+) -> dict[str, Any]:
     filters = [series["query"]]
     if field := series.get("group_by"):
-        value = series["dimension_value"]
+        if dimension is None:
+            raise ValueError("Grouped firing series needs a dimension")
         if field == "issue.id":
             # Numeric search fields reject quoted values.
-            filters.append(f"issue.id:{int(value)}")
-        elif value:
-            filters.append(build_escaped_term_filter(field, [value]))
+            filters.append(f"issue.id:{int(dimension)}")
+        elif dimension:
+            filters.append(build_escaped_term_filter(field, [dimension]))
         else:
             filters.append(f'(!has:{field} OR {field}:"")')
     if environment == "":
@@ -34,12 +48,14 @@ def _snuba_query(series: dict[str, Any], environment: str) -> dict[str, Any]:
 
 def anomaly_highlight(source: dict[str, Any], project_ids: list[int]) -> dict[str, Any] | None:
     """Project Seer's normalized firing series and investigation window into a monitor query."""
+    if "firing_series" not in source:
+        return None  # Older checkpoints predate firing_series.
     try:
         (project,) = source["project_ids"]
         if project not in project_ids:
             return None
-        series = source["firing_series"]
-        query = _snuba_query(series, source["environment"])
+        series = msgspec.convert(source["firing_series"], type=FiringSeries)
+        query = _snuba_query(series, source["environment"], series.get("dimension_value"))
         window = source["query_windows"]
         evidence = source["evidence"]
         title = f"{evidence['signal']} · {evidence['metric']} · {evidence['change_type']}"
@@ -65,10 +81,12 @@ def anomaly_highlight(source: dict[str, Any], project_ids: list[int]) -> dict[st
                     "aggregate": f"equation|count_if(`{series['query']}`) / {per['aggregate']}",
                 }
             else:
-                return None
-        elif evidence["signal"] == "new_issue":
+                raise ValueError("Unsupported rate series")
+        elif evidence["signal"] == Signal.NEW_ISSUE:
             highlight["title"] = "Users affected by the lead issue"
         return highlight
-    except (KeyError, TypeError, ValueError, InvalidSearchQuery):
-        # Older or unrepresentable evidence can still start an investigation.
+    except (KeyError, TypeError, ValueError, InvalidSearchQuery, msgspec.ValidationError) as exc:
+        logger.warning(
+            "investigations.highlight_query.invalid", extra={"error_type": type(exc).__name__}
+        )
         return None

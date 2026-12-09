@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pytest
 
 from sentry.anomaly_detection.contracts import Metric, SeriesKey, Signal
@@ -46,3 +48,15 @@ def test_detector_highlight(
 
 def test_older_checkpoint_without_a_firing_series() -> None:
     assert anomaly_highlight({"project_ids": [7]}, [7]) is None
+
+
+def test_invalid_firing_series_is_observable() -> None:
+    source = {
+        "project_ids": [7],
+        "firing_series": {"dataset": "unknown", "query": "", "aggregate": "count()"},
+    }
+    with patch("sentry.investigations.services.highlight_query.logger.warning") as warning:
+        assert anomaly_highlight(source, [7]) is None
+    warning.assert_called_once_with(
+        "investigations.highlight_query.invalid", extra={"error_type": "ValidationError"}
+    )
