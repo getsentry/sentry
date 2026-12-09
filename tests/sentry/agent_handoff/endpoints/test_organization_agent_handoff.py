@@ -19,6 +19,7 @@ from sentry.models.apisetupcode import ApiSetupCode
 from sentry.projects.services.project.model import RpcProject
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import assert_last_analytics_event
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.impersonation import simulate_impersonation
 from sentry.testutils.silo import control_silo_test
 
@@ -251,10 +252,13 @@ class OrganizationAgentHandoffTest(APITestCase):
 
     @override_settings(SENTRY_SELF_HOSTED=False)
     def test_rate_limited(self) -> None:
-        for _ in range(10):
-            self.get_success_response(self.organization.slug, status_code=201)
+        # The limiter counts in fixed one-minute windows. Freeze at the start of a
+        # minute so every request lands in one window whose Redis key outlives the test.
+        with freeze_time("2000-01-01"):
+            for _ in range(10):
+                self.get_success_response(self.organization.slug, status_code=201)
 
-        self.get_error_response(self.organization.slug, status_code=429)
+            self.get_error_response(self.organization.slug, status_code=429)
 
     def test_org_application_scopes(self) -> None:
         self.application.update(requires_org_level_access=True, scopes=["org:read"])

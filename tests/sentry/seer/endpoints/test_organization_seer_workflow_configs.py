@@ -2491,19 +2491,22 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
 
     def test_rate_limits_creation(self) -> None:
-        for _ in range(5):
-            self.get_success_response(
+        # The limiter counts in fixed one-minute windows. Freeze at the start of a
+        # minute so every request lands in one window whose Redis key outlives the test.
+        with freeze_time("2000-01-01"):
+            for _ in range(5):
+                self.get_success_response(
+                    self.organization.slug,
+                    strategy="scheduled_investigation",
+                    actionSettings=PROMPT,
+                    status_code=201,
+                )
+            self.get_error_response(
                 self.organization.slug,
                 strategy="scheduled_investigation",
                 actionSettings=PROMPT,
-                status_code=201,
+                status_code=429,
             )
-        self.get_error_response(
-            self.organization.slug,
-            strategy="scheduled_investigation",
-            actionSettings=PROMPT,
-            status_code=429,
-        )
 
     def create_metric_monitor(self, project: Project) -> Detector:
         return self.create_detector(project=project, type=MetricIssue.slug)
