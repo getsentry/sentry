@@ -148,6 +148,7 @@ const commonTheme = {
     truncationFullValue: 10,
 
     header: 1000,
+    dragHandle: 1000,
     dropdown: 1001,
     stickyHeader: 1002,
 

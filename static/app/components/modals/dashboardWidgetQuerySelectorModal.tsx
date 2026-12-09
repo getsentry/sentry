@@ -25,7 +25,7 @@ export type DashboardWidgetQuerySelectorModalOptions = {
 
 type Props = ModalRenderProps & DashboardWidgetQuerySelectorModalOptions;
 
-function DashboardWidgetQuerySelectorModal(props: Props) {
+export function DashboardWidgetQuerySelectorModal(props: Props) {
   const {organization, widget, Body, Header, dashboardFilters} = props;
   const {selection} = usePageFilters();
 
@@ -122,5 +122,3 @@ export const modalCss = css`
   max-width: 700px;
   margin: 70px auto;
 `;
-
-export default DashboardWidgetQuerySelectorModal;

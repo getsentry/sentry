@@ -142,6 +142,14 @@ class TestResolveActionSource(TestCase):
         request = _make_request(successful_authenticator=authenticator)
         assert resolve_action_source(request) == "seer:explorer"
 
+    def test_seer_agent_token(self) -> None:
+        request = _make_request(auth=AuthenticatedToken(kind="agent_token", user_id=1))
+        assert resolve_action_source(request) == "seer:explorer"
+
+    def test_seer_viewer_context(self) -> None:
+        request = _make_request(meta={"HTTP_X_VIEWER_CONTEXT": "header.payload.signature"})
+        assert resolve_action_source(request) == "seer:explorer"
+
     def test_seer_referrer_takes_priority_over_rpc_auth(self) -> None:
         authenticator = MagicMock(spec=SeerRpcSignatureAuthentication)
         request = _make_request(

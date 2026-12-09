@@ -12,7 +12,6 @@ from sentry.search.events.builder.issue_platform import IssuePlatformTimeseriesQ
 from sentry.search.events.types import EventsResponse, QueryBuilderConfig, SnubaParams
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.discover import transform_tips, zerofill
-from sentry.snuba.metrics.extraction import MetricSpecType
 from sentry.snuba.query_sources import QuerySource
 from sentry.utils.snuba import SnubaTSResult, bulk_snuba_queries, get_snuba_column_name
 
@@ -28,17 +27,12 @@ def query(
     auto_fields: bool = False,
     auto_aggregations: bool = False,
     include_equation_fields: bool = False,
-    allow_metric_aggregates: bool = False,
     use_aggregate_conditions: bool = False,
     conditions: list[Condition] | None = None,
     functions_acl: list[str] | None = None,
     transform_alias_to_input_format: bool = False,
     sample: float | None = None,
-    has_metrics: bool = False,
     skip_tag_resolution: bool = False,
-    on_demand_metrics_enabled: bool = False,
-    on_demand_metrics_type: MetricSpecType | None = None,
-    fallback_to_transactions: bool = False,
     query_source: QuerySource | None = None,
     *,
     referrer: str,
@@ -66,7 +60,6 @@ def query(
                     in conditions, and there's at least one aggregate already.
     include_equation_fields (bool) Whether fields should be added automatically if they're used in
                     equations
-    allow_metric_aggregates (bool) Ignored here, only used in metric enhanced performance
     use_aggregate_conditions (bool) Set to true if aggregates conditions should be used at all.
     conditions (Sequence[Condition]) List of conditions that are passed directly to snuba without
                     any additional processing.
@@ -94,7 +87,6 @@ def query(
             use_aggregate_conditions=use_aggregate_conditions,
             functions_acl=functions_acl,
             equation_config={"auto_add": include_equation_fields},
-            has_metrics=has_metrics,
             transform_alias_to_input_format=transform_alias_to_input_format,
             skip_tag_resolution=skip_tag_resolution,
         ),
@@ -116,12 +108,7 @@ def timeseries_query(
     zerofill_results: bool = True,
     comparison_delta: timedelta | None = None,
     functions_acl: list[str] | None = None,
-    allow_metric_aggregates: bool = False,
-    has_metrics: bool = False,
-    on_demand_metrics_enabled: bool = False,
-    on_demand_metrics_type: MetricSpecType | None = None,
     query_source: QuerySource | None = None,
-    fallback_to_transactions: bool = False,
     transform_alias_to_input_format: bool = False,
     *,
     referrer: str,
@@ -147,7 +134,6 @@ def timeseries_query(
     comparison_delta: A timedelta used to convert this into a comparison query. We make a second
     query time-shifted back by comparison_delta, and compare the results to get the % change for each
     time bucket. Requires that we only pass
-    allow_metric_aggregates (bool) Ignored here, only used in metric enhanced performance
     """
 
     with traces.start_span(
@@ -167,7 +153,6 @@ def timeseries_query(
             equations=equations,
             config=QueryBuilderConfig(
                 functions_acl=functions_acl,
-                has_metrics=has_metrics,
                 transform_alias_to_input_format=transform_alias_to_input_format,
                 column_resolver=column_resolver,
             ),

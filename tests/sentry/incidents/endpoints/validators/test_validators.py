@@ -135,16 +135,7 @@ class MetricIssueComparisonConditionValidatorTest(BaseValidatorTest):
         ]
 
 
-# on-demand-metrics-extraction excluded from base features so it does not
-# change transaction-dataset deprecation test behavior.
-_VALIDATOR_BASE_FEATURES = {
-    k: v
-    for k, v in METRIC_SUBSCRIPTION_FEATURE_FLAGS.items()
-    if k != "organizations:on-demand-metrics-extraction"
-}
-
-
-@with_feature(_VALIDATOR_BASE_FEATURES)
+@with_feature(METRIC_SUBSCRIPTION_FEATURE_FLAGS)
 class TestMetricAlertsDetectorValidator(BaseValidatorTest):
     def setUp(self) -> None:
         super().setUp()
@@ -380,13 +371,8 @@ class TestMetricAlertsDetectorValidator(BaseValidatorTest):
 
 
 class TestMetricAlertsCreateDetectorValidator(TestMetricAlertsDetectorValidator):
-    @mock.patch("sentry.incidents.metric_issue_detector.schedule_update_project_config")
     @mock.patch("sentry.workflow_engine.endpoints.validators.base.detector.create_audit_entry")
-    def test_create_with_valid_data(
-        self,
-        mock_audit: mock.MagicMock,
-        mock_schedule_update_project_config: mock.MagicMock,
-    ) -> None:
+    def test_create_with_valid_data(self, mock_audit: mock.MagicMock) -> None:
         detector = self.create_static_detector()
 
         # Verify audit log
@@ -397,7 +383,6 @@ class TestMetricAlertsCreateDetectorValidator(TestMetricAlertsDetectorValidator)
             event=audit_log.get_event_id("DETECTOR_ADD"),
             data=detector.get_audit_log_data(),
         )
-        mock_schedule_update_project_config.assert_called_once_with(detector)
 
     @mock.patch("sentry.seer.anomaly_detection.store_data_workflow_engine.make_store_data_request")
     @mock.patch("sentry.workflow_engine.endpoints.validators.base.detector.create_audit_entry")
@@ -934,11 +919,10 @@ class TestMetricAlertsTraceMetricsValidator(TestMetricAlertsDetectorValidator):
         )
 
 
-# No-op Seer and relay interactions — these tests only verify resolution values.
+# No-op Seer interactions because these tests only verify resolution values.
 @mock.patch("sentry.incidents.metric_issue_detector.delete_data_in_seer_for_detector")
 @mock.patch("sentry.incidents.metric_issue_detector.send_new_detector_data")
 @mock.patch("sentry.incidents.metric_issue_detector.update_detector_data")
-@mock.patch("sentry.incidents.metric_issue_detector.schedule_update_project_config")
 class TestMetricAlertsResolution(TestMetricAlertsDetectorValidator):
     def _make_data_source(self, **overrides: Any) -> dict[str, Any]:
         return {

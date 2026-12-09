@@ -33,7 +33,7 @@ describe('useRecentCreatedProject', () => {
   }
 
   beforeEach(() => {
-    jest.useFakeTimers();
+    jest.useFakeTimers({now: new Date(project.dateCreated)});
     MockApiClient.clearMockResponses();
     ProjectsStore.loadInitialData([project]);
   });
@@ -65,6 +65,25 @@ describe('useRecentCreatedProject', () => {
 
     await waitFor(() => expect(result.current.project?.firstEvent).toBe(firstEvent));
     expect(result.current.isProjectActive).toBe(true);
+  });
+
+  it('polls less often once the project is more than five minutes old', async () => {
+    const olderProject = {
+      ...project,
+      dateCreated: new Date(
+        Date.parse(project.dateCreated) - 6 * 60 * 1000
+      ).toISOString(),
+    };
+    const request = MockApiClient.addMockResponse({url: overviewUrl, body: olderProject});
+
+    renderPollingHook();
+
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    await act(() => jest.advanceTimersByTimeAsync(9000));
+    expect(request).toHaveBeenCalledTimes(1);
+
+    await act(() => jest.advanceTimersByTimeAsync(1000));
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it('keeps polling when the first fetch fails with a server error', async () => {

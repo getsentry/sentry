@@ -18,6 +18,7 @@ import {
   type MarkdownTableColumn,
 } from '@sentry/scraps/markdown';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Table} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -26,7 +27,6 @@ import {SeerMarkdown} from 'sentry/components/seer/markdown';
 import {ChartContent} from 'sentry/components/seer/markdown/embeds/components/chart';
 import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
 import {ALL_SEER_EMBED_SCHEMAS} from 'sentry/components/seer/markdown/embeds/schemas';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {COLUMN_ALIGN_JUSTIFY} from 'sentry/components/tables/sortableHeaderCell';
 import {t, tn} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -629,7 +629,7 @@ export function shouldPollInvestigationBlocks(blocks: InvestigationBlock[]) {
 
 /**
  * A query's results arrive as a Markdown table but render through
- * `SimpleTable`, the same table the query embeds use, so the two can't drift
+ * `Table`, the same table the query embeds use, so the two can't drift
  * apart. The default widths are only a guess at what the agent wrote, so every
  * column can be dragged to the split the reader actually needs.
  */
@@ -658,28 +658,28 @@ function QueryResultTable({
       header={
         <QueryResultHeaderRow>
           {header.map((cell, index) => (
-            <SimpleTable.HeaderCell
+            <Table.HeaderCell
               key={index}
               align={columns[index]?.align}
               columnIndex={index}
             >
               {cell}
-            </SimpleTable.HeaderCell>
+            </Table.HeaderCell>
           ))}
         </QueryResultHeaderRow>
       }
     >
       {rows.map((row, rowIndex) => (
-        <SimpleTable.Row key={rowIndex}>
+        <Table.Row key={rowIndex}>
           {row.map((cell, cellIndex) => (
-            <SimpleTable.RowCell
+            <Table.RowCell
               key={cellIndex}
               justify={COLUMN_ALIGN_JUSTIFY[columns[cellIndex]?.align ?? 'left']}
             >
               {cell}
-            </SimpleTable.RowCell>
+            </Table.RowCell>
           ))}
-        </SimpleTable.Row>
+        </Table.Row>
       ))}
     </FlushSimpleTable>
   );
@@ -1016,7 +1016,12 @@ function isRenderableTranscriptBlock(
     return true;
   }
 
-  const codeModeFunctions = new Set(['sentry_api_execute', 'sentry_api_search']);
+  const codeModeFunctions = new Set([
+    'sentry_api_execute',
+    'sentry_api_search',
+    'execute',
+    'search',
+  ]);
   if (block.message.tool_calls?.some(call => !codeModeFunctions.has(call.function))) {
     return true;
   }
@@ -1220,15 +1225,22 @@ function getChartMetadata(chart: ReturnType<typeof getRenderableChart>) {
     return null;
   }
 
-  const values = chart.series.flatMap(series => series.data.map(point => point.y));
+  // Filled and smoothed values are derived, so summing them would count
+  // events that were never observed.
+  const values = chart.series.flatMap(series =>
+    series.data.flatMap(point =>
+      point.y === null || point.filled || point.smoothed ? [] : [point.y]
+    )
+  );
   const total = values.reduce((sum, value) => sum + value, 0);
   const firstSeries = chart.series[0];
   const seriesName = firstSeries ? getSeriesName(firstSeries) : null;
-  const totalMetadata = Number.isFinite(total)
-    ? seriesName
-      ? t('%s total %s', new Intl.NumberFormat().format(total), seriesName)
-      : t('%s total', new Intl.NumberFormat().format(total))
-    : null;
+  const totalMetadata =
+    values.length > 0 && Number.isFinite(total)
+      ? seriesName
+        ? t('%s total %s', new Intl.NumberFormat().format(total), seriesName)
+        : t('%s total', new Intl.NumberFormat().format(total))
+      : null;
 
   if (chart.x_axis !== 'time') {
     return totalMetadata;
@@ -1279,12 +1291,12 @@ const BlockHoverSurface = styled(Stack)`
 
 /**
  * The table runs edge to edge in the query card, whose own border already
- * frames it, so `SimpleTable`'s border and rounding would draw a second box
+ * frames it, so `Table`'s border and rounding would draw a second box
  * inside the first. Only the top rule stays, dividing the header from the
  * card's header band or the content inset above it, plus a bottom rule when
  * prose follows the table, since the card's border no longer closes it off.
  */
-const FlushSimpleTable = styled(SimpleTable)`
+const FlushSimpleTable = styled(Table)`
   border-width: 1px 0 0;
   border-radius: 0;
 
@@ -1314,9 +1326,9 @@ const QueryResultMarkdown = styled('div')<{insetTop: boolean}>`
 
 /**
  * Square corners to sit flush with the table, and a slimmer row than
- * SimpleTable's own header, per the query card design.
+ * Table's own header, per the query card design.
  */
-const QueryResultHeaderRow = styled(SimpleTable.HeaderRow)`
+const QueryResultHeaderRow = styled(Table.HeaderRow)`
   border-radius: 0;
   min-height: ${p => p.theme.space['3xl']};
 `;

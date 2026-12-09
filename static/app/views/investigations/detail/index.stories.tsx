@@ -21,7 +21,6 @@ import {
   InvestigationMetricSourceFixture,
   InvestigationQueryOutputFixture,
   InvestigationRunningDetailFixture,
-  InvestigationTitleGenerationFixture,
   InvestigationTranscriptBlockFixture,
 } from 'sentry/views/investigations/fixtures';
 import {RouteError} from 'sentry/views/routeError';
@@ -297,7 +296,6 @@ const runningInvestigation = InvestigationRunningDetailFixture({
   sourceType: 'metric_open_period',
   dateCreated: '2026-08-27T15:31:00Z',
   dateUpdated: '2026-08-27T15:31:22Z',
-  titleGeneration: {status: 'running'},
   blocks: [
     InvestigationBlockFixture({
       id: 'running-summary',
@@ -583,16 +581,10 @@ export default Storybook.story('Investigations — Detail', story => {
     </InvestigationFixtureApi>
   ));
 
-  story('Running with generated title and agent activity', () => (
+  story('Running with agent activity', () => (
     <InvestigationFixtureApi
       organizationSlug="storybook-investigation-running"
       details={[runningInvestigation]}
-      titleGenerations={{
-        [runningInvestigation.id]: InvestigationTitleGenerationFixture({
-          status: 'running',
-          preview: 'Checkout failures after payments-api deploy',
-        }),
-      }}
       executions={{
         [investigationExecutionFixtureKey('running-summary', runningSummaryExecutionId)]:
           InvestigationExecutionDetailFixture({

@@ -5,7 +5,6 @@ from sentry.testutils.cases import APITestCase, PerformanceIssueTestCase, SnubaT
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
 
-FORMATTER_FEATURE = "organizations:issue-standardized-markdown-for-llm"
 BOOLEAN_SEARCH_FEATURE = "organizations:issue-details-boolean-search"
 
 
@@ -292,8 +291,7 @@ class GroupEventDetailsTest(APITestCase, SnubaTestCase, PerformanceIssueTestCase
         return base + query
 
     def test_format_markdown_adds_formatted_field(self) -> None:
-        with self.feature(FORMATTER_FEATURE):
-            response = self.client.get(self._latest_url("?llmFormat=markdown"))
+        response = self.client.get(self._latest_url("?llmFormat=markdown"))
 
         assert response.status_code == 200
         assert response.data["id"] == str(self.event2.event_id)
@@ -301,23 +299,14 @@ class GroupEventDetailsTest(APITestCase, SnubaTestCase, PerformanceIssueTestCase
         assert "## Title" in response.data["formatted"]["content"]
 
     def test_no_format_param_has_no_formatted_field(self) -> None:
-        with self.feature(FORMATTER_FEATURE):
-            response = self.client.get(self._latest_url())
-
-        assert response.status_code == 200
-        assert "formatted" not in response.data
-
-    def test_format_ignored_when_feature_off(self) -> None:
-        # feature defaults off -> ?llmFormat is inert, response unchanged
-        response = self.client.get(self._latest_url("?llmFormat=markdown"))
+        response = self.client.get(self._latest_url())
 
         assert response.status_code == 200
         assert "formatted" not in response.data
 
     def test_invalid_format_is_ignored(self) -> None:
         # an unrecognized value is inert, not a 400 -> response is unchanged
-        with self.feature(FORMATTER_FEATURE):
-            response = self.client.get(self._latest_url("?llmFormat=banana"))
+        response = self.client.get(self._latest_url("?llmFormat=banana"))
 
         assert response.status_code == 200
         assert "formatted" not in response.data
