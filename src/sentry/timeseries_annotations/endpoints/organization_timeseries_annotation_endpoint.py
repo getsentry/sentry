@@ -53,6 +53,7 @@ from sentry.timeseries_annotations.service import (
     ListSort,
     ReleaseAnnotation,
     TimeseriesAnnotationData,
+    bulk_close_region_outage_annotations,
     bulk_create_region_outage_annotations,
     create_timeseries_annotation,
     get_annotations,
@@ -317,11 +318,18 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
     def put(self, request: Request, organization: Organization) -> Response:
         """
         Update one range annotation selected by id and/or tags.
+
+        A Firetower-signed request instead sets the end timestamp on every open
+        region outage row for one incident.
         """
         if not features.has(
             "organizations:timeseries-annotations", organization, actor=request.user
         ):
             raise ResourceDoesNotExist
+
+        if _is_firetower(request):
+            return self._close_region_outage(request, organization)
+
         if not _external_writes_enabled(request, organization):
             raise ResourceDoesNotExist
 
@@ -358,6 +366,33 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
                 {"detail": "endTimestamp must be at or after startTimestamp"}, status=400
             )
         return Response(serialize(annotation, request.user, TimeseriesAnnotationSerializer()))
+
+    def _close_region_outage(self, request: Request, organization: Organization) -> Response:
+        """Close every org's open outage row for one incident, selected by its tags."""
+        serializer = TimeseriesAnnotationPutSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=400)
+        data = serializer.validated_data
+
+        if not features.has(
+            "organizations:timeseries-annotations-usecase-outage", organization, actor=None
+        ):
+            raise ResourceDoesNotExist
+
+        incident_tags = data["filters"].get("tags")
+        end_timestamp = data.get("endTimestamp")
+        if not incident_tags or end_timestamp is None:
+            return Response(
+                {"detail": "closing an outage requires filters.tags and endTimestamp"},
+                status=400,
+            )
+
+        closed = bulk_close_region_outage_annotations(
+            incident_tags=incident_tags,
+            end_timestamp=end_timestamp,
+            updated_by_label=OUTAGE_PRODUCER_LABEL,
+        )
+        return Response({"closed": closed})
 
     def _accessible_ranges(
         self, request: Request, organization: Organization

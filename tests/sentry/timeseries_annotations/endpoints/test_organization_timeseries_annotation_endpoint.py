@@ -1264,3 +1264,65 @@ class FiretowerOutageAnnotationEndpointTest(APITestCase):
         response = self._post(self._outage_body())
         assert response.status_code == 404
         assert not TimeseriesAnnotation.objects.exists()
+
+    def _put(self, body: dict[str, object], *, sign: bool = True) -> HttpResponse:
+        url = self._url()
+        json_data = orjson.dumps(body)
+        extra = {}
+        if sign:
+            signature = generate_service_request_signature(
+                url, json_data, _FIRETOWER_SECRET, "Firetower"
+            )
+            extra["HTTP_AUTHORIZATION"] = f"rpcsignature {signature}"
+        return self.client.put(url, data=json_data, content_type="application/json", **extra)
+
+    def _close_body(self, incident_id: str = "abc123") -> dict[str, object]:
+        return {
+            "filters": {"tags": {"incident_id": incident_id}},
+            "endTimestamp": before_now(hours=1).isoformat(),
+        }
+
+    def test_signed_close_sets_end_on_every_region_row(self) -> None:
+        self._post(self._outage_body())  # open an outage across the region
+        open_count = TimeseriesAnnotation.objects.filter(end_timestamp__isnull=True).count()
+        assert open_count >= 2
+
+        response = self._put(self._close_body())
+        assert response.status_code == 200
+        assert orjson.loads(response.content)["closed"] == open_count
+
+        rows = TimeseriesAnnotation.objects.filter(annotation_type=AnnotationType.SENTRY_OUTAGE)
+        assert all(r.end_timestamp is not None for r in rows)
+        assert all(r.updated_by_label == "firetower" for r in rows)
+
+    def test_signed_close_leaves_other_incidents_open(self) -> None:
+        self._post(self._outage_body())
+        self._post(self._outage_body(tags={"incident_id": "other"}))
+
+        response = self._put(self._close_body())
+        assert response.status_code == 200
+
+        abc_rows = TimeseriesAnnotation.objects.filter(tags__contains={"incident_id": "abc123"})
+        other_rows = TimeseriesAnnotation.objects.filter(tags__contains={"incident_id": "other"})
+        assert abc_rows.exists()
+        assert all(r.end_timestamp is not None for r in abc_rows)
+        assert all(r.end_timestamp is None for r in other_rows)
+
+    def test_signed_close_is_idempotent(self) -> None:
+        self._post(self._outage_body())
+        first = self._put(self._close_body())
+        assert orjson.loads(first.content)["closed"] >= 1
+        # Rows are already closed; a retry closes nothing.
+        second = self._put(self._close_body())
+        assert orjson.loads(second.content)["closed"] == 0
+
+    def test_bad_signature_close_is_401(self) -> None:
+        self._post(self._outage_body())
+        response = self.client.put(
+            self._url(),
+            data=orjson.dumps(self._close_body()),
+            content_type="application/json",
+            HTTP_AUTHORIZATION="rpcsignature rpc0:deadbeef",
+        )
+        assert response.status_code == 401
+        assert not TimeseriesAnnotation.objects.filter(end_timestamp__isnull=False).exists()

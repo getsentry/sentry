@@ -8,6 +8,7 @@ from typing import Any
 
 import orjson
 from django.db.models import Case, Exists, IntegerField, OuterRef, Q, QuerySet, Value, When
+from django.utils import timezone
 from sentry_relay.exceptions import RelayError
 from sentry_relay.processing import parse_release
 from sentry_sdk import traces
@@ -229,6 +230,39 @@ def bulk_create_region_outage_annotations(data: TimeseriesAnnotationData) -> int
         tags={"interval_type": interval_tag},
     )
     return created
+
+
+def bulk_close_region_outage_annotations(
+    incident_tags: Mapping[str, Any],
+    end_timestamp: datetime,
+    updated_by_label: str,
+) -> int:
+    """
+    Close every open outage row in this region for one incident, selected by its tags.
+
+    Matches open (null-end) outage ranges whose tags contain ``incident_tags`` across all orgs
+    in the region and sets their end timestamp in one UPDATE. Already-closed rows are excluded,
+    so a retried close updates nothing. Returns the number of rows closed.
+    """
+    with traces.start_span(name="timeseries_annotations.bulk_close_region_outage") as span:
+        closed = TimeseriesAnnotation.objects.filter(
+            annotation_type=AnnotationType.SENTRY_OUTAGE,
+            interval_type=IntervalType.RANGE,
+            end_timestamp__isnull=True,
+            tags__contains=dict(incident_tags),
+        ).update(
+            end_timestamp=end_timestamp,
+            # auto_now does not fire on a queryset .update(), so set date_updated explicitly.
+            date_updated=timezone.now(),
+            updated_by_id=None,
+            updated_by_service_account_id=None,
+            updated_by_label=updated_by_label,
+        )
+        if span is not None:
+            span.set_attribute("rows_closed", closed)
+
+    metrics.incr("timeseries_annotations.region_outage_closed", amount=closed)
+    return closed
 
 
 def update_timeseries_annotation(
