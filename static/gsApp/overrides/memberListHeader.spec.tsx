@@ -8,7 +8,7 @@ import {act, render, screen} from 'sentry-test/reactTestingLibrary';
 
 import {Table} from '@sentry/scraps/table';
 
-import MemberListHeader from 'getsentry/overrides/memberListHeader';
+import {MemberListHeader} from 'getsentry/overrides/memberListHeader';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 
 describe('MemberListHeader', () => {

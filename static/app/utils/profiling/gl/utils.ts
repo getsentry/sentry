@@ -30,17 +30,16 @@ export function initializeFlamegraphRenderer(
   renderers: UIFramesRendererConstructor[],
   constructorArgs: ConstructorParameters<UIFramesRendererConstructor>
 ): UIFramesRenderer | null;
-export function initializeFlamegraphRenderer(
-  renderers: FlamegraphRendererConstructor[] | UIFramesRendererConstructor[],
-  constructorArgs:
-    | ConstructorParameters<FlamegraphRendererConstructor>
-    | ConstructorParameters<UIFramesRendererConstructor>
-): FlamegraphRenderer | UIFramesRenderer | null {
+export function initializeFlamegraphRenderer<
+  Args extends unknown[],
+  Renderer extends FlamegraphRenderer | UIFramesRenderer,
+>(
+  renderers: Array<new (...args: Args) => Renderer>,
+  constructorArgs: Args
+): Renderer | null {
   for (const renderer of renderers) {
-    let r: FlamegraphRenderer | UIFramesRenderer | null = null;
+    let r: Renderer | null = null;
     try {
-      // type, even though they are.
-      // @ts-expect-error TS(2556): A spread argument must either have a tuple type or... Remove this comment to see the full error message
       r = new renderer(...constructorArgs);
       // eslint-disable-next-line no-empty
     } catch (e) {}
@@ -187,10 +186,8 @@ function onResize(entries: ResizeObserverEntry[]) {
         width = entry.contentBoxSize[0].inlineSize;
         height = entry.contentBoxSize[0].blockSize;
       } else {
-        // @ts-expect-error TS(2339): Property 'inlineSize' does not exist on type 'read... Remove this comment to see the full error message
-        width = entry.contentBoxSize.inlineSize;
-        // @ts-expect-error TS(2339): Property 'blockSize' does not exist on type 'reado... Remove this comment to see the full error message
-        height = entry.contentBoxSize.blockSize;
+        width = (entry.contentBoxSize as Partial<ResizeObserverSize>).inlineSize;
+        height = (entry.contentBoxSize as Partial<ResizeObserverSize>).blockSize;
       }
     } else {
       width = entry.contentRect.width;

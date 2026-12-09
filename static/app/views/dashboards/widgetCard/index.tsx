@@ -512,6 +512,7 @@ function WidgetCard(props: Props) {
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default registerLLMContext('widget', WidgetCard);
 
 function useTimeRangeWarning({widget}: {widget: TWidget}) {

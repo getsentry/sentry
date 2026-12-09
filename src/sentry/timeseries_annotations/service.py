@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any
 
 import orjson
-from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.db.models import Case, Exists, IntegerField, OuterRef, Q, QuerySet, Value, When
 from sentry_relay.exceptions import RelayError
 from sentry_relay.processing import parse_release
 from sentry_sdk import traces
@@ -197,6 +197,50 @@ def update_timeseries_annotation(
     return annotation
 
 
+@dataclasses.dataclass(frozen=True, slots=True)
+class ListSort:
+    """List order. ``field`` is ``timestamp`` or ``annotationType``.
+
+    ``descending`` flips that field, the start time, and the id. ``pin`` leads
+    with pinned rows and is not flipped by direction.
+    """
+
+    field: str
+    descending: bool
+    pin: bool = False
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class ListCursor:
+    """Exclusive position in :class:`ListSort` order.
+
+    ``annotation_type`` is the type label. It is set when the sort field is
+    ``annotationType``. ``pinned`` is set when the request opted into ``pin``.
+    """
+
+    pinned: bool
+    timestamp: datetime
+    row_id: int
+    annotation_type: str | None = None
+
+
+# Alphabetical type labels, including the release category. The annotation query
+# and the in-memory merge both use this rank so a limited slice is a prefix of
+# the merged order.
+_ANNOTATION_TYPE_LABELS = (
+    "custom",
+    "feature_flag_change",
+    "inbound_filter_change",
+    "infrastructure_change",
+    "releases",
+    "sdk_config_change_experimental",
+    "sdk_update",
+    "sentry_outage",
+)
+ANNOTATION_TYPE_RANK = {label: index for index, label in enumerate(_ANNOTATION_TYPE_LABELS)}
+_DEFAULT_SORT = ListSort("timestamp", False)
+
+
 def get_annotations(
     organization: Organization,
     *,
@@ -207,11 +251,18 @@ def get_annotations(
     scopes: Collection[int],
     annotation_types: Collection[int] | None,
     severities: Collection[int],
+    after: ListCursor | None = None,
+    limit: int | None = None,
+    sort: ListSort = _DEFAULT_SORT,
 ) -> list[TimeseriesAnnotation]:
     """Stored annotations overlapping ``[start, end]``.
 
     ``annotation_types`` of None means every stored type. A project or environment
-    filter still includes org-wide rows (null project or environment).
+    filter still includes org-wide rows (null project or environment). Pinned rows
+    use those same filters.
+
+    ``after`` is an exclusive keyset in ``sort`` order. ``limit`` reads that many
+    rows in that order and stops there. Pinned rows lead only when ``sort.pin``.
     """
     queryset = (
         TimeseriesAnnotation.objects.within_retention(organization)
@@ -229,6 +280,12 @@ def get_annotations(
         queryset = queryset.filter(annotation_type__in=annotation_types)
     if severities:
         queryset = queryset.filter(severity__in=severities)
+    if sort.field == "annotationType" and (after is not None or limit is not None):
+        queryset = queryset.annotate(_annotation_type_rank=_annotation_type_rank_expression())
+    if after is not None:
+        queryset = queryset.filter(_annotation_after(after, sort))
+    if limit is not None:
+        queryset = queryset.order_by(*_annotation_order(sort))[:limit]
 
     with traces.start_span(
         name="timeseries_annotations.list.annotations",
@@ -238,6 +295,46 @@ def get_annotations(
         if span is not None:
             span.set_attribute("annotation_count", len(annotations))
     return annotations
+
+
+def _annotation_type_rank_expression() -> Case:
+    return Case(
+        *[
+            When(annotation_type=value, then=Value(ANNOTATION_TYPE_RANK[label]))
+            for value, label in AnnotationType.as_choices()
+        ],
+        default=Value(len(ANNOTATION_TYPE_RANK)),
+        output_field=IntegerField(),
+    )
+
+
+def _annotation_order(sort: ListSort) -> list[str]:
+    direction = "-" if sort.descending else ""
+    order: list[str] = ["-pinned"] if sort.pin else []
+    if sort.field == "annotationType":
+        order.append(f"{direction}_annotation_type_rank")
+    order.extend([f"{direction}start_timestamp", f"{direction}id"])
+    return order
+
+
+def _annotation_after(cursor: ListCursor, sort: ListSort) -> Q:
+    """Rows strictly after ``cursor`` in ``sort`` order."""
+    time_lookup = "start_timestamp__lt" if sort.descending else "start_timestamp__gt"
+    id_lookup = "id__lt" if sort.descending else "id__gt"
+    later_in_group = Q(**{time_lookup: cursor.timestamp}) | (
+        Q(start_timestamp=cursor.timestamp) & Q(**{id_lookup: cursor.row_id})
+    )
+    if sort.field == "annotationType":
+        rank = ANNOTATION_TYPE_RANK[cursor.annotation_type or ""]
+        rank_lookup = (
+            "_annotation_type_rank__lt" if sort.descending else "_annotation_type_rank__gt"
+        )
+        later_in_group = Q(**{rank_lookup: rank}) | (Q(_annotation_type_rank=rank) & later_in_group)
+    if not sort.pin:
+        return later_in_group
+    if cursor.pinned:
+        return (Q(pinned=True) & later_in_group) | Q(pinned=False)
+    return Q(pinned=False) & later_in_group
 
 
 def get_sdk_config_annotations(
@@ -362,18 +459,34 @@ def get_releases(
     environment_ids: Collection[int],
     start: datetime,
     end: datetime,
+    after: ListCursor | None = None,
+    limit: int | None = None,
+    sort: ListSort = _DEFAULT_SORT,
 ) -> list[ReleaseAnnotation]:
     """Releases in the chart window, one row each, with the list description filled in.
 
     The release scan is ``organization_id`` plus ``date_added``, then EXISTS into the
     project or project-environment through table. Deploy environment names are a
     second primary-key lookup, not a join and not a per-release query.
+
+    Every release has type ``releases`` and is unpinned, so ``after`` moves only the
+    ``(date_added, id)`` position. ``descending`` reads that pair newest first.
+    ``limit`` keeps the SELECT from reading the rest of the window.
     """
     with traces.start_span(
         name="timeseries_annotations.list.releases",
         attributes={"sentry.op": "timeseries_annotations.list"},
     ) as span:
-        rows = _release_rows(organization_id, project_ids, environment_ids, start, end)
+        rows = _release_rows(
+            organization_id,
+            project_ids,
+            environment_ids,
+            start,
+            end,
+            after=after,
+            limit=limit,
+            sort=sort,
+        )
         environments = _deploy_environment_names(
             [row.last_deploy_id for row in rows if row.last_deploy_id is not None]
         )
@@ -388,7 +501,35 @@ def _release_rows(
     environment_ids: Collection[int],
     start: datetime,
     end: datetime,
+    *,
+    after: ListCursor | None = None,
+    limit: int | None = None,
+    sort: ListSort = _DEFAULT_SORT,
 ) -> list[_ReleaseRow]:
+    queryset = _releases_in_window(organization_id, project_ids, environment_ids, start, end)
+    if after is not None:
+        time_lookup = "date_added__lt" if sort.descending else "date_added__gt"
+        id_lookup = "id__lt" if sort.descending else "id__gt"
+        queryset = queryset.filter(
+            Q(**{time_lookup: after.timestamp})
+            | Q(date_added=after.timestamp, **{id_lookup: after.row_id})
+        )
+    if limit is not None:
+        if sort.descending:
+            queryset = queryset.order_by("-date_added", "-id")
+        else:
+            queryset = queryset.order_by("date_added", "id")
+    rows = queryset.values(
+        "id",
+        "version",
+        "date_added",
+        "date_released",
+        "commit_count",
+        "authors",
+        "last_deploy_id",
+    )
+    if limit is not None:
+        rows = rows[:limit]
     return [
         _ReleaseRow(
             id=row["id"],
@@ -399,17 +540,7 @@ def _release_rows(
             authors=row["authors"],
             last_deploy_id=row["last_deploy_id"],
         )
-        for row in _releases_in_window(
-            organization_id, project_ids, environment_ids, start, end
-        ).values(
-            "id",
-            "version",
-            "date_added",
-            "date_released",
-            "commit_count",
-            "authors",
-            "last_deploy_id",
-        )
+        for row in rows
     ]
 
 

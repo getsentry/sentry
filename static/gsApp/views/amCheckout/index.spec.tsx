@@ -6,26 +6,13 @@ import {BillingConfigFixture} from 'getsentry-test/fixtures/billingConfig';
 import {MetricHistoryFixture} from 'getsentry-test/fixtures/metricHistory';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {PlanTier} from 'getsentry-test/planTier';
-import {
-  act,
-  render,
-  screen,
-  userEvent,
-  waitFor,
-  within,
-} from 'sentry-test/reactTestingLibrary';
+import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
-import {AddOnCategory, OnDemandBudgetMode} from 'getsentry/types';
+import {OnDemandBudgetMode} from 'getsentry/types';
 import {AMCheckout} from 'getsentry/views/amCheckout';
 import {getCheckoutAPIData} from 'getsentry/views/amCheckout/utils';
 import {hasOnDemandBudgetsFeature} from 'getsentry/views/spendLimits/utils';
-
-function getSeerOption() {
-  return within(screen.getByTestId(`product-option-${AddOnCategory.SEER}`)).getByRole(
-    'checkbox'
-  );
-}
 
 async function assertCheckoutSteps({
   tier,
@@ -394,11 +381,6 @@ describe('Default Tier Checkout', () => {
       attachments: MetricHistoryFixture({reserved: 25}),
       spans: MetricHistoryFixture({reserved: 20_000_000}),
     };
-    sub.addOns = {
-      ...sub.addOns,
-      [AddOnCategory.SEER]: {...sub.addOns?.[AddOnCategory.SEER]!, enabled: true},
-    };
-
     SubscriptionStore.set(organization.slug, sub);
 
     render(<AMCheckout {...RouteComponentPropsFixture()} navigate={jest.fn()} />, {
@@ -423,8 +405,6 @@ describe('Default Tier Checkout', () => {
 
     // other categories use defaults
     expect(screen.getByTestId('replays-volume-item')).toHaveTextContent('50');
-
-    expect(getSeerOption()).toBeChecked();
   });
 
   it('prefills with existing subscription data with plan trial', async () => {
@@ -472,8 +452,6 @@ describe('Default Tier Checkout', () => {
 
     // other categories use defaults
     expect(screen.getByTestId('replays-volume-item')).toHaveTextContent('50');
-
-    expect(getSeerOption()).not.toBeChecked();
   });
 
   it('handles missing categories in subscription.categories', async () => {
@@ -502,16 +480,6 @@ describe('Default Tier Checkout', () => {
       supportsOnDemand: true,
       isFree: false,
     });
-
-    // set all add-ons as unavailable so we don't check for them in order to skip the step
-    sub.addOns = {
-      ...sub.addOns,
-      [AddOnCategory.SEER]: {...sub.addOns?.[AddOnCategory.SEER]!, isAvailable: false},
-      [AddOnCategory.LEGACY_SEER]: {
-        ...sub.addOns?.[AddOnCategory.LEGACY_SEER]!,
-        isAvailable: false,
-      },
-    };
 
     SubscriptionStore.set(organization.slug, sub);
 

@@ -575,7 +575,6 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 include_other=include_other,
                 query_source=query_source,
                 transform_alias_to_input_format=True,
-                fallback_to_transactions=True,
             )
 
     def get_single_series(
@@ -593,7 +592,6 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         wait_for_ingestion_delay: Callable[[], IngestionDelayStatus | None] | None,
         referrer: str,
         query_source: QuerySource,
-        allow_metric_aggregates: bool,
         dataset_label: str,
         loaded_cache: TimeseriesCache,
         search_resolver: SearchResolver | None,
@@ -627,10 +625,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 referrer=referrer,
                 zerofill_results=True,
                 comparison_delta=comparison_delta,
-                allow_metric_aggregates=allow_metric_aggregates,
-                has_metrics=True,
                 query_source=query_source,
-                fallback_to_transactions=True,
                 transform_alias_to_input_format=True,
             )
 
@@ -649,7 +644,6 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         transformations: Mapping[int, Sequence[Transformation]] | None = None,
         wait_for_ingestion_delay: Callable[[], IngestionDelayStatus | None] | None = None,
     ) -> SnubaTSResult | dict[str, SnubaTSResult]:
-        allow_metric_aggregates = request.GET.get("preventMetricAggregates") != "1"
         include_other = request.GET.get("excludeOther") != "1"
         referrer = request.GET.get("referrer")
         sentry_sdk.set_attribute("query.raw_referrer", referrer or "")
@@ -768,7 +762,6 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 wait_for_ingestion_delay=wait_for_ingestion_delay,
                 referrer=referrer,
                 query_source=query_source,
-                allow_metric_aggregates=allow_metric_aggregates,
                 dataset_label=dataset_label,
                 loaded_cache=loaded_cache,
                 search_resolver=search_resolver,

@@ -132,9 +132,6 @@ export type AddOn = AddOnCategoryInfo & {
 
 type AddOns = Partial<Record<AddOnCategory, AddOn>>;
 
-// how addons are represented in the checkout form data
-export type CheckoutAddOns = Partial<Record<AddOnCategory, Pick<AddOn, 'enabled'>>>;
-
 type RetentionSettings = {downsampled: number | null; standard: number | null};
 
 export type Plan = {

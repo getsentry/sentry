@@ -5,7 +5,6 @@ import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components'
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 import type {NavigationGroupProps, NavigationItem} from 'sentry/views/settings/types';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {SettingsNavItem} from './settingsNavItem';
 
@@ -22,10 +21,11 @@ export function isItemVisible(
 function SettingsNavigationGroupImpl(props: NavigationGroupProps) {
   const {organization, project, name, items} = props;
   const params = useParams();
-  const settingsV3 = useSettingsV3();
-  const hideTitle =
-    settingsV3 &&
-    ['settings-organization', 'settings-account', 'settings-project'].includes(props.id);
+  const hideTitle = [
+    'settings-organization',
+    'settings-account',
+    'settings-project',
+  ].includes(props.id);
 
   const visibleItems = items.filter(item => isItemVisible(item, props));
 
