@@ -12,6 +12,7 @@ from sentry.grouping.grouptype import ErrorGroupType
 from sentry.issues.grouptype import GroupTypeRegistry
 from sentry.models.project import Project
 from sentry.testutils.cases import TestCase, TransactionTestCase
+from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.options import override_options
 from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
@@ -136,6 +137,16 @@ class TestEnsureDefaultDetectors(TestCase):
 
 
 class TestOrganizationActivityDetector(TestCase):
+    def test_reuses_oldest_matching_detector_when_duplicates_exist(self) -> None:
+        first = ensure_organization_activity_detector(self.organization.id)
+        Factories.create_detector(
+            project=None,
+            type=DetectorType.ORGANIZATION_ACTIVITY,
+            config={"organization_id": self.organization.id},
+        )
+
+        assert ensure_organization_activity_detector(self.organization.id) == first
+
     def test_reuses_only_the_owning_organizations_detector(self) -> None:
         detector = ensure_organization_activity_detector(self.organization.id)
         assert ensure_organization_activity_detector(self.organization.id) == detector
