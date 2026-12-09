@@ -40,6 +40,7 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 
 import {AssociatedReleases} from './associatedReleases';
 import {useDeleteDebugIdBundle} from './useDeleteDebugIdBundle';
+import {WasmSourceMaps} from './wasmSourceMaps';
 
 type Props = {project: Project};
 
@@ -221,6 +222,7 @@ export function SourceMapsList({project}: Props) {
         docsLink={sourceMapsLinks.sourcemaps}
         pageLinks={pageLinks}
       />
+      <WasmSourceMaps project={project} />
     </Fragment>
   );
 }
