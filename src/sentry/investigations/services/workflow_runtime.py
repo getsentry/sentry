@@ -361,7 +361,7 @@ def create_run(
                         target is None
                         or (
                             target.source_type == NotebookSourceType.DETECTOR
-                            and target.source_key == str(run.request_id)
+                            and target.source_key in (run.request_id.hex, str(run.request_id))
                         )
                     )
                     and checkpoint["input"].get("type") == "anomaly"

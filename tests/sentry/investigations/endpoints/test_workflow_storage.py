@@ -132,11 +132,12 @@ class WorkflowStorageTest(APITestCase):
         self.assert_detector_highlight_saved()
 
     def test_highlight_is_attached_to_the_draft_for_the_same_occurrence(self) -> None:
-        source = {"ref": {"occurrenceId": self.checkpoint["request_id"]}}
+        occurrence_id = UUID(self.payload["run"]["request_id"]).hex
+        source = {"ref": {"occurrenceId": occurrence_id}}
         draft = self.create_notebook(
             organization=self.organization,
             source_type=NotebookSourceType.DETECTOR,
-            source_key=self.checkpoint["request_id"],
+            source_key=occurrence_id,
             source_revision=1,
             source=source,
         )
