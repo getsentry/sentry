@@ -9,9 +9,10 @@ import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {AnomalyType} from 'sentry/views/alerts/types';
 import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
 
-import {getAnomalyDataPoints, useAnomalies} from './useAnomalies';
+import {getAnomalyDataPoints, hasEnoughHistory, useAnomalies} from './useAnomalies';
 
 const HOUR_MS = 60 * 60_000;
+const WEEK_HOURS = 7 * 24;
 const NOW = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
 
 /**
@@ -52,6 +53,29 @@ describe('getAnomalyDataPoints', () => {
   });
 });
 
+describe('hasEnoughHistory', () => {
+  it('needs 7 days of history before the chart', () => {
+    const chart = getAnomalyDataPoints(undefined, series([5], 0)).currentData;
+    const week = getAnomalyDataPoints(
+      series(
+        Array.from({length: WEEK_HOURS}, () => 1),
+        1
+      ),
+      undefined
+    );
+    const day = getAnomalyDataPoints(
+      series(
+        Array.from({length: 24}, () => 1),
+        1
+      ),
+      undefined
+    );
+    expect(hasEnoughHistory(week.historicalData, chart)).toBe(true);
+    expect(hasEnoughHistory(day.historicalData, chart)).toBe(false);
+    expect(hasEnoughHistory([], chart)).toBe(false);
+  });
+});
+
 describe('useAnomalies', () => {
   const organization = OrganizationFixture();
   const anomalyWindow = {
@@ -84,7 +108,7 @@ describe('useAnomalies', () => {
   }
 
   it("fetches history with the chart's request and sends it to Seer", async () => {
-    const historyRequest = mockHistory([1, 1, 1]);
+    const historyRequest = mockHistory(Array.from({length: WEEK_HOURS}, () => 1));
     const anomalies = [
       {
         timestamp: (NOW - 3 * HOUR_MS) / 1000,
@@ -135,5 +159,36 @@ describe('useAnomalies', () => {
         }),
       })
     );
+  });
+
+  it('skips Seer when retention leaves under 7 days of history', async () => {
+    // Older buckets come back marked outside retention, leaving a day of history
+    const history = series(
+      Array.from({length: WEEK_HOURS}, () => 1),
+      3
+    );
+    history.values = history.values.map((item, index) =>
+      index < WEEK_HOURS - 24
+        ? {...item, incomplete: true, incompleteReason: 'OUTSIDE_RETENTION'}
+        : item
+    );
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: [history]},
+    });
+    const seerRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/anomalies/',
+      method: 'POST',
+      body: [],
+    });
+
+    const {result} = renderHookWithProviders(useAnomalies, {
+      organization,
+      initialProps: props,
+    });
+
+    await waitFor(() => expect(result.current.historyOutsideRetention).toBe(true));
+    expect(result.current.anomalies).toBeUndefined();
+    expect(seerRequest).not.toHaveBeenCalled();
   });
 });

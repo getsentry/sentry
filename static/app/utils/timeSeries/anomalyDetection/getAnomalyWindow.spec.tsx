@@ -28,7 +28,6 @@ function getWindow(
     datetime,
     interval,
     groupBys: [''],
-    retentionDays: 90,
     yAxisCount: 1,
     ...overrides,
   });
@@ -105,27 +104,14 @@ describe('getAnomalyWindow', () => {
     });
   });
 
-  it('only fetches history from within retention', () => {
-    const end = NOW - 5 * DAY_MS;
-    expect(
-      getWindow(absolute(end - 14 * DAY_MS, end), '1h', {retentionDays: 30})
-    ).toEqual({
+  it('fetches the full history for an old range, leaving retention to the backend', () => {
+    const end = NOW - 30 * DAY_MS;
+    expect(getWindow(absolute(end - 14 * DAY_MS, end), '1h')).toEqual({
       disabledReason: undefined,
       window: {
         intervalMinutes: 60,
-        historyRange: {start: '2026-10-24T12:00:00', end: '2026-11-04T13:00:00'},
+        historyRange: {start: '2026-09-25T12:00:00', end: '2026-10-10T13:00:00'},
       },
-    });
-  });
-
-  it('is disabled with under 7 days of retained history', () => {
-    const end = NOW - 10 * DAY_MS;
-    expect(
-      getWindow(absolute(end - 14 * DAY_MS, end), '1h', {retentionDays: 30})
-    ).toEqual({
-      disabledReason:
-        'Select a more recent time range, required history range falls outside of retention',
-      window: null,
     });
   });
 
