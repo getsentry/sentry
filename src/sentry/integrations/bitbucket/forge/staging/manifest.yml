@@ -17,6 +17,11 @@ modules:
       events:
         - avi:forge:installed:app
         - avi:forge:upgraded:app
+    # Push events are workspace-wide: Sentry drops those for repositories it hasn't linked.
+    - key: repository-push
+      endpoint: push-endpoint
+      events:
+        - avi:bitbucket:push:repository
   preUninstall:
     # Lets Sentry drop the workspace's token and disable its integration. Forge doesn't
     # promise to call it for every uninstall.
@@ -50,6 +55,13 @@ modules:
       remote: sentry
       auth:
         appUserToken:
+          enabled: true
+    - key: push-endpoint
+      remote: sentry
+      route:
+        path: /extensions/bitbucket/forge/push/
+      auth:
+        appSystemToken:
           enabled: true
 resources:
   - key: settings-page

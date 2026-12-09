@@ -3,14 +3,26 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from django.http import HttpResponse
 from django.http.response import HttpResponseBase
 
+from sentry.constants import ObjectStatus
 from sentry.hybridcloud.mailbox import MailboxName
 from sentry.hybridcloud.outbox.category import WebhookProviderIdentifier
+from sentry.integrations.atlassian_forge.invocation_token import ForgeRequestError
+from sentry.integrations.bitbucket.forge.invocation import (
+    FORGE_PUSH_MODULE_KEY,
+    authenticate_bitbucket_forge_request,
+    forge_installation_id,
+    push_workspace_uuid,
+)
+from sentry.integrations.bitbucket.forge.push_endpoint import BitbucketForgePushEndpoint
 from sentry.integrations.bitbucket.webhook import BitbucketWebhookEndpoint
 from sentry.integrations.middleware.hybrid_cloud.parser import BaseRequestParser
+from sentry.integrations.models.integration import Integration
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.organizationmapping import OrganizationMapping
+from sentry.silo.util import WEBHOOK_DELIVERY_SIGNATURE_HEADER, encode_webhook_delivery_signature
 from sentry.types.cell import CellResolutionError, get_cell_by_name
 
 logger = logging.getLogger(__name__)
@@ -58,7 +70,66 @@ class BitbucketRequestParser(BaseRequestParser):
             cells=[cell], mailbox=MailboxName(self.provider, str(mapping.organization_id))
         )
 
+    def get_forge_push_response(self) -> HttpResponseBase:
+        """
+        Forge allows 5 seconds for a reply and its invocation token lives for under a
+        minute, less than a queued event can wait. So the token is verified here, and the
+        event is signed for the cells and queued before replying. The Forge OAuth tokens
+        are dropped so they aren't stored with it.
+        """
+        # Checked first, since verifying the token is the expensive part.
+        if shed_response := self.get_shed_response():
+            return shed_response
+
+        try:
+            invocation = authenticate_bitbucket_forge_request(
+                self.request, module_key=FORGE_PUSH_MODULE_KEY
+            )
+        except ForgeRequestError as e:
+            return HttpResponse(status=e.status)
+
+        workspace_uuid = push_workspace_uuid(self.get_request_body())
+        if workspace_uuid is None:
+            return HttpResponse(status=202)
+
+        integration = Integration.objects.get_or_none(
+            provider=self.provider, external_id=workspace_uuid, status=ObjectStatus.ACTIVE
+        )
+        # Only the installation that owns the integration may send it pushes.
+        if integration is None or forge_installation_id(integration) != invocation.installation_id:
+            return HttpResponse(status=202)
+
+        organizations = self.get_organizations_from_integration(integration)
+        if not organizations:
+            return HttpResponse(status=202)
+
+        signature = encode_webhook_delivery_signature(
+            self.request.get_full_path(),
+            self.request.headers.get("Authorization", ""),
+            self.request.body,
+        )
+        if signature is None:
+            # The cell would reject it unsigned, so have Forge retry instead.
+            logger.error("bitbucket.forge.push.unsigned", extra={"integration_id": integration.id})
+            return HttpResponse(status=503)
+
+        return self.get_response_from_webhookpayload(
+            cells=self.get_cells_from_organizations(organizations),
+            # Kept apart from the Connect webhooks' mailboxes, which are named by
+            # organization ID.
+            mailbox=MailboxName(self.provider, f"forge-{integration.id}"),
+            integration_id=integration.id,
+            header_overrides={
+                "X-Forge-OAuth-System": None,
+                "X-Forge-OAuth-User": None,
+                # Replaces any copy the caller sent.
+                WEBHOOK_DELIVERY_SIGNATURE_HEADER: signature,
+            },
+        )
+
     def get_response(self) -> HttpResponseBase:
         if self.view_class == BitbucketWebhookEndpoint:
             return self.get_bitbucket_webhook_response()
+        if self.view_class == BitbucketForgePushEndpoint:
+            return self.get_forge_push_response()
         return self.get_response_from_control_silo()
