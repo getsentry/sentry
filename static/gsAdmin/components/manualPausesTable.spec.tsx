@@ -1,7 +1,14 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {ManualPauseFixture} from 'getsentry-test/fixtures/manualPause';
-import {render, screen, waitFor, within} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  renderGlobalModal,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import {ManualPausesTable} from 'admin/components/manualPausesTable';
 
@@ -61,29 +68,44 @@ describe('ManualPausesTable', () => {
       ],
     });
 
-    render(<ManualPausesTable orgId={org.slug} projectId="1" />);
+    render(<ManualPausesTable orgId={org.slug} project={{id: '1', slug: 'frontend'}} />);
 
     const frontendRow = await screen.findByRole('row', {name: /frontend/});
     expect(within(frontendRow).queryByRole('link')).not.toBeInTheDocument();
     expect(mock).toHaveBeenCalledWith(
       url,
-      expect.objectContaining({data: expect.objectContaining({project: '1'})})
+      expect.objectContaining({query: expect.objectContaining({project: '1'})})
     );
   });
 
-  it('refetches when the project changes', async () => {
-    const mock = MockApiClient.addMockResponse({url, body: [ManualPauseFixture()]});
+  it('removes a pause and shows the pauses again', async () => {
+    const list = MockApiClient.addMockResponse({
+      url,
+      body: [
+        ManualPauseFixture({
+          id: '2',
+          project: {id: '1', slug: 'frontend'},
+          category: 'replay',
+        }),
+      ],
+    });
+    const remove = MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/projects/frontend/category-pauses/replay/`,
+      method: 'DELETE',
+      statusCode: 204,
+    });
 
-    const {rerender} = render(<ManualPausesTable orgId={org.slug} projectId="1" />);
-    expect(await screen.findByRole('row', {name: /All projects/})).toBeInTheDocument();
+    render(<ManualPausesTable orgId={org.slug} />);
+    renderGlobalModal();
 
-    rerender(<ManualPausesTable orgId={org.slug} projectId="2" />);
+    const row = await screen.findByRole('row', {name: /frontend/});
+    await userEvent.click(within(row).getByRole('button', {name: 'Remove pause'}));
+    expect(
+      await screen.findByRole('heading', {name: 'Remove Pause'})
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Remove Pause'}));
 
-    await waitFor(() =>
-      expect(mock).toHaveBeenLastCalledWith(
-        url,
-        expect.objectContaining({data: expect.objectContaining({project: '2'})})
-      )
-    );
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(remove).toHaveBeenCalled();
   });
 });

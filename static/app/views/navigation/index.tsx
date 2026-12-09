@@ -1,4 +1,4 @@
-import {useEffect} from 'react';
+import {useCallback, useEffect, useSyncExternalStore} from 'react';
 import {matchPath} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
@@ -113,6 +113,24 @@ interface NavigationProps {
   pageBannerHeight?: number;
 }
 
+function subscribeToWindowScroll(onChange: () => void) {
+  window.addEventListener('scroll', onChange, {passive: true});
+  return () => window.removeEventListener('scroll', onChange);
+}
+
+/**
+ * The part of the page banner still in view. The banner scrolls away with the
+ * window while the nav stays pinned, so the nav has to grow back into that
+ * space. Clamped at 0, so it stops re-rendering once the banner is gone.
+ */
+function useVisiblePageBannerHeight(pageBannerHeight: number) {
+  const getSnapshot = useCallback(
+    () => Math.max(0, pageBannerHeight - window.scrollY),
+    [pageBannerHeight]
+  );
+  return useSyncExternalStore(subscribeToWindowScroll, getSnapshot, getSnapshot);
+}
+
 function NavigationLayout({
   children,
   pageBannerHeight = 0,
@@ -122,6 +140,7 @@ function NavigationLayout({
   const {currentStepId} = useNavigationTour();
   const hoverProps = useResetActiveNavigationGroup();
   const {barTop} = useTopOffset();
+  const visiblePageBannerHeight = useVisiblePageBannerHeight(pageBannerHeight);
 
   return (
     <Flex
@@ -133,10 +152,11 @@ function NavigationLayout({
       height={
         layout === 'mobile'
           ? undefined
-          : // barTop (marquee) and pageBannerHeight (marquee + alerts) overlap, so
-            // max not sum; barTop also floors the height while pageBannerHeight's
-            // ResizeObserver still reports 0 on first paint.
-            `calc(100dvh - max(${barTop}, ${pageBannerHeight}px))`
+          : // barTop (fixed marquee) and the banner (marquee + alerts) overlap, so
+            // max not sum; barTop also floors the height once the alerts scroll
+            // away, and while the banner's ResizeObserver still reports 0 on
+            // first paint.
+            `calc(100dvh - max(${barTop}, ${visiblePageBannerHeight}px))`
       }
       style={{
         zIndex: currentStepId ? undefined : theme.zIndex.sidebarPanel,

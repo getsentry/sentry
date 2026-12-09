@@ -20,6 +20,8 @@ import {Button} from '@sentry/scraps/button';
 import {toast} from '@sentry/scraps/toast';
 
 import {ConfigStore} from 'sentry/stores/configStore';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {Dataset, EventTypes} from 'sentry/views/alerts/rules/metric/types';
 import {
   getInvestigationDetailQueryOptions,
   investigationExecutionDetailQueryOptions,
@@ -494,6 +496,73 @@ describe('Investigation detail', () => {
 
     expect(await screen.findByText('Manual investigation')).toBeInTheDocument();
     expect(screen.queryByRole('link', {name: 'View issue'})).not.toBeInTheDocument();
+  });
+
+  it('charts errors and links both rate inputs before the notebook has a report', async () => {
+    const statsUrl = '/organizations/org-slug/events-stats/';
+    const stats = MockApiClient.addMockResponse({
+      url: statsUrl,
+      body: {data: [[1767261600, [{count: 0}]]]},
+    });
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      body: InvestigationDetailFixture({
+        blocks: [],
+        source: {
+          type: 'manual',
+          ref: {},
+          revision: null,
+          highlightQuery: {
+            title: 'Error count · detector fired on errors per request',
+            projectId: '7',
+            start: '2026-01-01T09:00:00Z',
+            end: '2026-01-01T10:10:00Z',
+            snubaQuery: {
+              dataset: Dataset.ERRORS,
+              eventTypes: [],
+              environment: 'prod',
+              aggregate: 'count()',
+              query: '',
+              timeWindow: 60,
+            },
+            requestsQuery: {
+              dataset: Dataset.EVENTS_ANALYTICS_PLATFORM,
+              eventTypes: [EventTypes.TRACE_ITEM_SPAN],
+              environment: 'prod',
+              aggregate: 'count()',
+              query: 'is_transaction:true',
+              timeWindow: 60,
+            },
+          },
+        },
+      }),
+    });
+    const {queryClient} = renderView();
+    expect(await screen.findByRole('heading', {name: /Error count/})).toBeVisible();
+    const errors = new URL(
+      screen.getByRole('button', {name: 'Errors'}).getAttribute('href')!,
+      'https://example.org'
+    );
+    expect(errors.pathname).toContain('/errors/results/');
+    expect(errors.searchParams.getAll('field')).toEqual(['count()']);
+    expect(errors.searchParams.get('yAxis')).toBe('count()');
+    const href = screen.getByRole('button', {name: 'Requests'}).getAttribute('href')!;
+    const url = new URL(href, 'https://example.org');
+    expect(url.searchParams.get('project')).toBe('7');
+    expect(url.searchParams.get('query')).toBe('is_transaction:true');
+    await waitFor(() => expect(stats).toHaveBeenCalledTimes(1));
+
+    MockApiClient.addMockResponse({url: statsUrl, body: {data: [[1767261600, []]]}});
+    await act(() =>
+      queryClient.refetchQueries(
+        apiOptions.queryFilter('/organizations/$organizationIdOrSlug/events-stats/', {
+          path: {organizationIdOrSlug: organization.slug},
+        })
+      )
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', {name: /Error count/})).not.toBeInTheDocument()
+    );
   });
 
   it('renders the summary as one paragraph above the investigation details', async () => {
@@ -3200,6 +3269,100 @@ describe('Investigation detail', () => {
         prompt: 'How do you want to steer the investigation: "Summary"?',
       })
     );
+  });
+
+  it("shows a run's tool steps closed, with their calls folded behind a line that counts them", async () => {
+    const investigation = InvestigationDetailFixture();
+    investigation.blocks = [
+      {
+        ...investigation.blocks[0]!,
+        content: 'Previous successful result',
+        outputStatus: 'running',
+        output: null,
+        currentExecution: {
+          id: 'execution-2',
+          status: 'running',
+          startedAt: '2026-08-17T10:00:00Z',
+          completedAt: null,
+          error: null,
+        },
+      },
+    ];
+    const issueCall = (id: number, shortId: string, status: number) => ({
+      id,
+      kind: 'api' as const,
+      method: 'GET',
+      path: '/api/0/organizations/{organization_id_or_slug}/issues/{issue_id}/',
+      resolved_path: `/api/0/organizations/org-slug/issues/${shortId}/`,
+      path_params: {organization_id_or_slug: 'org-slug', issue_id: shortId},
+      status,
+      title: `Retrieving issue ${shortId}`,
+    });
+    MockApiClient.addMockResponse({url: detailUrl, body: investigation});
+    MockApiClient.addMockResponse({
+      url: `${detailUrl}blocks/block-1/executions/execution-2/`,
+      body: {
+        id: 'execution-2',
+        status: 'running',
+        blocks: [
+          {
+            id: 'step-1',
+            timestamp: '2026-08-17T10:00:01Z',
+            loading: false,
+            message: {
+              role: 'tool_use',
+              content: null,
+              thinking_content: 'Look at both issues before comparing them.',
+              tool_calls: [{id: 'execute-1', function: 'sentry_api_execute', args: '{}'}],
+            },
+            artifacts: [],
+            toolLinks: null,
+            toolResults: [
+              {
+                tool_call_id: 'execute-1',
+                tool_call_function: 'sentry_api_execute',
+                content: '',
+                structuredContent: {
+                  calls: [issueCall(1, 'JEST-1', 200), issueCall(2, 'JEST-2', 404)],
+                },
+              },
+            ],
+          },
+        ],
+        transcriptTruncated: false,
+        pendingUserInput: null,
+        partialMarkdown: null,
+        error: null,
+      },
+    });
+
+    renderView();
+
+    // Titled by what the agent did last, and closed even while the run works.
+    const thinking = await screen.findByRole('button', {name: /Retrieving issue JEST-2/});
+    expect(thinking).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      screen.getByText('Look at both issues before comparing them.')
+    ).not.toBeVisible();
+
+    await userEvent.click(thinking);
+    expect(screen.getByText('Look at both issues before comparing them.')).toBeVisible();
+    const calls = screen.getByRole('button', {name: '2 tool calls'});
+    expect(calls).toHaveAttribute('aria-expanded', 'false');
+
+    await userEvent.click(calls);
+    // The title links to what the call looked at, in place of a "View issue" chip.
+    expect(screen.getByRole('link', {name: /Retrieving issue JEST-1/})).toHaveAttribute(
+      'href',
+      '/organizations/org-slug/issues/JEST-1/'
+    );
+    expect(screen.queryByText('View issue')).not.toBeInTheDocument();
+    // A failed call has nothing to link to, and gives its status instead.
+    expect(
+      screen.queryByRole('link', {name: /Retrieving issue JEST-2/})
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('img', {name: 'Failed'})).toBeInTheDocument();
+    expect(screen.getByText('404')).toBeInTheDocument();
   });
 
   it('shows "Building chart…" for a query block\'s in-progress structured result instead of raw JSON', async () => {
