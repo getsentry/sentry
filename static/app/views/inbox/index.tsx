@@ -371,13 +371,7 @@ export default function Inbox() {
           trailingActions: {type: 'badge', element: <FeatureBadge type="alpha" />},
         }}
       />
-      <Stack
-        flex={1}
-        minHeight={0}
-        background="secondary"
-        overflow="hidden"
-        contain="size"
-      >
+      <Stack flex={1} minHeight={0} overflow="hidden" contain="size">
         <InboxContent />
       </Stack>
     </SentryDocumentTitle>

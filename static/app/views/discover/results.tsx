@@ -667,7 +667,7 @@ class ResultsContent extends Component<Props, State> {
             yAxis={yAxisArray}
             isHomepage={isHomepage}
           />
-          <ExploreBodySearch>
+          <Layout.Body flexGrow={0} padding={{xl: '0 lg', '3xl': '0 xl'}}>
             <Layout.Main width="full">
               {showUnparameterizedBanner ? <MetricsFallbackBanner /> : null}
               {error ? (
@@ -690,7 +690,10 @@ class ResultsContent extends Component<Props, State> {
               />
 
               {!hasDatasetSelectorFeature && <SampleDataAlert query={query} />}
-
+            </Layout.Main>
+          </Layout.Body>
+          <ExploreBodySearch>
+            <Layout.Main width="full">
               <DiscoverQueryControls
                 eventView={eventView}
                 handleSearch={this.handleSearch}
@@ -1416,7 +1419,6 @@ function DiscoverQueryControls({
         xl: 'auto minmax(0, 1fr) auto',
       }}
       align="center"
-      marginBottom="xl"
     >
       <Container area="filters" minWidth={0} justifySelf={{zero: 'stretch', sm: 'start'}}>
         <PageFilterBar>

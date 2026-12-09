@@ -197,8 +197,6 @@ const StyledTable = styled(TableCore, {
 })<{density: TableDensity; maxHeight?: CSS['maxHeight']; scrollable?: boolean}>`
   border: 1px solid ${p => p.theme.tokens.border.primary};
   border-radius: ${p => p.theme.radius.md};
-  border-collapse: separate;
-  border-spacing: 0;
   position: relative;
   margin: 0;
   width: 100%;

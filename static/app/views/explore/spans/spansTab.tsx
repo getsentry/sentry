@@ -107,13 +107,13 @@ function SpansTabOnboardingInner({
 
   return (
     <Fragment>
-      <ExploreBodySearch>
+      <Layout.Body flexGrow={0} background="primary" borderBottomColor="primary">
         <PageFilterBar condensed>
           <ProjectPageFilter />
           <EnvironmentPageFilter />
           <DatePageFilter {...datePageFilterProps} />
         </PageFilterBar>
-      </ExploreBodySearch>
+      </Layout.Body>
       <Layout.Body>
         <OnboardingContentSection>
           <ExploreQuotaExceededAlert referrer="spans-explore" traceItemDataset="spans" />
