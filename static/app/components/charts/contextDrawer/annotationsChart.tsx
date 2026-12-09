@@ -26,7 +26,6 @@ import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/p
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
 
 import type {AnnotationCategoryColors} from './annotationCategoryColors';
-import {ANNOTATION_LIST_PARSERS} from './useAnnotationListRows';
 
 const STACK_NAME = 'annotations';
 const FOCUS_AREA_NAME = 'focus';
@@ -47,8 +46,10 @@ function bucketedRange(interval: number, timeRange: TimeRange): TimeRange {
 }
 
 /**
- * The focus stays in the URL when the page time range changes, so clip it to
- * the chart's buckets. Any part past them would widen the X axis.
+ * Widens the focus to whole bars, since one from the main chart's band can be
+ * narrower than a bar here. The focus also stays in the URL when the page time
+ * range changes, so clip it to the chart's buckets. Any part past them would
+ * widen the X axis.
  */
 export function clipFocus(
   focus: TimeRange,
@@ -56,8 +57,8 @@ export function clipFocus(
   timeRange: TimeRange
 ): TimeRange | null {
   const bounds = bucketedRange(interval, timeRange);
-  const start = Math.max(focus.start, bounds.start);
-  const end = Math.min(focus.end, bounds.end);
+  const start = Math.max(Math.floor(focus.start / interval) * interval, bounds.start);
+  const end = Math.min(Math.ceil(focus.end / interval) * interval, bounds.end);
   return start < end ? {start, end} : null;
 }
 
@@ -139,7 +140,7 @@ export function AnnotationsChart({
   timeRange,
 }: AnnotationsChartProps) {
   const [{contextStart, contextEnd}, setFocusQuery] = useQueryStates(
-    {...ANNOTATION_FOCUS_PARSERS, contextPage: ANNOTATION_LIST_PARSERS.contextPage},
+    ANNOTATION_FOCUS_PARSERS,
     {history: 'replace'}
   );
   const {start: rangeStart, end: rangeEnd} = timeRange;
@@ -152,7 +153,7 @@ export function AnnotationsChart({
     useBarsPerAnnotationBucket(containerRef, (bounds.end - bounds.start) / intervalMs);
   const focusBucket = useCallback(
     ({start, end}: TimeRange) =>
-      void setFocusQuery({contextStart: start, contextEnd: end, contextPage: null}),
+      void setFocusQuery({contextStart: start, contextEnd: end}),
     [setFocusQuery]
   );
   const [hoveredChip, setHoveredChip] = useState<number | null>(null);

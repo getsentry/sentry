@@ -56,7 +56,7 @@ export function useChartLayers({
     enabled &&
     ANNOTATION_DATASETS.has(dataset) &&
     organization.features.includes('timeseries-annotations');
-  const stats = useAnnotationStats({dataset, interval, enabled: areAnnotationsEnabled});
+  const {stats} = useAnnotationStats({dataset, interval, enabled: areAnnotationsEnabled});
 
   const countedCategories = new Set(stats?.counts.map(({category}) => category));
   const hasReleases = countedCategories.has('release');

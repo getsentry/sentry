@@ -41,14 +41,14 @@ class HandleWorkflowRunEventsTest(TestCase):
         self.update = update_patch.start()
         self.addCleanup(update_patch.stop)
 
-    def create_run(self) -> WorkflowRun:
+    def create_run(self, input_type: str = "anomaly") -> WorkflowRun:
         run = WorkflowRun.objects.create(
             uuid=uuid4(),
             organization=self.organization,
             user_id=self.user.id,
             request_id=uuid4(),
             definition={},
-            checkpoint={},
+            checkpoint={"input": {"type": input_type}},
         )
         NotebookWorkflowRun.objects.create(
             organization=self.organization, run_id=run.uuid, notebook=self.investigation
@@ -260,6 +260,21 @@ class HandleWorkflowRunEventsTest(TestCase):
 
         (card,) = post.call_args.kwargs["metadata"].entities
         assert card.to_dict()["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
+
+    def test_nothing_is_posted_for_an_investigation_anomaly_detection_did_not_start(
+        self,
+    ) -> None:
+        NotebookWorkflowRun.objects.filter(run_id=self.workflow_run.uuid).delete()
+        self.workflow_run = self.create_run(input_type="manual")
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("A deploy broke checkout", "supported", 0.9))
+            self.finish_report()
+
+        post.assert_not_called()
 
     def test_nothing_is_posted_when_judge_supports_nothing(self) -> None:
         with (

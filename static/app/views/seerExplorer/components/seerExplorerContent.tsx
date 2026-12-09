@@ -15,7 +15,7 @@ import {skipToken, useQuery} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import type {ComposerValue} from '@sentry/scraps/composer';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {usePictureInPicture} from '@sentry/scraps/pictureInPicture';
 import {toast} from '@sentry/scraps/toast';
 
@@ -73,6 +73,7 @@ import {ChatPromptMessage} from './chat/chatPrompt';
 import {groupTranscript, ResponseGroup} from './chat/responseGroup';
 import {findLatestTodos} from './chat/toolUse';
 import {BlockComponent} from './chat';
+import {ChatModelPicker} from './chatModelPicker';
 import {ComposerAlertSlot, getComposerAlert} from './composerAlertSlot';
 import {EmptyState, getSuggestionsExitDelay} from './emptyState';
 import {useExplorerMenu} from './explorerMenu';
@@ -231,6 +232,7 @@ export function SeerExplorerContent({
     respondToUserInput,
     interruptRun,
     hasSentInterrupt,
+    chatModelSelection,
   } = useSeerExplorer();
 
   // Persist the input draft per-run so drawer closes / run switches
@@ -970,6 +972,20 @@ export function SeerExplorerContent({
           }
           inputValue={inputValue}
           canSendMessage={canSendMessage}
+          toolbarItems={
+            chatModelSelection?.selection ? (
+              <Container paddingRight="xs">
+                <ChatModelPicker
+                  selection={chatModelSelection.selection}
+                  defaultSelection={chatModelSelection.defaultSelection}
+                  followsDefault={chatModelSelection.followsDefault}
+                  models={chatModelSelection.models}
+                  onChange={chatModelSelection.setSelection}
+                  readOnly={chatModelSelection.readOnly}
+                />
+              </Container>
+            ) : null
+          }
           leadingToolbarItems={
             <Flex align="center">
               {toolbarMenu}
