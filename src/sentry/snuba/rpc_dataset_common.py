@@ -8,7 +8,8 @@ from typing import Any, cast
 
 import sentry_sdk
 from django.utils import timezone
-from google.protobuf.json_format import MessageToJson
+from google.protobuf.json_format import MessageToDict, MessageToJson
+from google.protobuf.message import Message
 from google.protobuf.timestamp_pb2 import Timestamp
 from sentry_protos.snuba.v1.attribute_conditional_aggregation_pb2 import (
     AttributeConditionalAggregation,
@@ -139,11 +140,21 @@ class TableQuery:
 TOP_EVENTS_REFERRER_SUFFIX = ".find-topn"
 
 
+def _result_size_default(value: object) -> object:
+    # Responses can hold protobuf messages, e.g. flex-time's page_token
+    if isinstance(value, Message):
+        return MessageToDict(value)
+    return json.better_default_encoder(value)
+
+
+_result_size_encoder = json.JSONEncoder(
+    separators=(",", ":"), ignore_nan=True, default=_result_size_default
+)
+
+
 def record_table_result_size(dataset: str, query: TableQuery, result: EAPResponse) -> None:
     try:
-        # page_token is a protobuf message (flex-time only), not part of the cacheable result
-        measured = {key: value for key, value in result.items() if key != "page_token"}
-        result_bytes = len(json.dumps(measured).encode())
+        result_bytes = len(_result_size_encoder.encode(result).encode())
         sentry_sdk.set_attribute("query.table.result_bytes", result_bytes)
         sentry_sdk.metrics.distribution(
             "events.table.result_bytes",
