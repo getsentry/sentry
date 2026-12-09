@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import datetime
 from urllib.parse import urlencode
 
 from sentry.models.eventattachment import EventAttachment
@@ -16,6 +17,7 @@ class GroupEventAttachmentsTest(APITestCase):
         event_id: str | None = None,
         file_name: str = "hello.png",
         group_id: int | None = None,
+        date_added: datetime | None = None,
     ) -> EventAttachment:
         if type is None:
             type = "event.attachment"
@@ -27,6 +29,7 @@ class GroupEventAttachmentsTest(APITestCase):
             type=type,
             name=file_name,
             blob_path=":File contents here",
+            **({"date_added": date_added} if date_added else {}),
         )
 
         return self.attachment
@@ -59,6 +62,30 @@ class GroupEventAttachmentsTest(APITestCase):
         assert response.status_code == 200, response.content
         assert len(response.data) == 1
         assert response.data[0]["id"] == str(attachment.id)
+
+    def test_paginates_with_total_hits(self) -> None:
+        self.login_as(user=self.user)
+
+        newest = self.create_attachment(file_name="newest.png", date_added=before_now(minutes=1))
+        middle = self.create_attachment(file_name="middle.png", date_added=before_now(minutes=2))
+        oldest = self.create_attachment(file_name="oldest.png", date_added=before_now(minutes=3))
+
+        with self.feature("organizations:event-attachments"):
+            response = self.client.get(self.path(), {"per_page": 2})
+
+        assert response.status_code == 200, response.content
+        assert response["X-Hits"] == "3"
+        assert [a["id"] for a in response.data] == [str(newest.id), str(middle.id)]
+        assert 'rel="next"; results="true"' in response["Link"]
+
+        next_cursor = self.get_cursor_headers(response)[1]
+        with self.feature("organizations:event-attachments"):
+            response = self.client.get(self.path(), {"per_page": 2, "cursor": next_cursor})
+
+        assert response.status_code == 200, response.content
+        assert response["X-Hits"] == "3"
+        assert [a["id"] for a in response.data] == [str(oldest.id)]
+        assert 'rel="next"; results="false"' in response["Link"]
 
     def test_filter(self) -> None:
         self.login_as(user=self.user)
