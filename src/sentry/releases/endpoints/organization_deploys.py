@@ -82,7 +82,7 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
             OrganizationParams.PROJECT,
-            GlobalParams.ENVIRONMENT,
+            DeployParams.ENVIRONMENT,
             DeployParams.START,
             DeployParams.END,
             DeployParams.STATS_PERIOD,
@@ -113,7 +113,11 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
         A deploy belongs to a release and is not stored per project. Filtering by `project`
         returns the deploys of every release that includes one of those projects, even if a
         deploy was created for only some of its release's projects. A `project` that does not
-        exist, or that the requesting user cannot access, returns a 403. An `environment` that
+        exist, or that the requesting user cannot access, returns a 403.
+
+        A deploy's environment is the name that was sent when the deploy was created. It can
+        differ from the environment on the events of the same code, so filtering by
+        `environment` can leave out deploys of code that runs there. An `environment` that
         does not exist returns a 404.
         """
         try:
