@@ -21,7 +21,6 @@ import type {Project} from 'sentry/types/project';
 import {getTitle} from 'sentry/utils/events';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
-import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {useReplayCountForIssues} from 'sentry/utils/replayCount/useReplayCountForIssues';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
@@ -32,6 +31,7 @@ import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
 import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
 
 const MAX_REPLAY_COUNT = 50;
+const MAX_ATTACHMENT_COUNT = 100;
 
 export function getGroupTitleTags({
   hasErrorUpsampling,
@@ -211,7 +211,6 @@ export function useGroupMetadataItems({
     activeAttachmentsTab: 'all',
     options: {placeholderData: keepPreviousData, fetchAllAvailable: true},
   });
-  const attachmentPagination = parseLinkHeader(attachments.pageLinks);
 
   const {getReplayCountForIssue} = useReplayCountForIssues({statsPeriod: '90d'});
   const replayCount = getReplayCountForIssue(group.id, group.issueCategory) ?? 0;
@@ -219,10 +218,8 @@ export function useGroupMetadataItems({
 
   return getGroupMetadataItems({
     attachments: {
-      count: attachments.attachments.length,
-      hasMore: Boolean(
-        attachmentPagination.next?.results || attachmentPagination.previous?.results
-      ),
+      count: Math.min(attachments.totalHits, MAX_ATTACHMENT_COUNT),
+      hasMore: attachments.totalHits > MAX_ATTACHMENT_COUNT,
     },
     baseUrl,
     culprit: getTitle(group).subtitle,

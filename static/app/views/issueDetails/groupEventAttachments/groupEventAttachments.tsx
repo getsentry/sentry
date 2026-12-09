@@ -26,7 +26,10 @@ import {
 import {GroupEventAttachmentsTable} from './groupEventAttachmentsTable';
 import {ScreenshotCard} from './screenshotCard';
 import {useDeleteGroupEventAttachment} from './useDeleteGroupEventAttachment';
-import {useGroupEventAttachments} from './useGroupEventAttachments';
+import {
+  GROUP_EVENT_ATTACHMENTS_PER_PAGE,
+  useGroupEventAttachments,
+} from './useGroupEventAttachments';
 
 type GroupEventAttachmentsProps = {group: Group; project: Project};
 
@@ -65,10 +68,9 @@ export function GroupEventAttachments({project, group}: GroupEventAttachmentsPro
     }
   }, [previouslyUsedAttachmentsTab, location, navigate]);
 
-  const {attachments, isPending, isError, pageLinks, refetch} = useGroupEventAttachments({
-    group,
-    activeAttachmentsTab,
-  });
+  const {attachments, isPending, isError, pageLinks, totalHits, refetch} =
+    useGroupEventAttachments({group, activeAttachmentsTab});
+  const showPagination = totalHits > GROUP_EVENT_ATTACHMENTS_PER_PAGE;
 
   const {mutate: deleteAttachment} = useDeleteGroupEventAttachment();
 
@@ -156,7 +158,7 @@ export function GroupEventAttachments({project, group}: GroupEventAttachmentsPro
       {activeAttachmentsTab === EventAttachmentFilter.SCREENSHOT
         ? screenshotGallery
         : attachmentsTable}
-      <NoMarginPagination {...getPaginationProps(pageLinks)} />
+      {showPagination ? <NoMarginPagination {...getPaginationProps(pageLinks)} /> : null}
     </Stack>
   );
 }

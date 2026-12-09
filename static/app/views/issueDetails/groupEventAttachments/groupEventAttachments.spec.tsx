@@ -83,7 +83,7 @@ describe('GroupEventAttachments', () => {
     await userEvent.click(screen.getByRole('radio', {name: 'Screenshots'}));
     expect(getAttachmentsMock).toHaveBeenCalledWith(
       '/organizations/org-slug/issues/group-id/attachments/',
-      expect.objectContaining({query: {screenshot: '1', environment: []}})
+      expect.objectContaining({query: {screenshot: '1', environment: [], per_page: '10'}})
     );
   });
 
@@ -115,7 +115,12 @@ describe('GroupEventAttachments', () => {
         expect(getAttachmentsMock).toHaveBeenLastCalledWith(
           '/organizations/org-slug/issues/group-id/attachments/',
           expect.objectContaining({
-            query: {...query, environment: ['production'], cursor: '2:0:0'},
+            query: {
+              ...query,
+              environment: ['production'],
+              cursor: '2:0:0',
+              per_page: '10',
+            },
           })
         );
       });
@@ -125,7 +130,12 @@ describe('GroupEventAttachments', () => {
         expect(getAttachmentsMock).toHaveBeenLastCalledWith(
           '/organizations/org-slug/issues/group-id/attachments/',
           expect.objectContaining({
-            query: {...query, environment: ['production'], ...filterQuery},
+            query: {
+              ...query,
+              environment: ['production'],
+              per_page: '10',
+              ...filterQuery,
+            },
           })
         );
       });
@@ -251,6 +261,72 @@ describe('GroupEventAttachments', () => {
     expect(screen.queryByText('12345678')).not.toBeInTheDocument();
   });
 
+  it('hides pagination when there are 10 or fewer attachments', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/org-slug/issues/${groupId}/attachments/`,
+      body: [EventAttachmentFixture()],
+      headers: {'X-Hits': '10'},
+    });
+    render(<GroupEventAttachments project={project} group={group} />, {
+      organization,
+      initialRouterConfig,
+    });
+
+    expect(await screen.findByText('12345678')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Next'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Previous'})).not.toBeInTheDocument();
+  });
+
+  it('pages through attachments when there are more than 10', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/org-slug/issues/${groupId}/attachments/`,
+      body: [EventAttachmentFixture()],
+      headers: {
+        'X-Hits': '11',
+        Link: '<https://sentry.io>; rel="previous"; results="false"; cursor="1700000000000:0:1", <https://sentry.io>; rel="next"; results="true"; cursor="1700000000000:0:0"',
+      },
+    });
+    const {router} = render(<GroupEventAttachments project={project} group={group} />, {
+      organization,
+      initialRouterConfig,
+    });
+
+    expect(await screen.findByRole('button', {name: 'Previous'})).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+
+    expect(router.location.query.cursor).toBe('1700000000000:0:0');
+  });
+
+  it('hides pagination after a delete brings the count down to 10', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/org-slug/issues/${groupId}/attachments/`,
+      body: [EventAttachmentFixture()],
+      headers: {
+        'X-Hits': '11',
+        Link: '<https://sentry.io>; rel="previous"; results="false"; cursor="1700000000000:0:1", <https://sentry.io>; rel="next"; results="true"; cursor="1700000000000:0:0"',
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: '/projects/org-slug/project-slug/events/12345678901234567890123456789012/attachments/1/',
+      method: 'DELETE',
+    });
+    render(<GroupEventAttachments project={project} group={group} />, {
+      organization,
+      initialRouterConfig,
+    });
+    renderGlobalModal();
+
+    expect(await screen.findByRole('button', {name: 'Next'})).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Delete'}));
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {name: 'Delete'})
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', {name: 'Next'})).not.toBeInTheDocument();
+    });
+  });
+
   it('filters by date/query on issue details', () => {
     ConfigStore.loadInitialData(ConfigFixture({user: UserFixture()}));
 
@@ -275,6 +351,7 @@ describe('GroupEventAttachments', () => {
           environment: ['staging'],
           query: 'user.email:leander.rodrigues@sentry.io',
           statsPeriod: '3d',
+          per_page: '10',
         },
       })
     );

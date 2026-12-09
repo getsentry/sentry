@@ -274,20 +274,32 @@ describe('useGroupMetadataItems', () => {
     await waitFor(() => expect(result.current[3]).toMatchObject({value: '1'}));
   });
 
-  it('marks attachments with a next page with a plus', async () => {
+  it('counts attachments across all pages', async () => {
     MockApiClient.addMockResponse({
       url: attachmentsUrl,
       body: [EventAttachmentFixture()],
-      headers: {
-        Link: '<https://sentry.io>; rel="previous"; results="false"; cursor="0:0:1", <https://sentry.io>; rel="next"; results="true"; cursor="0:20:0"',
-      },
+      headers: {'X-Hits': '100'},
     });
     const {result} = renderHookWithProviders(
       () => useGroupMetadataItems({group, project}),
       {organization, additionalWrapper: Providers}
     );
 
-    await waitFor(() => expect(result.current[3]).toMatchObject({value: '1+'}));
+    await waitFor(() => expect(result.current[3]).toMatchObject({value: '100'}));
+  });
+
+  it('marks more than 100 attachments with a plus', async () => {
+    MockApiClient.addMockResponse({
+      url: attachmentsUrl,
+      body: [EventAttachmentFixture()],
+      headers: {'X-Hits': '101'},
+    });
+    const {result} = renderHookWithProviders(
+      () => useGroupMetadataItems({group, project}),
+      {organization, additionalWrapper: Providers}
+    );
+
+    await waitFor(() => expect(result.current[3]).toMatchObject({value: '100+'}));
     expect(result.current[3]).toMatchObject({
       to: {pathname: expect.stringContaining('/attachments/')},
     });

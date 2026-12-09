@@ -8,6 +8,8 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/issueDetailsEventsQuery';
 import {useEventQuery} from 'sentry/views/issueDetails/hooks/useEventQuery';
 
+export const GROUP_EVENT_ATTACHMENTS_PER_PAGE = 10;
+
 interface UseGroupEventAttachmentsOptions {
   activeAttachmentsTab: 'all' | 'onlyCrash' | 'screenshot';
   group: Group;
@@ -63,7 +65,9 @@ export function fetchGroupEventAttachmentsApiOptions({
   end,
   statsPeriod,
 }: FetchGroupEventAttachmentsApiOptionsParams) {
-  const query: GroupEventAttachmentsQuery = {};
+  const query: GroupEventAttachmentsQuery = {
+    per_page: String(GROUP_EVENT_ATTACHMENTS_PER_PAGE),
+  };
 
   if (environment) {
     query.environment = environment;
@@ -142,11 +146,14 @@ export function useGroupEventAttachments({
     select: selectJsonWithHeaders,
   });
 
+  const totalHits = data ? Number(data.headers['X-Hits'] ?? data.json.length) : 0;
+
   return {
     attachments: data?.json ?? [],
     isPending,
     isError,
     pageLinks: data?.headers.Link ?? null,
+    totalHits,
     refetch,
   };
 }
