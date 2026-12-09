@@ -16,6 +16,7 @@ import {
   shouldScaleAlertChart,
 } from 'sentry/views/alerts/utils';
 import {isCrashFreeAlert} from 'sentry/views/detectors/utils/isCrashFreeAlert';
+import {shiftSeriesToBucketEnd} from 'sentry/views/detectors/utils/shiftSeriesToBucketEnd';
 
 import type {MetricDetectorChartData} from './metricDetectorChartOptions';
 
@@ -95,13 +96,18 @@ export function getHigherResolutionMetricDetectorChartOption(
   const dataSource = detector.dataSources[0];
   const snubaQuery = dataSource.queryObj.snubaQuery;
 
-  const series: AreaChartSeries[] = timeseriesData.map(s => s);
+  const timeseriesDataAtBucketEnd = shiftSeriesToBucketEnd(
+    timeseriesData,
+    snubaQuery.timeWindow
+  );
+
+  const series: AreaChartSeries[] = timeseriesDataAtBucketEnd.map(s => s);
   const colors = theme.chart.getColorPalette(0);
   // Ensure series data appears below incident/mark lines
   series[0]!.z = 1;
   series[0]!.color = colors[0];
 
-  const dataArr = timeseriesData[0]!.data;
+  const dataArr = timeseriesDataAtBucketEnd[0]!.data;
 
   let maxSeriesValue = Number.NEGATIVE_INFINITY;
   let minSeriesValue = Number.POSITIVE_INFINITY;
@@ -258,7 +264,7 @@ export function getHigherResolutionMetricDetectorChartOption(
   const yAxis: YAXisComponentOption = {
     axisLabel: {
       formatter: (value: number) =>
-        alertAxisFormatter(value, timeseriesData[0]!.seriesName, snubaQuery.aggregate),
+        alertAxisFormatter(value, series[0]!.seriesName, snubaQuery.aggregate),
     },
     max: isCrashFreeAlert(snubaQuery.dataset)
       ? 100

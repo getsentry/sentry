@@ -25,6 +25,8 @@ const eventsChartData = {
 
 const eventsDataSource = SnubaQueryDataSourceFixture();
 
+const ONE_DAY_SECONDS = 24 * 60 * 60;
+
 const crashFreeDataSource = SnubaQueryDataSourceFixture({
   queryObj: {
     ...eventsDataSource.queryObj,
@@ -32,6 +34,7 @@ const crashFreeDataSource = SnubaQueryDataSourceFixture({
       ...eventsDataSource.queryObj.snubaQuery,
       aggregate: SessionsAggregate.CRASH_FREE_SESSIONS,
       dataset: Dataset.METRICS,
+      timeWindow: ONE_DAY_SECONDS,
     },
   },
 });
@@ -85,11 +88,10 @@ describe('makeMetricDetectorCharts', () => {
     });
   });
 
-  it.each([
-    ChartType.SLACK_METRIC_DETECTOR_SESSIONS,
-    ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS,
-  ])('draws the crash free rate from the session response for %s', chartType => {
-    const {series} = findChart(chartType).getOption(sessionsChartData);
+  it('draws the crash free rate at the start of each bucket in the standard chart', () => {
+    const standardChart = findChart(ChartType.SLACK_METRIC_DETECTOR_SESSIONS);
+
+    const {series} = standardChart.getOption(sessionsChartData);
 
     expect(series).toEqual(
       expect.arrayContaining([
@@ -98,6 +100,26 @@ describe('makeMetricDetectorCharts', () => {
           data: [
             ['2021-03-17T00:00:00Z', 100],
             ['2021-03-18T00:00:00Z', 100],
+          ],
+        }),
+      ])
+    );
+  });
+
+  it('draws the crash free rate at the end of each bucket in the higher resolution chart', () => {
+    const higherResolutionChart = findChart(
+      ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS
+    );
+
+    const {series} = higherResolutionChart.getOption(sessionsChartData);
+
+    expect(series).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'Crash Free Session Rate',
+          data: [
+            [Date.parse('2021-03-18T00:00:00Z'), 100],
+            [Date.parse('2021-03-19T00:00:00Z'), 100],
           ],
         }),
       ])
