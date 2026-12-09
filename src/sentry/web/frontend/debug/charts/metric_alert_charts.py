@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.http import HttpRequest, HttpResponse
 from django.views.generic import View
 
@@ -5,6 +7,11 @@ from sentry.charts import backend as charts
 from sentry.charts.types import ChartType
 from sentry.seer.anomaly_detection.types import AnomalyType
 from sentry.web.frontend.base import internal_cell_silo_view
+from sentry.web.frontend.debug.charts.metric_detector_examples import (
+    MetricDetectorExample,
+    build_crash_free_metric_detector_example,
+    build_metric_detector_examples,
+)
 from sentry.web.frontend.debug.mail import MailPreview
 
 HIGHER_RESOLUTION_SLACK_CHART_WIDTH = 600
@@ -179,9 +186,8 @@ detector = {
         "organizationId": "1",
         "logicType": "any",
         "conditions": [
-            {"id": "4228102", "type": "gt", "comparison": 1, "conditionResult": 50},
-            {"id": "4228104", "type": "gt", "comparison": 2, "conditionResult": 75},
-            {"id": "4228106", "type": "lte", "comparison": 1, "conditionResult": 0},
+            {"id": "4228104", "type": "gt", "comparison": 8, "conditionResult": 75},
+            {"id": "4228106", "type": "lte", "comparison": 3, "conditionResult": 0},
         ],
         "actions": [],
     },
@@ -203,7 +209,7 @@ open_periods = {
     ],
     "openPeriods": [
         {
-            "id": "551505189",  # this ID renders on the vertical line indicating the beginning of an open period
+            "id": "551505189",
             "start": "2022-04-21T20:29:34.982805Z",
             "end": None,
             "isOpen": True,
@@ -212,7 +218,7 @@ open_periods = {
                 {
                     "id": "51146949",
                     "type": "opened",
-                    "value": "medium",
+                    "value": "high",
                     "dateCreated": "2022-04-21T20:29:34.982805Z",
                 }
             ],
@@ -437,7 +443,7 @@ metric_alert_with_anomalies["anomalies"] = [
     },
 ]
 
-crash_free_metric_alert = {
+crash_free_metric_alert: dict[str, Any] = {
     "sessionResponse": {
         "start": "2022-05-06T13:00:00Z",
         "end": "2022-05-06T19:50:00Z",
@@ -511,25 +517,24 @@ crash_free_metric_alert = {
 }
 
 
+def render_metric_detector_example(example: MetricDetectorExample) -> dict[str, str | int]:
+    return {
+        "chart": charts.generate_chart(example.chart_type, example.chart_data),
+        "title": example.title,
+        "width": HIGHER_RESOLUTION_SLACK_CHART_WIDTH,
+    }
+
+
 @internal_cell_silo_view
 class DebugMetricAlertChartRendererView(View):
     def get(self, request: HttpRequest) -> HttpResponse:
-        ret: list[dict[str, str | int]] = []
-        ret.append(
-            {
-                "chart": charts.generate_chart(ChartType.SLACK_METRIC_ALERT_EVENTS, metric_alert),
-                "title": "Slack metric alert events",
-            }
-        )
-        ret.append(
-            {
-                "chart": charts.generate_chart(
-                    ChartType.SLACK_METRIC_DETECTOR_EVENTS, open_periods
-                ),
-                "title": "Slack open period events",
-            }
-        )
-        ret.append(
+        metric_detector_examples = [
+            *build_metric_detector_examples(),
+            build_crash_free_metric_detector_example(crash_free_metric_alert["sessionResponse"]),
+        ]
+
+        production_charts: list[dict[str, str | int]] = []
+        production_charts.append(
             {
                 "chart": charts.generate_chart(
                     ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS, open_periods
@@ -538,7 +543,18 @@ class DebugMetricAlertChartRendererView(View):
                 "width": HIGHER_RESOLUTION_SLACK_CHART_WIDTH,
             }
         )
-        ret.append(
+        production_charts.extend(
+            render_metric_detector_example(example) for example in metric_detector_examples
+        )
+
+        unused_charts: list[dict[str, str | int]] = []
+        unused_charts.append(
+            {
+                "chart": charts.generate_chart(ChartType.SLACK_METRIC_ALERT_EVENTS, metric_alert),
+                "title": "Slack metric alert events",
+            }
+        )
+        unused_charts.append(
             {
                 "chart": charts.generate_chart(
                     ChartType.SLACK_METRIC_ALERT_SESSIONS, crash_free_metric_alert
@@ -546,7 +562,7 @@ class DebugMetricAlertChartRendererView(View):
                 "title": "Slack metric alert sessions crash free",
             }
         )
-        ret.append(
+        unused_charts.append(
             {
                 "chart": charts.generate_chart(
                     ChartType.SLACK_METRIC_ALERT_EVENTS, metric_alert_with_anomalies
@@ -558,5 +574,5 @@ class DebugMetricAlertChartRendererView(View):
         return MailPreview(
             html_template="sentry/debug/chart-renderer.html",
             text_template="sentry/debug/chart-renderer.txt",
-            context={"charts": ret},
+            context={"charts": production_charts, "unused_charts": unused_charts},
         ).render(request)
