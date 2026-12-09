@@ -19,6 +19,7 @@ from sentry.sentry_apps.models.sentry_app_installation_token import SentryAppIns
 from sentry.service_accounts.audit import token_audit_log_data
 from sentry.service_accounts.models import ServiceAccountToken
 from sentry.types.token import AuthTokenType
+from sentry.utils import metrics
 from sentry.utils.audit import create_system_audit_entry
 from sentry.utils.security.orgauthtoken_token import hash_token
 
@@ -59,6 +60,17 @@ class ExposedToken:
     token_type: str
     hashes: frozenset[str]
     plaintexts: frozenset[str] = frozenset()
+
+    @classmethod
+    def recognize(cls, token: str) -> Self | None:
+        """
+        Like `from_plaintext`, but None when `token` isn't shaped like a Sentry
+        token, prefixed or legacy, instead of reading it as a legacy one.
+        """
+        token = token.strip()
+        if token.startswith(tuple(AuthTokenType)) or _SHA256_HEX.fullmatch(token):
+            return cls.from_plaintext(token)
+        return None
 
     @classmethod
     def from_plaintext(cls, token: str) -> Self:
@@ -272,6 +284,7 @@ def _revocation_transaction(
             raise
         # The revocation and its outboxes are committed, so the replicas catch up
         # the next time the outboxes drain.
+        metrics.incr("exposed_tokens.outbox_flush_failure")
         logger.warning("exposed_tokens.outbox-flush-failure", exc_info=True)
 
 

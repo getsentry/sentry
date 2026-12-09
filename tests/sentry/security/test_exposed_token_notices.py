@@ -303,6 +303,36 @@ class ExposedTokenNoticesTest(TestCase):
             ExposedTokenNotificationStatus.SENT,
         ]
 
+    def test_notice_queued_for_some_owners_counts_as_sent(self) -> None:
+        self.create_member(
+            organization=self.organization,
+            user=self.create_user("second-owner@example.com"),
+            role="owner",
+        )
+        token, _ = self.create_org_token(self.organization.id, "ci")
+        self.revoke([token])
+        real_delay = send_email_control.delay
+
+        def broker_down(**kwargs: Any) -> None:
+            raise ConnectionError
+
+        # Queueing fails for one of the two owners.
+        sends: Iterator[Callable[..., Any]] = iter([broker_down, real_delay])
+        with (
+            self.tasks(),
+            patch.object(send_email_control, "delay", lambda **kwargs: next(sends)(**kwargs)),
+        ):
+            summary = send_exposed_token_notices(REFERENCE, dry_run=False)
+            # A later run doesn't mail the owner who already has it.
+            send_exposed_token_notices(REFERENCE, dry_run=False)
+
+        assert summary == NoticeSummary(sent=1)
+        assert len(mail.outbox) == 1
+        assert (
+            ExposedTokenRevocation.objects.get().notification_status
+            == ExposedTokenNotificationStatus.SENT
+        )
+
     def test_rows_claimed_by_another_run_are_not_resent(self) -> None:
         first, _ = self.create_org_token(self.organization.id, "ci")
         second, _ = self.create_org_token(self.organization.id, "deploys")
