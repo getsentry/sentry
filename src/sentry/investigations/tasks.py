@@ -37,6 +37,8 @@ BROAD_SCAN_NODE = "broad_scan"
 # Anomaly verification's last step. Its final_verdict is the verdict after the skeptic's attack.
 SKEPTIC_NODE = "verdict_skeptic"
 HYPOTHESIS_KEY_PREFIX = "hypothesis-"
+# The input type of the investigations anomaly detection starts.
+ANOMALY_INPUT_TYPE = "anomaly"
 
 
 def enqueue_workflow_run_events(run_id: int) -> None:
@@ -129,6 +131,14 @@ def _get_succeeded_nodes(events: list[WorkflowRunEvent]) -> set[str]:
     }
 
 
+def _get_alert_channel(run: WorkflowRun) -> str | None:
+    """The Slack channel for the run's alert. Only anomaly detection's investigations have one."""
+    workflow_input = run.checkpoint.get("input")
+    if not isinstance(workflow_input, dict) or workflow_input.get("type") != ANOMALY_INPUT_TYPE:
+        return None
+    return run.organization.get_option("sentry:first_class_slack_seer_channel")
+
+
 def _get_investigation(run_id: int) -> tuple[WorkflowRun, Notebook] | None:
     run = WorkflowRun.objects.select_related("organization").get_or_none(id=run_id)
     if run is None or not features.has(
@@ -212,7 +222,7 @@ def announce_workflow_report(run_id: int) -> None:
         return
     run, investigation = found
     organization = run.organization
-    channel_id = organization.get_option("sentry:first_class_slack_seer_channel")
+    channel_id = _get_alert_channel(run)
     if not channel_id:
         return
     integrations = integration_service.get_integrations(
