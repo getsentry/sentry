@@ -40,18 +40,20 @@ runs only in cells, and investigations build connections there too. As a result,
 
 ## Workload Identity
 
-Configure the AWS SDK credential chain of Sentry's cell workloads to resolve a
-Sentry-owned IAM workload role. On an OIDC-enabled workload, this can use
-`AWS_ROLE_ARN` and `AWS_WEB_IDENTITY_TOKEN_FILE`, with the AWS OIDC provider and
-role trust policy provisioned by infrastructure. A supported AWS SDK assume-role
-profile or workload credential provider can also supply this identity. Every
-workload that verifies the role, builds monitoring connections, or handles token
-refreshes needs that identity, along with
-egress to STS and AWS Sign-In (`https://{region}.oauth.signin.aws`) in every
-supported MCP region. Seer needs no AWS configuration.
+Each cell's workload proves its identity to AWS with a Google ID token for its GetSentry
+GCP service account. `_workload_credentials` in `client.py` fetches the token from the
+GKE metadata server (audience `sts.amazonaws.com`) and calls
+`sts:AssumeRoleWithWebIdentity` on a Sentry-owned IAM role, which the AWS SDK
+credential chain cannot do on its own because a Google ID token is not a mountable
+file. The AWS OIDC trust, one role per cell, is provisioned in getsentry/ops. It must
+match the audience and the service account the cell runs as. Every workload that
+verifies the role, builds monitoring connections, or handles token refreshes needs
+that identity, along with egress to the GKE metadata server, STS and AWS Sign-In
+(`https://{region}.oauth.signin.aws`) in every supported MCP region. Seer needs no
+AWS configuration.
 
-Set `aws-seer.principal-arn` to that role's IAM ARN. The option asserts the
-expected identity; it does not provide credentials. Sentry calls
+Set `aws-seer.principal-arn` to that role's IAM ARN. It is the role the workload
+assumes, and the one customer trust policies name. Sentry calls
 `GetCallerIdentity` before assuming a customer role and refuses credentials
 resolving to a different account or role. The workload role needs
 `sts:AssumeRole` on the customer roles; each customer role must trust it and

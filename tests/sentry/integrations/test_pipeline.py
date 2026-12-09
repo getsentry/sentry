@@ -878,6 +878,14 @@ class AwsApiPipelineTest(APITestCase):
             assume_test_silo_mode(SiloMode.CELL),
             override_settings(SEER_GHE_ENCRYPT_KEY=Fernet.generate_key().decode()),
             patch("sentry.integrations.aws.client.boto3.client", return_value=sts),
+            patch(
+                "sentry.integrations.aws.client._workload_credentials",
+                return_value={
+                    "aws_access_key_id": "source",
+                    "aws_secret_access_key": "source-secret",
+                    "aws_session_token": "source-session",
+                },
+            ),
             responses.RequestsMock(assert_all_requests_are_fired=False) as signin,
         ):
             signin.post(

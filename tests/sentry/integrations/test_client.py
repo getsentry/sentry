@@ -12,6 +12,7 @@ import responses
 from botocore.stub import Stubber
 from cryptography.fernet import Fernet
 from django.test import override_settings
+from google.auth.exceptions import TransportError
 from requests import Response
 from requests.exceptions import ConnectionError, HTTPError, Timeout
 from requests.sessions import Session
@@ -24,10 +25,12 @@ from sentry.integrations.aws.client import (
     AWS_ROLE_ACCESS_MESSAGE,
     AWS_STATUS_CONNECTED,
     AWS_STATUS_ERROR,
+    AWS_WORKLOAD_TOKEN_AUDIENCE,
     SEER_SESSION_POLICY,
     AwsMcpTokenAccessError,
     AwsRoleAccessError,
     AwsVerifyConnectionResult,
+    _workload_credentials,
     build_cloudformation_template,
     get_mcp_url,
     issue_seer_token,
@@ -573,6 +576,14 @@ def aws_sts() -> Iterator[Stubber]:
     with (
         Stubber(client) as stubber,
         mock.patch("sentry.integrations.aws.client.boto3.client", return_value=client),
+        mock.patch(
+            "sentry.integrations.aws.client._workload_credentials",
+            return_value={
+                "aws_access_key_id": "source",
+                "aws_secret_access_key": "source-secret",
+                "aws_session_token": "source-session",
+            },
+        ),
         override_options({"aws-seer.principal-arn": AWS_TEST_PRINCIPAL_ARN}),
         override_settings(SEER_GHE_ENCRYPT_KEY=AWS_TEST_ENCRYPT_KEY),
     ):
@@ -860,3 +871,67 @@ def test_aws_cloudformation_provisions_scoped_machine_identity() -> None:
     assert "cloudwatch:GetMetricData" in actions
     assert not set(actions) & {"iam:*", "secretsmanager:GetSecretValue", "ssm:GetParameter", "*"}
     assert template["Outputs"]["RoleArn"]["Value"] == {"Fn::GetAtt": ["SeerRole", "Arn"]}
+
+
+@pytest.fixture
+def aws_web_identity() -> Iterator[Stubber]:
+    client = boto3.client(
+        "sts", region_name="us-east-1", aws_access_key_id="x", aws_secret_access_key="x"
+    )
+    with (
+        Stubber(client) as stubber,
+        mock.patch("sentry.integrations.aws.client.boto3.client", return_value=client),
+    ):
+        yield stubber
+        stubber.assert_no_pending_responses()
+
+
+def test_aws_workload_credentials_exchange_the_google_id_token(aws_web_identity: Stubber) -> None:
+    aws_web_identity.add_response(
+        "assume_role_with_web_identity",
+        {
+            "Credentials": {
+                "AccessKeyId": "ASIAWORKLOADEXAMPLE1",
+                "SecretAccessKey": "workload-secret",
+                "SessionToken": "workload-session",
+                "Expiration": datetime.now(UTC) + timedelta(minutes=15),
+            }
+        },
+        {
+            "RoleArn": AWS_TEST_PRINCIPAL_ARN,
+            "RoleSessionName": "SentryCellWorkload",
+            "WebIdentityToken": "google-id-token",
+            "DurationSeconds": 900,
+        },
+    )
+    with mock.patch(
+        "sentry.integrations.aws.client.google_id_token.fetch_id_token",
+        return_value="google-id-token",
+    ) as fetch_id_token:
+        credentials = _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)
+    assert fetch_id_token.call_args.args[1] == AWS_WORKLOAD_TOKEN_AUDIENCE
+    assert credentials == {
+        "aws_access_key_id": "ASIAWORKLOADEXAMPLE1",
+        "aws_secret_access_key": "workload-secret",
+        "aws_session_token": "workload-session",
+    }
+
+
+@pytest.mark.parametrize("failure", ["google", "aws"])
+def test_aws_workload_identity_failures_are_not_configured(
+    aws_web_identity: Stubber, failure: str
+) -> None:
+    if failure == "aws":
+        aws_web_identity.add_client_error(
+            "assume_role_with_web_identity", "InvalidIdentityToken", "private diagnostic"
+        )
+        fetch_id_token = mock.Mock(return_value="google-id-token")
+    else:
+        fetch_id_token = mock.Mock(side_effect=TransportError("private diagnostic"))
+    with mock.patch(
+        "sentry.integrations.aws.client.google_id_token.fetch_id_token", fetch_id_token
+    ):
+        with pytest.raises(IntegrationConfigurationError) as excinfo:
+            _workload_credentials("us-east-1", AWS_TEST_PRINCIPAL_ARN)
+    assert "private diagnostic" not in str(excinfo.value.message)
+    assert "not configured" in str(excinfo.value.message)

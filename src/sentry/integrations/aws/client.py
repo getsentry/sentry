@@ -16,6 +16,9 @@ from botocore.client import Config
 from botocore.credentials import Credentials
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 from django.conf import settings
+from google.auth.exceptions import GoogleAuthError
+from google.auth.transport.requests import Request as GoogleAuthRequest
+from google.oauth2 import id_token as google_id_token
 from requests.exceptions import RequestException
 
 from sentry import options
@@ -117,6 +120,11 @@ SEER_SESSION_POLICY = orjson.dumps(
     }
 ).decode()
 SEER_SESSION_SECONDS = 900
+# The audience of the Google ID token that proves a cell's identity to AWS. It must match
+# the `oaud` condition on the cell roles' trust policy in getsentry/ops.
+AWS_WORKLOAD_TOKEN_AUDIENCE = "sts.amazonaws.com"
+# The workload session only has to outlast one operation; 900 is STS's minimum.
+AWS_WORKLOAD_SESSION_SECONDS = 900
 
 
 def _parse_iam_role_arn(value: Any) -> str:
@@ -209,19 +217,54 @@ class AwsMcpTokenAccessError(IntegrationError):
     """AWS refused to issue the customer role's session an AWS MCP token."""
 
 
-@contextmanager
-def _sts_client(region: str, principal_arn: str) -> Iterator[Any]:
-    """An STS client that is known to act as the configured workload role.
-
-    `aws-seer.principal-arn` asserts an identity; it is not a credential source. The
-    SDK credential chain must already resolve to that role.
-    """
-    client = boto3.client(
+def _new_sts_client(region: str, **credentials: str) -> Any:
+    return boto3.client(
         "sts",
         region_name=region,
         endpoint_url=f"https://sts.{region}.amazonaws.com",
         config=Config(connect_timeout=5, read_timeout=10, retries={"max_attempts": 0}),
+        **credentials,
     )
+
+
+def _workload_credentials(region: str, principal_arn: str) -> dict[str, str]:
+    """Exchange this cell's Google ID token for its AWS workload role.
+
+    Cells run on GKE, so the workload's identity is its Google service account. Unlike a
+    Kubernetes service account token, a Google ID token is not a file the pod can mount,
+    so the AWS SDK credential chain cannot find it; fetch it from the metadata server.
+    The returned keyword arguments are for `_new_sts_client`.
+    """
+    try:
+        token = google_id_token.fetch_id_token(GoogleAuthRequest(), AWS_WORKLOAD_TOKEN_AUDIENCE)
+        client = _new_sts_client(region)
+        try:
+            credentials = client.assume_role_with_web_identity(
+                RoleArn=principal_arn,
+                RoleSessionName="SentryCellWorkload",
+                WebIdentityToken=token,
+                DurationSeconds=AWS_WORKLOAD_SESSION_SECONDS,
+            )["Credentials"]
+        finally:
+            client.close()
+    except (GoogleAuthError, BotoCoreError, ClientError):
+        logger.exception("aws.workload_identity_unavailable")
+        raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE) from None
+    return {
+        "aws_access_key_id": credentials["AccessKeyId"],
+        "aws_secret_access_key": credentials["SecretAccessKey"],
+        "aws_session_token": credentials["SessionToken"],
+    }
+
+
+@contextmanager
+def _sts_client(region: str, principal_arn: str) -> Iterator[Any]:
+    """An STS client that acts as the configured workload role, verified by its identity.
+
+    `aws-seer.principal-arn` is the role the cell's Google identity assumes. The identity
+    check guards against a credential that resolves to anything else.
+    """
+    client = _new_sts_client(region, **_workload_credentials(region, principal_arn))
     try:
         try:
             caller_arn = client.get_caller_identity()["Arn"]
