@@ -192,16 +192,20 @@ def handle_alert_events(*, run_id: int, succeeded: set[str]) -> None:
     at_most_once=True,
 )
 def announce_investigation_alert(run_id: int) -> None:
-    if _is_verified_noise(run_id) or get_alert_lines(run_id) is None:
-        return
     found = _get_investigation(run_id)
-    if found is None:
+    if (
+        # The org doesn't have the flag, or the run has no investigation.
+        found is None
+        # Only anomaly detection's investigations have a channel.
+        or not (channel_id := _get_alert_channel(found[0]))
+        # Anomaly verification called the anomaly noise.
+        or _is_verified_noise(run_id)
+        # No supported finding that the judge said is worth an alert.
+        or (lines := get_alert_lines(run_id)) is None
+    ):
         return
     run, investigation = found
     organization = run.organization
-    channel_id = _get_alert_channel(run)
-    if not channel_id:
-        return
     integrations = integration_service.get_integrations(
         organization_id=organization.id,
         providers=[IntegrationProviderSlug.SLACK_STAGING.value],
@@ -219,6 +223,7 @@ def announce_investigation_alert(run_id: int) -> None:
         run=run,
         integration_id=min(integration.id for integration in integrations),
         channel_id=channel_id,
+        lines=lines,
     )
     send_investigation_alert_replies.delay(run_id)
 

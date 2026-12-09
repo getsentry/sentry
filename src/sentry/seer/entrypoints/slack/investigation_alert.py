@@ -19,7 +19,6 @@ from sentry.integrations.slack.work_objects.investigations import (
     DISPLAY_TYPE,
     ENTITY_TYPE,
     get_investigation_chart,
-    get_next_steps,
     get_trigger_name,
 )
 from sentry.integrations.utils.metrics import EventLifecycle
@@ -29,7 +28,7 @@ from sentry.investigations.types import NEXT_STEPS_NODE
 from sentry.locks import locks
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.project import Project
-from sentry.notebooks.models import Notebook, NotebookWorkflowRun
+from sentry.notebooks.models import Notebook
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.notifications.platform.target import IntegrationNotificationTarget
 from sentry.notifications.platform.types import (
@@ -70,7 +69,12 @@ class AlertLines(TypedDict):
 
 
 def post_investigation_alert(
-    *, investigation: Notebook, run: WorkflowRun, integration_id: int, channel_id: str
+    *,
+    investigation: Notebook,
+    run: WorkflowRun,
+    integration_id: int,
+    channel_id: str,
+    lines: AlertLines,
 ) -> None:
     workflow_run_id = str(run.uuid)
     with SlackEntrypointEventLifecycleMetric(
@@ -92,6 +96,7 @@ def post_investigation_alert(
                     run=run,
                     integration_id=integration_id,
                     channel_id=channel_id,
+                    lines=lines,
                     lifecycle=lifecycle,
                 )
         except UnableToAcquireLock:
@@ -104,13 +109,11 @@ def _post_once(
     run: WorkflowRun,
     integration_id: int,
     channel_id: str,
+    lines: AlertLines,
     lifecycle: EventLifecycle,
 ) -> None:
     workflow_run_id = str(run.uuid)
     if _get_announced_threads(investigation_id=investigation.id, workflow_run_id=workflow_run_id):
-        return
-    lines = get_alert_lines(run.id)
-    if lines is None:
         return
     install = _get_install(
         integration_id=integration_id, organization_id=investigation.organization_id
@@ -162,7 +165,7 @@ def send_alert_replies(*, investigation: Notebook, run: WorkflowRun) -> None:
     workflow_run_id = str(run.uuid)
     replies = {
         "participants_sent": _get_participants_text(run),
-        "next_steps_sent": _get_next_step_text(investigation=investigation, run=run),
+        "next_steps_sent": _get_next_step_text(run),
     }
     with SlackEntrypointEventLifecycleMetric(
         interaction_type=SlackEntrypointInteractionType.SEND_THREAD_UPDATE,
@@ -258,7 +261,7 @@ def render_investigation_alert(
     title = investigation.title if named else lines["headline"]
     return {
         "blocks": blocks,
-        "text": lines["headline"],
+        "text": escape_slack_text(lines["headline"]),
         "metadata": EventAndEntityMetadata(entities=[_title_entity(investigation, title=title)]),
     }
 
@@ -276,27 +279,14 @@ def _get_participants_text(run: WorkflowRun) -> str | None:
     return "\n".join(["*Participants:*", *(f"• {escape_slack_text(person)}" for person in people)])
 
 
-def _get_next_step_text(*, investigation: Notebook, run: WorkflowRun) -> str | None:
-    step = _get_next_step_line(investigation=investigation, run=run)
+def _get_next_step_text(run: WorkflowRun) -> str | None:
+    alert_texts = WorkflowNodeRun.objects.filter(
+        run_id=run.id, checkpoint__node_id=NEXT_STEPS_NODE, checkpoint__status="succeeded"
+    ).values_list("checkpoint__state__output__alertText", flat=True)[:1]
+    step = _line(next(iter(alert_texts), None))
     if step is None:
         return None
     return f"*Next steps:* {escape_slack_text(truncatechars(step, MAX_LINE_LENGTH))}"
-
-
-def _get_next_step_line(*, investigation: Notebook, run: WorkflowRun) -> str | None:
-    outputs = WorkflowNodeRun.objects.filter(
-        run_id=run.id, checkpoint__node_id=NEXT_STEPS_NODE, checkpoint__status="succeeded"
-    ).values_list("checkpoint__state__output", flat=True)[:1]
-    output = next(iter(outputs), None)
-    if not isinstance(output, dict):
-        return None
-    if line := _line(output.get("alertText")):
-        return line
-    binding = NotebookWorkflowRun.objects.get_or_none(
-        organization_id=investigation.organization_id, notebook=investigation, run_id=run.uuid
-    )
-    next_steps = get_next_steps(binding=binding)
-    return next_steps[0].title if next_steps else None
 
 
 def get_alert_lines(run_id: int) -> AlertLines | None:
@@ -312,13 +302,12 @@ def get_alert_lines(run_id: int) -> AlertLines | None:
             "checkpoint__state__output__confidence",
             "checkpoint__state__output__alert",
             "checkpoint__state__output__shouldPost",
-            "checkpoint__state__input__hypothesis__statement",
         )
     )
     supported: list[tuple[float, AlertLines]] = []
-    for confidence, alert, should_post, statement in judgments:
+    for confidence, alert, should_post in judgments:
         written = alert if isinstance(alert, dict) else {}
-        headline = _line(written.get("headline")) or _line(statement)
+        headline = _line(written.get("headline"))
         if headline is None or should_post is False:
             continue
         supported.append(

@@ -372,7 +372,6 @@ def build_investigation_entity(
     """
     binding, run = _latest_workflow(notebook)
     next_step = get_next_step(binding=binding)
-    monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
     return build_entity(
         organization=notebook.organization,
         object_id=str(notebook.id),
@@ -394,9 +393,7 @@ def build_investigation_entity(
             image_field(
                 key="chart",
                 # Slack doesn't show image labels, but they're the image's alt text.
-                label=(notebook.source.get("highlightQuery") or {}).get("title")
-                or monitor.get("name")
-                or "Breached metric",
+                label=get_trigger_name(notebook) or "Breached metric",
                 image_url=get_investigation_chart(notebook),
             ),
             text_field(
@@ -422,6 +419,8 @@ def build_investigation_entity(
     )
 
 
+# Not called for now: build_alert_details replaces it while we try the Slack alert. Kept with
+# tasks.handle_card_events, so that going back to the card also brings back its side panel.
 def build_investigation_details(
     *, notebook: Notebook, integration: Integration | RpcIntegration
 ) -> EntityMetadata:
