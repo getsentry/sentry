@@ -27,7 +27,6 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.examples.workflow_engine_examples import WorkflowEngineExamples
 from sentry.apidocs.parameters import DetectorParams, GlobalParams
 from sentry.apidocs.response_types import ValidationErrorResponse, as_validation_errors
-from sentry.incidents.metric_issue_detector import schedule_update_project_config
 from sentry.incidents.utils.subscription_limits import is_metric_subscription_allowed
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.models.organization import Organization
@@ -220,9 +219,6 @@ class OrganizationDetectorDetailsEndpoint(OrganizationEndpoint):
             request, detector.linked_project, detector.type, instance=detector
         )
         validator.delete()
-
-        if detector.type == DetectorType.METRIC_ISSUE:
-            schedule_update_project_config(detector)
 
         create_audit_entry(
             request=request,

@@ -6,7 +6,10 @@ import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Container, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
-import {AgenticProgress} from 'sentry/components/onboarding/agenticProgress/agenticProgressList';
+import {
+  AgenticProgress,
+  AgenticProgressList,
+} from 'sentry/components/onboarding/agenticProgress/agenticProgressList';
 import type {AgenticProgressRun} from 'sentry/components/onboarding/agenticProgress/types';
 import * as Storybook from 'sentry/stories';
 import {WelcomeAgentSetup} from 'sentry/views/onboarding/components/welcomeAgentSetup';
@@ -56,6 +59,12 @@ const waitingStages: AgenticProgressStageState[] = pendingStages.map(stage => {
       return stage;
   }
 });
+
+const labelStatuses: Array<AgenticProgressStageState['status']> = [
+  null,
+  'active',
+  'completed',
+];
 
 const createdProjectSlugs = ['react-frontend', 'python-backend'];
 const verificationIssueIds = ['4815162342'];
@@ -120,6 +129,54 @@ export default Storybook.story('Agentic Onboarding Progress', story => {
           ],
         })}
       />
+    </StoryFrame>
+  ));
+
+  story('Labels in every state', () => (
+    <StoryFrame>
+      <Storybook.SideBySide>
+        {labelStatuses.map(status => (
+          <Stack key={status ?? 'pending'} gap="md" width="300px">
+            <Storybook.JSXProperty name="status" value={status} />
+            <AgenticProgressList
+              stages={pendingStages.map(stage => ({...stage, status}))}
+            />
+          </Stack>
+        ))}
+      </Storybook.SideBySide>
+    </StoryFrame>
+  ));
+
+  story('Created projects', () => (
+    <StoryFrame>
+      <Storybook.SideBySide>
+        {(
+          [
+            {status: 'completed', projectSlugs: ['react-frontend']},
+            {status: 'completed', projectSlugs: createdProjectSlugs},
+            {status: 'active', projectSlugs: createdProjectSlugs},
+            {status: 'failed', projectSlugs: createdProjectSlugs},
+          ] as const
+        ).map(({status, projectSlugs}) => (
+          <Stack key={`${status}-${projectSlugs.join()}`} gap="md" width="340px">
+            <Storybook.JSXProperty name="status" value={status} />
+            <AgenticProgress
+              run={makeAgenticProgressRun({
+                sequence: 3,
+                stages: pendingStages.map(stage => {
+                  if (stage.stage === 'create_project') {
+                    return {...stage, status, extra: {projectSlugs: [...projectSlugs]}};
+                  }
+                  if (stage.stage === 'analyze_project') {
+                    return {...stage, status: 'completed'};
+                  }
+                  return stage;
+                }),
+              })}
+            />
+          </Stack>
+        ))}
+      </Storybook.SideBySide>
     </StoryFrame>
   ));
 

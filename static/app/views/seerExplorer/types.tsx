@@ -314,6 +314,7 @@ export type SeerExplorerResponse = {
     pending_user_input?: PendingUserInput | null;
     repo_pr_states?: Record<string, RepoPRState>;
   } | null;
+  billing_feature?: number | null;
   feature_id?: string | null;
   owner_only?: boolean;
   sentry_run_id?: string | null;

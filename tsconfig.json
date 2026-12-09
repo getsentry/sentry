@@ -7,7 +7,14 @@
     "lib": ["esnext", "dom", "dom.iterable", "webworker"],
 
     // Explicitly list which @types/* packages to include as global types
-    "types": ["gtag.js", "jest", "node", "@rspack/core/module", "trusted-types"],
+    "types": [
+      "grecaptcha",
+      "gtag.js",
+      "jest",
+      "node",
+      "@rspack/core/module",
+      "trusted-types"
+    ],
 
     // We do not actually use tsc to output any JavaScript anywhere
     "noEmit": true,

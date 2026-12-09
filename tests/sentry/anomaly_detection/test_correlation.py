@@ -1,6 +1,6 @@
 from collections import Counter
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
@@ -11,10 +11,13 @@ from sentry.anomaly_detection.contracts import (
     Episode,
     EpisodeAction,
     Metric,
+    Minute,
     SeriesKey,
     Service,
     Signal,
     Urgency,
+    hour_of,
+    utc_minute,
 )
 from sentry.anomaly_detection.correlation.call_graph import CallDirection, CallGraph
 from sentry.anomaly_detection.correlation.correlator import (
@@ -43,7 +46,7 @@ from sentry.anomaly_detection.evaluation.distributions import poisson_sf
 from sentry.anomaly_detection.evaluation.novelty import HourlyCoverage, Novelty
 from sentry.anomaly_detection.evaluation.organization import OrgEvaluator
 
-START = datetime(2024, 1, 1, tzinfo=UTC)
+START = utc_minute(2024, 1, 1)
 MINUTE = timedelta(minutes=1)
 LATENCY = Metric.P95_DURATION
 CHECKOUT = SeriesKey(1, "production", Signal.ENDPOINTS, LATENCY, "/checkout")
@@ -54,26 +57,26 @@ EVERY_MINUTE = (1 << 60) - 1
 
 
 def _episode(
-    key: SeriesKey, start: datetime = START, change_type: ChangeType = ChangeType.SLOWDOWN
+    key: SeriesKey, start: Minute = START, change_type: ChangeType = ChangeType.SLOWDOWN
 ) -> Episode:
     return Episode(key, change_type, start, 100, 10, 0.9, open_ratio=10, peak_ratio=10)
 
 
-def _observe_window(novelty: Novelty, key: SeriesKey, start: datetime, end: datetime) -> None:
+def _observe_window(novelty: Novelty, key: SeriesKey, start: Minute, end: Minute) -> None:
     for offset in range((end - start) // MINUTE):
         novelty.observe(key, start + offset * MINUTE)
 
 
 def _two_weeks_of_coverage(mask: int) -> HourlyCoverage:
-    return {START + timedelta(hours=hour): mask for hour in range(14 * 24)}
+    return {hour_of(START) + timedelta(hours=hour): mask for hour in range(14 * 24)}
 
 
 class _Traces:
     def __init__(self, footprints: Mapping[SeriesKey, FootprintResult]) -> None:
         self.footprints = footprints
-        self.calls: list[tuple[SeriesKey, datetime]] = []
+        self.calls: list[tuple[SeriesKey, Minute]] = []
 
-    def footprint(self, episode: Episode, observation_end: datetime) -> FootprintResult:
+    def footprint(self, episode: Episode, observation_end: Minute) -> FootprintResult:
         self.calls.append((episode.key, observation_end))
         return self.footprints.get(episode.key)
 
@@ -248,7 +251,7 @@ def test_routine_downstream_change_supports_source_promoted_on_escalation(
     ],
 )
 def test_new_failure_mode_requires_nearby_change_in_its_own_service(
-    orders_escalations: list[tuple[datetime, float]],
+    orders_escalations: list[tuple[Minute, float]],
     expected_action: AnomalyActionKind,
     anomaly_count: int,
 ) -> None:
@@ -421,7 +424,7 @@ def test_shared_dependency_learning_links_repeated_coinciding_onsets_without_tra
         REPLICA: [_episode(REPLICA, onset + MINUTE) for onset in varied_onsets],
     }
     now = START + timedelta(days=3)
-    observed_hours = {START + timedelta(hours=i): EVERY_MINUTE for i in range(72)}
+    observed_hours = {hour_of(START) + timedelta(hours=i): EVERY_MINUTE for i in range(72)}
     coverage = {key: observed_hours for key in history}
     correlator = Correlator()
     correlator.shared = learn_shared_dependencies(history, now, coverage=coverage)
@@ -442,7 +445,7 @@ def test_shared_dependency_learning_ignores_onsets_explained_by_hourly_activity(
         key: [_episode(key, START + timedelta(hours=hour)) for hour in range(72)]
         for key in (ORDERS, REPLICA)
     }
-    observed_hours = {START + timedelta(hours=i): EVERY_MINUTE for i in range(72)}
+    observed_hours = {hour_of(START) + timedelta(hours=i): EVERY_MINUTE for i in range(72)}
 
     shared = learn_shared_dependencies(hourly, now, coverage=dict.fromkeys(hourly, observed_hours))
 
@@ -456,7 +459,7 @@ def test_shared_learning_counts_staggered_incidents_in_novelty_history_once() ->
         _observe_window(novelty, key, START, now)
         _observe_window(novelty, key._replace(metric=Metric.FAILURE_RATE), START, now)
 
-    def record_incident(onset: datetime) -> None:
+    def record_incident(onset: Minute) -> None:
         # Failures follow the slowdown within the coincidence tolerance, while it's open.
         for key in (ORDERS, REPLICA):
             slowdown = _episode(key, onset)
@@ -570,8 +573,8 @@ def test_shared_learning_counts_chances_in_joint_coverage_across_hour_boundary()
     for hour in range(3):
         left = START + timedelta(hours=hour, minutes=59)
         right = left + MINUTE
-        sparse[left.replace(minute=0)] |= 1 << 59
-        sparse[right] |= 1
+        sparse[hour_of(left)] |= 1 << 59
+        sparse[hour_of(right)] |= 1
         history[ORDERS].append(_episode(ORDERS, left))
         history[REPLICA].append(_episode(REPLICA, right))
 
