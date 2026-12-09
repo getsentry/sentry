@@ -886,9 +886,13 @@ class RPCBase:
         """
         cls.update_timestamps(params, resolver)
         refreshed = params.copy()
-        refreshed.start = refresh_start
         # Rounding leaves a naive end, which can't be compared with the aware start.
         refreshed.end = refreshed.end_date.astimezone(UTC)
+        # A stored series can already reach this window's end, but Snuba rejects a window shorter than one bucket.
+        refreshed.start = min(
+            refresh_start,
+            refreshed.end - timedelta(seconds=refreshed.timeseries_granularity_secs),
+        )
         return refreshed
 
     @classmethod
