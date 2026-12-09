@@ -116,8 +116,8 @@ function AddManualPauseModal({
               </Fragment>
             ) : (
               <Fragment>
-                Sentry will reject new data for <Text bold>every project</Text> in{' '}
-                <Text bold>{orgId}</Text>.
+                Sentry will reject all new data for every category of{' '}
+                <Text bold>every project</Text> in <Text bold>{orgId}</Text>.
               </Fragment>
             )}
           </Text>
