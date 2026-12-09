@@ -1,7 +1,5 @@
 import {PlatformizedHttpOverview} from './platformizedOverview';
 
-function PageWithProviders() {
+export default function PageWithProviders() {
   return <PlatformizedHttpOverview />;
 }
-
-export default PageWithProviders;

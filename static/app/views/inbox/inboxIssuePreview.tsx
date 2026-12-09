@@ -1,4 +1,4 @@
-import {Fragment, useMemo, type ReactNode} from 'react';
+import {Fragment, type ReactNode} from 'react';
 import {useParams} from 'react-router';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconSeer} from '@sentry/icons/seer';
@@ -26,7 +26,7 @@ import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
-import type {Group, TeamParticipant, UserParticipant} from 'sentry/types/group';
+import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {getMessage, getTitle} from 'sentry/utils/events';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
@@ -58,13 +58,17 @@ import {
   ExternalIssueListLinkButton,
   useExternalIssueList,
 } from 'sentry/views/issueDetails/sidebar/externalIssueList';
-import {ParticipantList} from 'sentry/views/issueDetails/sidebar/participantList';
+import {
+  IssuePeopleHovercard,
+  useIssuePeople,
+} from 'sentry/views/issueDetails/sidebar/issuePeopleHovercard';
 import {groupApiOptions} from 'sentry/views/issueDetails/useGroup';
 import {useGroupEvent} from 'sentry/views/issueDetails/useGroupEvent';
 import {useIssueDrawersFromUrl} from 'sentry/views/issueDetails/useIssueDrawersFromUrl';
 
 import {InboxIssueKeyTelemetry} from './inboxIssueKeyTelemetry';
 import {InboxIssueSeen} from './inboxIssueSeen';
+import {InboxIssueStackTrace} from './inboxIssueStackTrace';
 
 const inboxIssueTabParser = parseAsStringLiteral(['overview', 'telemetry'] as const)
   .withDefault('overview')
@@ -90,7 +94,7 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
   const {projects} = useProjects();
   const {
     data: group,
-    isPending,
+    isPending: isGroupPending,
     isError,
     refetch,
   } = useQuery({
@@ -107,12 +111,12 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
     eventId: undefined,
   });
 
-  if (isPending) {
-    return <LoadingIndicator />;
-  }
-
   if (isError) {
     return <LoadingError onRetry={refetch} />;
+  }
+
+  if (isGroupPending || isEventPending) {
+    return <LoadingIndicator />;
   }
 
   const project = projects.find(p => p.id === group.project.id) ?? group.project;
@@ -124,7 +128,6 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
       group={group}
       project={project}
       event={event}
-      isEventPending={isEventPending}
     />
   );
 }
@@ -135,12 +138,7 @@ interface InboxIssueSectionProps {
   project: Project;
 }
 
-function InboxIssuePreviewContent({
-  group,
-  project,
-  event,
-  isEventPending,
-}: InboxIssueSectionProps & {isEventPending: boolean}) {
+function InboxIssuePreviewContent({group, project, event}: InboxIssueSectionProps) {
   const [tab, setTab] = useQueryState('preview', inboxIssueTabParser);
   const [, setTimeRange] = useQueryStates(timeRangeParsers);
   useIssueDrawersFromUrl({group, project});
@@ -181,7 +179,6 @@ function InboxIssuePreviewContent({
                         group={group}
                         project={project}
                         event={event}
-                        isEventPending={isEventPending}
                         onZoom={showTelemetry}
                       />
                     </TabPanels.Item>
@@ -214,18 +211,7 @@ function InboxIssuePreviewContent({
 
 function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps) {
   const impact = useAssessedImpact(group);
-  const {userParticipants, teamParticipants} = useMemo(
-    () => ({
-      userParticipants: group.participants.filter(
-        (p): p is UserParticipant => p.type === 'user'
-      ),
-      teamParticipants: group.participants.filter(
-        (p): p is TeamParticipant => p.type === 'team'
-      ),
-    }),
-    [group.participants]
-  );
-  const hasParticipants = userParticipants.length > 0 || teamParticipants.length > 0;
+  const people = useIssuePeople(group);
 
   return (
     <Fragment>
@@ -234,13 +220,7 @@ function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps
         <GroupActions group={group} project={project} event={event ?? null} />
         <Flex align="center" gap="md">
           {impact && <ImpactBadge impact={impact} group={group} hovercard />}
-          {hasParticipants && (
-            <ParticipantList
-              users={userParticipants}
-              teams={teamParticipants}
-              hideTimestamp
-            />
-          )}
+          {people && <IssuePeopleHovercard {...people} />}
         </Flex>
       </Flex>
     </Fragment>
@@ -251,14 +231,10 @@ function InboxIssueOverview({
   group,
   project,
   event,
-  isEventPending,
   onZoom,
-}: InboxIssueSectionProps & {
-  isEventPending: boolean;
-  onZoom: (zoomRange: ZoomRangeMs) => void;
-}) {
-  const {hash} = useLocation();
-  const highlightedActivityId = hash.match(/^#activity[-=](.+)$/)?.[1];
+}: InboxIssueSectionProps & {onZoom: (zoomRange: ZoomRangeMs) => void}) {
+  const location = useLocation();
+  const highlightedActivityId = location.hash.match(/^#activity[-=](.+)$/)?.[1];
 
   return (
     <IssueDetailsContextProvider scrollContext="pane">
@@ -269,10 +245,10 @@ function InboxIssueOverview({
               group={group}
               project={project}
               event={event}
-              isEventPending={isEventPending}
               onZoom={onZoom}
             />
           </ErrorBoundary>
+          {event && <InboxIssueStackTrace event={event} group={group} />}
           <Stack gap="lg">
             <Heading as="h3" size="md">
               {t('Issue timeline')}

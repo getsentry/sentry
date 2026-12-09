@@ -1,0 +1,48 @@
+---
+title: Signup Form
+description: Preview account and organization creation for Sentry SaaS.
+category: patterns
+source: getsentry/components/signupForm/signupForm
+---
+
+import {Stack} from '@sentry/scraps/layout';
+
+import * as Storybook from 'sentry/stories';
+
+import {SignupForm} from 'getsentry/components/signupForm/signupForm';
+
+export const previewCaptcha = {v2SiteKey: 'preview-v2-key', v3SiteKey: 'preview-v3-key'};
+
+export function blockPreviewSubmit(event) {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+The preview lets you fill in the fields without submitting a signup request.
+
+<Storybook.Demo>
+  <Stack width="100%" maxWidth="400px" onSubmitCapture={blockPreviewSubmit}>
+    <SignupForm onComplete={() => {}} signupCaptcha={previewCaptcha} />
+  </Stack>
+</Storybook.Demo>
+
+```jsx
+<SignupForm onComplete={handleSignupComplete} signupCaptcha={signupCaptcha} />
+```
+
+## reCAPTCHA fallback
+
+This preview starts with the v2 challenge shown after a reCAPTCHA failure. It uses [Google’s v2 test site key](https://developers.google.com/recaptcha/docs/faq#id-like-to-run-automated-tests-with-recaptcha.-what-should-i-do).
+
+<Storybook.Demo standalone maxHeight="none">
+  <Stack width="100%" maxWidth="400px" onSubmitCapture={blockPreviewSubmit}>
+    <SignupForm
+      initialCaptchaChallenge
+      onComplete={() => {}}
+      signupCaptcha={{
+        ...previewCaptcha,
+        v2SiteKey: '6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI',
+      }}
+    />
+  </Stack>
+</Storybook.Demo>

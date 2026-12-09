@@ -1,10 +1,11 @@
 import logging
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 import sentry_sdk
 from django.db import DataError, IntegrityError, router, transaction
-from django.db.models import F
+from django.db.models import F, QuerySet
 from django.db.models.functions import Coalesce
 from taskbroker_client.retry import Retry
 from taskbroker_client.state import current_task
@@ -109,18 +110,8 @@ def merge_groups(
     recursed: bool = False,  # Deprecated: tolerated for in-flight tasks during rolling deploy
     operation_id: int | None = None,
 ) -> bool:
-    # TODO(mattrobenolt): Write tests for all of this
-    from sentry.models.activity import Activity
-    from sentry.models.eventattachment import EventAttachment
     from sentry.models.group import get_group_with_redirect
-    from sentry.models.groupassignee import GroupAssignee
-    from sentry.models.groupenvironment import GroupEnvironment
-    from sentry.models.grouphash import GroupHash
-    from sentry.models.grouplink import GroupLink
-    from sentry.models.groupmeta import GroupMeta
     from sentry.models.groupredirect import GroupRedirect
-    from sentry.models.groupsubscription import GroupSubscription
-    from sentry.models.userreport import UserReport
 
     if not (from_object_ids and to_object_id):
         logger.error("group.malformed.missing_params", extra={"transaction_id": transaction_id})
@@ -205,30 +196,17 @@ def merge_groups(
             extra={"transaction_id": transaction_id, "old_object_id": from_object_id},
         )
     else:
-        model_list = (
-            Activity,
-            GroupAssignee,
-            GroupEnvironment,
-            GroupHash,
-            GroupLink,
-            GroupSubscription,
-            EventAttachment,
-            UserReport,
-            GroupRedirect,
-            GroupMeta,
-            GroupActionLogEntry,
-        )
+        batch = next_merge_object_batch(group, new_group)
+        if batch:
+            batch.move(new_group, transaction_id)
+            record_progress(
+                IssueMergeOperation,
+                group.project_id,
+                operation_id,
+                batch_cursor={"source_id": group.id, **batch.position},
+            )
 
-        has_more = merge_objects(
-            model_list,
-            group,
-            new_group,
-            logger=logger,
-            transaction_id=transaction_id,
-            operation_id=operation_id,
-        )
-
-        if not has_more:
+        else:
             # There are no more objects to merge for *this* "from" group, remove it
             # from the list of "from" groups that are being merged, and finish the
             # work for this group.
@@ -305,15 +283,64 @@ def merge_groups(
     return True
 
 
-def merge_objects(
-    models: tuple[type[Model], ...],
-    group: Group,
-    new_group: Group,
-    limit: int = 1000,
-    logger: logging.Logger | None = None,
-    transaction_id: str | None = None,
-    operation_id: int | None = None,
-) -> bool:
+@dataclass
+class MergeObjectBatch:
+    queryset: QuerySet[Model]
+    objects: list[Model]
+    updates: dict[str, Any]
+
+    @property
+    def position(self) -> dict[str, Any]:
+        return {"model": self.queryset.model._meta.label, "last_object_id": self.objects[-1].id}
+
+    def move(self, destination: Group, transaction_id: str | None) -> None:
+        model = self.queryset.model
+        for obj in self.objects:
+            try:
+                with transaction.atomic(using=router.db_for_write(model)):
+                    self.queryset.filter(id=obj.id).update(**self.updates)
+            except IntegrityError:
+                # The destination already has this record. Combine counts before deleting it.
+                getattr(obj, "merge_counts", lambda _: None)(destination)
+                obj_id = obj.id
+                obj.delete()
+                delete_logger.debug(
+                    "object.delete.executed",
+                    extra={
+                        "object_id": obj_id,
+                        "transaction_id": transaction_id,
+                        "model": model.__name__,
+                    },
+                )
+
+
+def next_merge_object_batch(
+    group: Group, new_group: Group, limit: int = 1000
+) -> MergeObjectBatch | None:
+    from sentry.models.activity import Activity
+    from sentry.models.eventattachment import EventAttachment
+    from sentry.models.groupassignee import GroupAssignee
+    from sentry.models.groupenvironment import GroupEnvironment
+    from sentry.models.grouphash import GroupHash
+    from sentry.models.grouplink import GroupLink
+    from sentry.models.groupmeta import GroupMeta
+    from sentry.models.groupredirect import GroupRedirect
+    from sentry.models.groupsubscription import GroupSubscription
+    from sentry.models.userreport import UserReport
+
+    models: tuple[type[Model], ...] = (
+        Activity,
+        GroupAssignee,
+        GroupEnvironment,
+        GroupHash,
+        GroupLink,
+        GroupSubscription,
+        EventAttachment,
+        UserReport,
+        GroupRedirect,
+        GroupMeta,
+        GroupActionLogEntry,
+    )
     for model in models:
         all_fields = [f.name for f in model._meta.get_fields()]
 
@@ -341,44 +368,7 @@ def merge_objects(
             # Only set original_group_id if not already set.
             update_kwargs["original_group_id"] = Coalesce(F("original_group_id"), group.id)
 
-        last_object_id = None
-        for obj in queryset[:limit]:
-            last_object_id = obj.id
-            try:
-                with transaction.atomic(using=router.db_for_write(model)):
-                    project_qs.filter(id=obj.id).update(**update_kwargs)
-            except IntegrityError:
-                delete = True
-            else:
-                delete = False
-
-            if delete:
-                # Before deleting, we want to merge in counts
-                getattr(obj, "merge_counts", lambda _: None)(new_group)
-
-                obj_id = obj.id
-                obj.delete()
-
-                if logger is not None:
-                    delete_logger.debug(
-                        "object.delete.executed",
-                        extra={
-                            "object_id": obj_id,
-                            "transaction_id": transaction_id,
-                            "model": model.__name__,
-                        },
-                    )
-
-        if last_object_id is not None:
-            record_progress(
-                IssueMergeOperation,
-                group.project_id,
-                operation_id,
-                batch_cursor={
-                    "source_id": group.id,
-                    "model": model._meta.label,
-                    "last_object_id": last_object_id,
-                },
-            )
-            return True
-    return False
+        objects = list(queryset[:limit])
+        if objects:
+            return MergeObjectBatch(queryset, objects, update_kwargs)
+    return None

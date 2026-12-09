@@ -15,6 +15,7 @@ import {getSavedQueryTraceItemUrl} from 'sentry/views/explore/utils';
 import {QueryEmbedCard} from './queryEmbed/queryEmbedCard';
 import {SavedQueryLink, type SavedQueryData} from './savedQueryLink';
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function SavedQueryBlock({data}: {data: SavedQueryData}) {
   const organization = useOrganization();
   const {data: savedQuery, isLoading} = useGetSavedQuery(data.id);

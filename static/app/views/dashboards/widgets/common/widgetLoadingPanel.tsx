@@ -1,5 +1,7 @@
 import styled from '@emotion/styled';
 
+import {Stack} from '@sentry/scraps/layout';
+
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 
@@ -13,7 +15,14 @@ export function WidgetLoadingPanel({
   loadingMessage?: string;
 }) {
   return (
-    <LoadingPlaceholder>
+    <Stack
+      position="absolute"
+      inset="0"
+      justify="center"
+      align="center"
+      gap="md"
+      padding="lg xl"
+    >
       <LoadingMask visible />
       <LoadingIndicator mini />
       {(expectMessage || loadingMessage) && (
@@ -21,22 +30,9 @@ export function WidgetLoadingPanel({
           {loadingMessage}
         </LoadingMessage>
       )}
-    </LoadingPlaceholder>
+    </Stack>
   );
 }
-
-const LoadingPlaceholder = styled('div')`
-  position: absolute;
-  inset: 0;
-
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-direction: column;
-  gap: ${p => p.theme.space.md};
-
-  padding: ${p => p.theme.space.lg} ${p => p.theme.space.xl};
-`;
 
 const LoadingMessage = styled('div')<{visible: boolean}>`
   opacity: ${p => (p.visible ? 1 : 0)};

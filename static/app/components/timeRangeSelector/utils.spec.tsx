@@ -8,7 +8,12 @@ import {DateTimeProvider} from '@sentry/scraps/dateTime';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 
-import {getAbsoluteSummary, getArbitraryRelativePeriod, parseStatsPeriod} from './utils';
+import {
+  getAbsoluteSummary,
+  getArbitraryRelativePeriod,
+  getRelativeSummary,
+  parseStatsPeriod,
+} from './utils';
 
 describe('getArbitraryRelativePeriod', () => {
   it('parses a well-formed range of hours', () => {
@@ -25,6 +30,16 @@ describe('getArbitraryRelativePeriod', () => {
 
   it('rejects an unsupported range', () => {
     expect(getArbitraryRelativePeriod('14s')).toEqual({});
+  });
+});
+
+describe('getRelativeSummary', () => {
+  it('returns the label of a default period', () => {
+    expect(getRelativeSummary('7d')).toBe('Last 7 days');
+  });
+
+  it('returns Invalid period when given an inherited object key', () => {
+    expect(getRelativeSummary('constructor')).toBe('Invalid period');
   });
 });
 

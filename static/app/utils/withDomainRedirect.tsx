@@ -2,6 +2,7 @@ import {Navigate, useLocation} from 'react-router';
 import trimEnd from 'lodash/trimEnd';
 import trimStart from 'lodash/trimStart';
 
+import {DEPLOY_PREVIEW_CONFIG} from 'sentry/constants';
 import {generateMatchedPath, useMatchedRoute} from 'sentry/router/useMatchedRoute';
 import {ConfigStore} from 'sentry/stores/configStore';
 
@@ -16,7 +17,8 @@ import {useOrganization} from './useOrganization';
  * Same-domain redirects replace the history entry.
  * When the current organization and subdomain are both known, a slug mismatch
  * or disabled multi-region support triggers a full reload through the main
- * Sentry URL so the server can choose the destination.
+ * Sentry URL so the server can choose the destination. Deploy previews skip
+ * that reload: their subdomain is the deployment host, not an organization.
  */
 export function withDomainRedirect(WrappedComponent: React.ComponentType<any>) {
   // eslint-disable-next-line @typescript-eslint/no-restricted-types
@@ -32,6 +34,7 @@ export function withDomainRedirect(WrappedComponent: React.ComponentType<any>) {
     }
 
     if (
+      !DEPLOY_PREVIEW_CONFIG &&
       currentOrganization &&
       customerDomain.subdomain &&
       (currentOrganization.slug !== customerDomain.subdomain ||

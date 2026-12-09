@@ -48,7 +48,7 @@ describe('useAnnotationListRows', () => {
   it('groups by kind in reverse when ascending, keeping pinned annotations first', () => {
     const items: AnnotationItem[] = [
       annotation('custom-2', 2),
-      {...annotation('outage', 5), category: 'sentry_outage'},
+      {...annotation('outage', 5), category: 'infrastructure_change'},
       {id: 'release', kind: 'release', category: 'release', start: 1, title: 'release'},
       annotation('custom-3', 3),
       annotation('pinned', 0, true),
@@ -71,7 +71,7 @@ describe('useAnnotationListRows', () => {
 
   it('filters to the selected types and counts every type', () => {
     const items: AnnotationItem[] = [
-      {...annotation('outage', 2), category: 'sentry_outage'},
+      {...annotation('outage', 2), category: 'infrastructure_change'},
       annotation('deploy', 1),
       annotation('rollback', 3),
     ];
@@ -83,7 +83,7 @@ describe('useAnnotationListRows', () => {
     expect(result.current.rows.map(({id}) => id)).toEqual(['rollback', 'deploy']);
     expect(result.current.total).toBe(2);
     expect(result.current.categoryCounts).toEqual([
-      {category: 'sentry_outage', count: 1},
+      {category: 'infrastructure_change', count: 1},
       {category: 'custom', count: 2},
     ]);
   });
