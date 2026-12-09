@@ -58,4 +58,4 @@ an integration.
   `scope_is_valid` checks the token response against.
 - `fetch_organization` sends a GET to `organizations_url`. A GraphQL API, such as Linear's,
   overrides `organizations_request` to send a query, and `organizations_error_status` to read
-  authentication and permission errors from the body of a 200 response.
+  authentication and permission errors from the response body.

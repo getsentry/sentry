@@ -129,8 +129,9 @@ class SeerContextOAuthApp(ABC):
         return {"method": "GET"}
 
     def organizations_error_status(self, body: Any) -> int | None:
-        """The HTTP status that an error in a 200 response's body stands for, for APIs such
-        as GraphQL that report authentication and permission errors there."""
+        """The HTTP status that an error in a response's body stands for, for APIs such as
+        GraphQL that report authentication and permission errors there, whatever the HTTP
+        status of the response."""
         return None
 
     @abstractmethod
@@ -248,9 +249,7 @@ class SeerContextOAuthApp(ABC):
             body = orjson.loads(safe_urlread(response))
         except orjson.JSONDecodeError:
             body = None
-        status = response.status_code
-        if status == 200:
-            status = self.organizations_error_status(body) or status
+        status = self.organizations_error_status(body) or response.status_code
         if status == 401:
             raise IntegrationConfigurationError(self.authorization_error)
         if status == 403:

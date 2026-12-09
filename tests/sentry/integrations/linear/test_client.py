@@ -57,7 +57,18 @@ def test_accepts_read_write_scopes_in_any_format(scope: Any) -> None:
 
 @responses.activate
 @pytest.mark.parametrize(
-    "scope", [None, "", "read", "write", "read write admin", ["read"], ["read", "write", "admin"]]
+    "scope",
+    [
+        None,
+        "",
+        "read",
+        "write",
+        "read write admin",
+        ["read"],
+        ["read", "write", "admin"],
+        ["read", 1],
+        [None, "write"],
+    ],
 )
 def test_rejects_other_scopes(scope: Any) -> None:
     responses.add(responses.POST, LINEAR.token_url, json=LINEAR_SPEC.token_response(scope=scope))
@@ -80,6 +91,8 @@ def test_reads_the_workspace_with_a_graphql_query() -> None:
 
 
 @responses.activate
+# Linear reports GraphQL errors in the body with a 200 or a 400.
+@pytest.mark.parametrize("status", [200, 400])
 @pytest.mark.parametrize(
     ("code", "message"),
     [
@@ -88,10 +101,11 @@ def test_reads_the_workspace_with_a_graphql_query() -> None:
         ("INTERNAL_SERVER_ERROR", "response_error"),
     ],
 )
-def test_reads_errors_from_a_successful_graphql_response(code: str, message: str) -> None:
+def test_reads_errors_from_the_graphql_response_body(status: int, code: str, message: str) -> None:
     responses.add(
         responses.POST,
         LINEAR.organizations_url,
+        status=status,
         json={
             "data": {"organization": {"id": "ws", "name": "Example"}},
             "errors": [{"message": "Do not expose provider details", "extensions": {"code": code}}],
@@ -100,6 +114,18 @@ def test_reads_errors_from_a_successful_graphql_response(code: str, message: str
     with pytest.raises(IntegrationConfigurationError) as excinfo:
         LINEAR.fetch_organization("token")
     assert str(excinfo.value) == getattr(LINEAR, message)
+
+
+@responses.activate
+def test_authorization_error_wins_over_permissions_error() -> None:
+    errors = [
+        {"extensions": {"code": "FORBIDDEN"}},
+        {"extensions": {"code": "AUTHENTICATION_ERROR"}},
+    ]
+    responses.add(responses.POST, LINEAR.organizations_url, json={"errors": errors})
+    with pytest.raises(IntegrationConfigurationError) as excinfo:
+        LINEAR.fetch_organization("token")
+    assert str(excinfo.value) == LINEAR.authorization_error
 
 
 @control_silo_test

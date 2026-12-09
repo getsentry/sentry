@@ -13,6 +13,7 @@ LINEAR_MCP_URL = "https://mcp.linear.app/mcp/readonly"
 
 _WORKSPACE_QUERY = "query SentrySeerConnectionCheck { organization { id name } }"
 
+# In priority order: reauthorizing also fixes a permissions problem, so ask for it first.
 _ERROR_STATUSES = {"AUTHENTICATION_ERROR": 401, "FORBIDDEN": 403}
 
 
@@ -65,18 +66,21 @@ class LinearOAuthApp(SeerContextOAuthApp):
         scope = body.get("scope")
         # Older Linear apps return scopes as an array rather than a space-separated string.
         scopes = scope.replace(",", " ").split() if isinstance(scope, str) else scope
-        return isinstance(scopes, list) and sorted(scopes) == sorted(self.scopes)
+        return (
+            isinstance(scopes, list)
+            and all(isinstance(s, str) for s in scopes)
+            and sorted(scopes) == sorted(self.scopes)
+        )
 
     def organizations_request(self) -> dict[str, Any]:
         return {"method": "POST", "json": {"query": _WORKSPACE_QUERY}}
 
     def organizations_error_status(self, body: Any) -> int | None:
+        codes = set()
         for error in _errors(body):
             extensions = error.get("extensions") if isinstance(error, dict) else None
-            code = extensions.get("code") if isinstance(extensions, dict) else None
-            if code in _ERROR_STATUSES:
-                return _ERROR_STATUSES[code]
-        return None
+            codes.add(extensions.get("code") if isinstance(extensions, dict) else None)
+        return next((status for code, status in _ERROR_STATUSES.items() if code in codes), None)
 
     def organizations(self, body: Any) -> list[Any] | None:
         # The query reads a single object, so any error means the check didn't pass.
