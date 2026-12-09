@@ -79,7 +79,6 @@ function getFilterKeysOnlyOnOtherMetrics(
     const {key} = token;
     if (
       key.type === Token.KEY_AGGREGATE ||
-      key.type === Token.KEY_ARRAY_INCLUDES ||
       key.type === Token.KEY_EXPLICIT_FLAG ||
       key.type === Token.KEY_EXPLICIT_STRING_FLAG
     ) {
@@ -87,7 +86,11 @@ function getFilterKeysOnlyOnOtherMetrics(
     }
 
     const keyName = getKeyName(key);
-    const names = [keyName, key.type === Token.KEY_SIMPLE ? key.value : key.key.value];
+    const innerKey = key.type === Token.KEY_ARRAY_INCLUDES ? key.key : key;
+    const names = [
+      keyName,
+      innerKey.type === Token.KEY_SIMPLE ? innerKey.value : innerKey.key.value,
+    ];
     if (
       names.some(name => datasetKeys.has(name)) &&
       !names.some(name => metricKeys.has(name))

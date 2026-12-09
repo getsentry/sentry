@@ -675,7 +675,7 @@ describe('Filter', () => {
       extrapolate: true,
       mode: Mode.SAMPLES,
       query:
-        'mode:aggregate tags[stale.count,number]:>1 environment:prod has:other.key trace:abc project.slug:backend sentry.sdk.name:x',
+        'mode:aggregate tags[stale.count,number]:>1 stale.list[*]:a tags[old.list[*],array]:b kept.list[*]:c environment:prod has:other.key trace:abc project.slug:backend sentry.sdk.name:x',
       cursor: '',
       fields: ['id', 'timestamp'],
       sortBys: [{field: 'timestamp', kind: 'desc'}],
@@ -694,11 +694,17 @@ describe('Filter', () => {
         {key: 'mode', name: 'mode', attributeType: 'string'},
         {key: 'other.key', name: 'other.key', attributeType: 'string'},
         {key: 'stale.count', name: 'stale.count', attributeType: 'number'},
+        {key: 'stale.list', name: 'stale.list', attributeType: 'array'},
+        {key: 'tags[old.list,array]', name: 'old.list', attributeType: 'array'},
+        {key: 'kept.list', name: 'kept.list', attributeType: 'array'},
       ],
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/trace-items/attributes/',
-      body: [{key: 'environment', name: 'environment', attributeType: 'string'}],
+      body: [
+        {key: 'environment', name: 'environment', attributeType: 'string'},
+        {key: 'kept.list', name: 'kept.list', attributeType: 'array'},
+      ],
       match: [(_url, options) => Boolean(options.query?.query)],
     });
     MockApiClient.addMockResponse({
@@ -719,7 +725,9 @@ describe('Filter', () => {
     });
 
     render(<Filter traceMetric={{name: 'test_metric', type: 'distribution'}} />, {
-      organization: OrganizationFixture({features: ['tracemetrics-enabled']}),
+      organization: OrganizationFixture({
+        features: ['tracemetrics-enabled', 'trace-item-array-query-support'],
+      }),
       additionalWrapper: ({children}: {children: ReactNode}) => (
         <Wrapper queryParams={queryParams}>{children}</Wrapper>
       ),
@@ -728,7 +736,7 @@ describe('Filter', () => {
     await waitFor(() => {
       expect(screen.getByTestId('metrics-filter-search')).toHaveAttribute(
         'data-invalid-filter-keys',
-        'mode,tags[stale.count,number]'
+        'mode,tags[stale.count,number],stale.list,tags[old.list,array]'
       );
     });
   });
