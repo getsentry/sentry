@@ -450,8 +450,15 @@ function getComposerCaretPoint(editor: HTMLDivElement | null) {
   }
   const selection = editor.ownerDocument.getSelection();
   if (selection?.focusNode && editor.contains(selection.focusNode)) {
+    const node = selection.focusNode;
+    // Safari can report a stale focusOffset after the composer's DOM changes,
+    // and setStart throws an IndexSizeError when the offset is out of range.
+    const nodeLength =
+      node.nodeType === Node.TEXT_NODE || node.nodeType === Node.COMMENT_NODE
+        ? (node.textContent?.length ?? 0)
+        : node.childNodes.length;
     const range = editor.ownerDocument.createRange();
-    range.setStart(selection.focusNode, selection.focusOffset);
+    range.setStart(node, Math.min(selection.focusOffset, nodeLength));
     range.collapse(true);
     const rect = range.getBoundingClientRect();
     if (rect?.height) {
