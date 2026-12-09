@@ -121,7 +121,7 @@ def test_unreadable_shapes_load_as_missing() -> None:
     client().set("anomaly-detection:{1}:shape:v1:2025-10-08", b"corrupt")
     with mock.patch.object(shapes, "metrics") as metrics:
         assert load(1, DAY0) is None
-    metrics.incr.assert_called_once_with("anomaly_detection.shapes.unreadable")
+    metrics.incr.assert_called_once_with("anomaly_detection.shapes.unreadable", sample_rate=1.0)
 
 
 class BuildShapesTest(TestCase):
@@ -214,6 +214,36 @@ class BuildShapesTest(TestCase):
             newer = self.create_project(organization=self.organization)
             rebuilt = build_shapes(self.organization, [self.project, newer], DAY0)
 
-        assert collect.call_count == 4
+        # Only the new project is collected; the others' parts are reused.
+        assert collect.call_args_list[2].args[1] == [newer]
+        assert collect.call_count == 3
         assert rebuilt is not None
         assert rebuilt.projects == {self.project.id, newer.id}
+
+    def test_a_failed_build_resumes_after_the_projects_it_finished(self) -> None:
+        other = self.create_project(organization=self.organization)
+
+        def history(organization: object, projects: list[Any], *args: object) -> list[SeriesRow]:
+            (project,) = projects
+            if project == other:
+                raise RuntimeError("snuba")
+            return [
+                SeriesRow(hour, SeriesKey(project.id, "prod", Signal.REQUESTS, Metric.COUNT), 10.0)
+                for hour in _hourly(DAY0, lambda _: None)
+            ]
+
+        with mock.patch.object(shapes, "collect", side_effect=history):
+            with pytest.raises(RuntimeError):
+                build_shapes(self.organization, [self.project, other], DAY0)
+        assert load(self.organization.id, DAY0) is None
+
+        with mock.patch.object(shapes, "collect", return_value=[]) as collect:
+            built = build_shapes(self.organization, [self.project, other], DAY0)
+
+        collect.assert_called_once_with(self.organization, [other], DAY0 - LOOKBACK, DAY0, "1h")
+        assert built is not None
+        assert built.projects == {self.project.id, other.id}
+        assert list(built.series) == [
+            SeriesKey(self.project.id, "prod", Signal.REQUESTS, Metric.COUNT)
+        ]
+        assert load(self.organization.id, DAY0) == built
