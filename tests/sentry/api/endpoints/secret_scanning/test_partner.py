@@ -52,7 +52,11 @@ class SecretScanningPartnerEndpointTest(TestCase):
         super().setUp()
         cache.clear()
         self.addCleanup(cache.clear)
-        self.enterContext(override_options({CONFIG.enabled_option: True}))
+        self.enterContext(
+            override_options(
+                {CONFIG.enabled_option: True, "secret-scanning.partners.dry-run": False}
+            )
+        )
         self.key = PartnerKey()
         self.owner = self.create_user(email="owner@example.com")
         self.organization = self.create_organization(owner=self.owner)
@@ -123,6 +127,25 @@ class SecretScanningPartnerEndpointTest(TestCase):
         queue.delay.assert_called_once_with(finding_ids=[finding.id])
         assert plaintext not in repr(queue.mock_calls)
         assert plaintext not in repr(ExposedTokenPartnerFinding.objects.values().get(id=finding.id))
+
+    @responses.activate
+    def test_dry_run_saves_finding_but_revokes_nothing(self) -> None:
+        publish_keys(CONFIG.keys_url, self.key.entry())
+        plaintext, token = self.create_org_token()
+
+        with (
+            override_options({"secret-scanning.partners.dry-run": True}),
+            self.tasks(),
+            outbox_runner(),
+        ):
+            response = self.post(self.body(plaintext))
+            findings.send_pending_notices(timezone.now())
+
+        assert response.status_code == 202
+        token.refresh_from_db()
+        assert token.date_deactivated is None
+        assert ExposedTokenPartnerFinding.objects.get().status == PartnerFindingStatus.PENDING
+        assert not mail.outbox
 
     @responses.activate
     def test_revokes_token_and_notifies_owners(self) -> None:

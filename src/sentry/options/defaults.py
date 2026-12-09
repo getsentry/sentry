@@ -4299,6 +4299,14 @@ register(
     default=False,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
+# While set, partner findings are checked but no token is revoked. Findings stay
+# pending, and the sweeper revokes them once this is turned off.
+register(
+    "secret-scanning.partners.dry-run",
+    type=Bool,
+    default=True,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Signed partner requests accepted per minute, across all partners.
 register(
     "secret-scanning.partners.requests-per-minute",

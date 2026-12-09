@@ -177,20 +177,28 @@ def save_findings(partner: str, findings: Sequence[ParsedFinding]) -> list[int]:
     )
 
 
+def is_dry_run() -> bool:
+    return options.get("secret-scanning.partners.dry-run")
+
+
 def process_findings(finding_ids: Sequence[int]) -> None:
     """
     Revoke the token of each pending finding and record the outcome. A finding
     that fails goes back to pending for the sweeper to retry. Notices are left
     to the sweeper, so an organization gets one email per sweep rather than one
     per token.
+
+    In a dry run, log the outcome a revocation would have, revoke nothing, and
+    leave the finding pending.
     """
+    dry_run = is_dry_run()
     rows = ExposedTokenPartnerFinding.objects.in_bulk(finding_ids)
     for finding_id in finding_ids:
         finding = rows.get(finding_id)
         if finding is None or not _claim(finding):
             continue
         try:
-            outcome = _process(finding)
+            outcome = _process(finding, dry_run=dry_run)
         except Exception:
             logger.exception(
                 "secret_scanning.partner.finding-failure", extra={"finding": finding.id}
@@ -201,10 +209,17 @@ def process_findings(finding_ids: Sequence[int]) -> None:
                 )
             )
             continue
-        _finish(finding, outcome)
+        if dry_run:
+            _release(finding)
+            logger.info(
+                "secret_scanning.partner.dry-run",
+                extra={"finding": finding.id, "partner": finding.partner, "outcome": outcome},
+            )
+        else:
+            _finish(finding, outcome)
         metrics.incr(
             "secret_scanning.partner.findings",
-            tags={"partner": finding.partner, "outcome": outcome},
+            tags={"partner": finding.partner, "outcome": outcome, "dry_run": dry_run},
         )
 
 
@@ -218,7 +233,7 @@ def _claim(finding: ExposedTokenPartnerFinding) -> bool:
     )
 
 
-def _process(finding: ExposedTokenPartnerFinding) -> PartnerFindingOutcome:
+def _process(finding: ExposedTokenPartnerFinding, *, dry_run: bool) -> PartnerFindingOutcome:
     if finding.token_type == UNRECOGNIZED_TOKEN_TYPE:
         return PartnerFindingOutcome.UNRECOGNIZED
 
@@ -227,7 +242,7 @@ def _process(finding: ExposedTokenPartnerFinding) -> PartnerFindingOutcome:
         [ExposedToken.from_hashes(finding.token_type, finding.hashes)],
         reference=reference,
         source=f"{finding.source} {finding.url}".strip(),
-        dry_run=False,
+        dry_run=dry_run,
     )
     outcome = PartnerFindingOutcome(result.outcome)
     if (
@@ -250,6 +265,12 @@ def _finish(finding: ExposedTokenPartnerFinding, outcome: PartnerFindingOutcome)
         processed_at=now,
         resolved_at=now if outcome in _RESOLVED_OUTCOMES else None,
     )
+
+
+def _release(finding: ExposedTokenPartnerFinding) -> None:
+    ExposedTokenPartnerFinding.objects.filter(
+        id=finding.id, status=PartnerFindingStatus.PROCESSING
+    ).update(status=PartnerFindingStatus.PENDING, processed_at=None)
 
 
 def _record_failed_attempt(rows: QuerySet[ExposedTokenPartnerFinding]) -> None:
