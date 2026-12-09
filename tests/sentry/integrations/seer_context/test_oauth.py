@@ -119,6 +119,17 @@ class TestTokenRequests:
         assert refreshed.as_metadata()["access_token"] == f"{spec.key}-access-token"
 
     @responses.activate
+    @pytest.mark.parametrize("scope", [None, ""])
+    def test_rejects_refresh_response_with_null_or_empty_scope(
+        self, spec: ProviderSpec, scope: str | None
+    ) -> None:
+        # Only a missing scope means "unchanged". A present but null or empty one is checked.
+        responses.add(responses.POST, spec.app.token_url, json=spec.token_response(scope=scope))
+        with pytest.raises(IntegrationConfigurationError) as excinfo:
+            spec.app.refresh_access_token("previous-refresh-token")
+        assert str(excinfo.value) == spec.app.permissions_error
+
+    @responses.activate
     def test_revoked_refresh_grant(self, spec: ProviderSpec) -> None:
         responses.add(
             responses.POST,
