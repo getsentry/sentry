@@ -331,15 +331,55 @@ def get_investigation_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) ->
 
 
 def _code(value: Any) -> str:
-    # A backtick would close the code span early.
-    return f"`{escape_slack_text(str(value)).replace('`', "'")}`"
+    # Code spans show their text as is, so only a backtick, which would close one early, changes.
+    return f"`{str(value).replace('`', "'")}`"
 
 
-def get_breached_metric_query(monitor: Mapping[str, Any], organization: Organization) -> str | None:
+def _query_line(measure: Any, query: Any, environment: Any) -> str:
+    return "".join(
+        [
+            _code(measure),
+            f" where {_code(query)}" if query else "",
+            f" in {_code(environment)}" if environment else "",
+        ]
+    )
+
+
+def get_query_url(highlight: Mapping[str, Any], organization: Organization) -> str | None:
+    """Explore (spans) or Discover (errors), showing the data the chart does, to query further."""
+    query = highlight.get("snubaQuery") or {}
+    aggregate = query.get("aggregate")
+    if not aggregate:
+        return None
+    # An empty environment means events without one; the query already filters for that.
+    params = {
+        "project": highlight.get("projectId"),
+        "environment": query.get("environment"),
+        "start": highlight.get("start"),
+        "end": highlight.get("end"),
+        "query": query.get("query"),
+    }
+    if query.get("dataset") == Dataset.EventsAnalyticsPlatform.value:
+        path = "explore/traces"
+        params["visualize"] = json.dumps({"yAxes": [aggregate]})
+    else:
+        path = "discover/results"
+        params |= {
+            "dataset": "errors",
+            "queryDataset": "error-events",
+            "yAxis": aggregate,
+            "field": aggregate,
+        }
+    return organization.absolute_url(
+        f"/organizations/{organization.slug}/{path}/",
+        query=urlencode({key: value for key, value in params.items() if value}),
+    )
+
+
+def get_breached_metric_query(monitor: Mapping[str, Any]) -> str | None:
     """
     What the chart measures, from the breach snapshot, as markdown, e.g.
-    "`count() > 100` where `is:unresolved` in `production`", then a link to the monitor's
-    live chart.
+    "`count() > 100` where `is:unresolved` in `production`".
     """
     # shortcut: anomaly detection monitors have no threshold, so only the aggregate shows.
     thresholds = [
@@ -357,70 +397,44 @@ def get_breached_metric_query(monitor: Mapping[str, Any], organization: Organiza
     )
     if not measure:
         return None
-    query, environment = monitor.get("query"), monitor.get("environment")
-    detector_id = str(monitor.get("id") or "")
-    monitor_url = organization.absolute_url(
-        f"/organizations/{organization.slug}/monitors/{detector_id}/"
-    )
-    return "".join(
-        [
-            _code(measure),
-            f" where {_code(query)}" if query else "",
-            f" in {_code(environment)}" if environment else "",
-            f" ([View in Sentry]({monitor_url}))" if detector_id.isdigit() else "",
-        ]
-    )
-
-
-def get_anomaly_query(highlight: Mapping[str, Any], organization: Organization) -> str | None:
-    """
-    What the anomaly chart measures, from the notebook's highlight query, as markdown, e.g.
-    "`p95(span.duration)` where `span.category:db` in `production`", then a link to explore it.
-    """
-    query = highlight.get("snubaQuery") or {}
-    aggregate, filters = query.get("aggregate"), query.get("query")
-    environment = query.get("environment")
-    if not aggregate:
-        return None
-    # An empty environment means events without one; the query already filters for that.
-    params = {
-        "project": highlight.get("projectId"),
-        "environment": environment,
-        "start": highlight.get("start"),
-        "end": highlight.get("end"),
-        "query": filters,
-    }
-    if query.get("dataset") == Dataset.EventsAnalyticsPlatform.value:
-        path = "explore/traces"
-        params["visualize"] = json.dumps({"yAxes": [aggregate]})
-    else:
-        path = "discover/results"
-        params |= {
-            "dataset": "errors",
-            "queryDataset": "error-events",
-            "yAxis": aggregate,
-            "field": aggregate,
-        }
-    url = organization.absolute_url(
-        f"/organizations/{organization.slug}/{path}/",
-        query=urlencode({key: value for key, value in params.items() if value}),
-    )
-    return "".join(
-        [
-            _code(aggregate),
-            f" where {_code(filters)}" if filters else "",
-            f" in {_code(environment)}" if environment else "",
-            f" ([View in Sentry]({url}))",
-        ]
-    )
+    return _query_line(measure, monitor.get("query"), monitor.get("environment"))
 
 
 def get_investigation_query(notebook: Notebook) -> str | None:
-    """What the investigation's chart measures, as markdown."""
+    """
+    What the investigation's chart measures, as markdown, then a link to query the same data.
+    """
+    highlight = notebook.source.get("highlightQuery") or {}
     if notebook.source_type == NotebookSourceType.METRIC_OPEN_PERIOD:
         monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
-        return get_breached_metric_query(monitor, notebook.organization)
-    return get_anomaly_query(notebook.source.get("highlightQuery") or {}, notebook.organization)
+        line = get_breached_metric_query(monitor)
+    else:
+        query = highlight.get("snubaQuery") or {}
+        aggregate = query.get("aggregate")
+        line = (
+            _query_line(aggregate, query.get("query"), query.get("environment"))
+            if aggregate
+            else None
+        )
+    if not line:
+        return None
+    url = get_query_url(highlight, notebook.organization)
+    return f"{line} ([View in Sentry]({url}))" if url else line
+
+
+def get_monitor_link(notebook: Notebook) -> str | None:
+    """The breached monitor, linked to its page, as markdown."""
+    if notebook.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
+        return None
+    monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
+    detector_id, name = str(monitor.get("id") or ""), monitor.get("name")
+    if not detector_id.isdigit() or not name:
+        return None
+    organization = notebook.organization
+    url = organization.absolute_url(f"/organizations/{organization.slug}/monitors/{detector_id}/")
+    # Brackets would end the link text early; escaping keeps the name from mentioning anyone.
+    text = escape_slack_text(str(name)).replace("[", "(").replace("]", ")")
+    return f"[{text}]({url})"
 
 
 def build_investigation_entity(
@@ -558,6 +572,7 @@ def build_investigation_details(
                 value=get_investigation_query(notebook) if chart_url else None,
             ),
             image_field(key="chart", label="Metric Chart", image_url=chart_url),
+            markdown_field(key="monitor", label="Monitor", value=get_monitor_link(notebook)),
             text_field(
                 key="source",
                 label="Origin",
@@ -584,6 +599,7 @@ def build_investigation_details(
             *(field.key for field in hypothesis_fields if field is not None),
             "metric_query",
             "chart",
+            "monitor",
             "source",
             "date_created",
             "participants",

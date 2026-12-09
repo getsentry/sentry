@@ -15,10 +15,11 @@ from sentry.integrations.slack.work_objects.investigations import (
     build_alert_details,
     build_investigation_details,
     build_investigation_entity,
-    get_anomaly_query,
     get_breached_metric_query,
     get_investigation_chart,
+    get_monitor_link,
     get_notebook,
+    get_query_url,
     get_status,
 )
 from sentry.investigations.models import WorkflowRun
@@ -87,6 +88,20 @@ def create_breached_metric_notebook(test: TestCase) -> tuple[Notebook, Any]:
                         {"type": "lte", "comparison": 100, "result": 0},
                     ],
                 }
+            },
+            "highlightQuery": {
+                "title": "Checkout errors",
+                "projectId": str(test.project.id),
+                "monitorId": str(detector.id),
+                "start": "2026-12-09T10:00:00Z",
+                "end": "2026-12-09T11:00:00Z",
+                "snubaQuery": {
+                    "dataset": Dataset.Events.value,
+                    "aggregate": "count()",
+                    "query": "is:unresolved",
+                    "environment": "production",
+                    "timeWindow": 300,
+                },
             },
         },
     )
@@ -634,25 +649,47 @@ class BuildInvestigationDetailsTest(TestCase):
         custom = {field["key"]: field for field in payload["custom_fields"]}
         assert custom["source"]["value"] == "Breached Metrics"
         # Slack hides image labels, so the query sits above the chart to describe it.
-        detector_id = self.notebook.source["snapshot"]["monitor"]["id"]
+        org = self.organization
+        # The link queries the chart's data, where it can be explored further.
+        discover = org.absolute_url(
+            f"/organizations/{org.slug}/discover/results/",
+            query=urlencode(
+                {
+                    "project": self.project.id,
+                    "environment": "production",
+                    "start": "2026-12-09T10:00:00Z",
+                    "end": "2026-12-09T11:00:00Z",
+                    "query": "is:unresolved",
+                    "dataset": "errors",
+                    "queryDataset": "error-events",
+                    "yAxis": "count()",
+                    "field": "count()",
+                }
+            ),
+        )
         assert custom["metric_query"] == {
             "key": "metric_query",
             "label": "Metric Query",
             "type": "string",
             "format": "markdown",
-            "value": "`count() &gt; 100` where `is:unresolved` in `production` ([View in Sentry]("
-            f"{self.organization.absolute_url(f'/organizations/{self.organization.slug}/monitors/{detector_id}/')}))",
+            "value": "`count() > 100` where `is:unresolved` in `production` "
+            f"([View in Sentry]({discover}))",
         }
         assert (custom["chart"]["label"], custom["chart"]["image_url"]) == (
             "Metric Chart",
             CHART_URL,
         )
+        detector_id = self.notebook.source["snapshot"]["monitor"]["id"]
+        monitor_url = org.absolute_url(f"/organizations/{org.slug}/monitors/{detector_id}/")
+        assert custom["monitor"]["label"] == "Monitor"
+        assert custom["monitor"]["value"] == f"[Checkout errors]({monitor_url})"
         # Below the hypotheses (none here), above the rest of the metadata.
         assert payload["display_order"] == [
             "description",
             "status",
             "metric_query",
             "chart",
+            "monitor",
             "source",
             "date_created",
         ]
@@ -667,13 +704,12 @@ class BuildInvestigationDetailsTest(TestCase):
         assert not mock_chart.called
 
     def test_breached_metric_query(self) -> None:
-        org = self.organization
-        assert get_breached_metric_query({}, org) is None
-        assert get_breached_metric_query({"aggregate": "p95(span.duration)"}, org) == (
+        assert get_breached_metric_query({}) is None
+        assert get_breached_metric_query({"aggregate": "p95(span.duration)"}) == (
             "`p95(span.duration)`"
         )
         assert (
-            get_breached_metric_query({"aggregate": "count()", "environment": "development"}, org)
+            get_breached_metric_query({"aggregate": "count()", "environment": "development"})
             == "`count()` in `development`"
         )
         # The highest priority threshold is the one that breached.
@@ -687,16 +723,29 @@ class BuildInvestigationDetailsTest(TestCase):
                         {"type": "lt", "comparison": 80, "result": 0},
                     ],
                 },
-                org,
             )
             == "`count() ≥ 80`"
         )
-        # Monitor config can't close the code span or mention anyone.
-        assert get_breached_metric_query(
-            {"id": "7", "aggregate": "count()", "query": "message:`<!channel>` & more"}, org
-        ) == (
-            "`count()` where `message:'&lt;!channel&gt;' &amp; more` "
-            f"([View in Sentry]({org.absolute_url(f'/organizations/{org.slug}/monitors/7/')}))"
+        # Code spans show text as is; only a backtick, which would close one, is swapped.
+        assert (
+            get_breached_metric_query(
+                {"aggregate": "count()", "query": "message:`<!channel>` & duration:>5"}
+            )
+            == "`count()` where `message:'<!channel>' & duration:>5`"
+        )
+
+    def test_monitor_link(self) -> None:
+        assert get_monitor_link(self.notebook) is None
+        self.notebook, _ = create_breached_metric_notebook(self)
+        snapshot = self.notebook.source["snapshot"]
+        snapshot["monitor"]["name"] = "Checkout [prod] <!channel> & more"
+        self.notebook.update(source={**self.notebook.source, "snapshot": snapshot})
+
+        org = self.organization
+        url = org.absolute_url(f"/organizations/{org.slug}/monitors/{snapshot['monitor']['id']}/")
+        # Brackets can't end the link text early, and the name can't mention anyone.
+        assert get_monitor_link(self.notebook) == (
+            f"[Checkout (prod) &lt;!channel&gt; &amp; more]({url})"
         )
 
     @patch(
@@ -743,11 +792,11 @@ class BuildInvestigationDetailsTest(TestCase):
             f"([View in Sentry]({explore}))"
         )
 
-    def test_anomaly_query_for_errors(self) -> None:
+    def test_query_url_for_errors(self) -> None:
         org = self.organization
-        assert get_anomaly_query({}, org) is None
+        assert get_query_url({}, org) is None
         # No environment means events without one, which the query already filters for.
-        value = get_anomaly_query(
+        url = get_query_url(
             {
                 "projectId": "1",
                 "snubaQuery": {
@@ -759,7 +808,7 @@ class BuildInvestigationDetailsTest(TestCase):
             },
             org,
         )
-        discover = org.absolute_url(
+        assert url == org.absolute_url(
             f"/organizations/{org.slug}/discover/results/",
             query=urlencode(
                 {
@@ -772,7 +821,6 @@ class BuildInvestigationDetailsTest(TestCase):
                 }
             ),
         )
-        assert value == f"`count_unique(user)` where `issue.id:42` ([View in Sentry]({discover}))"
 
 
 @cell_silo_test
