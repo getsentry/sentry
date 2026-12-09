@@ -5,7 +5,7 @@ from typing import Annotated
 import msgspec
 
 from sentry import options
-from sentry.dependency_health.outcomes import Outcome
+from sentry.outage_detector.outcomes import Outcome
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +31,7 @@ def parse_settings(overrides: Mapping[str, object]) -> ClassSettings:
     try:
         return msgspec.convert(overrides, ClassSettings)
     except msgspec.ValidationError as e:
-        logger.error("dependency_health.bad_settings", extra={"error": str(e)})
+        logger.error("outage_detector.bad_settings", extra={"error": str(e)})
         return DEFAULT_SETTINGS
 
 
@@ -40,5 +40,5 @@ def load_settings(thresholds_option: str) -> ClassSettings:
 
 
 def load_failure_outcomes() -> frozenset[Outcome]:
-    values = options.get("dependency_health.failure_outcomes")
+    values = options.get("outage_detector.failure_outcomes")
     return frozenset(Outcome(value) for value in values if value in Outcome)

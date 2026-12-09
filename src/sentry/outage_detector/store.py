@@ -7,4 +7,4 @@ type Client = RedisCluster[str] | StrictRedis[str]
 
 
 def redis_client() -> Client:
-    return redis.redis_clusters.get(settings.SENTRY_DEPENDENCY_HEALTH_REDIS_CLUSTER)
+    return redis.redis_clusters.get(settings.SENTRY_OUTAGE_DETECTOR_REDIS_CLUSTER)

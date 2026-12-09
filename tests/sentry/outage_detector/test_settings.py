@@ -3,9 +3,9 @@ import logging
 import pytest
 
 from sentry import options
-from sentry.dependency_health.client_classes import CLIENT_CLASSES
-from sentry.dependency_health.outcomes import Outcome
-from sentry.dependency_health.settings import (
+from sentry.outage_detector.client_classes import CLIENT_CLASSES
+from sentry.outage_detector.outcomes import Outcome
+from sentry.outage_detector.settings import (
     DEFAULT_SETTINGS,
     ClassSettings,
     load_failure_outcomes,
@@ -37,9 +37,9 @@ def test_parse_settings_overrides_by_name() -> None:
 def test_parse_settings_rejects_bad_overrides(
     overrides: dict[str, object], caplog: pytest.LogCaptureFixture
 ) -> None:
-    with caplog.at_level(logging.ERROR, logger="sentry.dependency_health.settings"):
+    with caplog.at_level(logging.ERROR, logger="sentry.outage_detector.settings"):
         assert parse_settings(overrides) == DEFAULT_SETTINGS
-    assert [r.message for r in caplog.records] == ["dependency_health.bad_settings"]
+    assert [r.message for r in caplog.records] == ["outage_detector.bad_settings"]
 
 
 def test_every_class_has_a_registered_thresholds_option() -> None:
@@ -48,10 +48,10 @@ def test_every_class_has_a_registered_thresholds_option() -> None:
 
 
 def test_load_settings_reads_the_option() -> None:
-    with override_options({"dependency_health.thresholds.backend": {"org_min_calls": 7}}):
-        assert load_settings("dependency_health.thresholds.backend").org_min_calls == 7
+    with override_options({"outage_detector.thresholds.backend": {"org_min_calls": 7}}):
+        assert load_settings("outage_detector.thresholds.backend").org_min_calls == 7
 
 
 def test_load_failure_outcomes_skips_unknown_values() -> None:
-    with override_options({"dependency_health.failure_outcomes": ["4xx", "teapot"]}):
+    with override_options({"outage_detector.failure_outcomes": ["4xx", "teapot"]}):
         assert load_failure_outcomes() == {Outcome.CLIENT_ERROR}

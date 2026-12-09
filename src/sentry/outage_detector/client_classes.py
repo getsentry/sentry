@@ -25,7 +25,7 @@ BACKEND = ClientClass(
         + ["sentry.javascript.hono", "sentry.javascript.node-core", "sentry.javascript.elysia"]
     ),
     platforms=frozenset({"csharp", "elixir", "go", "java", "node", "php", "python", "ruby"}),
-    thresholds_option="dependency_health.thresholds.backend",
+    thresholds_option="outage_detector.thresholds.backend",
 )
 MOBILE = ClientClass(
     name="mobile",
@@ -45,7 +45,7 @@ MOBILE = ClientClass(
         + ["sentry.javascript.angular.capacitor", "sentry.javascript.vue.capacitor"]
     ),
     platforms=frozenset({"cocoa"}),
-    thresholds_option="dependency_health.thresholds.mobile",
+    thresholds_option="outage_detector.thresholds.mobile",
 )
 BROWSER = ClientClass(
     name="browser",
@@ -56,7 +56,7 @@ BROWSER = ClientClass(
         + ["sentry.dotnet.aspnetcore.blazor.webassembly"]
     ),
     platforms=frozenset({"javascript"}),
-    thresholds_option="dependency_health.thresholds.browser",
+    thresholds_option="outage_detector.thresholds.browser",
 )
 
 CLIENT_CLASSES: tuple[ClientClass, ...] = (BACKEND, MOBILE, BROWSER)
