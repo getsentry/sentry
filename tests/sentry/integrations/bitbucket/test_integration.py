@@ -439,6 +439,81 @@ class BitbucketIntegrationTest(APITestCase):
             },
         ]
 
+    def add_scm_pages(self, page_count: int) -> None:
+        base_url = "https://api.bitbucket.org/2.0/repositories/sentryuser"
+        for page in range(1, page_count + 1):
+            params = {"pagelen": "100", "fields": REPOSITORY_LIST_FIELDS}
+            if page > 1:
+                params["page"] = str(page)
+            body: dict[str, Any] = {
+                "values": [bitbucket_repo(f"sentryuser/repo-{page}", f"{{r{page}}}")]
+            }
+            if page < page_count:
+                body["next"] = f"{base_url}?pagelen=100&page={page + 1}"
+            responses.add(
+                responses.GET,
+                base_url,
+                match=[responses.matchers.query_param_matcher(params)],
+                json=body,
+            )
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_get_repositories_with_scm_follows_every_page(self) -> None:
+        self.add_scm_pages(3)
+
+        installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
+        result = installation.get_repositories()
+
+        assert result == [
+            {"identifier": "sentryuser/repo-1", "name": "sentryuser/repo-1", "external_id": "{r1}"},
+            {"identifier": "sentryuser/repo-2", "name": "sentryuser/repo-2", "external_id": "{r2}"},
+            {"identifier": "sentryuser/repo-3", "name": "sentryuser/repo-3", "external_id": "{r3}"},
+        ]
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_get_repositories_with_scm_stops_at_the_page_limit(self) -> None:
+        self.add_scm_pages(3)
+
+        installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
+
+        assert [
+            repo["external_id"] for repo in installation.get_repositories(page_number_limit=2)
+        ] == [
+            "{r1}",
+            "{r2}",
+        ]
+        assert [
+            repo["external_id"] for repo in installation.get_repositories(page_number_limit=0)
+        ] == ["{r1}"]
+        assert len(responses.calls) == 3
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_get_repositories_with_scm_raises_when_the_page_limit_cuts_off_pages(self) -> None:
+        self.add_scm_pages(3)
+
+        installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
+        with pytest.raises(ApiPaginationTruncated) as exc_info:
+            installation.get_repositories(page_number_limit=2, raise_on_page_limit=True)
+
+        assert [repo["external_id"] for repo in exc_info.value.partial_data] == ["{r1}", "{r2}"]
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_get_repositories_with_scm_no_raise_when_the_last_page_is_at_the_limit(self) -> None:
+        self.add_scm_pages(2)
+
+        installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
+        result = installation.get_repositories(page_number_limit=2, raise_on_page_limit=True)
+
+        assert [repo["external_id"] for repo in result] == ["{r1}", "{r2}"]
+
     def add_scm_search_response(self, query: str, repos: list[dict[str, Any]]) -> None:
         responses.add(
             responses.GET,
