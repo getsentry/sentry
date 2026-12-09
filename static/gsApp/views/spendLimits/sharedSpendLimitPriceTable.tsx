@@ -24,11 +24,11 @@ import {
   getSingularCategoryName,
 } from 'getsentry/utils/dataCategory';
 import {PerformanceHovercard} from 'getsentry/views/amCheckout/components/volumeSliders';
-import {getProductCheckoutDescription} from 'getsentry/views/amCheckout/steps/productSelect';
 import {
   formatPaygPricePerUnit,
   getPaygPricePerUnit,
 } from 'getsentry/views/spendLimits/pricingUtils';
+import {getProductCheckoutDescription} from 'getsentry/views/spendLimits/utils';
 
 interface SharedSpendLimitPriceTableProps {
   activePlan: Plan;

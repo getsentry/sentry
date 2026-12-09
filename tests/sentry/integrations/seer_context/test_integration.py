@@ -31,6 +31,7 @@ from tests.sentry.integrations.seer_context.test_base import (
     CLIENT_ID,
     CLIENT_SECRET,
     LINEAR_SPEC,
+    PLANETSCALE_SPEC,
     SUPABASE_SPEC,
     ProviderSpec,
 )
@@ -547,3 +548,18 @@ class LinearProviderTest(ProviderCases):
 class LinearPipelineTest(PipelineCases):
     __test__ = True
     spec = LINEAR_SPEC
+
+
+@control_silo_test
+@override_settings(**PLANETSCALE_SPEC.settings)
+class PlanetScaleProviderTest(ProviderCases):
+    __test__ = True
+    spec = PLANETSCALE_SPEC
+
+
+@control_silo_test
+@override_settings(**PLANETSCALE_SPEC.settings)
+@freeze_time("2025-01-01T00:00:00Z")
+class PlanetScalePipelineTest(PipelineCases):
+    __test__ = True
+    spec = PLANETSCALE_SPEC

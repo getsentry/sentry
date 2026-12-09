@@ -24,6 +24,7 @@ from sentry.utils import json
 from sentry.utils.locking import UnableToAcquireLock
 from tests.sentry.integrations.seer_context.test_base import (
     LINEAR_SPEC,
+    PLANETSCALE_SPEC,
     SPECS,
     SUPABASE_SPEC,
     ProviderSpec,
@@ -108,6 +109,26 @@ class TestTokenRequests:
         )
         refreshed = spec.app.refresh_access_token("previous-refresh-token")
         assert refreshed.as_metadata()["refresh_token"] == f"{spec.key}-refresh-token"
+
+    @responses.activate
+    def test_refresh_response_without_scope_keeps_the_grant(self, spec: ProviderSpec) -> None:
+        # PlanetScale's refresh responses have no scope.
+        body = spec.token_response()
+        body.pop("scope", None)
+        responses.add(responses.POST, spec.app.token_url, json=body)
+        refreshed = spec.app.refresh_access_token("previous-refresh-token")
+        assert refreshed.as_metadata()["access_token"] == f"{spec.key}-access-token"
+
+    @responses.activate
+    @pytest.mark.parametrize("scope", [None, ""])
+    def test_rejects_refresh_response_with_null_or_empty_scope(
+        self, spec: ProviderSpec, scope: str | None
+    ) -> None:
+        # Only a missing scope means "unchanged". A present but null or empty one is checked.
+        responses.add(responses.POST, spec.app.token_url, json=spec.token_response(scope=scope))
+        with pytest.raises(IntegrationConfigurationError) as excinfo:
+            spec.app.refresh_access_token("previous-refresh-token")
+        assert str(excinfo.value) == spec.app.permissions_error
 
     @responses.activate
     def test_revoked_refresh_grant(self, spec: ProviderSpec) -> None:
@@ -496,3 +517,11 @@ class SupabaseTokenRefreshTest(TokenRefreshCases):
 class LinearTokenRefreshTest(TokenRefreshCases):
     __test__ = True
     spec = LINEAR_SPEC
+
+
+@all_silo_test
+@override_settings(**PLANETSCALE_SPEC.settings)
+@freeze_time("2025-01-01T00:00:00Z")
+class PlanetScaleTokenRefreshTest(TokenRefreshCases):
+    __test__ = True
+    spec = PLANETSCALE_SPEC

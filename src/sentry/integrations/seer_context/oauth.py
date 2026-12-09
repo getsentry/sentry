@@ -142,7 +142,10 @@ class SeerContextOAuthApp(ABC):
 
     @abstractmethod
     def scope_is_valid(self, body: dict[str, Any]) -> bool:
-        """Whether a token response grants exactly `scopes`."""
+        """Whether a token response grants exactly `scopes`.
+
+        Not called for a refresh response without `scope`, which keeps the grant's scope.
+        """
 
     @abstractmethod
     def organizations(self, body: Any) -> list[Any] | None:
@@ -211,7 +214,11 @@ class SeerContextOAuthApp(ABC):
             or str(body.get("token_type", "")).lower() != "bearer"
         ):
             raise IntegrationConfigurationError(self.response_error)
-        if not self.scope_is_valid(body):
+        # A token response may leave out scope when it is unchanged (RFC 6749 section 5.1), and
+        # PlanetScale's refresh responses do. The code exchange checked the grant's scope, and
+        # refreshing can't widen it, so only check a refresh response's scope when it has one.
+        scope_unchanged = params["grant_type"] == "refresh_token" and "scope" not in body
+        if not scope_unchanged and not self.scope_is_valid(body):
             raise IntegrationConfigurationError(self.permissions_error)
         return OAuthToken(
             access_token=SecretStr(access_token),

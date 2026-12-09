@@ -26,7 +26,6 @@ import {
 } from 'getsentry/utils/billing';
 import {PlanFeatures} from 'getsentry/views/amCheckout/components/planFeatures';
 import {StepHeader} from 'getsentry/views/amCheckout/components/stepHeader';
-import {ProductSelect} from 'getsentry/views/amCheckout/steps/productSelect';
 import type {CheckoutFormData, StepProps} from 'getsentry/views/amCheckout/types';
 import * as utils from 'getsentry/views/amCheckout/utils';
 
@@ -39,10 +38,6 @@ interface BaseSubstepProps {
 interface PlanSubstepProps extends BaseSubstepProps {
   billingConfig: BillingConfig;
   organization: Organization;
-  subscription: Subscription;
-}
-
-interface AdditionalProductsSubstepProps extends BaseSubstepProps {
   subscription: Subscription;
 }
 
@@ -169,26 +164,6 @@ function PlanSubstep({
   );
 }
 
-function AdditionalProductsSubstep({
-  activePlan,
-  formData,
-  onUpdate,
-  subscription,
-}: AdditionalProductsSubstepProps) {
-  return (
-    <Stack gap="xl" paddingTop="3xl">
-      <Stack gap="xl">
-        <ProductSelect
-          activePlan={activePlan}
-          formData={formData}
-          onUpdate={onUpdate}
-          subscription={subscription}
-        />
-      </Stack>
-    </Stack>
-  );
-}
-
 export function BuildYourPlan({
   activePlan,
   billingConfig,
@@ -207,12 +182,6 @@ export function BuildYourPlan({
         formData={formData}
         onUpdate={onUpdate}
         organization={organization}
-        subscription={subscription}
-      />
-      <AdditionalProductsSubstep
-        activePlan={activePlan}
-        formData={formData}
-        onUpdate={onUpdate}
         subscription={subscription}
       />
     </Stack>

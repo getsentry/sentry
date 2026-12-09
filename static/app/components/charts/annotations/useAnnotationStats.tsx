@@ -10,17 +10,17 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {ANNOTATION_CATEGORIES} from './kinds';
 import {
+  annotationTypeParam,
   DATASET_SCOPES,
-  isTimeseriesAnnotationTypeEnabled,
+  enabledAnnotationCategories,
   timeseriesAnnotationToItem,
   type TimeseriesAnnotation,
-  type TimeseriesAnnotationType,
 } from './timeseriesAnnotation';
 import type {AnnotationCategory, AnnotationCount, AnnotationItem} from './types';
 
 const CATEGORIES = Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[];
 
-type StatsCountKey = 'releases' | TimeseriesAnnotationType;
+type StatsCountKey = ReturnType<typeof annotationTypeParam>;
 
 interface AnnotationStatsBucket extends Partial<Record<StatsCountKey, number>> {
   bucketEnd: number;
@@ -33,17 +33,13 @@ interface AnnotationStats {
   pinned: AnnotationItem[];
 }
 
-function statsKey(category: AnnotationCategory): StatsCountKey {
-  return category === 'release' ? 'releases' : category;
-}
-
 function selectAnnotationStats({
   json,
 }: ApiResponse<AnnotationStatsBucket[]>): AnnotationStats {
   return {
     counts: json.flatMap(bucket =>
       CATEGORIES.flatMap(category => {
-        const count = bucket[statsKey(category)] ?? 0;
+        const count = bucket[annotationTypeParam(category)] ?? 0;
         return count > 0 ? [{category, count, start: bucket.bucketStart * 1000}] : [];
       })
     ),
@@ -71,12 +67,10 @@ export function useAnnotationStats({
   const organization = useOrganization();
   const {selection} = usePageFilters();
   const datasetScope = DATASET_SCOPES[dataset];
-  const annotationTypes = CATEGORIES.filter(
-    category =>
-      category === 'release' || isTimeseriesAnnotationTypeEnabled(category, organization)
-  ).map(statsKey);
+  const annotationTypes =
+    enabledAnnotationCategories(organization).map(annotationTypeParam);
 
-  const {data} = useQuery({
+  const {data, isLoading, isError, refetch} = useQuery({
     ...apiOptions.as<AnnotationStatsBucket[]>()(
       '/organizations/$organizationIdOrSlug/timeseries-annotations/stats/',
       {
@@ -96,5 +90,5 @@ export function useAnnotationStats({
     select: selectAnnotationStats,
   });
 
-  return data;
+  return {stats: data, isLoading, isError, refetch};
 }
