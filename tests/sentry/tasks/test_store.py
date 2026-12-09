@@ -20,7 +20,10 @@ from sentry.models.groupredirect import GroupRedirect
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.services.eventstore.models import Event
-from sentry.services.eventstore.processing import event_processing_store
+from sentry.services.eventstore.processing import (
+    event_processing_store,
+    transaction_processing_store,
+)
 from sentry.tasks.store import (
     PERSIST_RETRY_NODESTORE_TIMEOUT_SECONDS,
     SAVE_EVENT_NODESTORE_TIMEOUT_SECONDS,
@@ -28,13 +31,14 @@ from sentry.tasks.store import (
     preprocess_event,
     process_event,
     retry_persist_error_event,
+    retry_persist_transaction_event,
     save_event,
     save_event_attachments,
     save_event_transaction,
     should_process,
 )
 from sentry.testutils.factories import Factories
-from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.helpers.task_runner import BurstTaskRunner
@@ -52,6 +56,7 @@ from sentry.viewer_context import (
 EVENT_ID = "cc3e6c2bb6b6498097f336d1e6979f4b"
 # Queued tasks are recorded by name: `instrumented_task` returns a wrapper, not the task.
 RETRY_TASK_NAME = "sentry.tasks.store.retry_persist_error_event"
+TRANSACTION_RETRY_TASK_NAME = "sentry.tasks.store.retry_persist_transaction_event"
 
 
 def _remove_extra(data: dict[str, Any]) -> Any:
@@ -658,11 +663,11 @@ def _time_out_write(*args: Any, **kwargs: Any) -> None:
     raise BigtableTransientError("Timed out mutating row")
 
 
-def _task_state(retries_remaining: bool) -> CurrentTaskState:
+def _task_state(retries_remaining: bool, taskname: str = RETRY_TASK_NAME) -> CurrentTaskState:
     return CurrentTaskState(
         id="test",
         namespace="ingest.errors",
-        taskname=RETRY_TASK_NAME,
+        taskname=taskname,
         attempt=0,
         processing_deadline_duration=65,
         retries_remaining=retries_remaining,
@@ -844,6 +849,157 @@ def test_save_event_raises_nodestore_failure_outside_retry_rollout(
     mock_incr.assert_any_call("events.save_event.persist_retry.skipped", tags={"reason": "rollout"})
     assert event_processing_store.get(cache_key) is None
     assert event_processing_store.get(cache_key, unprocessed=True) is None
+
+
+def _store_transaction(project: Project) -> str:
+    manager = EventManager(
+        {
+            "event_id": EVENT_ID,
+            "type": "transaction",
+            "transaction": "wait",
+            "contexts": {
+                "trace": {
+                    "trace_id": "a0fa8803753e40fd8124b21eeb2986b5",
+                    "span_id": "bf5be759039ede9a",
+                    "op": "foobar",
+                }
+            },
+            "spans": [],
+            "timestamp": before_now(seconds=1).isoformat(),
+            "start_timestamp": before_now(seconds=2).isoformat(),
+        }
+    )
+    manager.normalize()
+    data = dict(manager.get_data())
+    data["project"] = project.id
+    return transaction_processing_store.store(data)
+
+
+def _save_transaction(cache_key: str, project: Project) -> None:
+    save_event_transaction(
+        cache_key=cache_key, start_time=time(), event_id=EVENT_ID, project_id=project.id
+    )
+
+
+@django_db_all
+@override_options({"store.save-event-transaction.persist-retry.rollout": 1.0})
+@mock.patch("sentry.event_manager.eventstream.backend.insert")
+def test_save_event_transaction_retries_transient_nodestore_failure(
+    mock_insert: MagicMock, default_project: Project
+) -> None:
+    cache_key = _store_transaction(default_project)
+
+    with BurstTaskRunner() as burst:
+        with mock.patch.object(NodeData, "save", side_effect=_time_out_write):
+            _save_transaction(cache_key, default_project)
+
+        mock_insert.assert_not_called()
+        assert transaction_processing_store.get(cache_key) is not None
+
+        burst()
+
+    mock_insert.assert_called_once()
+    node_id = Event.generate_node_id(default_project.id, EVENT_ID)
+    assert nodestore.backend.get(node_id)["event_id"] == EVENT_ID
+    assert transaction_processing_store.get(cache_key) is None
+
+
+@django_db_all
+@override_options({"store.save-event-transaction.persist-retry.rollout": 1.0})
+@mock.patch("sentry.tasks.store.metrics.incr")
+@mock.patch("sentry.event_manager.eventstream.backend.insert")
+def test_retry_persist_transaction_event_drops_queued_transaction_when_killswitched(
+    mock_insert: MagicMock, mock_incr: MagicMock, default_project: Project
+) -> None:
+    cache_key = _store_transaction(default_project)
+
+    with BurstTaskRunner() as burst:
+        with mock.patch.object(NodeData, "save", side_effect=_time_out_write):
+            _save_transaction(cache_key, default_project)
+
+        # The killswitch is set after the retry was queued.
+        with override_options({"store.save-event-transaction.persist-retry.disabled": True}):
+            burst()
+
+    mock_insert.assert_not_called()
+    mock_incr.assert_any_call(
+        "events.save_event.persist_retry.result",
+        tags={"result": "killswitched", "attempt": 1, "event_type": "transaction"},
+    )
+    assert not nodestore.backend.get(Event.generate_node_id(default_project.id, EVENT_ID))
+    assert transaction_processing_store.get(cache_key) is None
+
+
+@django_db_all
+@override_options({"store.save-event-transaction.persist-retry.rollout": 1.0})
+@mock.patch("sentry.event_manager.eventstream.backend.insert")
+def test_retry_persist_transaction_event_retries_until_attempts_run_out(
+    mock_insert: MagicMock, default_project: Project
+) -> None:
+    cache_key = _store_transaction(default_project)
+    write_timeouts = []
+
+    def time_out(*args: Any, **kwargs: Any) -> None:
+        write_timeouts.append(_bigtable_operation_timeout.get())
+        _time_out_write()
+
+    with (
+        mock.patch.object(NodeData, "save", side_effect=time_out),
+        BurstTaskRunner() as burst,
+    ):
+        _save_transaction(cache_key, default_project)
+        [queued_kwargs] = [
+            kwargs for task, _, kwargs in burst.queue if task.name == TRANSACTION_RETRY_TASK_NAME
+        ]
+
+        # Attempts remain: taskbroker runs the task again later, with the same arguments.
+        with (
+            mock.patch(
+                "sentry.tasks.store.current_task",
+                return_value=_task_state(True, taskname=TRANSACTION_RETRY_TASK_NAME),
+            ),
+            pytest.raises(BigtableTransientError),
+        ):
+            retry_persist_transaction_event(**queued_kwargs)
+        assert transaction_processing_store.get(cache_key) is not None
+
+        # The last attempt cleans up.
+        with (
+            mock.patch(
+                "sentry.tasks.store.current_task",
+                return_value=_task_state(False, taskname=TRANSACTION_RETRY_TASK_NAME),
+            ),
+            pytest.raises(BigtableTransientError),
+        ):
+            retry_persist_transaction_event(**queued_kwargs)
+
+    assert write_timeouts == [
+        SAVE_EVENT_NODESTORE_TIMEOUT_SECONDS,
+        PERSIST_RETRY_NODESTORE_TIMEOUT_SECONDS,
+        PERSIST_RETRY_NODESTORE_TIMEOUT_SECONDS,
+    ]
+    mock_insert.assert_not_called()
+    assert transaction_processing_store.get(cache_key) is None
+
+
+@django_db_all
+@override_options({"store.save-event-transaction.persist-retry.rollout": 0.0})
+@mock.patch("sentry.tasks.store.metrics.incr")
+def test_save_event_transaction_raises_nodestore_failure_outside_retry_rollout(
+    mock_incr: MagicMock, default_project: Project
+) -> None:
+    cache_key = _store_transaction(default_project)
+
+    with (
+        mock.patch.object(NodeData, "save", side_effect=_time_out_write),
+        BurstTaskRunner() as burst,
+        pytest.raises(BigtableTransientError),
+    ):
+        _save_transaction(cache_key, default_project)
+
+    assert not any(task.name == TRANSACTION_RETRY_TASK_NAME for task, _, _ in burst.queue)
+    mock_incr.assert_any_call("events.save_event.persist_retry.skipped", tags={"reason": "rollout"})
+    assert transaction_processing_store.get(cache_key) is None
 
 
 @django_db_all

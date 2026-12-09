@@ -55,7 +55,7 @@ from sentry.utils.sdk import set_current_event_project
 from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 
 if TYPE_CHECKING:
-    from sentry.event_manager import PersistRetryState
+    from sentry.event_manager import PersistRetryState, TransactionPersistRetryState
 
 error_logger = logging.getLogger("sentry.errors.events")
 info_logger = logging.getLogger("sentry.store")
@@ -65,16 +65,16 @@ info_logger = logging.getLogger("sentry.store")
 # well within the 65s processing deadline of the save tasks.
 SAVE_EVENT_NODESTORE_TIMEOUT_SECONDS = 25.0
 
-# `retry_persist_error_event` runs up to 3 times, 5 minutes apart, starting 5 minutes
-# after the failed save: about 5, 10 and 15 minutes in. Bigtable write outages have
-# lasted more than 10 minutes.
+# `retry_persist_error_event` and `retry_persist_transaction_event` run up to 3 times,
+# 5 minutes apart, starting 5 minutes after the failed save: about 5, 10 and 15 minutes
+# in. Bigtable write outages have lasted more than 10 minutes.
 PERSIST_RETRY_ATTEMPTS = 3
 PERSIST_RETRY_DELAY_SECONDS = 5 * 60
 
-# Shorter than `SAVE_EVENT_NODESTORE_TIMEOUT_SECONDS` on purpose: each
-# `retry_persist_error_event` attempt gets about one 5s nodestore attempt. A retry
-# that runs while Bigtable is still down then gives up quickly and frees its worker,
-# which it shares with fresh events, and waits for the next retry.
+# Shorter than `SAVE_EVENT_NODESTORE_TIMEOUT_SECONDS` on purpose: each retry attempt
+# gets about one 5s nodestore attempt. A retry that runs while Bigtable is still down
+# then gives up quickly and frees its worker, which it shares with fresh events, and
+# waits for the next retry.
 PERSIST_RETRY_NODESTORE_TIMEOUT_SECONDS = 5.0
 
 
@@ -706,22 +706,32 @@ def _do_save_event(
                         )
                     except BigtableTransientError:
                         # Only a failed nodestore write fills in `persist_failure`.
-                        if persist_failure.state is None:
+                        if persist_failure.state is not None:
+                            rollout_option = "store.save-event-error.persist-retry.rollout"
+                        elif persist_failure.transaction_state is not None:
+                            rollout_option = "store.save-event-transaction.persist-retry.rollout"
+                        else:
                             raise
                         # The retry doesn't carry attachments. Events outside the rollout
                         # would be retried once it reaches 100%.
                         if all_attachments or not in_rollout_group(
-                            "store.save-event-error.persist-retry.rollout", cleanup_event_id
+                            rollout_option, cleanup_event_id
                         ):
                             metrics.incr(
                                 "events.save_event.persist_retry.skipped",
                                 tags={"reason": "attachments" if all_attachments else "rollout"},
                             )
                             raise
-                        retry_persist_error_event.apply_async(
-                            kwargs={"state": persist_failure.state},
-                            countdown=PERSIST_RETRY_DELAY_SECONDS,
-                        )
+                        if persist_failure.state is not None:
+                            retry_persist_error_event.apply_async(
+                                kwargs={"state": persist_failure.state},
+                                countdown=PERSIST_RETRY_DELAY_SECONDS,
+                            )
+                        else:
+                            retry_persist_transaction_event.apply_async(
+                                kwargs={"state": persist_failure.transaction_state},
+                                countdown=PERSIST_RETRY_DELAY_SECONDS,
+                            )
                         metrics.incr("events.save_event.persist_retry.scheduled")
                         persist_retry_scheduled = True
         except HashDiscarded:
@@ -853,6 +863,81 @@ def retry_persist_error_event(state: PersistRetryState, **kwargs: Any) -> None:
                 _processing_store_key(state["cache_key"], project_id, state["data"]["event_id"])
             )
             reprocessing2.mark_event_reprocessed(state["data"])
+
+
+@instrumented_task(
+    name="sentry.tasks.store.retry_persist_transaction_event",
+    namespace=ingest_transactions_tasks,
+    processing_deadline_duration=65,
+    silo_mode=SiloMode.CELL,
+    compression_type=CompressionType.ZSTD,
+    retry=Retry(
+        times=PERSIST_RETRY_ATTEMPTS,
+        delay=PERSIST_RETRY_DELAY_SECONDS,
+        on=(BigtableTransientError,),
+    ),
+)
+def retry_persist_transaction_event(state: TransactionPersistRetryState, **kwargs: Any) -> None:
+    """
+    Finishes saving a transaction whose nodestore write failed with a transient Bigtable
+    error in `save_event_transaction`, without preparing it again. If the write fails the
+    same way and attempts remain, taskworker retries the task.
+    """
+    from sentry.event_manager import resolve_project, resume_persist_transaction_event
+
+    project_id = state["project_id"]
+    event_id = state["data"]["event_id"]
+    set_current_event_project(project_id)
+
+    task = current_task()
+    retrying = False
+    result = "failure"
+    try:
+        if options.get("store.save-event-transaction.persist-retry.disabled"):
+            result = "killswitched"
+            return
+
+        project = resolve_project(project_id)
+        with (
+            viewer_context_scope(
+                ViewerContext(
+                    actor=Actor(type=ActorType.SYSTEM),
+                    organization_id=project.organization_id,
+                    project_id=project.id,
+                )
+            ),
+            _save_event_nodestore_timeout(PERSIST_RETRY_NODESTORE_TIMEOUT_SECONDS),
+        ):
+            resume_persist_transaction_event(project, state)
+        result = "success"
+    except BigtableTransientError:
+        # Taskworker retries this error while attempts remain (see `Retry(on=...)`).
+        # Then `finally` leaves cleanup to the last attempt.
+        retrying = task is not None and task.retries_remaining
+        raise
+    except (Organization.DoesNotExist, Project.DoesNotExist):
+        # Deleted while the retry waited. Had the write succeeded, the transaction would
+        # have been deleted with it, so drop it.
+        result = "deleted"
+    finally:
+        # Clean up once, after the last attempt: a retry still needs the processing store
+        # payload.
+        if not retrying:
+            metrics.incr(
+                "events.save_event.persist_retry.result",
+                tags={
+                    "result": result,
+                    "attempt": task.attempt + 1 if task else 1,
+                    "event_type": "transaction",
+                },
+            )
+            processing.transaction_processing_store.delete_by_key(
+                _processing_store_key(state["cache_key"], project_id, event_id)
+            )
+            if state["cache_key"]:
+                track_sampled_event(
+                    event_id, ConsumerType.Transactions, TransactionStageStatus.REDIS_DELETED
+                )
 
 
 @instrumented_task(
