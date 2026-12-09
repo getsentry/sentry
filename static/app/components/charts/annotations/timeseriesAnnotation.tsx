@@ -4,7 +4,8 @@ import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
-import type {AnnotationItem} from './types';
+import {ANNOTATION_CATEGORIES} from './kinds';
+import type {AnnotationCategory, AnnotationItem} from './types';
 
 export type TimeseriesAnnotationType =
   | 'inbound_filter_change'
@@ -24,12 +25,27 @@ const TIMESERIES_ANNOTATION_TYPE_FEATURES: Partial<
  * Annotation types are shown only once their feature flag is on, and types
  * without a flag are never shown.
  */
-export function isTimeseriesAnnotationTypeEnabled(
+function isTimeseriesAnnotationTypeEnabled(
   annotationType: TimeseriesAnnotationType,
   organization: Organization
 ): boolean {
   const feature = TIMESERIES_ANNOTATION_TYPE_FEATURES[annotationType];
   return defined(feature) && organization.features.includes(feature);
+}
+
+export function enabledAnnotationCategories(
+  organization: Organization
+): AnnotationCategory[] {
+  return (Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[]).filter(
+    category =>
+      category === 'release' || isTimeseriesAnnotationTypeEnabled(category, organization)
+  );
+}
+
+export function annotationTypeParam(
+  category: AnnotationCategory
+): 'releases' | TimeseriesAnnotationType {
+  return category === 'release' ? 'releases' : category;
 }
 
 type TimeseriesAnnotationScope =
