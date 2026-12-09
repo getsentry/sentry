@@ -1,4 +1,4 @@
-import {Fragment, useEffect, useMemo, useState} from 'react';
+import {Fragment, lazy, useEffect, useMemo, useState} from 'react';
 import {keyframes} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconCode} from '@sentry/icons/code';
@@ -8,6 +8,7 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {CopyFrameLink} from 'sentry/components/stackTrace/frame/copyFrameLink';
 import {useStacktraceLink} from 'sentry/components/stackTrace/frame/useStacktraceLink';
 import {hasFileExtension} from 'sentry/components/stackTrace/frame/utils';
@@ -20,7 +21,9 @@ import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnaly
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 
-import {StacktraceLinkModal} from './stacktraceLinkModal';
+const LazyStacktraceLinkModal = lazy(() =>
+  import('./stacktraceLinkModal').then(module => ({default: module.StacktraceLinkModal}))
+);
 
 const scmProviders = ['github', 'gitlab', 'bitbucket'];
 
@@ -232,7 +235,8 @@ export function StacktraceLink({frame, event, line, disableSetup}: StacktraceLin
         {startSession: true}
       );
       openModal(deps => (
-        <StacktraceLinkModal
+        <LazyLoad
+          LazyComponent={LazyStacktraceLinkModal}
           onSubmit={refetch}
           filename={filename}
           module={frame.module ?? undefined}

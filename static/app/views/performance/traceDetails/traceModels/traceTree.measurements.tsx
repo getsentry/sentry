@@ -1,5 +1,5 @@
 import type {Measurement} from 'sentry/types/event';
-import {MobileVital, WebVital} from 'sentry/utils/fields';
+import {MobileVital, WebVital} from 'sentry/utils/fields/keys';
 import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
 import {
   webVitalMetricName,

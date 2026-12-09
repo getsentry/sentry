@@ -55,6 +55,7 @@ import {
   isTrial,
 } from 'getsentry/utils/billing';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
+import {getSdkReplay, useReplayReady} from 'getsentry/utils/useReplayInit';
 import {Cart} from 'getsentry/views/amCheckout/components/cart';
 import {CheckoutSuccess} from 'getsentry/views/amCheckout/components/checkoutSuccess';
 import {AddBillingInformation} from 'getsentry/views/amCheckout/steps/addBillingInfo';
@@ -489,11 +490,18 @@ function AMCheckoutContent(props: Props) {
     loadStripe(ConfigStore.get('getsentry.stripePublishKey')!);
   }, []);
 
+  // Replay registers once the browser is idle, which can be after this mounts
+  const replayReady = useReplayReady();
+
   useEffect(() => {
     trackGetsentryAnalytics('am_checkout.viewed', {organization, subscription});
-
-    Sentry.getReplay()?.start();
   }, [organization, subscription]);
+
+  useEffect(() => {
+    if (replayReady) {
+      getSdkReplay()?.start();
+    }
+  }, [replayReady]);
 
   useEffect(() => {
     trackGetsentryAnalytics('intercom_link.viewed', {organization, source: 'checkout'});

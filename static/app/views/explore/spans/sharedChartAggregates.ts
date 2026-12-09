@@ -1,5 +1,5 @@
 import {t} from 'sentry/locale';
-import {AggregationKey} from 'sentry/utils/fields';
+import {AggregationKey} from 'sentry/utils/fields/keys';
 import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
 
 /**

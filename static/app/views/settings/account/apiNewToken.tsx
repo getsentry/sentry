@@ -18,7 +18,7 @@ import {
   SENTRY_APP_PERMISSIONS,
   SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
   USER_PREFERENCE_SENTRY_APP_PERMISSION,
-} from 'sentry/constants';
+} from 'sentry/constants/permissions';
 import {t, tct} from 'sentry/locale';
 import type {Permissions} from 'sentry/types/integrations';
 import type {NewInternalAppApiToken} from 'sentry/types/user';

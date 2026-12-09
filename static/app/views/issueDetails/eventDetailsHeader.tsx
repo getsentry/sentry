@@ -1,3 +1,4 @@
+import {Fragment, lazy} from 'react';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {parseAsString, useQueryStates} from 'nuqs';
@@ -6,8 +7,10 @@ import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {getRelativeDate} from '@sentry/scraps/relativeTime';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {EnvironmentPageFilter} from 'sentry/components/pageFilters/environment/environmentPageFilter';
 import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
+import {Placeholder} from 'sentry/components/placeholder';
 import {
   TimeRangeSelector,
   TimeRangeSelectTrigger,
@@ -23,15 +26,11 @@ import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 
 import {useEventQuery} from './hooks/useEventQuery';
-import {MetricIssueChart} from './metricIssues/metricIssueChart';
 import {ToggleSidebar} from './sidebar/toggleSidebar';
 import {EventGraph} from './eventGraph';
-import {EventSearch} from './eventSearch';
-import {IssueCronCheckTimeline} from './issueCronCheckTimeline';
 import {IssueDetailsTour, IssueDetailsTourContext} from './issueDetailsTour';
 import {IssueTagsPreview} from './issueTagsPreview';
-import {IssueUptimeCheckTimeline} from './issueUptimeCheckTimeline';
-import {OccurrenceSummary} from './occurrenceSummary';
+import {LazyEventSearch} from './lazyEventSearch';
 import {useGroupDefaultStatsPeriod} from './useGroupDefaultStatsPeriod';
 import {useSyncDetectorDetails} from './useSyncDetectorDetails';
 import {
@@ -39,6 +38,19 @@ import {
   ReprocessingStatus,
   useEnvironmentsFromUrl,
 } from './utils';
+
+const LazyMetricIssueChart = lazy(() =>
+  import('./metricIssues/metricIssueChart').then(m => ({default: m.MetricIssueChart}))
+);
+const LazyIssueCronCheckTimeline = lazy(() =>
+  import('./issueCronCheckTimeline').then(m => ({default: m.IssueCronCheckTimeline}))
+);
+const LazyIssueUptimeCheckTimeline = lazy(() =>
+  import('./issueUptimeCheckTimeline').then(m => ({default: m.IssueUptimeCheckTimeline}))
+);
+const LazyOccurrenceSummary = lazy(() =>
+  import('./occurrenceSummary').then(m => ({default: m.OccurrenceSummary}))
+);
 
 interface EventDetailsHeaderProps {
   group: Group;
@@ -195,7 +207,7 @@ export function EventDetailsHeader({
                       </PageFilterBar>
                     </Container>
                     {searchBarEnabled && (
-                      <EventSearch
+                      <LazyEventSearch
                         group={group}
                         handleSearch={query => {
                           setQueryParams({query, cursor: null});
@@ -237,13 +249,26 @@ export function EventDetailsHeader({
               />
             )}
             {issueTypeConfig.header.graph.type === 'detector-history' && (
-              <MetricIssueChart group={group} event={event} />
+              <LazyLoad
+                LazyComponent={LazyMetricIssueChart}
+                loadingFallback={<Placeholder height="180px" style={{flex: 1}} />}
+                group={group}
+                event={event}
+              />
             )}
             {issueTypeConfig.header.graph.type === 'uptime-checks' && (
-              <IssueUptimeCheckTimeline group={group} />
+              <LazyLoad
+                LazyComponent={LazyIssueUptimeCheckTimeline}
+                loadingFallback={<Placeholder height="100px" style={{flex: 1}} />}
+                group={group}
+              />
             )}
             {issueTypeConfig.header.graph.type === 'cron-checks' && (
-              <IssueCronCheckTimeline group={group} />
+              <LazyLoad
+                LazyComponent={LazyIssueCronCheckTimeline}
+                loadingFallback={<Placeholder height="104px" style={{flex: 1}} />}
+                group={group}
+              />
             )}
             {issueTypeConfig.header.tagDistribution.enabled && (
               <IssueTagsPreview
@@ -289,7 +314,24 @@ function EnvironmentSelector({group, event, project}: EventDetailsHeaderProps) {
   return <EnvironmentPageFilter triggerProps={{style}} />;
 }
 
-const OccurrenceSummarySection = styled(OccurrenceSummary)`
+function LazyOccurrenceSummarySection(props: {
+  group: Group;
+  className?: string;
+  event?: Event;
+}) {
+  // LazyLoad rather than a bare Suspense: its error boundary keeps a failed
+  // chunk from taking the whole header down with it. The summary renders
+  // nothing for most events, so an empty fallback avoids a spinner flash.
+  return (
+    <LazyLoad
+      LazyComponent={LazyOccurrenceSummary}
+      loadingFallback={<Fragment />}
+      {...props}
+    />
+  );
+}
+
+const OccurrenceSummarySection = styled(LazyOccurrenceSummarySection)`
   white-space: unset;
   background: ${p => p.theme.tokens.background.primary};
   padding: ${p => p.theme.space.lg};

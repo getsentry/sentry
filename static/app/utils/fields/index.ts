@@ -9,9 +9,24 @@ import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
 import {SpanFields} from 'sentry/views/insights/types';
 import {METRICS_ARTIFACT_TYPES} from 'sentry/views/settings/project/preprod/types';
 
-import {applyAttributeSearchFieldOverrides} from './applyAttributeSearchFieldOverrides';
+import {
+  applyAttributeSearchFieldOverrides,
+  extendFieldDefinition,
+} from './applyAttributeSearchFieldOverrides';
 import {ATTRIBUTE_SEARCH_SECONDARY_ALIASES} from './getAttributeSearchSecondaryAliases';
 import {ATTRIBUTE_SEARCH_FIELD_DEFINITIONS} from './getFieldDefinitionFromAttributeSearchMetadata';
+import {
+  AggregationKey,
+  FeedbackFieldKey,
+  FieldKey,
+  ISSUE_EVENT_PROPERTY_FIELDS,
+  ISSUE_FIELDS,
+  ISSUE_PROPERTY_FIELDS,
+  IsFieldValues,
+  MobileVital,
+  SpanOpBreakdown,
+  WebVital,
+} from './keys';
 import {mergeAttributeSearchMetadata} from './mergeAttributeSearchMetadata';
 import {pickAttributeSearchFieldDefinitions} from './pickAttributeSearchFieldDefinitions';
 import {
@@ -22,141 +37,22 @@ import {
 } from './types';
 
 export {
+  AggregationKey,
   ATTRIBUTE_SEARCH_SECONDARY_ALIASES,
+  FeedbackFieldKey,
+  FieldKey,
   FieldKind,
   FieldValueType,
+  ISSUE_EVENT_PROPERTY_FIELDS,
+  ISSUE_FIELDS,
+  ISSUE_PROPERTY_FIELDS,
+  IsFieldValues,
+  MobileVital,
+  SpanOpBreakdown,
+  WebVital,
   type AggregateParameter,
   type FieldDefinition,
 };
-
-// Don't forget to update https://docs.sentry.io/product/sentry-basics/search/searchable-properties/ for any changes made here
-
-export enum FieldKey {
-  AGE = 'age',
-  ASSIGNED = 'assigned',
-  ASSIGNED_OR_SUGGESTED = 'assigned_or_suggested',
-  BOOKMARKS = 'bookmarks',
-  BROWSER_NAME = 'browser.name',
-  CULPRIT = 'culprit',
-  DEVICE = 'device',
-  DEVICE_ARCH = 'device.arch',
-  DEVICE_BATTERY_LEVEL = 'device.battery_level',
-  DEVICE_BRAND = 'device.brand',
-  DEVICE_CHARGING = 'device.charging',
-  // device.class is a synthesized field calculated based off device info found in context such
-  // as model (for iOS devices), and device specs like processor_frequency (for Android devices).
-  // https://github.com/getsentry/relay/blob/master/relay-general/src/protocol/device_class.rs
-  DEVICE_CLASS = 'device.class',
-  DEVICE_FAMILY = 'device.family',
-  DEVICE_LOCALE = 'device.locale',
-  DEVICE_MODEL_ID = 'device.model_id',
-  DEVICE_NAME = 'device.name',
-  DEVICE_ONLINE = 'device.online',
-  DEVICE_ORIENTATION = 'device.orientation',
-  DEVICE_SCREEN_DENSITY = 'device.screen_density',
-  DEVICE_SCREEN_DPI = 'device.screen_dpi',
-  DEVICE_SCREEN_HEIGHT_PIXELS = 'device.screen_height_pixels',
-  DEVICE_SCREEN_WIDTH_PIXELS = 'device.screen_width_pixels',
-  DEVICE_SIMULATOR = 'device.simulator',
-  DEVICE_UUID = 'device.uuid',
-  DIST = 'dist',
-  ENVIRONMENT = 'environment',
-  ERROR_HANDLED = 'error.handled',
-  ERROR_MECHANISM = 'error.mechanism',
-  ERROR_TYPE = 'error.type',
-  ERROR_UNHANDLED = 'error.unhandled',
-  ERROR_VALUE = 'error.value',
-  ERROR_RECEIVED = 'error.received',
-  ERROR_MAIN_THREAD = 'error.main_thread',
-  EVENT_TIMESTAMP = 'event.timestamp',
-  EVENT_TYPE = 'event.type',
-  FIRST_RELEASE = 'firstRelease',
-  FIRST_SEEN = 'firstSeen',
-  GEO_CITY = 'geo.city',
-  GEO_COUNTRY_CODE = 'geo.country_code',
-  GEO_REGION = 'geo.region',
-  GEO_SUBDIVISION = 'geo.subdivision',
-  HAS = 'has',
-  HTTP_METHOD = 'http.method',
-  HTTP_REFERER = 'http.referer',
-  HTTP_STATUS_CODE = 'http.status_code',
-  HTTP_URL = 'http.url',
-  ID = 'id',
-  IS = 'is',
-  ISSUE = 'issue',
-  ISSUE_CATEGORY = 'issue.category',
-  ISSUE_PRIORITY = 'issue.priority',
-  ISSUE_PROGRESS = 'issue.progress',
-  ISSUE_SEER_ACTIONABILITY = 'issue.seer_actionability',
-  ISSUE_SEER_LAST_RUN = 'issue.seer_last_run',
-  ISSUE_TYPE = 'issue.type',
-  LAST_SEEN = 'lastSeen',
-  LEVEL = 'level',
-  LOCATION = 'location',
-  MESSAGE = 'message',
-  MONITOR = 'monitor',
-  OS = 'os',
-  OS_BUILD = 'os.build',
-  OS_KERNEL_VERSION = 'os.kernel_version',
-  OS_NAME = 'os.name',
-  OS_DISTRIBUTION_NAME = 'os.distribution_name',
-  OS_DISTRIBUTION_VERSION = 'os.distribution_version',
-  PLATFORM = 'platform',
-  PLATFORM_NAME = 'platform.name',
-  PROFILE_ID = 'profile.id',
-  PROFILER_ID = 'profiler.id',
-  PROJECT = 'project',
-  RELEASE = 'release',
-  RELEASE_BUILD = 'release.build',
-  RELEASE_CREATED = 'release.created',
-  RELEASE_PACKAGE = 'release.package',
-  RELEASE_STAGE = 'release.stage',
-  RELEASE_VERSION = 'release.version',
-  REPLAY_ID = 'replayId',
-  SDK_NAME = 'sdk.name',
-  SDK_VERSION = 'sdk.version',
-  STACK_ABS_PATH = 'stack.abs_path',
-  STACK_COLNO = 'stack.colno',
-  STACK_FILENAME = 'stack.filename',
-  STACK_FUNCTION = 'stack.function',
-  STACK_IN_APP = 'stack.in_app',
-  STACK_LINENO = 'stack.lineno',
-  STACK_MODULE = 'stack.module',
-  STACK_PACKAGE = 'stack.package',
-  STACK_RESOURCE = 'stack.resource',
-  STACK_STACK_LEVEL = 'stack.stack_level',
-  STATUS = 'status',
-  SYMBOLICATED_IN_APP = 'symbolicated_in_app',
-  TIMESTAMP = 'timestamp',
-  TIMESTAMP_TO_DAY = 'timestamp.to_day',
-  TIMESTAMP_TO_HOUR = 'timestamp.to_hour',
-  TIMES_SEEN = 'timesSeen',
-  TITLE = 'title',
-  USER_COUNT = 'userCount',
-  TOTAL_COUNT = 'total.count',
-  TRACE = 'trace',
-  TRACE_PARENT_SPAN = 'trace.parent_span',
-  TRACE_SPAN = 'trace.span',
-  TRACE_CLIENT_SAMPLE_RATE = 'trace.client_sample_rate',
-  TRANSACTION = 'transaction',
-  TRANSACTION_DURATION = 'transaction.duration',
-  TRANSACTION_OP = 'transaction.op',
-  TRANSACTION_STATUS = 'transaction.status',
-  TYPE = 'type',
-  UNREAL_CRASH_TYPE = 'unreal.crash_type',
-  USER = 'user',
-  USER_DISPLAY = 'user.display',
-  USER_EMAIL = 'user.email',
-  USER_ID = 'user.id',
-  USER_IP = 'user.ip',
-  USER_USERNAME = 'user.username',
-  USER_SEGMENT = 'user.segment',
-  APP_IN_FOREGROUND = 'app.in_foreground',
-  FUNCTION_DURATION = 'function.duration',
-  OTA_UPDATES_CHANNEL = 'ota_updates.channel',
-  OTA_UPDATES_RUNTIME_VERSION = 'ota_updates.runtime_version',
-  OTA_UPDATES_UPDATE_ID = 'ota_updates.update_id',
-}
 
 type SharedFieldKey =
   | FieldKey.EVENT_TIMESTAMP
@@ -263,115 +159,10 @@ export const DEFAULT_ATTRIBUTE_DESCRIPTION = t(
   'An attribute sent with one or more events'
 );
 
-export enum WebVital {
-  FP = 'measurements.fp',
-  FCP = 'measurements.fcp',
-  LCP = 'measurements.lcp',
-  FID = 'measurements.fid',
-  CLS = 'measurements.cls',
-  TTFB = 'measurements.ttfb',
-  INP = 'measurements.inp',
-  REQUEST_TIME = 'measurements.ttfb.requesttime',
-}
-
-export enum MobileVital {
-  APP_START_COLD = 'measurements.app_start_cold',
-  APP_START_WARM = 'measurements.app_start_warm',
-  FRAMES_TOTAL = 'measurements.frames_total',
-  FRAMES_SLOW = 'measurements.frames_slow',
-  FRAMES_FROZEN = 'measurements.frames_frozen',
-  FRAMES_SLOW_RATE = 'measurements.frames_slow_rate',
-  FRAMES_FROZEN_RATE = 'measurements.frames_frozen_rate',
-  STALL_COUNT = 'measurements.stall_count',
-  STALL_TOTAL_TIME = 'measurements.stall_total_time',
-  STALL_LONGEST_TIME = 'measurements.stall_longest_time',
-  STALL_PERCENTAGE = 'measurements.stall_percentage',
-  TIME_TO_FULL_DISPLAY = 'measurements.time_to_full_display',
-  TIME_TO_INITIAL_DISPLAY = 'measurements.time_to_initial_display',
-}
-
-export enum StackTags {
-  STACK_ABS_PATH = 'stack.abs_path',
-  STACK_COLNO = 'stack.colno',
-  STACK_FILENAME = 'stack.filename',
-  STACK_FUNCTION = 'stack.function',
-  STACK_IN_APP = 'stack.in_app',
-  STACK_LINENO = 'stack.lineno',
-  STACK_MODULE = 'stack.module',
-  STACK_PACKAGE = 'stack.package',
-  STACK_RESOURCE = 'stack.resource',
-  STACK_STACK_LEVEL = 'stack.stack_level',
-}
-
-export enum ErrorTags {
-  ERROR_HANDLED = 'error.handled',
-  ERROR_MECHANISM = 'error.mechanism',
-  ERROR_TYPE = 'error.type',
-  ERROR_UNHANDLED = 'error.unhandled',
-  ERROR_VALUE = 'error.value',
-  ERROR_RECEIVED = 'error.received',
-  ERROR_MAIN_THREAD = 'error.main_thread',
-}
-
-export enum SpanOpBreakdown {
-  SPANS_BROWSER = 'spans.browser',
-  SPANS_DB = 'spans.db',
-  SPANS_HTTP = 'spans.http',
-  SPANS_RESOURCE = 'spans.resource',
-  SPANS_UI = 'spans.ui',
-}
-
 enum SpanHttpField {
   HTTP_DECODED_RESPONSE_CONTENT_LENGTH = 'http.decoded_response_content_length',
   HTTP_RESPONSE_CONTENT_LENGTH = 'http.response_content_length',
   HTTP_RESPONSE_TRANSFER_SIZE = 'http.response_transfer_size',
-}
-
-export enum AggregationKey {
-  COUNT = 'count',
-  COUNT_UNIQUE = 'count_unique',
-  COUNT_MISERABLE = 'count_miserable',
-  COUNT_IF = 'count_if',
-  COUNT_WEB_VITALS = 'count_web_vitals',
-  EPS = 'eps',
-  EPM = 'epm',
-  SAMPLE_COUNT = 'sample_count',
-  SAMPLE_EPS = 'sample_eps',
-  SAMPLE_EPM = 'sample_epm',
-  FAILURE_COUNT = 'failure_count',
-  MIN = 'min',
-  MAX = 'max',
-  SUM = 'sum',
-  ANY = 'any',
-  P50 = 'p50',
-  P75 = 'p75',
-  P90 = 'p90',
-  P95 = 'p95',
-  P99 = 'p99',
-  P100 = 'p100',
-  PERCENTILE = 'percentile',
-  AVG = 'avg',
-  AVG_IF = 'avg_if',
-  APDEX = 'apdex',
-  USER_MISERY = 'user_misery',
-  FAILURE_RATE = 'failure_rate',
-  LAST_SEEN = 'last_seen',
-  PERFORMANCE_SCORE = 'performance_score',
-  OPPORTUNITY_SCORE = 'opportunity_score',
-}
-
-export enum IsFieldValues {
-  RESOLVED = 'resolved',
-  UNRESOLVED = 'unresolved',
-  ARCHIVED = 'archived',
-  ESCALATING = 'escalating',
-  NEW = 'new',
-  ONGOING = 'ongoing',
-  REGRESSED = 'regressed',
-  ASSIGNED = 'assigned',
-  UNASSIGNED = 'unassigned',
-  LINKED = 'linked',
-  UNLINKED = 'unlinked',
 }
 
 const IsFieldDescriptions: Record<IsFieldValues, string> = {
@@ -2567,167 +2358,6 @@ const TRACEMETRIC_FIELD_DEFINITIONS: Record<string, FieldDefinition> = {
   },
 };
 
-export const ISSUE_PROPERTY_FIELDS: FieldKey[] = [
-  FieldKey.AGE,
-  FieldKey.ASSIGNED_OR_SUGGESTED,
-  FieldKey.ASSIGNED,
-  FieldKey.BOOKMARKS,
-  FieldKey.FIRST_RELEASE,
-  FieldKey.FIRST_SEEN,
-  FieldKey.HAS,
-  FieldKey.IS,
-  FieldKey.ISSUE_CATEGORY,
-  FieldKey.ISSUE_PRIORITY,
-  FieldKey.ISSUE_PROGRESS,
-  FieldKey.ISSUE_SEER_ACTIONABILITY,
-  FieldKey.ISSUE_SEER_LAST_RUN,
-  FieldKey.ISSUE_TYPE,
-  FieldKey.ISSUE,
-  FieldKey.LAST_SEEN,
-  FieldKey.MONITOR,
-  FieldKey.RELEASE_STAGE,
-  FieldKey.TIMES_SEEN,
-  FieldKey.USER_COUNT,
-];
-
-// Should match Snuba columns defined in sentry/snuba/events.py
-export const ISSUE_EVENT_PROPERTY_FIELDS: FieldKey[] = [
-  FieldKey.APP_IN_FOREGROUND,
-  FieldKey.DEVICE_ARCH,
-  FieldKey.DEVICE_BRAND,
-  FieldKey.DEVICE_CLASS,
-  FieldKey.DEVICE_FAMILY,
-  FieldKey.DEVICE_LOCALE,
-  FieldKey.DEVICE_MODEL_ID,
-  FieldKey.DEVICE_NAME,
-  FieldKey.DEVICE_ORIENTATION,
-  FieldKey.DEVICE_UUID,
-  FieldKey.DIST,
-  FieldKey.ERROR_HANDLED,
-  FieldKey.ERROR_MAIN_THREAD,
-  FieldKey.ERROR_MECHANISM,
-  FieldKey.ERROR_TYPE,
-  FieldKey.ERROR_UNHANDLED,
-  FieldKey.ERROR_VALUE,
-  FieldKey.EVENT_TIMESTAMP,
-  FieldKey.EVENT_TYPE,
-  FieldKey.GEO_CITY,
-  FieldKey.GEO_COUNTRY_CODE,
-  FieldKey.GEO_REGION,
-  FieldKey.GEO_SUBDIVISION,
-  FieldKey.HTTP_METHOD,
-  FieldKey.HTTP_REFERER,
-  FieldKey.HTTP_STATUS_CODE,
-  FieldKey.HTTP_URL,
-  FieldKey.ID,
-  FieldKey.LOCATION,
-  FieldKey.MESSAGE,
-  FieldKey.OS_BUILD,
-  FieldKey.OS_KERNEL_VERSION,
-  FieldKey.OS_DISTRIBUTION_NAME,
-  FieldKey.OS_DISTRIBUTION_VERSION,
-  FieldKey.PLATFORM_NAME,
-  FieldKey.PROFILER_ID,
-  FieldKey.RELEASE_BUILD,
-  FieldKey.RELEASE_PACKAGE,
-  FieldKey.RELEASE_VERSION,
-  FieldKey.RELEASE,
-  FieldKey.SDK_NAME,
-  FieldKey.SDK_VERSION,
-  FieldKey.STACK_ABS_PATH,
-  FieldKey.STACK_FILENAME,
-  FieldKey.STACK_FUNCTION,
-  FieldKey.STACK_MODULE,
-  FieldKey.STACK_PACKAGE,
-  FieldKey.STACK_STACK_LEVEL,
-  FieldKey.SYMBOLICATED_IN_APP,
-  FieldKey.TIMESTAMP,
-  FieldKey.TITLE,
-  FieldKey.TRACE,
-  FieldKey.TRANSACTION,
-  FieldKey.UNREAL_CRASH_TYPE,
-  FieldKey.USER_EMAIL,
-  FieldKey.USER_ID,
-  FieldKey.USER_IP,
-  FieldKey.USER_USERNAME,
-  FieldKey.OTA_UPDATES_CHANNEL,
-  FieldKey.OTA_UPDATES_RUNTIME_VERSION,
-  FieldKey.OTA_UPDATES_UPDATE_ID,
-];
-
-export const ISSUE_FIELDS: FieldKey[] = [
-  ...ISSUE_PROPERTY_FIELDS,
-  ...ISSUE_EVENT_PROPERTY_FIELDS,
-];
-
-/**
- * These are valid filter keys in the issue search which are aliases for
- * values in the event context. In cases where a user provides custom event
- * tags with the same name, these may conflict and `tags[name]` should be
- * used instead.
- *
- * Search locations are defined in sentry/snuba/events.py, anything that
- * references a tag should not be defined here.
- */
-export const ISSUE_EVENT_FIELDS_THAT_MAY_CONFLICT_WITH_TAGS = new Set<FieldKey>([
-  FieldKey.APP_IN_FOREGROUND,
-  FieldKey.DEVICE_ARCH,
-  FieldKey.DEVICE_BRAND,
-  FieldKey.DEVICE_CLASS,
-  FieldKey.DEVICE_LOCALE,
-  FieldKey.DEVICE_MODEL_ID,
-  FieldKey.DEVICE_NAME,
-  FieldKey.DEVICE_ORIENTATION,
-  FieldKey.DEVICE_UUID,
-  FieldKey.ERROR_HANDLED,
-  FieldKey.ERROR_MAIN_THREAD,
-  FieldKey.ERROR_MECHANISM,
-  FieldKey.ERROR_TYPE,
-  FieldKey.ERROR_UNHANDLED,
-  FieldKey.ERROR_VALUE,
-  FieldKey.EVENT_TIMESTAMP,
-  FieldKey.EVENT_TYPE,
-  FieldKey.GEO_CITY,
-  FieldKey.GEO_COUNTRY_CODE,
-  FieldKey.GEO_REGION,
-  FieldKey.GEO_SUBDIVISION,
-  FieldKey.HTTP_METHOD,
-  FieldKey.HTTP_REFERER,
-  FieldKey.HTTP_URL,
-  FieldKey.ID,
-  FieldKey.LOCATION,
-  FieldKey.MESSAGE,
-  FieldKey.OS_BUILD,
-  FieldKey.OS_KERNEL_VERSION,
-  FieldKey.OS_DISTRIBUTION_NAME,
-  FieldKey.OS_DISTRIBUTION_VERSION,
-  FieldKey.PLATFORM_NAME,
-  FieldKey.PROFILER_ID,
-  FieldKey.RELEASE_BUILD,
-  FieldKey.RELEASE_PACKAGE,
-  FieldKey.RELEASE_VERSION,
-  FieldKey.SDK_NAME,
-  FieldKey.SDK_VERSION,
-  FieldKey.STACK_ABS_PATH,
-  FieldKey.STACK_FILENAME,
-  FieldKey.STACK_FUNCTION,
-  FieldKey.STACK_MODULE,
-  FieldKey.STACK_PACKAGE,
-  FieldKey.STACK_STACK_LEVEL,
-  FieldKey.STATUS,
-  FieldKey.TIMESTAMP,
-  FieldKey.TITLE,
-  FieldKey.TRACE,
-  FieldKey.UNREAL_CRASH_TYPE,
-  FieldKey.USER_EMAIL,
-  FieldKey.USER_ID,
-  FieldKey.USER_IP,
-  FieldKey.USER_USERNAME,
-  FieldKey.OTA_UPDATES_CHANNEL,
-  FieldKey.OTA_UPDATES_RUNTIME_VERSION,
-  FieldKey.OTA_UPDATES_UPDATE_ID,
-]);
-
 /**
  * Refer to src/sentry/snuba/events.py, search for Columns
  */
@@ -3212,17 +2842,6 @@ const REPLAY_TAP_FIELD_DEFINITIONS: Record<ReplayTapFieldKey, FieldDefinition> =
   },
 };
 
-export enum FeedbackFieldKey {
-  AI_CATEGORIZATION_LABELS = 'ai_categorization.labels',
-  BROWSER_NAME = 'browser.name',
-  LOCALE_LANG = 'locale.lang',
-  LOCALE_TIMEZONE = 'locale.timezone',
-  MESSAGE = 'message',
-  OS_NAME = 'os.name',
-  OS_VERSION = 'os.version',
-  URL = 'url',
-}
-
 export const FEEDBACK_FIELDS = [
   FeedbackFieldKey.AI_CATEGORIZATION_LABELS,
   FieldKey.ASSIGNED,
@@ -3490,7 +3109,7 @@ function getTypedTagKeyConventionDefinition(key: string): FieldDefinition | null
     return null;
   }
 
-  return {...convention, valueType: storedType};
+  return extendFieldDefinition(convention, {valueType: storedType});
 }
 
 function getMappedFieldDefinition(
@@ -3525,7 +3144,7 @@ export const getFieldDefinition = (
 ): FieldDefinition | null => {
   const definition = getMappedFieldDefinition(key, type, kind);
   const isTraceItem = type === 'span' || type === 'log' || type === 'tracemetric';
-  if (definition?.desc || !isTraceItem) {
+  if (!isTraceItem || definition?.desc) {
     return definition;
   }
 

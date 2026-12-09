@@ -9,11 +9,13 @@ import type {TableDataRow} from 'sentry/utils/discover/discoverQuery';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import type {DomainView} from 'sentry/views/insights/pages/useFilters';
 import {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/pathnames';
-import {getPerformanceBaseUrl} from 'sentry/views/performance/utils';
+import {getPerformanceBaseUrl} from 'sentry/views/performance/utils/getPerformanceBaseUrl';
 
-import {TRACE_SOURCE_TO_NON_INSIGHT_ROUTES} from './traceHeader/breadcrumbs';
-import {TraceViewSources} from './traceHeader/traceViewSources';
-import {TraceLayoutTabKeys} from './useTraceLayoutTabs';
+import {
+  TRACE_SOURCE_TO_NON_INSIGHT_ROUTES,
+  TraceViewSources,
+} from './traceHeader/traceViewSources';
+import {TraceLayoutTabKeys} from './traceLayoutTabKeys';
 
 function getBaseTraceUrl(
   organization: Organization,

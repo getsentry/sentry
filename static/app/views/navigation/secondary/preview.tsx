@@ -1,6 +1,7 @@
 import {
   createContext,
-  Fragment,
+  lazy,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -11,9 +12,13 @@ import type {ReactNode, RefObject} from 'react';
 import {createFocusManager, useFocusManager} from '@react-aria/focus';
 
 import {Container} from '@sentry/scraps/layout';
-import {Tabs} from '@sentry/scraps/tabs';
 
-import {t} from 'sentry/locale';
+// Tabs only show inside the hover preview card, so they load with it.
+const SecondaryNavigationPreviewTabs = lazy(() =>
+  import('./previewTabs').then(module => ({
+    default: module.SecondaryNavigationPreviewTabs,
+  }))
+);
 
 interface SecondaryNavigationPreviewContextValue {
   /**
@@ -83,37 +88,24 @@ export function SecondaryNavigationPreviewBody({
     return <PreviewContent focusOnOpen={focusOnOpen}>{children}</PreviewContent>;
   }
 
-  // Keep the first panel mounted when a second tab loads so its links keep focus.
   return (
-    <Tabs
-      aria-label={t('Navigation sections')}
-      size="sm"
-      value={selectedTab.id}
-      onChange={setSelectedId}
+    <Suspense
+      fallback={<PreviewContent focusOnOpen={noop}>{selectedTab.content}</PreviewContent>}
     >
-      {({TabList, TabPanels}) => (
-        <Fragment>
-          <Container hidden={!showTabs} borderBottomColor="primary" padding="0 md">
-            <TabList>
-              {tabs.map(({id, label}) => (
-                <TabList.Item key={id}>{label}</TabList.Item>
-              ))}
-            </TabList>
-          </Container>
-          <TabPanels>
-            {tabs.map(({id, content}) => (
-              <TabPanels.Item key={id}>
-                <PreviewContent focusOnOpen={focusOnOpen}>{content}</PreviewContent>
-              </TabPanels.Item>
-            ))}
-          </TabPanels>
-        </Fragment>
-      )}
-    </Tabs>
+      <SecondaryNavigationPreviewTabs
+        tabs={tabs}
+        selectedId={selectedTab.id}
+        onSelect={setSelectedId}
+        showTabs={showTabs}
+        focusOnOpen={focusOnOpen}
+      />
+    </Suspense>
   );
 }
 
-function PreviewContent({
+function noop() {}
+
+export function PreviewContent({
   children,
   focusOnOpen,
 }: {

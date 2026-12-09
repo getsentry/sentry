@@ -20,7 +20,8 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {getAnalyticsDataForGroup} from 'sentry/utils/events';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {getShareUrl, ShareIssueModal} from 'sentry/views/issueDetails/actions/shareModal';
+import {ShareIssueModal} from 'sentry/views/issueDetails/actions/shareModal';
+import {getShareUrl} from 'sentry/views/issueDetails/actions/shareUrl';
 
 interface ShortIdBreadcrumbProps {
   group: Group;

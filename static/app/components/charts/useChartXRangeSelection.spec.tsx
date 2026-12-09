@@ -3,6 +3,7 @@ import type {EChartsInstance} from 'echarts-for-react';
 
 import {act, renderHook, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {loadEcharts} from './echartsRuntime';
 import {useChartXRangeSelection} from './useChartXRangeSelection';
 
 describe('useChartXRangeSelection', () => {
@@ -65,9 +66,9 @@ describe('useChartXRangeSelection', () => {
       expect(onSelectionStart).toHaveBeenCalled();
     });
 
-    it('should disconnect chart group when chartsGroupName is provided', () => {
+    it('should disconnect chart group when chartsGroupName is provided', async () => {
       const disconnectSpy = jest.fn();
-      jest.spyOn(require('echarts/core'), 'disconnect').mockImplementation(disconnectSpy);
+      jest.spyOn(await loadEcharts(), 'disconnect').mockImplementation(disconnectSpy);
 
       const {result} = renderHook(() =>
         useChartXRangeSelection({chartRef: mockChartRef, chartsGroupName: 'test-group'})
@@ -193,7 +194,7 @@ describe('useChartXRangeSelection', () => {
 
     it('should reconnect chart group after brush ends', async () => {
       const connectSpy = jest.fn();
-      jest.spyOn(require('echarts/core'), 'connect').mockImplementation(connectSpy);
+      jest.spyOn(await loadEcharts(), 'connect').mockImplementation(connectSpy);
 
       const mockEchartsInstance = {
         ...mockChartInstance,

@@ -45,7 +45,7 @@ describe('ShareIssueModal', () => {
       ))
     );
 
-    expect(screen.getByText('Share Issue')).toBeInTheDocument();
+    expect(await screen.findByText('Share Issue')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Copy Link'}));
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
@@ -74,7 +74,7 @@ describe('ShareIssueModal', () => {
       ))
     );
 
-    expect(screen.getByText('Share Issue')).toBeInTheDocument();
+    expect(await screen.findByText('Share Issue')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Copy Link'}));
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
@@ -102,7 +102,7 @@ describe('ShareIssueModal', () => {
       ))
     );
 
-    expect(screen.getByText('Share Issue')).toBeInTheDocument();
+    expect(await screen.findByText('Share Issue')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Copy as Markdown'}));
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
@@ -135,7 +135,7 @@ describe('ShareIssueModal', () => {
       ))
     );
 
-    await userEvent.click(screen.getByLabelText('Publish'));
+    await userEvent.click(await screen.findByLabelText('Publish'));
     expect(
       await screen.findByRole('button', {name: 'Copy Public Link'})
     ).toBeInTheDocument();
@@ -168,7 +168,7 @@ describe('ShareIssueModal', () => {
       ))
     );
 
-    await userEvent.click(screen.getByLabelText('Unpublish'));
+    await userEvent.click(await screen.findByLabelText('Unpublish'));
 
     expect(issuesApi).toHaveBeenCalledTimes(1);
     expect(onToggle).toHaveBeenCalledTimes(1);

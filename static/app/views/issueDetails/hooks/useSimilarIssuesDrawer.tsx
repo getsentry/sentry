@@ -1,19 +1,25 @@
-import {useCallback} from 'react';
+import {lazy, useCallback} from 'react';
 import {useQueryStates} from 'nuqs';
 
 import {useDrawer} from '@sentry/scraps/drawer';
 
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {SimilarIssuesDrawer} from 'sentry/views/issueDetails/groupSimilarIssues/similarIssuesDrawer';
 import {
   issueDrawerQueryParsers,
   shouldCloseIssueDrawer,
 } from 'sentry/views/issueDetails/issueDrawer';
 import {IssueDrawer} from 'sentry/views/issueDetails/types';
+
+const LazySimilarIssuesDrawer = lazy(() =>
+  import('sentry/views/issueDetails/groupSimilarIssues/similarIssuesDrawer').then(m => ({
+    default: m.SimilarIssuesDrawer,
+  }))
+);
 
 export function useSimilarIssuesDrawer({
   group,
@@ -32,7 +38,7 @@ export function useSimilarIssuesDrawer({
       group_id: group.id,
       project_id: project.id,
     });
-    openDrawer(() => <SimilarIssuesDrawer group={group} />, {
+    openDrawer(() => <LazyLoad LazyComponent={LazySimilarIssuesDrawer} group={group} />, {
       drawerKey: 'similar-issues-drawer',
       ariaLabel: t('Similar Issues'),
       shouldCloseOnInteractOutside: () => false,

@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react';
-import {Fragment, useEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
 import {parseAsString, useQueryState} from 'nuqs';
 
@@ -7,7 +7,6 @@ import HighlightTopRightPattern from 'sentry-images/pattern/highlight-top-right.
 
 import {LinkButton} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
-import {useDrawer} from '@sentry/scraps/drawer';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
@@ -23,11 +22,7 @@ import {TextOverflow} from 'sentry/components/textOverflow';
 import {featureFlagOnboardingPlatforms} from 'sentry/data/platformCategories';
 import {otherPlatform, allPlatforms as platforms} from 'sentry/data/platforms';
 import {t, tct} from 'sentry/locale';
-import {
-  OnboardingDrawerKey,
-  OnboardingDrawerStore,
-  useIsOnboardingDrawerOpen,
-} from 'sentry/stores/onboardingDrawerStore';
+import {OnboardingDrawerKey} from 'sentry/stores/onboardingDrawerStore';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -36,32 +31,7 @@ import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 import {FeatureFlagOnboardingLayout} from './featureFlagOnboardingLayout';
 import {FeatureFlagOtherPlatformOnboarding} from './featureFlagOtherPlatformOnboarding';
 
-export function useFeatureFlagOnboardingDrawer() {
-  const organization = useOrganization();
-  const isActive = useIsOnboardingDrawerOpen(OnboardingDrawerKey.FEATURE_FLAG_ONBOARDING);
-  const hasProjectAccess = organization.access.includes('project:read');
-  const initialPathname = useRef<string | null>(null);
-
-  const {openDrawer} = useDrawer();
-
-  useEffect(() => {
-    if (isActive && hasProjectAccess) {
-      initialPathname.current = window.location.pathname;
-
-      openDrawer(() => <SidebarContent />, {
-        ariaLabel: t('Debug Issues with Feature Flag Context'),
-        // Prevent the drawer from closing when the query params change
-        shouldCloseOnLocationChange: location =>
-          location.pathname !== initialPathname.current,
-      });
-
-      // Reset store
-      OnboardingDrawerStore.close();
-    }
-  }, [isActive, hasProjectAccess, openDrawer]);
-}
-
-function SidebarContent() {
+export function FeatureFlagOnboardingSidebarContent() {
   const {
     allProjects,
     currentProject,

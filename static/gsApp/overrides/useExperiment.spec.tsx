@@ -6,6 +6,14 @@ import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import {_resetExposureTracking, useExperiment} from 'getsentry/overrides/useExperiment';
+import {withAmplitude} from 'getsentry/utils/amplitude';
+
+// Amplitude loads on the first interaction, resolves once every queued call has run
+const amplitudeCalls = () => {
+  const calls = withAmplitude(() => {});
+  window.dispatchEvent(new Event('pointerdown'));
+  return calls;
+};
 
 function TestComponent({
   feature,
@@ -109,7 +117,8 @@ describe('useExperiment (gsApp)', () => {
       organization: org,
     });
 
-    await waitFor(() => expect(Amplitude.groupIdentify).toHaveBeenCalled());
+    await amplitudeCalls();
+    expect(Amplitude.groupIdentify).toHaveBeenCalled();
 
     // The property name and value live on the Identify instance's .set call;
     // groupIdentify just routes that instance to the right group. Asserting
@@ -127,7 +136,7 @@ describe('useExperiment (gsApp)', () => {
     );
   });
 
-  it('does not set the Amplitude group property when reportExposure is false', () => {
+  it('does not set the Amplitude group property when reportExposure is false', async () => {
     const org = OrganizationFixture({
       features: ['test-experiment'],
       experiments: {'test-experiment': 'active'},
@@ -142,10 +151,11 @@ describe('useExperiment (gsApp)', () => {
       organization: org,
     });
 
+    await amplitudeCalls();
     expect(Amplitude.groupIdentify).not.toHaveBeenCalled();
   });
 
-  it('does not set the Amplitude group property when analytics are disabled', () => {
+  it('does not set the Amplitude group property when analytics are disabled', async () => {
     ConfigStore.set('enableAnalytics', false);
     const org = OrganizationFixture({
       features: ['test-experiment'],
@@ -161,10 +171,11 @@ describe('useExperiment (gsApp)', () => {
       organization: org,
     });
 
+    await amplitudeCalls();
     expect(Amplitude.groupIdentify).not.toHaveBeenCalled();
   });
 
-  it('does not report exposure when the feature has no experiment assignment', () => {
+  it('does not report exposure when the feature has no experiment assignment', async () => {
     // Feature is enabled via organization.features (e.g. SENTRY_FEATURES or a
     // regular non-experiment flag) but has no entry in organization.experiments.
     // The BE only fires auto-exposure for flags with experiment_mode set, so we
@@ -180,6 +191,7 @@ describe('useExperiment (gsApp)', () => {
       organization: org,
     });
 
+    await amplitudeCalls();
     expect(Amplitude.groupIdentify).not.toHaveBeenCalled();
     expect(mockExposure).not.toHaveBeenCalled();
     // The hook still returns a sensible default for consumers.

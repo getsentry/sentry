@@ -15,11 +15,10 @@ import {useInvertedTheme} from '@sentry/scraps/theme';
 
 import {batchedPromptsCheck, promptsUpdate} from 'sentry/actionCreators/prompts';
 import {t, tct} from 'sentry/locale';
+import {makeLazyloadComponent} from 'sentry/makeLazyloadComponent';
 import {ConfigStore} from 'sentry/stores/configStore';
-import {GuideStore} from 'sentry/stores/guideStore';
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {showIntercom} from 'sentry/utils/intercom';
 import {promptIsDismissed} from 'sentry/utils/promptIsDismissed';
 import {RequestError} from 'sentry/utils/requestError/requestError';
@@ -30,9 +29,7 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {openTrialEndingModal} from 'getsentry/actionCreators/modal';
 import type {EventType} from 'getsentry/components/addEventsCTA';
-import {ProductTrialAlert} from 'getsentry/components/productTrial/productTrialAlert';
 import {getProductForPath} from 'getsentry/components/productTrial/productTrialPaths';
-import {makeLinkToOwnersAndBillingMembers} from 'getsentry/components/profiling/alerts';
 import {BILLED_DATA_CATEGORY_INFO} from 'getsentry/constants';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {type BilledDataCategoryInfo, type Subscription} from 'getsentry/types';
@@ -41,13 +38,22 @@ import {
   isBusinessTrial,
   trialPromptIsDismissed,
 } from 'getsentry/utils/billing';
+import {makeLinkToOwnersAndBillingMembers} from 'getsentry/utils/billingLinks';
 import {getCategoryInfoFromPlural} from 'getsentry/utils/dataCategory';
-import {getPendoAccountFields} from 'getsentry/utils/pendo';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 
 enum ModalType {
   PAST_DUE = 'past-due',
 }
+
+// Only orgs with an active or available product trial see this alert.
+const ProductTrialAlert = makeLazyloadComponent(
+  () =>
+    import('getsentry/components/productTrial/productTrialAlert').then(module => ({
+      default: module.ProductTrialAlert,
+    })),
+  null
+);
 
 /**
  * how many days before the trial ends should we show the trial ending modal?
@@ -257,7 +263,6 @@ function GSBannerContent({
 
   useEffect(() => {
     async function run() {
-      initializePendo().catch(Sentry.captureException);
       if (organization.access.length > 0) {
         tryTriggerTrialEndingModal();
         tryTriggerSuspendedModal();
@@ -268,44 +273,6 @@ function GSBannerContent({
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
-
-  async function initializePendo() {
-    if (!window.pendo || typeof window.pendo.initialize !== 'function') {
-      return;
-    }
-    try {
-      const data = await api.requestPromise(
-        getApiUrl('/organizations/$organizationIdOrSlug/pendo-details/', {
-          path: {organizationIdOrSlug: organization.slug},
-        })
-      );
-
-      const user = ConfigStore.get('user');
-      // if there is a current guide active, delay Pendo until it's done
-      // if no current active guide, can just start Pendo
-      // TODO: should delay Pendo if there is any popup at all that's blocking and not just guides
-      const guideIsActive = !!GuideStore.getState().currentGuide;
-      window.pendo.initialize({
-        guides: {delay: guideIsActive},
-        visitor: {
-          id: `${organization.id}.${user.id}`, // need uniqueness per org per user
-          userId: user.id,
-          role: organization.orgRole,
-          isDarkMode: ConfigStore.get('theme') === 'dark',
-          ...data.userDetails,
-        },
-
-        account: {
-          id: organization.id,
-          ...getPendoAccountFields(subscription, organization),
-          ...data.organizationDetails,
-        },
-      });
-    } catch (err) {
-      // server will catch any 500 errors that need attention
-      return;
-    }
-  }
 
   function tryTriggerTrialEndingModal() {
     const trialEndingWindow = [moment(), trialEndMoment] as const;

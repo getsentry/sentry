@@ -1,5 +1,4 @@
 import {mutationOptions, useQueryClient} from '@tanstack/react-query';
-import merge from 'lodash/merge';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -45,7 +44,16 @@ export function useUserOptionsMutationOptions() {
           current.options[key as keyof User['options']],
         ])
       ) as UpdateUserOptionsVariables;
-      ConfigStore.set('user', merge({}, current, {options}));
+      ConfigStore.set('user', {
+        ...current,
+        options: {
+          ...current.options,
+          // An undefined option leaves the current value alone
+          ...Object.fromEntries(
+            Object.entries(options).filter(([, value]) => value !== undefined)
+          ),
+        },
+      });
       return {previous};
     },
     onSuccess: () => {

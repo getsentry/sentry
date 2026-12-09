@@ -1,12 +1,11 @@
 import {Fragment, useEffect, useRef} from 'react';
 import {createPortal} from 'react-dom';
-import {useTheme} from '@emotion/react';
+import {keyframes, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {FocusScope, useFocusRing} from '@react-aria/focus';
 import {useHover} from '@react-aria/interactions';
 import {mergeProps} from '@react-aria/utils';
 import {IconDefaultsProvider} from '@sentry/icons/useIconDefaults';
-import {motion} from 'framer-motion';
 import type {LocationDescriptor} from 'history';
 
 import type {ButtonBarProps, ButtonProps} from '@sentry/scraps/button';
@@ -580,18 +579,37 @@ function PrimaryNavigationButtonOverlay(props: PrimaryNavigationButtonOverlayPro
   return createPortal(
     <FocusScope restoreFocus autoFocus>
       <PositionWrapper zIndex={theme.zIndex.modal} {...props.overlayProps}>
-        <motion.div
-          initial={isDesktop ? {opacity: 0, scale: 0.98} : undefined}
-          animate={isDesktop ? {opacity: 1, scale: 1} : undefined}
-          transition={isDesktop ? theme.motion.framer.enter.moderate : undefined}
-        >
+        <ButtonOverlayEnter data-animate={isDesktop ? '' : undefined}>
           <ScrollableOverlay>{props.children}</ScrollableOverlay>
-        </motion.div>
+        </ButtonOverlayEnter>
       </PositionWrapper>
     </FocusScope>,
     document.body
   );
 }
+
+const buttonOverlayScaleIn = keyframes`
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+`;
+
+const buttonOverlayFadeIn = keyframes`
+  from {
+    opacity: 0;
+  }
+`;
+
+const ButtonOverlayEnter = styled('div')`
+  &[data-animate] {
+    animation: ${buttonOverlayScaleIn} ${p => p.theme.motion.enter.moderate};
+
+    @media (prefers-reduced-motion: reduce) {
+      animation-name: ${buttonOverlayFadeIn};
+    }
+  }
+`;
 
 function ScrollableOverlay(props: OverlayProps) {
   const theme = useTheme();

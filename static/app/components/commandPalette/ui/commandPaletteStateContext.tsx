@@ -10,6 +10,12 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
+// Fetches the global actions alongside the palette they register into. A
+// failed fetch is left to the component that renders them.
+function preloadGlobalActions() {
+  import('./commandPaletteGlobalActions').catch(() => {});
+}
+
 /**
  * A stack entry for navigating into a CMDK group. Stores the group's
  * collection key and display label so the palette can render the correct
@@ -196,6 +202,7 @@ export function CommandPaletteHotkeys() {
         if (!organization) {
           return;
         }
+        preloadGlobalActions();
         toggleCommandPalette(
           {},
           organization,

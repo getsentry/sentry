@@ -1,4 +1,4 @@
-import {ErrorTags, FieldKey, SpanOpBreakdown, StackTags} from 'sentry/utils/fields';
+import {ErrorTags, FieldKey, SpanOpBreakdown, StackTags} from 'sentry/utils/fields/keys';
 
 export const STANDARD_SEARCH_FIELD_KEYS = new Set([
   FieldKey.RELEASE,

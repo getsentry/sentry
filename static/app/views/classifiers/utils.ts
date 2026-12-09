@@ -9,10 +9,9 @@ import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import {t} from 'sentry/locale';
 import {escapeDoubleQuotes} from 'sentry/utils';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {ENRICHMENT_ATTRIBUTE_PREFIX} from './constants';
+import {getClassifiersPath} from './paths';
 import type {ClassifierDataset, ClassifierOutputType} from './types';
 
 export function filterQueryHasEnvironment(filterQuery: string) {
@@ -168,10 +167,6 @@ export function getClassifierFilterParts(filterQuery: string): ClassifierFilterP
     : {environments: [], agents: [], query: filterQuery};
 }
 
-export function getClassifiersPath(organizationSlug: string) {
-  return normalizeUrl(`/organizations/${organizationSlug}/seer/classifiers/`);
-}
-
 export function getClassifierDetailPath(organizationSlug: string, classifierId: string) {
   return `${getClassifiersPath(organizationSlug)}${classifierId}/`;
 }
@@ -215,9 +210,4 @@ export function getEnvironmentsFilter(environments: readonly string[]) {
   }
   const values = environments.map(value => `"${escapeDoubleQuotes(value)}"`).join(', ');
   return `environment:[${values}]`;
-}
-
-export function useClassifiersEnabled() {
-  const organization = useOrganization({allowNull: true});
-  return !!organization?.features.includes('classifiers-ui');
 }

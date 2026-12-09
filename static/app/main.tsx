@@ -12,7 +12,8 @@ import {SENTRY_RELEASE_VERSION} from './constants/sdk';
 import {NuqsAdapter} from './router/nuqsAdapter';
 import {preload} from './router/preload';
 import {RouteConfigProvider} from './router/routeConfigContext';
-import {routes} from './router/routes';
+import {createPatchRoutesOnNavigation} from './router/routeSections';
+import {buildShellRoutes} from './router/shellRoutes';
 import {ServiceWorkerProvider} from './serviceWorker/client/serviceWorkerContext';
 import {useColorscheme} from './utils/useColorscheme';
 import {setApiNavigate} from './api';
@@ -32,7 +33,14 @@ const SentryTanStackDevtools =
 
 function buildRouter() {
   const sentryCreateBrowserRouter = wrapCreateBrowserRouter(createBrowserRouter);
-  const router = sentryCreateBrowserRouter(routes());
+  // Only the shell routes are known up front. The route section for a URL is
+  // fetched and mounted by patchRoutesOnNavigation before the navigation to it
+  // completes.
+  const router = sentryCreateBrowserRouter(buildShellRoutes(), {
+    patchRoutesOnNavigation: createPatchRoutesOnNavigation(pathname =>
+      router.match(pathname)
+    ),
+  });
   setApiNavigate(router.navigate.bind(router));
 
   return router;

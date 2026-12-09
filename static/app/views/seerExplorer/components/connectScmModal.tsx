@@ -1,13 +1,11 @@
 import {Fragment, useEffect, useId, useState} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
-import {parseAsString, useQueryState} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
-import {toast} from '@sentry/scraps/toast';
 
 import {useSeerSupportedProviderIds} from 'sentry/components/events/autofix/utils';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -23,13 +21,10 @@ import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
-import {canManageIntegrations} from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {organizationConfigIntegrationsQueryOptions} from 'sentry/views/settings/organizationRepositories/hooks/organizationConfigIntegrationsQueryOptions';
 
 import {repoAccessInstallScope, repoAccessQueryOptions} from './repoAccessQuery';
-
-const CONNECT_SCM_REPO_PARAM = 'connectScmRepo';
 
 interface ConnectScmModalProps extends ModalRenderProps {
   repoName: string | null;
@@ -67,68 +62,6 @@ export function openConnectScmModal({
     ),
     {closeEvents: 'escape-key'}
   );
-}
-
-export function useConnectScmModalFromUrl() {
-  const organization = useOrganization();
-  const queryClient = useQueryClient();
-  const [repoParam, setRepoParam] = useQueryState(
-    CONNECT_SCM_REPO_PARAM,
-    parseAsString.withOptions({history: 'replace'})
-  );
-  const canInstall = canManageIntegrations(organization);
-  const hasPrompt = organization.features.includes('ask-seer-scm-connect-prompt');
-
-  useEffect(() => {
-    if (repoParam === null) {
-      return;
-    }
-    setRepoParam(null);
-    if (!canInstall || !hasPrompt) {
-      return;
-    }
-    const repoName = repoParam.trim() || null;
-    // Another owner may have fixed it already, or this is a second click on the same link, so
-    // check first. If the check fails, open the modal anyway.
-    queryClient
-      .fetchQuery(repoAccessQueryOptions({orgSlug: organization.slug, repoName}))
-      .then(
-        response => response.json.status,
-        () => null
-      )
-      .then(status => {
-        if (status === 'found') {
-          toast.success(
-            repoName
-              ? t('Seer can already access %s.', repoName)
-              : t('Source control is already connected.')
-          );
-          return;
-        }
-        if (status === 'repos_syncing') {
-          // Connected already, and Sentry is still importing the repos: connecting again would
-          // install a second copy.
-          toast.success(
-            t(
-              'Source control is already connected. Sentry is still importing repositories.'
-            )
-          );
-          return;
-        }
-        openConnectScmModal({
-          organization,
-          repoName,
-          isFromLink: true,
-          // In the chat, the chat going on is the sign it worked. Here, nothing else says so.
-          onAccess: () =>
-            toast.success(
-              repoName
-                ? t('Seer can access %s now.', repoName)
-                : t('Source control is connected.')
-            ),
-        });
-      });
-  }, [repoParam, setRepoParam, canInstall, hasPrompt, queryClient, organization]);
 }
 
 function ConnectScmModal({

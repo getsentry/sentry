@@ -5,7 +5,7 @@ import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import type {EventValidationData} from 'sentry/views/explore/utils/validateEventParamsOptions';
 
 import {LogsQueryParamsProvider} from './logsQueryParamsProvider';

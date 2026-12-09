@@ -2,7 +2,7 @@ import {GroupSearchViewFixture} from 'sentry-fixture/groupSearchView';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {UserFixture} from 'sentry-fixture/user';
 
-import {render, screen, within} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import {Navigation} from 'sentry/views/navigation';
@@ -86,9 +86,15 @@ describe('SecondarySidebar', () => {
     );
 
     const secondaryNav = screen.getByRole('navigation', {name: 'Secondary Navigation'});
-    await within(secondaryNav).findByRole('link', {name: 'Starred View 1'});
+    const starredView = await within(secondaryNav).findByRole('link', {
+      name: 'Starred View 1',
+    });
 
-    const liveRegion = screen.getByRole('status');
+    // Drag and drop is only loaded once the list is hovered or focused.
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    await userEvent.hover(starredView);
+
+    const liveRegion = await screen.findByRole('status');
     expect(liveRegion).toHaveAttribute('id', expect.stringMatching(/^DndLiveRegion/));
     expect(secondaryNav).not.toContainElement(liveRegion);
   });

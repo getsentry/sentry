@@ -1,5 +1,13 @@
-import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
-import {mergeProps, mergeRefs} from '@react-aria/utils';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import styled from '@emotion/styled';
+import {mergeProps} from '@react-aria/utils';
 import {useDebouncedCallback} from '@tanstack/react-pacer';
 import {useQuery} from '@tanstack/react-query';
 
@@ -9,35 +17,22 @@ import {Container, Grid, type FlexProps, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
-import {BarChart, type BarChartSeries} from 'sentry/components/charts/barChart';
-import {legend} from 'sentry/components/charts/components/legend';
-import {defaultFormatAxisLabel} from 'sentry/components/charts/components/tooltip';
-import {useChartZoom} from 'sentry/components/charts/useChartZoom';
-import {useFlagSeries} from 'sentry/components/featureFlags/hooks/useFlagSeries';
+import {getLoadedEcharts, loadEchartsCore} from 'sentry/components/charts/echartsRuntime';
 import {useFlagsInEvent} from 'sentry/components/featureFlags/hooks/useFlagsInEvent';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t, tct, tn} from 'sentry/locale';
-import type {
-  EChartLegendSelectChangeHandler,
-  ReactEchartsRef,
-} from 'sentry/types/echarts';
+import type {ReactEchartsRef} from 'sentry/types/echarts';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {EventsStats} from 'sentry/types/organization';
-import type {ReleaseMetaBasic} from 'sentry/types/release';
 import type {EventView} from 'sentry/utils/discover/eventView';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useReleaseStats} from 'sentry/utils/useReleaseStats';
-import {
-  RELEASE_BUBBLE_SERIES_NAME,
-  useReleaseBubbles,
-} from 'sentry/views/explore/releases/releaseBubbles/useReleaseBubbles';
-import {makeReleaseDrawerPathname} from 'sentry/views/explore/releases/utils/pathnames';
+import {createReleaseBuckets} from 'sentry/views/explore/releases/releaseBubbles/utils/createReleaseBuckets';
 
 import {
   getEventsStatsHashWithoutInterval,
@@ -45,11 +40,16 @@ import {
   issueDetailsEventsStatsApiOptions,
   useIssueDetailsEventView,
 } from './hooks/issueDetailsEventsQuery';
-import {useCurrentEventMarklineSeries} from './hooks/useEventMarkLineSeries';
-import {useReleaseMarkLineSeries} from './hooks/useReleaseMarkLineSeries';
-import {EVENT_GRAPH_WIDGET_ID} from './constants';
 import {useIssueDetails} from './context';
+import type {EventGraphLegendSelected} from './eventGraphChart';
 import {getEventGraphInterval, getMaxBars} from './eventGraphInterval';
+import {
+  EVENT_GRAPH_HEIGHT,
+  EventGraphPreview,
+  type EventGraphPreviewLegendItem,
+  type EventGraphPreviewMarker,
+  type EventGraphPreviewSeries,
+} from './eventGraphPreview';
 import {Tab} from './types';
 import {useGroupDetailsRoute} from './useGroupDetailsRoute';
 
@@ -92,6 +92,40 @@ function createSeries(stats: EventsStats | undefined) {
   }));
 }
 
+type EventGraphChartModule = typeof import('./eventGraphChart');
+
+let chartModule: EventGraphChartModule | undefined;
+let chartPromise: Promise<void> | undefined;
+const chartListeners = new Set<() => void>();
+
+function subscribeToChart(listener: () => void) {
+  chartListeners.add(listener);
+  return () => {
+    chartListeners.delete(listener);
+  };
+}
+
+/**
+ * Downloads the interactive chart together with echarts, so the chart can
+ * paint as soon as it mounts.
+ */
+function loadEventGraphChart() {
+  chartPromise ??= Promise.all([import('./eventGraphChart'), loadEchartsCore()]).then(
+    ([module]) => {
+      chartModule = module;
+      for (const listener of chartListeners) {
+        listener();
+      }
+    },
+    error => {
+      // Let the next interaction try again
+      chartPromise = undefined;
+      throw error;
+    }
+  );
+  return chartPromise;
+}
+
 export function EventGraph({
   group,
   event,
@@ -104,7 +138,6 @@ export function EventGraph({
 }: EventGraphProps) {
   const theme = useResolvedTheme();
   const organization = useOrganization();
-  const navigate = useNavigate();
   const location = useLocation();
   const [visibleSeries, setVisibleSeries] = useState(EventGraphSeries.EVENT);
   const {dispatch} = useIssueDetails();
@@ -129,6 +162,22 @@ export function EventGraph({
     },
     [setMaxBarsAfterResize]
   );
+
+  // The interactive chart and echarts are only downloaded once someone
+  // interacts with the graph. Until then a static drawing stands in for it.
+  const chart = useSyncExternalStore(subscribeToChart, () => chartModule);
+  const [isChartPainted, setIsChartPainted] = useState(false);
+  const handleChartRendered = useCallback(() => setIsChartPainted(true), []);
+  const loadChart = useCallback(() => void loadEventGraphChart(), []);
+
+  // A parent holding the chart ref needs the echarts instance, and a session
+  // that has already downloaded echarts has nothing to save by waiting.
+  const needsChart = ref !== undefined || getLoadedEcharts() !== undefined;
+  useEffect(() => {
+    if (needsChart) {
+      void loadEventGraphChart();
+    }
+  }, [needsChart]);
 
   const eventViewHook = useIssueDetailsEventView({group});
   const eventView = eventViewProps || eventViewHook;
@@ -232,23 +281,23 @@ export function EventGraph({
     }
   }, [hasGroupStats, eventCount, dispatch]);
 
-  const chartZoomProps = useChartZoom({
-    disabled: disableZoomNavigation,
-    saveOnZoom: true,
-  });
-
-  const currentEventSeries = useCurrentEventMarklineSeries({
-    event,
-    group,
-    eventSeries,
-    isFiltered: isUnfilteredStatsEnabled,
-    unfilteredEventSeries,
-    seriesType: visibleSeries,
-  });
-
-  const [legendSelected, setLegendSelected] = useLocalStorageState(
-    'issue-details-graph-legend',
-    {'Feature Flags': true, Releases: false}
+  const [legendSelected, setLegendSelected] =
+    useLocalStorageState<EventGraphLegendSelected>('issue-details-graph-legend', {
+      'Feature Flags': true,
+      Releases: false,
+    });
+  const handleLegendSelectedChange = useCallback(
+    (name: string, selected: boolean) =>
+      setLegendSelected(prevState => ({...prevState, [name]: selected})),
+    [setLegendSelected]
+  );
+  const handleLegendToggle = useCallback(
+    (name: string) =>
+      setLegendSelected(prevState => ({
+        ...prevState,
+        [name]: !prevState[name as keyof EventGraphLegendSelected],
+      })),
+    [setLegendSelected]
   );
 
   const {releases = []} = useReleaseStats(
@@ -276,171 +325,143 @@ export function EventGraph({
     enabled: Boolean(event?.id && group.id),
   });
 
-  const handleReleaseLineClick = useCallback(
-    (release: ReleaseMetaBasic) => {
-      navigate(
-        makeReleaseDrawerPathname({
-          location,
-          release: release.version,
-          source: 'issue-details',
-        })
-      );
-    },
-    [location, navigate]
-  );
-
-  const releaseSeries = useReleaseMarkLineSeries({
-    group,
-    releases: shouldShowBubbles ? [] : releases,
-    onReleaseClick: handleReleaseLineClick,
-  });
-
-  // always show flag lines regardless of release line/bubble display
-  const flagSeries = useFlagSeries({event, flags});
-
-  // Read the bucket size off the bars on screen, which are still the previous
-  // interval's while a resize refetches. Release buckets and tooltips both
-  // line up to it.
-  const [firstBar, secondBar] = eventSeries;
-  const lastBar = eventSeries.at(-1);
-  const bucketSize = firstBar && secondBar ? secondBar.name - firstBar.name : undefined;
-
-  const {
-    connectReleaseBubbleChartRef,
-    onReleaseBubbleLegendSelectChanged,
-    releaseBubbleSeries,
-    releaseBubbleXAxis,
-    releaseBubbleGrid,
-  } = useReleaseBubbles({
-    chartId: EVENT_GRAPH_WIDGET_ID,
-    eventId: event?.id,
-    alignInMiddle: true,
-    legendSelected: legendSelected.Releases,
-    desiredBuckets: eventSeries.length,
-    minTime: firstBar?.name,
-    maxTime: lastBar && bucketSize ? lastBar.name + bucketSize : undefined,
-    releases: shouldShowBubbles ? releases : [],
-    flags: shouldShowBubbles ? flags : [],
-    projects: eventView.project,
-    environments: eventView.environment,
-    datetime: {start: eventView.start, end: eventView.end, period: eventView.statsPeriod},
-  });
-
-  const mergedChartRef = useMemo(
-    () => mergeRefs(ref, connectReleaseBubbleChartRef),
-    [ref, connectReleaseBubbleChartRef]
-  );
-
-  const series = useMemo((): BarChartSeries[] => {
-    const seriesData: BarChartSeries[] = [];
-
-    if (visibleSeries === EventGraphSeries.USER) {
-      if (isUnfilteredStatsEnabled) {
-        seriesData.push({
-          seriesName: t('Total users'),
-          itemStyle: {
-            borderRadius: [2, 2, 0, 0],
-            borderColor: theme.tokens.border.transparent.neutral.muted,
+  const previewSeries = useMemo((): EventGraphPreviewSeries[] => {
+    const isUsers = visibleSeries === EventGraphSeries.USER;
+    const matching = {
+      color: isUnfilteredStatsEnabled
+        ? theme.tokens.dataviz.semantic.accent
+        : theme.tokens.dataviz.semantic.other,
+      data: isUsers ? userSeries : eventSeries,
+    };
+    return isUnfilteredStatsEnabled
+      ? [
+          {
             color: theme.tokens.dataviz.semantic.other,
+            data: isUsers ? unfilteredUserSeries : unfilteredEventSeries,
           },
-          barGap: '-100%', // Makes bars overlap completely
-          data: unfilteredUserSeries,
-          animation: false,
-        });
-      }
-
-      seriesData.push({
-        seriesName: isUnfilteredStatsEnabled ? t('Matching users') : t('Users'),
-        itemStyle: {
-          borderRadius: [2, 2, 0, 0],
-          borderColor: theme.tokens.border.transparent.neutral.muted,
-          color: isUnfilteredStatsEnabled
-            ? theme.tokens.dataviz.semantic.accent
-            : theme.tokens.dataviz.semantic.other,
-        },
-        data: userSeries,
-        animation: false,
-      });
-    }
-    if (visibleSeries === EventGraphSeries.EVENT) {
-      if (isUnfilteredStatsEnabled) {
-        seriesData.push({
-          seriesName: t('Total events'),
-          itemStyle: {
-            borderRadius: [2, 2, 0, 0],
-            borderColor: theme.tokens.border.transparent.neutral.muted,
-            color: theme.tokens.dataviz.semantic.other,
-          },
-          barGap: '-100%', // Makes bars overlap completely
-          data: unfilteredEventSeries,
-          animation: false,
-        });
-      }
-
-      seriesData.push({
-        seriesName: isUnfilteredStatsEnabled ? t('Matching events') : t('Events'),
-        itemStyle: {
-          borderRadius: [2, 2, 0, 0],
-          borderColor: theme.tokens.border.transparent.neutral.muted,
-          color: isUnfilteredStatsEnabled
-            ? theme.tokens.dataviz.semantic.accent
-            : theme.tokens.dataviz.semantic.other,
-        },
-        data: eventSeries,
-        animation: false,
-      });
-    }
-
-    // Only display the current event mark line if on the issue details tab
-    if (currentEventSeries?.markLine && currentTab === Tab.DETAILS) {
-      seriesData.push(currentEventSeries as BarChartSeries);
-    }
-
-    if (releaseSeries?.markLine) {
-      seriesData.push(releaseSeries as BarChartSeries);
-    }
-
-    if (flagSeries.markLine && flagSeries.type === 'line') {
-      seriesData.push(flagSeries as BarChartSeries);
-    }
-
-    return seriesData;
+          matching,
+        ]
+      : [matching];
   }, [
     visibleSeries,
+    isUnfilteredStatsEnabled,
+    theme,
     userSeries,
     eventSeries,
-    currentEventSeries,
-    releaseSeries,
-    flagSeries,
-    theme,
-    isUnfilteredStatsEnabled,
-    unfilteredEventSeries,
     unfilteredUserSeries,
-    currentTab,
+    unfilteredEventSeries,
   ]);
 
-  const legendConfig = legend({
-    theme,
-    orient: 'horizontal',
-    align: 'left',
-    show: true,
-    top: 4,
-    right: 8,
-    data: flagSeries.type === 'line' ? ['Feature Flags', 'Releases'] : ['Releases'],
-    selected: legendSelected,
-    zlevel: 10,
-    inactiveColor: theme.tokens.content.secondary,
-    formatter: name => (name === RELEASE_BUBBLE_SERIES_NAME ? t('Releases') : name),
-  });
+  const eventDateCreated = event?.dateCreated;
+  const previewMarkers = useMemo(() => {
+    const markers: EventGraphPreviewMarker[] = [];
 
-  const onLegendSelectChanged = useCallback<EChartLegendSelectChangeHandler>(
-    (params, instance) => {
-      onReleaseBubbleLegendSelectChanged(params, instance);
-      const newValue = params.selected[params.name];
-      setLegendSelected(prevState => ({...prevState, [params.name]: newValue}));
-    },
-    [onReleaseBubbleLegendSelectChanged, setLegendSelected]
-  );
+    if (legendSelected.Releases && !shouldShowBubbles) {
+      for (const release of releases) {
+        markers.push({
+          color: theme.tokens.graphics.accent.vibrant,
+          opacity: 0.3,
+          time: new Date(release.date).getTime(),
+        });
+      }
+    }
+
+    if (legendSelected['Feature Flags']) {
+      for (const flag of flags) {
+        markers.push({
+          color: theme.colors.pink400,
+          opacity: 0.3,
+          time: Date.parse(flag.createdAt),
+        });
+      }
+    }
+
+    // The current event is marked on the last bar with events at or before it,
+    // and only on the issue details tab
+    if (eventDateCreated && currentTab === Tab.DETAILS) {
+      const eventTime = new Date(eventDateCreated).getTime();
+      const eventBar = eventSeries.findLast(
+        point => point.value && point.name <= eventTime
+      );
+      if (eventBar) {
+        markers.push({
+          color: theme.tokens.graphics.promotion.vibrant,
+          opacity: 1,
+          time: eventBar.name,
+        });
+      }
+    }
+
+    return markers;
+  }, [
+    legendSelected,
+    shouldShowBubbles,
+    releases,
+    flags,
+    eventDateCreated,
+    currentTab,
+    eventSeries,
+    theme,
+  ]);
+
+  // The same buckets `useReleaseBubbles` makes for the interactive chart
+  const releaseBuckets = useMemo(() => {
+    const [firstBar, secondBar] = eventSeries;
+    const lastBar = eventSeries.at(-1);
+    if (
+      !shouldShowBubbles ||
+      !firstBar ||
+      !secondBar ||
+      !lastBar ||
+      !(releases.length || flags.length)
+    ) {
+      return [];
+    }
+    const maxTime = lastBar.name + secondBar.name - firstBar.name;
+    return createReleaseBuckets({
+      minTime: firstBar.name,
+      maxTime,
+      finalTime: maxTime,
+      releases,
+      flags,
+      desiredBuckets: eventSeries.length,
+    });
+  }, [eventSeries, shouldShowBubbles, releases, flags]);
+
+  const previewBubbles = useMemo(() => {
+    if (!legendSelected.Releases || !releaseBuckets.length) {
+      return null;
+    }
+    const total = releaseBuckets.reduce(
+      (sum, bucket) => sum + bucket.releases.length + bucket.flags.length,
+      0
+    );
+    const average = total / releaseBuckets.length;
+    return releaseBuckets.map(bucket => ({
+      start: bucket.start,
+      end: bucket.end,
+      opacity:
+        Math.round(((bucket.releases.length + bucket.flags.length) / average) * 50) / 100,
+    }));
+  }, [legendSelected.Releases, releaseBuckets]);
+
+  const previewLegendItems: EventGraphPreviewLegendItem[] = [];
+  if (flags.length) {
+    previewLegendItems.push({
+      name: 'Feature Flags',
+      label: t('Feature Flags'),
+      color: theme.colors.pink400,
+      selected: legendSelected['Feature Flags'],
+    });
+  }
+  if (shouldShowBubbles ? releaseBuckets.length : releases.length) {
+    previewLegendItems.push({
+      name: 'Releases',
+      label: t('Releases'),
+      color: theme.tokens.graphics.accent.vibrant,
+      selected: legendSelected.Releases,
+    });
+  }
 
   if (error) {
     const detail = error instanceof RequestError ? error.responseJSON?.detail : undefined;
@@ -494,54 +515,50 @@ export function EventGraph({
         {isLoading ? (
           <Placeholder height="100px" testId="event-graph-loading" />
         ) : (
-          <BarChart
-            ref={mergedChartRef}
-            height={100}
-            series={series}
-            additionalSeries={releaseBubbleSeries ? [releaseBubbleSeries] : []}
-            legend={legendConfig}
-            onLegendSelectChanged={onLegendSelectChanged}
-            showTimeInTooltip
-            utc={location.query.utc === 'true'}
-            grid={{left: 8, right: 8, top: 20, bottom: 0, ...releaseBubbleGrid}}
-            tooltip={{
-              appendToBody: true,
-              formatAxisLabel: (
-                value,
-                isTimestamp,
-                utc,
-                showTimeInTooltip,
-                addSecondsToTimeFormat,
-                _bucketSize,
-                _seriesParamsOrParam
-              ) =>
-                String(
-                  defaultFormatAxisLabel(
-                    value,
-                    isTimestamp,
-                    utc,
-                    showTimeInTooltip,
-                    addSecondsToTimeFormat,
-                    bucketSize
-                  )
-                ),
-            }}
-            yAxis={{
-              splitNumber: 2,
-              minInterval: 1,
-              axisLabel: {
-                formatter: (value: number) => {
-                  return formatAbbreviatedNumber(value);
-                },
-              },
-            }}
-            xAxis={{
-              axisTick: {show: false},
-              axisLabel: {margin: 8},
-              ...releaseBubbleXAxis,
-            }}
-            {...chartZoomProps}
-          />
+          // Keyboard focus doesn't load the chart: the legend buttons of the
+          // static drawing are the only focusable part of the graph, and
+          // swapping in the chart would remove the one that has focus.
+          <ChartArea onPointerEnter={loadChart} onTouchStart={loadChart}>
+            {isChartPainted ? null : (
+              <EventGraphPreview
+                series={previewSeries}
+                markers={previewMarkers}
+                bubbles={previewBubbles}
+                legendItems={previewLegendItems}
+                onLegendToggle={handleLegendToggle}
+                utc={location.query.utc === 'true'}
+                datetime={{
+                  start: eventView.start,
+                  end: eventView.end,
+                  period: eventView.statsPeriod,
+                }}
+              />
+            )}
+            {chart ? (
+              // Stay hidden under the static drawing until echarts has painted
+              <div style={isChartPainted ? undefined : {visibility: 'hidden'}}>
+                <chart.EventGraphChart
+                  ref={ref}
+                  disableZoomNavigation={disableZoomNavigation}
+                  event={event}
+                  eventSeries={eventSeries}
+                  eventView={eventView}
+                  flags={flags}
+                  group={group}
+                  isUnfilteredStatsEnabled={isUnfilteredStatsEnabled}
+                  legendSelected={legendSelected}
+                  onLegendSelectedChange={handleLegendSelectedChange}
+                  onRendered={handleChartRendered}
+                  releases={releases}
+                  showReleasesAs={showReleasesAs}
+                  unfilteredEventSeries={unfilteredEventSeries}
+                  unfilteredUserSeries={unfilteredUserSeries}
+                  userSeries={userSeries}
+                  visibleSeries={visibleSeries}
+                />
+              </div>
+            ) : null}
+          </ChartArea>
         )}
       </Container>
     </Grid>
@@ -573,3 +590,8 @@ function GraphButton({
 function SummaryContainer(props: FlexProps) {
   return <Stack padding="lg xs lg lg" gap="sm" radius="md" {...props} />;
 }
+
+const ChartArea = styled('div')`
+  position: relative;
+  height: ${EVENT_GRAPH_HEIGHT}px;
+`;

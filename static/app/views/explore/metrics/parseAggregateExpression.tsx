@@ -10,7 +10,7 @@ import {
 } from 'sentry/views/explore/queryParams/visualize';
 import {getFunctionLabel} from 'sentry/views/explore/utils/getFunctionLabel';
 import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
-import type {ChartType} from 'sentry/views/insights/common/components/chart';
+import type {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 
 import {DEFAULT_EQUATION_LABEL} from './constants';
 import {defaultMetricQuery, type BaseMetricQuery} from './metricQuery';

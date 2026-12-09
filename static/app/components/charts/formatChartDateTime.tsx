@@ -1,8 +1,9 @@
-import {Temporal} from '@js-temporal/polyfill';
+import type {Temporal} from '@js-temporal/polyfill';
 
 import {
   formatTimezone,
   getIntlFormatter,
+  temporal,
   type DateTimeInput,
   type DateTimePreferences,
 } from '@sentry/scraps/dateTime';
@@ -25,9 +26,9 @@ export function parseChartDateTime(
   try {
     const instant =
       typeof date === 'string'
-        ? Temporal.Instant.from(date)
+        ? temporal().Instant.from(date)
         : typeof date === 'number' || date instanceof Date
-          ? Temporal.Instant.fromEpochMilliseconds(
+          ? temporal().Instant.fromEpochMilliseconds(
               Math.trunc(typeof date === 'number' ? date : date.valueOf())
             )
           : null;

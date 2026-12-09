@@ -9,6 +9,11 @@ import {
 
 import {getSnapshot} from './config';
 import {formatDateTimeWithSnapshot, formatTimezone} from './format';
+import {installTemporalPolyfill} from './temporalPolyfill';
+
+// Jest exposes Node's Temporal from another realm, so its errors fail the
+// `instanceof RangeError` checks in the code under test. Use the polyfill.
+installTemporalPolyfill();
 
 const getTimezoneAbbreviation = (epochMilliseconds: number, timezone: string) =>
   moment.tz.zone(timezone)?.abbr(epochMilliseconds);

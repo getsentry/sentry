@@ -1,6 +1,6 @@
-import moment from 'moment-timezone';
-
 import type {PromptData} from 'sentry/actionCreators/prompts';
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /**
  * Given a snoozed unix timestamp in seconds, returns the number of days since
@@ -9,9 +9,7 @@ import type {PromptData} from 'sentry/actionCreators/prompts';
  * @param snoozedTs Snoozed timestamp
  */
 function snoozedDays(snoozedTs: number) {
-  const now = moment.utc();
-  const snoozedOn = moment.unix(snoozedTs).utc();
-  return now.diff(snoozedOn, 'days');
+  return Math.trunc((Date.now() - snoozedTs * 1000) / MS_PER_DAY);
 }
 
 export const DEFAULT_SNOOZE_PROMPT_DAYS = 14;

@@ -7,16 +7,11 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {TraceMetaQueryResults} from './traceApi/useTraceMeta';
 import type {TraceTree} from './traceModels/traceTree';
 import {traceAnalytics} from './traceAnalytics';
+import {TraceLayoutTabKeys} from './traceLayoutTabKeys';
 import {useTraceContextSections} from './useTraceContextSections';
 import type {TraceOverviewData} from './useTraceOverviewData';
 
-export enum TraceLayoutTabKeys {
-  WATERFALL = 'waterfall',
-  PROFILES = 'profiles',
-  LOGS = 'logs',
-  METRICS = 'metrics',
-  AI_SPANS = 'ai-spans',
-}
+export {TraceLayoutTabKeys};
 
 interface Tab {
   label: string;

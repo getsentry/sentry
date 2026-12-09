@@ -9,11 +9,11 @@ import {
   useRef,
   useState,
 } from 'react';
-import {AnimatePresence} from 'framer-motion';
 
 import {Backdrop} from '@sentry/scraps/backdrop';
 import {useHotkeys} from '@sentry/scraps/hotkey';
 import {useOverlayContext, type OverlayLocation} from '@sentry/scraps/overlayContext';
+import {Presence} from '@sentry/scraps/presence';
 import {useOnClickOutside} from '@sentry/scraps/useOnClickOutside';
 import {useScrollLock} from '@sentry/scraps/useScrollLock';
 
@@ -239,10 +239,12 @@ export function GlobalDrawer({children}: GlobalDrawerProps) {
       value={{closeDrawer, activeDrawerId, openDrawer, panelRef, setPlacement}}
     >
       <Boundary>
-        <AnimatePresence>
+        <Presence>
           {isDrawerOpen && currentDrawerConfig.options.mode !== 'passive' ? (
-            <Backdrop zIndex="drawer" key="backdrop" data-drawer-backdrop="" />
+            <Backdrop zIndex="drawer" data-drawer-backdrop="" />
           ) : null}
+        </Presence>
+        <Presence>
           {isDrawerOpen && (
             <DrawerComponents.DrawerPanel
               key="panel"
@@ -260,7 +262,7 @@ export function GlobalDrawer({children}: GlobalDrawerProps) {
               {renderedChild}
             </DrawerComponents.DrawerPanel>
           )}
-        </AnimatePresence>
+        </Presence>
       </Boundary>
       {children}
     </DrawerContext>

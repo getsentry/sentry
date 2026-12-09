@@ -255,7 +255,11 @@ function ResolvedIdentifierCommandPaletteAction() {
  * Sentry's own org) and copies its link, so it can be shared in a bug report.
  */
 async function openCurrentReplay() {
-  const replay = Sentry.getReplay();
+  // Sentry.getReplay() would pull the replay SDK into this chunk.
+  const replay =
+    Sentry.getClient()?.getIntegrationByName<ReturnType<typeof Sentry.replayIntegration>>(
+      'Replay'
+    );
   if (!replay) {
     toast.error(t('Session Replay is not enabled for this session'));
     return;

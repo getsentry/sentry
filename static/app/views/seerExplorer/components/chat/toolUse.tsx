@@ -44,6 +44,7 @@ import {
   subjectFromCallRecord,
   subjectFromToolLink,
 } from 'sentry/views/seerExplorer/links';
+import {getToolsStringFromBlock} from 'sentry/views/seerExplorer/toolFormatters';
 import type {
   Block,
   CallRecord,
@@ -51,7 +52,6 @@ import type {
   ToolLink,
   ToolResult,
 } from 'sentry/views/seerExplorer/types';
-import {getToolsStringFromBlock} from 'sentry/views/seerExplorer/utils';
 
 import type {ToolUseBlockProps} from './shared';
 import {MessagePlaceholder, getBlockStatus, hasValidContent} from './shared';

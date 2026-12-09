@@ -69,8 +69,9 @@ describe('ImpactBadge', () => {
 
     await user.hover(screen.getByText('Low (20)'));
     act(() => jest.advanceTimersByTime(300));
+    // The feedback controls load once the hovercard opens.
     await user.click(
-      screen.getByRole('button', {name: 'No, this assessment is incorrect'})
+      await screen.findByRole('button', {name: 'No, this assessment is incorrect'})
     );
     // Moving the pointer away would normally close the hovercard.
     await user.unhover(screen.getByText('Low (20)'));

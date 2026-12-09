@@ -1,4 +1,4 @@
-import {WildcardOperators} from 'sentry/components/searchSyntax/parser';
+import {WildcardOperators} from 'sentry/components/searchSyntax/constants';
 import {quoteFilterKey} from 'sentry/components/searchSyntax/utils';
 import {escapeDoubleQuotes} from 'sentry/utils';
 

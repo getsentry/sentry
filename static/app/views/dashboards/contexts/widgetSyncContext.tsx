@@ -1,8 +1,8 @@
 import type {ReactNode} from 'react';
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef} from 'react';
 import type {EChartsType} from 'echarts';
-import {connect, getInstanceByDom} from 'echarts/core';
 
+import {getLoadedEcharts} from 'sentry/components/charts/echartsRuntime';
 import {uniqueId} from 'sentry/utils/guid';
 
 type UnregisterFunction = () => void;
@@ -38,7 +38,7 @@ export function WidgetSyncContextProvider({
           if (!entry.target.isConnected) {
             continue;
           }
-          const chart = getInstanceByDom(entry.target as HTMLElement);
+          const chart = getLoadedEcharts()?.getInstanceByDom(entry.target as HTMLElement);
           if (!chart) {
             continue;
           }
@@ -50,7 +50,7 @@ export function WidgetSyncContextProvider({
           }
         }
 
-        connect(stableGroupName);
+        getLoadedEcharts()?.connect(stableGroupName);
       });
     }
     return observerRef.current;
@@ -75,7 +75,7 @@ export function WidgetSyncContextProvider({
 
       // Set the group immediately for charts that may already be visible
       chart.group = stableGroupName;
-      connect(stableGroupName);
+      getLoadedEcharts()?.connect(stableGroupName);
 
       // Return a function to unregister the chart
       return () => {

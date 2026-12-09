@@ -1,5 +1,6 @@
-import {Fragment, useMemo} from 'react';
+import {Fragment, lazy, useMemo} from 'react';
 
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {IssueStackTrace} from 'sentry/components/stackTrace/issueStackTrace';
 import {getOrderedExceptions} from 'sentry/components/stackTrace/issueStackTrace/utils';
 import {IssueThreadStackTrace} from 'sentry/components/stackTrace/issueThreadStackTrace';
@@ -10,12 +11,16 @@ import type {Project} from 'sentry/types/project';
 import {defined} from 'sentry/utils/defined';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {SectionKey} from 'sentry/views/issueDetails/context';
-import {
-  getHangProfileData,
-  MetricKitHangProfileSection,
-} from 'sentry/views/issueDetails/metricKitHangProfileSection';
+import {getHangProfileData} from 'sentry/views/issueDetails/metricKitHangProfileData';
 
 import {EntryErrorBoundary} from './entryErrorBoundary';
+
+// Only MetricKit hang events have a profile, and it brings the flamegraph renderer.
+const LazyMetricKitHangProfileSection = lazy(() =>
+  import('sentry/views/issueDetails/metricKitHangProfileSection').then(module => ({
+    default: module.MetricKitHangProfileSection,
+  }))
+);
 
 interface EventStackTraceProps {
   event: Event;
@@ -93,7 +98,8 @@ export function EventStackTrace({
 
   if (hangProfileData) {
     return (
-      <MetricKitHangProfileSection
+      <LazyLoad
+        LazyComponent={LazyMetricKitHangProfileSection}
         data={hangProfileData}
         initialCollapse={initialCollapse}
       />

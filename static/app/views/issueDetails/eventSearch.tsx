@@ -17,7 +17,7 @@ import {useGroupTags} from './groupTags/useGroupTags';
 import {ALL_EVENTS_EXCLUDED_TAGS} from './hooks/useEventQuery';
 import {fetchIssueTagValues} from './utils';
 
-interface EventSearchProps {
+export interface EventSearchProps {
   environments: string[];
   group: Group;
   handleSearch: (value: string) => void;

@@ -8,7 +8,7 @@ import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {NewQuery, SavedQuery} from 'sentry/types/organization';
 import type {Config} from 'sentry/types/system';
-import {AggregationKey} from 'sentry/utils/fields';
+import {AggregationKey} from 'sentry/utils/fields/keys';
 import * as qs from 'sentry/utils/url/qs';
 
 import type {MetaType} from './eventView';

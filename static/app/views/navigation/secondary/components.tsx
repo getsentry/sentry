@@ -3,6 +3,7 @@ import {
   Fragment,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -10,31 +11,13 @@ import {
   type ReactNode,
 } from 'react';
 import type {To} from 'react-router';
-import {
-  closestCenter,
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
-import {restrictToParentElement, restrictToVerticalAxis} from '@dnd-kit/modifiers';
-import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
-import {CSS} from '@dnd-kit/utilities';
-import {css, useTheme} from '@emotion/react';
+import type {useSortable} from '@dnd-kit/sortable';
+import {css, keyframes, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {mergeProps, mergeRefs, useObjectRef} from '@react-aria/utils';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconClose} from '@sentry/icons/close';
 import {IconGrabbable} from '@sentry/icons/grabbable';
-import {AnimatePresence, motion} from 'framer-motion';
 
 import {FeatureBadge, type FeatureBadgeProps} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
@@ -42,7 +25,6 @@ import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link, type LinkProps} from '@sentry/scraps/link';
 import {Separator} from '@sentry/scraps/separator';
 import {Text} from '@sentry/scraps/text';
-import {useScrollLock} from '@sentry/scraps/useScrollLock';
 
 import {ProjectsBadge} from 'sentry/components/core/badge/projectsBadge';
 import {useHovercardContext} from 'sentry/components/hovercard';
@@ -85,7 +67,6 @@ import {
 } from './preview';
 import {useSecondaryNavigationToggle} from './useSecondaryNavigationToggle';
 
-const MotionContainer = motion.create(Container);
 const LEADING_SLOT_SIZE = '24px';
 /** The padding from the panel edge to the link backgrounds, shared by the header and body. */
 const PANEL_PADDING_X = 'xs';
@@ -142,6 +123,23 @@ function SecondarySidebarPanel({
   // Group switches only animate to smooth over hover swaps, which previews replace.
   const animateGroupSwitch = hoverBehavior === 'activate';
   const isSettingsNavigation = useSettingsNavigation();
+  // Only a group switch animates: not the first render, and not the swap
+  // between the app and settings navigation.
+  const [groupSwitch, setGroupSwitch] = useState({
+    group: activeGroup,
+    isSettingsNavigation,
+    animate: false,
+  });
+  if (
+    groupSwitch.group !== activeGroup ||
+    groupSwitch.isSettingsNavigation !== isSettingsNavigation
+  ) {
+    setGroupSwitch({
+      group: activeGroup,
+      isSettingsNavigation,
+      animate: groupSwitch.isSettingsNavigation === isSettingsNavigation,
+    });
+  }
 
   const [secondarySidebarWidth, setSecondarySidebarWidth] = useSyncedLocalStorageState(
     NAVIGATION_SIDEBAR_SECONDARY_WIDTH_LOCAL_STORAGE_KEY,
@@ -173,57 +171,71 @@ function SecondarySidebarPanel({
       width={isMobile ? '100%' : `${size}px`}
       ref={isMobile ? undefined : containerRef}
     >
-      <AnimatePresence
-        // Settings swaps the whole navigation, so start a fresh presence instead
-        // of animating from the previous group.
-        key={isSettingsNavigation ? 'settings' : 'app'}
-        mode="popLayout"
-        initial={false}
+      <GroupSwitchContainer
+        key={`${isSettingsNavigation ? 'settings' : 'app'}:${activeGroup}`}
+        data-animate={animateGroupSwitch && groupSwitch.animate ? '' : undefined}
       >
-        <MotionContainer
-          width="100%"
+        <Grid
+          rows="auto 1fr auto"
+          role="navigation"
+          aria-label="Secondary Navigation"
           height="100%"
-          key={activeGroup}
-          initial={animateGroupSwitch ? {x: -6, opacity: 0} : false}
-          animate={{x: 0, opacity: 1}}
-          exit={animateGroupSwitch ? {x: 6, opacity: 0} : undefined}
-          transition={{duration: 0.06}}
         >
-          <Grid
-            rows="auto 1fr auto"
-            role="navigation"
-            aria-label="Secondary Navigation"
-            height="100%"
-          >
-            {children}
-          </Grid>
-          <Container
-            top="0"
-            right="0"
-            bottom="0"
-            width="8px"
-            radius="lg"
-            position="absolute"
-            display={isMobile ? 'none' : undefined}
-          >
-            {p => (
-              <ResizeHandle
-                {...p}
-                ref={resizeHandleRef}
-                onMouseDown={handleStartResize}
-                onDoubleClick={() => {
-                  setSecondarySidebarWidth(SECONDARY_SIDEBAR_WIDTH);
-                }}
-                atMinWidth={size === SECONDARY_SIDEBAR_MIN_WIDTH}
-                atMaxWidth={size === SECONDARY_SIDEBAR_MAX_WIDTH}
-              />
-            )}
-          </Container>
-        </MotionContainer>
-      </AnimatePresence>
+          {children}
+        </Grid>
+        <Container
+          top="0"
+          right="0"
+          bottom="0"
+          width="8px"
+          radius="lg"
+          position="absolute"
+          display={isMobile ? 'none' : undefined}
+        >
+          {p => (
+            <ResizeHandle
+              {...p}
+              ref={resizeHandleRef}
+              onMouseDown={handleStartResize}
+              onDoubleClick={() => {
+                setSecondarySidebarWidth(SECONDARY_SIDEBAR_WIDTH);
+              }}
+              atMinWidth={size === SECONDARY_SIDEBAR_MIN_WIDTH}
+              atMaxWidth={size === SECONDARY_SIDEBAR_MAX_WIDTH}
+            />
+          )}
+        </Container>
+      </GroupSwitchContainer>
     </Container>
   );
 }
+
+const groupSwitchSlideIn = keyframes`
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+`;
+
+const groupSwitchFadeIn = keyframes`
+  from {
+    opacity: 0;
+  }
+`;
+
+const GroupSwitchContainer = styled('div')`
+  position: relative;
+  width: 100%;
+  height: 100%;
+
+  &[data-animate] {
+    animation: ${groupSwitchSlideIn} 60ms ease-out;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation-name: ${groupSwitchFadeIn};
+    }
+  }
+`;
 
 function SecondarySidebarWrapper(props: NavigationTourElementProps) {
   const theme = useTheme();
@@ -269,14 +281,18 @@ const ResizeHandle = styled('div')<{atMaxWidth: boolean; atMinWidth: boolean}>`
   }
 `;
 
-interface SecondaryNavigationListProps {
+interface SecondaryNavigationListProps extends Pick<
+  React.HTMLAttributes<HTMLUListElement>,
+  'onFocus' | 'onPointerDown' | 'onPointerEnter'
+> {
   children: ReactNode;
+  ref?: React.Ref<HTMLUListElement>;
 }
 
-function SecondaryNavigationList(props: SecondaryNavigationListProps) {
+function SecondaryNavigationList({children, ...props}: SecondaryNavigationListProps) {
   return (
-    <Stack as="ul" margin="0" padding="0" width="100%" gap="2xs">
-      {props.children}
+    <Stack as="ul" margin="0" padding="0" width="100%" gap="2xs" {...props}>
+      {children}
     </Stack>
   );
 }
@@ -697,78 +713,96 @@ interface CollapsibleProps {
   disabled?: boolean;
 }
 
+const COLLAPSE_DURATION_MS = 300;
+
 function Collapsible(props: CollapsibleProps) {
+  const [wasCollapsed, setWasCollapsed] = useState(props.collapsed);
+  const [transition, setTransition] = useState<'expanding' | 'collapsing' | null>(null);
+  if (wasCollapsed !== props.collapsed) {
+    setWasCollapsed(props.collapsed);
+    setTransition(props.collapsed ? 'collapsing' : 'expanding');
+  }
+
+  useEffect(() => {
+    if (transition === null) {
+      return;
+    }
+    const timer = window.setTimeout(() => setTransition(null), COLLAPSE_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [transition]);
+
   if (props.disabled) {
     return props.children;
   }
 
+  // Collapsed content stays mounted until it has finished collapsing.
+  if (props.collapsed && transition !== 'collapsing') {
+    return null;
+  }
+
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      {!props.collapsed && (
-        <MotionFlex
-          // This column-reverse is what creates the "folder" animation effect, where children "fall out" of the header
-          // when un-collapsed, and are "sucked in" to the header when collapsed, rather than a standard accordion effect.
-          direction="column-reverse"
-          key="collapsible-content"
-          variants={{
-            collapsed: {height: 0, overflow: 'hidden'},
-            expanded: {
-              height: 'auto',
-              // Let focus rings and other content extend beyond the expanded section.
-              // Animating `overflow` too gives it a motion value, which transitionEnd
-              // needs in order to update the DOM after a collapse and reopen.
-              overflow: 'hidden',
-              transitionEnd: {overflow: 'visible'},
-            },
-          }}
-          initial="collapsed"
-          animate="expanded"
-          exit="collapsed"
-          transition={{
-            type: 'spring',
-            damping: 50,
-            stiffness: 600,
-            bounce: 0,
-            visualDuration: 0.4,
-          }}
-        >
-          {/*
-            We need to wrap the children in a div to prevent the parent's flex-direction: column-reverse
-            from applying to the children, which may cause the children's order to be reversed
-          */}
-          <div>{props.children}</div>
-        </MotionFlex>
-      )}
-    </AnimatePresence>
+    <CollapsibleRows data-transition={transition ?? undefined}>
+      {/*
+        The column-reverse is what creates the "folder" animation effect, where children "fall out" of the header
+        when un-collapsed, and are "sucked in" to the header when collapsed, rather than a standard accordion effect.
+      */}
+      <Flex
+        direction="column-reverse"
+        minHeight="0"
+        minWidth="0"
+        // Outside of a transition, focus rings and other content may extend beyond the section.
+        overflow={transition ? 'hidden' : undefined}
+      >
+        {/*
+          We need to wrap the children in a div to prevent the parent's flex-direction: column-reverse
+          from applying to the children, which may cause the children's order to be reversed
+        */}
+        <div>{props.children}</div>
+      </Flex>
+    </CollapsibleRows>
   );
 }
 
-const MotionFlex = motion.create(Flex);
+const expandRows = keyframes`
+  from {
+    grid-template-rows: 0fr;
+  }
+`;
 
-/**
- * A custom PointerSensor that only activates for mouse and pen pointer events,
- * not touch events. This ensures that touch navigation (tapping) works normally.
- */
-class NavigationPointerSensor extends PointerSensor {
-  static activators = [
-    {
-      eventName: 'onPointerDown' as const,
-      handler: ({nativeEvent: event}: React.PointerEvent): boolean => {
-        if (!event.isPrimary || event.button !== 0 || event.pointerType === 'touch') {
-          return false;
-        }
-        return true;
-      },
-    },
-  ];
+const collapseRows = keyframes`
+  to {
+    grid-template-rows: 0fr;
+  }
+`;
+
+const CollapsibleRows = styled('div')`
+  display: grid;
+  grid-template-rows: 1fr;
+  grid-template-columns: minmax(0, 1fr);
+
+  &[data-transition] {
+    animation: ${COLLAPSE_DURATION_MS}ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+  &[data-transition='expanding'] {
+    animation-name: ${expandRows};
+  }
+  &[data-transition='collapsing'] {
+    animation-name: ${collapseRows};
+  }
+`;
+
+type SortableItem = ReturnType<typeof useSortable>;
+
+interface ReorderableItemContextValue {
+  attributes: React.HTMLAttributes<HTMLElement>;
+  isDragging: boolean;
+  listeners: SortableItem['listeners'];
+  setActivatorNodeRef: SortableItem['setActivatorNodeRef'];
 }
 
-const ReorderableItemContext = createContext<{
-  attributes: ReturnType<typeof useSortable>['attributes'];
-  isDragging: boolean;
-  listeners: ReturnType<typeof useSortable>['listeners'];
-  setActivatorNodeRef: ReturnType<typeof useSortable>['setActivatorNodeRef'];
-} | null>(null);
+export const ReorderableItemContext = createContext<ReorderableItemContextValue | null>(
+  null
+);
 
 function useReorderableItemContext() {
   const ctx = useContext(ReorderableItemContext);
@@ -780,46 +814,41 @@ function useReorderableItemContext() {
   return ctx;
 }
 
-interface ReorderableListItemProps<T extends {id: string | number}> {
+// What the grab handle gets until the drag and drop code has loaded. The handle
+// stays reachable by keyboard, and focusing it loads the real thing.
+const INERT_REORDERABLE_ITEM: ReorderableItemContextValue = {
+  attributes: {role: 'button', tabIndex: 0, 'aria-roledescription': 'sortable'},
+  isDragging: false,
+  listeners: undefined,
+  setActivatorNodeRef: () => {},
+};
+
+interface ReorderableListItemContainerProps {
   children: ReactNode;
-  item: T;
+  isDragging?: boolean;
+  ref?: React.Ref<HTMLLIElement>;
+  style?: React.CSSProperties;
 }
 
-function ReorderableListItem<T extends {id: string | number}>(
-  props: ReorderableListItemProps<T>
-) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({id: props.item.id});
-
+export function ReorderableListItemContainer({
+  children,
+  isDragging = false,
+  ref,
+  style,
+}: ReorderableListItemContainerProps) {
   return (
-    <ReorderableItemContext.Provider
-      value={{attributes, isDragging, listeners, setActivatorNodeRef}}
+    <Container
+      as="li"
+      radius="md"
+      position="relative"
+      background={isDragging ? 'secondary' : undefined}
+      ref={ref}
+      data-is-dragging={isDragging ? true : undefined}
+      css={reorderableHandleCoordination}
+      style={{listStyleType: 'none', zIndex: isDragging ? 1 : undefined, ...style}}
     >
-      <Container
-        as="li"
-        radius="md"
-        position="relative"
-        background={isDragging ? 'secondary' : undefined}
-        ref={setNodeRef}
-        data-is-dragging={isDragging ? true : undefined}
-        css={reorderableHandleCoordination}
-        style={{
-          listStyleType: 'none',
-          transform: CSS.Transform.toString(transform),
-          transition: transition ?? undefined,
-          zIndex: isDragging ? 1 : undefined,
-        }}
-      >
-        {props.children}
-      </Container>
-    </ReorderableItemContext.Provider>
+      {children}
+    </Container>
   );
 }
 
@@ -850,69 +879,121 @@ const reorderableHandleCoordination = css`
   }
 `;
 
-interface SecondaryNavigationReorderableListProps<T extends {id: string | number}> {
+export interface SecondaryNavigationReorderableListProps<
+  T extends {id: string | number},
+> {
   children: (item: T) => ReactNode;
   items: T[];
   onDragEnd: (items: T[]) => void;
 }
 
+type SortableListComponent =
+  typeof import('./reorderableListSortable').SortableReorderableList;
+
+let loadedSortableList: SortableListComponent | undefined;
+let sortableListPromise: Promise<SortableListComponent> | undefined;
+
+function loadSortableList(): Promise<SortableListComponent> {
+  sortableListPromise ??= import('./reorderableListSortable')
+    .then(module => {
+      loadedSortableList = module.SortableReorderableList;
+      return loadedSortableList;
+    })
+    .catch(error => {
+      sortableListPromise = undefined;
+      throw error;
+    });
+  return sortableListPromise;
+}
+
+const REORDERABLE_FOCUSABLE_SELECTOR = 'a[href], button, [tabindex]';
+
+/**
+ * Renders the list without drag and drop until the user hovers or focuses it,
+ * so pages that show the list do not have to fetch dnd-kit up front.
+ */
 function SecondaryNavigationReorderableList<T extends {id: string | number}>(
   props: SecondaryNavigationReorderableListProps<T>
 ) {
-  const sensors = useSensors(
-    useSensor(NavigationPointerSensor, {activationConstraint: {distance: 5}}),
-    useSensor(KeyboardSensor, {coordinateGetter: sortableKeyboardCoordinates})
-  );
+  const listRef = useRef<HTMLUListElement>(null);
+  const [SortableList, setSortableList] = useState(() => loadedSortableList);
+  // Swapping in the sortable list remounts the items, which drops focus.
+  const focusToRestore = useRef<{focusable: number; item: number} | null>(null);
 
-  // We need to hold a copy of the local state because dnd-kit does not play well
-  // with the optimistic updates and async state.
-  // See: https://github.com/clauderic/dnd-kit/issues/921
-  const [items, setItems] = useState(props.items);
-  useEffect(() => {
-    // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state, react/set-state-in-effect
-    setItems(props.items);
-  }, [props.items]);
+  // Settles once a press that started on the list has been released.
+  const pressReleased = useRef<Promise<void> | null>(null);
 
-  // During a keyboard-driven drag, lock page scroll so ArrowUp/Down don't
-  // scroll the sidebar behind the dragged item.
-  const scrollLock = useScrollLock(document.body);
+  function trackPress() {
+    pressReleased.current = new Promise(resolve => {
+      const controller = new AbortController();
+      const release = () => {
+        controller.abort();
+        // The click is dispatched right after the release, so wait a task for it.
+        window.setTimeout(() => {
+          pressReleased.current = null;
+          resolve();
+        });
+      };
+      window.addEventListener('pointerup', release, {signal: controller.signal});
+      window.addEventListener('pointercancel', release, {signal: controller.signal});
+    });
+  }
 
-  function handleDragEnd(event: DragEndEvent) {
-    scrollLock.release();
-    const {active, over} = event;
-    if (over && active.id !== over.id) {
-      const oldIndex = items.findIndex(item => item.id === active.id);
-      const newIndex = items.findIndex(item => item.id === over.id);
-      const newItems = arrayMove(items, oldIndex, newIndex);
-      props.onDragEnd(newItems);
-      setItems(newItems);
+  function activate() {
+    loadSortableList().then(
+      async component => {
+        // Remounting the items between a press and its release would swallow
+        // the click on a link that was pressed while the chunk was loading.
+        await pressReleased.current;
+        const list = listRef.current;
+        const active = document.activeElement;
+        const item = active?.closest('li');
+        if (list && active && item && list.contains(active)) {
+          focusToRestore.current = {
+            item: Array.prototype.indexOf.call(list.children, item),
+            focusable: Array.prototype.indexOf.call(
+              item.querySelectorAll(REORDERABLE_FOCUSABLE_SELECTOR),
+              active
+            ),
+          };
+        }
+        setSortableList(() => component);
+      },
+      // The list keeps working as plain links, the next hover tries again.
+      () => {}
+    );
+  }
+
+  useLayoutEffect(() => {
+    const position = focusToRestore.current;
+    if (!SortableList || !position) {
+      return;
     }
+    focusToRestore.current = null;
+    listRef.current?.children[position.item]
+      ?.querySelectorAll<HTMLElement>(REORDERABLE_FOCUSABLE_SELECTOR)
+      [position.focusable]?.focus();
+  }, [SortableList]);
+
+  if (SortableList) {
+    return <SortableList {...props} listRef={listRef} />;
   }
 
   return (
-    <DndContext
-      // dnd-kit renders its position: fixed live region inline by default. While the
-      // panel animates, its transform turns that region into an absolute element
-      // below the scrolled list. If the list overflows, the page grows a scrollbar
-      // and the main content shifts.
-      accessibility={{container: document.body}}
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      modifiers={[restrictToVerticalAxis, restrictToParentElement]}
-      onDragStart={() => scrollLock.acquire()}
-      onDragEnd={handleDragEnd}
-      onDragCancel={() => scrollLock.release()}
+    <SecondaryNavigationList
+      ref={listRef}
+      onPointerEnter={activate}
+      onPointerDown={trackPress}
+      onFocus={activate}
     >
-      <SortableContext items={items} strategy={verticalListSortingStrategy}>
-        <SecondaryNavigation.List>
-          {items.map(item => (
-            <ReorderableListItem key={item.id} item={item}>
-              {props.children(item)}
-            </ReorderableListItem>
-          ))}
-        </SecondaryNavigation.List>
-      </SortableContext>
-    </DndContext>
+      {props.items.map(item => (
+        <ReorderableItemContext key={item.id} value={INERT_REORDERABLE_ITEM}>
+          <ReorderableListItemContainer>
+            {props.children(item)}
+          </ReorderableListItemContainer>
+        </ReorderableItemContext>
+      ))}
+    </SecondaryNavigationList>
   );
 }
 

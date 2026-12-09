@@ -133,7 +133,10 @@ describe('EventDetailsHeader', () => {
     );
     expect(router.location.query.cursor).toBe('2:0:0');
 
-    const search = await screen.findByPlaceholderText('Filter events\u2026');
+    // The search bar is a placeholder input until it is focused.
+    await userEvent.click(await screen.findByPlaceholderText('Filter events\u2026'));
+    await screen.findByTestId('search-query-builder');
+    const search = screen.getByPlaceholderText('Filter events\u2026');
     await userEvent.type(search, `${tagKey}:`, {delay: null});
     await userEvent.click(await screen.findByRole('option', {name: tagValue}));
     await waitFor(() => {
@@ -163,6 +166,8 @@ describe('EventDetailsHeader', () => {
       }
     );
 
+    // The search bar is a placeholder input until it is hovered or focused.
+    await userEvent.hover(await screen.findByDisplayValue('release:1.0'));
     await userEvent.click(
       await screen.findByRole('button', {name: 'Clear search query'})
     );

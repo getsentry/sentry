@@ -10,7 +10,6 @@ import {IconSentry} from '@sentry/icons/sentry';
 import type {SVGIconProps} from '@sentry/icons/svgIcon';
 import {IconVsts} from '@sentry/icons/vsts';
 
-import {hasEveryAccess} from 'sentry/components/acl/access';
 import {t} from 'sentry/locale';
 import {getOverride} from 'sentry/overrideRegistry';
 import type {
@@ -27,13 +26,12 @@ import type {
   SentryApp,
   SentryAppInstallation,
 } from 'sentry/types/integrations';
-import type {Organization} from 'sentry/types/organization';
 import type {Overrides} from 'sentry/types/overrides';
 import {POPULARITY_WEIGHT} from 'sentry/views/settings/organizationIntegrations/constants';
 
 import {capitalize} from './string/capitalize';
 import {trackAnalytics} from './analytics';
-import {isActiveSuperuser} from './isActiveSuperuser';
+import {canManageIntegrations} from './canManageIntegrations';
 
 /**
  * TODO: remove alias once all usages are updated
@@ -279,8 +277,7 @@ export function getCodeOwnerIcon(provider: CodeOwner['provider']) {
 export const integrationRequiresUpgrade = (integration: Integration): boolean =>
   integration.outOfDate === true;
 
-export const canManageIntegrations = (organization: Organization): boolean =>
-  isActiveSuperuser() || hasEveryAccess(['org:integrations'], {organization});
+export {canManageIntegrations};
 
 export function getIntegrationNoun(slug: string): string {
   switch (slug) {

@@ -1,7 +1,7 @@
 import {useMemo} from 'react';
 
 import {useCaseInsensitivity} from 'sentry/components/searchQueryBuilder/hooks';
-import {AggregationKey} from 'sentry/utils/fields';
+import {AggregationKey} from 'sentry/utils/fields/keys';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useLogsAutoRefreshEnabled} from 'sentry/views/explore/contexts/logs/logsAutoRefreshContext';

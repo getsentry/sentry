@@ -1,4 +1,4 @@
-import {ATTRIBUTE_SEARCH_METADATA} from '@sentry/conventions/attributes/search';
+import {ATTRIBUTE_SEARCH_METADATA} from './getAttributeSearchMetadata';
 
 const TYPED_TAG_KEY_RE = /tags\[(\S*),(\S*)\]/;
 const ATTRIBUTE_DEPRECATION_CHAIN_BY_KEY = new Map<

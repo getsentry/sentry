@@ -1,4 +1,4 @@
-import {Fragment, useEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, useEffect, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
 import {useQueryState} from 'nuqs';
 import {useStore} from 'zustand';
@@ -8,7 +8,6 @@ import HighlightTopRightPattern from 'sentry-images/pattern/highlight-top-right.
 
 import {Alert} from '@sentry/scraps/alert';
 import {LinkButton} from '@sentry/scraps/button';
-import {useDrawer} from '@sentry/scraps/drawer';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
@@ -28,11 +27,6 @@ import {withoutPerformanceSupport} from 'sentry/data/platformCategories';
 import {otherPlatform, allPlatforms as platforms} from 'sentry/data/platforms';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
-import {
-  OnboardingDrawerKey,
-  OnboardingDrawerStore,
-  useIsOnboardingDrawerOpen,
-} from 'sentry/stores/onboardingDrawerStore';
 import {pulsingIndicatorStyles} from 'sentry/styles/pulsingIndicator';
 import type {Project} from 'sentry/types/project';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
@@ -43,39 +37,7 @@ import {useProjects} from 'sentry/utils/useProjects';
 
 import {filterProjects} from './utils';
 
-export function usePerformanceOnboardingDrawer() {
-  const organization = useOrganization();
-  const isActive = useIsOnboardingDrawerOpen(OnboardingDrawerKey.PERFORMANCE_ONBOARDING);
-  const hasProjectAccess = organization.access.includes('project:read');
-  const initialPathname = useRef<string | null>(null);
-
-  const {openDrawer} = useDrawer();
-
-  useEffect(() => {
-    if (isActive && hasProjectAccess) {
-      initialPathname.current = window.location.pathname;
-
-      openDrawer(() => <DrawerContent />, {
-        ariaLabel: t('Boost Performance'),
-        // Prevent the drawer from closing when the query params change
-        shouldCloseOnLocationChange: location =>
-          location.pathname !== initialPathname.current,
-      });
-    }
-  }, [isActive, hasProjectAccess, openDrawer]);
-}
-
-function DrawerContent() {
-  useEffect(() => {
-    return () => {
-      OnboardingDrawerStore.close();
-    };
-  }, []);
-
-  return <SidebarContent />;
-}
-
-function SidebarContent() {
+export function PerformanceOnboardingSidebarContent() {
   const [projectIds] = useQueryState('project', pageFilterParsers.project);
   const {projects, initiallyLoaded: projectsLoaded} = useProjects();
 

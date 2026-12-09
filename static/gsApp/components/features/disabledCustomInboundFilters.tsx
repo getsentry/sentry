@@ -5,7 +5,6 @@ import {Button} from '@sentry/scraps/button';
 
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
-import type {Overrides} from 'sentry/types/overrides';
 
 import {openUpsellModal} from 'getsentry/actionCreators/modal';
 import {PlanFeature} from 'getsentry/components/features/planFeature';
@@ -13,7 +12,7 @@ import {displayPlanName} from 'getsentry/utils/billing';
 
 type Props = {features: string[]; organization: Organization};
 
-function DisabledAlert({organization, features}: Props) {
+export function DisabledCustomInboundFiltersAlert({organization, features}: Props) {
   return (
     <PlanFeature {...{organization, features}}>
       {({plan}) => (
@@ -54,13 +53,4 @@ function DisabledAlert({organization, features}: Props) {
       )}
     </PlanFeature>
   );
-}
-
-type OverrideProps = Parameters<Overrides['feature-disabled:custom-inbound-filters']>[0];
-
-export function DisabledCustomInboundFilters(props: OverrideProps) {
-  if (typeof props.children === 'function') {
-    return props.children({...props, renderDisabled: DisabledAlert});
-  }
-  return props.children;
 }

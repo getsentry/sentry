@@ -33,7 +33,6 @@ import {downloadFromHref} from 'sentry/utils/downloadFromHref';
 import {DISCOVER_FIELDS, FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {unparseCsv} from 'sentry/utils/unparseCsv';
 import type {MetricAlertType} from 'sentry/views/alerts/wizard/options';
 import {
   AlertWizardRuleTemplates,
@@ -108,7 +107,8 @@ export function getPrebuiltQueries(organization: Organization) {
   return getAllViews(organization);
 }
 
-export function downloadAsCsv(tableData: any, columnOrder: any, filename: any) {
+export async function downloadAsCsv(tableData: any, columnOrder: any, filename: any) {
+  const {unparseCsv} = await import('sentry/utils/unparseCsv');
   const {data} = tableData;
   const headings = columnOrder.map((column: any) => column.name);
   const keys = columnOrder.map((column: any) => column.key);

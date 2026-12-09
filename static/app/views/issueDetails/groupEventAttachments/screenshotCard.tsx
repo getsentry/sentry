@@ -13,10 +13,9 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Card} from 'sentry/components/card';
 import {ImageVisualization} from 'sentry/components/events/eventTagsAndScreenshot/screenshot/imageVisualization';
-import {
-  modalCss,
-  ScreenshotModal,
-} from 'sentry/components/events/eventTagsAndScreenshot/screenshot/modal';
+import {LazyScreenshotModal} from 'sentry/components/events/eventTagsAndScreenshot/screenshot/lazyScreenshotModal';
+import {modalCss} from 'sentry/components/events/eventTagsAndScreenshot/screenshot/modalCss';
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {LazyRender} from 'sentry/components/lazyRender';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PanelBody} from 'sentry/components/panels/panelBody';
@@ -67,7 +66,8 @@ export function ScreenshotCard({
     });
     openModal(
       modalProps => (
-        <ScreenshotModal
+        <LazyLoad
+          LazyComponent={LazyScreenshotModal}
           {...modalProps}
           projectSlug={projectSlug}
           groupId={groupId}

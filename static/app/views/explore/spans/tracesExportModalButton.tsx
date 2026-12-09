@@ -107,7 +107,7 @@ export function TracesExportModalButton({
           filenameBase
         );
       } else {
-        downloadAsCsv(
+        void downloadAsCsv(
           {data: rows},
           eventView.getColumns().filter(column => isExportedField(column.key)),
           filenameBase

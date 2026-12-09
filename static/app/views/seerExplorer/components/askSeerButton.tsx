@@ -1,6 +1,5 @@
 import styled from '@emotion/styled';
 import {IconSeer} from '@sentry/icons/seer';
-import {useReducedMotion} from 'framer-motion';
 
 import {Button} from '@sentry/scraps/button';
 import {Hotkey} from '@sentry/scraps/hotkey';
@@ -8,6 +7,7 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import {IndeterminateLoader} from '@sentry/scraps/loader';
 import {StatusIndicator} from '@sentry/scraps/statusIndicator';
 import {Text} from '@sentry/scraps/text';
+import {useMedia} from '@sentry/scraps/useMedia';
 
 import {t} from 'sentry/locale';
 import {useTopBarActionDisplay} from 'sentry/views/navigation/useTopBarActionDisplay';
@@ -17,7 +17,7 @@ export function AskSeerButton() {
   const {isOpen, toggleSeerExplorer, sessionState: state} = useSeerExplorerContext();
   const {display: actionDisplay} = useTopBarActionDisplay();
   const showMessageIndicator = !isOpen && state === 'done-thinking';
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useMedia('(prefers-reduced-motion: reduce)');
   const isIconOnly = actionDisplay === 'icon';
 
   return (

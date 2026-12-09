@@ -392,4 +392,79 @@ describe('rawTrackAnalyticsEvent', () => {
       })
     );
   });
+
+  it('sends Reload right away and Amplitude once a pending event name resolves', async () => {
+    let resolveName!: (name: string | null) => void;
+    const pendingEventName = new Promise<string | null>(resolve => {
+      resolveName = resolve;
+    });
+    setWindowLocation('https://sentry.io/issues/1/');
+
+    rawTrackAnalyticsEvent(
+      {eventKey: 'test_event', eventName: null, pendingEventName, organization},
+      {time: 123}
+    );
+
+    expect(trackReloadEvent).toHaveBeenCalledWith(
+      'test_event',
+      expect.objectContaining({org_id, sent_at: '123'})
+    );
+    expect(trackReloadEvent).not.toHaveBeenCalledWith(
+      'test_event',
+      expect.objectContaining({pendingEventName})
+    );
+    expect(trackAmplitudeEvent).not.toHaveBeenCalled();
+
+    // The page moves on before the name arrives
+    setWindowLocation('https://sentry.io/issues/2/');
+    resolveName('Test Event');
+    await pendingEventName;
+    await Promise.resolve();
+
+    expect(trackAmplitudeEvent).toHaveBeenCalledWith(
+      'Test Event',
+      org_id,
+      expect.objectContaining({url: 'https://sentry.io/issues/1/'}),
+      {time: 123}
+    );
+  });
+
+  it('skips Amplitude when a pending event name resolves to null', async () => {
+    const pendingEventName = Promise.resolve(null);
+
+    rawTrackAnalyticsEvent({
+      eventKey: 'test_event',
+      eventName: null,
+      pendingEventName,
+      organization,
+    });
+    await pendingEventName;
+    await Promise.resolve();
+
+    expect(trackReloadEvent).toHaveBeenCalledTimes(1);
+    expect(trackAmplitudeEvent).not.toHaveBeenCalled();
+  });
+
+  it('stops holding events for Amplitude once too many wait for a name', async () => {
+    let resolveName!: (name: string | null) => void;
+    const pendingEventName = new Promise<string | null>(resolve => {
+      resolveName = resolve;
+    });
+
+    for (let i = 0; i < 150; i++) {
+      rawTrackAnalyticsEvent({
+        eventKey: 'test_event',
+        eventName: null,
+        pendingEventName,
+        organization,
+      });
+    }
+    expect(trackReloadEvent).toHaveBeenCalledTimes(150);
+
+    resolveName('Test Event');
+    await pendingEventName;
+    await Promise.resolve();
+
+    expect(trackAmplitudeEvent).toHaveBeenCalledTimes(100);
+  });
 });

@@ -13,7 +13,7 @@ import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import {readStorageValue} from 'sentry/utils/useSessionStorage';
 
 import type {Subscription} from 'getsentry/types';
-import {isTrial} from 'getsentry/utils/billing';
+import {isTrial} from 'getsentry/utils/subscriptionChecks';
 
 import {trackAmplitudeEvent} from './trackAmplitudeEvent';
 import {trackMarketingEvent} from './trackMarketingEvent';
@@ -128,7 +128,14 @@ const getUserAge = (user: User | null): number | null => {
   return getDaysSinceDate(user.dateJoined);
 };
 type RawTrackEventHook = Overrides['analytics:raw-track-event'];
-type Params = Parameters<RawTrackEventHook>[0] & {subscription?: Subscription};
+type Params = Parameters<RawTrackEventHook>[0] & {
+  /**
+   * Resolves to the Amplitude event name when `eventName` is not known yet.
+   * Reload only needs the event key, so it is sent without waiting for this.
+   */
+  pendingEventName?: Promise<string | null>;
+  subscription?: Subscription;
+};
 
 type Options = Parameters<RawTrackEventHook>[1];
 
@@ -141,11 +148,18 @@ function isFullOrganization(
   return !!organization && typeof organization !== 'string';
 }
 
+/**
+ * How many events may wait for their Amplitude name at once. The names load on
+ * the first interaction, a page left alone must not collect events forever.
+ */
+const MAX_EVENTS_WAITING_FOR_NAME = 100;
+let eventsWaitingForName = 0;
+
 export function rawTrackAnalyticsEvent(
-  {eventKey, eventName, organization, subscription, ...data}: Params,
+  {eventKey, eventName, pendingEventName, organization, subscription, ...data}: Params,
   options?: Options
 ) {
-  if (!eventKey && !eventName) {
+  if (!eventKey && !eventName && !pendingEventName) {
     return;
   }
   try {
@@ -225,24 +239,53 @@ export function rawTrackAnalyticsEvent(
       };
       trackReloadEvent(eventKey, reloadData);
     }
-    if (eventName && organization_id !== undefined) {
-      const orgAge = getOrganizationAge(organization);
-      const userAge = getUserAge(user);
+    if (!eventName && !pendingEventName) {
+      return;
+    }
 
-      // add in url for amplitude events as reload has it automatically added
-      const dataWithUrl = {
-        url: window.location.href,
-        user_age: userAge,
-        organization_age: orgAge,
-        ...data,
-      };
-      trackAmplitudeEvent(eventName, organization_id, dataWithUrl, {time});
-      trackPendoEvent(eventName, data);
+    // Everything the named destinations get is read here, at call time. The
+    // name itself may only arrive after the page has moved on.
+    const orgAge = getOrganizationAge(organization);
+    const userAge = getUserAge(user);
+    // add in url for amplitude events as reload has it automatically added
+    const dataWithUrl = {
+      url: window.location.href,
+      user_age: userAge,
+      organization_age: orgAge,
+      ...data,
+    };
+    const sendNamedEvent = (name: string, namedOptions: {time?: number}) => {
+      if (organization_id !== undefined) {
+        trackAmplitudeEvent(name, organization_id, dataWithUrl, namedOptions);
+        trackPendoEvent(name, data);
+      }
+      // using the eventName for marketing event names
+      if (MARKETING_EVENT_NAMES.has(name)) {
+        trackMarketingEvent(name);
+      }
+    };
+
+    if (eventName) {
+      sendNamedEvent(eventName, {time});
+      return;
     }
-    // using the eventName for marketing event names
-    if (eventName && MARKETING_EVENT_NAMES.has(eventName)) {
-      trackMarketingEvent(eventName);
+    if (!pendingEventName || eventsWaitingForName >= MAX_EVENTS_WAITING_FOR_NAME) {
+      return;
     }
+
+    const calledAt = time ?? Date.now();
+    eventsWaitingForName++;
+    pendingEventName
+      .then(name => {
+        eventsWaitingForName--;
+        if (name) {
+          sendNamedEvent(name, {time: calledAt});
+        }
+      })
+      .catch(err => {
+        // eslint-disable-next-line no-console
+        console.error('Error tracking analytics event', err);
+      });
   } catch (err) {
     // eslint-disable-next-line no-console
     console.error('Error tracking analytics event', err);

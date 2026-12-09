@@ -1,8 +1,95 @@
 import {useEffect} from 'react';
 import {useTheme} from '@emotion/react';
+import type {feedbackIntegration} from '@sentry/react';
 import {addIntegration, getClient} from '@sentry/react';
 
 import {useAsyncSDKIntegrationStore} from 'sentry/views/app/asyncSDKIntegrationProvider';
+
+type FeedbackIntegration = ReturnType<typeof feedbackIntegration>;
+type FeedbackWidget = ReturnType<FeedbackIntegration['createWidget']>;
+
+/**
+ * The parts of the feedback integration the app uses. The widget is created
+ * once the SDK has loaded, so only removing it is supported.
+ */
+type LazyFeedbackIntegration = Pick<FeedbackIntegration, 'name' | 'createForm'> & {
+  createWidget: (
+    ...args: Parameters<FeedbackIntegration['createWidget']>
+  ) => Pick<FeedbackWidget, 'removeFromDom'>;
+  /**
+   * Starts fetching the SDK. Feedback triggers call this on hover and focus.
+   */
+  preload: () => void;
+};
+
+let feedbackPromise: Promise<FeedbackIntegration> | undefined;
+let formWhileLoading: ReturnType<FeedbackIntegration['createForm']> | undefined;
+
+function loadFeedback(): Promise<FeedbackIntegration> {
+  feedbackPromise ??= import('getsentry/utils/feedbackIntegration')
+    .then(({feedbackIntegration: createFeedbackIntegration}) => {
+      const existing = getClient()?.getIntegrationByName<FeedbackIntegration>('Feedback');
+      if (existing) {
+        return existing;
+      }
+
+      const feedback = createFeedbackIntegration({
+        useSentryUser: {email: 'email', name: 'name'},
+        autoInject: false,
+        showEmail: false,
+        showName: false,
+      });
+      addIntegration(feedback);
+      return feedback;
+    })
+    .catch(error => {
+      // Let the next attempt fetch the chunk again
+      feedbackPromise = undefined;
+      throw error;
+    });
+
+  return feedbackPromise;
+}
+
+// Stands in for the feedback SDK (preact, the form and the screenshot editor),
+// which is only fetched once a form or widget is asked for.
+const lazyFeedback: LazyFeedbackIntegration = {
+  name: 'Feedback',
+  preload() {
+    // A failed preload is retried by createForm
+    loadFeedback().catch(() => {});
+  },
+  createForm(options) {
+    // Clicking again while the SDK is still downloading must not build a second
+    // dialog, the caller only keeps track of (and cleans up) the last one.
+    formWhileLoading ??= loadFeedback()
+      .then(feedback => feedback.createForm(options))
+      .finally(() => {
+        formWhileLoading = undefined;
+      });
+    return formWhileLoading;
+  },
+  createWidget(options) {
+    let removed = false;
+    let widget: FeedbackWidget | undefined;
+
+    loadFeedback().then(
+      feedback => {
+        if (!removed) {
+          widget = feedback.createWidget(options);
+        }
+      },
+      () => {}
+    );
+
+    return {
+      removeFromDom() {
+        removed = true;
+        widget?.removeFromDom();
+      },
+    };
+  },
+};
 
 /**
  * Add Feedback integration here as feedback is for Sentry employees, it
@@ -13,25 +100,7 @@ export function useFeedbackInit() {
   const theme = useTheme();
 
   useEffect(() => {
-    async function init() {
-      // oxlint-disable-next-line react/todo
-      const {feedbackIntegration} = await import('@sentry/react');
-      const client = getClient();
-
-      if (!client?.getIntegrationByName?.('Feedback')) {
-        const feedback = feedbackIntegration({
-          useSentryUser: {email: 'email', name: 'name'},
-          autoInject: false,
-          showEmail: false,
-          showName: false,
-        });
-
-        addIntegration(feedback);
-        setState(prev => ({...prev, Feedback: feedback}));
-      }
-    }
-
-    init();
+    setState(prev => ({...prev, Feedback: lazyFeedback}));
   }, [setState]);
 
   useEffect(() => {

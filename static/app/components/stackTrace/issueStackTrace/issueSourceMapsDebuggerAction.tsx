@@ -1,3 +1,4 @@
+import {lazy} from 'react';
 import {css} from '@emotion/react';
 import {IconFix} from '@sentry/icons/fix';
 import {skipToken, useQuery} from '@tanstack/react-query';
@@ -10,7 +11,7 @@ import {
   prepareSourceMapDebuggerFrameInformation,
   sourceMapDebugApiOptions,
 } from 'sentry/components/events/interfaces/crashContent/exception/useSourceMapDebuggerData';
-import {SourceMapsDebuggerModal} from 'sentry/components/events/interfaces/sourceMapsDebuggerModal';
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {VALID_SOURCE_MAP_DEBUGGER_FILE_EXTENSIONS} from 'sentry/components/stackTrace/frame/actions/utils';
 import {
   useStackTraceContext,
@@ -19,6 +20,12 @@ import {
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
+
+const LazySourceMapsDebuggerModal = lazy(() =>
+  import('sentry/components/events/interfaces/sourceMapsDebuggerModal').then(module => ({
+    default: module.SourceMapsDebuggerModal,
+  }))
+);
 
 export function IssueSourceMapsDebuggerAction() {
   const {openModal} = useModal();
@@ -97,7 +104,8 @@ export function IssueSourceMapsDebuggerAction() {
 
         openModal(
           modalProps => (
-            <SourceMapsDebuggerModal
+            <LazyLoad
+              LazyComponent={LazySourceMapsDebuggerModal}
               analyticsParams={sourceMapDebuggerAnalytics}
               sourceResolutionResults={frameSourceResolutionResults}
               organization={organization ?? undefined}

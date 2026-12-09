@@ -40,7 +40,7 @@ import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
 import {DemoTourElement, DemoTourStep} from 'sentry/utils/demoMode/demoTours';
 import {SEMVER_TAGS} from 'sentry/utils/discover/fields';
-import {FieldKey} from 'sentry/utils/fields';
+import {FieldKey} from 'sentry/utils/fields/keys';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import {useApi} from 'sentry/utils/useApi';

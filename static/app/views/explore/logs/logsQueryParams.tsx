@@ -4,7 +4,7 @@ import type {inferParserType} from 'nuqs';
 
 import {defined} from 'sentry/utils/defined';
 import type {Sort} from 'sentry/utils/discover/fields';
-import {AggregationKey} from 'sentry/utils/fields';
+import {AggregationKey} from 'sentry/utils/fields/keys';
 import {decodeList} from 'sentry/utils/queryString';
 import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';

@@ -13,7 +13,6 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import type {SelectValue} from '@sentry/scraps/select';
 
 import {CustomIgnoreCountModal} from 'sentry/components/customIgnoreCountModal';
-import {CustomIgnoreDurationModal} from 'sentry/components/customIgnoreDurationModal';
 import {t, tct, tn} from 'sentry/locale';
 import type {GroupStatusResolution, IgnoredStatusDetails} from 'sentry/types/group';
 import {GroupStatus, GroupSubstatus} from 'sentry/types/group';
@@ -98,13 +97,16 @@ function getArchiveActions({
     onIgnore(statusDetails, {bypassConfirm: true});
   };
 
-  const openCustomIgnoreDuration = () =>
+  const openCustomIgnoreDuration = async () => {
+    const {CustomIgnoreDurationModal} =
+      await import('sentry/components/customIgnoreDurationModal');
     openModal(deps => (
       <CustomIgnoreDurationModal
         {...deps}
         onSelected={details => onCustomIgnore(details)}
       />
     ));
+  };
 
   const openCustomIgnoreCount = () =>
     openModal(deps => (

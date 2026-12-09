@@ -63,7 +63,7 @@ export function LazyLoad<C extends React.LazyExoticComponent<any>>({
     <ErrorBoundary>
       <Suspense
         fallback={
-          loadingFallback ?? (
+          loadingFallback === undefined ? (
             <InitialLoadingIndicator
               fallback={
                 <Flex flex="1" align="center" column="1 / -1">
@@ -75,6 +75,8 @@ export function LazyLoad<C extends React.LazyExoticComponent<any>>({
                 </Flex>
               }
             />
+          ) : (
+            loadingFallback
           )
         }
       >

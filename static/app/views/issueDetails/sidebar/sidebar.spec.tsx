@@ -18,6 +18,10 @@ import {GroupDataContextProvider} from 'sentry/views/issueDetails/groupDataConte
 
 import {IssueDetailsSidebar} from './sidebar';
 
+jest.mock('sentry/components/lazyRender', () => ({
+  LazyRender: ({children}: {children: React.ReactNode}) => children,
+}));
+
 describe('IssueDetailsSidebar', () => {
   const user = UserFixture();
   ConfigStore.set('user', user);

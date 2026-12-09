@@ -1,7 +1,7 @@
-import {useEffect} from 'react';
+import {lazy, useEffect} from 'react';
 import styled from '@emotion/styled';
 
-import {SpanEvidenceKeyValueList} from 'sentry/components/events/interfaces/performance/spanEvidenceKeyValueList';
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {KeyValueTableCardPanel} from 'sentry/components/tables/keyValueTable';
 import {t} from 'sentry/locale';
@@ -9,6 +9,12 @@ import type {EventTransaction} from 'sentry/types/event';
 
 import {GroupPreviewHovercard} from './groupPreviewHovercard';
 import {useDelayedLoadingState, usePreviewEvent} from './utils';
+
+const LazySpanEvidenceKeyValueList = lazy(() =>
+  import('sentry/components/events/interfaces/performance/spanEvidenceKeyValueList').then(
+    m => ({default: m.SpanEvidenceKeyValueList})
+  )
+);
 
 type SpanEvidencePreviewProps = {
   children: React.ReactNode;
@@ -58,7 +64,15 @@ function SpanEvidencePreviewBody({
   if (data) {
     return (
       <PreviewBody data-test-id="span-evidence-preview-body">
-        <SpanEvidenceKeyValueList event={data} />
+        <LazyLoad
+          LazyComponent={LazySpanEvidenceKeyValueList}
+          loadingFallback={
+            <EmptyWrapper>
+              <LoadingIndicator size={32} />
+            </EmptyWrapper>
+          }
+          event={data}
+        />
       </PreviewBody>
     );
   }

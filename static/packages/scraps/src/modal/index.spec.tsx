@@ -1,13 +1,6 @@
 import type * as React from 'react';
 import {ThemeProvider} from '@emotion/react';
-import {
-  act,
-  render,
-  renderHook,
-  screen,
-  waitFor,
-  waitForElementToBeRemoved,
-} from '@testing-library/react';
+import {act, render, renderHook, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {InfoText} from '@sentry/scraps/info';
@@ -165,7 +158,7 @@ it('preserves a healthy modal when opened again', async () => {
   expect(screen.getByRole('textbox', {name: 'Modal draft'})).toHaveValue('Unsaved');
 });
 
-it('opens and closes through package actions', async () => {
+it('opens and closes through package actions', () => {
   render(<GlobalModal />, {wrapper});
 
   act(() => openModal(() => <div data-test-id="modal-test">Hi</div>));
@@ -174,7 +167,6 @@ it('opens and closes through package actions', async () => {
 
   act(() => closeModal());
 
-  await waitForElementToBeRemoved(screen.queryByTestId('modal-test'));
   expect(screen.queryByTestId('modal-test')).not.toBeInTheDocument();
 });
 
@@ -401,7 +393,7 @@ it('renders interactive tooltip inside the modal', async () => {
 });
 
 describe('useModal', () => {
-  it('opens and closes modal via hook', async () => {
+  it('opens and closes modal via hook', () => {
     render(<GlobalModal />, {wrapper});
 
     const {result} = renderHook(() => useModal());
@@ -419,7 +411,7 @@ describe('useModal', () => {
       result.current.closeModal();
     });
 
-    await waitForElementToBeRemoved(screen.queryByTestId('hook-modal'));
+    expect(screen.queryByTestId('hook-modal')).not.toBeInTheDocument();
     expect(result.current.isOpen).toBe(false);
   });
 });

@@ -1,5 +1,4 @@
 import {useEffect} from 'react';
-import * as Amplitude from '@amplitude/analytics-browser';
 import {useMutation} from '@tanstack/react-query';
 
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -7,6 +6,8 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import type {UseExperimentOptions, UseExperimentResult} from 'sentry/utils/useExperiment';
 import {useOrganization} from 'sentry/utils/useOrganization';
+
+import {withAmplitude} from 'getsentry/utils/amplitude';
 
 const reportedExposures = new Set<string>();
 
@@ -33,11 +34,13 @@ function setAmplitudeExperimentGroupProperty(
   if (!ConfigStore.get('enableAnalytics')) {
     return;
   }
-  const identify = new Amplitude.Identify().set(
-    amplitudeGroupPropertyName(feature),
-    assignment
-  );
-  Amplitude.groupIdentify('organization_id', organizationId, identify);
+  withAmplitude(Amplitude => {
+    const identify = new Amplitude.Identify().set(
+      amplitudeGroupPropertyName(feature),
+      assignment
+    );
+    Amplitude.groupIdentify('organization_id', organizationId, identify);
+  });
 }
 
 /**

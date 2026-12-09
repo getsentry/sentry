@@ -8,19 +8,14 @@ import {loadPrismLanguage} from '@sentry/scraps/codeBlock';
 
 import type {TagToken} from './extensions/tag';
 import {extensions} from './extensions';
+import {isInternalHref, isSafeHref} from './href';
 
-export {MarkedLexer};
+export {isInternalHref, isSafeHref, MarkedLexer};
 export type {MarkedToken, Token};
 export type {ExtendedToken} from './extensions';
 
 // globally registered, applies to all instances
 marked.use({extensions: [...extensions]});
-
-const SAFE_LINK_PATTERN = /^(https?:|mailto:)/i;
-// Browsers read `/\host` as `//host`, so a backslash after the leading slash makes the path external.
-const INTERNAL_PATH_PATTERN = /^\/[^/\\]/;
-// Browsers drop tabs and newlines from URLs, so `/\t/host` also navigates like `//host`.
-const URL_IGNORED_CHARACTERS = /[\t\n\r]/g;
 
 /** One piece of a source string: literal text, or a tag with its parsed body. */
 export type TagSegment =
@@ -108,26 +103,6 @@ export function splitTags(src: string): TagSegment[] {
   const segments: TagSegment[] = [];
   walkSource(src, MarkedLexer.lex(src), segments);
   return segments;
-}
-
-export function isSafeHref(href: string): boolean {
-  try {
-    return SAFE_LINK_PATTERN.test(decodeURIComponent(unescape(href)));
-  } catch {
-    return false;
-  }
-}
-
-export function isInternalHref(href: string): boolean {
-  try {
-    const decoded = decodeURIComponent(unescape(href)).replace(
-      URL_IGNORED_CHARACTERS,
-      ''
-    );
-    return INTERNAL_PATH_PATTERN.test(decoded);
-  } catch {
-    return false;
-  }
 }
 
 /**

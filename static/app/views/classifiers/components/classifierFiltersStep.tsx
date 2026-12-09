@@ -8,8 +8,8 @@ import {EnvironmentPageFilter} from 'sentry/components/pageFilters/environment/e
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {getClassifiersPath} from 'sentry/views/classifiers/paths';
 import type {ClassifierDataset, PrebuiltClassifier} from 'sentry/views/classifiers/types';
-import {getClassifiersPath} from 'sentry/views/classifiers/utils';
 
 import {ClassifierProjectSelect} from './classifierProjectSelect';
 import {PrebuiltClassifierPicker} from './prebuiltClassifierPicker';

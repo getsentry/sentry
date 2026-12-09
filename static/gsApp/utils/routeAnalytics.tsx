@@ -1,9 +1,15 @@
 import type {UIMatch} from 'react-router';
 import type {Location} from 'history';
-import capitalize from 'lodash/capitalize';
-import snakeCase from 'lodash/snakeCase';
 
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
+
+// Route segments are plain ASCII identifiers, so these two stand in for the
+// lodash functions of the same name without their Unicode tables.
+const capitalize = (word: string) =>
+  word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+
+const snakeCase = (word: string) =>
+  (word.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+/g) ?? []).join('_').toLowerCase();
 
 /**
  * This converts parameters in a route to be the upper version of it with a slight adjustment with IDs
@@ -16,7 +22,7 @@ const camelCaseRouteParameter = (word: string) => {
     const idToken = tokens[1]!;
     // only capitalize the first letter of the id
     // to keep 'Id' instead of 'id'
-    return `:${capitalize(idToken[0])}${idToken.slice(1)}`;
+    return `:${idToken.charAt(0).toUpperCase()}${idToken.slice(1)}`;
   }
   return capitalize(word);
 };

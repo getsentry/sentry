@@ -637,7 +637,7 @@ describe('downloadAsCsv', () => {
   const countColumn = {key: 'count', name: 'count'};
   const userColumn = {key: 'user', name: 'user'};
   const equationColumn = {key: 'equation| count() + count()', name: 'count() + count()'};
-  it('handles raw data', () => {
+  it('handles raw data', async () => {
     const result = {
       data: [
         {message: 'test 1', environment: 'prod'},
@@ -645,36 +645,36 @@ describe('downloadAsCsv', () => {
       ],
     };
     expect(
-      downloadAsCsv(result, [messageColumn, environmentColumn], 'filename.csv')
+      await downloadAsCsv(result, [messageColumn, environmentColumn], 'filename.csv')
     ).toContain(encodeURIComponent('message,environment\r\ntest 1,prod\r\ntest 2,test'));
   });
-  it('handles aggregations', () => {
+  it('handles aggregations', async () => {
     const result = {data: [{count: 3}]};
-    expect(downloadAsCsv(result, [countColumn], 'filename.csv')).toContain(
+    expect(await downloadAsCsv(result, [countColumn], 'filename.csv')).toContain(
       encodeURI('count\r\n3')
     );
   });
-  it('quotes unsafe strings', () => {
+  it('quotes unsafe strings', async () => {
     const result = {data: [{message: '=HYPERLINK(http://some-bad-website#)'}]};
-    expect(downloadAsCsv(result, [messageColumn], 'filename.csv')).toContain(
+    expect(await downloadAsCsv(result, [messageColumn], 'filename.csv')).toContain(
       encodeURIComponent('message\r\n"\'=HYPERLINK(http://some-bad-website#)"')
     );
   });
-  it('quotes unsafe strings after leading whitespace and newlines', () => {
+  it('quotes unsafe strings after leading whitespace and newlines', async () => {
     const result = {
       data: [{message: '\t=1+1'}, {message: ' @SUM(A1)'}, {message: '-1+1\nfoo'}],
     };
-    expect(downloadAsCsv(result, [messageColumn], 'filename.csv')).toContain(
+    expect(await downloadAsCsv(result, [messageColumn], 'filename.csv')).toContain(
       encodeURIComponent('message\r\n"\'\t=1+1"\r\n"\' @SUM(A1)"\r\n"\'-1+1\nfoo"')
     );
   });
-  it('does not quote numbers', () => {
+  it('does not quote numbers', async () => {
     const result = {data: [{count: -3}]};
-    expect(downloadAsCsv(result, [countColumn], 'filename.csv')).toContain(
+    expect(await downloadAsCsv(result, [countColumn], 'filename.csv')).toContain(
       encodeURIComponent('count\r\n-3')
     );
   });
-  it('handles the user column', () => {
+  it('handles the user column', async () => {
     const result = {
       data: [
         {message: 'test 0', user: 'name:baz'},
@@ -683,15 +683,17 @@ describe('downloadAsCsv', () => {
         {message: 'test 3', user: 'ip:127.0.0.1'},
       ],
     };
-    expect(downloadAsCsv(result, [messageColumn, userColumn], 'filename.csv')).toContain(
+    expect(
+      await downloadAsCsv(result, [messageColumn, userColumn], 'filename.csv')
+    ).toContain(
       encodeURIComponent(
         'message,user\r\ntest 0,name:baz\r\ntest 1,id:123\r\ntest 2,email:test@example.com\r\ntest 3,ip:127.0.0.1'
       )
     );
   });
-  it('handles equations', () => {
+  it('handles equations', async () => {
     const result = {data: [{'equation| count() + count()': 3}]};
-    expect(downloadAsCsv(result, [equationColumn], 'filename.csv')).toContain(
+    expect(await downloadAsCsv(result, [equationColumn], 'filename.csv')).toContain(
       encodeURIComponent('count() + count()\r\n3')
     );
   });

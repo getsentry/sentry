@@ -31,7 +31,7 @@ describe('ExploreSecondaryNavigation', () => {
     MockApiClient.addMockResponse({url: '/assistant/', body: []});
   });
 
-  it('renders', () => {
+  it('renders', async () => {
     render(
       <PrimaryNavigationContextProvider>
         <SecondaryNavigationContextProvider>
@@ -47,11 +47,11 @@ describe('ExploreSecondaryNavigation', () => {
       }
     );
 
-    expect(screen.getByText('Traces')).toBeInTheDocument();
+    expect(await screen.findByText('Traces')).toBeInTheDocument();
     expect(screen.queryByText('Investigations')).not.toBeInTheDocument();
   });
 
-  function renderExploreNavigation(features: string[]) {
+  async function renderExploreNavigation(features: string[]) {
     const {organization: seerOrganization} = initializeOrg({
       organization: {
         features: ['visibility-explore-view', ...features],
@@ -73,10 +73,11 @@ describe('ExploreSecondaryNavigation', () => {
         },
       }
     );
+    await screen.findByText('Traces');
   }
 
-  it('shows Automations above Investigations without seer-primary-nav', () => {
-    renderExploreNavigation(['investigations', 'seer-automations']);
+  it('shows Automations above Investigations without seer-primary-nav', async () => {
+    await renderExploreNavigation(['investigations', 'seer-automations']);
 
     const automations = screen.getByRole('link', {name: /Automations/});
     const investigations = screen.getByRole('link', {name: /Investigations/});
@@ -95,21 +96,25 @@ describe('ExploreSecondaryNavigation', () => {
     ).toBeTruthy();
   });
 
-  it('hides the Seer tabs when seer-primary-nav is enabled', () => {
-    renderExploreNavigation(['investigations', 'seer-automations', 'seer-primary-nav']);
+  it('hides the Seer tabs when seer-primary-nav is enabled', async () => {
+    await renderExploreNavigation([
+      'investigations',
+      'seer-automations',
+      'seer-primary-nav',
+    ]);
 
     expect(screen.queryByRole('link', {name: /Automations/})).not.toBeInTheDocument();
     expect(screen.queryByRole('link', {name: /Investigations/})).not.toBeInTheDocument();
   });
 
-  it('only shows Seer tabs whose features are enabled', () => {
-    renderExploreNavigation(['seer-automations']);
+  it('only shows Seer tabs whose features are enabled', async () => {
+    await renderExploreNavigation(['seer-automations']);
 
     expect(screen.getByRole('link', {name: /Automations/})).toBeInTheDocument();
     expect(screen.queryByRole('link', {name: /Investigations/})).not.toBeInTheDocument();
   });
 
-  it('marks Releases as active on preprod pages', () => {
+  it('marks Releases as active on preprod pages', async () => {
     render(
       <PrimaryNavigationContextProvider>
         <SecondaryNavigationContextProvider>
@@ -125,13 +130,13 @@ describe('ExploreSecondaryNavigation', () => {
       }
     );
 
-    expect(screen.getByRole('link', {name: 'Releases'})).toHaveAttribute(
+    expect(await screen.findByRole('link', {name: 'Releases'})).toHaveAttribute(
       'aria-current',
       'page'
     );
   });
 
-  it('links Errors to the errors page when discover-basic is enabled', () => {
+  it('links Errors to the errors page when discover-basic is enabled', async () => {
     const {organization: orgWithQuery} = initializeOrg({
       organization: {
         features: ['visibility-explore-view', 'discover-basic', 'discover-query'],
@@ -153,7 +158,7 @@ describe('ExploreSecondaryNavigation', () => {
       }
     );
 
-    expect(screen.getByRole('link', {name: 'Errors'})).toHaveAttribute(
+    expect(await screen.findByRole('link', {name: 'Errors'})).toHaveAttribute(
       'href',
       '/organizations/org-slug/explore/errors/'
     );

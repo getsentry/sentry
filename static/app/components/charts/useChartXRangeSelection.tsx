@@ -10,12 +10,12 @@ import {createPortal} from 'react-dom';
 import type {BrushComponentOption, EChartsOption, ToolboxComponentOption} from 'echarts';
 import type EChartsReact from 'echarts-for-react';
 import type {EChartsInstance} from 'echarts-for-react';
-import {connect, disconnect} from 'echarts/core';
 
 import type {EChartBrushEndHandler, EChartBrushStartHandler} from 'sentry/types/echarts';
 import {usePrevious} from 'sentry/utils/usePrevious';
 
 import {getToolBox} from './components/toolBox';
+import {getLoadedEcharts, onChartAttached} from './echartsRuntime';
 
 export type Selection = {
   /**
@@ -156,6 +156,11 @@ export function useChartXRangeSelection({
 
   const previousInitialSelection = usePrevious(initialSelection);
 
+  // The chart renderer is lazy, so the ref can still be empty when the effects
+  // below first run. Run them again once this chart has attached.
+  const [attachedChart, setAttachedChart] = useState<EChartsReact | null>(null);
+  useEffect(() => onChartAttached(() => setAttachedChart(chartRef.current)), [chartRef]);
+
   const clearSelection = useCallback(() => {
     if (!selectionState?.selection) {
       return;
@@ -192,7 +197,7 @@ export function useChartXRangeSelection({
       // box drawn for all of the charts in the group. We are going for chart specific box selections,
       // so we disconnect the group while drawing.
       if (chartsGroupName) {
-        disconnect(chartsGroupName);
+        getLoadedEcharts()?.disconnect(chartsGroupName);
       }
 
       chartInstance.dispatchAction({type: 'hideTip'});
@@ -416,7 +421,7 @@ export function useChartXRangeSelection({
       // We re-connect the group after drawing the box, so that the cursor is synced across all charts again.
       // Check the onBrushStart handler for more details.
       if (chartsGroupName) {
-        connect(chartsGroupName);
+        getLoadedEcharts()?.connect(chartsGroupName);
       }
     }
 
@@ -448,6 +453,7 @@ export function useChartXRangeSelection({
     chartsGroupName,
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
     initialSelection,
+    attachedChart,
     deps,
     syncSelectionStates,
   ]);

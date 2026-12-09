@@ -52,12 +52,13 @@ export function DiscoverExportModalButton({
     availableFormats: ['csv'],
     estimatedRowCount,
     localRowCount: rows.length,
-    localDownload: ({limit}) =>
-      downloadAsCsv(
+    localDownload: ({limit}) => {
+      void downloadAsCsv(
         {...tableData, data: rows.slice(0, limit)},
         eventView.getColumns(),
         title
-      ),
+      );
+    },
     trackExportSubmit: ({exportType}) => {
       if (exportType === 'browser_sync') {
         trackAnalytics('discover_v2.results.download_csv', {

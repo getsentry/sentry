@@ -35,8 +35,14 @@ import {ActivityDrawer} from 'sentry/views/issueDetails/sidebar/activityDrawer';
 
 import {buildActivityFeedItems} from './activityLineItem/activityFeedItem';
 
-function getCommentEditor(name = 'Add a comment') {
-  const editor = screen.getByRole('combobox', {name});
+async function getCommentEditor(name = 'Add a comment') {
+  // The composer only loads once the placeholder is hovered or focused.
+  await userEvent.hover(await screen.findByRole('combobox', {name}));
+  const editor = await waitFor(() => {
+    const element = screen.getByRole('combobox', {name});
+    expect(element).toHaveAttribute('contenteditable');
+    return element;
+  });
   // user-event does not yet recognize contenteditable="plaintext-only".
   editor.setAttribute('contenteditable', 'true');
   return editor;
@@ -97,7 +103,7 @@ describe('ActivitySection', () => {
       </GroupDataContextProvider>
     );
 
-    const commentInput = getCommentEditor();
+    const commentInput = await getCommentEditor();
     expect(commentInput).toBeInTheDocument();
 
     expect(
@@ -138,7 +144,7 @@ describe('ActivitySection', () => {
       </GroupDataContextProvider>
     );
 
-    const commentInput = getCommentEditor();
+    const commentInput = await getCommentEditor();
     await userEvent.type(commentInput, comment);
     await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
     expect(postMock).toHaveBeenCalled();
@@ -169,7 +175,7 @@ describe('ActivitySection', () => {
       </GroupDataContextProvider>
     );
 
-    await userEvent.type(getCommentEditor(), '@jane');
+    await userEvent.type(await getCommentEditor(), '@jane');
     await userEvent.click(await screen.findByRole('option', {name: /Jane Doe/}));
     await userEvent.click(screen.getByRole('button', {name: 'Comment'}));
 
@@ -999,7 +1005,7 @@ describe('ActivitySection', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Comment Actions'}));
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'Edit'}));
 
-    await userEvent.type(getCommentEditor('Edit comment'), ' Updated');
+    await userEvent.type(await getCommentEditor('Edit comment'), ' Updated');
     await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
 
     expect(editMock).not.toHaveBeenCalled();
@@ -1009,7 +1015,7 @@ describe('ActivitySection', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Comment Actions'}));
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'Edit'}));
 
-    await userEvent.type(getCommentEditor('Edit comment'), ' Updated');
+    await userEvent.type(await getCommentEditor('Edit comment'), ' Updated');
     await userEvent.click(screen.getByRole('button', {name: 'Save comment'}));
 
     await waitFor(() => expect(editMock).toHaveBeenCalledTimes(1));
@@ -1275,7 +1281,7 @@ describe('ActivitySection', () => {
     });
     await userEvent.click(screen.getByRole('button', {name: 'Comment Actions'}));
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'Edit'}));
-    const editor = getCommentEditor('Edit comment');
+    const editor = await getCommentEditor('Edit comment');
     await userEvent.clear(editor);
     await userEvent.type(editor, 'Older comment updated');
     await userEvent.click(screen.getByRole('button', {name: 'Save comment'}));

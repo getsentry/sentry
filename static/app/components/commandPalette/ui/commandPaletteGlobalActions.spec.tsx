@@ -698,6 +698,14 @@ describe('GlobalCommandPaletteActions - Open my current replay session', () => {
     jest.restoreAllMocks();
   });
 
+  function mockReplayIntegration(replay: unknown) {
+    jest
+      .spyOn(Sentry, 'getClient')
+      .mockReturnValue({getIntegrationByName: () => replay} as unknown as ReturnType<
+        typeof Sentry.getClient
+      >);
+  }
+
   async function selectOpenCurrentReplay() {
     render(
       <CommandPaletteProvider>
@@ -722,11 +730,7 @@ describe('GlobalCommandPaletteActions - Open my current replay session', () => {
 
   it('flushes the replay, opens it, and copies the link', async () => {
     const flush = jest.fn().mockResolvedValue(undefined);
-    jest
-      .spyOn(Sentry, 'getReplay')
-      .mockReturnValue({flush, getReplayId: () => 'abc123'} as unknown as ReturnType<
-        typeof Sentry.getReplay
-      >);
+    mockReplayIntegration({flush, getReplayId: () => 'abc123'});
 
     await selectOpenCurrentReplay();
 
@@ -742,7 +746,7 @@ describe('GlobalCommandPaletteActions - Open my current replay session', () => {
   });
 
   it('does not open anything when replay is not enabled', async () => {
-    jest.spyOn(Sentry, 'getReplay').mockReturnValue(undefined);
+    mockReplayIntegration(undefined);
 
     await selectOpenCurrentReplay();
 

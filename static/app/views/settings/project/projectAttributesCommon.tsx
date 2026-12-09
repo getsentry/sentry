@@ -1,5 +1,5 @@
 import {t} from 'sentry/locale';
-import {FieldValueType} from 'sentry/utils/fields';
+import {FieldValueType} from 'sentry/utils/fields/types';
 import type {
   TraceItemAttribute,
   TraceItemAttributeType,

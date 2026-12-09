@@ -1,4 +1,4 @@
-import {Fragment} from 'react';
+import {Fragment, lazy, Suspense} from 'react';
 
 import {FeatureBadge} from '@sentry/scraps/badge';
 import {Container, Stack} from '@sentry/scraps/layout';
@@ -6,7 +6,6 @@ import {Text} from '@sentry/scraps/text';
 
 import {ImpactBadge} from 'sentry/components/issues/impact/impactBadge';
 import {ImpactCitations} from 'sentry/components/issues/impact/impactCitations';
-import {ImpactFeedback} from 'sentry/components/issues/impact/impactFeedback';
 import {
   hasImpactCitations,
   hasImpactFeedback,
@@ -24,6 +23,13 @@ import {Timeline} from 'sentry/views/issueDetails/activitySection/timeline';
 
 import {ActivityLineHeadline} from './layout';
 import {ActivityLineMarker} from './marker';
+
+// Only shown to organizations with the feedback feature, and brings the form library.
+const LazyImpactFeedback = lazy(() =>
+  import('sentry/components/issues/impact/impactFeedback').then(module => ({
+    default: module.ImpactFeedback,
+  }))
+);
 
 export function isImpactActivity(
   activity: GroupActivity
@@ -93,7 +99,9 @@ function ImpactActivityDetails({
       {showFeedback && (
         <Fragment>
           <Stack.Separator borderColor="secondary" />
-          <ImpactFeedback impact={activity.data} group={group} />
+          <Suspense fallback={null}>
+            <LazyImpactFeedback impact={activity.data} group={group} />
+          </Suspense>
         </Fragment>
       )}
     </Stack>

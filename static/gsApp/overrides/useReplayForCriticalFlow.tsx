@@ -3,7 +3,7 @@ import * as Sentry from '@sentry/react';
 
 import type {UseReplayForCriticalFlowOptions} from 'sentry/utils/replays/useReplayForCriticalFlow';
 
-import {useReplayReady} from 'getsentry/utils/useReplayInit';
+import {getSdkReplay, requestReplay, useReplayReady} from 'getsentry/utils/useReplayInit';
 
 export function useReplayForCriticalFlow({
   flowName,
@@ -16,18 +16,25 @@ export function useReplayForCriticalFlow({
   // Math.random() and could flip the decision mid-session.
   const [shouldForce] = useState(() => Math.random() < sampleRate);
   // Replay is registered at the App root (component:replay-init), but
-  // registration is async (dynamic import of @sentry/react). On a fresh
+  // registration is async (dynamic import of the replay SDK). On a fresh
   // load straight into a critical-flow route, this effect can fire before
   // the integration resolves; `ready` flips when it does so the effect
-  // re-runs and `Sentry.getReplay()` returns non-null.
+  // re-runs and `getSdkReplay()` returns non-null.
   const ready = useReplayReady();
+
+  useEffect(() => {
+    if (enabled && shouldForce) {
+      // The replay SDK otherwise waits for the first interaction
+      requestReplay();
+    }
+  }, [enabled, shouldForce]);
 
   useEffect(() => {
     if (!enabled || !shouldForce || !ready) {
       return;
     }
 
-    const replay = Sentry.getReplay();
+    const replay = getSdkReplay();
     if (!replay) {
       return;
     }

@@ -3,12 +3,12 @@ import {useCallback, useMemo} from 'react';
 import type {FunctionArgument} from 'sentry/components/arithmeticBuilder/types';
 import type {GetTagValues} from 'sentry/components/searchQueryBuilder';
 import type {TagCollection} from 'sentry/types/group';
-import type {FieldDefinition} from 'sentry/utils/fields';
 import {
   ALLOWED_EXPLORE_EQUATION_AGGREGATES,
   FieldKind,
   getExploreEquationFieldDefinition,
 } from 'sentry/utils/fields';
+import type {FieldDefinition} from 'sentry/utils/fields/types';
 import type {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {useExploreSuggestedAttribute} from './useExploreSuggestedAttribute';

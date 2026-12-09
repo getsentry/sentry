@@ -28,7 +28,7 @@ import {
 } from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
 import {buildConditionalAggregate} from 'sentry/views/explore/utils/conditionalAggregate';
 import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
-import {ChartType} from 'sentry/views/insights/common/components/chart';
+import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 
 // Read utils begin
 

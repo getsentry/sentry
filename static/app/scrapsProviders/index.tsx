@@ -13,9 +13,12 @@ import {SentryPaginationProvider} from './pagination';
 
 const sentryTranslation = {t, tct};
 
+// Passing the whole SDK namespace would keep every export alive in the entry chunk.
+const diagnostics = {captureException: Sentry.captureException, logger: Sentry.logger};
+
 export function ScrapsProviders({children}: {children: React.ReactNode}) {
   return (
-    <DiagnosticsContextProvider value={Sentry}>
+    <DiagnosticsContextProvider value={diagnostics}>
       <SentryFormErrorProvider>
         <TranslationContextProvider value={sentryTranslation}>
           <SentryPaginationProvider>

@@ -570,6 +570,13 @@ def _routes(frontend_dir: str) -> list[tuple[str, str | None]]:
     content = _read_source(frontend_dir, "router/routes.tsx")
     if content is None:
         return []
+    # The route table is split into sections that the router loads on navigation.
+    sections_dir = os.path.join(frontend_dir, "router/sections")
+    if os.path.isdir(sections_dir):
+        for name in sorted(os.listdir(sections_dir)):
+            section = _read_source(frontend_dir, f"router/sections/{name}")
+            if section is not None:
+                content += "\n" + section
     # Feature route trees (e.g. detectorRoutes) live in their own `*/routes` modules.
     for _names, module in _IMPORT_RE.findall(content):
         if module.endswith("/routes"):

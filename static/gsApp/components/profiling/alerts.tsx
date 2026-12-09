@@ -18,22 +18,14 @@ import {UpgradeOrTrialButton} from 'getsentry/components/upgradeOrTrialButton';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
 import type {BilledDataCategoryInfo, ProductTrial, Subscription} from 'getsentry/types';
 import {displayBudgetName, getProductTrial, UsageAction} from 'getsentry/utils/billing';
+import {
+  makeLinkToManageSubscription,
+  makeLinkToOwnersAndBillingMembers,
+} from 'getsentry/utils/billingLinks';
 import {getCategoryInfoFromPlural} from 'getsentry/utils/dataCategory';
 import {BudgetUsage, checkBudgetUsageFor} from 'getsentry/utils/profiling';
 
-export function makeLinkToOwnersAndBillingMembers(
-  organization: Organization,
-  referrer: string
-) {
-  return `/settings/${organization.slug}/members/?referrer=${referrer}&query=role%3Abilling+role%3Aowner`;
-}
-
-export function makeLinkToManageSubscription(
-  organization: Organization,
-  referrer: string
-) {
-  return `/settings/${organization.slug}/billing/overview/?referrer=${referrer}`;
-}
+export {makeLinkToManageSubscription, makeLinkToOwnersAndBillingMembers};
 
 interface ContinuousProfilingBillingRequirementBanner {
   project: Project;

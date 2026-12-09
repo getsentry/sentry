@@ -1,5 +1,5 @@
 import {getEquation, isEquation, parseFunction} from 'sentry/utils/discover/fields';
-import {AggregationKey} from 'sentry/utils/fields';
+import {AggregationKey} from 'sentry/utils/fields/keys';
 import type {Widget} from 'sentry/views/dashboards/types';
 import {usesTimeSeriesData} from 'sentry/views/dashboards/utils';
 

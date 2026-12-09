@@ -17,7 +17,7 @@ import {getLogsUrl} from 'sentry/views/explore/logs/utils';
 import {parseAggregateExpression} from 'sentry/views/explore/metrics/parseAggregateExpression';
 import {getMetricsUrl} from 'sentry/views/explore/metrics/utils';
 import {getExploreUrl} from 'sentry/views/explore/utils';
-import {ChartType} from 'sentry/views/insights/common/components/chart';
+import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 import {DEFAULT_PROJECT_THRESHOLD} from 'sentry/views/performance/data';
 
 interface GetDetectorDestinationOptions {

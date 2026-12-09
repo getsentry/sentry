@@ -6,7 +6,7 @@ import {act, renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {useGetTraceItemAttributeValues} from './useGetTraceItemAttributeValues';

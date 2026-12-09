@@ -1,7 +1,13 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
-import {render, screen} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  renderGlobalModal,
+  screen,
+  userEvent,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
 
 import {PlanFixture} from 'getsentry/__fixtures__/plan';
 import {DisabledSelectorItems} from 'getsentry/components/features/disabledSelectorItems';
@@ -73,11 +79,59 @@ describe('DisabledSelectorItems', () => {
       {organization}
     );
 
+    // The items must not wait for the upsell flow, they wrap the whole selector
     expect(screen.getByText('Last hour')).toBeInTheDocument();
     expect(screen.getByText('Last 14 days')).toBeInTheDocument();
     expect(screen.getByText('Last 30 days')).toBeInTheDocument();
     expect(screen.getByText('Last 90 days')).toBeInTheDocument();
     expect(screen.getByText(/Start Trial/)).toBeInTheDocument();
+  });
+
+  it('asks to confirm the trial each time the upsell item is picked', async () => {
+    const organization = OrganizationFixture({
+      slug: 'free-trial',
+      access: ['org:billing'],
+    });
+    SubscriptionStore.set(
+      organization.slug,
+      SubscriptionFixture({
+        organization,
+        plan: 'mm2_f',
+        planDetails: PlanFixture({retentionDays: 30}),
+        canTrial: true,
+      })
+    );
+
+    render(
+      <DisabledSelectorItems
+        shouldShowRelative
+        shouldShowAbsolute
+        handleSelectRelative={handleSelectRelative}
+      >
+        {items => (
+          <div>
+            {items.map(item => (
+              <button key={item.value} onClick={item.onSelect}>
+                {item.textValue}
+              </button>
+            ))}
+          </div>
+        )}
+      </DisabledSelectorItems>,
+      {organization}
+    );
+    renderGlobalModal();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Last 90 days'}));
+    expect(await screen.findByTestId('confirm-content')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+    await waitFor(() =>
+      expect(screen.queryByTestId('confirm-content')).not.toBeInTheDocument()
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Last 90 days'}));
+    expect(await screen.findByTestId('confirm-content')).toBeInTheDocument();
   });
 
   it('renders items after loading the subscription when it is not cached', async () => {

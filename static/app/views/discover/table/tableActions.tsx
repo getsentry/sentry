@@ -38,7 +38,7 @@ function handleDownloadAsCsv(title: string, {organization, eventView, tableData}
   trackAnalytics('discover_v2.results.download_csv', {
     organization: organization.id, // org summary
   });
-  downloadAsCsv(tableData, eventView.getColumns(), title);
+  void downloadAsCsv(tableData, eventView.getColumns(), title);
 }
 
 function renderDownloadButton(canEdit: boolean, props: Props) {

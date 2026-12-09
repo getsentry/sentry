@@ -282,6 +282,12 @@ export function isStacktraceNewestFirst() {
   }
 }
 
+/**
+ * Wraps the suspect root cause section on issue details. The section loads
+ * once scrolled near, so links to it target this anchor until it has rendered.
+ */
+export const ANR_ROOT_CAUSE_ANCHOR_ID = 'anr-root-cause-anchor';
+
 export function isAndroidAnrMechanism(mechanism: string | undefined): boolean {
   return (
     mechanism === 'ANR' || mechanism === 'AppExitInfo' || mechanism === 'NonFatalANR'

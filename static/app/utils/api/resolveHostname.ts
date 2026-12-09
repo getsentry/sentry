@@ -1,4 +1,4 @@
-import {controlsiloUrlPatterns} from 'sentry/data/controlsiloUrlPatterns';
+import {controlsiloUrlPattern} from 'sentry/data/controlsiloUrlMatcher.generated';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {getDevUiOrganizationSlug} from 'sentry/utils/extractSlug';
 
@@ -58,10 +58,5 @@ function detectControlSiloPath(path: string): boolean {
   const url = new URL(path, 'https://sentry.io');
   path = url.pathname;
   path = path.startsWith('/') ? path.substring(1) : path;
-  for (const pattern of controlsiloUrlPatterns) {
-    if (pattern.test(path)) {
-      return true;
-    }
-  }
-  return false;
+  return controlsiloUrlPattern.test(path);
 }

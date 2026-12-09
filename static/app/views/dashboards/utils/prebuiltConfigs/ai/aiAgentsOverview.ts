@@ -1,5 +1,5 @@
 import {t} from 'sentry/locale';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {DisplayType, MAX_TABLE_LIMIT, WidgetType} from 'sentry/views/dashboards/types';
 import type {
   PrebuiltDashboard,

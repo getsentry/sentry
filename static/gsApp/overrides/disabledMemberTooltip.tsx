@@ -3,7 +3,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {t, tct} from 'sentry/locale';
 
 import {useSubscription} from 'getsentry/hooks/useSubscription';
-import {displayPlanName} from 'getsentry/utils/billing';
+import {displayPlanName} from 'getsentry/utils/subscriptionChecks';
 
 type Props = {children: React.ReactNode};
 

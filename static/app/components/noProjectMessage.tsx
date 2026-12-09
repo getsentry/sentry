@@ -1,4 +1,4 @@
-import {Fragment} from 'react';
+import {Fragment, lazy, Suspense} from 'react';
 import styled from '@emotion/styled';
 
 import {LinkButton} from '@sentry/scraps/button';
@@ -12,7 +12,12 @@ import {useHasProjectAccess} from 'sentry/utils/useHasProjectAccess';
 import {useProjects} from 'sentry/utils/useProjects';
 import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
-import {NoProjectEmptyState} from './illustrations/NoProjectEmptyState';
+// ~70KB of inline SVG that only users without project access ever see.
+const NoProjectEmptyState = lazy(() =>
+  import('./illustrations/NoProjectEmptyState').then(module => ({
+    default: module.NoProjectEmptyState,
+  }))
+);
 
 type Props = {
   organization: Organization;
@@ -83,9 +88,11 @@ export function NoProjectMessage({
       title={t('Remain Calm')}
       description={t('You need at least one project to use this view')}
       illustration={
-        <Container width={{zero: '300px', xl: '480px', '4xl': '683px'}}>
-          <StyledNoProjectEmptyState />
-        </Container>
+        <IllustrationContainer width={{zero: '300px', xl: '480px', '4xl': '683px'}}>
+          <Suspense fallback={null}>
+            <StyledNoProjectEmptyState />
+          </Suspense>
+        </IllustrationContainer>
       }
       action={
         <Fragment>
@@ -102,6 +109,11 @@ export function NoProjectMessage({
     />
   );
 }
+
+// Matches the illustration's viewBox so the layout holds while it loads.
+const IllustrationContainer = styled(Container)`
+  aspect-ratio: 683 / 600;
+`;
 
 const StyledNoProjectEmptyState = styled(NoProjectEmptyState)`
   width: 100%;

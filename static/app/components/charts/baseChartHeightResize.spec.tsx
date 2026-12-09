@@ -1,4 +1,4 @@
-import {render} from 'sentry-test/reactTestingLibrary';
+import {render, screen} from 'sentry-test/reactTestingLibrary';
 
 import {BaseChart} from './baseChart';
 
@@ -24,19 +24,23 @@ function TestContainer({children}: {children: React.ReactNode}) {
 }
 
 describe('BaseChart', () => {
-  it('can scale to full parent height when given autoHeightResize', () => {
+  it('can scale to full parent height when given autoHeightResize', async () => {
     render(
       <TestContainer>
         <BaseChart autoHeightResize />
       </TestContainer>
     );
+
+    expect(await screen.findByText('echarts mock')).toBeInTheDocument();
   });
 
-  it('renders with default height when autoHeightResize not provided', () => {
+  it('renders with default height when autoHeightResize not provided', async () => {
     render(
       <TestContainer>
         <BaseChart />
       </TestContainer>
     );
+
+    expect(await screen.findByText('echarts mock')).toBeInTheDocument();
   });
 });

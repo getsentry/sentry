@@ -1,3 +1,4 @@
+import {extendFieldDefinition} from './applyAttributeSearchFieldOverrides';
 import {ATTRIBUTE_SEARCH_FIELD_DEFINITIONS} from './getFieldDefinitionFromAttributeSearchMetadata';
 import {FieldKind, FieldValueType, type FieldDefinition} from './types';
 
@@ -46,14 +47,24 @@ export function mergeAttributeSearchMetadata(
     ...new Set([...(fromSearch.keywords ?? []), ...(definition.keywords ?? [])]),
   ];
 
-  const merged = {
-    ...fromSearch,
-    ...definition,
-    desc: keepLocalDescription ? (definition.desc ?? fromSearch.desc) : fromSearch.desc,
+  const merged = extendFieldDefinition(extendFieldDefinition(fromSearch, definition), {
     valueType: keepLocalValueType ? definition.valueType : fromSearch.valueType,
     ...(fromSearch.kind === FieldKind.ARRAY ? {kind: FieldKind.ARRAY} : {}),
     ...(keywords.length ? {keywords} : {}),
-  };
+  });
+
+  // Copy the descriptor rather than the value so a conventions description that
+  // has not loaded yet is not frozen as undefined.
+  const localDesc = Object.getOwnPropertyDescriptor(definition, 'desc');
+  const hasLocalDesc = !!localDesc && (!!localDesc.get || localDesc.value !== undefined);
+  Object.defineProperty(
+    merged,
+    'desc',
+    Object.getOwnPropertyDescriptor(
+      keepLocalDescription && hasLocalDesc ? definition : fromSearch,
+      'desc'
+    )!
+  );
 
   if (!cache) {
     cache = new Map();

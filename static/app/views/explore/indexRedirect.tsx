@@ -2,7 +2,7 @@ import {Redirect} from 'sentry/components/redirect';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {getDefaultExploreRoute} from './utils';
+import {getDefaultExploreRoute} from './defaultExploreRoute';
 
 export default function ExploreIndexRedirect() {
   const organization = useOrganization();

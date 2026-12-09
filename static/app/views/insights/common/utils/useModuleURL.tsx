@@ -14,12 +14,12 @@ import {BASE_URL as APP_STARTS_BASE_URL} from 'sentry/views/insights/mobile/appS
 import {BASE_URL as SCREEN_LOADS_BASE_URL} from 'sentry/views/insights/mobile/screenload/settings';
 import {BASE_URL as SCREEN_RENDERING_BASE_URL} from 'sentry/views/insights/mobile/screenRendering/settings';
 import {BASE_URL as MOBILE_SCREENS_BASE_URL} from 'sentry/views/insights/mobile/screens/settings';
+import {getModuleView} from 'sentry/views/insights/pages/getModuleView';
 import {DOMAIN_VIEW_BASE_URL} from 'sentry/views/insights/pages/settings';
 import {
   useDomainViewFilters,
   type DomainView,
 } from 'sentry/views/insights/pages/useFilters';
-import {getModuleView} from 'sentry/views/insights/pages/utils';
 import {BASE_URL as QUEUE_BASE_URL} from 'sentry/views/insights/queues/settings';
 import {BASE_URL as SESSIONS_BASE_URL} from 'sentry/views/insights/sessions/settings';
 import {ModuleName} from 'sentry/views/insights/types';

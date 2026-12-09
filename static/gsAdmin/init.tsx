@@ -2,7 +2,6 @@ import {createRoot} from 'react-dom/client';
 import {createBrowserRouter} from 'react-router';
 import {RouterProvider} from 'react-router/dom';
 import {wrapCreateBrowserRouter} from '@sentry/react';
-import * as Sentry from '@sentry/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 
 import {setApiNavigate} from 'sentry/api';
@@ -45,6 +44,3 @@ export function renderApp() {
     </QueryClientProvider>
   );
 }
-
-// Make the sentry client available to the configurations beforeSend
-window.Sentry = Sentry;

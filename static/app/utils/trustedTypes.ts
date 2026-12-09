@@ -1,5 +1,3 @@
-import dompurify from 'dompurify';
-
 let sentryScriptUrlPolicy: Pick<TrustedTypePolicy, 'createScriptURL'> | null = null;
 
 /**
@@ -9,6 +7,10 @@ let sentryScriptUrlPolicy: Pick<TrustedTypePolicy, 'createScriptURL'> | null = n
  *
  * `sentry-script-url` rejects anything cross-origin, so a script URL can only
  * ever point back at us.
+ *
+ * DOMPurify registers its own `dompurify` policy the first time it sanitizes.
+ * It is not warmed up here: that would put DOMPurify in the initial bundle of
+ * every page, including the ones that never render markdown.
  */
 export function installTrustedTypesPolicies(): void {
   if (typeof window === 'undefined' || typeof window.trustedTypes !== 'object') {
@@ -17,16 +19,6 @@ export function installTrustedTypesPolicies(): void {
 
   if (sentryScriptUrlPolicy) {
     return;
-  }
-
-  try {
-    // DOMPurify creates its `dompurify` policy lazily on first use. Force it
-    // here so a name missing from the CSP allowlist surfaces at boot rather
-    // than the first time something renders markdown.
-    dompurify.sanitize('', {RETURN_TRUSTED_TYPE: true});
-  } catch (err) {
-    // eslint-disable-next-line no-console
-    console.error('Trusted Types: failed to warm the dompurify policy', err);
   }
 
   try {

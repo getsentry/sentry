@@ -1,9 +1,15 @@
-import {Fragment} from 'react';
+import {Fragment, useEffect, useRef} from 'react';
 import {css, Global} from '@emotion/react';
+import * as Sentry from '@sentry/react';
 
+import type {Client} from 'sentry/api';
+import {makeLazyloadComponent} from 'sentry/makeLazyloadComponent';
 import type {Organization} from 'sentry/types/organization';
+import {useApi} from 'sentry/utils/useApi';
 
-import {GSBanner} from 'getsentry/components/gsBanner';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
+import type {Subscription} from 'getsentry/types';
+import {isTrial} from 'getsentry/utils/subscriptionChecks';
 import {useSeerAutoReloadModalLink} from 'getsentry/views/subscriptionPage/seerWallet/useSeerAutoReloadModalLink';
 
 /**
@@ -32,12 +38,64 @@ function SeerAutoReloadModalLink({organization}: Props) {
   return null;
 }
 
+const GSBanner = makeLazyloadComponent(
+  () =>
+    import('getsentry/components/gsBanner').then(module => ({default: module.GSBanner})),
+  null
+);
+
+/**
+ * Whether GSBanner could have a banner or modal to show. It renders nothing
+ * for every other subscription, which then never has to fetch it.
+ */
+function mayHaveBanner(subscription: Subscription, organization: Organization) {
+  return (
+    subscription.isPastDue ||
+    subscription.isSuspended ||
+    isTrial(subscription) ||
+    (subscription.productTrials?.length ?? 0) > 0 ||
+    (subscription.membersDeactivatedFromLimit > 0 &&
+      organization.access.includes('org:billing'))
+  );
+}
+
+function startPendo(api: Client, organization: Organization, subscription: Subscription) {
+  import('getsentry/utils/initializePendo')
+    .then(({initializePendo}) => initializePendo(api, organization, subscription))
+    .catch(Sentry.captureException);
+}
+
+function Banners({organization}: Props) {
+  const api = useApi();
+  const subscription = useSubscription({organization});
+  const pendoStarted = useRef(false);
+
+  useEffect(() => {
+    // Pendo is initialized once, with the subscription that loaded first
+    if (
+      pendoStarted.current ||
+      !subscription ||
+      typeof window.pendo?.initialize !== 'function'
+    ) {
+      return;
+    }
+    pendoStarted.current = true;
+    startPendo(api, organization, subscription);
+  }, [api, organization, subscription]);
+
+  if (!subscription || !mayHaveBanner(subscription, organization)) {
+    return null;
+  }
+
+  return <GSBanner organization={organization} />;
+}
+
 export function OrganizationHeader({organization}: Props) {
   return (
     <Fragment>
       <SeerAutoReloadModalLink organization={organization} />
       <Global styles={pendoEmbeddedGuideStyles} />
-      <GSBanner organization={organization} />
+      <Banners organization={organization} />
     </Fragment>
   );
 }

@@ -36,7 +36,7 @@ import {applyQueryParamsUpdates} from 'sentry/utils/url/queryParamsFromLocation'
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
+import {hasDatasetSelector} from 'sentry/views/dashboards/hasDatasetSelector';
 import {useDistributionsDrawerTagKey} from 'sentry/views/issueDetails/groupDistributions/distributionsDrawerQuery';
 import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/issueDetailsEventsQuery';
 import {getUserTagValue, TAG_DRAWER_PARSERS} from 'sentry/views/issueDetails/utils';

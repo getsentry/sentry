@@ -1,17 +1,19 @@
 import type * as React from 'react';
+import {useRef} from 'react';
+import {keyframes} from '@emotion/react';
 import styled from '@emotion/styled';
 import type {Placement} from '@floating-ui/react-dom';
-import type {HTMLMotionProps, MotionProps, MotionStyle} from 'framer-motion';
-import {motion, useIsPresent} from 'framer-motion';
 
 import type {OverlayArrowProps} from '@sentry/scraps/overlayArrow';
 import {OverlayArrow} from '@sentry/scraps/overlayArrow';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
+import {useExitAnimation, useIsPresent} from '@sentry/scraps/presence';
+import {useStableMergeRef} from '@sentry/scraps/useStableMergeRef';
 
 type OriginPoint = Partial<{x: number; y: number}>;
 
 export interface OverlayProps
-  extends HTMLMotionProps<'div'>, React.RefAttributes<HTMLDivElement> {
+  extends React.HTMLAttributes<HTMLDivElement>, React.RefAttributes<HTMLDivElement> {
   /**
    * Whether the overlay should animate in/out. If true, we'll also need
    * the `placement` and `originPoint` props.
@@ -35,37 +37,27 @@ export interface OverlayProps
   placement?: Placement;
 }
 
-const overlayAnimation: MotionProps = {
-  transition: {duration: 0.2},
-  initial: {opacity: 0},
-  animate: {opacity: 1, scale: 1, transition: {type: 'spring', duration: 0.2}},
-  exit: {opacity: 0, scale: 0.95, transition: {type: 'spring', delay: 0.1}},
-};
-
 /**
  * Used to compute the transform origin to give the scale-down micro-animation
  * a pleasant feeling. Without this the animation can feel somewhat 'wrong'
  * since the direction of the scale isn't towards the reference element
  */
-function computeOriginFromArrow(
-  placement?: Placement,
-  originPoint?: OriginPoint
-): MotionStyle {
+function computeOriginFromArrow(placement?: Placement, originPoint?: OriginPoint) {
   const simplePlacement = placement?.split('-')[0];
   const {y, x} = originPoint ?? {};
 
   // XXX: Bottom means the arrow will be pointing up.
   switch (simplePlacement) {
     case 'top':
-      return {originX: x ? `${x}px` : '50%', originY: '100%'};
+      return `${x ? `${x}px` : '50%'} 100%`;
     case 'bottom':
-      return {originX: x ? `${x}px` : '50%', originY: 0};
+      return `${x ? `${x}px` : '50%'} 0`;
     case 'left':
-      return {originX: '100%', originY: y ? `${y}px` : '50%'};
+      return `100% ${y ? `${y}px` : '50%'}`;
     case 'right':
-      return {originX: 0, originY: y ? `${y}px` : '50%'};
+      return `0 ${y ? `${y}px` : '50%'}`;
     default:
-      return {originX: '50%', originY: '50%'};
+      return '50% 50%';
   }
 }
 
@@ -75,7 +67,7 @@ function computeOriginFromArrow(
  * pointing at something).
  *
  * If animated (`animated` prop is true), should be used within a
- * `<AnimatePresence />`.
+ * `<Presence />` from `@sentry/scraps/presence` to also animate out.
  */
 export function Overlay({
   ref,
@@ -87,21 +79,22 @@ export function Overlay({
   style,
   ...props
 }: OverlayProps) {
-  const isTestEnv = process.env.NODE_ENV === 'test';
-  const animationProps =
-    !isTestEnv && animated
-      ? {
-          ...overlayAnimation,
-          style: {...style, ...computeOriginFromArrow(placement, originPoint)},
-        }
-      : {style};
+  const innerRef = useRef<HTMLDivElement>(null);
+  const mergeRef = useStableMergeRef<HTMLDivElement>(innerRef);
+  const isPresent = useExitAnimation(innerRef);
 
   return (
     <OverlayInner
       {...props}
-      {...animationProps}
+      style={
+        animated
+          ? {...style, transformOrigin: computeOriginFromArrow(placement, originPoint)}
+          : style
+      }
       data-overlay
-      ref={ref}
+      data-animated={animated ? '' : undefined}
+      data-exiting={animated && !isPresent ? '' : undefined}
+      ref={mergeRef(ref)}
       placement={placement}
     >
       {arrowProps != null && <OverlayArrow {...arrowProps} />}
@@ -110,7 +103,20 @@ export function Overlay({
   );
 }
 
-const OverlayInner = styled(motion.div)<{placement?: OverlayProps['placement']}>`
+const overlayEnter = keyframes`
+  from {
+    opacity: 0;
+  }
+`;
+
+const overlayExit = keyframes`
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+`;
+
+const OverlayInner = styled('div')<{placement?: OverlayProps['placement']}>`
   position: relative;
   background: ${p => p.theme.tokens.background.overlay};
   border-radius: ${p => p.theme.radius.md};
@@ -122,6 +128,21 @@ const OverlayInner = styled(motion.div)<{placement?: OverlayProps['placement']}>
   /* Override z-index from useOverlayPosition */
   z-index: ${p => p.theme.zIndex.dropdown} !important;
   will-change: transform, opacity;
+
+  &[data-animated] {
+    animation: ${overlayEnter} 200ms ease-out;
+  }
+
+  &[data-animated][data-exiting] {
+    animation: ${overlayExit} 200ms ease-in 100ms forwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &[data-animated],
+    &[data-animated][data-exiting] {
+      animation: none;
+    }
+  }
 `;
 
 interface PositionWrapperProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -142,24 +163,10 @@ interface PositionWrapperProps extends React.HTMLAttributes<HTMLDivElement> {
  * `overlayProps` includes a onMouseEnter to allow the overlay to be hovered,
  * which we would not want while its fading away.
  */
-export function PositionWrapper({
-  ref,
-
-  // XXX: Some of framer motions props are incompatible with
-  // HTMLAttributes<HTMLDivElement>. Due to the way useOverlay uses this
-  // component it must be compatible with that type.
-  onAnimationStart: _onAnimationStart,
-
-  onDragStart: _onDragStart,
-  onDragEnd: _onDragEnd,
-  onDrag: _onDrag,
-  zIndex,
-  style,
-  ...props
-}: PositionWrapperProps) {
+export function PositionWrapper({ref, zIndex, style, ...props}: PositionWrapperProps) {
   const isPresent = useIsPresent();
   return (
-    <motion.div
+    <div
       {...props}
       ref={ref}
       style={{...style, zIndex, pointerEvents: isPresent ? 'auto' : 'none'}}

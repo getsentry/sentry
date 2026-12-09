@@ -7,6 +7,7 @@ import {Flex} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {openAttributeBreakdownViewerModal} from 'sentry/actionCreators/modal';
+import {useAttachedChart} from 'sentry/components/charts/echartsRuntime';
 import {useCaseInsensitivity} from 'sentry/components/searchQueryBuilder/hooks';
 import {t, tct} from 'sentry/locale';
 import type {ReactEchartsRef} from 'sentry/types/echarts';
@@ -68,8 +69,10 @@ export function Chart({
     actions,
   });
 
+  // The chart renderer is lazy, so the ref can be empty on mount
+  const attachedChart = useAttachedChart(chartRef);
   useLayoutEffect(() => {
-    const chartInstance = chartRef.current?.getEchartsInstance();
+    const chartInstance = attachedChart?.getEchartsInstance();
 
     if (!chartInstance) {
       return;
@@ -77,8 +80,10 @@ export function Chart({
 
     const width = chartInstance.getDom().offsetWidth;
 
+    // The width is only known once the chart is in the DOM
+    // oxlint-disable-next-line react/set-state-in-effect
     setChartWidth(width);
-  }, [chartRef]);
+  }, [attachedChart]);
 
   return (
     <AttributeBreakdownsComponent.ChartWrapper>

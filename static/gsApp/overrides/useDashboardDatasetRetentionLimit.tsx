@@ -1,7 +1,7 @@
 import {WidgetType} from 'sentry/views/dashboards/types';
 
 import {useSubscription} from 'getsentry/hooks/useSubscription';
-import {isBizPlanFamily} from 'getsentry/utils/billing';
+import {isBizPlanFamily} from 'getsentry/utils/subscriptionChecks';
 
 const THIRTY_DAYS = 30;
 const NINETY_DAYS = 90;

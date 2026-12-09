@@ -3,7 +3,11 @@ import {GroupFixture} from 'sentry-fixture/group';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {UserFixture} from 'sentry-fixture/user';
 
-import {renderHookWithProviders, userEvent} from 'sentry-test/reactTestingLibrary';
+import {
+  renderHookWithProviders,
+  userEvent,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -14,8 +18,9 @@ import {EntryType} from 'sentry/types/event';
 import {IssueCategory, IssueType} from 'sentry/types/group';
 import * as copyToClipboardModule from 'sentry/utils/useCopyToClipboard';
 
+import {issueAndEventToMarkdown} from './issueAndEventToMarkdown';
 import {formatSpanEvidenceToMarkdown} from './spanEvidenceMarkdown';
-import {issueAndEventToMarkdown, useCopyIssueDetails} from './useCopyIssueDetails';
+import {useCopyIssueDetails} from './useCopyIssueDetails';
 
 jest.mock('sentry/utils/useCopyToClipboard');
 
@@ -1412,7 +1417,7 @@ LIMIT 21`;
 
       await userEvent.keyboard('{Control>}{Alt>}c{/Alt}{/Control}');
 
-      expect(capturedText).toContain(`# ${group.title}`);
+      await waitFor(() => expect(capturedText).toContain(`# ${group.title}`));
       expect(capturedText).toContain(`**Issue ID:** ${group.id}`);
       expect(capturedText).toContain(`**Project:** ${group.project?.slug}`);
       expect(capturedText).toContain('## Root Cause');
@@ -1432,7 +1437,7 @@ LIMIT 21`;
 
       await userEvent.keyboard('{Control>}{Alt>}c{/Alt}{/Control}');
 
-      expect(capturedText).toContain(`# ${group.title}`);
+      await waitFor(() => expect(capturedText).toContain(`# ${group.title}`));
       expect(capturedText).toContain(`**Issue ID:** ${group.id}`);
     });
   });

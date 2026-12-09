@@ -1,6 +1,6 @@
 import {t} from 'sentry/locale';
 import {measurementType} from 'sentry/utils/discover/fields';
-import {MobileVital, WebVital} from 'sentry/utils/fields';
+import {MobileVital, WebVital} from 'sentry/utils/fields/keys';
 
 import type {Vital} from './types';
 

@@ -29,7 +29,7 @@ describe('Chart embed', () => {
 
   it.each(['line', 'area', 'bar'] as const)(
     'renders a Dashboard %s time-series visualization',
-    visualization => {
+    async visualization => {
       render(
         <ExampleChartEmbed
           body={{
@@ -56,6 +56,7 @@ describe('Chart embed', () => {
       expect(screen.getByText('Last three hours')).toBeInTheDocument();
       expect(screen.getByTestId('seer-chart-embed')).toBeInTheDocument();
 
+      await screen.findByTestId('seer-chart-content');
       const props = jest.mocked(BaseChart).mock.calls.at(-1)![0];
       expect(props.renderer).toBe('canvas');
       expect(props.series).toEqual([
@@ -78,7 +79,7 @@ describe('Chart embed', () => {
     }
   );
 
-  it('renders category bars with the Dashboard categorical visualization', () => {
+  it('renders category bars with the Dashboard categorical visualization', async () => {
     render(
       <ExampleChartEmbed
         body={{
@@ -98,6 +99,7 @@ describe('Chart embed', () => {
       />
     );
 
+    await screen.findByTestId('seer-chart-content');
     const props = jest.mocked(BaseChart).mock.calls.at(-1)![0];
     expect(props.renderer).toBe('canvas');
     expect(props.series).toEqual([
@@ -119,7 +121,7 @@ describe('Chart embed', () => {
     ['bytes', 1024, 1024, '1.02 kB'],
   ] as const)(
     'uses Dashboard formatting for %s values',
-    (unit, inputValue, chartValue, expected) => {
+    async (unit, inputValue, chartValue, expected) => {
       render(
         <ExampleChartEmbed
           body={{
@@ -140,6 +142,7 @@ describe('Chart embed', () => {
         />
       );
 
+      await screen.findByTestId('seer-chart-content');
       const props = jest.mocked(BaseChart).mock.calls.at(-1)![0];
       const formatter = (
         Array.isArray(props.yAxes) ? props.yAxes[0]?.axisLabel?.formatter : undefined
@@ -173,26 +176,30 @@ describe('Chart embed', () => {
     }
   );
 
-  it.each(['line', 'area'])('renders a category %s chart as bars', visualization => {
-    render(
-      <ExampleChartEmbed
-        body={{
-          title: 'Errors by status',
-          visualization,
-          x_axis: 'category',
-          series: [{label: 'Errors', data: [{x: '500', y: 12}]}],
-        }}
-      />
-    );
+  it.each(['line', 'area'])(
+    'renders a category %s chart as bars',
+    async visualization => {
+      render(
+        <ExampleChartEmbed
+          body={{
+            title: 'Errors by status',
+            visualization,
+            x_axis: 'category',
+            series: [{label: 'Errors', data: [{x: '500', y: 12}]}],
+          }}
+        />
+      );
 
-    expect(screen.getByTestId('seer-chart-embed')).toBeInTheDocument();
-    const props = jest.mocked(BaseChart).mock.calls.at(-1)![0];
-    expect(props.series).toEqual([
-      expect.objectContaining({type: 'bar', data: [['500', 12]]}),
-    ]);
-  });
+      expect(screen.getByTestId('seer-chart-embed')).toBeInTheDocument();
+      await screen.findByTestId('seer-chart-content');
+      const props = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+      expect(props.series).toEqual([
+        expect.objectContaining({type: 'bar', data: [['500', 12]]}),
+      ]);
+    }
+  );
 
-  it('reads time-axis values without an offset as UTC', () => {
+  it('reads time-axis values without an offset as UTC', async () => {
     render(
       <ExampleChartEmbed
         body={{
@@ -211,6 +218,7 @@ describe('Chart embed', () => {
       />
     );
 
+    await screen.findByTestId('seer-chart-content');
     const props = jest.mocked(BaseChart).mock.calls.at(-1)![0];
     expect(props.series?.[0]?.data).toEqual([
       expect.objectContaining({value: [Date.parse('2026-07-30T11:00:00Z'), 18]}),
@@ -269,7 +277,7 @@ describe('Chart embed', () => {
     expect(screen.getByText('Last three hours')).not.toBeVisible();
   });
 
-  it('renders historical category charts with legacy names and extra fields', () => {
+  it('renders historical category charts with legacy names and extra fields', async () => {
     render(
       <ExampleChartEmbed
         body={{
@@ -292,6 +300,7 @@ describe('Chart embed', () => {
 
     expect(screen.getByText('Historical chart')).toBeInTheDocument();
     expect(screen.getByTestId('seer-chart-embed')).toBeInTheDocument();
+    await screen.findByTestId('seer-chart-content');
     expect(jest.mocked(BaseChart).mock.calls.at(-1)![0].series).toEqual([
       expect.objectContaining({
         type: 'bar',
@@ -326,7 +335,7 @@ describe('Chart embed', () => {
 
   it.each(['time', 'category'] as const)(
     'shows the empty state when every %s value is missing',
-    xAxis => {
+    async xAxis => {
       render(
         <ExampleChartEmbed
           body={{
@@ -346,12 +355,12 @@ describe('Chart embed', () => {
         />
       );
 
-      expect(screen.getByText('No data to plot.')).toBeInTheDocument();
+      expect(await screen.findByText('No data to plot.')).toBeInTheDocument();
       expect(BaseChart).not.toHaveBeenCalled();
     }
   );
 
-  it('passes missing values to the chart as nulls', () => {
+  it('passes missing values to the chart as nulls', async () => {
     render(
       <ExampleChartEmbed
         body={{
@@ -372,6 +381,7 @@ describe('Chart embed', () => {
       />
     );
 
+    await screen.findByTestId('seer-chart-content');
     expect(jest.mocked(BaseChart).mock.calls.at(-1)![0].series).toEqual([
       expect.objectContaining({
         data: [
@@ -383,7 +393,7 @@ describe('Chart embed', () => {
     ]);
   });
 
-  it('draws filled and smoothed values like observed ones and names them in the tooltip', () => {
+  it('draws filled and smoothed values like observed ones and names them in the tooltip', async () => {
     const t0 = '2026-07-30T12:00:00Z';
     const t1 = '2026-07-30T13:00:00Z';
     render(
@@ -413,6 +423,7 @@ describe('Chart embed', () => {
       />
     );
 
+    await screen.findByTestId('seer-chart-content');
     const props = jest.mocked(BaseChart).mock.calls.at(-1)![0];
     expect(props.series).toEqual([
       expect.objectContaining({

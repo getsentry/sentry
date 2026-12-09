@@ -1,11 +1,9 @@
-import {useState} from 'react';
+import {lazy, Suspense, useState} from 'react';
 import styled from '@emotion/styled';
 
 import {Grid, Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {NoteBody} from 'sentry/components/activity/note/body';
-import {MentionComposer} from 'sentry/components/activity/note/mentionComposer/mentionComposer';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import type {NoteType} from 'sentry/types/alerts';
@@ -17,6 +15,20 @@ import {Timeline} from 'sentry/views/issueDetails/activitySection/timeline';
 import {getActivityNoteAuthor} from './activityItem';
 import type {ActivityLineVariant} from './layout';
 import {ActivityLineMarker} from './marker';
+
+// The markdown renderer is only needed once an issue has a comment, and the
+// editor only once one is being edited.
+const LazyNoteBody = lazy(() =>
+  import('sentry/components/activity/note/body').then(module => ({
+    default: module.NoteBody,
+  }))
+);
+
+const LazyMentionComposer = lazy(() =>
+  import('sentry/components/activity/note/mentionComposer/mentionComposer').then(
+    module => ({default: module.MentionComposer})
+  )
+);
 
 type GroupActivityNote = Extract<GroupActivity, {type: GroupActivityType.NOTE}>;
 
@@ -65,24 +77,37 @@ export function ActivityLineNote({
     >
       {editing ? (
         <ActivityInputFrame>
-          <MentionComposer
-            initialValue={activity.data.text}
-            minHeight={96}
-            mode="edit"
-            onCancel={() => setEditing(false)}
-            onSubmit={async data => {
-              await onUpdate(data);
-              setEditing(false);
-            }}
-            variant={inputVariant}
-          />
+          <Suspense fallback={<PlainNoteBubble text={activity.data.text} />}>
+            <LazyMentionComposer
+              initialValue={activity.data.text}
+              minHeight={96}
+              mode="edit"
+              onCancel={() => setEditing(false)}
+              onSubmit={async data => {
+                await onUpdate(data);
+                setEditing(false);
+              }}
+              variant={inputVariant}
+            />
+          </Suspense>
         </ActivityInputFrame>
       ) : (
-        <ActivityNoteBubble>
-          <NoteBody text={activity.data.text} />
-        </ActivityNoteBubble>
+        <Suspense fallback={<PlainNoteBubble text={activity.data.text} />}>
+          <ActivityNoteBubble>
+            <LazyNoteBody text={activity.data.text} />
+          </ActivityNoteBubble>
+        </Suspense>
       )}
     </Timeline.Item>
+  );
+}
+
+/** The comment as unformatted text, shown while the markdown renderer loads. */
+function PlainNoteBubble({text}: {text: string}) {
+  return (
+    <ActivityNoteBubble style={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>
+      {text}
+    </ActivityNoteBubble>
   );
 }
 

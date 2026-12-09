@@ -1,7 +1,6 @@
 import {Fragment} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
-import {ATTRIBUTE_SEARCH_METADATA} from '@sentry/conventions/attributes/search';
 import * as Sentry from '@sentry/react';
 import {skipToken, useQuery} from '@tanstack/react-query';
 
@@ -17,6 +16,7 @@ import {t, tct, tn} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {formatBytesBase10} from 'sentry/utils/bytes/formatBytesBase10';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {getAttributeSearchMetadata} from 'sentry/utils/fields/getAttributeSearchMetadata';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -534,7 +534,7 @@ function getTokenAttribute(
   attributes: Record<string, string | number | boolean>,
   key: 'gen_ai.usage.cache_creation.input_tokens' | 'gen_ai.usage.cache_read.input_tokens'
 ) {
-  for (const candidate of ATTRIBUTE_SEARCH_METADATA[key]?.deprecationChain ?? [key]) {
+  for (const candidate of getAttributeSearchMetadata(key)?.deprecationChain ?? [key]) {
     if (attributes[candidate] !== undefined) {
       return attributes[candidate];
     }

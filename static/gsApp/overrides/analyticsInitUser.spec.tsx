@@ -9,9 +9,17 @@ import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 import * as qs from 'sentry/utils/url/qs';
 
 import {analyticsInitUser} from 'getsentry/overrides/analyticsInitUser';
+import {withAmplitude} from 'getsentry/utils/amplitude';
 import {trackMarketingEvent} from 'getsentry/utils/trackMarketingEvent';
 
 jest.mock('getsentry/utils/trackMarketingEvent');
+
+// Amplitude loads on the first interaction, resolves once every queued call has run
+const amplitudeCalls = () => {
+  const calls = withAmplitude(() => {});
+  window.dispatchEvent(new Event('pointerdown'));
+  return calls;
+};
 
 describe('analyticsInitUser', () => {
   const user = UserFixture({});
@@ -31,25 +39,27 @@ describe('analyticsInitUser', () => {
     jest.mocked(Amplitude.track).mockClear();
     jest.mocked(Amplitude.Identify).mockClear();
   });
-  it('calls getInstance and initializes with user and user properties', () => {
+  it('calls getInstance and initializes with user and user properties', async () => {
     analyticsInitUser(user);
+    await amplitudeCalls();
     expect(Amplitude.Identify).toHaveBeenCalledWith();
     expect(_identifyInstance.set).toHaveBeenCalledWith('user_id', user.id);
     expect(_identifyInstance.set).toHaveBeenCalledWith('isInternalUser', false);
   });
-  it('calls user properties and sets isInternalUser with organization', () => {
+  it('calls user properties and sets isInternalUser with organization', async () => {
     const internalUser = UserFixture({});
     internalUser.isSuperuser = false;
     internalUser.identities = [{organization: {slug: 'sentry'}}];
     const oldConfig = ConfigStore.getState();
     ConfigStore.set('user', internalUser);
     analyticsInitUser(internalUser);
+    await amplitudeCalls();
     expect(Amplitude.Identify).toHaveBeenCalledWith();
     expect(_identifyInstance.set).toHaveBeenCalledWith('user_id', user.id);
     expect(_identifyInstance.set).toHaveBeenCalledWith('isInternalUser', true);
     ConfigStore.set('user', oldConfig.user);
   });
-  it('calls user properties and sets isInternalUser with email', () => {
+  it('calls user properties and sets isInternalUser with email', async () => {
     const internalUser = UserFixture({});
     internalUser.isSuperuser = false;
     internalUser.identities = [];
@@ -57,6 +67,7 @@ describe('analyticsInitUser', () => {
     const oldConfig = ConfigStore.getState();
     ConfigStore.set('user', internalUser);
     analyticsInitUser(internalUser);
+    await amplitudeCalls();
     expect(Amplitude.Identify).toHaveBeenCalledWith();
     expect(_identifyInstance.set).toHaveBeenCalledWith('user_id', user.id);
     expect(_identifyInstance.set).toHaveBeenCalledWith('isInternalUser', true);
@@ -168,9 +179,10 @@ describe('analyticsInitUser', () => {
     analyticsInitUser(user);
     expect(spy).toHaveBeenCalledWith('previous_referrer', 'something');
   });
-  it('analytics disabled', () => {
+  it('analytics disabled', async () => {
     ConfigStore.set('enableAnalytics', false);
     analyticsInitUser(user);
+    await amplitudeCalls();
     expect(Amplitude.Identify).not.toHaveBeenCalledWith();
   });
 });

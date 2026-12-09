@@ -3,8 +3,21 @@ import type {BrowserClientReplayOptions} from '@sentry/core/browser';
 import type {replayIntegration} from '@sentry/react';
 import {getClient} from '@sentry/react';
 
+import {onFirstInteraction} from 'sentry/bootstrap/onFirstInteraction';
 import {isStaticString} from 'sentry/locale';
+import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 import {useUser} from 'sentry/utils/useUser';
+
+import {runWhenIdle} from 'getsentry/utils/runWhenIdle';
+
+type ReplayIntegration = ReturnType<typeof replayIntegration>;
+
+/**
+ * Same as `Sentry.getReplay()`, without statically importing the replay SDK.
+ */
+export function getSdkReplay(): ReplayIntegration | undefined {
+  return getClient()?.getIntegrationByName<ReplayIntegration>('Replay');
+}
 
 /**
  * Masking function for rrweb text nodes.
@@ -21,17 +34,46 @@ export function replayMaskFn(text: unknown): string {
 }
 
 // Single replayRef across the whole app, even if this hook is called multiple times
-let replayRef: ReturnType<typeof replayIntegration> | null = null;
+let replayRef: ReplayIntegration | null = null;
 // Subscribers waiting for replayRef to become non-null. Needed because
 // useReplayReady can be mounted around the same async init that
 // useReplayInit drives: the initiator's `setReady` only updates its own
 // component, so other subscribers have to be notified explicitly.
 const readyListeners = new Set<() => void>();
 
+// The replay SDK is not fetched until the page is interacted with, an error is
+// captured, or something asks for a replay. Set while useReplayInit waits.
+let startPendingReplay: (() => void) | null = null;
+let replayRequested = false;
+
+/**
+ * Loads the replay SDK now instead of on the first interaction. For flows that
+ * must be recorded from the start.
+ */
+export function requestReplay(): void {
+  replayRequested = true;
+  startPendingReplay?.();
+}
+
+/**
+ * Whether the replay SDK is in the middle of a session replay for this tab,
+ * which a page load has to pick up again right away.
+ */
+function hasOngoingSessionReplay(): boolean {
+  try {
+    const session = JSON.parse(
+      sessionStorageWrapper.getItem('sentryReplaySession') ?? ''
+    );
+    return session?.sampled === 'session';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Subscribe to whether the Sentry Replay integration has been registered.
  *
- * Use this when a component needs to wait for `Sentry.getReplay()` to
+ * Use this when a component needs to wait for `getSdkReplay()` to
  * return non-null (e.g. before flushing for a forced replay) but should
  * NOT drive registration itself. Registration happens at the App root
  * via `useReplayInit` mounted in the `component:replay-init` hook.
@@ -40,7 +82,7 @@ export function useReplayReady(): boolean {
   // replayRef is assigned synchronously and there is no `await` between the
   // assignment and `client.addIntegration(replayRef)` (see useReplayInit),
   // so a non-null replayRef observed from any render means the integration
-  // is registered and `Sentry.getReplay()` will return it.
+  // is registered and `getSdkReplay()` will return it.
   const [ready, setReady] = useState(() => replayRef !== null);
 
   useEffect(() => {
@@ -76,7 +118,7 @@ export function useReplayInit(): boolean {
   useEffect(() => {
     async function init(sessionSampleRate: number, errorSampleRate: number) {
       // oxlint-disable-next-line react/todo
-      const {replayIntegration} = await import('@sentry/react');
+      const {replayIntegration} = await import('getsentry/utils/replayIntegration');
 
       if (!replayRef) {
         const client = getClient();
@@ -141,10 +183,39 @@ export function useReplayInit(): boolean {
     const sessionSampleRate = user.isStaff ? 1 : 0.05;
     const errorSampleRate = 1;
 
-    init(sessionSampleRate, errorSampleRate);
-
     // NOTE: if this component is unmounted (e.g. when org is switched), we will continue to record!
     // This can be changed by calling `stop/start()` on unmount/mount respectively.
+    const start = () => init(sessionSampleRate, errorSampleRate);
+
+    if (replayRequested || hasOngoingSessionReplay()) {
+      return runWhenIdle(start, 10_000);
+    }
+
+    // A page nobody interacts with has nothing worth replaying, so it does not
+    // fetch the replay SDK. Errors captured before the first interaction are
+    // not covered by a replay, the ones after it are.
+    const controller = new AbortController();
+    const startOnce = () => {
+      if (controller.signal.aborted) {
+        return;
+      }
+      controller.abort();
+      start();
+    };
+    const cancelInteraction = onFirstInteraction(startOnce);
+    const removeErrorListener = getClient()?.on('beforeSendEvent', event => {
+      if (event.type === undefined) {
+        startOnce();
+      }
+    });
+    startPendingReplay = startOnce;
+    controller.signal.addEventListener('abort', () => {
+      cancelInteraction();
+      removeErrorListener?.();
+      startPendingReplay = null;
+    });
+
+    return () => controller.abort();
   }, [user]);
 
   return ready;

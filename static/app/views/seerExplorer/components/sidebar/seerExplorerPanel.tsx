@@ -1,4 +1,4 @@
-import {SeerExplorerContent} from 'sentry/views/seerExplorer/components/seerExplorerContent';
+import {SeerExplorerContent} from 'sentry/views/seerExplorer/components/seerExplorerContentLazy';
 import {SeerExplorerErrorBoundary} from 'sentry/views/seerExplorer/components/seerExplorerErrorBoundary';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 import {usePageReferrer} from 'sentry/views/seerExplorer/utils';

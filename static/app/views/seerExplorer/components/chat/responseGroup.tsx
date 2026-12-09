@@ -11,13 +11,13 @@ import {getStoppedChatMessage} from 'sentry/components/seer/outOfCredits/message
 import {t} from 'sentry/locale';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
 import {callRecordLabel, visibleCallRecords} from 'sentry/views/seerExplorer/callRecords';
+import {getToolsStringFromBlock} from 'sentry/views/seerExplorer/toolFormatters';
 import {
   isSeerErrorBlock,
   type Block,
   type PendingUserInput,
   type SeerExplorerRunId,
 } from 'sentry/views/seerExplorer/types';
-import {getToolsStringFromBlock} from 'sentry/views/seerExplorer/utils';
 
 import {AssistantBlock} from './assistant';
 import {hasValidContent} from './shared';

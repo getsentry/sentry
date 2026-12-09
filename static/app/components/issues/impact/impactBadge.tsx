@@ -1,7 +1,7 @@
-import {Fragment, useState} from 'react';
+import {Fragment, lazy, Suspense, useState} from 'react';
 
 import {FeatureBadge, Tag} from '@sentry/scraps/badge';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {Hovercard} from 'sentry/components/hovercard';
@@ -9,7 +9,6 @@ import {tct} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {ImpactFeedback} from './impactFeedback';
 import {ImpactIcon} from './impactIcon';
 import {
   getImpactLevelLabel,
@@ -17,6 +16,11 @@ import {
   IMPACT_LEVEL_VARIANT,
   type AssessedImpact,
 } from './utils';
+
+// Only rendered once the hovercard opens; keeps zod and the form code off the page load.
+const ImpactFeedback = lazy(() =>
+  import('./impactFeedback').then(m => ({default: m.ImpactFeedback}))
+);
 
 type ImpactBadgeProps =
   | {
@@ -91,11 +95,13 @@ function ImpactHovercard({
           {hasImpactFeedback(organization) && (
             <Fragment>
               <Stack.Separator borderColor="secondary" />
-              <ImpactFeedback
-                impact={impact}
-                group={group}
-                onCorrectingChange={setIsCorrecting}
-              />
+              <Suspense fallback={<Container height="24px" />}>
+                <ImpactFeedback
+                  impact={impact}
+                  group={group}
+                  onCorrectingChange={setIsCorrecting}
+                />
+              </Suspense>
             </Fragment>
           )}
         </Stack>

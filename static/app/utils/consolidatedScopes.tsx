@@ -5,7 +5,7 @@ import pick from 'lodash/pick';
 import {
   SPECIAL_SENTRY_APP_PERMISSIONS,
   type SpecialPermissionObj,
-} from 'sentry/constants';
+} from 'sentry/constants/permissions';
 import type {Permissions, PermissionValue} from 'sentry/types/integrations';
 
 const PERMISSION_LEVELS: Record<string, number> = {

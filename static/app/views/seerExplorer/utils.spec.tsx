@@ -9,11 +9,11 @@ import {
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
 
+import {TOOL_FORMATTERS} from './toolFormatters';
 import type {SeerExplorerRunId} from './types';
 import {
   parseRunIdParam,
   SeerExplorerDeepLinkParamProvider,
-  TOOL_FORMATTERS,
   useSeerExplorerDeepLink,
   useSyncSeerExplorerRunIdToUrl,
 } from './utils';

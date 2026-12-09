@@ -1,4 +1,4 @@
-import {useMemo} from 'react';
+import {lazy, useMemo} from 'react';
 import {css, type Theme, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconEdit} from '@sentry/icons/edit';
@@ -12,6 +12,7 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {ContextCardContent} from 'sentry/components/events/contexts/contextCard';
 import {getContextMeta} from 'sentry/components/events/contexts/dataUtils';
 import {EventTagsTreeRow} from 'sentry/components/events/eventTags/eventTagsTreeRow';
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {LoadingError} from 'sentry/components/loadingError';
 import {Placeholder} from 'sentry/components/placeholder';
 import {KeyValueColumns, KeyValueRow} from 'sentry/components/tables/keyValueTable';
@@ -27,12 +28,15 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
-import {EditHighlightsModal} from './editHighlightsModal';
 import {
   EMPTY_HIGHLIGHT_DEFAULT,
   getHighlightContextData,
   getHighlightTagData,
 } from './util';
+
+const LazyEditHighlightsModal = lazy(() =>
+  import('./editHighlightsModal').then(module => ({default: module.EditHighlightsModal}))
+);
 
 interface HighlightsDataSectionProps {
   event: Event;
@@ -71,7 +75,8 @@ function useOpenEditHighlightsModal({
     trackAnalytics('highlights.issue_details.edit_clicked', {organization});
     openModal(
       deps => (
-        <EditHighlightsModal
+        <LazyLoad
+          LazyComponent={LazyEditHighlightsModal}
           event={event}
           highlightContext={highlightsProject.highlightContext ?? {}}
           highlightTags={highlightsProject.highlightTags ?? []}

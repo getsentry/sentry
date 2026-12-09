@@ -1,8 +1,7 @@
-import {Temporal} from '@js-temporal/polyfill';
-
 import {getSnapshot, type DateTimePreferences, type FormattingSnapshot} from './config';
 import {getIntlFormatter} from './intlFormatter';
 import {parseDate} from './parseDate';
+import {temporal} from './temporal';
 
 /** Numbers are epoch milliseconds; strings must be ISO timestamps with an offset. */
 export type DateTimeInput = Date | number | string;
@@ -64,9 +63,9 @@ export function formatDateTimeWithSnapshot(
     return 'Invalid date';
   }
 
-  const currentYear = Temporal.Instant.fromEpochMilliseconds(
-    Date.now()
-  ).toZonedDateTimeISO(timezone).year;
+  const currentYear = temporal()
+    .Instant.fromEpochMilliseconds(Date.now())
+    .toZonedDateTimeISO(timezone).year;
   const showYear = year === 'always' || (year === 'auto' && value.year !== currentYear);
   const dateParts = getIntlFormatter(Intl.DateTimeFormat, snapshot.locale, {
     calendar: 'gregory',

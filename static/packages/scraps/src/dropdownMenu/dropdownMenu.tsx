@@ -5,14 +5,15 @@ import styled from '@emotion/styled';
 import {useButton} from '@react-aria/button';
 import {useMenuTrigger} from '@react-aria/menu';
 
-import {ControlContext, DropdownButton} from '@sentry/scraps/menu';
 import type {TriggerProps} from '@sentry/scraps/overlayTrigger';
 import type {UseOverlayProps} from '@sentry/scraps/useOverlay';
 import {useOverlay} from '@sentry/scraps/useOverlay';
 
+import {ControlContext} from '../menu/controlContext';
+import {DropdownButton} from '../menu/dropdownButton';
 import {ThemeScopePortalContents} from '../theme/themeScope';
 
-import {DropdownMenuContent} from './content';
+import {preloadDropdownMenuContent, useDropdownMenuContent} from './content';
 import {DropdownMenuContext} from './context';
 import type {MenuItemProps} from './item';
 import type {DropdownMenuContentProps, DropdownMenuListProps} from './list';
@@ -175,6 +176,7 @@ function DropdownMenu({
   });
 
   const rootMenuState = useDropdownRootMenuState(overlayState, parentRootMenuState);
+  const DropdownMenuContent = useDropdownMenuContent(isOpen);
 
   const {menuTriggerProps, menuProps} = useMenuTrigger(
     {type: 'menu', isDisabled},
@@ -188,7 +190,7 @@ function DropdownMenu({
   const {buttonProps} = useButton({isDisabled, ...menuTriggerProps}, triggerRef);
 
   function renderMenu() {
-    if (!isOpen) {
+    if (!isOpen || !DropdownMenuContent) {
       return null;
     }
 
@@ -231,7 +233,13 @@ function DropdownMenu({
   );
 
   return (
-    <DropdownMenuWrap className={className} as={renderWrapAs} role="presentation">
+    <DropdownMenuWrap
+      className={className}
+      as={renderWrapAs}
+      role="presentation"
+      onPointerOver={isDisabled ? undefined : preloadDropdownMenuContent}
+      onFocus={isDisabled ? undefined : preloadDropdownMenuContent}
+    >
       <ControlContext value={controlContextValue}>
         {trigger ? (
           trigger({...buttonProps, ...overlayTriggerProps} as TriggerProps, isOpen)

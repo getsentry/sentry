@@ -1,10 +1,11 @@
-import {Temporal} from '@js-temporal/polyfill';
+import type {Temporal} from '@js-temporal/polyfill';
 
 import type {DateTimeInput} from '@sentry/scraps/dateTime';
 
 import {getSnapshot, type FormattingSnapshot} from '../dateTime/config';
 import {getIntlFormatter} from '../dateTime/intlFormatter';
 import {parseDate} from '../dateTime/parseDate';
+import {temporal} from '../dateTime/temporal';
 import {getDurationWithMessages} from '../duration/getDuration';
 
 export type RelaxedDateType = DateTimeInput;
@@ -90,9 +91,9 @@ export function formatRelativeDate(
   if (!value) {
     return 'Invalid date';
   }
-  const now = Temporal.Instant.fromEpochMilliseconds(Date.now()).toZonedDateTimeISO(
-    snapshot.timezone
-  );
+  const now = temporal()
+    .Instant.fromEpochMilliseconds(Date.now())
+    .toZonedDateTimeISO(snapshot.timezone);
   const isFuture = value.epochNanoseconds > now.epochNanoseconds;
   let duration: string;
   if (rounding === 'fuzzy') {

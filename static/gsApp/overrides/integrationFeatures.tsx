@@ -213,7 +213,7 @@ type IntegrationFeaturesProps = {
   organization: Organization;
 };
 
-function IntegrationFeatures({
+export function IntegrationFeatures({
   features,
   organization,
   children,
@@ -238,7 +238,7 @@ type FeatureListProps = Omit<IntegrationFeaturesProps, 'children'> & {
   provider: Pick<IntegrationProvider, 'key'>;
 };
 
-function FeatureList(props: FeatureListProps) {
+export function FeatureList(props: FeatureListProps) {
   const {provider, organization} = props;
   return (
     <IntegrationFeatures {...props}>

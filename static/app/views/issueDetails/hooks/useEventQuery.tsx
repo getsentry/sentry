@@ -1,5 +1,5 @@
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
-import {ISSUE_PROPERTY_FIELDS} from 'sentry/utils/fields';
+import {ISSUE_PROPERTY_FIELDS} from 'sentry/utils/fields/keys';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {useLocation} from 'sentry/utils/useLocation';
 

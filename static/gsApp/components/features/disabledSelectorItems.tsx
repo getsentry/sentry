@@ -1,3 +1,4 @@
+import {Fragment, useEffect, useEffectEvent, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconBusiness} from '@sentry/icons/business';
 import omit from 'lodash/omit';
@@ -8,11 +9,37 @@ import type {SelectorItems} from 'sentry/components/timeRangeSelector/selectorIt
 import type {TimeRangeItem} from 'sentry/components/timeRangeSelector/types';
 import {DEFAULT_RELATIVE_PERIODS, MAX_PICKABLE_DAYS} from 'sentry/constants';
 import {t} from 'sentry/locale';
+import {makeLazyloadComponent} from 'sentry/makeLazyloadComponent';
 
-import {UpsellProvider} from 'getsentry/components/upsellProvider';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
+import {isTrial} from 'getsentry/utils/subscriptionChecks';
+
+// The trial and upgrade flow behind the upsell item. It is fetched when the
+// item is picked: the items wrap the whole selector, trigger included, so they
+// must not wait for it.
+const UpsellProvider = makeLazyloadComponent(
+  () =>
+    import('getsentry/components/upsellProvider').then(module => ({
+      default: module.UpsellProvider,
+    })),
+  null
+);
 
 const PREMIUM_PERIODS = ['90d'];
+
+/**
+ * Runs the upsell's click handler when it mounts. Key it by the pick it is
+ * for, so every pick of the upsell item mounts a new one.
+ */
+function UpsellRequest({onClick}: {onClick: () => void}) {
+  const runOnClick = useEffectEvent(onClick);
+
+  useEffect(() => {
+    runOnClick();
+  }, []);
+
+  return null;
+}
 
 type Props = React.ComponentProps<typeof SelectorItems>;
 
@@ -24,6 +51,8 @@ export function DisabledSelectorItems({
   children,
 }: Props) {
   const subscription = useSubscription();
+  // Counts how often the upsell item was picked, 0 until the first time
+  const [upsellRequest, setUpsellRequest] = useState(0);
 
   if (!subscription) {
     return null;
@@ -93,16 +122,22 @@ export function DisabledSelectorItems({
       : []),
   ];
 
+  // Same check as UpsellProvider, which decides what picking the item does
+  const canTrial = subscription.canTrial && !isTrial(subscription);
+
   return (
-    <UpsellProvider
-      source="90-day"
-      onTrialStarted={() => handleSelectRelative('90d')}
-      showConfirmation
-    >
-      {({canTrial, onClick}) => {
-        return children(items(onClick, canTrial));
-      }}
-    </UpsellProvider>
+    <Fragment>
+      {children(items(() => setUpsellRequest(request => request + 1), canTrial))}
+      {shouldOmitPremiumPeriods && upsellRequest > 0 && (
+        <UpsellProvider
+          source="90-day"
+          onTrialStarted={() => handleSelectRelative('90d')}
+          showConfirmation
+        >
+          {({onClick}) => <UpsellRequest key={upsellRequest} onClick={onClick} />}
+        </UpsellProvider>
+      )}
+    </Fragment>
   );
 }
 

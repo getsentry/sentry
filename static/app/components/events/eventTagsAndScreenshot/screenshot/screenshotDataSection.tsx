@@ -8,6 +8,7 @@ import {
   useFetchEventAttachments,
 } from 'sentry/actionCreators/events';
 import {Screenshot} from 'sentry/components/events/eventTagsAndScreenshot/screenshot';
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {t, tn} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {EventAttachment} from 'sentry/types/group';
@@ -20,7 +21,8 @@ import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {EventAttachmentFilter} from 'sentry/views/issueDetails/groupEventAttachments/groupEventAttachmentsFilter';
 import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
 
-import {modalCss, ScreenshotModal} from './modal';
+import {LazyScreenshotModal} from './lazyScreenshotModal';
+import {modalCss} from './modalCss';
 
 interface ScreenshotDataSectionProps {
   event: Event;
@@ -74,7 +76,8 @@ export function ScreenshotDataSection({
 
     openModal(
       modalProps => (
-        <ScreenshotModal
+        <LazyLoad
+          LazyComponent={LazyScreenshotModal}
           {...modalProps}
           projectSlug={projectSlug}
           eventAttachment={eventAttachment}

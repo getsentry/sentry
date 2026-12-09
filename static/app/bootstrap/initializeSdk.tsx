@@ -21,8 +21,21 @@ import type {Config} from 'sentry/types/system';
 import {addUIElementTagToSegmentSpan} from 'sentry/utils/performanceForSentry';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 
-// Server-rendered templates use the SDK to report errors.
-window.Sentry = Sentry;
+import {onFirstInteraction} from './onFirstInteraction';
+
+// Server-rendered templates use the SDK to report errors. Only the members
+// listed here are exposed: assigning the whole namespace would mark every SDK
+// export as used and keep replay, feedback and unused integrations in the
+// initial bundle.
+window.Sentry = {
+  addBreadcrumb: Sentry.addBreadcrumb,
+  captureException: Sentry.captureException,
+  captureMessage: Sentry.captureMessage,
+  getClient: Sentry.getClient,
+  setTag: Sentry.setTag,
+  setUser: Sentry.setUser,
+  withScope: Sentry.withScope,
+} as typeof Sentry;
 
 let lastEventId: string | undefined;
 
@@ -72,11 +85,6 @@ function getSentryIntegrations() {
       createRoutesFromChildren,
       matchRoutes,
       linkPreviousTrace: 'session-storage',
-    }),
-    ...(NODE_ENV === 'production' ? [Sentry.browserProfilingIntegration()] : []),
-    Sentry.thirdPartyErrorFilterIntegration({
-      filterKeys: ['sentry-spa'],
-      behaviour: 'drop-error-if-contains-third-party-frames',
     }),
     Sentry.featureFlagsIntegration(),
     Sentry.consoleLoggingIntegration(),
@@ -239,6 +247,19 @@ export function initializeSdk(config: Config) {
 
   if (sentryClient) {
     addUIElementTagToSegmentSpan(sentryClient);
+
+    if (NODE_ENV === 'production') {
+      // The profiler is fetched on the first interaction, so page loads nobody
+      // interacts with never pay for it. It attaches to the root span that is
+      // active when it is added and to every one after it.
+      onFirstInteraction(() => {
+        import('sentry/bootstrap/browserProfilingIntegration')
+          .then(({browserProfilingIntegration}) => {
+            sentryClient.addIntegration(browserProfilingIntegration());
+          })
+          .catch(() => {});
+      });
+    }
   }
 }
 
@@ -282,9 +303,8 @@ export function isEventWithFileUrl(event: Event): boolean {
  * Crypto wallet browser extensions inject an EIP-1193 provider into every page
  * and reject with plain `{code, message}` objects (e.g. 4001 user rejected,
  * 4900 disconnected, -32603 internal JSON-RPC error). They carry no stack
- * trace, so `thirdPartyErrorFilterIntegration` can't attribute them to the
- * extension, and they surface as "Object captured as promise rejection with
- * keys: code, message".
+ * trace, so they can't be attributed to the extension, and they surface as
+ * "Object captured as promise rejection with keys: code, message".
  *
  * Ref: https://eips.ethereum.org/EIPS/eip-1193#provider-errors
  */

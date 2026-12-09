@@ -1,11 +1,10 @@
-import {Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, useEffect, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
 import partition from 'lodash/partition';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
 import {CompactSelect} from '@sentry/scraps/compactSelect';
-import {useDrawer} from '@sentry/scraps/drawer';
 import {Stack, Container} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import type {SelectValue} from '@sentry/scraps/select';
@@ -29,11 +28,6 @@ import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {allPlatforms as platforms} from 'sentry/data/platforms';
 import {t} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
-import {
-  OnboardingDrawerKey,
-  OnboardingDrawerStore,
-  useIsOnboardingDrawerOpen,
-} from 'sentry/stores/onboardingDrawerStore';
 import type {Organization} from 'sentry/types/organization';
 import type {PlatformIntegration, Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -59,40 +53,7 @@ const PROFILING_ONBOARDING_STEPS = [
   ProductSolution.PROFILING,
 ];
 
-export function useProfilingOnboardingDrawer() {
-  const organization = useOrganization();
-  const isActive = useIsOnboardingDrawerOpen(OnboardingDrawerKey.PROFILING_ONBOARDING);
-  const hasProjectAccess = organization.access.includes('project:read');
-  const initialPathname = useRef<string | null>(null);
-
-  const {openDrawer} = useDrawer();
-
-  useLayoutEffect(() => {
-    if (isActive && hasProjectAccess) {
-      initialPathname.current = window.location.pathname;
-
-      openDrawer(() => <DrawerContent />, {
-        ariaLabel: t('Profile Code'),
-        // Prevent the drawer from closing when the query params change
-        shouldCloseOnLocationChange: location => {
-          return location.pathname !== initialPathname.current;
-        },
-      });
-    }
-  }, [isActive, hasProjectAccess, openDrawer]);
-}
-
-function DrawerContent() {
-  useLayoutEffect(() => {
-    return () => {
-      OnboardingDrawerStore.close();
-    };
-  }, []);
-
-  return <SidebarContent />;
-}
-
-function SidebarContent() {
+export function ProfilingOnboardingSidebarContent() {
   const pageFilters = usePageFilters();
   const organization = useOrganization();
   const {projects} = useProjects();

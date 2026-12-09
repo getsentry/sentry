@@ -14,12 +14,12 @@ import type {FieldDefinitionGetter} from 'sentry/components/searchQueryBuilder/t
 import {stripArrayMembershipOperator} from 'sentry/components/searchSyntax/utils';
 import {t, tct} from 'sentry/locale';
 import {SavedSearchType, type TagCollection} from 'sentry/types/group';
-import type {AggregationKey} from 'sentry/utils/fields';
 import {
   ATTRIBUTE_SEARCH_SECONDARY_ALIASES,
   FieldKind,
   getFieldDefinition,
 } from 'sentry/utils/fields';
+import type {AggregationKey} from 'sentry/utils/fields/keys';
 import {getHasTag} from 'sentry/utils/tag';
 import {useExploreSuggestedAttribute} from 'sentry/views/explore/hooks/useExploreSuggestedAttribute';
 import {useGetTraceItemAttributeTagKeys} from 'sentry/views/explore/hooks/useGetTraceItemAttributeTagKeys';

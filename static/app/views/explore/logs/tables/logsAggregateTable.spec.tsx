@@ -7,7 +7,7 @@ import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent';
 import {EventView} from 'sentry/utils/discover/eventView';
-import {FieldValueType} from 'sentry/utils/fields';
+import {FieldValueType} from 'sentry/utils/fields/types';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {
   LOGS_AGGREGATE_CURSOR_KEY,

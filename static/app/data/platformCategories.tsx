@@ -1,7 +1,5 @@
 import type {PlatformKey} from 'sentry/types/platform';
 
-import {platforms} from './platforms';
-
 export enum PlatformCategory {
   FRONTEND = 0,
   MOBILE = 1,
@@ -837,7 +835,81 @@ export const feedbackOnboardingPlatforms: readonly PlatformKey[] = [
   ...feedbackCrashApiPlatforms,
 ];
 
-const platformKeys = platforms.map(p => p.id);
+/**
+ * The apple, java, javascript, node and python platforms of
+ * `sentry/data/platforms`, in the same order. Listed here so that this module
+ * does not pull the full platform list, with names and doc links, into every
+ * page. platformCategories.spec.tsx fails when the two drift apart.
+ */
+export const PREFIX_MATCHED_PLATFORM_KEYS: readonly PlatformKey[] = [
+  'apple',
+  'apple-ios',
+  'apple-macos',
+  'java',
+  'java-log4j2',
+  'java-logback',
+  'java-spring',
+  'java-spring-boot',
+  'javascript',
+  'javascript-angular',
+  'javascript-astro',
+  'javascript-ember',
+  'javascript-gatsby',
+  'javascript-nextjs',
+  'javascript-react',
+  'javascript-react-router',
+  'javascript-remix',
+  'javascript-solid',
+  'javascript-solidstart',
+  'javascript-svelte',
+  'javascript-sveltekit',
+  'javascript-tanstackstart-react',
+  'javascript-vue',
+  'javascript-nuxt',
+  'node',
+  'node-awslambda',
+  'node-azurefunctions',
+  'node-cloudflare-pages',
+  'node-cloudflare-workers',
+  'node-connect',
+  'node-eve',
+  'node-express',
+  'node-fastify',
+  'node-flue',
+  'node-hapi',
+  'node-hono',
+  'node-gcpfunctions',
+  'node-koa',
+  'node-mastra',
+  'node-nestjs',
+  'node-pi-durable',
+  'python',
+  'python-aiohttp',
+  'python-asgi',
+  'python-awslambda',
+  'python-bottle',
+  'python-celery',
+  'python-chalice',
+  'python-django',
+  'python-falcon',
+  'python-fastapi',
+  'python-flask',
+  'python-litestar',
+  'python-gcpfunctions',
+  'python-pylons',
+  'python-pymongo',
+  'python-pyramid',
+  'python-quart',
+  'python-rq',
+  'python-sanic',
+  'python-serverless',
+  'python-starlette',
+  'python-tornado',
+  'python-tryton',
+  'python-wsgi',
+];
+
+const platformKeys = PREFIX_MATCHED_PLATFORM_KEYS;
 
 // Feature flag platforms with gettingStartedDocs. Note backend js platforms start with 'node-'.
 export const featureFlagOnboardingPlatforms: readonly PlatformKey[] = [

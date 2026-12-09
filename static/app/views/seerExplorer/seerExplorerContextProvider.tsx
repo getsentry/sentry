@@ -23,7 +23,7 @@ import {
   type OpenSeerExplorerDrawerOptions,
   useSeerExplorerDrawer,
 } from './components/drawer/useSeerExplorerDrawer';
-import {SeerExplorerContent} from './components/seerExplorerContent';
+import {SeerExplorerContent} from './components/seerExplorerContentLazy';
 import {SeerExplorerErrorBoundary} from './components/seerExplorerErrorBoundary';
 import {setSeerExplorerAutoOpenDismissed} from './hooks/useAutoOpenSeerExplorer';
 import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';

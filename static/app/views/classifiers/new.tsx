@@ -11,7 +11,7 @@ import {TopBar} from 'sentry/views/navigation/topBar';
 
 import {ConversationClassifierWizard} from './components/conversationClassifierWizard';
 import {CLASSIFIER_DATASETS} from './constants';
-import {getClassifiersPath} from './utils';
+import {getClassifiersPath} from './paths';
 
 const PREVIEW_SELECTION = {datetime: {period: '7d', start: null, end: null, utc: null}};
 

@@ -6,7 +6,7 @@ import type {
   PercentageUnit,
   PercentChangeUnit,
 } from 'sentry/utils/discover/fields';
-import type {AggregationKey} from 'sentry/utils/fields';
+import type {AggregationKey} from 'sentry/utils/fields/keys';
 
 import type {AlwaysPresentLogFields} from './constants';
 

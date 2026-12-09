@@ -3,7 +3,6 @@ import {createContext, useContext, useEffect, useMemo, useReducer, useRef} from 
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
-import * as echarts from 'echarts/core';
 import type {
   TooltipFormatterCallback,
   TopLevelFormatterParams,
@@ -21,6 +20,7 @@ import {BaseChart} from 'sentry/components/charts/baseChart';
 import {ChartZoom, type ZoomRenderProps} from 'sentry/components/charts/chartZoom';
 import type {FormatterOptions} from 'sentry/components/charts/components/tooltip';
 import {getFormatter} from 'sentry/components/charts/components/tooltip';
+import {loadEcharts, useAttachedChart} from 'sentry/components/charts/echartsRuntime';
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import {useReleaseSeries} from 'sentry/components/charts/releaseSeries';
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
@@ -44,7 +44,7 @@ import {aggregateOutputType} from 'sentry/utils/discover/fields';
 
 import {ChartType} from './chartTypes';
 
-export {ChartType, isChartType} from 'sentry/views/insights/common/components/chartTypes';
+export {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 
 const STARFISH_CHART_GROUP = 'starfish_chart_group';
 
@@ -253,8 +253,8 @@ export function Chart({
   const defaultRef = useRef<ReactEchartsRef>(null);
   const chartRef = ref || defaultRef;
 
-  // oxlint-disable-next-line react/refs
-  const echartsInstance = chartRef?.current?.getEchartsInstance?.();
+  // The chart renderer is lazy, so render again once the chart has attached
+  const echartsInstance = useAttachedChart(chartRef)?.getEchartsInstance?.();
   if (echartsInstance && !echartsInstance.group) {
     echartsInstance.group = STARFISH_CHART_GROUP;
   }
@@ -532,7 +532,7 @@ export function useSynchronizeCharts(
 
   useEffect(() => {
     if (charts && ready) {
-      echarts?.connect?.(group);
+      void loadEcharts().then(echarts => echarts.connect(group));
 
       // need to force a re-render otherwise only the currently visible charts
       // in the group will end up connected

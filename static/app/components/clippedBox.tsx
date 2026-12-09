@@ -2,11 +2,11 @@ import {useCallback, useLayoutEffect, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 // eslint-disable-next-line no-restricted-imports
 import color from 'color';
-import {useReducedMotion} from 'framer-motion';
 
 import type {ButtonProps} from '@sentry/scraps/button';
 import {Button} from '@sentry/scraps/button';
 import {resolveTheme} from '@sentry/scraps/theme';
+import {useMedia} from '@sentry/scraps/useMedia';
 
 import {t} from 'sentry/locale';
 
@@ -110,7 +110,7 @@ export function ClippedBox(props: ClippedBoxProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
 
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useMedia('(prefers-reduced-motion: reduce)');
 
   const [clipped, setClipped] = useState(!!props.defaultClipped);
   const [revealed, setRevealed] = useState(false);

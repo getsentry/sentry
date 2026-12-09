@@ -1,7 +1,10 @@
 import {Tag} from '@sentry/scraps/badge';
 
 import {analyzeFrameForRootCause} from 'sentry/components/events/interfaces/analyzeFrames';
-import {isAndroidAnrMechanism} from 'sentry/components/events/interfaces/utils';
+import {
+  ANR_ROOT_CAUSE_ANCHOR_ID,
+  isAndroidAnrMechanism,
+} from 'sentry/components/events/interfaces/utils';
 import {
   useStackTraceContext,
   useStackTraceFrameContext,
@@ -24,9 +27,10 @@ export function AnrFrameAction() {
       variant="warning"
       onClick={clickEvent => {
         clickEvent.stopPropagation();
-        document
-          .getElementById(SectionKey.SUSPECT_ROOT_CAUSE)
-          ?.scrollIntoView({block: 'start', behavior: 'smooth'});
+        (
+          document.getElementById(SectionKey.SUSPECT_ROOT_CAUSE) ??
+          document.getElementById(ANR_ROOT_CAUSE_ANCHOR_ID)
+        )?.scrollIntoView({block: 'start', behavior: 'smooth'});
       }}
     >
       {t('Suspect Frame')}

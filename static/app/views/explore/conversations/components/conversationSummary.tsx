@@ -2,7 +2,6 @@ import type React from 'react';
 import {useMemo} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
-import {ATTRIBUTE_SEARCH_METADATA} from '@sentry/conventions/attributes/search';
 import {IconCalendar} from '@sentry/icons/calendar';
 import {IconFix} from '@sentry/icons/fix';
 import {IconUser} from '@sentry/icons/user';
@@ -24,6 +23,7 @@ import {t} from 'sentry/locale';
 import type {AvatarProject} from 'sentry/types/project';
 import {escapeDoubleQuotes} from 'sentry/utils';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {getAttributeSearchMetadata} from 'sentry/utils/fields/getAttributeSearchMetadata';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {unreachable} from 'sentry/utils/unreachable';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -404,7 +404,7 @@ function getNumberAttrByConvention(
   node: AITraceSpanNode,
   key: 'gen_ai.usage.cache_creation.input_tokens' | 'gen_ai.usage.cache_read.input_tokens'
 ): number | undefined {
-  for (const candidate of ATTRIBUTE_SEARCH_METADATA[key]?.deprecationChain ?? [key]) {
+  for (const candidate of getAttributeSearchMetadata(key)?.deprecationChain ?? [key]) {
     const value = getNumberAttr(node, candidate);
     if (value !== undefined) {
       return value;

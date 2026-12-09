@@ -32,7 +32,7 @@ import {
   generateEventSlug,
 } from 'sentry/utils/discover/urls';
 import {getShortEventId} from 'sentry/utils/events';
-import {FieldKey} from 'sentry/utils/fields';
+import {FieldKey} from 'sentry/utils/fields/keys';
 import {getMeasurements} from 'sentry/utils/measurements/measurements';
 import type {DashboardFilters, Widget, WidgetQuery} from 'sentry/views/dashboards/types';
 import {DisplayType} from 'sentry/views/dashboards/types';

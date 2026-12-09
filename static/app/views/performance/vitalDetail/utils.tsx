@@ -1,4 +1,4 @@
-import {WebVital} from 'sentry/utils/fields';
+import {WebVital} from 'sentry/utils/fields/keys';
 import {Browser} from 'sentry/utils/performance/vitals/constants';
 
 export const vitalSupportedBrowsers: Partial<Record<WebVital, Browser[]>> = {

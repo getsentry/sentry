@@ -13,7 +13,7 @@ import {
   type QueryFieldValue,
 } from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
-import type {AggregationKey} from 'sentry/utils/fields';
+import type {AggregationKey} from 'sentry/utils/fields/keys';
 import type {EventsTimeSeriesResponse} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {DashboardFilters, Widget, WidgetQuery} from 'sentry/views/dashboards/types';

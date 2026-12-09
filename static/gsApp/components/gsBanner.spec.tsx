@@ -15,9 +15,6 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
-import type {Guide} from 'sentry/components/assistant/types';
-import {ConfigStore} from 'sentry/stores/configStore';
-import type {GuideStoreState} from 'sentry/stores/guideStore';
 import {DataCategory} from 'sentry/types/core';
 
 import {openTrialEndingModal} from 'getsentry/actionCreators/modal';
@@ -25,14 +22,9 @@ import {GSBanner} from 'getsentry/components/gsBanner';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 
 jest.mock('getsentry/actionCreators/modal');
-const mockGuideState = {} as GuideStoreState;
-jest.mock('sentry/stores/guideStore', () => ({
-  GuideStore: {getState: () => mockGuideState},
-}));
 
 function setUpTests() {
   jest.clearAllMocks();
-  delete window.pendo;
 
   MockApiClient.clearMockResponses();
   MockApiClient.addMockResponse({
@@ -242,78 +234,6 @@ describe('GSBanner', () => {
     expect(
       await screen.findByText(textWithMarkupMatcher(/2 members have been deactivated/i))
     ).toBeInTheDocument();
-  });
-
-  it('loads pendo', async () => {
-    mockGuideState.currentGuide = null;
-    const organization = OrganizationFixture({slug: 'forced-trial', orgRole: 'admin'});
-    const subscription = SubscriptionFixture({
-      organization,
-      plan: 'am1_business_auf',
-      onDemandMaxSpend: 1000,
-      totalMembers: 26,
-    });
-    subscription.categories.errors!.reserved = 5_000_000;
-    subscription.categories.transactions!.reserved = 10_000_001;
-    subscription.planDetails.totalPrice = 100_000 * 12;
-    SubscriptionStore.set(organization.slug, subscription);
-    window.pendo = {initialize: jest.fn()};
-
-    MockApiClient.addMockResponse({
-      method: 'GET',
-      url: `/organizations/${organization.slug}/pendo-details/`,
-      body: {userDetails: {fieldA: 'valueA'}, organizationDetails: {fieldB: 'valueB'}},
-    });
-    const user = ConfigStore.get('user');
-
-    render(<GSBanner organization={organization} />, {organization});
-
-    await waitFor(() => {
-      expect(window.pendo.initialize).toHaveBeenCalledWith({
-        visitor: {
-          id: `${organization.id}.${user.id}`,
-          userId: user.id,
-          role: 'admin',
-          isDarkMode: false,
-          fieldA: 'valueA',
-        },
-        account: expect.objectContaining({
-          id: organization.id,
-          hasOnDemandSpend: true,
-          reservedErrors: 'indigo',
-          reservedTransactions: 'violet',
-          totalMembers: 'blue',
-          arr: 'yellow',
-          fieldB: 'valueB',
-          plan: 'am1_business_auf',
-        }),
-        guides: {delay: false},
-      });
-    });
-
-    delete window.pendo;
-  });
-
-  it('delays pendo guides if other guides are active', async () => {
-    mockGuideState.currentGuide = {} as Guide;
-    const organization = OrganizationFixture();
-    SubscriptionStore.set(organization.slug, SubscriptionFixture({organization}));
-
-    window.pendo = {initialize: jest.fn()};
-
-    MockApiClient.addMockResponse({
-      method: 'GET',
-      url: `/organizations/${organization.slug}/pendo-details/`,
-      body: {userDetails: {fieldA: 'valueA'}, organizationDetails: {fieldB: 'valueB'}},
-    });
-
-    render(<GSBanner organization={organization} />, {organization});
-
-    await waitFor(() => {
-      expect(window.pendo.initialize).toHaveBeenCalledWith(
-        expect.objectContaining({guides: {delay: true}})
-      );
-    });
   });
 
   it('shows correct past due modal and banner for billing admins', async () => {

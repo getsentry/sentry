@@ -9,7 +9,7 @@ import {
 import {openModal} from '@sentry/scraps/modal';
 
 import type {TagCollection} from 'sentry/types/group';
-import {FieldKind, FieldValueType} from 'sentry/utils/fields';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 
 import {ColumnEditorModal} from './columnEditorModal';
 

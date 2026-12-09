@@ -29,17 +29,22 @@ describe('SeerSecondaryNavigation', () => {
     MockApiClient.addMockResponse({url: '/assistant/', body: []});
   });
 
-  function renderNavigation(pathname: string, org = organization) {
+  async function renderNavigation(pathname: string, org = organization) {
     render(
       <PrimaryNavigationContextProvider>
         <Navigation />
       </PrimaryNavigationContextProvider>,
       {organization: org, initialRouterConfig: {location: {pathname}}}
     );
+    // The active group's section loads lazily; its title marks it as mounted.
+    const secondaryNavigation = await screen.findByRole('navigation', {
+      name: 'Secondary Navigation',
+    });
+    await within(secondaryNavigation).findByText(/^(Explore|Seer)$/);
   }
 
-  it('renders the Investigations link with an alpha badge', () => {
-    renderNavigation('/organizations/org-slug/seer/investigations/');
+  it('renders the Investigations link with an alpha badge', async () => {
+    await renderNavigation('/organizations/org-slug/seer/investigations/');
 
     const investigations = screen.getByRole('link', {name: /Investigations/});
     expect(investigations).toHaveAttribute(
@@ -49,8 +54,10 @@ describe('SeerSecondaryNavigation', () => {
     expect(within(investigations).getByLabelText('alpha')).toBeInTheDocument();
   });
 
-  it('marks Investigations as active on investigation detail pages', () => {
-    renderNavigation('/organizations/org-slug/seer/investigations/investigation-1/');
+  it('marks Investigations as active on investigation detail pages', async () => {
+    await renderNavigation(
+      '/organizations/org-slug/seer/investigations/investigation-1/'
+    );
 
     expect(screen.getByRole('link', {name: /Investigations/})).toHaveAttribute(
       'aria-current',
@@ -58,8 +65,8 @@ describe('SeerSecondaryNavigation', () => {
     );
   });
 
-  it('renders Automations with an alpha badge above Investigations', () => {
-    renderNavigation(
+  it('renders Automations with an alpha badge above Investigations', async () => {
+    await renderNavigation(
       '/organizations/org-slug/seer/automations/',
       OrganizationFixture({
         features: ['investigations', 'seer-automations'],
@@ -81,8 +88,8 @@ describe('SeerSecondaryNavigation', () => {
     ).toBeTruthy();
   });
 
-  it('renders only Automations when investigations is unavailable', () => {
-    renderNavigation(
+  it('renders only Automations when investigations is unavailable', async () => {
+    await renderNavigation(
       '/organizations/org-slug/seer/automations/',
       OrganizationFixture({features: ['seer-automations'], openMembership: false})
     );
@@ -91,14 +98,14 @@ describe('SeerSecondaryNavigation', () => {
     expect(screen.queryByRole('link', {name: /Investigations/})).not.toBeInTheDocument();
   });
 
-  it('does not render Automations without the automations flag', () => {
-    renderNavigation('/organizations/org-slug/seer/investigations/');
+  it('does not render Automations without the automations flag', async () => {
+    await renderNavigation('/organizations/org-slug/seer/investigations/');
 
     expect(screen.queryByRole('link', {name: /Automations/})).not.toBeInTheDocument();
   });
 
-  it('renders Classifiers with an alpha badge below Investigations', () => {
-    renderNavigation(
+  it('renders Classifiers with an alpha badge below Investigations', async () => {
+    await renderNavigation(
       '/organizations/org-slug/seer/classifiers/',
       OrganizationFixture({
         features: ['investigations', 'classifiers-ui'],
@@ -120,8 +127,8 @@ describe('SeerSecondaryNavigation', () => {
     ).toBeTruthy();
   });
 
-  it('renders only Classifiers when investigations and automations are unavailable', () => {
-    renderNavigation(
+  it('renders only Classifiers when investigations and automations are unavailable', async () => {
+    await renderNavigation(
       '/organizations/org-slug/seer/classifiers/',
       OrganizationFixture({features: ['classifiers-ui'], openMembership: false})
     );
@@ -131,8 +138,8 @@ describe('SeerSecondaryNavigation', () => {
     expect(screen.queryByRole('link', {name: /Automations/})).not.toBeInTheDocument();
   });
 
-  it('does not render Classifiers without the classifiers-ui flag', () => {
-    renderNavigation('/organizations/org-slug/seer/investigations/');
+  it('does not render Classifiers without the classifiers-ui flag', async () => {
+    await renderNavigation('/organizations/org-slug/seer/investigations/');
 
     expect(screen.queryByRole('link', {name: /Classifiers/})).not.toBeInTheDocument();
   });
@@ -140,8 +147,8 @@ describe('SeerSecondaryNavigation', () => {
   it.each([
     ['investigations is disabled', {features: [], openMembership: true}],
     ['membership is closed', {features: ['investigations'], openMembership: false}],
-  ])('renders no Seer sidebar content when %s', (_, orgProps) => {
-    renderNavigation(
+  ])('renders no Seer sidebar content when %s', async (_, orgProps) => {
+    await renderNavigation(
       '/organizations/org-slug/seer/investigations/',
       OrganizationFixture(orgProps)
     );

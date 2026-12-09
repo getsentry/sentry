@@ -3,14 +3,14 @@ import * as Sentry from '@sentry/react';
 import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
 import {useReplayForCriticalFlow} from 'getsentry/overrides/useReplayForCriticalFlow';
-import {useReplayReady} from 'getsentry/utils/useReplayInit';
+import {getSdkReplay, useReplayReady} from 'getsentry/utils/useReplayInit';
 
 jest.mock('getsentry/utils/useReplayInit');
 
 describe('useReplayForCriticalFlow (gsApp)', () => {
   const flush = jest.fn();
   const setTag = jest.mocked(Sentry.setTag);
-  const getReplay = jest.mocked(Sentry.getReplay);
+  const getReplay = jest.mocked(getSdkReplay);
   const mockedUseReplayReady = jest.mocked(useReplayReady);
 
   beforeEach(() => {
@@ -26,7 +26,7 @@ describe('useReplayForCriticalFlow (gsApp)', () => {
   // without mocking Math.random.
 
   it('tags and flushes at the default sampleRate of 1', () => {
-    getReplay.mockReturnValue({flush} as unknown as ReturnType<typeof Sentry.getReplay>);
+    getReplay.mockReturnValue({flush} as unknown as ReturnType<typeof getSdkReplay>);
 
     const {unmount} = renderHookWithProviders(() =>
       useReplayForCriticalFlow({flowName: 'scm_onboarding'})
@@ -42,7 +42,7 @@ describe('useReplayForCriticalFlow (gsApp)', () => {
   });
 
   it('does nothing when sampleRate is 0', () => {
-    getReplay.mockReturnValue({flush} as unknown as ReturnType<typeof Sentry.getReplay>);
+    getReplay.mockReturnValue({flush} as unknown as ReturnType<typeof getSdkReplay>);
 
     renderHookWithProviders(() =>
       useReplayForCriticalFlow({flowName: 'scm_onboarding', sampleRate: 0})
@@ -54,7 +54,7 @@ describe('useReplayForCriticalFlow (gsApp)', () => {
   });
 
   it('does nothing when disabled', () => {
-    getReplay.mockReturnValue({flush} as unknown as ReturnType<typeof Sentry.getReplay>);
+    getReplay.mockReturnValue({flush} as unknown as ReturnType<typeof getSdkReplay>);
 
     renderHookWithProviders(() =>
       useReplayForCriticalFlow({flowName: 'scm_onboarding', enabled: false})
@@ -66,7 +66,7 @@ describe('useReplayForCriticalFlow (gsApp)', () => {
   });
 
   it('waits for replay to be ready before tagging or flushing', () => {
-    getReplay.mockReturnValue({flush} as unknown as ReturnType<typeof Sentry.getReplay>);
+    getReplay.mockReturnValue({flush} as unknown as ReturnType<typeof getSdkReplay>);
     mockedUseReplayReady.mockReturnValue(false);
 
     renderHookWithProviders(() => useReplayForCriticalFlow({flowName: 'scm_onboarding'}));

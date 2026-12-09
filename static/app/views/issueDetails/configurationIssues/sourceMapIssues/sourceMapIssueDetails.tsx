@@ -7,7 +7,7 @@ import {sourceMapDebugApiOptions} from 'sentry/components/events/interfaces/cras
 import {
   getSourceMapsDocLinks,
   projectPlatformToDocsMap,
-} from 'sentry/components/events/interfaces/sourceMapsDebuggerModal';
+} from 'sentry/components/events/interfaces/sourceMapsDocLinks';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';

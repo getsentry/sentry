@@ -26,7 +26,6 @@ import {
   FEE_INVOICE_ITEM_TYPES,
   LineItemTag,
   OnDemandBudgetMode,
-  PlanName,
   ReservedBudgetCategoryType,
 } from 'getsentry/types';
 import type {
@@ -41,8 +40,28 @@ import type {
   Subscription,
 } from 'getsentry/types';
 import {getCategoryInfoFromPlural} from 'getsentry/utils/dataCategory';
+import {
+  displayPlanName,
+  hasPerformance,
+  isBizPlanFamily,
+  isBusinessTrial,
+  isDeveloperPlan,
+  isTeamPlanFamily,
+  isTrial,
+} from 'getsentry/utils/subscriptionChecks';
 import {titleCase} from 'getsentry/utils/titleCase';
 import {bigNumFormatter} from 'getsentry/views/spendAllocations/utils';
+
+// Defined in a module the app shell can load on its own, see there.
+export {
+  displayPlanName,
+  hasPerformance,
+  isBizPlanFamily,
+  isBusinessTrial,
+  isDeveloperPlan,
+  isTeamPlanFamily,
+  isTrial,
+};
 
 const CURRENCY_LOCALE = 'en-US';
 
@@ -438,36 +457,11 @@ function displayNumber(n: number, fractionDigits = 0) {
   return n.toFixed(fractionDigits).toLocaleString();
 }
 
-export const hasPerformance = (plan?: Plan) => {
-  return (
-    // Older plans will have Transactions
-    plan?.categories?.includes(DataCategory.TRANSACTIONS) ||
-    // AM3 Onwards will have Spans
-    plan?.categories?.includes(DataCategory.SPANS)
-  );
-};
-
 export const hasPartnerMigrationFeature = (organization: Organization) =>
   organization.features.includes('partner-billing-migration');
 
 export const hasActiveVCFeature = (organization: Organization) =>
   organization.features.includes('vc-marketplace-active-customer');
-
-export const isDeveloperPlan = (plan?: Plan) => plan?.name === PlanName.DEVELOPER;
-
-export const isBizPlanFamily = (plan?: Plan) => plan?.name.includes(PlanName.BUSINESS);
-
-export const isTeamPlanFamily = (plan?: Plan) => plan?.name.includes(PlanName.TEAM);
-
-/**
- * Whether the subscription is currently on a trial, derived from `trialPlan`
- * (non-null iff trialing).
- */
-export const isTrial = (subscription: Subscription) => defined(subscription.trialPlan);
-
-export const isBusinessTrial = (subscription: Subscription) => {
-  return isTrial(subscription) && !subscription.isEnterpriseTrial;
-};
 
 export function hasJustStartedPlanTrial(subscription: Subscription) {
   return isTrial(subscription) && subscription.isTrialStarted;
@@ -531,10 +525,6 @@ export const getOnDemandCategories = ({
   }
 
   return plan.onDemandCategories;
-};
-
-export const displayPlanName = (plan?: Plan | null) => {
-  return plan?.isEnterprise ? 'Enterprise' : (plan?.name ?? '[unavailable]');
 };
 
 export const isNewPayingCustomer = (

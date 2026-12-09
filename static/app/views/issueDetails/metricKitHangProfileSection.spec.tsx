@@ -3,10 +3,8 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
-import {
-  MetricKitHangProfileSection,
-  type HangProfileData,
-} from './metricKitHangProfileSection';
+import type {HangProfileData} from './metricKitHangProfileData';
+import {MetricKitHangProfileSection} from './metricKitHangProfileSection';
 
 jest.mock(
   'sentry/components/events/interfaces/crashContent/stackTrace/flamegraph',

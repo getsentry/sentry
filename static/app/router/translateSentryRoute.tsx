@@ -9,7 +9,7 @@ import {useParams} from 'sentry/utils/useParams';
 import {withDomainRedirect} from 'sentry/utils/withDomainRedirect';
 import {withDomainRequired} from 'sentry/utils/withDomainRequired';
 
-import {PRELOAD_HANDLE} from './preload';
+import {PRELOAD_HANDLE} from './preloadHandle';
 import type {SentryRouteObject} from './types';
 
 interface RedirectProps extends Omit<NavigateProps, 'to'> {
@@ -84,7 +84,7 @@ export function translateSentryRoute(tree: SentryRouteObject): RouteObject {
   // we need to generate multiple routes, one including the
   // /organizations/:ogId prefix, and one without
   if (!withOrgPath) {
-    return {path, element: getElement(component), handle, children};
+    return {id: tree.id, path, element: getElement(component), handle, children};
   }
 
   const dualRoutes: RouteObject[] = [];

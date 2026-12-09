@@ -9,7 +9,7 @@ import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {defined} from 'sentry/utils/defined';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import type {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {findFreshEmptyPrefixSearchCacheMatch} from './findFreshEmptyPrefixSearchCacheMatch';

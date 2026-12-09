@@ -1,12 +1,12 @@
-import {
-  ATTRIBUTE_SEARCH_METADATA,
-  type AttributeSearchType,
-} from '@sentry/conventions/attributes/search';
+import type {AttributeSearchType} from '@sentry/conventions/attributes/search';
 
 import type {TagCollection} from 'sentry/types/group';
 
 import {attributeSearchTypeToFieldValueType} from './attributeSearchTypeToFieldValueType';
-import {getAttributeSearchMetadata} from './getAttributeSearchMetadata';
+import {
+  ATTRIBUTE_SEARCH_METADATA,
+  getAttributeSearchMetadata,
+} from './getAttributeSearchMetadata';
 import {FieldKind, FieldValueType} from './types';
 
 /**

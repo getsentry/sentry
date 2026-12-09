@@ -1,10 +1,10 @@
 import {Fragment, useId} from 'react';
-import {useReducedMotion} from 'framer-motion';
 
 import type {SVGIconProps} from './svgIcon';
 import {SvgIcon} from './svgIcon';
 import {useIconDefaults} from './useIconDefaults';
 import {useIconTheme} from './useIconTheme';
+import {usePrefersReducedMotion} from './usePrefersReducedMotion';
 
 // Safari claims CSS `d` property support but can't interpolate it in @keyframes
 let supportsCssDAnimation = false;
@@ -88,7 +88,7 @@ const loadingStyles = `
 }`;
 
 export function IconSeer({animation, ...props}: IconSeerProps) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   if (!prefersReducedMotion && animation === 'idle') {
     return (

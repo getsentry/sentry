@@ -19,6 +19,7 @@ import {VersionHoverCard} from 'sentry/components/versionHoverCard';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {DetailedProject} from 'sentry/types/project';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {useUpdateProject} from 'sentry/utils/project/useUpdateProject';
 import {escapeIssueTagKey, generateQueryWithTag} from 'sentry/utils/queryString';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
@@ -30,12 +31,11 @@ import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathname
 import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 import {makeDistributionsDrawerLocation} from 'sentry/views/issueDetails/groupDistributions/distributionsDrawerQuery';
-import {traceAnalytics} from 'sentry/views/performance/traceDetails/traceAnalytics';
 import {
   getSearchInExploreTarget,
   TraceDrawerActionKind,
-} from 'sentry/views/performance/traceDetails/traceDrawer/details/utils';
-import {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/utils';
+} from 'sentry/views/performance/traceDetails/traceDrawer/details/searchInExplore';
+import {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/pathnames';
 import {getSizeBuildPath} from 'sentry/views/preprod/utils/buildLinkUtils';
 
 import type {TagTreeContent} from './eventTagsTree';
@@ -186,13 +186,15 @@ function EventTagsTreeRowDropdown({
         TraceDrawerActionKind.INCLUDE
       ),
       onAction: () => {
-        traceAnalytics.trackExploreSearch(
+        // Same event as traceAnalytics.trackExploreSearch, without pulling the
+        // trace view's analytics module into the highlights.
+        trackAnalytics('trace.trace_drawer_explore_search', {
           organization,
-          originalTag.key,
-          originalTag.value,
-          TraceDrawerActionKind.INCLUDE,
-          'drawer'
-        );
+          key: originalTag.key,
+          value: originalTag.value,
+          kind: TraceDrawerActionKind.INCLUDE,
+          source: 'drawer',
+        });
       },
     },
     {

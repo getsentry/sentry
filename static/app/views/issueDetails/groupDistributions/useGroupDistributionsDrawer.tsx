@@ -1,11 +1,11 @@
-import {useCallback} from 'react';
+import {lazy, useCallback} from 'react';
 import {useQueryStates} from 'nuqs';
 
 import {useDrawer} from '@sentry/scraps/drawer';
 
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
-import {GroupDistributionsDrawer} from 'sentry/views/issueDetails/groupDistributionsDrawer';
 import {GroupIdProvider} from 'sentry/views/issueDetails/groupIdContext';
 import {
   issueDrawerQueryParsers,
@@ -14,6 +14,12 @@ import {
 import {IssueDrawer} from 'sentry/views/issueDetails/types';
 
 import {distributionsDrawerQueryParsers} from './distributionsDrawerQuery';
+
+const LazyGroupDistributionsDrawer = lazy(() =>
+  import('sentry/views/issueDetails/groupDistributionsDrawer').then(m => ({
+    default: m.GroupDistributionsDrawer,
+  }))
+);
 
 // Cleared with the drawer when it closes.
 const queryParsers = {...issueDrawerQueryParsers, ...distributionsDrawerQueryParsers};
@@ -35,7 +41,8 @@ export function useGroupDistributionsDrawer({
     openDrawer(
       () => (
         <GroupIdProvider groupId={group.id}>
-          <GroupDistributionsDrawer
+          <LazyLoad
+            LazyComponent={LazyGroupDistributionsDrawer}
             group={group}
             includeFeatureFlagsTab={includeFeatureFlagsTab}
           />

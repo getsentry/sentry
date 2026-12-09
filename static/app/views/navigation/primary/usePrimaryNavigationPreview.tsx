@@ -1,8 +1,15 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import {createPortal} from 'react-dom';
-import {useTheme} from '@emotion/react';
+import {keyframes, useTheme} from '@emotion/react';
+import styled from '@emotion/styled';
 import {FocusScope} from '@react-aria/focus';
-import {motion, useReducedMotion} from 'framer-motion';
 
 import {Container, Stack, Surface} from '@sentry/scraps/layout';
 import type {LinkProps} from '@sentry/scraps/link';
@@ -68,7 +75,6 @@ export function usePrimaryNavigationPreview({
   enabled,
   ignoreInteractOutsideRef,
 }: UsePrimaryNavigationPreviewProps) {
-  const reduceMotion = useReducedMotion();
   const {activeGroup, setActiveGroup} = usePrimaryNavigation();
   const {view} = useSecondaryNavigation();
   const location = useLocation();
@@ -188,6 +194,7 @@ export function usePrimaryNavigationPreview({
     // other primary navigation menus open from.
     const anchor = item.querySelector<HTMLElement>('[data-icon-container]') ?? item;
     const previousAnchor = openPreview && previewAnchor.current;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const slideFrom =
       !reduceMotion && previousAnchor && previousAnchor !== anchor
         ? previousAnchor.compareDocumentPosition(anchor) &
@@ -350,23 +357,27 @@ function PrimaryNavigationPreviewCard({
               overflow="hidden"
               position="relative"
             >
-              <MotionPreviewPanel
+              <PreviewPanel
                 key={preview.group}
                 minHeight="0"
                 padding="md 0"
                 overflowX="hidden"
                 overflowY="auto"
                 overscrollBehavior="contain"
-                initial={preview.slideFrom ? {y: preview.slideFrom} : false}
-                animate={{y: 0}}
-                transition={theme.motion.framer.enter.fast}
+                style={
+                  preview.slideFrom
+                    ? ({
+                        '--preview-slide-from': `${preview.slideFrom}px`,
+                      } as CSSProperties)
+                    : undefined
+                }
               >
                 <SecondaryNavigation.Preview value={previewContext}>
                   <NavigationPeekAnalyticsContext value={preview}>
                     <SecondaryNavigationContent group={preview.group} />
                   </NavigationPeekAnalyticsContext>
                 </SecondaryNavigation.Preview>
-              </MotionPreviewPanel>
+              </PreviewPanel>
             </Stack>
           )}
         </Surface>
@@ -376,4 +387,12 @@ function PrimaryNavigationPreviewCard({
   );
 }
 
-const MotionPreviewPanel = motion.create(Container);
+const previewSlideIn = keyframes`
+  from {
+    transform: translateY(var(--preview-slide-from, 0));
+  }
+`;
+
+const PreviewPanel = styled(Container)`
+  animation: ${previewSlideIn} ${p => p.theme.motion.enter.fast};
+`;

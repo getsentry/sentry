@@ -1,3 +1,5 @@
+import {lazy, Suspense} from 'react';
+
 import type {TimeSince} from 'sentry/components/timeSince';
 import {
   GroupActivityType,
@@ -7,8 +9,14 @@ import {
 } from 'sentry/types/group';
 
 import type {ActivityFeedItem} from './activityFeedItem';
-import {InvestigationNotebookPreview} from './investigationNotebookPreview';
 import {ActivityLine} from '.';
+
+// Only the standalone feed shows the preview, and only for investigation activity.
+const LazyInvestigationNotebookPreview = lazy(() =>
+  import('./investigationNotebookPreview').then(module => ({
+    default: module.InvestigationNotebookPreview,
+  }))
+);
 
 export function isInvestigationStartedActivity(
   activity: GroupActivity
@@ -35,7 +43,9 @@ export function ActivityLineInvestigationStarted({
     <ActivityLine item={item} group={group} timestampUnitStyle={timestampUnitStyle}>
       {item.body}
       {variant === 'full' && investigation ? (
-        <InvestigationNotebookPreview investigation={investigation} />
+        <Suspense fallback={null}>
+          <LazyInvestigationNotebookPreview investigation={investigation} />
+        </Suspense>
       ) : null}
     </ActivityLine>
   );

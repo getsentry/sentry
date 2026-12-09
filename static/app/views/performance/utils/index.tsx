@@ -18,12 +18,12 @@ import {statsPeriodToDays} from 'sentry/utils/duration/statsPeriodToDays';
 import {getCurrentSentryReactRootSpan} from 'sentry/utils/getCurrentSentryReactRootSpan';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
-import {DOMAIN_VIEW_BASE_URL} from 'sentry/views/insights/pages/settings';
+import {hasDatasetSelector} from 'sentry/views/dashboards/hasDatasetSelector';
 import type {DomainView} from 'sentry/views/insights/pages/useFilters';
+
+import {getPerformanceBaseUrl} from './getPerformanceBaseUrl';
 
 export const UNPARAMETERIZED_TRANSACTION = '<< unparameterized >>'; // Represents 'other' transactions with high cardinality names that were dropped on the metrics dataset.
 const SHOW_UNPARAM_BANNER = 'showUnparameterizedBanner';
@@ -303,12 +303,4 @@ export function usePerformanceGeneralProjectSettings(projectId?: number) {
   });
 }
 
-export function getPerformanceBaseUrl(
-  orgSlug: string,
-  view: DomainView = 'backend',
-  bare = false
-) {
-  const url = `${DOMAIN_VIEW_BASE_URL}/${view}`;
-
-  return bare ? url : normalizeUrl(`/organizations/${orgSlug}/${url}`);
-}
+export {getPerformanceBaseUrl};

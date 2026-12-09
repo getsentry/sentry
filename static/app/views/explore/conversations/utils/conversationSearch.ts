@@ -2,7 +2,7 @@ import type {useSpanSearchQueryBuilderProps} from 'sentry/components/performance
 import type {GetTagValues} from 'sentry/components/searchQueryBuilder';
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
-import {FieldKind, type FieldDefinition} from 'sentry/utils/fields';
+import {FieldKind, type FieldDefinition} from 'sentry/utils/fields/types';
 import {CONVERSATION_FIELDS} from 'sentry/views/explore/conversations/hooks/useConversations';
 
 type SpanSearchProviderProps = ReturnType<

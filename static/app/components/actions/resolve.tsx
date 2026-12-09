@@ -13,8 +13,6 @@ import {useModal} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {CustomCommitsResolutionModal} from 'sentry/components/customCommitsResolutionModal';
-import {CustomResolutionModal} from 'sentry/components/customResolutionModal';
 import {t} from 'sentry/locale';
 import type {GroupStatusResolution, ResolvedStatusDetails} from 'sentry/types/group';
 import {GroupStatus} from 'sentry/types/group';
@@ -24,6 +22,11 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
 import {isSemverRelease} from 'sentry/utils/versions/isSemverRelease';
 import {useProjectLatestSemverRelease} from 'sentry/views/issueDetails/useProjectLatestSemverRelease';
+
+// Only fetched when one of the custom resolution menu items is picked.
+const loadCustomCommitsResolutionModal = () =>
+  import('sentry/components/customCommitsResolutionModal');
+const loadCustomResolutionModal = () => import('sentry/components/customResolutionModal');
 
 function SetupReleasesPrompt() {
   return (
@@ -147,7 +150,8 @@ function ResolveDropdownMenu({
     trackAnalytics('resolve_issue', {organization, release: 'next'});
   }
 
-  function openCustomCommitModal() {
+  async function openCustomCommitModal() {
+    const {CustomCommitsResolutionModal} = await loadCustomCommitsResolutionModal();
     openModal(deps => (
       <CustomCommitsResolutionModal
         {...deps}
@@ -160,7 +164,8 @@ function ResolveDropdownMenu({
     ));
   }
 
-  function openCustomReleaseModal() {
+  async function openCustomReleaseModal() {
+    const {CustomResolutionModal} = await loadCustomResolutionModal();
     openModal(deps => (
       <CustomResolutionModal
         {...deps}

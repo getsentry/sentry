@@ -5,7 +5,7 @@ import type {SelectOption} from '@sentry/scraps/compactSelect';
 
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {buildAttributeOptions} from 'sentry/views/explore/components/attributeOption';
 import {DISALLOWED_GROUP_BY_FIELDS} from 'sentry/views/explore/constants';
 import {UNGROUPED} from 'sentry/views/explore/contexts/pageParamsContext/groupBys';

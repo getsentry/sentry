@@ -1,9 +1,8 @@
-import 'echarts/theme/v5.js';
-
-import {useEffect, useId, useImperativeHandle, useMemo, useRef} from 'react';
+import {useEffect, useId, useMemo, useRef} from 'react';
 import type {Theme} from '@emotion/react';
 import {css, Global, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
+import {mergeRefs} from '@react-aria/utils';
 import type {
   AxisPointerComponentOption,
   ECharts,
@@ -18,34 +17,7 @@ import type {
   XAXisComponentOption,
   YAXisComponentOption,
 } from 'echarts';
-import ReactEchartsCore from 'echarts-for-react/lib/core';
-import {
-  BarChart,
-  CustomChart,
-  HeatmapChart,
-  LineChart,
-  PieChart,
-  ScatterChart,
-  TreemapChart,
-} from 'echarts/charts';
-import {
-  AriaComponent,
-  AxisPointerComponent,
-  BrushComponent,
-  DataZoomInsideComponent,
-  GraphicComponent,
-  GridComponent,
-  LegendComponent,
-  MarkAreaComponent,
-  MarkLineComponent,
-  MarkPointComponent,
-  ToolboxComponent,
-  TooltipComponent,
-  VisualMapComponent,
-} from 'echarts/components';
-import * as echarts from 'echarts/core';
-import {LegacyGridContainLabel} from 'echarts/features';
-import {CanvasRenderer, SVGRenderer} from 'echarts/renderers';
+import type ReactEchartsCore from 'echarts-for-react/lib/core';
 import type {CallbackDataParams} from 'echarts/types/dist/shared';
 
 import {useResolvedTheme} from '@sentry/scraps/theme';
@@ -80,6 +52,7 @@ import {
 import {createXAxisOptions} from './components/xAxis';
 import {createYAxisOptions} from './components/yAxis';
 import {createLineSeries} from './series/lineSeries';
+import {notifyChartAttached, useEchartsCore} from './echartsRuntime';
 import {
   computeEchartsAriaLabels,
   getDiffInMinutes,
@@ -102,34 +75,36 @@ const handleClick = (clickSeries: any, instance: ECharts) => {
   }
 };
 
-// Keep registrations explicit so importing a small API such as `connect` never
-// pulls in ECharts' all-inclusive, side-effectful entry point. The legacy grid
-// layout preserves the containLabel behavior from the previous full import.
-echarts.use([
-  AriaComponent,
-  AxisPointerComponent,
-  BarChart,
-  BrushComponent,
-  CanvasRenderer,
-  CustomChart,
-  DataZoomInsideComponent,
-  GraphicComponent,
-  GridComponent,
-  HeatmapChart,
-  LegacyGridContainLabel,
-  LegendComponent,
-  LineChart,
-  MarkAreaComponent,
-  MarkLineComponent,
-  MarkPointComponent,
-  PieChart,
-  ScatterChart,
-  SVGRenderer,
-  ToolboxComponent,
-  TooltipComponent,
-  TreemapChart,
-  VisualMapComponent,
-]);
+const ECHARTS_EXTRAS_SERIES_TYPES = new Set(['heatmap', 'pie', 'scatter', 'treemap']);
+
+/**
+ * Whether the chart needs something that is registered by `echartsExtras`
+ * instead of `echartsCore`.
+ */
+function usesEchartsExtras(
+  option: Pick<EChartsOption, 'brush' | 'dataset' | 'series' | 'toolbox' | 'visualMap'>,
+  renderer: string | undefined
+) {
+  if (renderer !== 'svg' || option.visualMap || option.brush || option.dataset) {
+    return true;
+  }
+
+  const toolboxes = Array.isArray(option.toolbox) ? option.toolbox : [option.toolbox];
+  if (toolboxes.some(toolbox => toolbox?.feature?.brush)) {
+    return true;
+  }
+
+  const series = Array.isArray(option.series) ? option.series : [option.series];
+  return series.some(
+    s => s?.type !== undefined && ECHARTS_EXTRAS_SERIES_TYPES.has(s.type)
+  );
+}
+
+function notifyChartAttachedRef(instance: ReactEchartsCore | null) {
+  if (instance) {
+    notifyChartAttached();
+  }
+}
 
 type ReactEchartProps = React.ComponentProps<typeof ReactEchartsCore>;
 type ReactEChartOpts = NonNullable<ReactEchartProps['opts']>;
@@ -745,7 +720,18 @@ export function BaseChart({
 
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const echartsInstanceRef = useRef<ReactEchartsCore | null>(null);
-  useImperativeHandle(ref, () => echartsInstanceRef.current!, []);
+  // The ref stays empty until the lazy chart renderer mounts
+  const coreRef = useMemo(
+    () => mergeRefs(ref, echartsInstanceRef, notifyChartAttachedRef),
+    [ref]
+  );
+
+  const needsExtras = useMemo(
+    () => usesEchartsExtras(chartOption, renderer),
+    [chartOption, renderer]
+  );
+  // echarts is only downloaded once a chart renders
+  const echartsCore = useEchartsCore(chartOption, needsExtras);
 
   // Adds a resize observer to handle echarts instance resizing when container size changes.
   // We use our own resize handler because echarts native autoResize has edge cases caused
@@ -837,21 +823,24 @@ export function BaseChart({
       data-test-id={dataTestId}
     >
       {isTooltipPortalled && <Global styles={getPortalledTooltipStyles({theme})} />}
-      <ReactEchartsCore
-        ref={echartsInstanceRef}
-        autoResize={false}
-        echarts={echarts}
-        notMerge={notMerge}
-        replaceMerge={replaceMerge}
-        lazyUpdate={lazyUpdate}
-        shouldSetOption={shouldSetOption}
-        theme={echartsTheme ?? 'v5'}
-        onChartReady={onChartReady}
-        onEvents={eventsMap}
-        style={chartStyles}
-        opts={coreOptions}
-        option={chartOption}
-      />
+      {echartsCore ? (
+        <echartsCore.EChartsCore
+          ref={coreRef}
+          autoResize={false}
+          notMerge={notMerge}
+          replaceMerge={replaceMerge}
+          lazyUpdate={lazyUpdate}
+          shouldSetOption={shouldSetOption}
+          theme={echartsTheme}
+          onChartReady={onChartReady}
+          onEvents={eventsMap}
+          style={chartStyles}
+          opts={coreOptions}
+          option={echartsCore.option}
+        />
+      ) : (
+        <div style={chartStyles} />
+      )}
     </ChartContainer>
   );
 }

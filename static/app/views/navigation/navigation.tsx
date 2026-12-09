@@ -4,10 +4,10 @@ import {
   type RefObject,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
+import styled from '@emotion/styled';
 import {getFocusableTreeWalker} from '@react-aria/focus';
 import {useFocusWithin, useHover} from '@react-aria/interactions';
 import {mergeProps} from '@react-aria/utils';
@@ -21,7 +21,6 @@ import {IconSeer} from '@sentry/icons/seer';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconSiren} from '@sentry/icons/siren';
 import {useQuery} from '@tanstack/react-query';
-import {motion, type MotionProps} from 'framer-motion';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Stack, Flex} from '@sentry/scraps/layout';
@@ -36,10 +35,9 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {getReturnPath} from 'sentry/utils/useReturnPath';
 import {useSessionStorage} from 'sentry/utils/useSessionStorage';
-import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
-import {getClassifiersPath, useClassifiersEnabled} from 'sentry/views/classifiers/utils';
-import {getDefaultExploreRoute} from 'sentry/views/explore/utils';
-import {inboxUnreadCountApiOptions} from 'sentry/views/inbox/inboxApiOptions';
+import {getClassifiersPath, useClassifiersEnabled} from 'sentry/views/classifiers/paths';
+import {getDefaultExploreRoute} from 'sentry/views/explore/defaultExploreRoute';
+import {inboxUnreadCountApiOptions} from 'sentry/views/inbox/inboxUnreadCountApiOptions';
 import {
   getInvestigationsPath,
   useInvestigationsEnabled,
@@ -69,9 +67,7 @@ import {PrimaryNavigationWhatsNew} from './primary/whatsNew';
 import {SecondaryNavigation} from './secondary/components';
 import {SecondaryNavigationContent} from './secondary/content';
 import {
-  NAVIGATION_SIDEBAR_SECONDARY_WIDTH_LOCAL_STORAGE_KEY,
   PRIMARY_SIDEBAR_WIDTH,
-  SECONDARY_SIDEBAR_WIDTH,
   getSettingsLastProjectKey,
   getSettingsReturnPathKey,
 } from './constants';
@@ -130,17 +126,6 @@ function NavigationImpl() {
     activeGroup,
     isCollapsed,
   });
-
-  const [secondarySidebarWidth] = useSyncedLocalStorageState(
-    NAVIGATION_SIDEBAR_SECONDARY_WIDTH_LOCAL_STORAGE_KEY,
-    SECONDARY_SIDEBAR_WIDTH
-  );
-
-  const sidebarAnimationProps = useMemo(
-    () =>
-      makeCollapsedSecondaryWrapperAnimationProps(view === 'peek', secondarySidebarWidth),
-    [view, secondarySidebarWidth]
-  );
 
   const secondarySidebar = (
     <SecondaryNavigation.Sidebar ref={focusSidebarOnExpand}>
@@ -211,7 +196,6 @@ function NavigationImpl() {
             top={0}
             position="absolute"
             background="primary"
-            {...sidebarAnimationProps}
           >
             {secondarySidebar}
           </CollapsedSecondaryWrapper>
@@ -552,21 +536,24 @@ export function PrimaryNavigationFooterItemsUserDropdown() {
   return <UserDropdown />;
 }
 
-const CollapsedSecondaryWrapper = motion.create(Flex);
-const makeCollapsedSecondaryWrapperAnimationProps = (
-  open: boolean,
-  left: number
-): MotionProps => {
-  return {
-    initial: 'hidden',
-    animate: open ? 'visible' : 'hidden',
-    variants: {visible: {x: 0}, hidden: {x: -left - 10}},
-    transition: {
-      type: 'spring',
-      damping: 50,
-      stiffness: 700,
-      bounce: 0,
-      visualDuration: 0.1,
-    },
-  };
-};
+const CollapsedSecondaryWrapper = styled(Flex)`
+  /* Hidden just past the left edge, so the panel's shadow is off screen too. */
+  transform: translateX(calc(-100% - 10px));
+  transition: transform ${p => p.theme.motion.enter.moderate};
+
+  &[data-visible='true'] {
+    transform: none;
+
+    /*
+     * Slides in when it mounts already visible. This has to sit inside the
+     * visible rule: at the top level it would lose to it on specificity.
+     */
+    @starting-style {
+      transform: translateX(calc(-100% - 10px));
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+`;

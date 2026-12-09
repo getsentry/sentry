@@ -1,6 +1,6 @@
 import {useCallback} from 'react';
-import * as echarts from 'echarts/core';
 
+import {getLoadedEcharts} from 'sentry/components/charts/echartsRuntime';
 import {
   aggregateFunctionOutputType,
   parseFunction,
@@ -464,10 +464,10 @@ function processCharts(
 
       let inst: any = null;
       if (container) {
-        inst = echarts.getInstanceByDom(container as HTMLDivElement);
+        inst = getLoadedEcharts()?.getInstanceByDom(container as HTMLDivElement);
       }
       if (!inst && el.parentElement) {
-        inst = echarts.getInstanceByDom(el.parentElement);
+        inst = getLoadedEcharts()?.getInstanceByDom(el.parentElement);
       }
       if (inst?.getDom && inst?.getOption) {
         const dom = inst.getDom();

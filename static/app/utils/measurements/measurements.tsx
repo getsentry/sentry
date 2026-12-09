@@ -1,6 +1,6 @@
 import {Fragment} from 'react';
 
-import type {MobileVital, WebVital} from 'sentry/utils/fields';
+import type {MobileVital, WebVital} from 'sentry/utils/fields/keys';
 import {
   MOBILE_VITAL_DETAILS,
   WEB_VITAL_DETAILS,

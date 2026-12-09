@@ -1,4 +1,4 @@
-import {Fragment, useCallback, useRef, useState} from 'react';
+import {Fragment, useRef, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useResizeObserver} from '@react-aria/utils';
@@ -33,17 +33,19 @@ import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {useReplayCountForIssues} from 'sentry/utils/replayCount/useReplayCountForIssues';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
 import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
+import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
+import {hasDatasetSelector} from 'sentry/views/dashboards/hasDatasetSelector';
 import {useAutofixPanel} from 'sentry/views/issueDetails/autofix/context';
 import {hasAutofixPage} from 'sentry/views/issueDetails/autofix/utils';
 import {useIssueDetails} from 'sentry/views/issueDetails/context';
 import {useGroupEventAttachments} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
 import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/issueDetailsEventsQuery';
 import {
-  issueAndEventToMarkdown,
+  loadIssueAndEventToMarkdown,
   useActiveThreadId,
+  withIssueAndEventToMarkdown,
 } from 'sentry/views/issueDetails/hooks/useCopyIssueDetails';
 import {
   IssueDetailsTour,
@@ -219,25 +221,33 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
     enabled: false,
   });
 
-  const handleCopyMarkdown = useCallback(() => {
-    const markdownText = issueAndEventToMarkdown({
-      group,
-      event,
-      autofixData,
-      activeThreadId,
-      organization,
-      autofixFormatted,
-    });
+  // Loaded when the user reaches for the Copy as menu, so the formatter is
+  // normally here by the time an item is picked.
+  const preloadMarkdownFormatter = () => {
+    loadIssueAndEventToMarkdown().catch(() => {});
+  };
 
-    trackAnalytics('issue_details.copy_issue_details_as_markdown', {
-      organization,
-      groupId: group.id,
-      eventId: event?.id,
-      hasAutofix: Boolean(autofixData),
-    });
+  const handleCopyMarkdown = () => {
+    withIssueAndEventToMarkdown(formatMarkdown => {
+      const markdownText = formatMarkdown({
+        group,
+        event,
+        autofixData,
+        activeThreadId,
+        organization,
+        autofixFormatted,
+      });
 
-    return markdownText;
-  }, [activeThreadId, event, group, autofixData, organization, autofixFormatted]);
+      trackAnalytics('issue_details.copy_issue_details_as_markdown', {
+        organization,
+        groupId: group.id,
+        eventId: event?.id,
+        hasAutofix: Boolean(autofixData),
+      });
+
+      copyToClipboard(markdownText);
+    });
+  };
 
   return (
     <Flex
@@ -393,16 +403,24 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
                         </LinkButton>
                       </Feature>
                     )}
-                    <CopyAsDropdown
-                      usePortal
-                      size="xs"
-                      zIndex={theme.zIndex.stickyHeader + 1}
-                      items={CopyAsDropdown.makeDefaultCopyAsOptions({
-                        text: undefined,
-                        json: undefined,
-                        markdown: handleCopyMarkdown,
-                      })}
-                    />
+                    <Container
+                      display="contents"
+                      onPointerEnter={preloadMarkdownFormatter}
+                      onFocus={preloadMarkdownFormatter}
+                    >
+                      <CopyAsDropdown
+                        usePortal
+                        size="xs"
+                        zIndex={theme.zIndex.stickyHeader + 1}
+                        items={[
+                          {
+                            key: 'markdown',
+                            label: t('Markdown'),
+                            onAction: handleCopyMarkdown,
+                          },
+                        ]}
+                      />
+                    </Container>
                     {issueTypeConfig.pages.openPeriods.enabled && (
                       <LinkButton
                         to={{

@@ -2,15 +2,11 @@ import {useMemo} from 'react';
 import type {QueryClient} from '@tanstack/react-query';
 import {useQuery} from '@tanstack/react-query';
 
-import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {
-  DashboardFilter,
-  type DashboardDetails,
-  type Widget,
-} from 'sentry/views/dashboards/types';
+import type {DashboardDetails, Widget} from 'sentry/views/dashboards/types';
 
+import {dashboardsByPrebuiltIdOptions} from './dashboardsByPrebuiltIdOptions';
 import {
   getPrebuiltDashboardConfig,
   PrebuiltDashboardId,
@@ -156,18 +152,4 @@ function buildResolvedIdMap(
     }
   }
   return map;
-}
-
-function dashboardsByPrebuiltIdOptions(
-  orgSlug: string,
-  prebuiltIds: PrebuiltDashboardId[]
-) {
-  return apiOptions.as<DashboardDetails[]>()(
-    '/organizations/$organizationIdOrSlug/dashboards/',
-    {
-      path: {organizationIdOrSlug: orgSlug},
-      query: {prebuiltId: prebuiltIds.sort(), filter: DashboardFilter.SHOW_HIDDEN},
-      staleTime: Infinity,
-    }
-  );
 }

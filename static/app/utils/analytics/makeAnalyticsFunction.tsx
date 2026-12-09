@@ -20,6 +20,31 @@ type OptionalOrg = {organization: Organization | string | null};
 type Options = Parameters<Overrides['analytics:raw-track-event']>[1];
 
 /**
+ * Tracks an event whose Amplitude name is still being fetched. Should only be
+ * used by `trackAnalytics`.
+ *
+ * The override gets the event right away, so it can send what only needs the
+ * event key and record the state of the page, and sends the rest once
+ * `pendingEventName` resolves.
+ */
+export function trackAnalyticsWithPendingEventName(
+  eventKey: string,
+  pendingEventName: Promise<string | null>,
+  analyticsParams: Record<string, any> & OptionalOrg,
+  options: Options
+) {
+  if (hasAnalyticsDebug()) {
+    // eslint-disable-next-line no-console
+    console.log('analyticsEvent', {eventKey, ...analyticsParams});
+  }
+
+  rawTrackAnalyticsEvent(
+    {eventKey, eventName: null, pendingEventName, ...analyticsParams},
+    options
+  );
+}
+
+/**
  * Generates functions used to track an event for analytics.
  * Each function can only handle the event types specified by the
  * generic for EventParameters and the events in eventKeyToNameMap.

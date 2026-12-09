@@ -14,11 +14,11 @@ import styled from '@emotion/styled';
 import {FocusScope, useFocusManager} from '@react-aria/focus';
 import {mergeRefs} from '@react-aria/utils';
 import {IconClose} from '@sentry/icons/close';
-import {useIsPresent} from 'framer-motion';
 
 import {Button} from '@sentry/scraps/button';
 import {ContainerQueryProvider} from '@sentry/scraps/layout';
 import {useOverlayContext} from '@sentry/scraps/overlayContext';
+import {useIsPresent} from '@sentry/scraps/presence';
 import {SlideOverPanel} from '@sentry/scraps/slideOverPanel';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';

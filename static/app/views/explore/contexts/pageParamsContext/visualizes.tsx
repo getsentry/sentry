@@ -18,7 +18,7 @@ import {
   HEATMAP_FIELD_DEFINITION,
 } from 'sentry/views/explore/utils/heatMapAggregate';
 import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
-import {ChartType} from 'sentry/views/insights/common/components/chart';
+import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 import {SpanFields} from 'sentry/views/insights/types';
 
 export const DEFAULT_VISUALIZATION_AGGREGATE = ALLOWED_EXPLORE_VISUALIZE_AGGREGATES[0]!;

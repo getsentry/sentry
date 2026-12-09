@@ -2,7 +2,12 @@ import {makeLazyloadComponent as make} from 'sentry/makeLazyloadComponent';
 import type {SentryRouteObject} from 'sentry/router/types';
 import {errorHandler} from 'sentry/utils/errorHandler';
 
-import {SubscriptionContext} from 'getsentry/views/subscriptionContext';
+// Only the cancel and receipt pages are wrapped in this
+const SubscriptionContext = make(() =>
+  import('getsentry/views/subscriptionContext').then(module => ({
+    default: module.SubscriptionContext,
+  }))
+);
 
 export const settingsRoutes = (): SentryRouteObject => ({
   children: [

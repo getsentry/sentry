@@ -23,3 +23,18 @@ export enum TraceViewSources {
   AGENT_MONITORING = 'agent_monitoring',
   TRACE_METRICS = 'trace_metrics',
 }
+
+export const TRACE_SOURCE_TO_NON_INSIGHT_ROUTES: Partial<
+  Record<TraceViewSources, string>
+> = {
+  traces: 'explore/traces',
+  metrics: 'metrics',
+  discover: 'explore/discover',
+  profiling_flamegraph: 'explore/profiles',
+  performance_transaction_summary: 'insights/summary',
+  issue_details: 'issues',
+  feedback_details: 'issues/feedback',
+  dashboards: 'dashboards',
+  logs: 'explore/logs',
+  trace_metrics: 'explore/metrics',
+};

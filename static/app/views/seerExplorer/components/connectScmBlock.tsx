@@ -31,7 +31,6 @@ import type {
 import {getProviderConfigUrl} from 'sentry/views/settings/organizationRepositories/getProviderConfigUrl';
 import {organizationIntegrationsQueryOptions} from 'sentry/views/settings/organizationRepositories/hooks/organizationIntegrationsQueryOptions';
 
-import {openConnectScmModal} from './connectScmModal';
 import {
   repoAccessInstallScope,
   repoAccessQueryOptions,
@@ -43,6 +42,10 @@ import {
 const SCM_CATEGORY = 'source code management';
 
 type RequestFailureReason = 'repo_not_in_sentry';
+
+function loadConnectScmModal() {
+  return import('./connectScmModal');
+}
 
 /**
  * The key of a member's requests to the owners during one pause. The requests live in the query
@@ -451,7 +454,8 @@ export function ConnectScmBlock({
 
   useReplayForCriticalFlow({flowName: 'seer_connect_scm'});
 
-  function openConnectModal() {
+  async function openConnectModal() {
+    const {openConnectScmModal} = await loadConnectScmModal();
     openConnectScmModal({organization, inputId: pendingInput.id, repoName});
   }
 

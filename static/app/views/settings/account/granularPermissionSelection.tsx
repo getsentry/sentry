@@ -6,7 +6,10 @@ import type {SelectValue} from '@sentry/scraps/select';
 import {Text} from '@sentry/scraps/text';
 
 import {FieldGroup} from 'sentry/components/forms/fieldGroup';
-import {GRANULAR_SENTRY_APP_PERMISSIONS, GranularPermissionLevel} from 'sentry/constants';
+import {
+  GRANULAR_SENTRY_APP_PERMISSIONS,
+  GranularPermissionLevel,
+} from 'sentry/constants/permissions';
 import {t} from 'sentry/locale';
 
 const NO_ACCESS = 'no-access';

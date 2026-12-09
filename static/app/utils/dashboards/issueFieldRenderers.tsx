@@ -20,7 +20,7 @@ import type {FieldFormatterRenderFunctionPartial} from 'sentry/utils/discover/fi
 import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
 import {Container, FieldShortId, OverflowLink} from 'sentry/utils/discover/styles';
 import {SavedQueryDatasets} from 'sentry/utils/discover/types';
-import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
+import {hasDatasetSelector} from 'sentry/views/dashboards/hasDatasetSelector';
 import {FieldKey} from 'sentry/views/dashboards/widgetBuilder/issueWidget/fields';
 import {QuickContextHoverWrapper} from 'sentry/views/discover/table/quickContext/quickContextWrapper';
 import {ContextType} from 'sentry/views/discover/table/quickContext/utils';

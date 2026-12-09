@@ -68,10 +68,13 @@ export function useLoadGettingStarted({
       }
 
       try {
+        // Naming the entry file keeps the generated import map to one key per
+        // platform instead of one per file under gettingStartedDocs.
         // oxlint-disable-next-line react/todo
         const mod = await import(
-          /* webpackExclude: /.spec/ */
-          `sentry/gettingStartedDocs/${platform.id}`
+          /* webpackInclude: /\/index\.tsx$/ */
+          /* webpackExclude: /\.spec\./ */
+          `sentry/gettingStartedDocs/${platform.id}/index.tsx`
         );
         setModule(mod);
       } catch (err) {

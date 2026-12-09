@@ -1,12 +1,15 @@
-import {Fragment} from 'react';
+import {lazy} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {useResponsivePropValue} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 
-import {ErrorBoundary} from 'sentry/components/errorBoundary';
+import {ISSUE_DETAILS_LAZY_RENDER_OBSERVER_OPTIONS} from 'sentry/components/events/issueDetailsLazyRender';
 import * as Layout from 'sentry/components/layouts/thirds';
+import {LazyLoad} from 'sentry/components/lazyLoad';
+import {LazyRender} from 'sentry/components/lazyRender';
+import {Placeholder} from 'sentry/components/placeholder';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
@@ -15,20 +18,22 @@ import {DemoTourStep, SharedTourElement} from 'sentry/utils/demoMode/demoTours';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {ActivitySection} from 'sentry/views/issueDetails/activitySection';
 import {useIssueDetails} from 'sentry/views/issueDetails/context';
 import {
   IssueDetailsTour,
   IssueDetailsTourContext,
 } from 'sentry/views/issueDetails/issueDetailsTour';
 
-import {AutofixSection} from './autofixSection';
-import {DetectorSection} from './detectorSection';
-import {ExternalIssueSidebarSection} from './externalIssueSidebarSection';
-import {FirstLastSeenSection} from './firstLastSeenSection';
-import {MergedIssuesSidebarSection} from './mergedSidebarSection';
-import {PeopleSection} from './peopleSection';
-import {SimilarIssuesSidebarSection} from './similarIssuesSidebarSection';
+// Once the chunk is here there is nothing left to defer, and rendering right
+// away keeps the sidebar from flashing a placeholder on every issue change.
+let sidebarContentLoaded = false;
+
+const LazyIssueDetailsSidebarContent = lazy(() =>
+  import('./sidebarContent').then(module => {
+    sidebarContentLoaded = true;
+    return {default: module.IssueDetailsSidebarContent};
+  })
+);
 
 type Props = {group: Group; project: Project; event?: Event};
 
@@ -78,46 +83,30 @@ export function IssueDetailsSidebar({group, event, project}: Props) {
     >
       {tourProps => (
         <Side {...tourProps} isBottomSidebar={isBottomSidebar}>
-          <FirstLastSeenSection group={group} event={event} />
-          <StyledBreak />
-          {showSeerSection && (
-            <ErrorBoundary mini>
-              <AutofixSection group={group} project={project} />
-            </ErrorBoundary>
-          )}
-          <ErrorBoundary mini>
-            <ExternalIssueSidebarSection group={group} event={event} />
-          </ErrorBoundary>
-          <ErrorBoundary mini>
-            <ActivitySection group={group} />
-          </ErrorBoundary>
-          <PeopleSection participants={group.participants} seenBy={group.seenBy} />
-          {issueTypeConfig.similarIssues.enabled && (
-            <Fragment>
-              <SimilarIssuesSidebarSection />
-              <StyledBreak />
-            </Fragment>
-          )}
-          {issueTypeConfig.mergedIssues.enabled && (
-            <Fragment>
-              <MergedIssuesSidebarSection />
-              <StyledBreak />
-            </Fragment>
-          )}
-          {issueTypeConfig.detector.enabled && (
-            <DetectorSection group={group} project={project} />
-          )}
+          {/* In the stacked layout the sidebar sits below the event, so its
+              code waits until it is scrolled near the viewport. Beside the
+              event it is on screen from the first paint, so there is nothing
+              to wait for. */}
+          <LazyRender
+            disabled={sidebarContentLoaded || !isBottomSidebar}
+            withoutContainer
+            containerHeight={200}
+            observerOptions={ISSUE_DETAILS_LAZY_RENDER_OBSERVER_OPTIONS}
+          >
+            <LazyLoad
+              LazyComponent={LazyIssueDetailsSidebarContent}
+              loadingFallback={<Placeholder height="200px" />}
+              group={group}
+              event={event}
+              project={project}
+              showSeerSection={!!showSeerSection}
+            />
+          </LazyRender>
         </Side>
       )}
     </SharedTourElement>
   );
 }
-
-const StyledBreak = styled('hr')`
-  margin-top: ${p => p.theme.space.lg};
-  margin-bottom: ${p => p.theme.space.lg};
-  border-color: ${p => p.theme.tokens.border.primary};
-`;
 
 const Side = styled(Layout.Side)<{isBottomSidebar: boolean}>`
   position: relative;

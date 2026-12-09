@@ -1,6 +1,6 @@
-import * as Amplitude from '@amplitude/analytics-browser';
-
 import {ConfigStore} from 'sentry/stores/configStore';
+
+import {withAmplitude} from 'getsentry/utils/amplitude';
 
 // keep track of the last org id so we can update the group if it changes
 let lastOrganizationId: number | null = null;
@@ -20,20 +20,29 @@ export function trackAmplitudeEvent(
   if (!user) {
     return;
   }
-  Amplitude.setUserId(user.id);
+  const userId = user.id;
 
   // Most of the time an event will be in the context of an org, and if so, we must attach
   // the org to the event to make amplitude's org-reporting work. To reduce the possibility
   // of error we require the caller to be explicit about the org. To intentionally not record
   // an org, organization_id can be set to null.
   if (organization_id === undefined) {
+    withAmplitude(Amplitude => Amplitude.setUserId(userId));
     return;
   }
 
   // if the org id has changed, we need to update the group
-  if (organization_id !== lastOrganizationId) {
-    Amplitude.setGroup('organization_id', organization_id?.toString() || '');
-    lastOrganizationId = organization_id;
-  }
-  Amplitude.track(event_type, data, eventOptions);
+  const organizationChanged = organization_id !== lastOrganizationId;
+  lastOrganizationId = organization_id;
+
+  // Amplitude loads lazily, record when the event actually happened
+  const options = {...eventOptions, time: eventOptions?.time ?? Date.now()};
+
+  withAmplitude(Amplitude => {
+    Amplitude.setUserId(userId);
+    if (organizationChanged) {
+      Amplitude.setGroup('organization_id', organization_id?.toString() || '');
+    }
+    Amplitude.track(event_type, data, options);
+  });
 }

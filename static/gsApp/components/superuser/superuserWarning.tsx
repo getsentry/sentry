@@ -14,6 +14,8 @@ import {useApi} from 'sentry/utils/useApi';
 import {useGlobalAlerts} from 'sentry/views/app/globalAlerts';
 import {SUPERUSER_MARQUEE_HEIGHT} from 'sentry/views/navigation/constants';
 
+import {shouldExcludeOrg} from 'getsentry/components/superuser/shouldExcludeOrg';
+
 const POLICY_URL =
   'https://www.notion.so/sentry/Sentry-Rules-for-Handling-Customer-Data-9612532c37e14eeb943a6a584abbac99';
 
@@ -29,10 +31,6 @@ const WARNING_MESSAGE = (
     and HR.
   </Fragment>
 );
-
-export function shouldExcludeOrg(organization?: Organization | null) {
-  return organization?.slug === 'demo';
-}
 
 function handleExitSuperuser(api: Client) {
   api

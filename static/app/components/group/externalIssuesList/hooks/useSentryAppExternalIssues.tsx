@@ -5,7 +5,6 @@ import {toast} from '@sentry/scraps/toast';
 import {deleteExternalIssue} from 'sentry/actionCreators/platformExternalIssues';
 import {sentryAppInstallationsApiOptions} from 'sentry/actionCreators/sentryAppInstallations';
 import {useExternalIssues} from 'sentry/components/group/externalIssuesList/useExternalIssues';
-import {openSentryAppIssueModal} from 'sentry/components/group/sentryAppExternalIssueModal';
 import {SentryAppComponentIcon} from 'sentry/components/sentryAppComponentIcon';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
@@ -16,6 +15,9 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSentryAppComponents} from 'sentry/utils/useSentryAppComponents';
 
 import type {GroupIntegrationIssueResult} from './types';
+
+const importSentryAppIssueModal = () =>
+  import('sentry/components/group/sentryAppExternalIssueModal');
 
 export function useSentryAppExternalIssues({
   group,
@@ -91,14 +93,19 @@ export function useSentryAppExternalIssues({
           {
             id: component.sentryApp.slug,
             name: 'Create Issue',
-            onClick: () => {
-              openSentryAppIssueModal({
-                organization,
-                group,
-                event,
-                sentryAppComponent: component,
-                sentryAppInstallationUuid: component.installationUuid,
-              });
+            onClick: async () => {
+              try {
+                const {openSentryAppIssueModal} = await importSentryAppIssueModal();
+                openSentryAppIssueModal({
+                  organization,
+                  group,
+                  event,
+                  sentryAppComponent: component,
+                  sentryAppInstallationUuid: component.installationUuid,
+                });
+              } catch {
+                toast.error(t('Unable to open the issue form. Please try again.'));
+              }
             },
           },
         ],

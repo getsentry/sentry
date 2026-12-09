@@ -3,8 +3,6 @@ import cloneDeep from 'lodash/cloneDeep';
 import isEqual from 'lodash/isEqual';
 import omit from 'lodash/omit';
 import trimStart from 'lodash/trimStart';
-import {parseAsJson} from 'nuqs';
-import {z} from 'zod';
 
 import {parseArithmetic} from 'sentry/components/arithmeticInput/parser';
 import type {Fidelity} from 'sentry/components/charts/utils';
@@ -32,13 +30,14 @@ import {
 import {DURATION_UNITS} from 'sentry/utils/discover/fieldUnits';
 import {DisplayModes, type SavedQueryDatasets} from 'sentry/utils/discover/types';
 import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {getMeasurements} from 'sentry/utils/measurements/measurements';
 import {decodeList} from 'sentry/utils/queryString';
 import * as qs from 'sentry/utils/url/qs';
 import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 
 import {DEFAULT_STATS_PERIOD} from './data';
+import {hasDatasetSelector} from './hasDatasetSelector';
 import type {
   DashboardDetails,
   DashboardFilters,
@@ -485,21 +484,38 @@ export function getMergedDashboardFilters(
   return {...savedFilters, ...getDashboardFiltersFromURL(location)};
 }
 
-const globalFilterSchema = z.looseObject({
-  dataset: z.enum(WidgetType),
-  tag: z.looseObject({
-    key: z.string(),
-    name: z.string(),
-    kind: z.enum(FieldKind).optional(),
-  }),
-  value: z.string(),
-  isTemporary: z.boolean().optional(),
-}) satisfies z.ZodType<GlobalFilter>;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
-const parseAsUnknownJson = parseAsJson(z.unknown());
+function isEnumValue<T extends string>(
+  values: Record<string, T>,
+  value: unknown
+): value is T {
+  return Object.values<unknown>(values).includes(value);
+}
 
 function isGlobalFilter(value: unknown): value is GlobalFilter {
-  return globalFilterSchema.safeParse(value).success;
+  if (!isRecord(value) || !isRecord(value.tag)) {
+    return false;
+  }
+  const {dataset, tag, isTemporary} = value;
+  return (
+    isEnumValue(WidgetType, dataset) &&
+    typeof tag.key === 'string' &&
+    typeof tag.name === 'string' &&
+    (tag.kind === undefined || isEnumValue(FieldKind, tag.kind)) &&
+    typeof value.value === 'string' &&
+    (isTemporary === undefined || typeof isTemporary === 'boolean')
+  );
+}
+
+function parseJson(value: string): unknown {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
 }
 
 export function getDashboardFiltersFromURL(location: Location): DashboardFilters | null {
@@ -509,9 +525,7 @@ export function getDashboardFiltersFromURL(location: Location): DashboardFilters
       const queryFilters = decodeList(location.query?.[key]);
 
       if (key === DashboardFilterKeys.GLOBAL_FILTER) {
-        dashboardFilters[key] = queryFilters
-          .map(filter => parseAsUnknownJson.parse(filter))
-          .filter(isGlobalFilter);
+        dashboardFilters[key] = queryFilters.map(parseJson).filter(isGlobalFilter);
       } else {
         dashboardFilters[key] = queryFilters;
       }
@@ -553,9 +567,7 @@ export function dashboardFiltersToString(
   return dashboardFilterConditions;
 }
 
-export function hasDatasetSelector(_organization: Organization): boolean {
-  return true;
-}
+export {hasDatasetSelector};
 
 export function appendQueryDatasetParam(
   organization: Organization,

@@ -8,7 +8,7 @@ import {
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 
-import {openSeerAutoTopUpModal} from 'getsentry/views/subscriptionPage/seerWallet/autoTopUpModal';
+import {openSeerAutoTopUpModalLazy} from 'getsentry/views/subscriptionPage/seerWallet/openSeerAutoTopUpModalLazy';
 import {SEER_AUTO_RELOAD_MODAL_HASH} from 'getsentry/views/subscriptionPage/seerWallet/seerWalletOptions';
 
 function parseDenialReason(value: string | undefined): SeerCreditDenialReason | null {
@@ -42,7 +42,7 @@ export function useSeerAutoReloadModalLink(organization: Organization) {
     // the modal.
     if (hasSeerWallet && !hasOpenedRef.current) {
       hasOpenedRef.current = true;
-      openSeerAutoTopUpModal({organization, denialReason, source: 'link'});
+      openSeerAutoTopUpModalLazy({organization, denialReason, source: 'link'});
     }
     // Clear the hash so a refresh doesn't open the modal again. The modal
     // only closes when the path changes, so it stays open.

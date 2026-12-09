@@ -7,7 +7,6 @@ import {Grid} from '@sentry/scraps/layout';
 import {PanelAlert} from 'sentry/components/panels/panelAlert';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
-import type {Overrides} from 'sentry/types/overrides';
 
 import {openUpsellModal} from 'getsentry/actionCreators/modal';
 import {LearnMoreButton} from 'getsentry/components/features/learnMoreButton';
@@ -16,7 +15,7 @@ import {displayPlanName} from 'getsentry/utils/billing';
 
 type Props = {features: string[]; organization: Organization};
 
-function DisabledAlert({organization, features}: Props) {
+export function DisabledRateLimitsAlert({organization, features}: Props) {
   return (
     <PlanFeature {...{organization, features}}>
       {({plan}) => (
@@ -64,12 +63,3 @@ function DisabledAlert({organization, features}: Props) {
 const StyledPanelAlert = styled(PanelAlert)`
   align-items: center;
 `;
-
-type OverrideProps = Parameters<Overrides['feature-disabled:rate-limits']>[0];
-
-export function DisabledRateLimits(props: OverrideProps) {
-  if (typeof props.children === 'function') {
-    return props.children({...props, renderDisabled: DisabledAlert});
-  }
-  return props.children;
-}

@@ -2,7 +2,7 @@ import {Fragment} from 'react';
 
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {getClassifiersPath, useClassifiersEnabled} from 'sentry/views/classifiers/utils';
+import {getClassifiersPath, useClassifiersEnabled} from 'sentry/views/classifiers/paths';
 import {
   getInvestigationsPath,
   useInvestigationsEnabled,

@@ -6,7 +6,7 @@ import {Flex, Stack, Container} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 
 import {t, tct} from 'sentry/locale';
-import {WebVital} from 'sentry/utils/fields';
+import {WebVital} from 'sentry/utils/fields/keys';
 import {Browser} from 'sentry/utils/performance/vitals/constants';
 import type {WebVitals} from 'sentry/views/insights/browser/webVitals/types';
 import {scoreToStatus} from 'sentry/views/insights/browser/webVitals/utils/scoreToStatus';

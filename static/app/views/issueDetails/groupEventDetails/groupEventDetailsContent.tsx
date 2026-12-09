@@ -2,41 +2,26 @@ import {Fragment, lazy, useMemo, useRef} from 'react';
 
 import {Feature} from 'sentry/components/acl/feature';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {BreadcrumbsDataSection} from 'sentry/components/events/breadcrumbs/breadcrumbsDataSection';
-import {EventContexts} from 'sentry/components/events/contexts';
+import {getOrderedContextItems} from 'sentry/components/events/contexts/contextItems';
 import {EntryErrorBoundary} from 'sentry/components/events/entryErrorBoundary';
-import {EventAttachments} from 'sentry/components/events/eventAttachments';
-import {EventEvidence} from 'sentry/components/events/eventEvidence';
-import {EventExtraData} from 'sentry/components/events/eventExtraData';
 import {EventFlamegraph} from 'sentry/components/events/eventFlamegraph';
 import {EventHydrationDiff} from 'sentry/components/events/eventHydrationDiff';
 import {EventProcessingErrors} from 'sentry/components/events/eventProcessingErrors';
 import {EventReplay} from 'sentry/components/events/eventReplay';
-import {EventSdk} from 'sentry/components/events/eventSdk';
 import {EventStackTrace} from 'sentry/components/events/eventStackTrace';
 import {EventRegressionSummary} from 'sentry/components/events/eventStatisticalDetector/eventRegressionSummary';
 import {ScreenshotDataSection} from 'sentry/components/events/eventTagsAndScreenshot/screenshot/screenshotDataSection';
-import {EventTagsDataSection} from 'sentry/components/events/eventTagsAndScreenshot/tags';
 import {EventViewHierarchy} from 'sentry/components/events/eventViewHierarchy';
-import {EventFeatureFlagSection} from 'sentry/components/events/featureFlags/eventFeatureFlagSection';
-import {EventGroupingInfoSection} from 'sentry/components/events/groupingInfo/groupingInfoSection';
 import {HighlightsDataSection} from 'sentry/components/events/highlights/highlightsDataSection';
 import {HighlightsIconSummary} from 'sentry/components/events/highlights/highlightsIconSummary';
-import {Csp} from 'sentry/components/events/interfaces/csp';
 import {DebugMetaSearchProvider} from 'sentry/components/events/interfaces/debugMeta/debugMetaSearchContext';
 import {Message} from 'sentry/components/events/interfaces/message';
-import {AnrRootCause} from 'sentry/components/events/interfaces/performance/anrRootCause';
-import {EventTraceView} from 'sentry/components/events/interfaces/performance/eventTraceView';
-import {SpanEvidenceSection} from 'sentry/components/events/interfaces/performance/spanEvidence';
-import {TRACE_WATERFALL_PREFERENCES_KEY} from 'sentry/components/events/interfaces/performance/utils';
-import {Request} from 'sentry/components/events/interfaces/request';
-import {Template} from 'sentry/components/events/interfaces/template';
-import {isAndroidAnrMechanism} from 'sentry/components/events/interfaces/utils';
-import {MetricsSection} from 'sentry/components/events/metrics/metricsSection';
-import {OurlogsSection} from 'sentry/components/events/ourlogs/ourlogsSection';
-import {EventPackageData} from 'sentry/components/events/packageData';
+import {eventHasSyntheticTrace} from 'sentry/components/events/interfaces/performance/utils';
+import {
+  ANR_ROOT_CAUSE_ANCHOR_ID,
+  isAndroidAnrMechanism,
+} from 'sentry/components/events/interfaces/utils';
 import {EventRRWebIntegration} from 'sentry/components/events/rrwebIntegration';
-import {EventUserFeedback} from 'sentry/components/events/userFeedback';
 import {LazyLoad} from 'sentry/components/lazyLoad';
 import {t} from 'sentry/locale';
 import type {Entry, EntryMap, Event, EventTransaction} from 'sentry/types/event';
@@ -48,16 +33,16 @@ import {defined} from 'sentry/utils/defined';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {isJavascriptPlatform, isMobilePlatform} from 'sentry/utils/platform';
 import {getReplayIdFromEvent} from 'sentry/utils/replays/getReplayIdFromEvent';
+import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import type {LOGS_DRAWER_QUERY_PARAM} from 'sentry/views/explore/logs/constants';
+import type {METRICS_DRAWER_QUERY_PARAM} from 'sentry/views/explore/metrics/constants';
 import {useInvestigationsEnabled} from 'sentry/views/investigations/utils';
-import {LowValueSpanProblemSection} from 'sentry/views/issueDetails/configurationIssues/lowValueSpanIssues/lowValueSpanProblemSection';
-import {LowValueSpanTroubleshootingSection} from 'sentry/views/issueDetails/configurationIssues/lowValueSpanIssues/lowValueSpanTroubleshootingSection';
-import {SectionKey} from 'sentry/views/issueDetails/context';
+import {SectionKey, useIssueDetails} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {useCopyIssueDetails} from 'sentry/views/issueDetails/hooks/useCopyIssueDetails';
-import {ProfilePreviewSection} from 'sentry/views/issueDetails/profilePreviewSection';
-import {DEFAULT_TRACE_VIEW_PREFERENCES} from 'sentry/views/performance/traceDetails/traceState/tracePreferences';
-import {TraceStateProvider} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
+
+import {LazyEventSection} from './lazyEventSection';
 
 // Only rendered for specific issue types or event data
 const LazyEventGpuCrashReport = lazy(() =>
@@ -126,6 +111,142 @@ const LazyEventXrayDiff = lazy(() =>
   }))
 );
 
+const LazyProfilePreviewSection = lazy(() =>
+  import('sentry/views/issueDetails/profilePreviewSection').then(module => ({
+    default: module.ProfilePreviewSection,
+  }))
+);
+
+const LazyEventUserFeedback = lazy(() =>
+  import('sentry/components/events/userFeedback').then(module => ({
+    default: module.EventUserFeedback,
+  }))
+);
+
+const LazyLowValueSpanProblemSection = lazy(() =>
+  import('sentry/views/issueDetails/configurationIssues/lowValueSpanIssues/lowValueSpanProblemSection').then(
+    module => ({default: module.LowValueSpanProblemSection})
+  )
+);
+
+const LazyLowValueSpanTroubleshootingSection = lazy(() =>
+  import('sentry/views/issueDetails/configurationIssues/lowValueSpanIssues/lowValueSpanTroubleshootingSection').then(
+    module => ({default: module.LowValueSpanTroubleshootingSection})
+  )
+);
+
+const LazyEventEvidence = lazy(() =>
+  import('sentry/components/events/eventEvidence').then(module => ({
+    default: module.EventEvidence,
+  }))
+);
+
+const LazyAnrRootCauseSection = lazy(() =>
+  import('sentry/components/events/interfaces/performance/anrRootCauseSection').then(
+    module => ({default: module.AnrRootCauseSection})
+  )
+);
+
+const LazySpanEvidenceSection = lazy(() =>
+  import('sentry/components/events/interfaces/performance/spanEvidence').then(module => ({
+    default: module.SpanEvidenceSection,
+  }))
+);
+
+const LazyCsp = lazy(() =>
+  import('sentry/components/events/interfaces/csp').then(module => ({
+    default: module.Csp,
+  }))
+);
+
+const LazyTemplate = lazy(() =>
+  import('sentry/components/events/interfaces/template').then(module => ({
+    default: module.Template,
+  }))
+);
+
+// Below the fold for an error event, loaded once scrolled near the viewport
+const LazyBreadcrumbsDataSection = lazy(() =>
+  import('sentry/components/events/breadcrumbs/breadcrumbsDataSection').then(module => ({
+    default: module.BreadcrumbsDataSection,
+  }))
+);
+
+const LazyOurlogsSection = lazy(() =>
+  import('sentry/components/events/ourlogs/ourlogsSection').then(module => ({
+    default: module.OurlogsSection,
+  }))
+);
+
+const LazyMetricsSection = lazy(() =>
+  import('sentry/components/events/metrics/metricsSection').then(module => ({
+    default: module.MetricsSection,
+  }))
+);
+
+const LazyEventTraceView = lazy(() =>
+  import('sentry/components/events/interfaces/performance/eventTraceView').then(
+    module => ({default: module.EventTraceView})
+  )
+);
+
+const LazyRequest = lazy(() =>
+  import('sentry/components/events/interfaces/request').then(module => ({
+    default: module.Request,
+  }))
+);
+
+const LazyEventTagsDataSection = lazy(() =>
+  import('sentry/components/events/eventTagsAndScreenshot/tags').then(module => ({
+    default: module.EventTagsDataSection,
+  }))
+);
+
+const LazyEventContexts = lazy(() =>
+  import('sentry/components/events/contexts').then(module => ({
+    default: module.EventContexts,
+  }))
+);
+
+const LazyEventFeatureFlagSection = lazy(() =>
+  import('sentry/components/events/featureFlags/eventFeatureFlagSection').then(
+    module => ({default: module.EventFeatureFlagSection})
+  )
+);
+
+const LazyEventExtraData = lazy(() =>
+  import('sentry/components/events/eventExtraData').then(module => ({
+    default: module.EventExtraData,
+  }))
+);
+
+const LazyEventPackageData = lazy(() =>
+  import('sentry/components/events/packageData').then(module => ({
+    default: module.EventPackageData,
+  }))
+);
+
+const LazyEventAttachments = lazy(() =>
+  import('sentry/components/events/eventAttachments').then(module => ({
+    default: module.EventAttachments,
+  }))
+);
+
+const LazyEventSdk = lazy(() =>
+  import('sentry/components/events/eventSdk').then(module => ({default: module.EventSdk}))
+);
+
+const LazyEventGroupingInfoSection = lazy(() =>
+  import('sentry/components/events/groupingInfo/groupingInfoSection').then(module => ({
+    default: module.EventGroupingInfoSection,
+  }))
+);
+
+// Typed against the real params so a rename fails typecheck, without pulling
+// the explore constants into this chunk.
+const LOGS_DRAWER_PARAM: typeof LOGS_DRAWER_QUERY_PARAM = 'logsDrawer';
+const METRICS_DRAWER_PARAM: typeof METRICS_DRAWER_QUERY_PARAM = 'metricsDrawer';
+
 export interface EventDetailsContentProps {
   group: Group;
   project: Project;
@@ -138,6 +259,8 @@ export function EventDetailsContent({
   project,
 }: Required<Pick<EventDetailsContentProps, 'group' | 'event' | 'project'>>) {
   const organization = useOrganization();
+  const location = useLocation();
+  const {navScrollMargin} = useIssueDetails();
   const investigationsEnabled = useInvestigationsEnabled();
   const tagsRef = useRef<HTMLDivElement>(null);
   const eventEntries = useMemo(() => {
@@ -157,6 +280,25 @@ export function EventDetailsContent({
 
   const issueTypeConfig = getConfigForIssueType(group, group.project);
 
+  const traceId = event.contexts.trace?.trace_id;
+  // The deferred sections below decide for themselves whether to render. These
+  // repeat the cheap part of those checks so a section that will show keeps its
+  // anchor and Jump To entry before its chunk loads.
+  const hasTracePreview =
+    issueTypeConfig.trace.enabled &&
+    !!traceId &&
+    !eventHasSyntheticTrace(event) &&
+    !issueTypeConfig.spanEvidence.enabled;
+  const hasBreadcrumbs =
+    (eventEntries[EntryType.BREADCRUMBS]?.data?.values?.length ?? 0) > 0;
+  const hasContexts = useMemo(() => getOrderedContextItems(event).length > 0, [event]);
+  const hasFeatureFlagSection =
+    group.issueCategory === IssueCategory.ERROR &&
+    (project.hasFlags ||
+      (event.contexts?.flags?.values ?? []).some(
+        flag => typeof flag?.flag === 'string' && typeof flag.result === 'boolean'
+      ));
+
   return (
     <DebugMetaSearchProvider key={event.id}>
       <ErrorBoundary mini>
@@ -165,12 +307,17 @@ export function EventDetailsContent({
       {issueTypeConfig.tags.enabled && (
         <HighlightsDataSection event={event} project={project} />
       )}
-      {isMobilePlatform(project.platform) && (
-        <ProfilePreviewSection event={event} project={project} />
+      {isMobilePlatform(project.platform) && event.contexts?.profile?.profiler_id && (
+        <LazyLoad
+          LazyComponent={LazyProfilePreviewSection}
+          event={event}
+          project={project}
+          loadingFallback={null}
+        />
       )}
       {event.userReport && (
         <FoldSection title={t('User Feedback')} sectionKey={SectionKey.USER_FEEDBACK}>
-          <EventUserFeedback report={event.userReport} />
+          <LazyLoad LazyComponent={LazyEventUserFeedback} report={event.userReport} />
         </FoldSection>
       )}
       {issueTypeConfig.configurationProblem.enabled && (
@@ -178,7 +325,7 @@ export function EventDetailsContent({
           {/* Low-value spans is the only consumer of configurationProblem today;
               the implementation will be generalized once more configuration
               issues opt into this flag. */}
-          <LowValueSpanProblemSection event={event} />
+          <LazyLoad LazyComponent={LazyLowValueSpanProblemSection} event={event} />
         </FoldSection>
       )}
       {issueTypeConfig.configurationTroubleshooting.enabled && (
@@ -189,10 +336,22 @@ export function EventDetailsContent({
           {/* Low-value spans is the only consumer of configurationTroubleshooting
               today; the implementation will be generalized once more
               configuration issues opt into this flag. */}
-          <LowValueSpanTroubleshootingSection event={event} project={project} />
+          <LazyLoad
+            LazyComponent={LazyLowValueSpanTroubleshootingSection}
+            event={event}
+            project={project}
+          />
         </FoldSection>
       )}
-      <EventEvidence event={event} group={group} project={project} />
+      {event.occurrence && (
+        <LazyLoad
+          LazyComponent={LazyEventEvidence}
+          event={event}
+          group={group}
+          project={project}
+          loadingFallback={null}
+        />
+      )}
       {group.issueType === IssueType.UPTIME_DOMAIN_FAILURE && (
         <LazyLoad
           LazyComponent={LazyUptimeAssertionsSection}
@@ -225,18 +384,21 @@ export function EventDetailsContent({
       <EventStackTrace event={event} group={group} projectSlug={projectSlug} />
       <ScreenshotDataSection event={event} projectSlug={project.slug} />
       {isANR && (
-        <TraceStateProvider
-          initialPreferences={DEFAULT_TRACE_VIEW_PREFERENCES}
-          preferencesStorageKey={TRACE_WATERFALL_PREFERENCES_KEY}
-        >
-          <AnrRootCause event={event} organization={organization} />
-        </TraceStateProvider>
+        // The anchor lets the stack trace's suspect frame tag scroll here before
+        // the section has loaded, which is also what brings it into view.
+        <div id={ANR_ROOT_CAUSE_ANCHOR_ID} style={{scrollMarginTop: navScrollMargin}}>
+          <LazyEventSection>
+            <LazyAnrRootCauseSection event={event} organization={organization} />
+          </LazyEventSection>
+        </div>
       )}
       {issueTypeConfig.spanEvidence.enabled && (
-        <SpanEvidenceSection
+        <LazyLoad
+          LazyComponent={LazySpanEvidenceSection}
           event={event as EventTransaction}
           organization={organization}
           projectSlug={project.slug}
+          loadingFallback={null}
         />
       )}
       {issueTypeConfig.regression.enabled && (
@@ -296,43 +458,92 @@ export function EventDetailsContent({
       <EventReplay event={event} group={group} projectSlug={project.slug} />
       {defined(eventEntries[EntryType.CSP]) && (
         <EntryErrorBoundary type={EntryType.CSP}>
-          <Csp event={event} data={eventEntries[EntryType.CSP].data} />
+          <LazyLoad
+            LazyComponent={LazyCsp}
+            event={event}
+            data={eventEntries[EntryType.CSP].data}
+            loadingFallback={null}
+          />
         </EntryErrorBoundary>
       )}
       {defined(eventEntries[EntryType.TEMPLATE]) && (
         <EntryErrorBoundary type={EntryType.TEMPLATE}>
-          <Template event={event} data={eventEntries[EntryType.TEMPLATE].data} />
+          <LazyLoad
+            LazyComponent={LazyTemplate}
+            event={event}
+            data={eventEntries[EntryType.TEMPLATE].data}
+            loadingFallback={null}
+          />
         </EntryErrorBoundary>
       )}
-      <BreadcrumbsDataSection event={event} />
-      <ErrorBoundary mini message={t('There was a problem loading logs.')}>
-        <Feature features="ourlogs-enabled" organization={organization}>
-          <OurlogsSection event={event} group={group} />
-        </Feature>
-      </ErrorBoundary>
-      <ErrorBoundary mini message={t('There was a problem loading metrics.')}>
-        <Feature features="tracemetrics-enabled" organization={organization}>
-          <MetricsSection event={event} />
-        </Feature>
-      </ErrorBoundary>
-      {issueTypeConfig.trace.enabled && event.contexts.trace?.trace_id && (
-        <EventTraceView group={group} event={event} organization={organization} />
+      {hasBreadcrumbs && (
+        <LazyEventSection placeholderSectionKey={SectionKey.BREADCRUMBS}>
+          <LazyBreadcrumbsDataSection event={event} />
+        </LazyEventSection>
+      )}
+      {(traceId || hasReplay) && (
+        <ErrorBoundary mini message={t('There was a problem loading logs.')}>
+          <Feature features="ourlogs-enabled" organization={organization}>
+            <LazyEventSection
+              forceRender={LOGS_DRAWER_PARAM in location.query}
+              ownErrorBoundary={false}
+            >
+              <LazyOurlogsSection event={event} group={group} />
+            </LazyEventSection>
+          </Feature>
+        </ErrorBoundary>
+      )}
+      {traceId && (
+        <ErrorBoundary mini message={t('There was a problem loading metrics.')}>
+          <Feature features="tracemetrics-enabled" organization={organization}>
+            <LazyEventSection
+              forceRender={METRICS_DRAWER_PARAM in location.query}
+              ownErrorBoundary={false}
+            >
+              <LazyMetricsSection event={event} />
+            </LazyEventSection>
+          </Feature>
+        </ErrorBoundary>
+      )}
+      {hasTracePreview && (
+        <LazyEventSection placeholderSectionKey={SectionKey.TRACE}>
+          <LazyEventTraceView group={group} event={event} organization={organization} />
+        </LazyEventSection>
       )}
       {defined(eventEntries[EntryType.REQUEST]) && (
         <EntryErrorBoundary type={EntryType.REQUEST}>
-          <Request event={event} data={eventEntries[EntryType.REQUEST].data} />
+          <LazyEventSection ownErrorBoundary={false}>
+            <LazyRequest event={event} data={eventEntries[EntryType.REQUEST].data} />
+          </LazyEventSection>
         </EntryErrorBoundary>
       )}
       {issueTypeConfig.tags.enabled ? (
-        <Fragment>
-          <EventTagsDataSection event={event} projectSlug={project.slug} ref={tagsRef} />
-        </Fragment>
+        <LazyEventSection placeholderSectionKey={SectionKey.TAGS}>
+          <LazyEventTagsDataSection
+            event={event}
+            projectSlug={project.slug}
+            ref={tagsRef}
+          />
+        </LazyEventSection>
       ) : null}
-      {issueTypeConfig.contexts.enabled && <EventContexts event={event} />}
-      <ErrorBoundary mini message={t('There was a problem loading feature flags.')}>
-        <EventFeatureFlagSection group={group} project={project} event={event} />
-      </ErrorBoundary>
-      <EventExtraData event={event} />
+      {issueTypeConfig.contexts.enabled && hasContexts && (
+        <LazyEventSection placeholderSectionKey={SectionKey.CONTEXTS}>
+          <LazyEventContexts event={event} />
+        </LazyEventSection>
+      )}
+      {hasFeatureFlagSection && (
+        <ErrorBoundary mini message={t('There was a problem loading feature flags.')}>
+          <LazyEventSection
+            placeholderSectionKey={SectionKey.FEATURE_FLAGS}
+            ownErrorBoundary={false}
+          >
+            <LazyEventFeatureFlagSection group={group} project={project} event={event} />
+          </LazyEventSection>
+        </ErrorBoundary>
+      )}
+      <LazyEventSection>
+        <LazyEventExtraData event={event} />
+      </LazyEventSection>
       <EventFlamegraph event={event} project={project} />
       <EventViewHierarchy event={event} project={project} />
       {group.issueCategory === IssueCategory.PREPROD && (
@@ -351,9 +562,15 @@ export function EventDetailsContent({
           />
         </Fragment>
       )}
-      <EventPackageData event={event} />
-      <EventAttachments event={event} project={project} group={group} />
-      <EventSdk sdk={event.sdk} meta={event._meta?.sdk} />
+      <LazyEventSection>
+        <LazyEventPackageData event={event} />
+      </LazyEventSection>
+      <LazyEventSection>
+        <LazyEventAttachments event={event} project={project} group={group} />
+      </LazyEventSection>
+      <LazyEventSection>
+        <LazyEventSdk sdk={event.sdk} meta={event._meta?.sdk} />
+      </LazyEventSection>
       <EventProcessingErrors event={event} project={project} isShare={false} />
       {defined(eventEntries[EntryType.DEBUGMETA]) &&
         !isJavascriptPlatform(event.platform) && (
@@ -375,15 +592,17 @@ export function EventDetailsContent({
           </EntryErrorBoundary>
         )}
       {event.groupID && issueTypeConfig.groupingInfo.enabled && (
-        <EventGroupingInfoSection
-          projectSlug={project.slug}
-          event={event}
-          showGroupingConfig={
-            organization.features.includes('set-grouping-config') &&
-            'groupingConfig' in event
-          }
-          group={group}
-        />
+        <LazyEventSection>
+          <LazyEventGroupingInfoSection
+            projectSlug={project.slug}
+            event={event}
+            showGroupingConfig={
+              organization.features.includes('set-grouping-config') &&
+              'groupingConfig' in event
+            }
+            group={group}
+          />
+        </LazyEventSection>
       )}
       {!hasReplay && (
         <EventRRWebIntegration

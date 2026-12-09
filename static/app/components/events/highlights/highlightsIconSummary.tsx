@@ -17,10 +17,9 @@ import {
   getContextSummary,
   getContextTitle,
 } from 'sentry/components/events/contexts/utils';
-import {
-  modalCss,
-  ScreenshotModal,
-} from 'sentry/components/events/eventTagsAndScreenshot/screenshot/modal';
+import {LazyScreenshotModal} from 'sentry/components/events/eventTagsAndScreenshot/screenshot/lazyScreenshotModal';
+import {modalCss} from 'sentry/components/events/eventTagsAndScreenshot/screenshot/modalCss';
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {ScrollCarousel} from 'sentry/components/scrollCarousel';
 import {Version} from 'sentry/components/version';
 import {VersionHoverCard} from 'sentry/components/versionHoverCard';
@@ -145,7 +144,8 @@ export function HighlightsIconSummary({event, group}: HighlightsIconSummaryProps
                   );
                   openModal(
                     modalProps => (
-                      <ScreenshotModal
+                      <LazyLoad
+                        LazyComponent={LazyScreenshotModal}
                         {...modalProps}
                         projectSlug={group.project.slug}
                         eventAttachment={screenshot}

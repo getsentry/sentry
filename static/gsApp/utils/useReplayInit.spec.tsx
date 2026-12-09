@@ -1,6 +1,13 @@
-import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
+import * as Sentry from '@sentry/react';
 
-import {replayMaskFn, useReplayReady} from 'getsentry/utils/useReplayInit';
+import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+
+import {replayIntegration} from 'getsentry/utils/replayIntegration';
+import {replayMaskFn, useReplayInit, useReplayReady} from 'getsentry/utils/useReplayInit';
+
+jest.mock('getsentry/utils/replayIntegration', () => ({
+  replayIntegration: jest.fn(() => ({name: 'Replay'})),
+}));
 
 describe('useReplayReady', () => {
   it('returns false before the replay integration is registered', () => {
@@ -10,6 +17,38 @@ describe('useReplayReady', () => {
     const {result} = renderHookWithProviders(() => useReplayReady());
 
     expect(result.current).toBe(false);
+  });
+});
+
+describe('useReplayInit', () => {
+  const nodeEnv = process.env.NODE_ENV;
+
+  afterEach(() => {
+    process.env.NODE_ENV = nodeEnv;
+  });
+
+  it('loads the replay SDK on the first interaction, not on mount', async () => {
+    process.env.NODE_ENV = 'production';
+    const client = {
+      addIntegration: jest.fn(),
+      getOptions: () => ({}),
+      on: jest.fn(() => () => {}),
+    };
+    jest
+      .mocked(Sentry.getClient)
+      .mockReturnValue(client as unknown as ReturnType<typeof Sentry.getClient>);
+
+    const {result} = renderHookWithProviders(() => useReplayInit());
+
+    // Let an import that was wrongly started on mount settle
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(replayIntegration).not.toHaveBeenCalled();
+    expect(client.on).toHaveBeenCalledWith('beforeSendEvent', expect.any(Function));
+
+    window.dispatchEvent(new Event('pointerdown'));
+
+    await waitFor(() => expect(result.current).toBe(true));
+    expect(client.addIntegration).toHaveBeenCalledWith({name: 'Replay'});
   });
 });
 

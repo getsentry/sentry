@@ -256,7 +256,11 @@ export function useSortedFilterKeyItems({
     return [...searchKeyItems, ...logicFilterItems];
   }, [disallowLogicalOperators, flatKeys, getFieldDefinition, includeSuggestions]);
 
-  const search = useFuzzySearch(searchableItems, FUZZY_SEARCH_OPTIONS);
+  const search = useFuzzySearch(
+    searchableItems,
+    FUZZY_SEARCH_OPTIONS,
+    Boolean(filterValue)
+  );
 
   const items = useMemo(() => {
     if (!filterValue || !search) {

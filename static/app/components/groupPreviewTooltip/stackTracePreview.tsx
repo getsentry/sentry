@@ -1,17 +1,18 @@
-import {useEffect, useMemo} from 'react';
+import {lazy, useEffect} from 'react';
 
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {
-  getStackTracePreviewData,
-  IssueStackTracePreview,
-} from 'sentry/components/stackTrace/issueStackTrace/issueStackTracePreview';
 import {t} from 'sentry/locale';
 
 import {GroupPreviewHovercard} from './groupPreviewHovercard';
 import {useDelayedLoadingState, usePreviewEvent} from './utils';
+
+const LazyStackTracePreviewContent = lazy(() =>
+  import('./stackTracePreviewContent').then(m => ({default: m.StackTracePreviewContent}))
+);
 
 type StackTracePreviewProps = {
   children: React.ReactNode;
@@ -49,11 +50,6 @@ function StackTracePreviewBody({
     return onUnmount;
   }, [isPending, onRequestBegin, onRequestEnd, onUnmount]);
 
-  const stacktrace = useMemo(
-    () => (data ? getStackTracePreviewData(data)?.stacktrace : null),
-    [data]
-  );
-
   if (isPending) {
     return (
       <NoStackTraceMessage>
@@ -66,22 +62,28 @@ function StackTracePreviewBody({
     return <NoStackTraceMessage>{t('Failed to load stack trace.')}</NoStackTraceMessage>;
   }
 
-  if (stacktrace && data) {
-    return (
-      <Container width="700px">
-        <IssueStackTracePreview
-          event={data}
-          stacktrace={stacktrace}
-          groupingCurrentLevel={groupingCurrentLevel}
-        />
-      </Container>
-    );
-  }
-
-  return (
+  const emptyMessage = (
     <NoStackTraceMessage>
       {t('There is no stack trace available for this issue.')}
     </NoStackTraceMessage>
+  );
+
+  if (!data) {
+    return emptyMessage;
+  }
+
+  return (
+    <LazyLoad
+      LazyComponent={LazyStackTracePreviewContent}
+      loadingFallback={
+        <NoStackTraceMessage>
+          <LoadingIndicator size={32} />
+        </NoStackTraceMessage>
+      }
+      event={data}
+      groupingCurrentLevel={groupingCurrentLevel}
+      emptyMessage={emptyMessage}
+    />
   );
 }
 

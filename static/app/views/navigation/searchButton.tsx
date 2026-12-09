@@ -6,6 +6,7 @@ import {Hotkey} from '@sentry/scraps/hotkey';
 import {Flex} from '@sentry/scraps/layout';
 
 import {toggleCommandPalette} from 'sentry/actionCreators/modal';
+import {preloadGlobalCommandPaletteActions} from 'sentry/components/commandPalette/ui/commandPaletteGlobalActionsLazy';
 import {
   useCommandPaletteDispatch,
   useCommandPaletteState,
@@ -28,6 +29,8 @@ export function useToggleCommandPalette() {
     if (!organization) {
       return;
     }
+    // A failed fetch is left to the component that renders the actions.
+    preloadGlobalCommandPaletteActions().catch(() => {});
     toggleCommandPalette(
       {},
       organization,

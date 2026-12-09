@@ -19,6 +19,11 @@ interface BaseRouteObject {
   handle?: Record<string, unknown> &
     SettingsRouteHandle & {settingsBreadcrumb?: SettingsBreadcrumb};
   /**
+   * A stable route id. Route sections that are loaded on navigation are
+   * mounted under the shell route with a matching id.
+   */
+  id?: string;
+  /**
    * Is a index route
    */
   index?: boolean;

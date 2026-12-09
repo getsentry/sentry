@@ -1,9 +1,7 @@
-import 'echarts/lib/chart/heatmap';
-
 import {Fragment, useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import styled from '@emotion/styled';
 import type {ECharts} from 'echarts';
-import * as echarts from 'echarts/core';
+import type {graphic} from 'echarts/core';
 import type {
   TooltipFormatterCallback,
   TopLevelFormatterParams,
@@ -17,6 +15,7 @@ import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {defaultFormatAxisLabel} from 'sentry/components/charts/components/tooltip';
+import {getLoadedEcharts} from 'sentry/components/charts/echartsRuntime';
 import {
   useChartBoxZoom,
   type BoxZoomPixelBox,
@@ -213,7 +212,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
   const overlayLinesRef = useRef(overlayLines);
   const axesMetaRef = useRef(plottables[0].heatMapSeries.meta);
   const drawnOverlayLinesRef = useRef<{
-    groups: Map<string, echarts.graphic.Group>;
+    groups: Map<string, graphic.Group>;
     nearest: string | null;
   } | null>(null);
   useEffect(() => {
@@ -241,10 +240,17 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
       };
 
       const showOverlayLines = (lines: HeatMapOverlayLine[], nearest: string) => {
+        // echarts has loaded by the time a chart is ready
+        const echartsGraphic = getLoadedEcharts()?.graphic;
+        if (!echartsGraphic) {
+          return;
+        }
+
         if (!drawnOverlayLinesRef.current) {
-          const groups = new Map<string, echarts.graphic.Group>();
+          const groups = new Map<string, graphic.Group>();
           for (const line of lines) {
             const group = createOverlayLineElement(
+              echartsGraphic,
               chartInstance,
               line,
               axesMetaRef.current
@@ -263,7 +269,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
         drawn.groups.forEach((group, name) => {
           const isNearest = name === nearest;
           group.eachChild(child => {
-            if (child instanceof echarts.graphic.Polyline) {
+            if (child instanceof echartsGraphic.Polyline) {
               child.attr('z', isNearest ? 1 : 0);
               child.setStyle({opacity: isNearest ? 1 : MUTED_OVERLAY_LINE_OPACITY});
             }
@@ -583,10 +589,11 @@ const CURSOR_AXIS_POINTER = {
  * Gaps (null values) break the line.
  */
 function createOverlayLineElement(
+  echartsGraphic: typeof graphic,
   chart: ECharts,
   line: HeatMapOverlayLine,
   {xAxis, yAxis}: HeatMapSeries['meta']
-): echarts.graphic.Group {
+): graphic.Group {
   const bucketMs = xAxis.bucketSize * 1000;
   const left = chart.convertToPixel({xAxisIndex: 1}, xAxis.start);
   const right = chart.convertToPixel({xAxisIndex: 1}, xAxis.end);
@@ -612,15 +619,15 @@ function createOverlayLineElement(
     segments.push(segment);
   }
 
-  const group = new echarts.graphic.Group({silent: true});
+  const group = new echartsGraphic.Group({silent: true});
   group.setClipPath(
-    new echarts.graphic.Rect({
+    new echartsGraphic.Rect({
       shape: {x: left, y: top, width: right - left, height: bottom - top},
     })
   );
   for (const points of segments) {
     group.add(
-      new echarts.graphic.Polyline({
+      new echartsGraphic.Polyline({
         silent: true,
         // A separate layer, so drawing the line only repaints its own canvas.
         zlevel: 1,

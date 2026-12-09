@@ -1,7 +1,11 @@
+import {loadPolyfills, loadTemporal} from 'sentry/loadPolyfills';
+
 async function gsAdmin() {
   const [{bootstrap}, {initializeLocale}] = await Promise.all([
     import('sentry/bootstrap'),
     import('sentry/bootstrap/initializeLocale'),
+    loadPolyfills(),
+    loadTemporal(),
   ]);
 
   const config = await bootstrap();

@@ -1,9 +1,9 @@
 import {useEffect, useLayoutEffect, useRef} from 'react';
 import type {RefObject} from 'react';
 import {css, keyframes} from '@emotion/react';
-import {useReducedMotion} from 'framer-motion';
 
 import {baseTheme} from '@sentry/scraps/theme';
+import {useMedia} from '@sentry/scraps/useMedia';
 
 /**
  * Imperative streaming decode animation for Markdown.
@@ -39,7 +39,7 @@ export function useStreamingAnimation(
   containerRef: RefObject<HTMLElement | null>,
   enabled: boolean
 ): void {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useMedia('(prefers-reduced-motion: reduce)');
   useEffect(() => {
     if (!enabled) {
       return;
@@ -113,7 +113,7 @@ export function useTextDecodeAnimation(
   ref: RefObject<HTMLElement | null>,
   key: unknown
 ): void {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useMedia('(prefers-reduced-motion: reduce)');
   const isInitial = useRef(true);
 
   useLayoutEffect(() => {

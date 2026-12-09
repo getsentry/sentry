@@ -152,13 +152,9 @@ const DEFINED_ENV_VARS = {
 };
 
 const swcReactLoaderConfig = (options: {reactCompiler: boolean}): SwcLoaderOptions => ({
-  env: {
-    mode: 'usage',
-    // https://rspack.rs/guide/features/builtin-swc-loader#polyfill-injection
-    coreJs: '3.51.0',
-    targets: packageJson.browserslist.production,
-    shippedProposals: true,
-  },
+  // Syntax lowering only. The few built-ins missing from supported browsers
+  // are feature-detected and loaded from sentry/polyfills in static/app/index.tsx.
+  env: {targets: packageJson.browserslist.production},
   jsc: {
     experimental: {
       plugins: [
@@ -170,38 +166,42 @@ const swcReactLoaderConfig = (options: {reactCompiler: boolean}): SwcLoaderOptio
             autoLabel: DEV_MODE ? 'always' : 'never',
           },
         ],
-        [
-          'swc-plugin-component-annotate',
-          Object.assign(
-            {},
-            {
-              'component-attr': 'data-sentry-component',
-              'element-attr': 'data-sentry-element',
-              'source-file-attr': 'data-sentry-source-file',
-              // Layout and interactive primitives report the component that renders
-              // them, like `IssueActions-Button`, instead of their own name
-              'transparent-components': [
-                'Flex',
-                'Grid',
-                'Container',
-                'Stack',
-                'Button',
-                'LinkButton',
-                'Link',
-                'LinkBase',
-                'ExternalLink',
-                'DropdownButton',
-                'Checkbox',
-                'Radio',
-                'Switch',
-                'Input',
-              ],
-            },
-            // We don't want to add source path attributes in production
-            // as it will unnecessarily bloat the bundle size
-            IS_PRODUCTION ? {} : {'source-path-attr': 'data-sentry-source-path'}
-          ),
-        ],
+        // Skipped in production: the three attributes it adds to every JSX
+        // element were ~1.1MB of the issue details page's JavaScript.
+        ...(IS_PRODUCTION
+          ? []
+          : [
+              [
+                'swc-plugin-component-annotate',
+                Object.assign(
+                  {},
+                  {
+                    'component-attr': 'data-sentry-component',
+                    'element-attr': 'data-sentry-element',
+                    'source-file-attr': 'data-sentry-source-file',
+                    // Layout and interactive primitives report the component that renders
+                    // them, like `IssueActions-Button`, instead of their own name
+                    'transparent-components': [
+                      'Flex',
+                      'Grid',
+                      'Container',
+                      'Stack',
+                      'Button',
+                      'LinkButton',
+                      'Link',
+                      'LinkBase',
+                      'ExternalLink',
+                      'DropdownButton',
+                      'Checkbox',
+                      'Radio',
+                      'Switch',
+                      'Input',
+                    ],
+                  },
+                  {'source-path-attr': 'data-sentry-source-path'}
+                ),
+              ] as [string, Record<string, unknown>],
+            ]),
       ],
     },
     parser: {syntax: 'typescript', tsx: true},
@@ -355,8 +355,9 @@ const appConfig: Configuration = {
       },
       {
         test: /\.(?:svg|png|gif|ico|jpe?g|avif|webp|mp4)$/,
-        type: 'asset',
-        oneOf: [legacyCssAssetRule, {}],
+        // Images imported from JS are always emitted as files. Inlining the
+        // small ones as base64 put every platform icon (~1MB) in the app shell.
+        oneOf: [{...legacyCssAssetRule, type: 'asset'}, {type: 'asset/resource'}],
       },
     ],
   },
@@ -439,6 +440,13 @@ const appConfig: Configuration = {
         'variables.css'
       ),
       'getsentry-images': path.join(staticPrefix, 'images'),
+      // moment-timezone with zone data for 2008-2040 only, instead of 1883-2499
+      'moment-timezone$': path.join(
+        staticPrefix,
+        'app',
+        'utils',
+        'momentTimezoneSlim.cjs'
+      ),
       'getsentry-test': path.join(import.meta.dirname, 'tests', 'js', 'getsentry-test'),
 
       'sentry-test': path.join(import.meta.dirname, 'tests', 'js', 'sentry-test'),
@@ -484,7 +492,7 @@ const appConfig: Configuration = {
     // frontend-versions.json (see sentry.utils.assets). Self-hosted serves them
     // as-is.
     cssFilename: 'entrypoints/[name].css',
-    chunkFilename: 'chunks/[name].[contenthash].js',
+    chunkFilename: 'chunks/[name].[contenthash:8].js',
     sourceMapFilename: 'sourcemaps/[name].[contenthash].js.map',
     assetModuleFilename: 'assets/[name].[contenthash][ext]',
   },
@@ -498,6 +506,9 @@ const appConfig: Configuration = {
       chunks: 'async',
       maxInitialRequests: 10, // (default: 30)
       maxAsyncRequests: 10, // (default: 30)
+      // Only split out shared code when it is big enough to be worth its own
+      // request and its own entry in every route's chunk list
+      minSize: 40_000,
       cacheGroups: {
         // Keep charting in one chunk that only changes when echarts is
         // upgraded, so it stays cached across deploys
@@ -506,6 +517,15 @@ const appConfig: Configuration = {
           name: 'echarts',
           test: /[\\/]node_modules[\\/](echarts|echarts-for-react|zrender)[\\/]/,
           enforce: true,
+        },
+        // Chart types and the canvas renderer that charts register on demand
+        // (see components/charts/echartsExtras). Kept out of the core chunk.
+        echartsExtras: {
+          chunks: 'async',
+          name: 'echarts-extras',
+          priority: 10,
+          enforce: true,
+          test: /[\\/]node_modules[\\/](echarts[\\/]lib[\\/](chart[\\/](heatmap|pie|scatter|treemap)[\\/]|chart[\\/]helper[\\/]LargeSymbolDraw|component[\\/](brush|dataset|visualMap)[\\/]|component[\\/]toolbox[\\/]feature[\\/]Brush|data[\\/]Tree|visual[\\/](VisualMapping|visualSolution|visualDefault)|renderer[\\/]installCanvasRenderer)|zrender[\\/]lib[\\/]canvas[\\/](Painter|Layer|canvas)\.)/,
         },
       },
     },
@@ -876,7 +896,6 @@ if (IS_PRODUCTION) {
   // Enable sentry-webpack-plugin for production builds
   appConfig.plugins?.push(
     sentryWebpackPlugin({
-      applicationKey: 'sentry-spa',
       telemetry: false,
       sourcemaps: {disable: true},
       release: {
@@ -890,8 +909,7 @@ if (IS_PRODUCTION) {
         enabled: false,
       },
       bundleSizeOptimizations: {
-        // This is enabled so that our SDKs send exceptions to Sentry
-        excludeDebugStatements: false,
+        excludeDebugStatements: true,
         excludeReplayIframe: true,
         excludeReplayShadowDom: true,
       },
@@ -976,7 +994,7 @@ const rsbuildConfig: RsbuildConfig = {
         ? appConfig.output.publicPath
         : '/',
     hmr: SHOULD_HOT_MODULE_RELOAD,
-    liveReload: !SENTRY_DEVSERVER_NGROK,
+    liveReload: !SENTRY_DEVSERVER_NGROK && !IS_PRODUCTION,
     // Rsbuild defaults the WebSocket host and port to window.location, which
     // also works when ngrok/Coder terminates HTTPS in front of the dev server.
     client: {overlay: false},

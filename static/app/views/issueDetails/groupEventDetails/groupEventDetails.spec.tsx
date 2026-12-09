@@ -43,6 +43,10 @@ import {
 
 import GroupEventDetails from './groupEventDetails';
 
+jest.mock('sentry/components/lazyRender', () => ({
+  LazyRender: ({children}: {children: React.ReactNode}) => children,
+}));
+
 const TRACE_ID = '797cda4e24844bdc90e0efe741616047';
 
 function GroupEventDetailsWithProvider({groupId}: {groupId: string}) {

@@ -16,7 +16,7 @@ import {useProjects} from 'sentry/utils/useProjects';
 import {parseTraceMetricFromQuery} from 'sentry/views/explore/metrics/utils';
 import type {CrossEvent} from 'sentry/views/explore/queryParams/crossEvent';
 import {makeCrossEvent} from 'sentry/views/explore/spans/crossEvents/utils';
-import {isChartType} from 'sentry/views/insights/common/components/chart';
+import {isChartType} from 'sentry/views/insights/common/components/chartTypes';
 
 import type {
   AskSeerSearchQuery,

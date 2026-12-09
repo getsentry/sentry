@@ -31,6 +31,7 @@ import * as ModuleLayout from 'sentry/views/insights/common/components/moduleLay
 import {ToolRibbon} from 'sentry/views/insights/common/components/ribbon';
 import {useOnboardingProject} from 'sentry/views/insights/common/queries/useOnboardingProject';
 import {OVERVIEW_PAGE_ALLOWED_OPS as BACKEND_OVERVIEW_PAGE_ALLOWED_OPS} from 'sentry/views/insights/pages/backend/settings';
+import {FRONTEND_PLATFORMS} from 'sentry/views/insights/pages/platforms';
 import {useOverviewPageTrackPageload} from 'sentry/views/insights/pages/useOverviewPageTrackAnalytics';
 import {
   generateFrontendOtherPerformanceEventView,
@@ -48,7 +49,7 @@ import {
   ProjectPerformanceType,
 } from 'sentry/views/performance/utils';
 
-import {FRONTEND_PLATFORMS, OVERVIEW_PAGE_ALLOWED_OPS} from './settings';
+import {OVERVIEW_PAGE_ALLOWED_OPS} from './settings';
 
 const DURATION_TOOLTIP = tct(
   'A heuristic measuring when a pageload or navigation completes. Based on whether the initial load of the webpage has become idle. [link:Learn more.]',

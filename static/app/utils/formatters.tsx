@@ -2,7 +2,7 @@ import {t} from 'sentry/locale';
 import type {CommitAuthor} from 'sentry/types/integrations';
 import type {User} from 'sentry/types/user';
 
-import {RATE_UNIT_LABELS, RateUnit} from './discover/fields';
+import {RATE_UNIT_LABELS, RateUnit} from './discover/units';
 import {formatFloat} from './number/formatFloat';
 
 export function userDisplayName(user: User | CommitAuthor, includeEmail = true): string {

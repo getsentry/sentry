@@ -1,6 +1,6 @@
 import {t} from 'sentry/locale';
 import type {Tag} from 'sentry/types/group';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {WidgetType, type GlobalFilter} from 'sentry/views/dashboards/types';
 import {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltConfigs';
 import {SpanFields, type BrowserNavigationType} from 'sentry/views/insights/types';

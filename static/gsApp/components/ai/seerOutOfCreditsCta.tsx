@@ -5,7 +5,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {SeerOutOfCreditsNotice} from 'getsentry/components/ai/seerOutOfCreditsNotice';
 import {useSeerTopUpRequest} from 'getsentry/components/ai/useSeerTopUpRequest';
-import {openSeerAutoTopUpModal} from 'getsentry/views/subscriptionPage/seerWallet/autoTopUpModal';
+import {openSeerAutoTopUpModalLazy} from 'getsentry/views/subscriptionPage/seerWallet/openSeerAutoTopUpModalLazy';
 import {seerWalletAutoTopUpOptions} from 'getsentry/views/subscriptionPage/seerWallet/seerWalletOptions';
 
 export function SeerOutOfCreditsCta({
@@ -43,7 +43,7 @@ export function SeerOutOfCreditsCta({
       escalation={escalation}
       autoReloadEnabled={autoTopUp?.enabled}
       onConfigureAutoReload={() =>
-        openSeerAutoTopUpModal({organization, source: 'notice'})
+        openSeerAutoTopUpModalLazy({organization, source: 'notice'})
       }
       onRequestCredits={() => requestCredits(denialReason)}
       isRequestingCredits={isRequesting}

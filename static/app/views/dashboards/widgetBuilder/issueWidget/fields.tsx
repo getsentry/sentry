@@ -1,5 +1,5 @@
 import type {Aggregation} from 'sentry/utils/discover/fields';
-import {AggregationKey} from 'sentry/utils/fields';
+import {AggregationKey} from 'sentry/utils/fields/keys';
 
 export type ColumnType =
   | 'boolean'

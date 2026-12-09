@@ -1,74 +1,34 @@
-import {lazy} from 'react';
+import {Fragment, lazy} from 'react';
 
 import {LazyLoad} from 'sentry/components/lazyLoad';
+import {Placeholder} from 'sentry/components/placeholder';
+import {makeLazyloadComponent as make} from 'sentry/makeLazyloadComponent';
 import {registerOverride} from 'sentry/overrideRegistry';
 import type {Overrides} from 'sentry/types/overrides';
-import type {OrganizationStatsProps} from 'sentry/views/organizationStats/types';
+import {SUPERUSER_MARQUEE_HEIGHT} from 'sentry/views/navigation/constants';
 
-import {AiConfigureSeerQuotaSidebar} from 'getsentry/components/ai/aiConfigureSeerQuotaSidebar';
-import {AiSetupDataConsent} from 'getsentry/components/ai/AiSetupDataConsent';
-import {SeerOutOfCreditsCta} from 'getsentry/components/ai/seerOutOfCreditsCta';
-import {CronsBillingBanner} from 'getsentry/components/crons/cronsBillingBanner';
-import {DataConsentBanner} from 'getsentry/components/dataConsentBanner';
-import {DataConsentPriorityLearnMore} from 'getsentry/components/dataConsentPriorityLearnMore';
-import {DateRangeQueryLimitFooter} from 'getsentry/components/features/dateRangeQueryLimitFooter';
-import {DisabledAlertWizard} from 'getsentry/components/features/disabledAlertWizard';
-import {DisabledAuthProvider} from 'getsentry/components/features/disabledAuthProvider';
-import {DisabledCustomInboundFilters} from 'getsentry/components/features/disabledCustomInboundFilters';
-import {DisabledDataForwarding} from 'getsentry/components/features/disabledDataForwarding';
-import {DisabledDateRange} from 'getsentry/components/features/disabledDateRange';
-import {DisabledDiscardGroup} from 'getsentry/components/features/disabledDiscardGroup';
-import {DisabledRateLimits} from 'getsentry/components/features/disabledRateLimits';
 import {DisabledSelectorItems} from 'getsentry/components/features/disabledSelectorItems';
-import {PerformanceNewProjectPrompt} from 'getsentry/components/features/performanceNewProjectPrompt';
-import {ProjectPerformanceScoreCard} from 'getsentry/components/features/projectPerformanceScoreCard';
 import {FeedbackInit} from 'getsentry/components/feedbackInit';
 import {InviteMembersButtonCustomization} from 'getsentry/components/inviteMembersButtonCustomization';
-import {LabelWithPowerIcon} from 'getsentry/components/labelWithPowerIcon';
-import {MemberInviteModalCustomization} from 'getsentry/components/memberInviteModalCustomization';
-import {
-  MetricAlertQuotaIcon,
-  MetricAlertQuotaMessage,
-} from 'getsentry/components/metricAlertQuotaMessage';
 import {OrganizationHeader} from 'getsentry/components/organizationHeader';
-import {QuotaExceededAlert} from 'getsentry/components/performance/quotaExceededAlert';
-import {PowerFeatureHovercard} from 'getsentry/components/powerFeatureHovercard';
 import {PrimaryNavSeerConfigReminder} from 'getsentry/components/primaryNavSeerConfigReminder';
-import {ProductSelectionAvailability} from 'getsentry/components/productSelectionAvailability';
-import {ProductUnavailableCTA} from 'getsentry/components/productUnavailableCTA';
 import {ReplayInit} from 'getsentry/components/replayInit';
-import {SignupForm} from 'getsentry/components/signupForm/signupForm';
-import {
-  shouldExcludeOrg,
-  SuperuserWarning,
-} from 'getsentry/components/superuser/superuserWarning';
-import {TryBusinessSidebarItem} from 'getsentry/components/tryBusinessSidebarItem';
+import {shouldExcludeOrg} from 'getsentry/components/superuser/shouldExcludeOrg';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {analyticsInitUser} from 'getsentry/overrides/analyticsInitUser';
 import {DashboardsLimitProvider} from 'getsentry/overrides/dashboardsLimit';
-import {DisabledCustomSymbolSources} from 'getsentry/overrides/disabledCustomSymbolSources';
 import {DisabledMemberTooltip} from 'getsentry/overrides/disabledMemberTooltip';
-import {DisabledMemberView} from 'getsentry/overrides/disabledMemberView';
-import {FirstPartyIntegrationAdditionalCTA} from 'getsentry/overrides/firstPartyIntegrationAdditionalCTA';
-import {FirstPartyIntegrationAlertHook} from 'getsentry/overrides/firstPartyIntegrationAlertHook';
 import {handleGuideUpdate} from 'getsentry/overrides/handleGuideUpdate';
 import {handleMonitorCreated} from 'getsentry/overrides/handleMonitorCreated';
-import {hookIntegrationFeatures} from 'getsentry/overrides/integrationFeatures';
 import {legacyOrganizationRedirectRoutes} from 'getsentry/overrides/legacyOrganizationRedirectRoutes';
-import {MemberListHeader} from 'getsentry/overrides/memberListHeader';
-import {OrganizationMembershipSettingsForm} from 'getsentry/overrides/organizationMembershipSettingsForm';
 import {getOrgRoles} from 'getsentry/overrides/organizationRoles';
-import {OrgStatsBanner} from 'getsentry/overrides/orgStatsBanner';
-import {OrgStatsProfilingBanner} from 'getsentry/overrides/orgStatsProfilingBanner';
 import {rootRoutes} from 'getsentry/overrides/rootRoutes';
-import {ScmGithubMultiOrgInstall} from 'getsentry/overrides/scmGithubMultiOrgInstall';
 import {
   seerSettingsRoutes,
   seerProjectSettingsRoutes,
 } from 'getsentry/overrides/seerSettingsRoutes';
-import {SpikeProtectionProjectSettings} from 'getsentry/overrides/spendVisibility/spikeProtectionProjectSettings';
 import {statsRoutes} from 'getsentry/overrides/statsRoutes';
 import {subscriptionSettingsRoutes} from 'getsentry/overrides/subscriptionSettingsRoutes';
-import {SuperuserAccessCategory} from 'getsentry/overrides/superuserAccessCategory';
 import {useBillingNavigationConfig} from 'getsentry/overrides/useBillingNavigationConfig';
 import {useDashboardDatasetRetentionLimit} from 'getsentry/overrides/useDashboardDatasetRetentionLimit';
 import {useExperiment} from 'getsentry/overrides/useExperiment';
@@ -76,12 +36,8 @@ import {useMetricDetectorLimit} from 'getsentry/overrides/useMetricDetectorLimit
 import {useReplayForCriticalFlow} from 'getsentry/overrides/useReplayForCriticalFlow';
 import {useScmFeatureMeta} from 'getsentry/overrides/useScmFeatureMeta';
 import {rawTrackAnalyticsEvent} from 'getsentry/utils/rawTrackAnalyticsEvent';
-import SeerAutomationTrial from 'getsentry/views/seerAutomation/trial';
+import {hasPerformance, isBizPlanFamily} from 'getsentry/utils/subscriptionChecks';
 
-import {GsBillingCommandPaletteActions} from './components/gsBillingCommandPaletteActions';
-import {PrimaryNavigationQuotaExceeded} from './components/navBillingStatus';
-import {ContinuousProfilingBillingRequirementBanner} from './components/profiling/alerts';
-import {ReplaySettingsAlert} from './components/replaySettingsAlert';
 import {useButtonTracking} from './overrides/useButtonTracking';
 import {useGetMaxRetentionDays} from './overrides/useGetMaxRetentionDays';
 import {
@@ -97,14 +53,387 @@ const DisabledDiscover2Page = lazy(
 
 const DisabledAlertsPage = lazy(() => import('./components/features/disabledAlertsPage'));
 
-const EnhancedOrganizationStats = lazy(() =>
+// Overrides that are not needed for the initial render are fetched the first
+// time they render. Only do this for components that do not wrap children,
+// the fallback replaces them until the chunk loads.
+//
+// Banners and alerts pass NO_LOADER so they do not flash a loading indicator
+// (LazyLoad shows its default indicator when no fallback is given).
+const NO_LOADER = <Fragment />;
+
+const EnhancedOrganizationStats = make(() =>
   import('getsentry/overrides/spendVisibility/enhancedIndex').then(module => ({
     default: module.EnhancedOrganizationStats,
   }))
 );
+const AiSetupDataConsent = make(() =>
+  import('getsentry/components/ai/AiSetupDataConsent').then(module => ({
+    default: module.AiSetupDataConsent,
+  }))
+);
+const CronsBillingBanner = make(
+  () =>
+    import('getsentry/components/crons/cronsBillingBanner').then(module => ({
+      default: module.CronsBillingBanner,
+    })),
+  NO_LOADER
+);
+const DataConsentBanner = make(
+  () =>
+    import('getsentry/components/dataConsentBanner').then(module => ({
+      default: module.DataConsentBanner,
+    })),
+  NO_LOADER
+);
+const DisabledMemberView = make(() =>
+  import('getsentry/overrides/disabledMemberView').then(module => ({
+    default: module.DisabledMemberView,
+  }))
+);
+const FirstPartyIntegrationAdditionalCTA = make(
+  () =>
+    import('getsentry/overrides/firstPartyIntegrationAdditionalCTA').then(module => ({
+      default: module.FirstPartyIntegrationAdditionalCTA,
+    })),
+  NO_LOADER
+);
+const FirstPartyIntegrationAlertHook = make(
+  () =>
+    import('getsentry/overrides/firstPartyIntegrationAlertHook').then(module => ({
+      default: module.FirstPartyIntegrationAlertHook,
+    })),
+  NO_LOADER
+);
+const MemberInviteModalCustomization = make(() =>
+  import('getsentry/components/memberInviteModalCustomization').then(module => ({
+    default: module.MemberInviteModalCustomization,
+  }))
+);
+const MemberListHeader = make(
+  () =>
+    import('getsentry/overrides/memberListHeader').then(module => ({
+      default: module.MemberListHeader,
+    })),
+  NO_LOADER
+);
+const MetricAlertQuotaIcon = make(
+  () =>
+    import('getsentry/components/metricAlertQuotaMessage').then(module => ({
+      default: module.MetricAlertQuotaIcon,
+    })),
+  NO_LOADER
+);
+const MetricAlertQuotaMessage = make(
+  () =>
+    import('getsentry/components/metricAlertQuotaMessage').then(module => ({
+      default: module.MetricAlertQuotaMessage,
+    })),
+  NO_LOADER
+);
+const OrganizationMembershipSettingsForm = make(() =>
+  import('getsentry/overrides/organizationMembershipSettingsForm').then(module => ({
+    default: module.OrganizationMembershipSettingsForm,
+  }))
+);
+const OrgStatsBanner = make(
+  () =>
+    import('getsentry/overrides/orgStatsBanner').then(module => ({
+      default: module.OrgStatsBanner,
+    })),
+  NO_LOADER
+);
+const OrgStatsProfilingBanner = make(
+  () =>
+    import('getsentry/overrides/orgStatsProfilingBanner').then(module => ({
+      default: module.OrgStatsProfilingBanner,
+    })),
+  NO_LOADER
+);
+const ProductSelectionAvailability = make(() =>
+  import('getsentry/components/productSelectionAvailability').then(module => ({
+    default: module.ProductSelectionAvailability,
+  }))
+);
+const ProductUnavailableCTA = make(
+  () =>
+    import('getsentry/components/productUnavailableCTA').then(module => ({
+      default: module.ProductUnavailableCTA,
+    })),
+  NO_LOADER
+);
+const QuotaExceededAlert = make(
+  () =>
+    import('getsentry/components/performance/quotaExceededAlert').then(module => ({
+      default: module.QuotaExceededAlert,
+    })),
+  NO_LOADER
+);
+const ReplaySettingsAlert = make(
+  () =>
+    import('./components/replaySettingsAlert').then(module => ({
+      default: module.ReplaySettingsAlert,
+    })),
+  NO_LOADER
+);
+const ScmGithubMultiOrgInstall = make(() =>
+  import('getsentry/overrides/scmGithubMultiOrgInstall').then(module => ({
+    default: module.ScmGithubMultiOrgInstall,
+  }))
+);
+const SeerAutomationTrial = make(
+  () => import('getsentry/views/seerAutomation/trial'),
+  NO_LOADER
+);
+const SignupForm = make(() =>
+  import('getsentry/components/signupForm/signupForm').then(module => ({
+    default: module.SignupForm,
+  }))
+);
+const SpikeProtectionProjectSettings = make(
+  () =>
+    import('getsentry/overrides/spendVisibility/spikeProtectionProjectSettings').then(
+      module => ({default: module.SpikeProtectionProjectSettings})
+    ),
+  NO_LOADER
+);
 
-function LazyEnhancedOrganizationStats(props: OrganizationStatsProps) {
-  return <LazyLoad LazyComponent={EnhancedOrganizationStats} {...props} />;
+// Only issue pages render this, and it brings the autofix section with it. The
+// fallback is its own loading state.
+const AiConfigureSeerQuotaSidebar = make(
+  () =>
+    import('getsentry/components/ai/aiConfigureSeerQuotaSidebar').then(module => ({
+      default: module.AiConfigureSeerQuotaSidebar,
+    })),
+  <Placeholder height="160px" />
+);
+// Renders nothing until the billing config has loaded, with or without its chunk
+const DisabledAuthProvider = make(
+  () =>
+    import('getsentry/components/features/disabledAuthProvider').then(module => ({
+      default: module.DisabledAuthProvider,
+    })),
+  NO_LOADER
+);
+const DisabledRateLimitsAlert = make(
+  () =>
+    import('getsentry/components/features/disabledRateLimits').then(module => ({
+      default: module.DisabledRateLimitsAlert,
+    })),
+  NO_LOADER
+);
+const DisabledCustomInboundFiltersAlert = make(
+  () =>
+    import('getsentry/components/features/disabledCustomInboundFilters').then(module => ({
+      default: module.DisabledCustomInboundFiltersAlert,
+    })),
+  NO_LOADER
+);
+const SeerOutOfCreditsCta = make(
+  () =>
+    import('getsentry/components/ai/seerOutOfCreditsCta').then(module => ({
+      default: module.SeerOutOfCreditsCta,
+    })),
+  NO_LOADER
+);
+const DataConsentPriorityLearnMore = make(
+  () =>
+    import('getsentry/components/dataConsentPriorityLearnMore').then(module => ({
+      default: module.DataConsentPriorityLearnMore,
+    })),
+  NO_LOADER
+);
+const DateRangeQueryLimitFooter = make(
+  () =>
+    import('getsentry/components/features/dateRangeQueryLimitFooter').then(module => ({
+      default: module.DateRangeQueryLimitFooter,
+    })),
+  NO_LOADER
+);
+const DisabledAlertWizard = make(
+  () =>
+    import('getsentry/components/features/disabledAlertWizard').then(module => ({
+      default: module.DisabledAlertWizard,
+    })),
+  NO_LOADER
+);
+const DisabledDataForwarding = make(
+  () =>
+    import('getsentry/components/features/disabledDataForwarding').then(module => ({
+      default: module.DisabledDataForwarding,
+    })),
+  NO_LOADER
+);
+// The absolute date picker only renders after the selector is opened.
+const DisabledDateRange = make(
+  () =>
+    import('getsentry/components/features/disabledDateRange').then(module => ({
+      default: module.DisabledDateRange,
+    })),
+  NO_LOADER
+);
+const DisabledDiscardGroup = make(
+  () =>
+    import('getsentry/components/features/disabledDiscardGroup').then(module => ({
+      default: module.DisabledDiscardGroup,
+    })),
+  NO_LOADER
+);
+const PerformanceNewProjectPrompt = make(
+  () =>
+    import('getsentry/components/features/performanceNewProjectPrompt').then(module => ({
+      default: module.PerformanceNewProjectPrompt,
+    })),
+  NO_LOADER
+);
+const ProjectPerformanceScoreCard = make(
+  () =>
+    import('getsentry/components/features/projectPerformanceScoreCard').then(module => ({
+      default: module.ProjectPerformanceScoreCard,
+    })),
+  NO_LOADER
+);
+const DisabledCustomSymbolSources = make(
+  () =>
+    import('getsentry/overrides/disabledCustomSymbolSources').then(module => ({
+      default: module.DisabledCustomSymbolSources,
+    })),
+  NO_LOADER
+);
+const SuperuserAccessCategory = make(
+  () =>
+    import('getsentry/overrides/superuserAccessCategory').then(module => ({
+      default: module.SuperuserAccessCategory,
+    })),
+  NO_LOADER
+);
+// The marquee pushes the page down, so hold its place while it loads.
+const SuperuserWarning = make(
+  () =>
+    import('getsentry/components/superuser/superuserWarning').then(module => ({
+      default: module.SuperuserWarning,
+    })),
+  <div style={{height: SUPERUSER_MARQUEE_HEIGHT}} />
+);
+const GsBillingCommandPaletteActions = make(
+  () =>
+    import('./components/gsBillingCommandPaletteActions').then(module => ({
+      default: module.GsBillingCommandPaletteActions,
+    })),
+  NO_LOADER
+);
+const ContinuousProfilingBillingRequirementBanner = make(
+  () =>
+    import('./components/profiling/alerts').then(module => ({
+      default: module.ContinuousProfilingBillingRequirementBanner,
+    })),
+  NO_LOADER
+);
+const IntegrationFeatures = make(
+  () =>
+    import('getsentry/overrides/integrationFeatures').then(module => ({
+      default: module.IntegrationFeatures,
+    })),
+  NO_LOADER
+);
+const IntegrationFeatureList = make(
+  () =>
+    import('getsentry/overrides/integrationFeatures').then(module => ({
+      default: module.FeatureList,
+    })),
+  NO_LOADER
+);
+const integrationFeatureGates = {
+  IntegrationFeatures,
+  FeatureList: IntegrationFeatureList,
+};
+
+// Wrappers render their children untouched until the upsell chrome arrives.
+// LazyLoad retries a failed fetch and keeps a failure from taking the page down.
+const LazyPowerFeatureHovercard = lazy(() =>
+  import('getsentry/components/powerFeatureHovercard').then(module => ({
+    default: module.PowerFeatureHovercard,
+  }))
+);
+function PowerFeatureHovercard(
+  props: React.ComponentProps<typeof LazyPowerFeatureHovercard>
+) {
+  return (
+    <LazyLoad
+      LazyComponent={LazyPowerFeatureHovercard}
+      loadingFallback={props.children ?? null}
+      {...props}
+    />
+  );
+}
+const LazyLabelWithPowerIcon = lazy(() =>
+  import('getsentry/components/labelWithPowerIcon').then(module => ({
+    default: module.LabelWithPowerIcon,
+  }))
+);
+function LabelWithPowerIcon(props: React.ComponentProps<typeof LazyLabelWithPowerIcon>) {
+  // Labels without an id never get an icon
+  if (props.id === undefined) {
+    return props.children;
+  }
+  return (
+    <LazyLoad
+      LazyComponent={LazyLabelWithPowerIcon}
+      loadingFallback={props.children ?? null}
+      {...props}
+    />
+  );
+}
+
+const LazyTryBusinessSidebarItem = make(
+  () =>
+    import('getsentry/components/tryBusinessSidebarItem').then(module => ({
+      default: module.TryBusinessSidebarItem,
+    })),
+  NO_LOADER
+);
+/**
+ * Business plans with performance and plans that cannot self serve never see
+ * the item, so they never fetch it. A `#try-business` link is the exception:
+ * the item opens the upsell modal for it on every plan, shown or not.
+ */
+function TryBusinessSidebarItem(
+  props: React.ComponentProps<typeof LazyTryBusinessSidebarItem>
+) {
+  const subscription = useSubscription({organization: props.organization});
+  if (!subscription) {
+    return null;
+  }
+  const isHidden =
+    !subscription.canSelfServe ||
+    (hasPerformance(subscription.planDetails) &&
+      isBizPlanFamily(subscription.planDetails));
+  if (isHidden && document.location.hash !== '#try-business') {
+    return null;
+  }
+  return <LazyTryBusinessSidebarItem {...props} />;
+}
+
+const LazyPrimaryNavigationQuotaExceeded = make(
+  () =>
+    import('./components/navBillingStatus').then(module => ({
+      default: module.PrimaryNavigationQuotaExceeded,
+    })),
+  NO_LOADER
+);
+/**
+ * The billing status item only shows once a category has exceeded its quota.
+ */
+function PrimaryNavigationQuotaExceeded(
+  props: React.ComponentProps<typeof LazyPrimaryNavigationQuotaExceeded>
+) {
+  const subscription = useSubscription();
+  const hasExceededCategory =
+    !!subscription?.canSelfServe &&
+    Object.values(subscription.categories ?? {}).some(history => history?.usageExceeded);
+  if (!hasExceededCategory) {
+    return null;
+  }
+  return <LazyPrimaryNavigationQuotaExceeded {...props} />;
 }
 
 const GETSENTRY_OVERRIDES: Partial<Overrides> = {
@@ -221,7 +550,7 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
   'component:disabled-custom-symbol-sources': () => DisabledCustomSymbolSources,
   'component:org-stats-banner': () => OrgStatsBanner,
   'component:org-stats-profiling-banner': () => OrgStatsProfilingBanner,
-  'component:enhanced-org-stats': () => LazyEnhancedOrganizationStats,
+  'component:enhanced-org-stats': () => EnhancedOrganizationStats,
   'component:explore-quota-exceeded-alert': () => QuotaExceededAlert,
   'component:first-party-integration-alert': () => FirstPartyIntegrationAlertHook,
   'component:first-party-integration-additional-cta': () =>
@@ -261,10 +590,22 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
 
   'feature-disabled:discard-groups': p => <DisabledDiscardGroup {...p} />,
   'feature-disabled:data-forwarding': p => <DisabledDataForwarding {...p} />,
-  'feature-disabled:rate-limits': p => <DisabledRateLimits {...p} />,
+  'feature-disabled:rate-limits': p =>
+    typeof p.children === 'function'
+      ? p.children({
+          ...p,
+          renderDisabled: props => <DisabledRateLimitsAlert {...props} />,
+        })
+      : p.children,
   'feature-disabled:sso-basic': p => <DisabledAuthProvider {...p} />,
   'feature-disabled:sso-saml2': p => <DisabledAuthProvider {...p} />,
-  'feature-disabled:custom-inbound-filters': p => <DisabledCustomInboundFilters {...p} />,
+  'feature-disabled:custom-inbound-filters': p =>
+    typeof p.children === 'function'
+      ? p.children({
+          ...p,
+          renderDisabled: props => <DisabledCustomInboundFiltersAlert {...props} />,
+        })
+      : p.children,
   'feature-disabled:discover2-sidebar-item': p =>
     typeof p.children === 'function' ? p.children(p) : p.children,
   'feature-disabled:performance-new-project': p => (
@@ -329,7 +670,7 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
    * Augment integration installation modals with feature grouping based on
    * plan availability
    */
-  'integrations:feature-gates': hookIntegrationFeatures,
+  'integrations:feature-gates': () => integrationFeatureGates,
 };
 
 // NOTE(ts): We modify the signature of Object.entries here so that we can

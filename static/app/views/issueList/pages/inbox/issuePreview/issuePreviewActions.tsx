@@ -20,10 +20,8 @@ import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {GroupActions} from 'sentry/views/issueDetails/actions/index';
-import {
-  issueAndEventToMarkdown,
-  useActiveThreadId,
-} from 'sentry/views/issueDetails/hooks/useCopyIssueDetails';
+import {issueAndEventToMarkdown} from 'sentry/views/issueDetails/hooks/issueAndEventToMarkdown';
+import {useActiveThreadId} from 'sentry/views/issueDetails/hooks/useCopyIssueDetails';
 import {useInvalidateInboxQueries} from 'sentry/views/issueList/pages/inbox/useInvalidateInboxQueries';
 
 import {getCodingAgentLinks, type LocalCodingAgent} from './codingAgentLinks';

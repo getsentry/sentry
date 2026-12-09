@@ -19,7 +19,8 @@ import {toast} from '@sentry/scraps/toast';
 import * as pipelineModal from 'sentry/components/pipeline/modal';
 import {trackAnalytics} from 'sentry/utils/analytics';
 
-import {openConnectScmModal, useConnectScmModalFromUrl} from './connectScmModal';
+import {openConnectScmModal} from './connectScmModal';
+import {useConnectScmModalFromUrl} from './useConnectScmModalFromUrl';
 
 jest.mock('sentry/utils/analytics');
 

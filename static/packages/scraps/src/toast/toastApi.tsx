@@ -1,14 +1,15 @@
 import type {ReactNode} from 'react';
-import {toast as sonnerToast} from 'sonner';
 
 import {checkOverlayHostMounted} from '../overlayHosts';
 
+import {hasRequestedSonner, withSonnerToast} from './sonnerRuntime';
 import {Toast} from './toast';
 import type {ToastOptions, ToastVariant} from './types';
 
 type ToastId = string | number;
 
 const activeToastIds = new Map<ToastVariant, Set<ToastId>>();
+let generatedToastIds = 0;
 
 function removeActiveToast(variant: ToastVariant, toastId: ToastId) {
   const ids = activeToastIds.get(variant);
@@ -27,7 +28,7 @@ function dismissOtherVariants(variant: ToastVariant, toastIdToUpdate?: ToastId) 
 
     for (const toastId of ids) {
       if (toastId !== toastIdToUpdate) {
-        sonnerToast.dismiss(toastId);
+        withSonnerToast(sonnerToast => sonnerToast.dismiss(toastId));
       }
     }
     activeToastIds.delete(activeVariant);
@@ -40,27 +41,32 @@ function show(variant: ToastVariant, message: ReactNode, options: ToastOptions =
 
   dismissOtherVariants(variant, id);
 
-  const toastId = sonnerToast.custom(
-    renderedToastId => (
-      <Toast
-        variant={variant}
-        message={message}
-        action={action}
-        onDismiss={() => sonnerToast.dismiss(renderedToastId)}
-      />
-    ),
-    {
-      duration,
-      onDismiss: dismissedToast => {
-        removeActiveToast(variant, dismissedToast.id);
-        onDismiss?.();
-      },
-      onAutoClose: dismissedToast => {
-        removeActiveToast(variant, dismissedToast.id);
-        onDismiss?.();
-      },
-      ...(id === undefined ? {} : {id}),
-    }
+  // Sonner loads on the first toast, so the id is assigned here instead of by sonner.
+  const toastId = id ?? `scraps-toast-${++generatedToastIds}`;
+
+  withSonnerToast(sonnerToast =>
+    sonnerToast.custom(
+      renderedToastId => (
+        <Toast
+          variant={variant}
+          message={message}
+          action={action}
+          onDismiss={() => sonnerToast.dismiss(renderedToastId)}
+        />
+      ),
+      {
+        duration,
+        onDismiss: dismissedToast => {
+          removeActiveToast(variant, dismissedToast.id);
+          onDismiss?.();
+        },
+        onAutoClose: dismissedToast => {
+          removeActiveToast(variant, dismissedToast.id);
+          onDismiss?.();
+        },
+        id: toastId,
+      }
+    )
   );
 
   const ids = activeToastIds.get(variant) ?? new Set<ToastId>();
@@ -81,6 +87,9 @@ export const toast = {
   /** Dismisses every toast. */
   dismiss: () => {
     activeToastIds.clear();
-    return sonnerToast.dismiss();
+    // Nothing to dismiss, and no reason to fetch sonner, before the first toast.
+    if (hasRequestedSonner()) {
+      withSonnerToast(sonnerToast => sonnerToast.dismiss());
+    }
   },
 };

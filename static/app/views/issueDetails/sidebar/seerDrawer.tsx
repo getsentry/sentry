@@ -1,9 +1,9 @@
-import {useCallback} from 'react';
+import {lazy, useCallback} from 'react';
 import {parseAsBoolean, parseAsString, useQueryStates} from 'nuqs';
 
 import {useDrawer} from '@sentry/scraps/drawer';
 
-import {SeerDrawer} from 'sentry/components/events/autofix/v3/drawer';
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
@@ -13,6 +13,12 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {hasAutofixPage, makeSeerLocation} from 'sentry/views/issueDetails/autofix/utils';
+
+const LazySeerDrawer = lazy(() =>
+  import('sentry/components/events/autofix/v3/drawer').then(m => ({
+    default: m.SeerDrawer,
+  }))
+);
 
 export const useOpenSeerDrawer = ({group, project}: {group: Group; project: Project}) => {
   const {openDrawer} = useDrawer();
@@ -42,26 +48,29 @@ export const useOpenSeerDrawer = ({group, project}: {group: Group; project: Proj
     const issueBaseUrl = normalizeUrl(
       `/organizations/${organization.slug}/issues/${group.id}/`
     );
-    openDrawer(() => <SeerDrawer group={group} project={project} />, {
-      ariaLabel: t('Seer drawer'),
-      drawerKey: 'seer-autofix-drawer',
-      drawerWidth: '80%',
-      drawerMaxWidth: '1600px',
-      resizable: true,
-      mode: 'passive',
-      shouldCloseOnLocationChange: nextLocation => {
-        const nextPath = nextLocation.pathname.endsWith('/')
-          ? nextLocation.pathname
-          : `${nextLocation.pathname}/`;
-        return !nextPath.startsWith(issueBaseUrl);
-      },
-      onClose: () => {
-        void setDrawerQuery(
-          {seerDrawer: null, seerDrawerAction: null},
-          {history: 'replace'}
-        );
-      },
-    });
+    openDrawer(
+      () => <LazyLoad LazyComponent={LazySeerDrawer} group={group} project={project} />,
+      {
+        ariaLabel: t('Seer drawer'),
+        drawerKey: 'seer-autofix-drawer',
+        drawerWidth: '80%',
+        drawerMaxWidth: '1600px',
+        resizable: true,
+        mode: 'passive',
+        shouldCloseOnLocationChange: nextLocation => {
+          const nextPath = nextLocation.pathname.endsWith('/')
+            ? nextLocation.pathname
+            : `${nextLocation.pathname}/`;
+          return !nextPath.startsWith(issueBaseUrl);
+        },
+        onClose: () => {
+          void setDrawerQuery(
+            {seerDrawer: null, seerDrawerAction: null},
+            {history: 'replace'}
+          );
+        },
+      }
+    );
 
     if (!seerDrawer) {
       void setDrawerQuery({seerDrawer: true}, {history: 'push'});

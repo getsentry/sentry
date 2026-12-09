@@ -1,15 +1,26 @@
-import {IconChevron} from '@sentry/icons/chevron';
+import {lazy, Suspense} from 'react';
 
-import {CompactSelect} from '@sentry/scraps/compactSelect';
+import {Button} from '@sentry/scraps/button';
 import type {SelectKey, SingleSelectProps} from '@sentry/scraps/compactSelect';
 import {Container, Flex} from '@sentry/scraps/layout';
 import type {LinkProps} from '@sentry/scraps/link';
-import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 import {BreadcrumbItemLink} from './breadcrumbItemLink';
+import type {BreadcrumbItemSelectMenuProps} from './breadcrumbItemSelectMenu';
+import {BREADCRUMB_SELECT_TRIGGER_PROPS} from './breadcrumbItemSelectTrigger';
 import {BreadcrumbLeadingSlot} from './breadcrumbLeadingSlot';
+
+// The select brings the whole listbox stack, which only pages with a select
+// crumb need. `lazy` erases the generic, so it is restored here.
+const BreadcrumbItemSelectMenu = lazy(() =>
+  import('./breadcrumbItemSelectMenu').then(module => ({
+    default: module.BreadcrumbItemSelectMenu,
+  }))
+) as <Value extends SelectKey>(
+  props: BreadcrumbItemSelectMenuProps<Value>
+) => React.ReactNode;
 
 export type BreadcrumbItemSelectProps<Value extends SelectKey = string> = Pick<
   Extract<SingleSelectProps<Value>, {clearable?: false}>,
@@ -57,22 +68,23 @@ export function BreadcrumbItemSelect<Value extends SelectKey = string>({
           to={to}
         />
       )}
-      <CompactSelect
-        {...props}
-        options={options}
-        value={value}
-        onChange={onChange}
-        size="sm"
-        trigger={triggerProps => (
-          <OverlayTrigger.IconButton
-            {...triggerProps}
+      <Suspense
+        fallback={
+          <Button
+            {...BREADCRUMB_SELECT_TRIGGER_PROPS}
             aria-label={t('Switch %s', selectedLabel)}
-            size="zero"
-            variant="transparent"
-            icon={<IconChevron size="xs" direction="down" />}
+            aria-haspopup="listbox"
           />
-        )}
-      />
+        }
+      >
+        <BreadcrumbItemSelectMenu
+          {...props}
+          options={options}
+          value={value}
+          onChange={onChange}
+          triggerLabel={t('Switch %s', selectedLabel)}
+        />
+      </Suspense>
     </Flex>
   );
 }

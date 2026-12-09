@@ -8,7 +8,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {WildcardOperators} from 'sentry/components/searchSyntax/parser';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import type {SearchBarData} from 'sentry/views/dashboards/datasetConfig/base';
 import {WidgetType, type GlobalFilter} from 'sentry/views/dashboards/types';
 import {SpanFields} from 'sentry/views/insights/types';

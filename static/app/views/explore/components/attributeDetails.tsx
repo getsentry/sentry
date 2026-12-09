@@ -2,8 +2,8 @@ import type {ReactNode} from 'react';
 import styled from '@emotion/styled';
 
 import {AttributeDescription} from 'sentry/components/attributes/attributeDescription';
-import type {FieldKind} from 'sentry/utils/fields';
 import {DEFAULT_ATTRIBUTE_DESCRIPTION, getFieldDefinition} from 'sentry/utils/fields';
+import type {FieldKind} from 'sentry/utils/fields/types';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 
 interface AttributeDetailsProps {

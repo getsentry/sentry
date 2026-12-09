@@ -1,6 +1,5 @@
 import type {ComponentProps} from 'react';
 import {Fragment, useState} from 'react';
-import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -177,11 +176,4 @@ const AttachmentComponentWrapper = styled('div')`
     object-fit: contain;
     border-radius: ${p => p.theme.radius.md};
   }
-`;
-
-export const modalCss = css`
-  width: auto;
-  height: 100%;
-  max-width: min(90vw, 1500px);
-  margin-top: 0 !important;
 `;

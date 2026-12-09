@@ -13,10 +13,11 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {getDemoWalkthroughTasks} from 'sentry/utils/demoMode/guides';
+import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {makeAutomationCreatePathname} from 'sentry/views/automations/pathnames';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
-import {getPerformanceBaseUrl} from 'sentry/views/performance/utils';
+import {DOMAIN_VIEW_BASE_URL} from 'sentry/views/insights/pages/settings';
 import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {filterSupportedTasks} from './filterSupportedTasks';
@@ -78,7 +79,9 @@ function getOnboardingTasks({
   organization,
   projects,
 }: Options): OnboardingTaskDescriptor[] {
-  const performanceUrl = `${getPerformanceBaseUrl(organization.slug, 'frontend')}/`;
+  const performanceUrl = normalizeUrl(
+    `/organizations/${organization.slug}/${DOMAIN_VIEW_BASE_URL}/frontend/`
+  );
 
   if (isDemoModeActive()) {
     return [

@@ -5,7 +5,13 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {TagsFixture} from 'sentry-fixture/tags';
 
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -13,6 +19,17 @@ import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {EventDetailsHeader} from './eventDetailsHeader';
 import {EventGraph} from './eventGraph';
 import {GroupDataContextProvider} from './groupDataContext';
+
+jest.mock('echarts-for-react/lib/core', () => {
+  return jest.fn(() => <div>echarts mock</div>);
+});
+
+// The test setup has already loaded echarts, which makes the graph skip its
+// static preview. Start every test like a page that has not loaded it yet.
+jest.mock('sentry/components/charts/echartsRuntime', () => ({
+  ...jest.requireActual('sentry/components/charts/echartsRuntime'),
+  getLoadedEcharts: jest.fn(),
+}));
 
 describe('EventGraph', () => {
   const organization = OrganizationFixture();
@@ -149,6 +166,36 @@ describe('EventGraph', () => {
         },
       })
     );
+  });
+
+  it('draws a static preview until the graph is interacted with', async () => {
+    jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600);
+
+    render(
+      <GroupDataContextProvider group={group} project={group.project}>
+        <EventGraph {...defaultProps} />
+      </GroupDataContextProvider>,
+      {
+        organization,
+
+        initialRouterConfig: {
+          location: {
+            pathname: '/organizations/org-slug/issues/group-id/',
+            query: {statsPeriod: '14d'},
+          },
+        },
+      }
+    );
+
+    const preview = await screen.findByTestId('event-graph-preview');
+    // The y-axis runs from 0 to the next round number above the largest bar
+    expect(within(preview).getByText('0')).toBeInTheDocument();
+    expect(within(preview).getByText('400')).toBeInTheDocument();
+    expect(screen.queryByText('echarts mock')).not.toBeInTheDocument();
+
+    await userEvent.hover(preview);
+
+    expect(await screen.findByText('echarts mock')).toBeInTheDocument();
   });
 
   it('allows filtering by environment, and shows unfiltered stats', async () => {

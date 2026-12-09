@@ -21,7 +21,7 @@ import {ExploreCharts} from 'sentry/views/explore/spans/charts';
 import {canShareChart} from 'sentry/views/explore/spans/sharedChartAggregates';
 import {defaultVisualizes} from 'sentry/views/explore/spans/spansQueryParams';
 import {SpansQueryParamsProvider} from 'sentry/views/explore/spans/spansQueryParamsProvider';
-import {ChartType} from 'sentry/views/insights/common/components/chart';
+import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 import type {SortedTimeSeries} from 'sentry/views/insights/common/queries/useSortedTimeSeries';
 
 jest.mock('echarts-for-react/lib/core', () => {

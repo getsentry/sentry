@@ -16,7 +16,7 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Count} from 'sentry/components/count';
-import {deviceNameMapper} from 'sentry/components/deviceName';
+import {DeviceName} from 'sentry/components/deviceName';
 import {Duration} from 'sentry/components/duration';
 import {ContextIcon} from 'sentry/components/events/contexts/contextIcon';
 import {FileSize} from 'sentry/components/fileSize';
@@ -768,7 +768,11 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
   device: {
     renderFunc: data => {
       if (typeof data.device === 'string') {
-        return <Container>{deviceNameMapper(data.device) || data.device}</Container>;
+        return (
+          <Container>
+            <DeviceName value={data.device} />
+          </Container>
+        );
       }
 
       return <Container>{emptyValue}</Container>;

@@ -107,7 +107,13 @@ describe('ActivityDrawer', () => {
     });
     renderDrawer();
 
-    const editor = await screen.findByRole('combobox', {name: 'Add a comment'});
+    // The composer only loads once the placeholder is hovered or focused.
+    await userEvent.hover(await screen.findByRole('combobox', {name: 'Add a comment'}));
+    const editor = await waitFor(() => {
+      const element = screen.getByRole('combobox', {name: 'Add a comment'});
+      expect(element).toHaveAttribute('contenteditable');
+      return element;
+    });
     // user-event does not yet recognize contenteditable="plaintext-only".
     editor.setAttribute('contenteditable', 'true');
     await userEvent.type(editor, comment);
@@ -119,7 +125,7 @@ describe('ActivityDrawer', () => {
 
     await userEvent.click(screen.getByRole('button', {name: 'Comment Actions'}));
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'Edit'}));
-    const editInput = screen.getByRole('combobox', {name: 'Edit comment'});
+    const editInput = await screen.findByRole('combobox', {name: 'Edit comment'});
     editInput.setAttribute('contenteditable', 'true');
     await userEvent.clear(editInput);
     await userEvent.type(editInput, 'Updated comment');

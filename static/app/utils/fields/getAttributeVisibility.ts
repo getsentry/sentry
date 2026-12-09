@@ -1,8 +1,9 @@
-import {ATTRIBUTE_SEARCH_METADATA} from '@sentry/conventions/attributes/search';
-
 import {prettifyTagKey} from 'sentry/utils/fields';
 
-import {getAttributeSearchMetadata} from './getAttributeSearchMetadata';
+import {
+  ATTRIBUTE_SEARCH_METADATA,
+  getAttributeSearchMetadata,
+} from './getAttributeSearchMetadata';
 import {getAttributeSearchDeprecationAliases} from './getAttributeSearchSecondaryAliases';
 
 const internalAttributeKeys = new Set(

@@ -1,4 +1,4 @@
-import {WebVital} from 'sentry/utils/fields';
+import {WebVital} from 'sentry/utils/fields/keys';
 
 export const EAP_WEB_VITALS = [
   WebVital.FCP,

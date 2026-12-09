@@ -24,7 +24,7 @@ function ToastTestProviders({children}: {children: ReactNode}) {
 }
 
 afterEach(() => {
-  act(() => void toast.dismiss());
+  act(() => toast.dismiss());
 });
 
 describe('Toast', () => {
@@ -72,7 +72,7 @@ describe('Toast', () => {
     expect(screen.getByText('Second error')).toBeInTheDocument();
     expect(screen.getByText('Third error')).toBeInTheDocument();
 
-    act(() => void toast.dismiss());
+    act(() => toast.dismiss());
 
     await waitFor(() => {
       expect(screen.queryByText('First error')).not.toBeInTheDocument();
@@ -202,7 +202,7 @@ describe('Toast', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Persistent');
 
     unmount();
-    act(() => void toast.dismiss());
+    act(() => toast.dismiss());
     render(<div />, {wrapper: ToastTestProviders});
     act(() => void toast.success('New notification', {duration: Infinity}));
 

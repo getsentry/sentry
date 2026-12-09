@@ -2,8 +2,6 @@ import type {Location} from 'history';
 
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 
-import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
-import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {t} from 'sentry/locale';
 import type {EventTransaction, Level} from 'sentry/types/event';
 import type {Organization} from 'sentry/types/organization';
@@ -15,7 +13,14 @@ import type {AttributesTreeContent} from 'sentry/views/explore/components/traceI
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {fixJson} from 'sentry/views/explore/replays/detail/network/truncateJson/fixJson';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
-import {makeTracesPathname} from 'sentry/views/traces/pathnames';
+
+import {
+  formatSearchFilterValue,
+  getSearchInExploreTarget,
+  TraceDrawerActionKind,
+} from './searchInExplore';
+
+export {getSearchInExploreTarget, TraceDrawerActionKind};
 
 export function getProfileMeta(event: EventTransaction | null) {
   const profileId = event?.contexts?.profile?.profile_id;
@@ -29,67 +34,6 @@ export function getProfileMeta(event: EventTransaction | null) {
     return {profiler_id: profilerId, start: start.toISOString(), end: end.toISOString()};
   }
   return null;
-}
-
-export enum TraceDrawerActionKind {
-  INCLUDE = 'include',
-  EXCLUDE = 'exclude',
-  GREATER_THAN = 'greater_than',
-  LESS_THAN = 'less_than',
-}
-
-// TODO(constantinius): Hoist literal-value handling into MutableSearch so UI-added
-// filter values cannot be interpreted as search syntax by default.
-function escapeSearchQuotedValue(value: string) {
-  return value.replace(/"/g, '\\"');
-}
-
-function formatSearchFilterValue(value: string | null) {
-  if (value === null) {
-    return '';
-  }
-
-  if (
-    (value.startsWith('[') && value.endsWith(']')) ||
-    (value.startsWith('"') && value.endsWith('"'))
-  ) {
-    return `"${escapeSearchQuotedValue(value)}"`;
-  }
-  return value;
-}
-
-export function getSearchInExploreTarget(
-  organization: Organization,
-  location: Location,
-  projectIds: string | string[] | undefined,
-  key: string,
-  value: string | null,
-  kind: TraceDrawerActionKind
-) {
-  const {start, end, statsPeriod} = normalizeDateTimeParams(location.query);
-  const search = new MutableSearch('');
-  const filterValue = formatSearchFilterValue(value);
-
-  if (kind === TraceDrawerActionKind.INCLUDE) {
-    search.setFilterValues(key, [filterValue]);
-  } else if (kind === TraceDrawerActionKind.EXCLUDE) {
-    search.setFilterValues(`!${key}`, [filterValue]);
-  } else if (kind === TraceDrawerActionKind.GREATER_THAN) {
-    search.setFilterValues(key, [`>${value}`]);
-  } else {
-    search.setFilterValues(key, [`<${value}`]);
-  }
-
-  return {
-    pathname: makeTracesPathname({organization, path: '/'}),
-    query: {
-      start,
-      end,
-      statsPeriod,
-      query: search.formatString(),
-      project: projectIds ? projectIds : ALL_ACCESS_PROJECTS,
-    },
-  };
 }
 
 // Sort attributes alphabetically, prioritizing sentry.* in raw mode and span.* otherwise.

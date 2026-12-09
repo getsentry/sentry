@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import type Fuse from 'fuse.js/basic';
 import type {IFuseOptions} from 'fuse.js/basic';
 
@@ -29,15 +29,31 @@ async function createFuzzySearch<T = string>(
 // re-export fuse type to make it easier to use
 export type {Fuse};
 
+/**
+ * Pass `enabled: false` to hold off loading fuse.js and building the index
+ * until there is something to search for.
+ */
 export function useFuzzySearch<T = string>(
   objects: T[],
-  options: IFuseOptions<T>
+  options: IFuseOptions<T>,
+  enabled = true
 ): Fuse<T> | null {
   const [fuse, setFuse] = useState<Fuse<T> | null>(null);
 
+  // What the index was last built from, so that toggling `enabled` does not
+  // rebuild an index that is still current
+  const builtFrom = useRef<{objects: T[]; options: IFuseOptions<T>} | null>(null);
+
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    if (builtFrom.current?.objects === objects && builtFrom.current.options === options) {
+      return;
+    }
+    builtFrom.current = {objects, options};
     createFuzzySearch(objects, options).then(setFuse);
-  }, [objects, options]);
+  }, [objects, options, enabled]);
 
   return fuse;
 }

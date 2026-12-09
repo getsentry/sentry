@@ -1,7 +1,7 @@
 import {useQueryState} from 'nuqs';
 
 import {escapeTagValue} from 'sentry/components/searchQueryBuilder/tokens/filter/utils';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {WidgetType, type GlobalFilter} from 'sentry/views/dashboards/types';
 
 export function useTransactionGlobalFilters(): GlobalFilter[] | undefined {

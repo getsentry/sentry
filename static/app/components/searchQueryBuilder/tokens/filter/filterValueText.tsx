@@ -1,8 +1,7 @@
 import {Fragment, useLayoutEffect, useRef, useState} from 'react';
 import styled from '@emotion/styled';
-import {Temporal} from '@js-temporal/polyfill';
 
-import {DateTime} from '@sentry/scraps/dateTime';
+import {DateTime, temporal} from '@sentry/scraps/dateTime';
 import {Flex} from '@sentry/scraps/layout';
 
 import {
@@ -280,8 +279,8 @@ export function FilterValueText({token}: {token: TokenResult<Token.FILTER>}) {
       if (!token.value.tz) {
         try {
           const localDate = token.value.time
-            ? Temporal.PlainDateTime.from(token.value.value)
-            : Temporal.PlainDate.from(token.value.value).toPlainDateTime();
+            ? temporal().PlainDateTime.from(token.value.value)
+            : temporal().PlainDate.from(token.value.value).toPlainDateTime();
           date = localDate.toZonedDateTime('UTC').epochMilliseconds;
         } catch (error) {
           if (!(error instanceof RangeError)) {

@@ -2,7 +2,6 @@ import {useMutation} from '@tanstack/react-query';
 
 import {toast} from '@sentry/scraps/toast';
 
-import {openExternalIssueModal} from 'sentry/components/externalIssues/externalIssueForm';
 import {useFetchIntegrations} from 'sentry/components/group/externalIssuesList/useFetchIntegrations';
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
@@ -16,6 +15,9 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import type {ExternalIssueAction, GroupIntegrationIssueResult} from './types';
+
+const importExternalIssueForm = () =>
+  import('sentry/components/externalIssues/externalIssueForm');
 
 const UNNUDGED_ICON_PROVIDER_KEYS = new Set(['github', 'github_enterprise']);
 
@@ -95,13 +97,18 @@ export function useIntegrationExternalIssues({
         name: config.name,
         nameSubText: config.domainName ?? undefined,
         disabled: config.status === 'disabled',
-        onClick: () => {
-          openExternalIssueModal({
-            group,
-            integration: config,
-            onChange: refetchIntegrations,
-            organization,
-          });
+        onClick: async () => {
+          try {
+            const {openExternalIssueModal} = await importExternalIssueForm();
+            openExternalIssueModal({
+              group,
+              integration: config,
+              onChange: refetchIntegrations,
+              organization,
+            });
+          } catch {
+            toast.error(t('Unable to open the issue form. Please try again.'));
+          }
         },
       }));
 

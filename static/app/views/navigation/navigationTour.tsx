@@ -23,7 +23,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
 import {DEFAULT_PREBUILT_SORT} from 'sentry/views/dashboards/manage/settings';
 import {DashboardFilter} from 'sentry/views/dashboards/types';
-import {getDefaultExploreRoute} from 'sentry/views/explore/utils';
+import {getDefaultExploreRoute} from 'sentry/views/explore/defaultExploreRoute';
 
 import {usePrimaryNavigation} from './primaryNavigationContext';
 

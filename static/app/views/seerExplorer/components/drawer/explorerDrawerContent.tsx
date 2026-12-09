@@ -1,6 +1,6 @@
 import {DrawerHeader, useDrawerContentContext} from '@sentry/scraps/drawer';
 
-import {SeerExplorerContent} from 'sentry/views/seerExplorer/components/seerExplorerContent';
+import {SeerExplorerContent} from 'sentry/views/seerExplorer/components/seerExplorerContentLazy';
 
 /**
  * Drawer surface for Seer Explorer: renders the shared content with the drawer's

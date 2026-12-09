@@ -2,7 +2,7 @@ import {DashboardFixture} from 'sentry-fixture/dashboard';
 import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 
 import type {DashboardDetails, GlobalFilter, Widget} from './types';
 import {DisplayType, WidgetType} from './types';

@@ -15,6 +15,11 @@ import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {GroupDataContextProvider} from './groupDataContext';
 import {GroupDetailsLayout} from './groupDetailsLayout';
 
+// The stacked sidebar waits to be scrolled near, which jsdom never reports.
+jest.mock('sentry/components/lazyRender', () => ({
+  LazyRender: ({children}: {children: React.ReactNode}) => children,
+}));
+
 describe('GroupDetailsLayout', () => {
   const organization = OrganizationFixture();
   const group = GroupFixture();

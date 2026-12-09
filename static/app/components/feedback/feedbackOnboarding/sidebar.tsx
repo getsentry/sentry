@@ -8,7 +8,6 @@ import HighlightTopRightPattern from 'sentry-images/pattern/highlight-top-right.
 
 import {LinkButton} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
-import {useDrawer} from '@sentry/scraps/drawer';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import type {SelectValue} from '@sentry/scraps/select';
@@ -35,11 +34,7 @@ import {
 } from 'sentry/data/platformCategories';
 import {otherPlatform, allPlatforms as platforms} from 'sentry/data/platforms';
 import {t, tct} from 'sentry/locale';
-import {
-  OnboardingDrawerKey,
-  OnboardingDrawerStore,
-  useIsOnboardingDrawerOpen,
-} from 'sentry/stores/onboardingDrawerStore';
+import {OnboardingDrawerKey} from 'sentry/stores/onboardingDrawerStore';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -48,36 +43,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {FeedbackOnboardingLayout} from './feedbackOnboardingLayout';
 
-export function useFeedbackOnboardingDrawer() {
-  const organization = useOrganization();
-  const isActive = useIsOnboardingDrawerOpen(OnboardingDrawerKey.FEEDBACK_ONBOARDING);
-  const hasProjectAccess = organization.access.includes('project:read');
-
-  const {openDrawer} = useDrawer();
-
-  useEffect(() => {
-    if (isActive && hasProjectAccess) {
-      openDrawer(() => <DrawerContent />, {
-        ariaLabel: t('Getting Started with Feedback'),
-        // Prevent the drawer from closing when the query params change
-        shouldCloseOnLocationChange: location =>
-          location.pathname !== window.location.pathname,
-      });
-    }
-  }, [isActive, hasProjectAccess, openDrawer]);
-}
-
-function DrawerContent() {
-  useEffect(() => {
-    return () => {
-      OnboardingDrawerStore.close();
-    };
-  }, []);
-
-  return <SidebarContent />;
-}
-
-function SidebarContent() {
+export function FeedbackOnboardingSidebarContent() {
   const organization = useOrganization();
 
   const {allProjects, currentProject, setCurrentProject} = useCurrentProjectState({

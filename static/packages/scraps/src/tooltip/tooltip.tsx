@@ -3,10 +3,10 @@ import {createContext, Fragment, useContext, useLayoutEffect} from 'react';
 import {createPortal} from 'react-dom';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {AnimatePresence} from 'framer-motion';
 
 import {Container, Flex, Grid, type GridProps} from '@sentry/scraps/layout';
 import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
+import {Presence} from '@sentry/scraps/presence';
 import {Text} from '@sentry/scraps/text/text';
 import type {UseHoverOverlayProps} from '@sentry/scraps/useHoverOverlay';
 import {useHoverOverlay} from '@sentry/scraps/useHoverOverlay';
@@ -77,13 +77,13 @@ function TooltipComponent({
       {wrapTrigger(children)}
       {typeof document !== 'undefined' &&
         createPortal(
-          // Unmounting AnimatePresence (rather than toggling its child) skips
+          // Unmounting Presence (rather than toggling its child) skips
           // the exit animation entirely. snapClosed is set when another overlay
           // in the delay-group opens while this one was closing, preventing a
           // fading-out trail beside the incoming tooltip.
           snapClosed ? null : (
             <ThemeScopePortalContents>
-              <AnimatePresence>
+              <Presence>
                 {isOpen ? (
                   <PositionWrapper
                     zIndex={theme.zIndex.tooltip}
@@ -111,7 +111,7 @@ function TooltipComponent({
                     </TooltipContent>
                   </PositionWrapper>
                 ) : null}
-              </AnimatePresence>
+              </Presence>
             </ThemeScopePortalContents>
           ),
           container ?? document.body

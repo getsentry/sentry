@@ -8,7 +8,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {MobileVital, type WebVital} from 'sentry/utils/fields';
+import {MobileVital, type WebVital} from 'sentry/utils/fields/keys';
 import {VITAL_DETAILS} from 'sentry/utils/performance/vitals/constants';
 import type {Vital, Vital as VitalDetails} from 'sentry/utils/performance/vitals/types';
 import {useOrganization} from 'sentry/utils/useOrganization';

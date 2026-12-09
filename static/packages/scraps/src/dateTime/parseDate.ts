@@ -1,6 +1,5 @@
-import {Temporal} from '@js-temporal/polyfill';
-
 import type {DateTimeInput} from './format';
+import {temporal} from './temporal';
 
 export function parseDate(date: DateTimeInput, timezone: string) {
   if (typeof date !== 'string' && typeof date !== 'number' && !(date instanceof Date)) {
@@ -9,8 +8,8 @@ export function parseDate(date: DateTimeInput, timezone: string) {
   try {
     const instant =
       typeof date === 'string'
-        ? Temporal.Instant.from(date)
-        : Temporal.Instant.fromEpochMilliseconds(
+        ? temporal().Instant.from(date)
+        : temporal().Instant.fromEpochMilliseconds(
             Math.trunc(date instanceof Date ? date.getTime() : date)
           );
     return instant.toZonedDateTimeISO(timezone);

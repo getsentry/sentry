@@ -1,29 +1,24 @@
 import type * as React from 'react';
-import {useEffect, useId, useState, useTransition} from 'react';
+import {useEffect, useId, useRef, useState, useTransition} from 'react';
 import isPropValid from '@emotion/is-prop-valid';
-import {css, useTheme} from '@emotion/react';
+import {css, keyframes} from '@emotion/react';
 import styled from '@emotion/styled';
-import {motion} from 'framer-motion';
 
 import {BoundaryContextProvider} from '@sentry/scraps/boundaryContext';
 import {useOverlayContext} from '@sentry/scraps/overlayContext';
+import {useExitAnimation} from '@sentry/scraps/presence';
+import {useStableMergeRef} from '@sentry/scraps/useStableMergeRef';
 
 const RIGHT_SIDE_PANEL_WIDTH = '50vw';
 const LEFT_SIDE_PANEL_WIDTH = '40vw';
 const PANEL_HEIGHT = '50vh';
 
-const OPEN_STYLES = {
-  bottom: {transform: 'translateX(0) translateY(0)', opacity: 1},
-  right: {transform: 'translateX(0) translateY(0)', opacity: 1},
-  left: {transform: 'translateX(0) translateY(0)', opacity: 1},
-};
-
 // Percentages resolve against the panel's own width, so it starts fully
 // off-screen whatever width it ends up at.
-const COLLAPSED_STYLES = {
-  bottom: {transform: `translateX(0) translateY(${PANEL_HEIGHT})`, opacity: 0},
-  right: {transform: 'translateX(100%) translateY(0)', opacity: 0},
-  left: {transform: 'translateX(-100%) translateY(0)', opacity: 0},
+const COLLAPSED_TRANSFORMS = {
+  bottom: `translateY(${PANEL_HEIGHT})`,
+  right: 'translateX(100%)',
+  left: 'translateX(-100%)',
 };
 
 interface ChildRenderProps {
@@ -60,8 +55,10 @@ export function SlideOverPanel({
   tabIndex,
   topOffset,
 }: SlideOverPanelProps) {
-  const theme = useTheme();
   const {contentTop = '0px'} = useOverlayContext();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const mergeRef = useStableMergeRef<HTMLDivElement>(panelRef);
+  const isPresent = useExitAnimation(panelRef);
 
   const [isTransitioning, startTransition] = useTransition();
 
@@ -95,25 +92,18 @@ export function SlideOverPanel({
     isOpening: isTransitioning || !isContentVisible,
   };
 
-  const openStyle = position ? OPEN_STYLES[position] : OPEN_STYLES.right;
-
-  const collapsedStyle = position ? COLLAPSED_STYLES[position] : COLLAPSED_STYLES.right;
-
   return (
     <BoundaryContextProvider value={id}>
       <_SlideOverPanel
-        ref={ref}
+        ref={mergeRef(ref)}
         tabIndex={tabIndex}
         id={id}
         mode={mode}
         top={contentTop}
         topOffset={topOffset}
         height={height}
-        initial={collapsedStyle}
-        animate={openStyle}
-        exit={collapsedStyle}
         position={position}
-        transition={theme.motion.framer.spring.moderate}
+        data-exiting={isPresent ? undefined : ''}
         role="complementary"
         aria-hidden={false}
         aria-label={ariaLabel ?? 'slide out drawer'}
@@ -135,10 +125,26 @@ export function SlideOverPanel({
   );
 }
 
-const _SlideOverPanel = styled(motion.div, {
-  shouldForwardProp: prop =>
-    ['initial', 'animate', 'exit', 'transition'].includes(prop) ||
-    (prop !== 'height' && isPropValid(prop)),
+const slideIn = keyframes`
+  from {
+    transform: var(--slide-over-collapsed);
+    opacity: 0;
+  }
+`;
+
+const slideOut = keyframes`
+  to {
+    transform: var(--slide-over-collapsed);
+    opacity: 0;
+  }
+`;
+
+/**
+ * Slides in on mount. Inside a `<Presence>` from `@sentry/scraps/presence` it
+ * also slides out before it unmounts.
+ */
+const _SlideOverPanel = styled('div', {
+  shouldForwardProp: prop => prop !== 'height' && isPropValid(prop),
 })<{
   height?: string;
   mode?: 'blocking' | 'passive';
@@ -167,6 +173,23 @@ const _SlideOverPanel = styled(motion.div, {
   color: ${p => p.theme.tokens.content.primary};
 
   text-align: left;
+
+  --slide-over-collapsed: ${p => COLLAPSED_TRANSFORMS[p.position ?? 'right']};
+  /* Kept while open too, so the panel stays the containing block of
+     fixed-position content inside it. */
+  transform: translateX(0) translateY(0);
+  animation: ${slideIn} ${p => p.theme.motion.spring.moderate};
+
+  &[data-exiting] {
+    animation: ${slideOut} ${p => p.theme.motion.spring.moderate} forwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &[data-exiting] {
+      animation: none;
+    }
+  }
 
   @media (min-width: ${p => p.theme.breakpoints.sm}) {
     ${p =>

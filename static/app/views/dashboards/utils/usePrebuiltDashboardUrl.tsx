@@ -1,3 +1,5 @@
+import {useQuery} from '@tanstack/react-query';
+
 import {pageFiltersToQueryParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
@@ -5,8 +7,8 @@ import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {DashboardFilters, GlobalFilter} from 'sentry/views/dashboards/types';
 
-import {PrebuiltDashboardId} from './prebuiltConfigs';
-import {useGetPrebuiltDashboard} from './usePopulateLinkedDashboards';
+import {dashboardsByPrebuiltIdOptions} from './dashboardsByPrebuiltIdOptions';
+import type {PrebuiltDashboardId} from './prebuiltDashboardId';
 
 interface PrebuiltDashboardUrlOptions {
   /**
@@ -38,7 +40,14 @@ export function usePrebuiltDashboardUrl(
   const {filters} = options;
   const organization = useOrganization({allowNull: true});
   const {selection} = usePageFilters();
-  const {dashboard: prebuiltDashboard} = useGetPrebuiltDashboard(prebuiltId);
+  // Only the dashboard's real id is needed for the link, so this skips the
+  // prebuilt configs and asks the API for the one dashboard.
+  const {data} = useQuery({
+    ...dashboardsByPrebuiltIdOptions(organization?.slug ?? '', [prebuiltId]),
+    enabled: Boolean(organization),
+    retry: false,
+  });
+  const dashboardId = data?.find(d => d.prebuiltId === prebuiltId)?.id;
 
   const queryParams = pageFiltersToQueryParams(selection);
 
@@ -46,7 +55,7 @@ export function usePrebuiltDashboardUrl(
     return undefined;
   }
 
-  if (!prebuiltDashboard.id) {
+  if (!dashboardId) {
     return undefined;
   }
 
@@ -54,7 +63,5 @@ export function usePrebuiltDashboardUrl(
 
   applyDashboardFilters(queryParams, filters);
   const query = Object.keys(queryParams).length ? `?${qs.stringify(queryParams)}` : '';
-  return normalizeUrl(
-    `/organizations/${slug}/dashboard/${prebuiltDashboard.id}/${query}`
-  );
+  return normalizeUrl(`/organizations/${slug}/dashboard/${dashboardId}/${query}`);
 }

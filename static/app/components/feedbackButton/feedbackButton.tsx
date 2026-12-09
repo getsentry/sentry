@@ -6,7 +6,7 @@ import {Button, type ButtonProps} from '@sentry/scraps/button';
 import {t} from 'sentry/locale';
 import {useFeedbackForm} from 'sentry/utils/useFeedbackForm';
 
-import {type UseFeedbackOptions} from './useFeedbackSDKIntegration';
+import {usePreloadFeedback, type UseFeedbackOptions} from './useFeedbackSDKIntegration';
 
 interface Props extends Omit<ButtonProps, 'children'> {
   children?: ReactNode;
@@ -58,6 +58,7 @@ export function FeedbackButton({
 }: Props) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const openForm = useFeedbackForm();
+  const preloadFeedback = usePreloadFeedback();
 
   // Do not show button if Feedback integration is not enabled
   if (!openForm) {
@@ -73,6 +74,14 @@ export function FeedbackButton({
       icon={<IconMegaphone />}
       variant={variant}
       {...buttonProps}
+      onPointerEnter={e => {
+        preloadFeedback();
+        buttonProps.onPointerEnter?.(e);
+      }}
+      onFocus={e => {
+        preloadFeedback();
+        buttonProps.onFocus?.(e);
+      }}
       onClick={e => {
         openForm?.(feedbackOptions);
         buttonProps.onClick?.(e);

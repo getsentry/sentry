@@ -4,7 +4,12 @@ import {errorHandler} from 'sentry/utils/errorHandler';
 import {withDomainRedirect} from 'sentry/utils/withDomainRedirect';
 import {withDomainRequired} from 'sentry/utils/withDomainRequired';
 
-import {OrganizationSubscriptionContext} from 'getsentry/components/organizationSubscriptionContext';
+// Only the checkout pages are wrapped in this
+const OrganizationSubscriptionContext = make(() =>
+  import('getsentry/components/organizationSubscriptionContext').then(module => ({
+    default: module.OrganizationSubscriptionContext,
+  }))
+);
 
 export const rootRoutes = (): SentryRouteObject => ({
   children: [

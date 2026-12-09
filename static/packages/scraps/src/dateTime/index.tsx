@@ -16,3 +16,4 @@ export {
 } from './format';
 export {getIntlFormatter} from './intlFormatter';
 export {parseDate} from './parseDate';
+export {installTemporal, temporal} from './temporal';

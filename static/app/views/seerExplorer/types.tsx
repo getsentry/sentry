@@ -1,5 +1,3 @@
-import {z} from 'zod';
-
 import {isFilePatch, type FilePatch} from 'sentry/components/events/autofix/types';
 import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
@@ -11,68 +9,51 @@ import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck'
 export type SeerExplorerSidebarPosition = 'auto' | 'right' | 'bottom';
 
 /**
- * z.enum but forward-compatible: accepts any string at runtime while preserving
- * autocomplete for the known values via the `(string & {})` trick.
+ * A known value with autocomplete that still accepts any string from a newer
+ * Seer, via the `(string & {})` trick.
  */
-function zLooseEnum<T extends string>(values: readonly [T, ...T[]]) {
-  return z.enum(values).or(z.custom<string & {}>(val => typeof val === 'string'));
-}
-
-// Schemas used by runtime type guards
-
-const explorerFilePatchSchema = z.object({
-  code_url: z.string().nullish(),
-  diff: z.string(),
-  patch: z.custom<FilePatch>(isFilePatch),
-  repo_name: z.string(),
-});
-
-const repoPRStateSchema = z.object({
-  branch_name: z.string().nullable(),
-  commit_sha: z.string().nullable(),
-  credit_denial_reason: zLooseEnum([
-    'not_enough_credits',
-    'daily_cap_exceeded',
-  ]).nullish(),
-  pr_creation_error: z.string().nullable(),
-  pr_creation_error_code: z.string().nullish(),
-  pr_creation_status: zLooseEnum(['creating', 'completed', 'error']).nullable(),
-  pr_id: z.union([z.string(), z.number()]).nullable(),
-  pr_number: z.number().nullable(),
-  pr_url: z.string().nullable(),
-  repo_name: z.string(),
-  title: z.string().nullable(),
-});
-
-const artifactSchema = z.object({
-  data: z.record(z.string(), z.unknown()).nullable(),
-  key: z.string(),
-  reason: z.string(),
-});
-
-const codingAgentResultSchema = z.object({
-  description: z.string(),
-  repo_full_name: z.string(),
-  repo_provider: z.string(),
-  pr_number: z.number().nullable(),
-  pr_url: z.string().nullable(),
-});
-
-const explorerCodingAgentStateSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  provider: z.string(),
-  started_at: z.string(),
-  status: zLooseEnum(['pending', 'running', 'completed', 'failed']),
-  agent_url: z.string().nullable().optional(),
-  results: z.array(codingAgentResultSchema).optional(),
-});
+type LooseEnum<T extends string> = T | (string & {});
 
 // Types
 
-export type ExplorerFilePatch = z.infer<typeof explorerFilePatchSchema>;
-export type RepoPRState = z.infer<typeof repoPRStateSchema>;
-export type ExplorerCodingAgentState = z.infer<typeof explorerCodingAgentStateSchema>;
+export interface ExplorerFilePatch {
+  diff: string;
+  patch: FilePatch;
+  repo_name: string;
+  code_url?: string | null;
+}
+
+export interface RepoPRState {
+  branch_name: string | null;
+  commit_sha: string | null;
+  pr_creation_error: string | null;
+  pr_creation_status: LooseEnum<'creating' | 'completed' | 'error'> | null;
+  pr_id: string | number | null;
+  pr_number: number | null;
+  pr_url: string | null;
+  repo_name: string;
+  title: string | null;
+  credit_denial_reason?: LooseEnum<'not_enough_credits' | 'daily_cap_exceeded'> | null;
+  pr_creation_error_code?: string | null;
+}
+
+interface CodingAgentResult {
+  description: string;
+  pr_number: number | null;
+  pr_url: string | null;
+  repo_full_name: string;
+  repo_provider: string;
+}
+
+export interface ExplorerCodingAgentState {
+  id: string;
+  name: string;
+  provider: string;
+  started_at: string;
+  status: LooseEnum<'pending' | 'running' | 'completed' | 'failed'>;
+  agent_url?: string | null;
+  results?: CodingAgentResult[];
+}
 
 export interface TodoItem {
   content: string;
@@ -225,24 +206,97 @@ export interface Artifact<T = Record<string, unknown>> {
   reason: string;
 }
 
-// Runtime type guards
+// Runtime type guards. Hand-written so this module, which the whole Seer
+// surface imports for its types, does not pull a schema library into the shell.
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string';
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isNullable<T>(value: unknown, guard: (v: unknown) => v is T): value is T | null {
+  return value === null || guard(value);
+}
+
+function isNullish<T>(
+  value: unknown,
+  guard: (v: unknown) => v is T
+): value is T | null | undefined {
+  return value === undefined || value === null || guard(value);
+}
 
 export function isExplorerFilePatch(value: unknown): value is ExplorerFilePatch {
-  return explorerFilePatchSchema.safeParse(value).success;
+  return (
+    isRecord(value) &&
+    isNullish(value.code_url, isString) &&
+    isString(value.diff) &&
+    isFilePatch(value.patch) &&
+    isString(value.repo_name)
+  );
 }
 
 export function isRepoPRState(value: unknown): value is RepoPRState {
-  return repoPRStateSchema.safeParse(value).success;
+  return (
+    isRecord(value) &&
+    isNullable(value.branch_name, isString) &&
+    isNullable(value.commit_sha, isString) &&
+    isNullish(value.credit_denial_reason, isString) &&
+    isNullable(value.pr_creation_error, isString) &&
+    isNullish(value.pr_creation_error_code, isString) &&
+    isNullable(value.pr_creation_status, isString) &&
+    (value.pr_id === null || isString(value.pr_id) || isNumber(value.pr_id)) &&
+    isNullable(value.pr_number, isNumber) &&
+    isNullable(value.pr_url, isString) &&
+    isString(value.repo_name) &&
+    isNullable(value.title, isString)
+  );
 }
 
 export function isArtifact(value: unknown): value is Artifact {
-  return artifactSchema.safeParse(value).success;
+  return (
+    isRecord(value) &&
+    isNullable(value.data, isRecord) &&
+    isString(value.key) &&
+    isString(value.reason)
+  );
+}
+
+function isCodingAgentResult(value: unknown): value is CodingAgentResult {
+  return (
+    isRecord(value) &&
+    isString(value.description) &&
+    isString(value.repo_full_name) &&
+    isString(value.repo_provider) &&
+    isNullable(value.pr_number, isNumber) &&
+    isNullable(value.pr_url, isString)
+  );
 }
 
 export function isExplorerCodingAgentState(
   value: unknown
 ): value is ExplorerCodingAgentState {
-  return explorerCodingAgentStateSchema.safeParse(value).success;
+  return (
+    isRecord(value) &&
+    isString(value.id) &&
+    isString(value.name) &&
+    isString(value.provider) &&
+    isString(value.started_at) &&
+    isString(value.status) &&
+    isNullish(value.agent_url, isString) &&
+    (value.results === undefined ||
+      (Array.isArray(value.results) && value.results.every(isCodingAgentResult)))
+  );
 }
 
 export type PendingUserInput = {

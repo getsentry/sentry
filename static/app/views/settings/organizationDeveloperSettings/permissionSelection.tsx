@@ -17,7 +17,7 @@ import {
   SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
   USER_PREFERENCE_SENTRY_APP_PERMISSION,
   type PermissionObj,
-} from 'sentry/constants';
+} from 'sentry/constants/permissions';
 import {t} from 'sentry/locale';
 import type {
   PermissionResource,

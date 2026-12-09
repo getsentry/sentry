@@ -9,13 +9,13 @@ import styled from '@emotion/styled';
 import {IconResize} from '@sentry/icons/resize';
 import * as Sentry from '@sentry/react';
 import {useDebouncedCallback} from '@tanstack/react-pacer';
-import {connect} from 'echarts/core';
 import cloneDeep from 'lodash/cloneDeep';
 import {useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 
 import {loadOrganizationTags} from 'sentry/actionCreators/tags';
+import {loadEcharts} from 'sentry/components/charts/echartsRuntime';
 import {DroppedDataLLMContext} from 'sentry/components/droppedData/droppedDataLLMContext';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
@@ -203,7 +203,7 @@ function DashboardInner({
   useEffect(() => {
     window.addEventListener('resize', debouncedHandleResize);
 
-    connect(DASHBOARD_CHART_GROUP);
+    void loadEcharts().then(echarts => echarts.connect(DASHBOARD_CHART_GROUP));
     trackEngagementAnalytics(
       dashboard.widgets,
       organization,

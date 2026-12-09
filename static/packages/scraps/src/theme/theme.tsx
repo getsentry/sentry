@@ -9,7 +9,7 @@
  */
 import type {CSSProperties} from 'react';
 import {css} from '@emotion/react';
-import {spring, type Transition} from 'framer-motion';
+import type {Transition} from 'framer-motion';
 
 import {color, typography} from '@sentry/scraps/tokens';
 
@@ -66,16 +66,16 @@ const motionTransitions: Record<'spring', Record<MotionDuration, Transition>> = 
   },
 };
 
-const motionTransitionWithDuration = (
-  transitionDefinitions: Record<MotionDuration, Transition>
-): [MotionDefinition, Record<MotionDuration, Transition>] => {
-  const motion = {
-    fast: `${spring({keyframes: [0, 1], ...transitionDefinitions.fast})}`,
-    moderate: `${spring({keyframes: [0, 1], ...transitionDefinitions.moderate})}`,
-    slow: `${spring({keyframes: [0, 1], ...transitionDefinitions.slow})}`,
-  };
-
-  return [motion, transitionDefinitions];
+/**
+ * The CSS form of `motionTransitions.spring`: the output of framer-motion's
+ * `spring({keyframes: [0, 1], ...transition})`, written out so the theme does
+ * not load the animation library. Regenerate these when the springs change.
+ */
+const springMotionDefinition: MotionDefinition = {
+  fast: '350ms linear(0, 0.4005, 0.8613, 1.0429, 1.0528, 1.0214, 1.0015, 0.9965, 0.9977, 0.9994, 1, 1)',
+  moderate:
+    '350ms linear(0, 0.2949, 0.6842, 0.911, 0.9988, 1.0172, 1.0129, 1.006, 1.0018, 1.0001, 1, 1)',
+  slow: '450ms linear(0, 0.1851, 0.4614, 0.6748, 0.813, 0.8956, 0.9428, 0.969, 0.9834, 0.9911, 0.9953, 0.9975, 0.9987, 0.9993, 1)',
 };
 
 function generateMotion() {
@@ -95,9 +95,8 @@ function generateMotion() {
     motionDurations,
     motionCurves.exit
   );
-  const [springMotion, springFramer] = motionTransitionWithDuration(
-    motionTransitions.spring
-  );
+  const springMotion = springMotionDefinition;
+  const springFramer = motionTransitions.spring;
 
   return {
     smooth: smoothMotion,

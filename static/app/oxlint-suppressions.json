@@ -1743,7 +1743,7 @@
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
   "views/investigations/index.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
-  "views/issueDetails/actions/shareModal.tsx": {
+  "views/issueDetails/actions/shareModalContent.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 5}
   },
   "views/issueDetails/activitySection/activityLineItem/chips/inlineChip.tsx": {

@@ -4,9 +4,14 @@ import {configureFormatting} from '@sentry/scraps/dateTime';
 import {TranslationContextProvider} from '@sentry/scraps/translation';
 
 import {getSnapshot} from '../dateTime/config';
+import {installTemporalPolyfill} from '../dateTime/temporalPolyfill';
 
 import {getRelativeDate} from './getRelativeDate';
 import {useRelativeTimeFormatter} from './useRelativeTimeFormatter';
+
+// Jest exposes Node's Temporal from another realm, so its errors fail the
+// `instanceof RangeError` checks in the code under test. Use the polyfill.
+installTemporalPolyfill();
 
 beforeEach(() => {
   jest.useFakeTimers().setSystemTime(new Date('2026-01-01T00:00:00Z'));

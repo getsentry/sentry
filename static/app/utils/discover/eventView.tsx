@@ -22,7 +22,7 @@ import type {NewQuery, Organization, SavedQuery} from 'sentry/types/organization
 import type {Project} from 'sentry/types/project';
 import type {User} from 'sentry/types/user';
 import {statsPeriodToDays} from 'sentry/utils/duration/statsPeriodToDays';
-import {AggregationKey} from 'sentry/utils/fields';
+import {AggregationKey} from 'sentry/utils/fields/keys';
 import {
   decodeList,
   decodeScalar,

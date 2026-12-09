@@ -17,7 +17,7 @@ import {FeatureDisabled} from 'sentry/components/acl/featureDisabled';
 import {Hovercard} from 'sentry/components/hovercard';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {SearchBar} from 'sentry/components/searchBar';
-import {ORG_ROLES} from 'sentry/constants';
+import {ORG_ROLES} from 'sentry/constants/permissions';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {OrganizationAuthProvider} from 'sentry/types/auth';

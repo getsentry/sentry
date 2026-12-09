@@ -23,7 +23,7 @@ import {
   prettifyParsedFunction,
   stripEquationPrefix,
 } from 'sentry/utils/discover/fields';
-import {FieldValueType} from 'sentry/utils/fields';
+import {FieldValueType} from 'sentry/utils/fields/types';
 import {decodeSorts, encodeSort} from 'sentry/utils/queryString';
 import {determineTimeSeriesConfidence} from 'sentry/utils/timeSeries/determineSeriesConfidence';
 import {determineSeriesSampleCountAndIsSampled} from 'sentry/utils/timeSeries/determineSeriesSampleCount';
@@ -31,7 +31,7 @@ import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
-import {isChartType} from 'sentry/views/insights/common/components/chart';
+import {isChartType} from 'sentry/views/insights/common/components/chartTypes';
 import type {SortedTimeSeries} from 'sentry/views/insights/common/queries/useSortedTimeSeries';
 import {makeTracesPathname} from 'sentry/views/traces/pathnames';
 
@@ -375,30 +375,6 @@ export function viewSamplesTarget({
   delete target.query.table;
 
   return target;
-}
-
-export function getDefaultExploreRoute(organization: Organization) {
-  if (organization.features.includes('visibility-explore-view')) {
-    return 'traces';
-  }
-
-  if (organization.features.includes('ourlogs-enabled')) {
-    return 'logs';
-  }
-
-  if (organization.features.includes('discover-basic')) {
-    return 'discover/homepage';
-  }
-
-  if (organization.features.includes('performance-profiling')) {
-    return 'profiles';
-  }
-
-  if (organization.features.includes('session-replay-ui')) {
-    return 'replays';
-  }
-
-  return 'releases';
 }
 
 export function computeVisualizeSampleTotals(

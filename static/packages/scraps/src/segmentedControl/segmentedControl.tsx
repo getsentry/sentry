@@ -9,7 +9,6 @@ import {ListCollection} from '@react-stately/list';
 import type {RadioGroupProps, RadioGroupState} from '@react-stately/radio';
 import {useRadioGroupState} from '@react-stately/radio';
 import type {CollectionChildren, Node} from '@react-types/shared';
-import {LayoutGroup} from 'framer-motion';
 
 import {DO_NOT_USE_getButtonStyles} from '@sentry/scraps/button/styles';
 import type {FormSize, Theme} from '@sentry/scraps/theme';
@@ -124,25 +123,23 @@ export function SegmentedControl<Value extends string>({
       ref={ref}
       listSize={collectionList.length}
     >
-      <LayoutGroup id={radioGroupProps.id}>
-        {collectionList.map(option => (
-          <Segment
-            {...option.props}
-            key={option.key}
-            nextKey={option.nextKey}
-            prevKey={option.prevKey}
-            value={String(option.key)}
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-            isDisabled={option.props.disabled}
-            state={state}
-            size={size}
-            priority={priority}
-            layoutGroupId={radioGroupProps.id}
-          >
-            {option.rendered}
-          </Segment>
-        ))}
-      </LayoutGroup>
+      {collectionList.map(option => (
+        <Segment
+          {...option.props}
+          key={option.key}
+          nextKey={option.nextKey}
+          prevKey={option.prevKey}
+          value={String(option.key)}
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+          isDisabled={option.props.disabled}
+          state={state}
+          size={size}
+          priority={priority}
+          layoutGroupId={radioGroupProps.id}
+        >
+          {option.rendered}
+        </Segment>
+      ))}
     </GroupWrap>
   );
 }

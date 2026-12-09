@@ -26,6 +26,7 @@ import {useUserTeams} from 'sentry/utils/useUserTeams';
 import * as ModuleLayout from 'sentry/views/insights/common/components/moduleLayout';
 import {ToolRibbon} from 'sentry/views/insights/common/components/ribbon';
 import {useOnboardingProject} from 'sentry/views/insights/common/queries/useOnboardingProject';
+import {MOBILE_PLATFORMS} from 'sentry/views/insights/pages/platforms';
 import {useOverviewPageTrackPageload} from 'sentry/views/insights/pages/useOverviewPageTrackAnalytics';
 import {
   generateGenericPerformanceEventView,
@@ -45,7 +46,7 @@ import {
   ProjectPerformanceType,
 } from 'sentry/views/performance/utils';
 
-import {MOBILE_PLATFORMS, OVERVIEW_PAGE_ALLOWED_OPS} from './settings';
+import {OVERVIEW_PAGE_ALLOWED_OPS} from './settings';
 
 const MOBILE_COLUMN_TITLES = [
   {title: 'Transaction'},

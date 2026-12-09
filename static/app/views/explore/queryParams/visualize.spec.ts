@@ -1,4 +1,4 @@
-import {ChartType} from 'sentry/views/insights/common/components/chart';
+import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 
 import {
   parseAsBaseVisualizeList,

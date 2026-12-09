@@ -173,7 +173,7 @@ function setupMocks() {
 describe('desktop navigation', () => {
   beforeEach(setupMocks);
 
-  it('shows account settings as the active group without an organization', () => {
+  it('shows account settings as the active group without an organization', async () => {
     render(
       <PrimaryNavigationContextProvider>
         <Navigation />
@@ -185,7 +185,7 @@ describe('desktop navigation', () => {
       'data-active-group',
       'true'
     );
-    expect(screen.getByRole('link', {name: 'Security'})).toBeInTheDocument();
+    expect(await screen.findByRole('link', {name: 'Security'})).toBeInTheDocument();
   });
 
   it('navigates account settings when there is no organization', async () => {
@@ -2771,6 +2771,9 @@ describe('desktop navigation', () => {
           await userEvent.click(
             await preview.findByRole('tab', {name: 'Starred Dashboards'})
           );
+          // Hovering the list swaps in its drag and drop half, which replaces the link.
+          await userEvent.hover(await preview.findByRole('link', {name: 'All projects'}));
+          await screen.findByRole('status');
           // jsdom cannot open the link in a new tab.
           const preventNewTab = (event: MouseEvent) => event.preventDefault();
           document.addEventListener('click', preventNewTab);

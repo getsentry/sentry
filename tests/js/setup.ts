@@ -14,8 +14,15 @@ import {ConfigFixture} from 'sentry-fixture/config';
 import {MockResizeObserver, resetResizeObservers} from 'sentry-test/resizeObserver';
 import {resetMockDate} from 'sentry-test/utils';
 
+import {installTemporalPolyfill} from '@sentry/scraps/dateTime/temporalPolyfill';
+import {loadInteractionRuntimes} from '@sentry/scraps/interactionRuntimes';
+
 // eslint-disable-next-line jest/no-mocks-import
 import type {Client} from 'sentry/__mocks__/api';
+import {
+  loadEchartsCore,
+  loadEchartsExtras,
+} from 'sentry/components/charts/echartsRuntime';
 // eslint-disable-next-line no-restricted-imports
 import {DEFAULT_LOCALE_DATA, setLocale} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -25,6 +32,22 @@ import * as performanceForSentry from 'sentry/utils/performanceForSentry';
  * Set locale to English
  */
 setLocale(DEFAULT_LOCALE_DATA);
+
+/**
+ * The app only downloads the Temporal polyfill in browsers without a native
+ * one. Jest exposes Node's Temporal from another realm, so its errors fail the
+ * `instanceof RangeError` checks in app code. Tests run against the polyfill.
+ */
+installTemporalPolyfill();
+
+/**
+ * Charts download echarts on demand. Load it up front so that specs render
+ * charts synchronously. This is a `beforeAll` instead of an import so that a
+ * spec's own `jest.mock` of echarts still applies.
+ */
+beforeAll(async () => {
+  await Promise.all([loadEchartsCore(), loadEchartsExtras(), loadInteractionRuntimes()]);
+});
 
 /**
  * Enable fetch mocks and provide fetch primitives missing from jsdom.
@@ -157,7 +180,7 @@ afterEach(() => {
   if (require.resolve('@sentry/scraps/toast') in require.cache) {
     const {toast} =
       jest.requireActual<typeof import('@sentry/scraps/toast')>('@sentry/scraps/toast');
-    act(() => void toast.dismiss());
+    act(() => toast.dismiss());
   }
   resetResizeObservers();
 });

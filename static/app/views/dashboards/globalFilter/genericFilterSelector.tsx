@@ -1,4 +1,4 @@
-import {FieldValueType} from 'sentry/utils/fields';
+import {FieldValueType} from 'sentry/utils/fields/types';
 import type {SearchBarData} from 'sentry/views/dashboards/datasetConfig/base';
 import type {GlobalFilter} from 'sentry/views/dashboards/types';
 

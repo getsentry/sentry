@@ -9,7 +9,7 @@ import {
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {t} from 'sentry/locale';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {TypeBadge} from 'sentry/views/explore/components/typeBadge';
 import {
   DEFAULT_YAXIS_BY_TYPE,

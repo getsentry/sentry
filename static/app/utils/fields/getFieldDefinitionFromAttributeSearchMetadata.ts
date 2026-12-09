@@ -1,11 +1,7 @@
-import {
-  ATTRIBUTE_SEARCH_METADATA,
-  type AttributeSearchMetadata,
-} from '@sentry/conventions/attributes/search';
-
-import {td} from 'sentry/locale';
-
+import {getAttributeSearchDescription} from './attributeSearchDescriptions';
+import type {AttributeSearchMetadata} from './attributeSearchMetadataEncoding';
 import {attributeSearchTypeToFieldValueType} from './attributeSearchTypeToFieldValueType';
+import {ATTRIBUTE_SEARCH_METADATA} from './getAttributeSearchMetadata';
 import {
   getAttributeSearchDeprecationAliases,
   getPreferredAttributeSearchKey,
@@ -22,7 +18,10 @@ function getFieldDefinitionFromAttributeSearchMetadata(
 
   return {
     kind: valueType === FieldValueType.ARRAY ? FieldKind.ARRAY : FieldKind.FIELD,
-    desc: td(ATTRIBUTE_SEARCH_METADATA[key]!.brief),
+    // Descriptions load on demand: undefined until the first read has fetched them.
+    get desc() {
+      return getAttributeSearchDescription(key);
+    },
     valueType,
     ...(keywords.length ? {keywords} : {}),
     ...(preferredKey && preferredKey !== key ? {deprecated: true} : {}),

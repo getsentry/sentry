@@ -20,6 +20,7 @@ export function useReleasesDrawer() {
       return (await import('sentry/views/explore/releases/drawer/releasesDrawer'))
         .ReleasesDrawer;
     },
+    enabled: rd === 'show',
   });
 
   useEffect(() => {

@@ -1,5 +1,22 @@
 import type {FieldDefinition} from './types';
 
+/**
+ * Like `{...base, ...override}`, but keeps accessors (the lazily loaded `desc` of
+ * conventions definitions) instead of reading them.
+ */
+export function extendFieldDefinition(
+  base: FieldDefinition,
+  override: Partial<FieldDefinition>
+): FieldDefinition {
+  return Object.defineProperties(
+    {},
+    {
+      ...Object.getOwnPropertyDescriptors(base),
+      ...Object.getOwnPropertyDescriptors(override),
+    }
+  ) as FieldDefinition;
+}
+
 export function applyAttributeSearchFieldOverrides(
   definitions: Record<string, FieldDefinition>,
   overrides: Record<string, Partial<FieldDefinition>>
@@ -10,7 +27,7 @@ export function applyAttributeSearchFieldOverrides(
     if (!base) {
       continue;
     }
-    result[key] = {...base, ...override};
+    result[key] = extendFieldDefinition(base, override);
   }
   return result;
 }

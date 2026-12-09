@@ -1,4 +1,4 @@
-import {useMemo} from 'react';
+import {useCallback, useMemo} from 'react';
 import type * as Sentry from '@sentry/react';
 import {useStore} from 'zustand';
 
@@ -9,6 +9,24 @@ import {useAsyncSDKIntegrationStore} from 'sentry/views/app/asyncSDKIntegrationP
 export type FeedbackIntegration = NonNullable<ReturnType<typeof Sentry.getFeedback>>;
 
 export type UseFeedbackOptions = Parameters<FeedbackIntegration['createForm']>[0];
+
+/**
+ * The integration may be a stand-in that fetches the feedback SDK on first use.
+ * `preload` starts that fetch early.
+ */
+type PreloadableFeedbackIntegration = FeedbackIntegration & {preload?: () => void};
+
+/**
+ * Returns a function that starts loading the feedback SDK. Call it when the
+ * user shows intent (hover or focus of a feedback trigger) so opening the form
+ * is instant.
+ */
+export function usePreloadFeedback(): () => void {
+  const {state} = useAsyncSDKIntegrationStore();
+  const feedback = state.Feedback as PreloadableFeedbackIntegration | undefined;
+
+  return useCallback(() => feedback?.preload?.(), [feedback]);
+}
 
 export function useFeedbackSDKIntegration(): {
   defaultOptions: NonNullable<UseFeedbackOptions>;

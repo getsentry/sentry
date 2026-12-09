@@ -2,7 +2,7 @@ import type {LocationDescriptor} from 'history';
 
 import type {SearchGroup} from 'sentry/components/searchBar/types';
 import {t} from 'sentry/locale';
-import type {FieldKind} from 'sentry/utils/fields';
+import type {FieldKind} from 'sentry/utils/fields/types';
 
 import type {Actor, TimeseriesValue} from './core';
 import type {Event, EventMetadata, EventOrGroupType, Level} from './event';
@@ -14,6 +14,7 @@ import type {
   PullRequest,
   Repository,
 } from './integrations';
+import {IssueCategory} from './issueCategory';
 import type {Team} from './organization';
 import type {ParsedOwnershipRule} from './ownership';
 import type {PlatformKey} from './platform';
@@ -68,51 +69,7 @@ export enum SavedSearchType {
   // This and src/sentry/models/search_common.py must be updated together.
 }
 
-export enum IssueCategory {
-  ERROR = 'error',
-  FEEDBACK = 'feedback',
-
-  /**
-   * @deprecated
-   * Regression issues will move to the "metric" category
-   * Other issues will move to "db_query"/"http_client"/"mobile"/"frontend"
-   */
-  PERFORMANCE = 'performance',
-  /**
-   * @deprecated
-   * Cron issues will move to the "outage" category
-   */
-  CRON = 'cron',
-  /**
-   * @deprecated
-   * Rage click and hydration issues will move to the "frontend" category
-   */
-  REPLAY = 'replay',
-  /**
-   * @deprecated
-   * Uptime issues will move to the "outage" category
-   */
-  UPTIME = 'uptime',
-  /**
-   * @deprecated
-   * Metric alert issues will move to the "metric" category
-   */
-  METRIC_ALERT = 'metric_alert',
-
-  OUTAGE = 'outage',
-  METRIC = 'metric',
-  FRONTEND = 'frontend',
-  HTTP_CLIENT = 'http_client',
-  DB_QUERY = 'db_query',
-  MOBILE = 'mobile',
-
-  AI_DETECTED = 'ai_detected',
-
-  PREPROD = 'preprod',
-
-  CONFIGURATION = 'configuration',
-}
-
+export {IssueCategory};
 /**
  * These are issue categories that are generally filterable in the UI.
  * Do not include deprecated or test categories.

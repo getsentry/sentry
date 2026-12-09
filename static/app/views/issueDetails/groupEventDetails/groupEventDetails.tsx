@@ -1,8 +1,9 @@
-import {useEffect, useMemo} from 'react';
+import {lazy, useEffect, useMemo} from 'react';
 import isEqual from 'lodash/isEqual';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {withMeta} from 'sentry/components/events/meta/metaProxy';
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {LoadingError} from 'sentry/components/loadingError';
 import type {GroupActivityReprocess, GroupReprocessing} from 'sentry/types/group';
 import {IssueType} from 'sentry/types/group';
@@ -18,7 +19,6 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {usePrevious} from 'sentry/utils/usePrevious';
 import {useProjectFromSlug} from 'sentry/utils/useProjectFromSlug';
-import {SourceMapIssueDetails} from 'sentry/views/issueDetails/configurationIssues/sourceMapIssues/sourceMapIssueDetails';
 import {EventDetails} from 'sentry/views/issueDetails/eventDetails';
 import {useGroupId} from 'sentry/views/issueDetails/groupIdContext';
 import {ReprocessingProgress} from 'sentry/views/issueDetails/reprocessingProgress';
@@ -33,6 +33,12 @@ import {
 } from 'sentry/views/issueDetails/utils';
 
 import {GroupEventDetailsLoading} from './groupEventDetailsLoading';
+
+const LazySourceMapIssueDetails = lazy(() =>
+  import('sentry/views/issueDetails/configurationIssues/sourceMapIssues/sourceMapIssueDetails').then(
+    module => ({default: module.SourceMapIssueDetails})
+  )
+);
 
 export default function GroupEventDetails() {
   const navigate = useNavigate();
@@ -125,7 +131,9 @@ export default function GroupEventDetails() {
   const isSourceMapIssue = group.issueType === IssueType.SOURCEMAP_CONFIGURATION;
 
   const content = isSourceMapIssue ? (
-    <SourceMapIssueDetails
+    <LazyLoad
+      LazyComponent={LazySourceMapIssueDetails}
+      loadingFallback={<GroupEventDetailsLoading />}
       group={group}
       project={project}
       event={eventWithMeta}

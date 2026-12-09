@@ -100,10 +100,11 @@ describe('SeerMarkdown', () => {
   });
 
   describe('leadingEmbedActions', () => {
-    it('puts them in the header of the embed the message opens with', () => {
+    it('puts them in the header of the embed the message opens with', async () => {
       const {onClaim, release, unmount} = renderWithLeadingEmbedActions(
         `${CHART}\n\nErrors returned to baseline.`
       );
+      await screen.findByTestId('seer-chart-content');
 
       expect(
         within(screen.getByTestId('seer-chart-embed')).getByRole('button', {

@@ -6,7 +6,7 @@ import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {SearchQueryBuilderProvider} from 'sentry/components/searchQueryBuilder/context';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {ChartType} from 'sentry/views/insights/common/components/chart';
+import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 
 import {
   buildSeerDateTimeSelection,

@@ -2,6 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {TooltipComponentFormatterCallbackParams} from 'echarts';
 
 import type {TooltipOption} from 'sentry/components/charts/baseChart';
+import {useAttachedChart} from 'sentry/components/charts/echartsRuntime';
 import type {ReactEchartsRef} from 'sentry/types/echarts';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {
@@ -84,13 +85,15 @@ export function useAttributeBreakdownsTooltip({
   const [frozenPosition, setFrozenPosition] = useState<[number, number] | null>(null);
   const tooltipContentRef = useRef<string | null>(null);
   const tooltipValueRef = useRef<string | null>(null);
+  // The chart renderer is lazy, so the ref can be empty on mount
+  const attachedChart = useAttachedChart(chartRef);
 
   // This effect runs on load and when the frozen position changes.
   // - If frozen position is set, trigger a re-render of the tooltip with frozen position to show the
   //   tooltip actions (if passed in).
   // - Sets up the listener for clicks anywhere on the chart to toggle the frozen tooltip state.
   useEffect(() => {
-    const chartInstance = chartRef.current?.getEchartsInstance();
+    const chartInstance = attachedChart?.getEchartsInstance();
     if (!chartInstance) {
       return;
     }
@@ -143,7 +146,7 @@ export function useAttributeBreakdownsTooltip({
       dom.removeEventListener('click', handleClickAnywhere);
       dom.removeEventListener('mouseleave', handleMouseLeave);
     };
-  }, [chartRef, frozenPosition]);
+  }, [attachedChart, frozenPosition]);
 
   // This effect sets up the on click listeners for the tooltip actions.
   // e-charts tooltips do not support actions out of the box, so we need to handle them manually.

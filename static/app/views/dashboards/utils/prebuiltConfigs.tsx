@@ -42,39 +42,9 @@ import {WEB_VITALS_DETAILS_PREBUILT_CONFIG} from './prebuiltConfigs/webVitals/pa
 import {WEB_VITALS_DETAILS_TRACE_METRICS_PREBUILT_CONFIG} from './prebuiltConfigs/webVitals/traceMetrics/pageDetails';
 import {WEB_VITALS_TRACE_METRICS_PREBUILT_CONFIG} from './prebuiltConfigs/webVitals/traceMetrics/webVitals';
 import {WEB_VITALS_PREBUILT_CONFIG} from './prebuiltConfigs/webVitals/webVitals';
+import {PrebuiltDashboardId} from './prebuiltDashboardId';
 
-export enum PrebuiltDashboardId {
-  FRONTEND_SESSION_HEALTH = 1,
-  BACKEND_QUERIES = 2,
-  BACKEND_QUERIES_SUMMARY = 3,
-  HTTP = 4,
-  HTTP_DOMAIN_SUMMARY = 5,
-  WEB_VITALS = 6,
-  WEB_VITALS_SUMMARY = 7,
-  MOBILE_VITALS = 8,
-  MOBILE_VITALS_APP_STARTS = 9,
-  MOBILE_VITALS_SCREEN_LOADS = 10,
-  MOBILE_VITALS_SCREEN_RENDERING = 11,
-  BACKEND_OVERVIEW = 12,
-  MOBILE_SESSION_HEALTH = 13,
-  FRONTEND_OVERVIEW = 14,
-  NEXTJS_FRONTEND_OVERVIEW = 15,
-  AI_AGENTS_OVERVIEW = 16,
-  AI_AGENTS_MODELS = 17,
-  AI_AGENTS_TOOLS = 18,
-  MCP_OVERVIEW = 19,
-  MCP_TOOLS = 20,
-  MCP_RESOURCES = 21,
-  MCP_PROMPTS = 22,
-  LARAVEL_OVERVIEW = 23,
-  FRONTEND_ASSETS = 24,
-  FRONTEND_ASSETS_SUMMARY = 25,
-  BACKEND_QUEUES = 26,
-  BACKEND_QUEUE_SUMMARY = 27,
-  BACKEND_CACHES = 28,
-  NODE_RUNTIME_METRICS = 29,
-  ELIXIR_RUNTIME_METRICS = 30,
-}
+export {PrebuiltDashboardId};
 
 /** Boolean flags on Project that indicate whether telemetry data has been received. */
 type ProjectTelemetryFlag = Extract<

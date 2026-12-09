@@ -60,14 +60,20 @@
 //
 // [1]: https://sentry.io/careers/
 
+import {loadPolyfills, loadTemporal} from './loadPolyfills';
+
 async function app() {
+  const polyfillsImport = loadPolyfills();
+  const temporalImport = loadTemporal();
+
   // We won't need initalizeMainImport until we complete bootstrapping.
   // Initaite the fetch, just don't await it until we need it.
   const initalizeMainImport = import('sentry/bootstrap/initializeMain');
   const bootstrapImport = import('sentry/bootstrap');
 
-  const {bootstrap} = await bootstrapImport;
+  const [{bootstrap}] = await Promise.all([bootstrapImport, polyfillsImport]);
   const config = await bootstrap();
+  await temporalImport;
 
   if (config.sentryMode === 'SELF_HOSTED') {
     const {initializeMain} = await initalizeMainImport;
@@ -75,29 +81,20 @@ async function app() {
     return;
   }
 
-  // We have split up the imports this way so that locale is initialized as
-  // early as possible, (e.g. before `registerOverrides` is imported otherwise the
-  // imports in `registerOverrides` will not be in the correct locale.
+  // The getsentry import only starts here so that locale is initialized as
+  // early as possible, otherwise its imports will not be in the correct locale.
   // eslint-disable-next-line import/no-relative-parent-imports, import-js/no-relative-packages -- getsentry entrypoint
-  const registerOverridesImport = import('../gsApp/registerOverrides');
-  // eslint-disable-next-line import/no-relative-parent-imports, import-js/no-relative-packages -- getsentry entrypoint
-  const initalizeBundleMetricsImport = import('../gsApp/initializeBundleMetrics');
-  // eslint-disable-next-line import/no-relative-parent-imports, import-js/no-relative-packages -- getsentry entrypoint
-  const scopeTagsImport = import('../gsApp/registerSubscriptionScopeTags');
+  const gsAppImport = import('../gsApp/initializeGsApp');
 
   // getsentry augments Sentry's application through a 'hook' mechanism. Sentry
   // provides various hooks into parts of its application. Thus all getsentry
   // functionality is initialized by registering its hook functions.
-  const {registerGsAppOverrides} = await registerOverridesImport;
-  registerGsAppOverrides();
-
-  const {registerSubscriptionScopeTags} = await scopeTagsImport;
-  registerSubscriptionScopeTags();
+  const {registerGsApp, initializeBundleMetrics} = await gsAppImport;
+  registerGsApp();
 
   const {initializeMain} = await initalizeMainImport;
   initializeMain(config);
 
-  const {initializeBundleMetrics} = await initalizeBundleMetricsImport;
   initializeBundleMetrics();
 }
 

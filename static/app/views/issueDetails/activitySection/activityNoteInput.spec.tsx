@@ -4,8 +4,15 @@ import {localStorageWrapper} from 'sentry/utils/localStorage';
 
 import {ActivityNoteInput} from './activityNoteInput';
 
-function getEditor() {
-  const editor = screen.getByRole('combobox', {name: 'Add a comment'});
+async function getEditor() {
+  const name = 'Add a comment';
+  // The composer only loads once the placeholder is hovered or focused.
+  await userEvent.hover(await screen.findByRole('combobox', {name}));
+  const editor = await waitFor(() => {
+    const element = screen.getByRole('combobox', {name});
+    expect(element).toHaveAttribute('contenteditable');
+    return element;
+  });
   // user-event does not yet recognize contenteditable="plaintext-only".
   editor.setAttribute('contenteditable', 'true');
   return editor;
@@ -28,7 +35,7 @@ describe('ActivityNoteInput', () => {
       />
     );
 
-    const editor = getEditor();
+    const editor = await getEditor();
     expect(editor).toHaveTextContent('saved item');
     await userEvent.click(editor);
     await userEvent.keyboard('{End} updated');
@@ -51,7 +58,7 @@ describe('ActivityNoteInput', () => {
       <ActivityNoteInput itemKey="item1" onSubmit={onSubmit} storageKey="storage" />
     );
 
-    const editor = getEditor();
+    const editor = await getEditor();
     await userEvent.type(editor, 'new comment{Enter}');
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
