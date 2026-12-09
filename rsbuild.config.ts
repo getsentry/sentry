@@ -157,21 +157,23 @@ const swcEnv: SwcLoaderOptions['env'] = {
   coreJs: '3.51.0',
   targets: packageJson.browserslist.production,
   shippedProposals: false,
-  // Polyfills usage mode injects that we don't need. The first four are native
-  // in every target browser and core-js only replaces them to patch edge cases.
+  // Polyfills usage mode injects that we don't need. The first four exist in
+  // every target browser and core-js only replaces them to patch edge cases.
   exclude: [
     // Patches cloning of Error, DOMException and AggregateError. We only clone
     // plain query objects, field lists and replay events.
     'web.structured-clone',
-    // Patches `includes(undefined)` on sparse arrays in Safari.
+    // Patches `includes(undefined)` on arrays with holes (Safari when the hole
+    // is before `fromIndex`, plus an old Firefox bug).
     'es.array.includes',
     // Patches argument coercion order and negative fractional indexes in Safari.
     'es.typed-array.with',
-    // Adds `.stack` to exceptions created with `new DOMException()`, which
-    // nothing in the bundle does.
+    // Adds `.stack` to exceptions created with `new DOMException()`. Nothing
+    // we ship reads the stack of one it constructed.
     'web.dom-exception.stack',
-    // Not a browser API. The only reference is React's scheduler, which
-    // feature-detects it and otherwise uses MessageChannel.
+    // Legacy non-standard API that no target browser has. The only reference
+    // is React's scheduler, which feature-detects it and otherwise uses
+    // MessageChannel.
     'web.immediate',
     'web.set-immediate',
     'web.clear-immediate',
