@@ -13,7 +13,13 @@ from rest_framework.fields import CharField
 from rest_framework.serializers import Serializer
 from scm import actions as scm_actions
 from scm.errors import ResourceNotFound, SCMCodedError
-from scm.types import GetRepositoryByNameProtocol, GitRepository, SearchRepositoriesProtocol
+from scm.helpers import iter_all_pages
+from scm.types import (
+    GetRepositoryByNameProtocol,
+    GitRepository,
+    ListRepositoriesProtocol,
+    SearchRepositoriesProtocol,
+)
 
 from sentry.integrations.base import (
     FeatureDescription,
@@ -153,8 +159,10 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient], BitbucketI
         raise_on_page_limit: bool = False,
         parallel: bool = False,
     ) -> list[RepositoryInfo]:
-        if query and uses_scm_platform(self.organization, self.model.provider):
-            return self._search_repositories_with_scm(query)
+        if uses_scm_platform(self.organization, self.model.provider):
+            if query:
+                return self._search_repositories_with_scm(query)
+            return self._list_repositories_with_scm(page_number_limit, raise_on_page_limit)
 
         username = self.model.metadata.get("uuid", self.username)
         if not query:
@@ -232,6 +240,32 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient], BitbucketI
             return scm_actions.get_repository_by_name(scm, f"{workspace}/{query}")["data"]
         except ResourceNotFound:
             return None
+
+    def _list_repositories_with_scm(
+        self, page_number_limit: int | None, raise_on_page_limit: bool
+    ) -> list[RepositoryInfo]:
+        """The workspace's repositories, up to the same page limit as the Bitbucket client."""
+        max_pages = BitbucketApiClient.page_number_limit
+        if page_number_limit is not None:
+            max_pages = max(1, min(page_number_limit, max_pages))
+
+        repos: list[RepositoryInfo] = []
+        try:
+            scm = new_installation(self.organization_id, self.model.id, referrer="repository-list")
+            assert isinstance(scm, ListRepositoriesProtocol)
+            pages = iter_all_pages(
+                lambda pagination: scm_actions.list_repositories(scm, pagination),
+                per_page=BitbucketApiClient.page_size,
+            )
+            for page_number, page in enumerate(pages, start=1):
+                repos.extend(_repository_info(repo) for repo in page["data"])
+                if page_number == max_pages:
+                    if raise_on_page_limit and page["meta"]["next_cursor"]:
+                        raise ApiPaginationTruncated(repos)
+                    break
+        except SCMCodedError as e:
+            raise to_api_error(e) from e
+        return repos
 
     def has_repo_access(self, repo: RpcRepository) -> bool:
         client = self.get_client()
