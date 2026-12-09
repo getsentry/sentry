@@ -150,7 +150,7 @@ class GroupHashesEndpoint(GroupEndpoint):
             filter_keys={"project_id": [group.project_id], "group_id": [group.id]},
             groupby=["primary_hash"],
             referrer="api.group-hashes",
-            orderby=["-latest_event_timestamp", "primary_hash"],
+            orderby=["-latest_event_timestamp"],
             tenant_ids={"organization_id": group.project.organization_id},
         )
 
