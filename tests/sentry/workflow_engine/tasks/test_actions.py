@@ -13,7 +13,7 @@ from sentry.services.eventstore.models import GroupEvent
 from sentry.shared_integrations.exceptions import ApiUnauthorized
 from sentry.testutils.cases import TestCase
 from sentry.types.activity import ActivityType
-from sentry.workflow_engine.models import Action
+from sentry.workflow_engine.models import Action, Detector
 from sentry.workflow_engine.tasks.actions import build_trigger_action_task_params, trigger_action
 from sentry.workflow_engine.types import UnsupportedActionEvent, WorkflowEventData
 
@@ -122,7 +122,9 @@ class TestTriggerAction(TestCase):
             handler.return_value.execute.assert_not_called()
             lookup.assert_not_called()
 
-    def call_trigger_action(self, action: Mock, retry_state: RetryState) -> None:
+    def call_trigger_action(
+        self, action: Mock, retry_state: RetryState, *, detector_error: Exception | None = None
+    ) -> None:
         event_data = Mock()
         detector = Mock(type="error")
         set_current_task(TaskActivation(retry_state=retry_state))
@@ -137,6 +139,7 @@ class TestTriggerAction(TestCase):
             patch(
                 "sentry.workflow_engine.processors.detector.get_preferred_detector",
                 return_value=detector,
+                side_effect=detector_error,
             ),
         ):
             trigger_action(
@@ -154,6 +157,18 @@ class TestTriggerAction(TestCase):
                 ),
                 has_escalated=False,
             )
+
+    @patch("sentry.workflow_engine.tasks.actions.sentry_sdk.capture_exception")
+    def test_missing_preferred_detector_follows_retry_policy(self, capture: Mock) -> None:
+        action = Mock(id=1, type=Action.Type.SLACK)
+        error = Detector.DoesNotExist()
+        with pytest.raises(RetryTaskError):
+            self.call_trigger_action(action, FIRST_ATTEMPT, detector_error=error)
+        capture.assert_not_called()
+
+        self.call_trigger_action(action, FINAL_ATTEMPT, detector_error=error)
+        capture.assert_called_once_with(error)
+        action.trigger.assert_not_called()
 
     @patch("sentry.workflow_engine.tasks.actions.sentry_sdk.capture_exception")
     def test_reports_and_suppresses_trigger_exception_on_final_attempt(
