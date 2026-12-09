@@ -500,7 +500,9 @@ class Dashboard(CreatorReferenceModel, Model):
         projects = (
             [ALL_ACCESS_PROJECT_ID]
             if self.filters and self.filters.get("all_projects")
-            else list(self.projects.values_list("id", flat=True))
+            # Iterate .all() so a prefetched "projects" relation is reused instead of
+            # issuing a new query per dashboard (values_list bypasses the prefetch cache).
+            else [project.id for project in self.projects.all()]
         )
 
         return {
