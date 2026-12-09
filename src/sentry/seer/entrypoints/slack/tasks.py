@@ -38,6 +38,7 @@ from sentry.seer.entrypoints.slack.entrypoint import (
     EntrypointSetupError,
     SlackAgentEntrypoint,
 )
+from sentry.seer.entrypoints.slack.investigation import build_investigation_thread_context
 from sentry.seer.entrypoints.slack.mention import (
     SlackMessageLink,
     build_linked_messages_context,
@@ -206,13 +207,20 @@ def process_mention_for_slack(
         # Only fetch thread context when actually in a thread.
         messages: list[dict[str, Any]] = []
         thread_context: str | None = None
+        investigation_context: str | None = None
         if thread_ts:
             messages = entrypoint.install.get_thread_history(
                 channel_id=channel_id, thread_ts=thread_ts
             )
             thread_context = build_thread_context(messages) or None
+            investigation_context = build_investigation_thread_context(
+                organization_id=organization_id,
+                integration_id=integration_id,
+                channel_id=channel_id,
+                thread_ts=thread_ts,
+            )
 
-        parts = [p for p in (linked_result.block, thread_context) if p]
+        parts = [p for p in (investigation_context, linked_result.block, thread_context) if p]
         on_page_context = "\n\n".join(parts) if parts else None
 
         if linked_result.unresolved_channel_ids or linked_result.private_channel_ids:

@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, cast
 
 import sentry_sdk
+from django.utils import timezone as django_timezone
 from rest_framework.request import Request
 from sentry_sdk import traces
 
@@ -35,6 +36,8 @@ INCREMENTAL_CACHE_TTL = int(timedelta(hours=24).total_seconds())
 # We can only store 50mb in cache, a timestamp & 1 aggregate is about 52 bytes, so the actual max is closer to one
 # million, doing 500k so we have room to grow
 MAX_CACHE_LENGTH = 500_000
+# An absolute window that ends within this many buckets of now is cached like a statsPeriod
+RECENT_END_BUCKETS = 2
 # Only datasets with a measured ingestion delay
 CACHEABLE_DATASETS = {Spans, OurLogs, TraceMetrics}
 
@@ -59,21 +62,36 @@ def has_additional_query(additional_queries: AdditionalQueries) -> bool:
     )
 
 
+def ends_near_now(snuba_params: SnubaParams, rollup: int) -> bool:
+    """Absolute windows ending near now slide like a statsPeriod"""
+    if snuba_params.end is None:
+        return False
+    return snuba_params.end_date.timestamp() >= django_timezone.now().timestamp() - max(
+        RECENT_END_BUCKETS * rollup, INGESTION_DELAY
+    )
+
+
 def cache_candidate(
     request: Request,
     dataset: Any,
     comparison_delta: timedelta | None,
     additional_queries: AdditionalQueries,
+    snuba_params: SnubaParams,
+    rollup: int,
 ) -> bool:
     """Check if this query is a good candidate for caching"""
     if (
         dataset not in CACHEABLE_DATASETS
-        or not request.GET.get("statsPeriod")
         or comparison_delta is not None
         or has_additional_query(additional_queries)
     ):
         return False
-    return True
+    if request.GET.get("statsPeriod"):
+        return True
+    if ends_near_now(snuba_params, rollup):
+        sentry_sdk.set_attribute("query.cache.ends_near_now", "true")
+        return True
+    return False
 
 
 def add_cache_time_filter(query: str, filter_start: datetime) -> str:
@@ -199,6 +217,12 @@ def inspect_cached_series(
         rollup,
         cache_key,
     )
+    # A window starting after the refresh point can't re-read the buckets it would drop, so replace the series
+    if rollup > 0 and (cached_timestamps[0] if merge_from is None else merge_from) < (
+        math.floor(snuba_params.start_date.timestamp() / rollup) * rollup
+    ):
+        sentry_sdk.set_attribute("query.cache.invalid_reason", "starts_after_refresh")
+        return SeriesCache(cache_key, None, None, None), None
     if merge_from is None:
         return SeriesCache(cache_key, stored, cached_timestamps, None), None
     return (
@@ -391,6 +415,8 @@ def read_timeseries_cache(
             dataset,
             comparison_delta,
             additional_queries,
+            snuba_params,
+            rollup,
         ):
             sentry_sdk.set_attribute("query.cache.invalid_reason", "non_candidate")
             sentry_sdk.set_attribute("query.cache.hit", "false")

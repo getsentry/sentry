@@ -34,7 +34,7 @@ const ENDPOINT = getApiUrl('/users/$userId/emails/', {path: {userId: 'me'}});
 
 const schema = z.object({email: z.email(t('Enter a valid email address'))});
 
-function AccountEmails() {
+export default function AccountEmails() {
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
@@ -116,8 +116,6 @@ function AccountEmails() {
     </Fragment>
   );
 }
-
-export default AccountEmails;
 
 export function EmailAddresses() {
   const api = useApi();

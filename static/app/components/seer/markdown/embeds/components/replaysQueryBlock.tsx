@@ -87,6 +87,7 @@ const COLUMNS: Array<QueryEmbedColumn<ReplayListRecord>> = [
   },
 ];
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function ReplaysQueryBlock({data}: {data: ReplaysQueryData}) {
   const organization = useOrganization();
 

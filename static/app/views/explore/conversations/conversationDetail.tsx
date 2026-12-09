@@ -43,7 +43,7 @@ function useConversationDetailQueryState() {
   );
 }
 
-function ConversationDetailPage() {
+export default function ConversationDetailPage() {
   const organization = useOrganization();
   const {conversationId} = useParams<{conversationId: string}>();
   const [queryState, setQueryState] = useConversationDetailQueryState();
@@ -227,5 +227,3 @@ function ConversationViewContainer({children}: {children: ReactNode}) {
     </Container>
   );
 }
-
-export default ConversationDetailPage;

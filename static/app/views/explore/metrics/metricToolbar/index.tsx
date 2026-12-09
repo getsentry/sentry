@@ -8,6 +8,7 @@ import type {Expression} from 'sentry/components/arithmeticBuilder/expression';
 import {DragReorderButton} from 'sentry/components/dnd/dragReorderButton';
 import {t} from 'sentry/locale';
 import {EQUATION_PREFIX} from 'sentry/utils/discover/fields';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useBreakpoints} from 'sentry/utils/useBreakpoints';
 import {EquationBuilder} from 'sentry/views/explore/metrics/equationBuilder';
 import {type TraceMetric} from 'sentry/views/explore/metrics/metricQuery';
@@ -17,10 +18,12 @@ import {
   useSetTraceMetric,
 } from 'sentry/views/explore/metrics/metricsQueryParams';
 import {useMultiMetricsQueryParams} from 'sentry/views/explore/metrics/multiMetricsQueryParams';
+import {WEB_VITAL_SCORE_METRICS} from 'sentry/views/explore/metrics/virtualMetrics';
 import {
   isVisualizeEquation,
   isVisualizeFunction,
 } from 'sentry/views/explore/queryParams/visualize';
+import {useWebVitalsDataset} from 'sentry/views/insights/browser/webVitals/utils/useWebVitalsDataset';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
 
 import {MetricSelector} from './metricSelector/metricSelector';
@@ -54,6 +57,7 @@ export function MetricToolbar({
   const breakpoints = useBreakpoints();
   const isNarrow = !breakpoints.md;
   const metricQueries = useMultiMetricsQueryParams();
+  const hasWebVitalScoreMetrics = useWebVitalsDataset() === DiscoverDatasets.TRACEMETRICS;
   const visualize = useMetricVisualize();
   const setVisualize = useSetMetricVisualize();
   const toggleVisibility = useCallback(() => {
@@ -131,7 +135,13 @@ export function MetricToolbar({
         {isVisualizeFunction(visualize) ? (
           <Fragment>
             <Flex minWidth={0}>
-              <MetricSelector traceMetric={traceMetric} onChange={setTraceMetric} />
+              <MetricSelector
+                traceMetric={traceMetric}
+                onChange={setTraceMetric}
+                virtualMetrics={
+                  hasWebVitalScoreMetrics ? WEB_VITAL_SCORE_METRICS : undefined
+                }
+              />
             </Flex>
             <Flex gap="md" minWidth={0}>
               <Flex flex="2 1 0" minWidth={0}>

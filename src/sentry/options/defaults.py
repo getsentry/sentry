@@ -371,6 +371,14 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Maximum stalled operations to inspect per operation table per maintenance tick.
+register(
+    "issues.merge-recovery.batch-size",
+    default=0,
+    type=Int,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Idempotency guard for self-chaining tasks (e.g. merge_groups, unmerge): dedupe the chain-step
 # spawn keyed on the broker activation id so a broker re-pend cannot fork the chain.
 register(
@@ -537,6 +545,13 @@ register(
     "replay.consumer.enable_new_query_caching_system",
     type=Bool,
     default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Page size of the Snuba query that the bulk replay deletion task runs per activation.
+register(
+    "replay.bulk-delete.batch-size",
+    type=NonNegativeInt,
+    default=100,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 # Trace sampling rates for replay summary endpoint.
@@ -901,6 +916,13 @@ register(
     default=5000,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Statement timeout (ms) for the issue search pre-Snuba candidate query. On timeout, search
+# proceeds as if there were too many candidates. 0 disables the timeout.
+register(
+    "snuba.search.candidate-query-timeout-ms",
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 register("snuba.search.chunk-growth-rate", default=1.5, flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("snuba.search.max-chunk-size", default=2000, flags=FLAG_AUTOMATOR_MODIFIABLE)
 register(
@@ -1176,6 +1198,24 @@ register(
 # Killswitch for bounding Bigtable (nodestore) operations while saving events.
 register(
     "store.save-event.bigtable-operation-timeout.disabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Share of error events (by event id) whose failed nodestore write, from a transient
+# Bigtable error, is finished later in `retry_persist_error_event` instead of dropped.
+# 0 turns retries off.
+register(
+    "store.save-event-error.persist-retry.rollout",
+    type=Float,
+    default=0.0,
+    flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Killswitch for `retry_persist_error_event`: queued retries drop their event instead
+# of retrying the write. The rollout above only stops new retries from being queued.
+register(
+    "store.save-event-error.persist-retry.disabled",
     type=Bool,
     default=False,
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
@@ -1545,11 +1585,20 @@ register(
     default=2000,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-# The ratio of ASSIGNED / resolution activities that we sample for evaluation.
+# Unused: ASSIGNED / resolution activities no longer dispatch runs. Remove once
+# sentry-options-automator no longer sets it.
 register(
     "seer.smart_assignment.eval_sample_rate",
     type=Float,
     default=0.10,
+    flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Share of smart assignment runs that use Seer's Code Mode tools instead of the classic tools.
+# Each run is sampled at dispatch and records its mode, so accuracy can be compared by mode.
+register(
+    "seer.smart_assignment.code_mode_sample_rate",
+    type=Float,
+    default=0.0,
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
 )
 # Impact assessments equal to or above this score will trigger smart assignment
@@ -2866,6 +2915,14 @@ register(
     type=Sequence,
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Outbox contexts opened at this depth or deeper are counted, tagged with their depth and
+# the calling endpoint or task. The outermost context is depth 1; 0 reports nothing.
+register(
+    "hybridcloud.outbox.context_depth_metric.min_depth",
+    type=Int,
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 # Replicate Organization writes to control asynchronously, except where control needs
 # the change right away.
@@ -4830,6 +4887,15 @@ register(
     "ingestion-delay.measurement-cache-seconds",
     type=Int,
     default=30,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Skip the ingestion delay lookup for events-timeseries requests whose window ended long ago,
+# since ingestion has caught up for those windows and the lookup only adds Snuba load.
+register(
+    "ingestion-delay.skip-for-past-windows",
+    type=Bool,
+    default=True,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 

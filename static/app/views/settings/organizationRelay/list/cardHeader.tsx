@@ -1,4 +1,3 @@
-import styled from '@emotion/styled';
 import {IconCopyId} from '@sentry/icons/copyId';
 import {IconDelete} from '@sentry/icons/delete';
 import {IconEdit} from '@sentry/icons/edit';
@@ -7,6 +6,7 @@ import {Button} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 
 import {ConfirmDelete} from 'sentry/components/confirmDelete';
 import {t, tct} from 'sentry/locale';
@@ -50,9 +50,9 @@ export function CardHeader({
           {name}
           {description && <InfoTip position="top" size="sm" title={description} />}
         </Flex>
-        <DateCreated>
+        <Text as="div" variant="muted" size="md">
           {created && tct('Created on [date]', {date: <DateTime date={created} />})}
-        </DateCreated>
+        </Text>
       </Stack>
       <Flex align="center" gap="md" wrap="wrap" justify={{zero: 'start', md: 'end'}}>
         <Button
@@ -90,8 +90,3 @@ export function CardHeader({
     </Grid>
   );
 }
-
-const DateCreated = styled('div')`
-  color: ${p => p.theme.tokens.content.secondary};
-  font-size: ${p => p.theme.font.size.md};
-`;

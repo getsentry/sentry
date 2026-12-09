@@ -12,7 +12,7 @@ from taskbroker_client.retry import Retry
 from sentry import features, options
 from sentry.anomaly_detection.checkpoint import codec
 from sentry.anomaly_detection.checkpoint.replay import advance_org
-from sentry.anomaly_detection.contracts import AnomalyKey
+from sentry.anomaly_detection.contracts import AnomalyKey, Minute, as_minute
 from sentry.anomaly_detection.detector import MinuteDecisions
 from sentry.anomaly_detection.evaluation.organization import (
     AnomalyDecision,
@@ -24,7 +24,7 @@ from sentry.anomaly_detection.inputs.new_failures import (
     collect_new_failure_modes,
     new_failure_thresholds,
 )
-from sentry.anomaly_detection.inputs.shapes import build_shapes, day_of
+from sentry.anomaly_detection.inputs.shapes import BUILD_DEADLINE, build_shapes, day_of
 from sentry.anomaly_detection.inputs.shapes import load as load_shapes
 from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
 from sentry.anomaly_detection.state import delete_state, get_state, set_state
@@ -64,8 +64,8 @@ def _enabled_detectors() -> BaseQuerySet[Detector]:
     )
 
 
-def _closed_end() -> datetime:
-    return (timezone.now() - _INGEST_DELAY).replace(second=0, microsecond=0)
+def _closed_end() -> Minute:
+    return as_minute((timezone.now() - _INGEST_DELAY).replace(second=0, microsecond=0))
 
 
 @instrumented_task(
@@ -147,7 +147,7 @@ def _publish(
     decisions: Sequence[AnomalyDecision],
     detectors: Mapping[int, Detector],
     open_anomalies: Mapping[int, frozenset[AnomalyKey]],
-    last_minute: datetime,
+    last_minute: Minute,
 ) -> None:
     """Send decisions through Workflow Engine in minute order, then the open anomalies.
 
@@ -156,8 +156,8 @@ def _publish(
     already processed, so republishing after a failed checkpoint commit doesn't
     duplicate investigations.
     """
-    decisions_by_minute: dict[tuple[datetime, int], dict[AnomalyKey, AnomalyDecision]] = (
-        defaultdict(dict)
+    decisions_by_minute: dict[tuple[Minute, int], dict[AnomalyKey, AnomalyDecision]] = defaultdict(
+        dict
     )
     for decision in decisions:
         if decision.project_id in detectors:
@@ -181,7 +181,7 @@ def _publish(
         process_detectors(packet, [detector])
 
 
-def _run_organization(organization_id: int, target: datetime) -> bool:
+def _run_organization(organization_id: int, target: Minute) -> bool:
     """Make one bounded unit of progress; return whether to enqueue a continuation."""
     organization = Organization.objects.get_or_none(
         id=organization_id, status=OrganizationStatus.ACTIVE
@@ -201,7 +201,7 @@ def _run_organization(organization_id: int, target: datetime) -> bool:
     projects = [detector.linked_project for detector in detector_rows]
 
     stored = get_state(organization_id)
-    stored_minute: datetime | None = None
+    stored_minute: Minute | None = None
     checkpoint: Checkpoint | None = None
     if stored is not None:
         stored_minute = stored.next_minute
@@ -280,7 +280,7 @@ def _scoped_detectors(organization_id: int, max_projects: int) -> list[Detector]
 @instrumented_task(
     name="sentry.anomaly_detection.schedule.build_anomaly_detection_shapes",
     namespace=workflow_engine_tasks,
-    processing_deadline_duration=240,
+    processing_deadline_duration=int(BUILD_DEADLINE.total_seconds()),
     retry=Retry(times=2, delay=30),
     silo_mode=SiloMode.CELL,
 )
@@ -313,10 +313,7 @@ def build_anomaly_detection_shapes(organization_id: int, day: str) -> None:
     silo_mode=SiloMode.CELL,
 )
 def run_anomaly_detection(organization_id: int, end: str) -> None:
-    target = datetime.fromisoformat(end)
-    if target.utcoffset() != timedelta(0) or target.second or target.microsecond:
-        raise ValueError("Anomaly evaluation requires a UTC minute boundary")
-    target = target.astimezone(UTC)
+    target = as_minute(datetime.fromisoformat(end)).astimezone(UTC)
     closed_end = _closed_end()
     max_resume_lag = timedelta(minutes=options.get("anomaly_detection.max_resume_lag_minutes"))
     if target < closed_end - max_resume_lag:

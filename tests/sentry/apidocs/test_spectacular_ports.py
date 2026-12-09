@@ -13,7 +13,7 @@ from sentry.apidocs.formats import (
     JsonValue,
     Url,
 )
-from sentry.apidocs.omissions import sentry_schema_serializer
+from sentry.apidocs.omissions import DeprecatedField, sentry_schema_serializer
 from sentry.apidocs.spectacular_ports import resolve_type_hint
 
 
@@ -73,7 +73,7 @@ def test_annotated_field_descriptions() -> None:
     )
 
 
-@sentry_schema_serializer(deprecate={"old": "Use new instead."})
+@sentry_schema_serializer(deprecate={"old": DeprecatedField("Use new instead.", replacement="new")})
 class DeprecatingBase(TypedDict):
     old: Annotated[str, ApiDescription("Deprecated, use new")]
     new: str
@@ -115,7 +115,7 @@ class PlainBase(TypedDict):
     new: str
 
 
-@sentry_schema_serializer(deprecate={"old": "Use new instead."})
+@sentry_schema_serializer(deprecate={"old": DeprecatedField("Use new instead.", replacement="new")})
 class DeprecatesAnInheritedField(PlainBase):
     extra: int
 
