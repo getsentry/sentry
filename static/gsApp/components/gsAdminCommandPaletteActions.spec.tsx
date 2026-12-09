@@ -47,12 +47,10 @@ function PaletteWithAdminActions() {
   );
 }
 
-async function confirmTestOnboardingFlow() {
+async function confirmCreateTestOrg() {
   const input = await screen.findByRole('searchbox', {name: 'Search commands'});
-  await userEvent.type(input, 'test onboarding');
-  await userEvent.click(
-    await screen.findByRole('option', {name: /Test onboarding flow/})
-  );
+  await userEvent.type(input, 'create test org');
+  await userEvent.click(await screen.findByRole('option', {name: /Create test org/}));
   await userEvent.click(await screen.findByRole('button', {name: 'Create test org'}));
 }
 
@@ -70,7 +68,7 @@ describe('GsAdminCommandPaletteActions', () => {
     });
 
     render(<PaletteWithAdminActions />, {organization: OrganizationFixture()});
-    await confirmTestOnboardingFlow();
+    await confirmCreateTestOrg();
 
     await waitFor(() =>
       expect(testableWindowLocation.assign).toHaveBeenCalledWith(ONBOARDING_URL)
@@ -89,7 +87,7 @@ describe('GsAdminCommandPaletteActions', () => {
     jest.spyOn(toast, 'error');
 
     render(<PaletteWithAdminActions />, {organization: OrganizationFixture()});
-    await confirmTestOnboardingFlow();
+    await confirmCreateTestOrg();
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(detail));
     expect(testableWindowLocation.assign).not.toHaveBeenCalled();

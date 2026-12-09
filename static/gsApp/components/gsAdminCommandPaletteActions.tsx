@@ -35,8 +35,8 @@ export function GsAdminCommandPaletteActions() {
 
   return (
     <CMDKAction
-      display={{label: t('Test onboarding flow'), icon: <IconAdd />}}
-      keywords={['onboarding', 'test org', 'sponsored']}
+      display={{label: t('Create test org'), icon: <IconAdd />}}
+      keywords={['onboarding', 'sponsored']}
       onAction={() =>
         openConfirmModal({
           message: t(
