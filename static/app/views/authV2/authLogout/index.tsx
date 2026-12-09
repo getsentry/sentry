@@ -3,12 +3,13 @@ import {parseAsString, useQueryState} from 'nuqs';
 import {useStore} from 'zustand';
 
 import {Alert} from '@sentry/scraps/alert';
-import {Button, LinkButton} from '@sentry/scraps/button';
+import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {logout} from 'sentry/actionCreators/account';
 import {UserBadge} from 'sentry/components/idBadge/userBadge';
+import {Redirect} from 'sentry/components/redirect';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -44,12 +45,16 @@ export default function AuthLogout() {
   const [next] = useQueryState('next', parseAsString);
   const user = useUser();
   const isAuthenticated = useStore(ConfigStore, state => state.isAuthenticated);
-  useAuthPageLoading(false);
+  useAuthPageLoading(!isAuthenticated);
 
   const redirectUrl = getSafeRedirectUrl(next);
   const logoutMutation = useMutation({
     mutationFn: () => logout(api, {redirectUrl}),
   });
+
+  if (!isAuthenticated) {
+    return <Redirect to="/auth/login/" />;
+  }
 
   return (
     <Stack width="100%" maxWidth="360px" gap="2xl">
@@ -57,41 +62,29 @@ export default function AuthLogout() {
       <Heading as="h1" size="3xl" align="center">
         {t('Sign out')}
       </Heading>
-      {isAuthenticated ? (
-        <Stack gap="lg">
-          <Text align="center" variant="muted">
-            {t('Are you sure you want to sign out of Sentry?')}
-          </Text>
-          <Stack border="secondary" radius="md" padding="lg">
-            <UserBadge user={user} avatarSize={32} />
-          </Stack>
-          {logoutMutation.isError && (
-            <Alert variant="danger">
-              {getRequestErrorUserMessage(
-                logoutMutation.error,
-                t('Unable to sign you out. Try again.')
-              )}
-            </Alert>
-          )}
-          <Button
-            variant="primary"
-            busy={logoutMutation.isPending || logoutMutation.isSuccess}
-            disabled={logoutMutation.isPending || logoutMutation.isSuccess}
-            onClick={() => logoutMutation.mutate()}
-          >
-            {t('Sign out')}
-          </Button>
+      <Stack gap="lg">
+        <Text align="center" variant="muted">
+          {t('Are you sure you want to sign out of Sentry?')}
+        </Text>
+        <Stack border="secondary" radius="md" padding="lg">
+          <UserBadge user={user} avatarSize={32} />
         </Stack>
-      ) : (
-        <Stack gap="lg">
-          <Text align="center" variant="muted">
-            {t('You are signed out.')}
-          </Text>
-          <LinkButton variant="primary" to="/auth/login/">
-            {t('Sign in')}
-          </LinkButton>
-        </Stack>
-      )}
+        {logoutMutation.isError && (
+          <Alert variant="danger">
+            {getRequestErrorUserMessage(
+              logoutMutation.error,
+              t('Unable to sign you out. Try again.')
+            )}
+          </Alert>
+        )}
+        <Button
+          variant="primary"
+          busy={logoutMutation.isPending || logoutMutation.isSuccess}
+          onClick={() => logoutMutation.mutate()}
+        >
+          {t('Sign out')}
+        </Button>
+      </Stack>
     </Stack>
   );
 }

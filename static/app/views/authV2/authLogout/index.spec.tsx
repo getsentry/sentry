@@ -116,16 +116,17 @@ describe('AuthLogout', () => {
     expect(testableWindowLocation.assign).not.toHaveBeenCalled();
   });
 
-  it('links to sign in when already signed out', () => {
+  it('redirects to sign in when already signed out', () => {
     ConfigStore.set('isAuthenticated', false);
 
-    renderLogout();
+    const {router} = render(<AuthLogout />, {
+      initialRouterConfig: {
+        location: {pathname: '/auth/logout/'},
+        route: '/auth/logout/',
+      },
+    });
 
-    expect(screen.getByText('You are signed out.')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Sign in'})).toHaveAttribute(
-      'href',
-      '/auth/login/'
-    );
-    expect(screen.queryByRole('button', {name: 'Sign out'})).not.toBeInTheDocument();
+    expect(router.location.pathname).toBe('/auth/login/');
+    expect(router.historyAction).toBe('REPLACE');
   });
 });
