@@ -1,17 +1,11 @@
 import {useState} from 'react';
-import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {useQuery} from '@tanstack/react-query';
 
-import {createServiceAccountMutationOptions} from './mutations';
 import {authorizableServiceAccountsQueryOptions} from './queries';
-import type {OAuthOrganization, OAuthServiceAccount} from './types';
+import type {OAuthOrganization} from './types';
 
 // A service account has no identity to share, so it can't serve these scopes.
 const IDENTITY_SCOPES = new Set(['openid', 'profile', 'email']);
-
-interface ServiceAccountOption extends OAuthServiceAccount {
-  /** Requested scopes the account lacks. It can't be authorized while any are missing. */
-  missingScopes: string[];
-}
 
 interface UseOAuthServiceAccountOptions {
   /** Identifies the prepared consent, so a selection never outlives it. */
@@ -32,32 +26,21 @@ export function useOAuthServiceAccount({
   organization,
   scopes,
 }: UseOAuthServiceAccountOptions) {
-  const queryClient = useQueryClient();
-  const organizationSlug = organization?.slug ?? '';
   const selectionKey = `${consentKey}:${organization?.id}`;
   const [selection, setSelection] = useState<{
     selectionKey: string;
     serviceAccountId: string;
   }>();
 
-  const queryOptions = authorizableServiceAccountsQueryOptions(organizationSlug);
-  const [isDrafting, setIsDrafting] = useState(false);
-
   const query = useQuery({
-    ...queryOptions,
+    ...authorizableServiceAccountsQueryOptions(organization?.slug ?? ''),
     enabled:
       enabled && !!organization && !scopes.some(scope => IDENTITY_SCOPES.has(scope)),
   });
-  const create = useMutation({
-    ...createServiceAccountMutationOptions(organizationSlug),
-    onSuccess: async created => {
-      await queryClient.invalidateQueries({queryKey: queryOptions.queryKey});
-      setSelection({selectionKey, serviceAccountId: created.id});
-    },
-  });
 
-  const options: ServiceAccountOption[] = (query.data ?? []).map(serviceAccount => ({
+  const options = (query.data ?? []).map(serviceAccount => ({
     ...serviceAccount,
+    /** Requested scopes the account lacks. It can't be authorized while any are missing. */
     missingScopes: scopes.filter(scope => !serviceAccount.scopes.includes(scope)),
   }));
   const selected =
@@ -74,13 +57,5 @@ export function useOAuthServiceAccount({
     selected,
     select: (serviceAccountId: string | null) =>
       setSelection(serviceAccountId ? {selectionKey, serviceAccountId} : undefined),
-    /** A new account is being named. Approval waits until that is finished or cancelled. */
-    isDrafting,
-    setIsDrafting,
-    create: (name: string, onCreated: () => void) =>
-      create.mutate({name, scopes}, {onSuccess: onCreated}),
-    createError: create.error,
-    isCreating: create.isPending,
-    resetCreate: create.reset,
   };
 }

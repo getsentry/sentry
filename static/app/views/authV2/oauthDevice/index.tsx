@@ -20,6 +20,7 @@ import {OrganizationConsentCard} from 'sentry/views/authV2/oauth/organizationCon
 import {useOAuthOrganization} from 'sentry/views/authV2/oauth/useOAuthOrganization';
 import {useOAuthServiceAccount} from 'sentry/views/authV2/oauth/useOAuthServiceAccount';
 import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
+import {getServiceAccountUrl} from 'sentry/views/settings/organizationServiceAccounts/paths';
 
 import {useOAuthDeviceFlow} from './useOAuthDeviceFlow';
 
@@ -137,13 +138,11 @@ export default function OAuthDevice() {
                     />
                   </Stack>
                 )}
-                {serviceAccount.available && organization && state.user?.id && (
+                {serviceAccount.available && organization && (
                   <ActingAsConsentCard
-                    defaultName={state.context.application.name}
                     disabled={state.busy}
                     organization={organization}
                     serviceAccount={serviceAccount}
-                    user={state.user}
                   />
                 )}
                 <ConsentActions
@@ -151,10 +150,17 @@ export default function OAuthDevice() {
                   busy={state.isSubmitting}
                   disabled={state.busy}
                   canApprove={
-                    !state.context.application.requiresOrgLevelAccess ||
-                    (!!organization && !serviceAccount.isDrafting)
+                    !state.context.application.requiresOrgLevelAccess || !!organization
                   }
                   onDeny={() => actions.decide('deny')}
+                  serviceAccountUrl={
+                    organization && serviceAccount.selected
+                      ? getServiceAccountUrl(
+                          organization.slug,
+                          serviceAccount.selected.id
+                        )
+                      : undefined
+                  }
                 />
               </Stack>
             </form>

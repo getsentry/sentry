@@ -115,5 +115,7 @@ export function authorizableServiceAccountsQueryOptions(organizationSlug: string
       {path: {organizationIdOrSlug: organizationSlug}, staleTime: 0, allowAuthError: true}
     ),
     ...preparationPolicy,
+    // A new service account is created in another tab. Pick it up on return.
+    refetchOnWindowFocus: true,
   };
 }

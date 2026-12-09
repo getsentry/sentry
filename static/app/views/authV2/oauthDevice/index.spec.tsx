@@ -176,14 +176,18 @@ describe('OAuthDevice', () => {
     });
     render(<OAuthDevice />, {initialRouterConfig: {location}});
 
-    expect(await screen.findByText('Acting as…')).toBeInTheDocument();
-    await userEvent.click(screen.getAllByRole('button', {name: 'Change'}).at(-1)!);
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Change who the application acts as'})
+    );
     // An account that lacks a requested permission can't be chosen.
     expect(screen.getByRole('option', {name: /read-only-bot/})).toHaveAttribute(
       'aria-disabled',
       'true'
     );
     await userEvent.click(screen.getByRole('option', {name: 'ci-triage'}));
+    expect(
+      screen.getByRole('link', {name: "the service account's settings"})
+    ).toHaveAttribute('href', '/settings/org-slug/service-accounts/7/');
     await userEvent.click(await waitForAuthorization());
 
     await waitFor(() =>

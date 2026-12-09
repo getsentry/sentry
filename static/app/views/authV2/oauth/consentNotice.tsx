@@ -6,17 +6,28 @@ import {tct} from 'sentry/locale';
 
 import type {OAuthApplication} from './types';
 
-export function ConsentFooter({application}: {application: OAuthApplication}) {
+export function ConsentFooter({
+  application,
+  serviceAccountUrl,
+}: {
+  application: OAuthApplication;
+  serviceAccountUrl?: string;
+}) {
   const privacy = application.privacyUrl;
   const terms = application.termsUrl;
 
   return (
     <Stack paddingTop="xl" gap="lg">
       <Text as="p" size="sm" variant="muted" align="center" textWrap="balance">
-        {tct(
-          "You can manage or revoke this app's access anytime in [link:Account → Authorized Applications].",
-          {link: <ExternalLink href="/settings/account/authorizations/" />}
-        )}
+        {serviceAccountUrl
+          ? tct(
+              "You can manage or revoke this app's access anytime in [link:the service account's settings].",
+              {link: <ExternalLink href={serviceAccountUrl} />}
+            )
+          : tct(
+              "You can manage or revoke this app's access anytime in [link:Account → Authorized Applications].",
+              {link: <ExternalLink href="/settings/account/authorizations/" />}
+            )}
       </Text>
       {(privacy || terms) && (
         <Text as="p" size="sm" variant="muted" align="center" textWrap="balance">

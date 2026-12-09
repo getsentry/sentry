@@ -17,10 +17,10 @@ import {getPaginationProps} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {
-  serviceAccountOAuthTokensApiOptions,
-  useRevokeServiceAccountOAuthToken,
+  serviceAccountOAuthApplicationsApiOptions,
+  useRevokeServiceAccountOAuthApplication,
 } from './serviceAccountApi';
-import type {ServiceAccount, ServiceAccountOAuthToken} from './types';
+import type {ServiceAccount, ServiceAccountOAuthApplication} from './types';
 import {useCannotManageReason} from './useServiceAccountAccess';
 
 const COLUMNS: TableColumnConfig[] = [
@@ -30,35 +30,35 @@ const COLUMNS: TableColumnConfig[] = [
   {key: 'actions', width: 'max-content'},
 ];
 
-/** Applications someone authorized over OAuth to act as the account. Hidden when there are none. */
-export function ServiceAccountOAuthTokens({account}: {account: ServiceAccount}) {
+/** Applications authorized over OAuth to act as the account. Hidden while there are none. */
+export function ServiceAccountOAuthApplications({account}: {account: ServiceAccount}) {
   const organization = useOrganization();
   const cannotManageReason = useCannotManageReason(account);
   const [cursor, setCursor] = useState<string | undefined>();
-  const {data} = useQuery({
-    ...serviceAccountOAuthTokensApiOptions(organization, account.id, {cursor}),
+  const {data, isPending, isError, refetch} = useQuery({
+    ...serviceAccountOAuthApplicationsApiOptions(organization, account.id, {cursor}),
     select: selectJsonWithHeaders,
   });
-  const tokens = data?.json ?? [];
-  const revokeToken = useRevokeServiceAccountOAuthToken(organization, account.id);
+  const applications = data?.json ?? [];
+  const revoke = useRevokeServiceAccountOAuthApplication(organization, account.id);
 
-  if (tokens.length === 0 && !cursor) {
+  if (isPending || (!isError && applications.length === 0 && !cursor)) {
     return null;
   }
 
-  const confirmRevoke = (token: ServiceAccountOAuthToken) =>
+  const confirmRevoke = (application: ServiceAccountOAuthApplication) =>
     openConfirmModal({
-      header: t('Revoke access for %s?', token.applicationName),
+      header: t('Revoke %s?', application.name),
       message: t(
         '%s will no longer be able to act as this service account. Revocation may take a short time to take effect. You can’t undo this.',
-        token.applicationName
+        application.name
       ),
-      confirmText: t('Revoke Access'),
+      confirmText: t('Revoke'),
       priority: 'danger',
       isDangerous: true,
       errorMessage: t('Unable to revoke access. Try again.'),
       onConfirm: () =>
-        revokeToken.mutateAsync(token.id).then(() => {
+        revoke.mutateAsync(application.id).then(() => {
           toast.success(t('Access revoked.'));
         }),
     });
@@ -72,9 +72,7 @@ export function ServiceAccountOAuthTokens({account}: {account: ServiceAccount}) 
       <Stack gap="xs">
         <Heading as="h3">{t('Authorized Applications')}</Heading>
         <Text variant="muted">
-          {t(
-            'Applications that were authorized with OAuth to call the Sentry API as this service account.'
-          )}
+          {t('Applications authorized to act as this service account.')}
         </Text>
       </Stack>
 
@@ -89,18 +87,24 @@ export function ServiceAccountOAuthTokens({account}: {account: ServiceAccount}) 
           </Table.HeaderRow>
         }
       >
-        {tokens.map(token => (
-          <Table.Row key={token.id}>
+        {isError && (
+          <Table.Error
+            message={t('Failed to load authorized applications.')}
+            onRetry={refetch}
+          />
+        )}
+        {applications.map(application => (
+          <Table.Row key={application.id}>
             <Table.RowCell>
               <Text bold ellipsis>
-                {token.applicationName}
+                {application.name}
               </Text>
             </Table.RowCell>
             <Table.RowCell>
               <InfoText
                 title={
                   <Stack gap="2xs">
-                    {token.scopes.map(scope => (
+                    {application.scopes.map(scope => (
                       <Text key={scope} size="sm" monospace>
                         {scope}
                       </Text>
@@ -108,19 +112,19 @@ export function ServiceAccountOAuthTokens({account}: {account: ServiceAccount}) 
                   </Stack>
                 }
               >
-                {tn('%s scope', '%s scopes', token.scopes.length)}
+                {tn('%s scope', '%s scopes', application.scopes.length)}
               </InfoText>
             </Table.RowCell>
             <Table.RowCell>
               <Text>
-                <DateTime date={token.dateCreated} mode="date" year="always" />
+                <DateTime date={application.dateAuthorized} mode="date" year="always" />
               </Text>
             </Table.RowCell>
             <Table.RowCell>
               <Button
                 size="sm"
-                onClick={() => confirmRevoke(token)}
-                aria-label={t('Revoke access for %s', token.applicationName)}
+                onClick={() => confirmRevoke(application)}
+                aria-label={t('Revoke %s', application.name)}
                 {...disabledProps}
               >
                 {t('Revoke')}

@@ -9,7 +9,7 @@ import type {
   NewServiceAccountToken,
   ServiceAccount,
   ServiceAccountInput,
-  ServiceAccountOAuthToken,
+  ServiceAccountOAuthApplication,
   ServiceAccountToken,
   ServiceAccountTokenInput,
 } from './types';
@@ -168,13 +168,13 @@ export function useRevokeServiceAccountToken(
   });
 }
 
-export function serviceAccountOAuthTokensApiOptions(
+export function serviceAccountOAuthApplicationsApiOptions(
   organization: Organization,
   serviceAccountId: string,
   {cursor}: {cursor?: string} = {}
 ) {
-  return apiOptions.as<ServiceAccountOAuthToken[]>()(
-    '/organizations/$organizationIdOrSlug/service-accounts/$serviceAccountId/oauth-tokens/',
+  return apiOptions.as<ServiceAccountOAuthApplication[]>()(
+    '/organizations/$organizationIdOrSlug/service-accounts/$serviceAccountId/oauth-apps/',
     {
       path: {organizationIdOrSlug: organization.slug, serviceAccountId},
       query: {cursor},
@@ -183,24 +183,30 @@ export function serviceAccountOAuthTokensApiOptions(
   );
 }
 
-export function useRevokeServiceAccountOAuthToken(
+export function useRevokeServiceAccountOAuthApplication(
   organization: Organization,
   serviceAccountId: string
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (tokenId: string) =>
+    mutationFn: (applicationId: string) =>
       fetchMutation({
         url: getApiUrl(
-          '/organizations/$organizationIdOrSlug/service-accounts/$serviceAccountId/oauth-tokens/$tokenId/',
-          {path: {organizationIdOrSlug: organization.slug, serviceAccountId, tokenId}}
+          '/organizations/$organizationIdOrSlug/service-accounts/$serviceAccountId/oauth-apps/$applicationId/',
+          {
+            path: {
+              organizationIdOrSlug: organization.slug,
+              serviceAccountId,
+              applicationId,
+            },
+          }
         ),
         method: 'DELETE',
       }),
     onSuccess: () =>
       queryClient.invalidateQueries(
         apiOptions.queryFilter(
-          '/organizations/$organizationIdOrSlug/service-accounts/$serviceAccountId/oauth-tokens/',
+          '/organizations/$organizationIdOrSlug/service-accounts/$serviceAccountId/oauth-apps/',
           {path: {organizationIdOrSlug: organization.slug, serviceAccountId}}
         )
       ),

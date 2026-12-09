@@ -49,7 +49,7 @@ describe('ServiceAccountDetails', () => {
       body: [],
     });
     MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/service-accounts/10/oauth-tokens/`,
+      url: `/organizations/${organization.slug}/service-accounts/10/oauth-apps/`,
       body: [],
     });
   });
@@ -60,28 +60,26 @@ describe('ServiceAccountDetails', () => {
       body: account,
     });
     MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/service-accounts/10/oauth-tokens/`,
+      url: `/organizations/${organization.slug}/service-accounts/10/oauth-apps/`,
       body: [
         {
           id: '7',
-          applicationName: 'Deploy Bot',
+          name: 'Deploy Bot',
           scopes: ['project:read'],
-          dateCreated: '2026-11-02T00:00:00Z',
+          dateAuthorized: '2026-11-02T00:00:00Z',
         },
       ],
     });
     const revokeRequest = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/service-accounts/10/oauth-tokens/7/`,
+      url: `/organizations/${organization.slug}/service-accounts/10/oauth-apps/7/`,
       method: 'DELETE',
     });
 
     renderDetails();
     renderGlobalModal();
 
-    await userEvent.click(
-      await screen.findByRole('button', {name: 'Revoke access for Deploy Bot'})
-    );
-    await userEvent.click(screen.getByRole('button', {name: 'Revoke Access'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Revoke Deploy Bot'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Revoke'}));
 
     await waitFor(() => expect(revokeRequest).toHaveBeenCalled());
   });
