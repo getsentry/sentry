@@ -7,6 +7,7 @@ from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
     OperationStatus,
 )
+from sentry.models.activity import Activity
 from sentry.models.group import Group
 from sentry.models.grouphash import GroupHash
 from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
@@ -16,6 +17,7 @@ from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
 from sentry.tasks.run_unmerge_operation import run_unmerge_operation
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now
+from sentry.types.activity import ActivityType
 
 WORKER_FLAGS = [
     "organizations:resumable-issue-merge",
@@ -142,6 +144,37 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
                 IssueUnmergeOperation.objects.get(id=response.data["operation"]["id"]).status
                 == OperationStatus.QUEUED
             )
+
+    def test_recovery_dispatches_an_accepted_merge_after_enqueue_failure(self) -> None:
+        destination = self.create_group(first_seen=before_now(days=2))
+        with (
+            self.feature(FLAGS),
+            patch(
+                "sentry.issues.merge.run_merge_operation.delay",
+                side_effect=RuntimeError("enqueue failed"),
+            ),
+            self.assertLogs("sentry.issues.merge", level="ERROR") as logs,
+        ):
+            response = self.client.put(
+                f"{self.issues}?id={self.source.id}&id={destination.id}",
+                {"merge": True},
+                format="json",
+            )
+        assert response.status_code == 200
+        operation = IssueMergeOperation.objects.get(id=response.data["merge"]["operation"]["id"])
+        assert operation.status == OperationStatus.QUEUED
+        assert Activity.objects.filter(group=destination, type=ActivityType.MERGE.value).exists()
+        [failure] = logs.records
+        assert failure.msg == "issue_merge.dispatch_failed"
+        assert vars(failure)["operation_id"] == operation.id
+
+        operation.update(date_updated=before_now(minutes=11))
+        with (
+            self.options({"issues.merge-recovery.batch-size": 5}),
+            patch("sentry.issues.merge.run_merge_operation.delay") as dispatch,
+        ):
+            maintain_issue_merge_and_unmerge_operations()
+        dispatch.assert_called_once_with(self.project.id, operation.id)
 
     def test_recovery_dispatches_an_accepted_unmerge_after_enqueue_failure(self) -> None:
         with (

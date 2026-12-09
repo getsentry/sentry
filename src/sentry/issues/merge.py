@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, Sequence
 from typing import Annotated, NotRequired, TypedDict
 from uuid import uuid4
@@ -24,6 +25,8 @@ from sentry.models.project import Project
 from sentry.tasks.merge import start_merge_groups
 from sentry.tasks.run_merge_operation import run_merge_operation
 from sentry.types.activity import ActivityType
+
+logger = logging.getLogger(__name__)
 
 
 class MergedGroup(TypedDict):
@@ -80,7 +83,14 @@ def handle_merge(
 
     if operation is not None:
         log_operation(operation, "issue_merge.operation_created")
-        run_merge_operation.delay(primary_group.project_id, operation.id)
+        try:
+            run_merge_operation.delay(project.id, operation.id)
+        except Exception:
+            # Maintenance retries queued operations if dispatch fails.
+            logger.exception(
+                "issue_merge.dispatch_failed",
+                extra={"project_id": project.id, "operation_id": operation.id},
+            )
     else:
         start_merge_groups.delay(
             from_object_ids=group_ids_to_merge,
