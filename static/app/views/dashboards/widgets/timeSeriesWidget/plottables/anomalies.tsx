@@ -3,6 +3,11 @@ import type {CustomSeriesRenderItem, LineSeriesOption, SeriesOption} from 'echar
 
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {defined} from 'sentry/utils/defined';
+import {
+  ANOMALY_AREA_COLOR,
+  ANOMALY_AREA_OPACITY,
+  ANOMALY_THRESHOLD_AREA_OPACITY,
+} from 'sentry/utils/timeSeries/anomalyDetection/anomalyStyles';
 import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 
 import type {
@@ -66,8 +71,9 @@ type AnomaliesPlottingOptions = {
   bounds?: TimeRange;
 };
 
-const OUTSIDE_RANGE_OPACITY = 0.08;
-const ANOMALY_AREA_OPACITY = 0.35;
+/**
+ * Alerts don't highlight anomalies, so this has no counterpart there
+ */
 const HIGHLIGHTED_ANOMALY_AREA_OPACITY = 0.6;
 
 /**
@@ -246,7 +252,7 @@ export class Anomalies implements Plottable {
       return {
         type: 'rect',
         shape: {x, y, width, height},
-        style: {fill: color, opacity: ANOMALY_AREA_OPACITY},
+        style: {fill: ANOMALY_AREA_COLOR, opacity: ANOMALY_AREA_OPACITY},
         emphasis: {style: {opacity: HIGHLIGHTED_ANOMALY_AREA_OPACITY}},
       };
     };
@@ -258,7 +264,7 @@ export class Anomalies implements Plottable {
         name: `${this.name}-above`,
         data: upperData,
         lineStyle: {opacity: 0},
-        areaStyle: {color, opacity: OUTSIDE_RANGE_OPACITY, origin: 'end'},
+        areaStyle: {color, opacity: ANOMALY_THRESHOLD_AREA_OPACITY, origin: 'end'},
         z: 1,
       },
       {

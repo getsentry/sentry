@@ -6,6 +6,7 @@ import type {LineSeriesOption} from 'echarts';
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import type {Series} from 'sentry/types/echarts';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {ANOMALY_THRESHOLD_AREA_OPACITY} from 'sentry/utils/timeSeries/anomalyDetection/anomalyStyles';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 // These are used as series names for chart lookup - do not translate
@@ -135,7 +136,11 @@ export function useMetricDetectorAnomalyThresholds({
         silent: true,
         data: upperBoundData,
         lineStyle: {color: lineColor, type: 'dashed', width: 1, dashOffset: 0},
-        areaStyle: {color: lineColor, opacity: 0.05, origin: 'end'},
+        areaStyle: {
+          color: lineColor,
+          opacity: ANOMALY_THRESHOLD_AREA_OPACITY,
+          origin: 'end',
+        },
         itemStyle: {color: lineColor},
         animation: false,
         animationThreshold: 1,
@@ -149,7 +154,11 @@ export function useMetricDetectorAnomalyThresholds({
         silent: true,
         data: lowerBoundData,
         lineStyle: {color: lineColor, type: 'dashed', width: 1, dashOffset: 0},
-        areaStyle: {color: lineColor, opacity: 0.05, origin: 'start'},
+        areaStyle: {
+          color: lineColor,
+          opacity: ANOMALY_THRESHOLD_AREA_OPACITY,
+          origin: 'start',
+        },
         itemStyle: {color: lineColor},
         animation: false,
         animationThreshold: 1,
