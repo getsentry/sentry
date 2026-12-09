@@ -3957,8 +3957,9 @@ describe('Investigation detail', () => {
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'Ask Seer'}));
 
     expect(openChatPrompt).toHaveBeenCalledTimes(1);
-    const {prompt, context} = openChatPrompt.mock.calls[0][0];
+    const {prompt, context, investigationId} = openChatPrompt.mock.calls[0][0];
     expect(prompt).toBe('What would you like to know about this investigation?');
+    expect(investigationId).toBe('investigation-1');
     // The investigation's node, with its hypotheses and blocks beneath it.
     expect(context.nodeType).toBe('investigation');
     expect(context.data).toEqual(
@@ -4051,8 +4052,9 @@ describe('Investigation detail', () => {
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'Ask Seer'}));
 
     expect(openChatPrompt).toHaveBeenCalledTimes(1);
-    const {prompt, context} = openChatPrompt.mock.calls[0][0];
+    const {prompt, context, investigationId} = openChatPrompt.mock.calls[0][0];
     expect(prompt).toBe('What would you like to know about this hypothesis?');
+    expect(investigationId).toBeUndefined();
     expect(context.investigation).toEqual({
       id: 'investigation-1',
       title: 'Investigate database latency',

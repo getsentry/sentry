@@ -298,6 +298,7 @@ export const useSeerExplorer = () => {
           sent_at: params.sentAt,
           chat_prompt: params.chatPrompt?.text,
           chat_prompt_context: params.chatPrompt?.context,
+          investigation_id: params.chatPrompt?.investigationId,
           model_selection: params.modelSelection,
         },
       });

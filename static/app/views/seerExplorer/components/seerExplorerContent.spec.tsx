@@ -1309,8 +1309,9 @@ describe('SeerExplorerContent', () => {
                   role: 'user',
                   content: 'the second one',
                   metadata: {
-                    chat_prompt: 'What would you like to know about this widget?',
+                    chat_prompt: 'What would you like to know about this investigation?',
                     chat_prompt_context: '{"title":"p95 latency"}',
+                    chat_prompt_investigation_id: '42',
                   },
                 },
                 timestamp: '2024-01-01T00:00:00Z',
@@ -1334,7 +1335,7 @@ describe('SeerExplorerContent', () => {
       );
 
       expect(
-        await screen.findByText('What would you like to know about this widget?')
+        await screen.findByText('What would you like to know about this investigation?')
       ).toBeInTheDocument();
       expect(screen.getByText('the second one')).toBeInTheDocument();
 
@@ -1344,8 +1345,9 @@ describe('SeerExplorerContent', () => {
         {blockId: 'user-1', insertIndex: 0},
         undefined,
         {
-          text: 'What would you like to know about this widget?',
+          text: 'What would you like to know about this investigation?',
           context: '{"title":"p95 latency"}',
+          investigationId: '42',
         }
       );
     });
@@ -2969,6 +2971,109 @@ describe('SeerExplorerContent', () => {
       expect(
         screen.queryByTestId('seer-explorer-out-of-credits')
       ).not.toBeInTheDocument();
+    });
+
+    it('sends an investigation prompt in a new chat when Autofix is open', async () => {
+      jest.spyOn(useSeerExplorerModule, 'useSeerExplorer').mockRestore();
+      mockCreditCheck(true);
+      mockSingleRunReplyCreditCheck(true);
+      const chatUrl = `/organizations/${creditsOrganization.slug}/seer/explorer-chat/`;
+      MockApiClient.addMockResponse({
+        url: `${chatUrl}42/`,
+        body: {
+          feature_id: 'autofix_single_run',
+          billing_feature: 4,
+          session: {
+            run_id: 42,
+            status: 'completed',
+            updated_at: '2024-01-01T00:01:00Z',
+            blocks: [
+              {
+                id: 'analysis',
+                message: {role: 'assistant', content: 'Autofix found the root cause.'},
+                timestamp: '2024-01-01T00:01:00Z',
+              },
+            ],
+          },
+        },
+      });
+      const sendChat = MockApiClient.addMockResponse({
+        url: chatUrl,
+        method: 'POST',
+        body: {run_id: 43},
+      });
+
+      MockApiClient.addMockResponse({
+        url: `${chatUrl}43/`,
+        body: {
+          session: {
+            run_id: 43,
+            status: 'completed',
+            updated_at: '2024-01-01T00:02:00Z',
+            blocks: [
+              {
+                id: 'investigation-answer',
+                message: {
+                  role: 'assistant',
+                  content: 'The investigation found a slow query.',
+                },
+                timestamp: '2024-01-01T00:02:00Z',
+              },
+            ],
+          },
+        },
+      });
+
+      function TestInvestigationPrompt() {
+        const dispatch = useSeerExplorerChatDispatch();
+        useEffect(() => {
+          dispatch({type: 'set run id', payload: 42});
+        }, [dispatch]);
+        return (
+          <button
+            onClick={() =>
+              dispatch({
+                type: 'set chat prompt',
+                payload: {
+                  text: 'What would you like to know about this investigation?',
+                  investigationId: '17',
+                },
+              })
+            }
+          >
+            Ask about the investigation
+          </button>
+        );
+      }
+
+      render(
+        <SeerExplorerChatStateProvider>
+          <TestInvestigationPrompt />
+          {contentTree()}
+        </SeerExplorerChatStateProvider>,
+        {organization: creditsOrganization}
+      );
+
+      await screen.findByText('Autofix found the root cause.');
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Ask about the investigation'})
+      );
+      await screen.findByText('What would you like to know about this investigation?');
+      expect(screen.queryByText('Autofix found the root cause.')).not.toBeInTheDocument();
+      await userEvent.type(await getSeerExplorerInput(), 'What caused the spike?{Enter}');
+
+      expect(
+        await screen.findByText('The investigation found a slow query.')
+      ).toBeInTheDocument();
+      expect(sendChat).toHaveBeenCalledWith(
+        chatUrl,
+        expect.objectContaining({
+          data: expect.objectContaining({
+            query: 'What caused the spike?',
+            investigation_id: '17',
+          }),
+        })
+      );
     });
 
     describe('an autofix card that cannot afford its next step', () => {

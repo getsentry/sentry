@@ -1281,7 +1281,7 @@ describe('useSeerExplorer', () => {
         }),
         {organization, additionalWrapper: SeerExplorerChatStateProvider}
       );
-      const pending = {text: 'What about this widget?'};
+      const pending = {text: 'What about this investigation?', investigationId: '42'};
 
       act(() => {
         result.current.dispatch({type: 'set chat prompt', payload: pending});
@@ -1294,12 +1294,12 @@ describe('useSeerExplorer', () => {
       expect(result.current.chatState.chatPrompt).toBe(pending);
 
       act(() => {
-        result.current.explorer.sendMessage('reply', undefined, undefined, {
-          text: 'What about this widget?',
-        });
+        result.current.explorer.sendMessage('reply', undefined, undefined, pending);
       });
       expect(result.current.chatState.chatPrompt).toBeNull();
       await waitFor(() => expect(postMock).toHaveBeenCalledTimes(2));
+      expect(postMock.mock.calls[0][1].data.investigation_id).toBeUndefined();
+      expect(postMock.mock.calls[1][1].data.investigation_id).toBe('42');
     });
   });
 

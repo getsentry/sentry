@@ -4,7 +4,7 @@ import type {Block} from './types';
  * An "Ask Seer" question: shown in Explorer as Seer's, and sent with the user's reply.
  * `context` is the JSON the entry point captured when it was clicked.
  */
-export type ChatPrompt = {text: string; context?: string};
+export type ChatPrompt = {text: string; context?: string; investigationId?: string};
 
 /** The question a user message answered, which the chat endpoint stores in its metadata. */
 export function getBlockChatPrompt(block: Block): ChatPrompt | null {
@@ -12,7 +12,12 @@ export function getBlockChatPrompt(block: Block): ChatPrompt | null {
   if (!text) {
     return null;
   }
-  return {text, context: block.message.metadata?.chat_prompt_context};
+  const investigationId = block.message.metadata?.chat_prompt_investigation_id;
+  return {
+    text,
+    context: block.message.metadata?.chat_prompt_context,
+    ...(investigationId && {investigationId}),
+  };
 }
 
 /** The JSON a prompt's context travels as, or nothing if it can't be serialized. */
@@ -30,8 +35,12 @@ export function serializeChatPromptContext(context: unknown): string | undefined
 
 /** The metadata the chat endpoint stores for a prompt, mirrored on the optimistic block. */
 export function toChatPromptMetadata(prompt: ChatPrompt): Record<string, string> {
-  if (prompt.context === undefined) {
-    return {chat_prompt: prompt.text};
+  const metadata: Record<string, string> = {chat_prompt: prompt.text};
+  if (prompt.context !== undefined) {
+    metadata.chat_prompt_context = prompt.context;
   }
-  return {chat_prompt: prompt.text, chat_prompt_context: prompt.context};
+  if (prompt.investigationId) {
+    metadata.chat_prompt_investigation_id = prompt.investigationId;
+  }
+  return metadata;
 }

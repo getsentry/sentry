@@ -410,14 +410,16 @@ export function SeerExplorerContent({
     [suggestions, organization, getPageReferrer, sendMessage]
   );
 
-  // A question can't be answered in a run that won't take a reply (someone else's, or one
-  // that failed to load), so it moves to a new chat instead of being lost.
+  // Autofix has its own reply path, so investigation prompts need an Explorer chat.
+  const needsExplorerChat = Boolean(
+    chatPrompt?.investigationId && featureId === SINGLE_RUN_FEATURE_ID
+  );
   useEffect(() => {
-    if (chatPrompt && (ownedByOther || showLoadError)) {
+    if (chatPrompt && (ownedByOther || showLoadError || needsExplorerChat)) {
       chatDispatch({type: 'set run id', payload: null});
       chatDispatch({type: 'set chat prompt', payload: chatPrompt});
     }
-  }, [chatPrompt, ownedByOther, showLoadError, chatDispatch]);
+  }, [chatPrompt, ownedByOther, showLoadError, needsExplorerChat, chatDispatch]);
 
   // Whether the org has an active Slack integration installed. Slack is an
   // org-level integration, so this reflects the organization, not the user.

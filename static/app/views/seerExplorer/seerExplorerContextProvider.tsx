@@ -250,10 +250,14 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     [isSidebarMode, pipWindow, openSidebar]
   );
 
-  const openChatPrompt = useCallback(
-    ({prompt, context}: {prompt: string; context?: unknown}) => {
+  const openChatPrompt = useCallback<SeerExplorerContextValue['openChatPrompt']>(
+    ({prompt, context, investigationId}) => {
       openSeerExplorer({
-        chatPrompt: {text: prompt, context: serializeChatPromptContext(context)},
+        chatPrompt: {
+          text: prompt,
+          context: serializeChatPromptContext(context),
+          ...(investigationId && {investigationId}),
+        },
       });
     },
     [openSeerExplorer]

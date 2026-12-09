@@ -93,6 +93,7 @@ function InvestigationDetailPageInner({
                           // This node with everything beneath it, so the
                           // hypotheses and blocks on screen come along.
                           context: getLLMContext(true).nodes[0],
+                          investigationId: investigation.id,
                         }),
                     },
                   ]
