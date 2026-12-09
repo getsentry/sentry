@@ -57,7 +57,7 @@ function seerModelsApiOptions(orgSlug: string | null) {
  * The models Seer chat offers, for organizations that pick the chat model. Undefined until
  * they load, and for other organizations.
  */
-function useSeerModels(organization: Organization | null): SeerModels | undefined {
+export function useSeerModels(organization: Organization | null): SeerModels | undefined {
   const canPickModel = !!organization && canPickSeerChatModel(organization);
   const {data} = useQuery(seerModelsApiOptions(canPickModel ? organization.slug : null));
   return data;
@@ -111,8 +111,17 @@ const CHAT_MODEL_SELECTION_URL =
 function chatModelPicksApiOptions(orgSlug: string | null) {
   return apiOptions.as<ChatModelPicks>()(CHAT_MODEL_SELECTION_URL, {
     path: orgSlug ? {organizationIdOrSlug: orgSlug} : skipToken,
-    // A pick updates this cache as we store it, so only a pick in another tab makes it stale.
+    // A pick updates this cache as we store it, and saving the organization's default in
+    // this tab invalidates it. A pick in another tab, or an admin changing the default
+    // elsewhere, makes it stale.
     staleTime: 60_000,
+  });
+}
+
+/** Matches the query for the user's last pick and the organization's default. */
+export function chatModelSelectionQueryFilter(orgSlug: string) {
+  return apiOptions.queryFilter(CHAT_MODEL_SELECTION_URL, {
+    path: {organizationIdOrSlug: orgSlug},
   });
 }
 
@@ -129,7 +138,7 @@ export function invalidateSeerModelQueries(queryClient: QueryClient, orgSlug: st
 }
 
 interface ChatModelSelectionState {
-  /** The default, which the picker offers as its own entry. Undefined until it loads. */
+  /** The organization's default, which the picker offers as its own entry. Undefined until it loads. */
   defaultSelection: SeerModelSelection | undefined;
   /** Whether the picker shows its default entry as chosen. */
   followsDefault: boolean;
@@ -156,11 +165,11 @@ interface ChatModelSelectionState {
 
 /**
  * The model and effort of the chat on screen, for organizations that pick the chat
- * model. A new chat shows the user's last pick, else the default, and takes a pick until
- * its first message goes out. A started chat shows its own model read-only. Null for
- * other organizations, which keep Seer's default model, when chat offers no models, for
- * runs that aren't chats, which keep their feature's model, for chats Seer stored no model
- * for, and while the open run loads.
+ * model. A new chat shows the user's last pick, else the organization's default, and takes
+ * a pick until its first message goes out. A started chat shows its own model read-only.
+ * Null for other organizations, which keep Seer's default model, when chat offers no
+ * models, for runs that aren't chats, which keep their feature's model, for chats Seer
+ * stored no model for, and while the open run loads.
  */
 export function useChatModelSelection({
   runId,
