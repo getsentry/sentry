@@ -57,11 +57,12 @@ describe('SavedQueriesTable', () => {
 
   it('should render', async () => {
     render(<SavedQueriesTable mode="owned" title="title" />);
+    const queryLink = await screen.findByRole('link', {name: 'Query Name'});
     const [header, body] = within(screen.getByRole('table')).getAllByRole('rowgroup');
     for (const name of ['Name', 'Type', 'Project', 'Query', 'Creator', 'Last Viewed']) {
       expect(header).toContainElement(screen.getByRole('columnheader', {name}));
     }
-    expect(body).toContainElement(await screen.findByRole('link', {name: 'Query Name'}));
+    expect(body).toContainElement(queryLink);
   });
 
   it('should request for owned queries', async () => {

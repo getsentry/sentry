@@ -85,7 +85,10 @@ import type {MetricAlertType} from 'sentry/views/alerts/wizard/options';
 import {useGlobalAlerts, type AddAlert} from 'sentry/views/app/globalAlerts';
 import {DashboardWidgetSource} from 'sentry/views/dashboards/types';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
-import {ExploreBodySearch, ExploreFilterSection} from 'sentry/views/explore/components/styles';
+import {
+  ExploreBodySearch,
+  ExploreFilterSection,
+} from 'sentry/views/explore/components/styles';
 import {SavedQueryType} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {useStarQuery} from 'sentry/views/explore/hooks/useStarQuery';
 import {getExploreUrl} from 'sentry/views/explore/utils';
