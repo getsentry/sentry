@@ -157,13 +157,18 @@ const swcEnv: SwcLoaderOptions['env'] = {
   coreJs: '3.51.0',
   targets: packageJson.browserslist.production,
   shippedProposals: false,
+  // Polyfills usage mode injects that we don't need. The first four are native
+  // in every target browser and core-js only replaces them to patch edge cases.
   exclude: [
-    // Native in every target browser. core-js only replaces these to patch
-    // edge cases: cloning Error objects, sparse arrays, argument coercion
-    // order, and `.stack` on `new DOMException()`.
+    // Patches cloning of Error, DOMException and AggregateError. We only clone
+    // plain query objects, field lists and replay events.
     'web.structured-clone',
+    // Patches `includes(undefined)` on sparse arrays in Safari.
     'es.array.includes',
+    // Patches argument coercion order and negative fractional indexes in Safari.
     'es.typed-array.with',
+    // Adds `.stack` to exceptions created with `new DOMException()`, which
+    // nothing in the bundle does.
     'web.dom-exception.stack',
     // Not a browser API. The only reference is React's scheduler, which
     // feature-detects it and otherwise uses MessageChannel.
