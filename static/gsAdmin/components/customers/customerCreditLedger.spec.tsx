@@ -1,10 +1,69 @@
-import {render, screen} from 'sentry-test/reactTestingLibrary';
+import {Fragment} from 'react';
+
+import {act, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+
+import {closeModal, GlobalModal} from '@sentry/scraps/modal';
 
 import {CustomerCreditLedger} from 'admin/components/customers/customerCreditLedger';
+import {triggerGrantLedgerCreditModal} from 'admin/components/grantLedgerCreditAction';
+
+const LEDGER_URL = '/_admin/customers/org-slug/ledger-grants/';
+
+function ledgerWithGrants(amounts: number[]) {
+  return {
+    lineItems: [
+      {
+        uid: 'seer-credit',
+        name: 'Seer Credit',
+        balanceCents: amounts.reduce((sum, amount) => sum + amount, 0),
+        entries: amounts.map((amountCents, index) => ({
+          id: index + 1,
+          type: 'deposit',
+          amountCents,
+          description: 'Seer Credit credit',
+          invoiceId: index + 10,
+          dateAdded: '2026-12-08T10:00:00Z',
+          countsTowardBalance: true,
+        })),
+      },
+    ],
+  };
+}
 
 describe('CustomerCreditLedger', () => {
   beforeEach(() => {
     MockApiClient.clearMockResponses();
+    closeModal();
+  });
+
+  it('shows a new grant as soon as Grant Ledger Credit succeeds', async () => {
+    MockApiClient.addMockResponse({url: LEDGER_URL, body: ledgerWithGrants([1_000])});
+    MockApiClient.addMockResponse({
+      url: LEDGER_URL,
+      method: 'POST',
+      body: {invoiceId: 11, invoiceGuid: 'abc'},
+    });
+
+    render(
+      <Fragment>
+        <CustomerCreditLedger orgId="org-slug" />
+        <GlobalModal />
+      </Fragment>
+    );
+    expect(await screen.findByText('Seer Credit balance: $10.00')).toBeInTheDocument();
+
+    act(() => triggerGrantLedgerCreditModal({orgId: 'org-slug', onSuccess: jest.fn()}));
+    await userEvent.click(await screen.findByRole('combobox', {name: 'Line Item'}));
+    await userEvent.click(screen.getByText('Seer Credit (balance $10.00)'));
+    await userEvent.type(screen.getByRole('spinbutton', {name: 'Amount'}), '25');
+    MockApiClient.addMockResponse({
+      url: LEDGER_URL,
+      body: ledgerWithGrants([2_500, 1_000]),
+    });
+    await userEvent.click(screen.getByRole('button', {name: 'Grant Credit'}));
+
+    expect(await screen.findByText('Seer Credit balance: $35.00')).toBeInTheDocument();
+    expect(screen.getByText('$25.00')).toBeInTheDocument();
   });
 
   it('lists every ledger entry so a doubled grant is visible', async () => {
