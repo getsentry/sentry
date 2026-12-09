@@ -6,7 +6,7 @@ Policy only: each component forgets, expires and prunes its own state.
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
-from sentry.anomaly_detection.contracts import Metric, SeriesKey, Signal
+from sentry.anomaly_detection.contracts import Metric, Minute, SeriesKey, Signal
 from sentry.anomaly_detection.evaluation.deviations import WATCH_RULES
 from sentry.anomaly_detection.evaluation.organization import (
     CONTEXT_HORIZON,
@@ -29,7 +29,7 @@ _NOVELTY_COHORTS = 4
 _NOVELTY_RECORDS_PER_SERIES = 64
 
 
-def history_floor(evaluator: OrgEvaluator, cursor: datetime) -> datetime:
+def history_floor(evaluator: OrgEvaluator, cursor: Minute) -> Minute:
     """The first minute of measurements a resumed evaluator needs."""
     baseline_cfg = evaluator.baseline.cfg
     # Include the 60m baseline plus its reach-back for excluded minutes. A new
@@ -41,12 +41,12 @@ def history_floor(evaluator: OrgEvaluator, cursor: datetime) -> datetime:
     )
 
 
-def bound_context(evaluator: OrgEvaluator, cursor: datetime) -> None:
+def bound_context(evaluator: OrgEvaluator, cursor: Minute) -> None:
     """Drop old anomaly members and novelty history beyond the retained cohorts."""
     evaluator.correlator.prune_members(cursor - CONTEXT_HORIZON)
     novelty = evaluator.novelty
     novelty.prune(cursor)
-    cohorts: dict[tuple[int, Signal, Metric, bool], list[tuple[datetime, SeriesKey]]] = defaultdict(
+    cohorts: dict[tuple[int, Signal, Metric, bool], list[tuple[Minute, SeriesKey]]] = defaultdict(
         list
     )
     for key in novelty.keys():
@@ -62,14 +62,14 @@ def bound_context(evaluator: OrgEvaluator, cursor: datetime) -> None:
 
 
 def evict_stale_series(
-    evaluator: OrgEvaluator, cursor: datetime, at: datetime
+    evaluator: OrgEvaluator, cursor: Minute, at: Minute
 ) -> list[AnomalyDecision]:
     """Forget slices and environments beyond the retained cohorts and expire episodes on
     series that are no longer collected."""
     floor = history_floor(evaluator, cursor)
     deviations, rate_shifts = evaluator.deviations, evaluator.rate_shifts
     opened = deviations.open_keys() | rate_shifts.open_keys()
-    live: dict[SeriesKey, datetime] = {}
+    live: dict[SeriesKey, Minute] = {}
     for key in opened:
         points = evaluator.series.get(key, {})
         for minute in reversed(points):
@@ -79,12 +79,10 @@ def evict_stale_series(
                 live[key] = minute
                 break
 
-    slices: dict[tuple[int, Signal], dict[tuple[str, str], tuple[bool, datetime]]] = defaultdict(
-        dict
-    )
-    environments: dict[int, dict[str, tuple[bool, datetime]]] = defaultdict(dict)
+    slices: dict[tuple[int, Signal], dict[tuple[str, str], tuple[bool, Minute]]] = defaultdict(dict)
+    environments: dict[int, dict[str, tuple[bool, Minute]]] = defaultdict(dict)
     for key, points in evaluator.series.items():
-        seen = next(reversed(points), datetime.min.replace(tzinfo=UTC))
+        seen = next(reversed(points), Minute(datetime.min.replace(tzinfo=UTC)))
         priority = (key in live, live.get(key, seen))
         if key.dim_value:
             if seen >= floor:
@@ -134,6 +132,6 @@ def evict_stale_series(
     return evaluator.expire(at, expirations) if expirations else []
 
 
-def _highest_ranked[T](ranks: dict[T, tuple[bool, datetime]], limit: int) -> set[T]:
+def _highest_ranked[T](ranks: dict[T, tuple[bool, Minute]], limit: int) -> set[T]:
     """The `limit` highest-ranked members, breaking rank ties by member."""
     return set(sorted(ranks, key=lambda member: (ranks[member], member), reverse=True)[:limit])

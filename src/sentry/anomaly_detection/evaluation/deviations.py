@@ -4,7 +4,7 @@ import math
 from collections import deque
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import timedelta
 from statistics import median, median_high
 from typing import Literal, NamedTuple
 
@@ -13,9 +13,12 @@ from sentry.anomaly_detection.contracts import (
     Episode,
     EpisodeAction,
     ExpectedValue,
+    Hour,
     Metric,
+    Minute,
     SeriesKey,
     Signal,
+    hour_of,
 )
 from sentry.anomaly_detection.evaluation import count_windows, quality
 from sentry.anomaly_detection.evaluation.baseline import MINUTE, Baseline, weight_key
@@ -27,7 +30,7 @@ from sentry.anomaly_detection.evaluation.count_windows import (
     WindowPrefixSum,
 )
 from sentry.anomaly_detection.evaluation.series import (
-    Series,
+    MinuteSeries,
     has_traffic,
     is_share,
     rate_parts,
@@ -108,7 +111,7 @@ class DeviationTrackerConfig:
 class MinuteCheck(NamedTuple):
     """A minute's evaluation outcome for the open-quorum buffer."""
 
-    minute: datetime
+    minute: Minute
     is_flagged: bool
     actual: float | None
 
@@ -136,14 +139,14 @@ class SeriesState:
     recent_minutes: deque[MinuteCheck] = field(default_factory=lambda: deque(maxlen=5))
     active_episode: Episode | None = None
     frozen_baseline: FrozenBaseline | None = None
-    excluded_minutes: set[datetime] = field(default_factory=set)
+    excluded_minutes: set[Minute] = field(default_factory=set)
     recovery_countdown: int = 0
     escalation_base_ratio: float = 1.0
     escalation_streak_ratios: list[float] = field(default_factory=list)
     count_prefix_sums: deque[WindowPrefixSum] | None = None
     active_window_minutes: int | None = None
     frozen_trial_reference: TrialReference | None = None
-    last_closed_at: datetime | None = None
+    last_closed_at: Minute | None = None
     recent_slowdown_ratios: deque[float | None] = field(default_factory=lambda: deque(maxlen=30))
 
 
@@ -156,7 +159,7 @@ class DeviationTrackerState:
     excluded_series: dict[SeriesKey, str] = field(default_factory=dict)
     # Ratio priors are computed on the first observation in an hour with usual volume, not at
     # the hour boundary; recomputing a prior mid-hour after a restart would change sizing.
-    hourly_ratio_priors: dict[tuple[SeriesKey, datetime], float] = field(default_factory=dict)
+    hourly_ratio_priors: dict[tuple[SeriesKey, Hour], float] = field(default_factory=dict)
 
 
 class DeviationTracker:
@@ -164,7 +167,7 @@ class DeviationTracker:
 
     def __init__(
         self,
-        series: dict[SeriesKey, Series],
+        series: dict[SeriesKey, MinuteSeries],
         baseline: Baseline,
         config: DeviationTrackerConfig | None = None,
         state: DeviationTrackerState | None = None,
@@ -201,13 +204,13 @@ class DeviationTracker:
                 break
         return added
 
-    def prune_ratio_priors(self, current_hour: datetime, *, project_id: int) -> None:
+    def prune_ratio_priors(self, current_hour: Hour, *, project_id: int) -> None:
         priors = self.state.hourly_ratio_priors
         for cache_key in list(priors):
             if cache_key[0].project_id == project_id and cache_key[1] != current_hour:
                 del priors[cache_key]
 
-    def update_quality_exclusions(self, minute: datetime, *, project_id: int) -> None:
+    def update_quality_exclusions(self, minute: Minute, *, project_id: int) -> None:
         """Exclude series whose last hour can't support detection; restore recovered ones.
 
         Uses only observed history and doesn't abandon recovery of an open episode.
@@ -236,7 +239,7 @@ class DeviationTracker:
         if restored_series:
             self.refresh(project_id=project_id)
 
-    def has_novelty_observation(self, key: SeriesKey, minute: datetime) -> bool:
+    def has_novelty_observation(self, key: SeriesKey, minute: Minute) -> bool:
         rule = self.state.watched_rules.get(key)
         if rule is None or key in self.state.excluded_series or self._value_at(key, minute) is None:
             return False
@@ -245,7 +248,7 @@ class DeviationTracker:
             return samples is not None and samples >= self.config.min_samples_per_minute
         return True
 
-    def has_anomalous_observation(self, episode: Episode, minute: datetime) -> bool:
+    def has_anomalous_observation(self, episode: Episode, minute: Minute) -> bool:
         """Whether this tick's minute or window test flagged the active episode."""
         state = self.state.series_states.get(episode.key)
         if (
@@ -265,7 +268,7 @@ class DeviationTracker:
             if state.active_episode is not None
         }
 
-    def step(self, minute: datetime) -> list[EpisodeAction]:
+    def step(self, minute: Minute) -> list[EpisodeAction]:
         """Evaluate every watched series at `minute` and return the episode actions taken."""
         return [
             action
@@ -273,7 +276,7 @@ class DeviationTracker:
             if (action := self.step_series(key, rule, minute))
         ]
 
-    def expire(self, key: SeriesKey, at: datetime) -> Episode | None:
+    def expire(self, key: SeriesKey, at: Minute) -> Episode | None:
         """End the series' open episode without observing recovery, and reset its state."""
         state = self.state.series_states.get(key)
         if state is None or state.active_episode is None:
@@ -304,14 +307,14 @@ class DeviationTracker:
         keys |= {key for key, _ in state.hourly_ratio_priors}
         self.forget(key for key in keys if key.project_id not in keep)
 
-    def _value_at(self, key: SeriesKey, minute: datetime) -> float | None:
+    def _value_at(self, key: SeriesKey, minute: Minute) -> float | None:
         return self.series.get(key, {}).get(minute)
 
-    def _weights(self, key: SeriesKey) -> Series | None:
+    def _weights(self, key: SeriesKey) -> MinuteSeries | None:
         denominator_key = weight_key(key)
         return self.series.get(denominator_key) if denominator_key else None
 
-    def _trailing_hour_median(self, key: SeriesKey, minute: datetime) -> float:
+    def _trailing_hour_median(self, key: SeriesKey, minute: Minute) -> float:
         series = self.series.get(key, {})
         values = [
             value
@@ -320,12 +323,12 @@ class DeviationTracker:
         ]
         return median_high(values) if values else 0.0
 
-    def _ratio_prior(self, key: SeriesKey, minute: datetime) -> float:
+    def _ratio_prior(self, key: SeriesKey, minute: Minute) -> float:
         """Size changes against a one-event prior at the usual volume, not an exact zero."""
         denominator_key = weight_key(key)
         if denominator_key is None:
             return self.config.ratio_prior_events if key.metric.is_count else 1e-9
-        cache_key = (key, minute.replace(minute=0))
+        cache_key = (key, hour_of(minute))
         priors = self.state.hourly_ratio_priors
         if cache_key not in priors:
             typical_volume = self._trailing_hour_median(denominator_key, minute)
@@ -337,7 +340,7 @@ class DeviationTracker:
         return priors[cache_key]
 
     def _baseline_expectation(
-        self, key: SeriesKey, state: SeriesState, minute: datetime
+        self, key: SeriesKey, state: SeriesState, minute: Minute
     ) -> ExpectedValue | None:
         if state.frozen_baseline is not None:
             frozen = state.frozen_baseline
@@ -353,9 +356,7 @@ class DeviationTracker:
             pending={check.minute for check in state.recent_minutes if check.is_flagged},
         )
 
-    def step_series(
-        self, key: SeriesKey, rule: WatchRule, minute: datetime
-    ) -> EpisodeAction | None:
+    def step_series(self, key: SeriesKey, rule: WatchRule, minute: Minute) -> EpisodeAction | None:
         config, state = self.config, self.state.series_states[key]
         # An excluded series can finish recovering, but cannot reopen before the
         # next quality check re-enables it.
@@ -462,7 +463,7 @@ class DeviationTracker:
                 expectation,
                 observation,
                 config=config,
-                shape=self.baseline.shape(key, minute),
+                shape=self.baseline.shape(key, hour_of(minute)),
                 episode_open=state.active_episode is not None,
                 last_closed_at=state.last_closed_at,
             )
@@ -514,7 +515,7 @@ class DeviationTracker:
     def _record_unavailable_minute(
         state: SeriesState,
         prefix_sums: deque[WindowPrefixSum] | None,
-        minute: datetime,
+        minute: Minute,
         is_slowdown: bool,
         *,
         is_missing: bool,
@@ -602,7 +603,9 @@ class DeviationTracker:
         )
         if anchor_expectation is None:
             anchor_minute, anchor_expectation = minute, expectation
-        frozen_level = anchor_expectation.expected / self.baseline.shape(key, anchor_minute)
+        frozen_level = anchor_expectation.expected / self.baseline.shape(
+            key, hour_of(anchor_minute)
+        )
         if window_hit is not None and window_hit.baseline_level is not None:
             # The window's excess predates the anchor and inflates its baseline; hold the
             # episode to the level the window was judged against.
@@ -632,7 +635,7 @@ class DeviationTracker:
         self,
         state: SeriesState,
         rule: WatchRule,
-        minute: datetime,
+        minute: Minute,
         deviation: Deviation,
         *,
         blocks_recovery: bool,
@@ -704,7 +707,7 @@ class DeviationTracker:
         self,
         state: SeriesState,
         episode: Episode,
-        minute: datetime,
+        minute: Minute,
         *,
         as_chronic_expiry: bool,
     ) -> EpisodeAction:

@@ -99,6 +99,7 @@ function SpansQueryChart({
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function SpansQueryBlock({data}: {data: SpansQueryData}) {
   const organization = useOrganization();
   const eventView = buildSpansEventView(data);

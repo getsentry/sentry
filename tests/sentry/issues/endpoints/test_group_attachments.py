@@ -60,6 +60,33 @@ class GroupEventAttachmentsTest(APITestCase):
         assert len(response.data) == 1
         assert response.data[0]["id"] == str(attachment.id)
 
+    def test_paginates_with_total_hits(self) -> None:
+        self.login_as(user=self.user)
+
+        newest = self.create_attachment(file_name="newest.png")
+        newest.update(date_added=before_now(minutes=1))
+        middle = self.create_attachment(file_name="middle.png")
+        middle.update(date_added=before_now(minutes=2))
+        oldest = self.create_attachment(file_name="oldest.png")
+        oldest.update(date_added=before_now(minutes=3))
+
+        with self.feature("organizations:event-attachments"):
+            response = self.client.get(self.path(), {"per_page": 2})
+
+        assert response.status_code == 200, response.content
+        assert response["X-Hits"] == "3"
+        assert [a["id"] for a in response.data] == [str(newest.id), str(middle.id)]
+        assert 'rel="next"; results="true"' in response["Link"]
+
+        next_cursor = self.get_cursor_headers(response)[1]
+        with self.feature("organizations:event-attachments"):
+            response = self.client.get(self.path(), {"per_page": 2, "cursor": next_cursor})
+
+        assert response.status_code == 200, response.content
+        assert response["X-Hits"] == "3"
+        assert [a["id"] for a in response.data] == [str(oldest.id)]
+        assert 'rel="next"; results="false"' in response["Link"]
+
     def test_filter(self) -> None:
         self.login_as(user=self.user)
 

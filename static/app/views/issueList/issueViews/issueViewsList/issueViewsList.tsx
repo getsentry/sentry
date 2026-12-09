@@ -1,5 +1,6 @@
 import type {ReactNode} from 'react';
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconSort} from '@sentry/icons/sort';
@@ -24,10 +25,8 @@ import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {unreachable} from 'sentry/utils/unreachable';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {getIssueViewQueryParams} from 'sentry/views/issueList/issueViews/getIssueViewQueryParams';
+import {makeIssueViewLocation} from 'sentry/views/issueList/issueViews/getIssueViewQueryParams';
 import {
   DEFAULT_ENVIRONMENTS,
   DEFAULT_TIME_FILTERS,
@@ -319,12 +318,13 @@ export default function IssueViewsList() {
       },
       {
         onSuccess: data => {
-          navigate({
-            pathname: normalizeUrl(
-              `/organizations/${organization.slug}/issues/views/${data.id}/`
-            ),
-            query: {...getIssueViewQueryParams({view: data}), new: 'true'},
-          });
+          navigate(
+            makeIssueViewLocation({
+              orgSlug: organization.slug,
+              view: data,
+              queryOverrides: {new: 'true'},
+            })
+          );
         },
       }
     );

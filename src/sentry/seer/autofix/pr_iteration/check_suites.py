@@ -277,15 +277,11 @@ def resolve_check_suite_autofix_run(
         return None
 
     linking_killed = options.get("seer.pull-request-linking.killswitch.enabled")
-    prefilter_enabled = (
-        options.get("autofix.pr-iteration.check-suite-local-prefilter.enabled")
-        and not linking_killed
-    )
     matches: list[CheckSuiteAutofixRun] = []
     for pr in pull_requests:
         pr_id = pr.id
         for candidate in repos:
-            if prefilter_enabled and not _has_seer_pr_link(candidate, pr):
+            if not linking_killed and not _has_seer_pr_link(candidate, pr):
                 metrics.incr(
                     "autofix.pr_iteration.check_suite.local_prefilter",
                     tags={"outcome": "skipped"},
@@ -307,25 +303,6 @@ def resolve_check_suite_autofix_run(
 
             if state is None or not state.repo_pr_states:
                 continue
-
-            if (
-                not prefilter_enabled
-                and not linking_killed
-                and not _has_seer_pr_link(candidate, pr)
-            ):
-                metrics.incr(
-                    "autofix.pr_iteration.check_suite.local_prefilter",
-                    tags={"outcome": "missed_link"},
-                )
-                logger.warning(
-                    "autofix.pr_iteration.check_suite.local_prefilter.missed_link",
-                    extra={
-                        "organization_id": candidate.organization_id,
-                        "repo_id": candidate.id,
-                        "pr_id": pr_id,
-                        "run_id": state.run_id,
-                    },
-                )
 
             group_id = state.metadata.get("group_id") if state.metadata else None
             if not group_id:

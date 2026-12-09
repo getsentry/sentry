@@ -109,6 +109,18 @@ describe('ThinkingBlock', () => {
     expect(screen.getByText('inner content')).not.toBeVisible();
   });
 
+  it('applies defaultExpanded only on mount for a completed block', () => {
+    const time = new Date();
+    const props = {title: 'Done', startTime: time, endTime: time, children: 'Details'};
+    const {rerender} = render(<ThinkingBlock {...props} defaultExpanded />);
+
+    const toggle = screen.getByRole('button', {name: /See thinking and tool calls/});
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    rerender(<ThinkingBlock {...props} defaultExpanded={false} />);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('can be manually toggled after collapsing', async () => {
     jest.useRealTimers();
     const start = new Date();

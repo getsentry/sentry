@@ -14,7 +14,6 @@ from sentry_protos.snuba.v1.trace_item_attribute_pb2 import ExtrapolationMode
 from sentry.api.endpoints.timeseries import IncompleteReason
 from sentry.api.helpers.timeseries_cache import (
     TimeseriesCache,
-    add_cache_time_filter,
     update_complete_through_cache,
     update_result_with_cache,
 )
@@ -23,7 +22,7 @@ from sentry.ingestion_delay.status import IngestionDelayStatus, IngestionStatus
 from sentry.search.events.types import SnubaParams
 from sentry.snuba.spans_rpc import Spans
 from sentry.testutils.helpers.datetime import before_now, freeze_time
-from sentry.utils.snuba_rpc import _make_rpc_requests
+from sentry.utils.snuba_rpc import SnubaRPCBadRequest, _make_rpc_requests
 from tests.snuba.api.endpoints.test_organization_events import OrganizationEventsEndpointTestBase
 from tests.snuba.api.endpoints.test_organization_events_span_indexed import KNOWN_PREFLIGHT_ID
 
@@ -36,6 +35,13 @@ def values_between(
     start_ms = start.timestamp() * 1000
     end_ms = end.timestamp() * 1000
     return [row for row in values if start_ms <= row["timestamp"] < end_ms]
+
+
+def narrowed_calls(timeseries_query: MagicMock) -> int:
+    """How many top events timeseries queries only read the cache's refresh window."""
+    return sum(
+        1 for call in timeseries_query.call_args_list if call.kwargs["timeseries_start"] is not None
+    )
 
 
 def series_points(values: Sequence[Mapping[str, Any]]) -> list[tuple[float, Any]]:
@@ -3142,7 +3148,7 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
 
         assert [row["time"] for row in result.data["data"]] == [base, base + 60]
         assert [row["count()"] for row in result.data["data"]] == [10, 11]
-        assert [row["time"] for row in stored["incremental_timeseries:test"]] == [
+        assert [row["time"] for row in stored["incremental_timeseries:test"]["rows"]] == [
             base + 60 * 5,
             base + 60 * 6,
         ]
@@ -3212,6 +3218,94 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
         assert [row["value"] for row in initial_values] == [
             count * 10 if index % 2 == 0 else 0 for count in event_counts for index in range(2)
         ]
+
+    def test_rejected_routing_hint_rebuilds_the_series(self) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    {"description": "foo", "sentry_tags": {"status": "success"}},
+                    start_ts=self.start + timedelta(hours=hour),
+                )
+                for hour in range(6)
+            ]
+        )
+        data = {
+            "statsPeriod": "6h",
+            "interval": "30m",
+            "yAxis": "count(span.duration)",
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        run_timeseries_query = Spans.run_timeseries_query
+        routing_hints: list[str | None] = []
+
+        def reject_routing_hint(**kwargs: Any) -> Any:
+            routing_hints.append(kwargs["routing_hint"])
+            if kwargs["routing_hint"]:
+                raise SnubaRPCBadRequest("invalid routing_hint")
+            return run_timeseries_query(**kwargs)
+
+        with freeze_time(self.end):
+            first = self._do_request(data=data, features=features)
+            assert first.status_code == 200, first.content
+            with mock.patch.object(Spans, "run_timeseries_query", side_effect=reject_routing_hint):
+                second = self._do_request(data=data, features=features)
+
+        assert second.status_code == 200, second.content
+        assert second.data["meta"]["isCached"] is False
+        assert routing_hints[0]
+        assert routing_hints[1:] == [None]
+        assert values_between(
+            second.data["timeSeries"][0]["values"], self.start, self.end
+        ) == values_between(first.data["timeSeries"][0]["values"], self.start, self.end)
+
+    @mock.patch("sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status")
+    def test_refresh_when_stored_series_reaches_past_the_window(
+        self, mock_measure: MagicMock
+    ) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    {"description": "foo", "sentry_tags": {"status": "success"}},
+                    start_ts=self.start + timedelta(minutes=30 * index),
+                )
+                for index in range(14)
+            ]
+        )
+        now = self.end + timedelta(minutes=31)
+        mock_measure.return_value = IngestionDelayStatus(
+            delay_seconds=1.0, complete_through=now, status=IngestionStatus.HEALTHY
+        )
+        data = {
+            "start": self.start.isoformat(),
+            "interval": "30m",
+            "yAxis": "count(span.duration)",
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:measured-ingestion-delay-metadata": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        with freeze_time(now):
+            first = self._do_request(data={**data, "end": now.isoformat()}, features=features)
+            assert first.status_code == 200, first.content
+            # The stored series has a bucket at end + 30m, which is the rounded end here.
+            second = self._do_request(
+                data={**data, "end": (self.end + timedelta(minutes=29)).isoformat()},
+                features=features,
+            )
+
+        assert second.status_code == 200, second.content
+        assert second.data["meta"]["isCached"] is True
+        values = second.data["timeSeries"][0]["values"]
+        assert [row["timestamp"] for row in values][-1] == self.end.timestamp() * 1000
+        assert [row["value"] for row in values] == [1] * 13
 
     @mock.patch("sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status")
     def test_buckets_starting_before_retention_are_marked_outside_it(
@@ -3888,16 +3982,17 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
         }
         with (
             freeze_time(self.end),
-            mock.patch(
-                "sentry.api.endpoints.organization_events_timeseries.add_cache_time_filter",
-                wraps=add_cache_time_filter,
-            ) as cache_filter,
+            mock.patch.object(
+                Spans,
+                "run_top_events_timeseries_query",
+                wraps=Spans.run_top_events_timeseries_query,
+            ) as timeseries_query,
         ):
             first = self._do_request(data=data, features=features)
             assert first.status_code == 200, first.content
             second = self._do_request(data=data, features=features)
             assert second.status_code == 200, second.content
-        assert cache_filter.call_count == 1
+        assert narrowed_calls(timeseries_query) == 1
         assert first.data["meta"]["isCached"] is False
         assert second.data["meta"]["isCached"] is True
         assert second.data["timeSeries"] == first.data["timeSeries"]
@@ -3953,10 +4048,11 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
 
         with (
             freeze_time(self.end),
-            mock.patch(
-                "sentry.api.endpoints.organization_events_timeseries.add_cache_time_filter",
-                wraps=add_cache_time_filter,
-            ) as cache_filter,
+            mock.patch.object(
+                Spans,
+                "run_top_events_timeseries_query",
+                wraps=Spans.run_top_events_timeseries_query,
+            ) as timeseries_query,
         ):
             first = self._do_request(data=data, features=features)
             assert first.status_code == 200, first.content
@@ -3966,7 +4062,7 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             ):
                 second = self._do_request(data=data, features=features)
             assert second.status_code == 200, second.content
-        assert cache_filter.call_count == 0
+        assert narrowed_calls(timeseries_query) == 0
         assert second.data["meta"]["isCached"] is False
         assert [
             (series["groupBy"], series["meta"]["order"]) for series in second.data["timeSeries"]
@@ -4011,16 +4107,17 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
         }
         with (
             freeze_time(self.end),
-            mock.patch(
-                "sentry.api.endpoints.organization_events_timeseries.add_cache_time_filter",
-                wraps=add_cache_time_filter,
-            ) as cache_filter,
+            mock.patch.object(
+                Spans,
+                "run_top_events_timeseries_query",
+                wraps=Spans.run_top_events_timeseries_query,
+            ) as timeseries_query,
         ):
             first = self._do_request(data=data, features=features)
             assert first.status_code == 200, first.content
             second = self._do_request(data=data, features=features)
             assert second.status_code == 200, second.content
-        assert cache_filter.call_count == 1
+        assert narrowed_calls(timeseries_query) == 1
         assert second.data["meta"]["isCached"] is True
         assert second.data["timeSeries"] == first.data["timeSeries"]
 

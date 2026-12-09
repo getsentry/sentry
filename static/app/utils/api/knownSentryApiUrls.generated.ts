@@ -388,6 +388,8 @@ export type KnownSentryApiUrls =
   | '/organizations/$organizationIdOrSlug/seer-rpc/$methodName/'
   | '/organizations/$organizationIdOrSlug/seer/autofix-overview/'
   | '/organizations/$organizationIdOrSlug/seer/autofix-scm-info/'
+  | '/organizations/$organizationIdOrSlug/seer/chat-model-selection/'
+  | '/organizations/$organizationIdOrSlug/seer/chat-models/'
   | '/organizations/$organizationIdOrSlug/seer/chat-suggestions/'
   | '/organizations/$organizationIdOrSlug/seer/credit-check/'
   | '/organizations/$organizationIdOrSlug/seer/explorer-chat/'

@@ -1,11 +1,19 @@
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 from rest_framework.response import Response
 
-from sentry.anomaly_detection.contracts import AnomalyKey, ChangeType, Metric, Signal, Urgency
+from sentry.anomaly_detection.contracts import (
+    AnomalyKey,
+    ChangeType,
+    Metric,
+    Minute,
+    Signal,
+    Urgency,
+    utc_minute,
+)
 from sentry.anomaly_detection.detector import (
     TRIGGERED,
     AnomalyDetectionDetectorHandler,
@@ -32,7 +40,7 @@ from sentry.workflow_engine.types import (
 )
 from tests.sentry.anomaly_detection.test_helpers import anomaly_decision
 
-MINUTE = datetime(2025, 1, 1, 12, tzinfo=UTC)
+MINUTE = utc_minute(2025, 1, 1, 12)
 
 PRODUCE = (
     "sentry.workflow_engine.handlers.detector_outcome.issue_platform.produce_occurrence_to_kafka"
@@ -82,7 +90,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
 
     def decision(
         self,
-        minute: datetime,
+        minute: Minute,
         *,
         urgency: Urgency = Urgency.MEDIUM,
         resolved: bool = False,
@@ -174,6 +182,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                     "evidence": EVIDENCE,
                 },
                 "monitoringProviders": [gcp.dict()],
+                "userOrgContext": {"org_slug": self.organization.slug},
             },
         )
 

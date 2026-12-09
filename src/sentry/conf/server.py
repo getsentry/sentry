@@ -725,6 +725,10 @@ LINEAR_CLIENT_SECRET = ""
 SUPABASE_FOR_SEER_CLIENT_ID = ""
 SUPABASE_FOR_SEER_CLIENT_SECRET = ""
 
+# PlanetScale integration (OAuth app credentials)
+PLANETSCALE_FOR_SEER_CLIENT_ID = ""
+PLANETSCALE_FOR_SEER_CLIENT_SECRET = ""
+
 SOCIAL_AUTH_PIPELINE = (
     "social_auth.backends.pipeline.user.get_username",
     "social_auth.backends.pipeline.social.social_auth_user",
@@ -1042,6 +1046,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.ai_agent_monitoring",
     "sentry.tasks.release_registry",
     "sentry.tasks.reprocessing2",
+    "sentry.tasks.run_merge_operation",
     "sentry.tasks.run_unmerge_operation",
     "sentry.tasks.scim.privilege_sync",
     "sentry.tasks.statistical_detectors",
@@ -1287,10 +1292,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "seer.code_review:sentry.pr_metrics.tasks.reap_stuck_judge_verdicts",
         # Run once a day at 04:00 UTC, off-peak.
         "schedule": crontab("0", "4", "*", "*", "*"),
-    },
-    "on-demand-metrics-schedule-on-demand-check": {
-        "task": "performance:sentry.tasks.on_demand_metrics.schedule_on_demand_check",
-        "schedule": crontab("*/5", "*", "*", "*", "*"),
     },
     "uptime-detection-scheduler": {
         "task": "uptime:sentry.uptime.detectors.tasks.schedule_detections",
@@ -2207,6 +2208,7 @@ SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
         [
             "alerts:read",
             "dashboard:read",
+            "inbox:read",
             "replay:read",
             "saved_query:read",
             "seer:read",
@@ -2322,8 +2324,8 @@ SENTRY_SCOPE_SETS = (
         (
             "bundle:read_only",
             "Read access to alerts, dashboards, saved queries, session replays, Seer automations, "
-            "teams, and your own stars, recent searches, and dismissed prompts. Sentry may add "
-            "more read-only access to this bundle.",
+            "teams, and your own inbox, stars, recent searches, and dismissed prompts. Sentry may "
+            "add more read-only access to this bundle.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),
@@ -2886,6 +2888,7 @@ SENTRY_DEFAULT_INTEGRATIONS: tuple[str, ...] = (
     "sentry.integrations.grafana.integration.GrafanaIntegrationProvider",
     "sentry.integrations.linear.integration.LinearIntegrationProvider",
     "sentry.integrations.supabase.integration.SupabaseIntegrationProvider",
+    "sentry.integrations.planetscale.integration.PlanetScaleIntegrationProvider",
     "sentry.integrations.github_copilot.integration.GithubCopilotIntegrationProvider",
     "sentry.integrations.perforce.integration.PerforceIntegrationProvider",
     "sentry.integrations.cursor_origin.integration.CursorOriginIntegrationProvider",
