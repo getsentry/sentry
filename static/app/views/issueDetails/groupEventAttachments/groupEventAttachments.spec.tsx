@@ -88,7 +88,7 @@ describe('GroupEventAttachments', () => {
     await userEvent.click(screen.getByRole('radio', {name: 'Screenshots'}));
     expect(getAttachmentsMock).toHaveBeenCalledWith(
       '/organizations/org-slug/issues/group-id/attachments/',
-      expect.objectContaining({query: {screenshot: '1', environment: [], per_page: '10'}})
+      expect.objectContaining({query: {screenshot: '1', environment: [], per_page: '25'}})
     );
   });
 
@@ -124,7 +124,7 @@ describe('GroupEventAttachments', () => {
               ...query,
               environment: ['production'],
               cursor: '2:0:0',
-              per_page: '10',
+              per_page: '25',
             },
           })
         );
@@ -138,7 +138,7 @@ describe('GroupEventAttachments', () => {
             query: {
               ...query,
               environment: ['production'],
-              per_page: '10',
+              per_page: '25',
               ...filterQuery,
             },
           })
@@ -266,11 +266,11 @@ describe('GroupEventAttachments', () => {
     expect(screen.queryByText('12345678')).not.toBeInTheDocument();
   });
 
-  it('hides pagination when there are 10 or fewer attachments', async () => {
+  it('hides pagination when there are 25 or fewer attachments', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/org-slug/issues/${groupId}/attachments/`,
       body: [EventAttachmentFixture()],
-      headers: {'X-Hits': '10'},
+      headers: {'X-Hits': '25'},
     });
     render(<GroupEventAttachments project={project} group={group} />, {
       organization,
@@ -282,11 +282,11 @@ describe('GroupEventAttachments', () => {
     expect(screen.queryByRole('button', {name: 'Previous'})).not.toBeInTheDocument();
   });
 
-  it('pages through attachments when there are more than 10', async () => {
+  it('pages through attachments when there are more than 25', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/org-slug/issues/${groupId}/attachments/`,
       body: [EventAttachmentFixture()],
-      headers: {'X-Hits': '11', Link: FIRST_PAGE_LINKS},
+      headers: {'X-Hits': '26', Link: FIRST_PAGE_LINKS},
     });
     const {router} = render(<GroupEventAttachments project={project} group={group} />, {
       organization,
@@ -303,7 +303,7 @@ describe('GroupEventAttachments', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/org-slug/issues/${groupId}/attachments/`,
       body: [EventAttachmentFixture()],
-      headers: {'X-Hits': '10', Link: LAST_PAGE_LINKS},
+      headers: {'X-Hits': '26', Link: LAST_PAGE_LINKS},
     });
     const {router} = render(<GroupEventAttachments project={project} group={group} />, {
       organization,
@@ -322,11 +322,11 @@ describe('GroupEventAttachments', () => {
     expect(router.location.query.cursor).toBe('1700000000000:0:1');
   });
 
-  it('hides pagination after a delete brings the count down to 10', async () => {
+  it('hides pagination after a delete brings the count down to 25', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/org-slug/issues/${groupId}/attachments/`,
       body: [EventAttachmentFixture()],
-      headers: {'X-Hits': '11', Link: FIRST_PAGE_LINKS},
+      headers: {'X-Hits': '26', Link: FIRST_PAGE_LINKS},
     });
     MockApiClient.addMockResponse({
       url: '/projects/org-slug/project-slug/events/12345678901234567890123456789012/attachments/1/',
@@ -371,7 +371,7 @@ describe('GroupEventAttachments', () => {
           environment: ['staging'],
           query: 'user.email:leander.rodrigues@sentry.io',
           statsPeriod: '3d',
-          per_page: '10',
+          per_page: '25',
         },
       })
     );
