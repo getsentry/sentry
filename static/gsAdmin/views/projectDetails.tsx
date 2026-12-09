@@ -167,7 +167,6 @@ export function ProjectDetails() {
               />
             ),
           },
-          {noPanel: true, content: <ManualPausesTable orgId={orgId} project={data} />},
           {noPanel: true, content: eventUsers},
           {
             noPanel: true,
@@ -175,6 +174,7 @@ export function ProjectDetails() {
               <DynamicSamplingPanel projectId={data.id} organization={organization} />
             ),
           },
+          {noPanel: true, content: <ManualPausesTable orgId={orgId} project={data} />},
         ]}
       />
     </div>
