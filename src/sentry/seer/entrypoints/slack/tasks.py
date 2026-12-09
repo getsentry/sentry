@@ -214,7 +214,8 @@ def process_mention_for_slack(
             )
             thread_context = build_thread_context(messages) or None
             investigation_context = build_investigation_thread_context(
-                organization_id=organization_id,
+                organization=organization,
+                user=user,
                 integration_id=integration_id,
                 channel_id=channel_id,
                 thread_ts=thread_ts,

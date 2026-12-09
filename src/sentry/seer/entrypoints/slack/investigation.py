@@ -9,6 +9,7 @@ from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.investigations.models.orchestration import InvestigationOrchestrationStatus
+from sentry.investigations.services.actor_access import user_can_investigate
 from sentry.issues.action_log.types import ActionSource
 from sentry.locks import locks
 from sentry.models.groupopenperiod import GroupOpenPeriod
@@ -46,6 +47,9 @@ from sentry.seer.entrypoints.metrics import (
     SlackEntrypointEventLifecycleMetric,
     SlackEntrypointInteractionType,
 )
+from sentry.seer.entrypoints.slack.investigation_context import (
+    build_completed_investigation_findings,
+)
 from sentry.seer.entrypoints.slack.investigation_status import (
     InvestigationStatus,
     build_investigation_conclusion,
@@ -66,6 +70,7 @@ if TYPE_CHECKING:
     from sentry.integrations.slack.integration import SlackIntegration
     from sentry.integrations.slack.requests.action import SlackActionRequest
     from sentry.notifications.platform.slack.provider import SlackRenderable
+    from sentry.users.services.user.model import RpcUser
     from sentry.utils.locking.lock import Lock
 
 
@@ -834,7 +839,12 @@ def _get_investigation_thread(
 
 
 def build_investigation_thread_context(
-    *, organization_id: int, integration_id: int, channel_id: str, thread_ts: str
+    *,
+    organization: Organization,
+    user: RpcUser,
+    integration_id: int,
+    channel_id: str,
+    thread_ts: str,
 ) -> str | None:
     """Describes the investigation a Slack thread belongs to, for the Seer Agent, or None if it has none."""
     thread = (
@@ -851,9 +861,9 @@ def build_investigation_thread_context(
     if thread is None:
         return None
     investigation = Notebook.objects.get_or_none(
-        id=thread.object_id, organization_id=organization_id
+        id=thread.object_id, organization_id=organization.id
     )
-    if investigation is None:
+    if investigation is None or not user_can_investigate(organization, user):
         return None
     lines = [
         f'This Slack thread is about Seer investigation {investigation.id}, "{investigation.title}".',
@@ -863,6 +873,8 @@ def build_investigation_thread_context(
         lines.append(f"Summary: {investigation.summary}")
     if investigation.summary_description:
         lines.append(f"Description: {investigation.summary_description}")
+    if findings := build_completed_investigation_findings(investigation, user):
+        lines.append(f"\n{findings}")
     return "\n".join(lines)
 
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 from unittest import mock
-from unittest.mock import ANY, MagicMock, patch
+from unittest.mock import ANY, MagicMock, call, patch
 
 from django.test import override_settings
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
@@ -324,7 +324,11 @@ class ProcessMentionForSlackTest(TestCase):
         mock_operator_cls: MagicMock,
         mock_investigation_context: MagicMock,
     ) -> None:
-        mock_resolve_user.return_value = MagicMock(id=self.user.id, username="alice")
+        sender = MagicMock(id=self.user.id, username="alice")
+        teammate = self.create_user()
+        self.create_member(user=teammate, organization=self.organization)
+        linked_teammate = MagicMock(id=teammate.id, username="bob")
+        mock_resolve_user.side_effect = [sender, linked_teammate]
         mock_operator_cls.has_access.return_value = True
         mock_entrypoint = MagicMock()
         mock_entrypoint.thread_ts = "1234567890.000001"
@@ -335,20 +339,28 @@ class ProcessMentionForSlackTest(TestCase):
         mock_operator = MagicMock()
         mock_operator.trigger_agent.return_value = 99
         mock_operator_cls.return_value = mock_operator
-        mock_investigation_context.return_value = "This Slack thread is about Seer investigation 7"
+        findings = "This Slack thread is about Seer investigation 7\n\nVerdict: supported"
+        mock_investigation_context.side_effect = [findings, None]
 
         self._run_task(thread_ts="1234567890.000001")
+        self._run_task(thread_ts="1234567890.000001", slack_user_id="U0987654321")
 
-        mock_investigation_context.assert_called_once_with(
-            organization_id=self.organization.id,
+        thread = dict(
+            organization=self.organization,
             integration_id=123,
             channel_id="C1234567890",
             thread_ts="1234567890.000001",
         )
-        on_page_context = mock_operator.trigger_agent.call_args[1]["on_page_context"]
-        assert on_page_context == (
-            "This Slack thread is about Seer investigation 7\n\n<@U0BOT>: Checkout is slow"
-        )
+        assert mock_investigation_context.call_args_list == [
+            call(user=sender, **thread),
+            call(user=linked_teammate, **thread),
+        ]
+        first, second = mock_operator.trigger_agent.call_args_list
+        assert first.kwargs["user"] is sender
+        assert first.kwargs["on_page_context"] == f"{findings}\n\n<@U0BOT>: Checkout is slow"
+        assert second.kwargs["user"] is linked_teammate
+        assert second.kwargs["on_page_context"] == "<@U0BOT>: Checkout is slow"
+        assert first.kwargs["category_value"] == second.kwargs["category_value"]
 
     @patch("sentry.seer.entrypoints.slack.tasks.SeerAgentOperator")
     @patch("sentry.seer.entrypoints.slack.tasks.SlackAgentEntrypoint")

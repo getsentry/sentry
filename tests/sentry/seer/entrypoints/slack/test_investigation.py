@@ -1,6 +1,9 @@
 from collections.abc import Mapping
 from typing import Any
 
+from sentry.investigations.models import WorkflowRun
+from sentry.models.organization import Organization
+from sentry.notebooks.models.notebook import WorkflowEvidenceScope
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
@@ -9,6 +12,8 @@ from sentry.seer.entrypoints.slack.investigation import (
 )
 from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.testutils.cases import TestCase
+from sentry.users.services.user.model import RpcUser
+from sentry.users.services.user.serial import serialize_rpc_user
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
 
 ANNOUNCEMENT_TS = "1712345678.111111"
@@ -187,15 +192,65 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
 
 
 class BuildInvestigationThreadContextTest(AnnouncementTestBase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(self.feature("organizations:investigations"))
+        self.organization.flags.allow_joinleave = True
+        self.organization.save(update_fields=["flags"])
+
     def context(
-        self, *, organization_id: int | None = None, thread_ts: str = ANNOUNCEMENT_TS
+        self,
+        *,
+        organization: Organization | None = None,
+        user: RpcUser | None = None,
+        thread_ts: str = ANNOUNCEMENT_TS,
     ) -> str | None:
         return build_investigation_thread_context(
-            organization_id=organization_id or self.organization.id,
+            organization=organization or self.organization,
+            user=user or serialize_rpc_user(self.user),
             integration_id=self.integration.id,
             channel_id=CHANNEL_ID,
             thread_ts=thread_ts,
         )
+
+    def save_report(self, statement: str, *, status: str = "succeeded") -> WorkflowRun:
+        self.investigation.update(workflow_evidence_scope=WorkflowEvidenceScope.ORGANIZATION)
+        run = self.create_workflow_run(self.organization, self.user, status=status)
+        self.create_notebook_workflow_run(self.investigation, run)
+        hypothesis = {"statement": statement, "rationale": "The spike coincides with the deploy."}
+        self.create_workflow_node_run(
+            run,
+            "broad_scan",
+            {"output_schema": "BroadScanArtifact", "output": {"hypotheses": [hypothesis]}},
+        )
+        judgment = self.create_workflow_node_run(
+            run,
+            "judge",
+            {
+                "output_schema": "HypothesisJudgmentArtifact",
+                "input": {
+                    "hypothesis": hypothesis,
+                    "evidence": [
+                        {
+                            "kind": "query",
+                            "title": "Slow checkout traces",
+                            "summary": "Database calls account for most of the latency.",
+                        }
+                    ],
+                },
+                "output": {
+                    "verdict": "supported",
+                    "confidence": 0.9,
+                    "rationale": "The traces show a sequential scan.",
+                },
+            },
+        )
+        self.create_workflow_node_run(
+            run,
+            "notebook/metadata",
+            {"output": {"primaryHypothesisKey": f"hypothesis-{judgment.uuid}"}},
+        )
+        return run
 
     def test_alert_thread_describes_its_investigation(self) -> None:
         description = "The query scanned the full table.\nThe spike followed a deploy."
@@ -210,6 +265,58 @@ class BuildInvestigationThreadContextTest(AnnouncementTestBase):
         assert "Summary: A slow query blocked checkout" in context
         assert f"Description: {description}" in context
 
+    def test_completed_report_supplies_saved_findings_and_block_excerpts(self) -> None:
+        self.investigation.update(summary_description="A full scan slowed down checkout.")
+        self.save_report("The query stopped using its index.")
+        self.create_notebook_block(
+            self.investigation, title="Trace results", content="x" * 4_000 + "Original tail"
+        )
+        for position in range(1, 4):
+            self.create_notebook_block(self.investigation, position=position, content="y" * 4_000)
+        self.announce()
+
+        context = self.context()
+
+        assert context is not None
+        assert "Summary: A slow query blocked checkout" in context
+        assert "Description: A full scan slowed down checkout." in context
+        assert "Conclusion: The query stopped using its index." in context
+        assert "Hypothesis rationale: The spike coincides with the deploy." in context
+        assert "Verdict: supported" in context
+        assert "Verdict rationale: The traces show a sequential scan." in context
+        assert "Evidence: Slow checkout traces" in context
+        assert "Database calls account for most of the latency." in context
+        assert "Saved block: Trace results" in context
+        assert "x" * 4_000 in context
+        assert "Block excerpt truncated" in context
+        assert "Findings truncated" in context
+        assert "Original tail" not in context
+
+    def test_recheck_uses_the_current_report_only_after_completion(self) -> None:
+        self.save_report("The previous finding.")
+        self.announce()
+        recheck = self.save_report("The updated finding.", status="running")
+
+        context = self.context()
+
+        assert context is not None
+        assert "Summary: A slow query blocked checkout" in context
+        assert "Saved investigation findings" not in context
+
+        recheck.update(checkpoint={**recheck.checkpoint, "status": "succeeded"})
+
+        context = self.context()
+
+        assert context is not None
+        assert "Conclusion: The updated finding." in context
+        assert "The previous finding." not in context
+
+    def test_sender_without_investigation_access_gets_no_investigation_context(self) -> None:
+        self.announce()
+
+        with self.feature({"organizations:investigations": False}):
+            assert self.context() is None
+
     def test_other_threads_have_no_context(self) -> None:
         self.announce()
 
@@ -218,4 +325,4 @@ class BuildInvestigationThreadContextTest(AnnouncementTestBase):
     def test_investigation_of_another_organization_is_not_described(self) -> None:
         self.announce()
 
-        assert self.context(organization_id=self.create_organization().id) is None
+        assert self.context(organization=self.create_organization(owner=self.user)) is None

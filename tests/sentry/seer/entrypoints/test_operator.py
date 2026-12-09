@@ -1646,6 +1646,40 @@ class TestSeerAgentOperatorCodeMode(TestCase):
         mock_client.latest_run.assert_called_once_with(only_current_user=False)
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_slack_thread_continues_under_the_current_sender(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        first_client, second_client = Mock(), Mock()
+        first_client.latest_run.return_value = None
+        existing_run = Mock(seer_run_state_id=1)
+        first_client.start_run.return_value = existing_run
+        second_client.latest_run.return_value = Mock(run=existing_run)
+        second_client.continue_run.return_value = existing_run
+        mock_client_cls.side_effect = [first_client, second_client]
+        teammate = self.create_user()
+        self.create_member(user=teammate, organization=self.organization)
+        thread = {"category_key": "slack_thread", "category_value": "thread-123"}
+
+        first_run_id = self.operator.trigger_agent(
+            organization=self.organization, user=self.user, prompt="What happened?", **thread
+        )
+        second_run_id = self.operator.trigger_agent(
+            organization=self.organization,
+            user=teammate,
+            prompt="What supports that?",
+            on_page_context="Saved investigation findings",
+            **thread,
+        )
+
+        assert first_run_id == second_run_id == 1
+        assert mock_client_cls.call_args.kwargs["user"] is teammate
+        second_client.latest_run.assert_called_once_with(only_current_user=False)
+        second_client.continue_run.assert_called_once_with(
+            run_id=1, prompt="What supports that?", on_page_context="Saved investigation findings"
+        )
+        second_client.start_run.assert_not_called()
+
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_non_slack_category_does_not_use_code_mode(self, mock_client_cls: MagicMock) -> None:
         self.entrypoint.key = SeerEntrypointKey.SLACK
         mock_client = Mock()
