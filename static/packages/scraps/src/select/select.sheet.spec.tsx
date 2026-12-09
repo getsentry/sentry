@@ -1,0 +1,162 @@
+import {useState} from 'react';
+import {render, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import {options, ThemeWrapper} from '../../test/selectFixtures';
+
+import {Select} from './select';
+
+const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+
+beforeAll(() => {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: (media: string): MediaQueryList => ({
+      matches: media === '(pointer: coarse)',
+      media,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+      addListener: jest.fn(),
+      removeListener: jest.fn(),
+      dispatchEvent: jest.fn(),
+      onchange: null,
+    }),
+  });
+});
+
+afterAll(() => {
+  if (originalMatchMedia) {
+    Object.defineProperty(window, 'matchMedia', originalMatchMedia);
+  } else {
+    Reflect.deleteProperty(window, 'matchMedia');
+  }
+});
+
+it('opens without focusing the search field and lets a touch user filter and choose', async () => {
+  const onChange = jest.fn();
+  render(
+    <Select aria-label="Fruit" options={options} value={null} onChange={onChange} />,
+    {wrapper: ThemeWrapper}
+  );
+
+  const trigger = screen.getByRole('button', {name: 'Fruit'});
+  await userEvent.pointer({keys: '[TouchA]', target: trigger});
+  const dialog = screen.getByRole('dialog', {name: 'Fruit'});
+  expect(dialog).toHaveFocus();
+
+  const search = within(dialog).getByRole('searchbox', {name: 'Search options'});
+  await userEvent.type(search, 'ch');
+  expect(within(dialog).queryByRole('option', {name: 'Apple'})).not.toBeInTheDocument();
+  await userEvent.pointer({
+    keys: '[TouchA]',
+    target: within(dialog).getByRole('option', {name: 'Cherry'}),
+  });
+
+  expect(onChange).toHaveBeenCalledWith(options[1]);
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('moves focus from search to an option and keeps the sheet open for multiple choices', async () => {
+  function FruitSelect() {
+    const [value, setValue] = useState<string[]>(['apple']);
+    return (
+      <Select
+        aria-label="Fruit"
+        multiple
+        options={options}
+        value={value}
+        onChange={choices => setValue(choices.map(choice => choice.value))}
+      />
+    );
+  }
+  render(<FruitSelect />, {wrapper: ThemeWrapper});
+
+  const trigger = screen.getByRole('button', {name: 'Fruit'});
+  await userEvent.tab();
+  await userEvent.keyboard('{Enter}');
+  const dialog = screen.getByRole('dialog', {name: 'Fruit'});
+  const search = within(dialog).getByRole('searchbox', {name: 'Search options'});
+  await userEvent.type(search, 'ch{ArrowDown}');
+  const cherry = within(dialog).getByRole('option', {name: 'Cherry'});
+  expect(cherry).toHaveFocus();
+  await userEvent.keyboard('{Enter}');
+
+  expect(cherry).toHaveAttribute('aria-selected', 'true');
+  expect(
+    within(dialog).getByRole('option', {name: 'Apple', selected: true})
+  ).toBeInTheDocument();
+  expect(search).toHaveValue('');
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(trigger).toHaveFocus());
+});
+
+it('supports controlled search and creates a choice with Enter', async () => {
+  const onCreateOption = jest.fn();
+  function FruitSelect() {
+    const [query, setQuery] = useState('');
+    return (
+      <Select
+        aria-label="Fruit"
+        options={options}
+        value={null}
+        creatable
+        inputValue={query}
+        onInputChange={setQuery}
+        onCreateOption={onCreateOption}
+        onChange={jest.fn()}
+      />
+    );
+  }
+  render(<FruitSelect />, {wrapper: ThemeWrapper});
+
+  await userEvent.click(screen.getByRole('button', {name: 'Fruit'}));
+  await userEvent.type(screen.getByRole('searchbox', {name: 'Search options'}), 'Pear');
+  expect(screen.getByRole('option', {name: 'Create "Pear"'})).toBeInTheDocument();
+  await userEvent.keyboard('{Enter}');
+  expect(onCreateOption).toHaveBeenCalledWith('Pear');
+});
+
+it('omits the search field when search is disabled', async () => {
+  render(
+    <Select
+      aria-label="Fruit"
+      options={options}
+      searchable={false}
+      value="apple"
+      onChange={jest.fn()}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.click(screen.getByRole('button', {name: 'Fruit'}));
+  const dialog = screen.getByRole('dialog', {name: 'Fruit'});
+  expect(within(dialog).queryByRole('searchbox')).not.toBeInTheDocument();
+  await userEvent.tab();
+  expect(
+    within(dialog).getByRole('option', {name: 'Apple', selected: true})
+  ).toHaveFocus();
+});
+
+it('restores focus on dismiss without reopening a sheet that opens on focus', async () => {
+  const onOpenChange = jest.fn();
+  render(
+    <Select
+      aria-label="Fruit"
+      options={options}
+      searchable
+      openMenuOnFocus
+      value={null}
+      onChange={jest.fn()}
+      onOpenChange={onOpenChange}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  const trigger = screen.getByRole('button', {name: 'Fruit'});
+  await userEvent.tab();
+  expect(screen.getByRole('dialog', {name: 'Fruit'})).toHaveFocus();
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+});

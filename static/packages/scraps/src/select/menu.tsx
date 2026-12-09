@@ -1,12 +1,14 @@
 import type * as React from 'react';
-import {useRef, useState} from 'react';
+import {Fragment, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {type CSSObject, useTheme} from '@emotion/react';
+import {css, type CSSObject, useTheme} from '@emotion/react';
 import type {useListBox} from '@react-aria/listbox';
 import {isFocusable} from '@react-aria/utils';
 import type {ListState} from '@react-stately/list';
 import type {Key} from '@react-types/shared';
 
+import {Input, type InputProps} from '@sentry/scraps/input';
+import {Container, Stack} from '@sentry/scraps/layout';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
 import type {FormSize} from '@sentry/scraps/theme';
 import {useTranslation} from '@sentry/scraps/translation';
@@ -27,6 +29,7 @@ export const MENU_GAP = 8;
 
 export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   controlRef,
+  inSheet,
   isInsideModal,
   isLoading,
   listBoxProps,
@@ -44,6 +47,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   overlayStyle,
   query,
   rowsByKey,
+  searchProps,
   selectStyles,
   setOverlayElement,
   showCreateOptionIcon,
@@ -56,6 +60,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   widestKey,
 }: {
   controlRef: React.RefObject<HTMLDivElement | null>;
+  inSheet: boolean;
   listBoxProps: ReturnType<typeof useListBox>['listBoxProps'];
   listRef: React.Ref<HTMLUListElement>;
   maxMenuHeight: number;
@@ -82,15 +87,18 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   minMenuHeight?: number;
   noOptionsMessage?: (state: {inputValue: string}) => React.ReactNode;
   overlayStyle?: React.CSSProperties;
+  searchProps?: Pick<InputProps, 'aria-controls' | 'onChange' | 'onKeyDown' | 'value'>;
   showCreateOptionIcon?: boolean;
   showDividers?: boolean;
   styles?: StylesConfig<TValue, TOption>;
   widestKey?: Key;
 }) {
   const theme = useTheme();
+  const {t} = useTranslation();
   const menuRef = useRef<HTMLDivElement>(null);
   const [lockedMenuWidth, setLockedMenuWidth] = useState<number>();
-  const shouldLockMenuWidth = virtualized && menuStyle.width === 'max-content';
+  const shouldLockMenuWidth =
+    !inSheet && virtualized && menuStyle.width === 'max-content';
   useVirtualMenuWidth({
     enabled: shouldLockMenuWidth,
     isWidthCandidateMounted: virtual.rows.some(row => row.node.key === widestKey),
@@ -113,8 +121,9 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   const menuListStyle = {
     ...selectStyles.menuList,
     padding: isEmpty ? 0 : selectStyles.menuList.padding,
-    maxHeight: maxMenuHeight,
-    minHeight: minMenuHeight ?? 0,
+    maxHeight: inSheet ? undefined : maxMenuHeight,
+    minHeight: inSheet ? 0 : (minMenuHeight ?? 0),
+    overscrollBehavior: inSheet ? ('contain' as const) : undefined,
   };
   function keepFocusOnMouseDown(event: React.MouseEvent<HTMLDivElement>): void {
     const {currentTarget, target} = event;
@@ -143,6 +152,79 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
     }
   }
 
+  const contents = (
+    <Fragment>
+      <ul {...listBoxProps} ref={listRef} css={menuListStyle}>
+        <VirtualRows
+          virtual={virtual}
+          renderRow={row => (
+            <SelectOption
+              row={row}
+              state={state}
+              option={rowsByKey.get(row.node.key)}
+              size={size}
+              multiple={multiple}
+              showDividers={showDividers}
+              showCreateOptionIcon={showCreateOptionIcon}
+              OptionLabel={OptionLabel}
+              styleOption={styles?.option}
+              create={row.node.key === CREATE_KEY}
+            />
+          )}
+          renderSection={(section, children) => (
+            <SelectSection
+              row={section}
+              headingStyle={selectStyles.heading}
+              onHeadingMouseDown={keepFocusOnMouseDown}
+            >
+              {children}
+            </SelectSection>
+          )}
+        />
+      </ul>
+      {isEmpty && (
+        <EmptyMessage
+          isLoading={isLoading}
+          loadingMessage={loadingMessage}
+          noOptionsMessage={noOptionsMessage}
+          onMouseDown={keepFocusOnMouseDown}
+          query={query}
+          style={selectStyles.message}
+        />
+      )}
+      {menuFooter && (
+        <Container flexShrink={0} onMouseDown={keepFocusOnMouseDown}>
+          {menuFooter}
+        </Container>
+      )}
+    </Fragment>
+  );
+
+  if (inSheet) {
+    const searchLabel = t('Search options');
+    return (
+      <PanelProvider>
+        <Stack minHeight="0" ref={menuRef}>
+          {searchProps && (
+            <Container flexShrink={0} padding="md" paddingTop="0">
+              <Input
+                {...searchProps}
+                type="search"
+                autoComplete="off"
+                aria-label={searchLabel}
+                placeholder={searchLabel}
+                css={css`
+                  font-size: 16px;
+                `}
+              />
+            </Container>
+          )}
+          {contents}
+        </Stack>
+      </PanelProvider>
+    );
+  }
+
   const menu = (
     <div
       ref={setOverlayElement}
@@ -163,46 +245,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
     >
       <PanelProvider>
         <div ref={menuRef} css={[menuStyle, lockedMenuStyle]}>
-          <ul {...listBoxProps} ref={listRef} css={menuListStyle}>
-            <VirtualRows
-              virtual={virtual}
-              renderRow={row => (
-                <SelectOption
-                  row={row}
-                  state={state}
-                  option={rowsByKey.get(row.node.key)}
-                  size={size}
-                  multiple={multiple}
-                  virtualized={virtualized}
-                  showDividers={showDividers}
-                  showCreateOptionIcon={showCreateOptionIcon}
-                  OptionLabel={OptionLabel}
-                  styleOption={styles?.option}
-                  create={row.node.key === CREATE_KEY}
-                />
-              )}
-              renderSection={(section, children) => (
-                <SelectSection
-                  row={section}
-                  headingStyle={selectStyles.heading}
-                  onHeadingMouseDown={keepFocusOnMouseDown}
-                >
-                  {children}
-                </SelectSection>
-              )}
-            />
-          </ul>
-          {isEmpty && (
-            <EmptyMessage
-              isLoading={isLoading}
-              loadingMessage={loadingMessage}
-              noOptionsMessage={noOptionsMessage}
-              onMouseDown={keepFocusOnMouseDown}
-              query={query}
-              style={selectStyles.message}
-            />
-          )}
-          {menuFooter && <div onMouseDown={keepFocusOnMouseDown}>{menuFooter}</div>}
+          {contents}
         </div>
       </PanelProvider>
     </div>

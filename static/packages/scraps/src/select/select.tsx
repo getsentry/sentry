@@ -13,15 +13,18 @@ import {type CSSObject, useTheme} from '@emotion/react';
 import {useInteractOutside} from '@react-aria/interactions';
 import {getItemId, useListBox} from '@react-aria/listbox';
 import {ListKeyboardDelegate, useSelectableCollection} from '@react-aria/selection';
-import {mergeRefs, scrollIntoView, useObjectRef} from '@react-aria/utils';
+import {scrollIntoView, useObjectRef} from '@react-aria/utils';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {Item, Section} from '@react-stately/collections';
 import {useListState} from '@react-stately/list';
+import {useOverlayTriggerState} from '@react-stately/overlays';
 import type {Key} from '@react-types/shared';
 
+import {BottomSheet, type BottomSheetProps} from '@sentry/scraps/bottomSheet';
 import {Flex} from '@sentry/scraps/layout';
 import type {FormSize} from '@sentry/scraps/theme';
 import {useTranslation} from '@sentry/scraps/translation';
+import {useMedia} from '@sentry/scraps/useMedia';
 import {useOverlay} from '@sentry/scraps/useOverlay';
 import {
   DEFAULT_VIRTUALIZE_THRESHOLD,
@@ -181,6 +184,21 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   props: BaseSelectProps<TValue, TOption, ResolvedOption<TValue, TOption>> &
     SelectionProps<TValue, ResolvedOption<TValue, TOption>>
 ) {
+  const coarsePointer = useMedia('(pointer: coarse)');
+  return (
+    <SelectControl<TValue, TOption>
+      {...props}
+      Sheet={coarsePointer ? BottomSheet : undefined}
+    />
+  );
+}
+
+export function SelectControl<TValue, TOption extends SelectValue<TValue>>(
+  props: BaseSelectProps<TValue, TOption, ResolvedOption<TValue, TOption>> &
+    SelectionProps<TValue, ResolvedOption<TValue, TOption>> & {
+      Sheet?: React.ComponentType<BottomSheetProps>;
+    }
+) {
   const {
     options,
     ref: selectHandleRef,
@@ -209,11 +227,15 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     openMenuOnFocus = false,
     menuPortalTarget,
     name,
+    Sheet,
   } = props;
+  const controlSearchable = searchable && !Sheet;
   const {t} = useTranslation();
   const theme = useTheme();
   const inputRef = useObjectRef(providedInputRef);
+  const inactiveInputRef = useRef<HTMLInputElement>(null);
   const blurFrame = useRef<number | null>(null);
+  const restoreTriggerFocus = useRef(false);
   const selectRef = useRef<HTMLDivElement>(null);
   const controlRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -237,14 +259,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     props.onInputChange?.(value, reason);
   }
 
-  const {
-    isOpen,
-    isPositioned: isOverlayPositioned,
-    state: overlayState,
-    overlayRef,
-    overlayProps: {ref: setOverlayElement, style: overlayStyle},
-    triggerProps: {ref: setTriggerElement},
-  } = useOverlay({
+  const overlayState = useOverlayTriggerState({
     isOpen: disabled ? false : props.isOpen,
     onOpenChange: open => {
       if (open) {
@@ -254,6 +269,16 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
       }
       props.onOpenChange?.(open);
     },
+  });
+  const {isOpen} = overlayState;
+  const {
+    isPositioned: isOverlayPositioned,
+    overlayRef,
+    overlayProps: {ref: setOverlayElement, style: overlayStyle},
+    triggerProps: {ref: setTriggerElement},
+  } = useOverlay({
+    isOpen: !Sheet && isOpen,
+    onOpenChange: overlayState.setOpen,
     position: `bottom-${menuAlign}`,
     offset: MENU_GAP,
     strategy: menuPortalTarget ? 'fixed' : 'absolute',
@@ -261,9 +286,18 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     isKeyboardDismissDisabled: true,
     isDismissable: false,
   });
+  const setControlElement = useCallback(
+    (element: HTMLDivElement | null) => {
+      controlRef.current = element;
+      if (!Sheet) {
+        setTriggerElement(element);
+      }
+    },
+    [Sheet, setTriggerElement]
+  );
   useInteractOutside({
     ref: selectRef,
-    isDisabled: !isOpen,
+    isDisabled: !!Sheet || !isOpen,
     onInteractOutside: event => {
       if (event.target instanceof Node && !overlayRef.current?.contains(event.target)) {
         overlayState.close();
@@ -311,7 +345,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     } else {
       props.onChange?.(choice);
     }
-    if (blurInputOnSelect) {
+    if (blurInputOnSelect && !Sheet) {
       const input = inputRef.current;
       if (fromKeyboard) {
         input?.blur();
@@ -399,14 +433,15 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   });
   const {selectionManager} = state;
   const listId = useId();
+  const sheetId = useId();
   const inputId = useId();
   const valueId = useId();
   const selectStyles = getSelectStyles(theme, size, {
     disabled,
     focused,
     hasChips: multiple && selected.length > 0,
-    hasQuery: query !== '',
-    searchable,
+    hasQuery: !Sheet && query !== '',
+    searchable: controlSearchable,
   });
   const {maxMenuWidth} = props;
   const baseMenuStyle: CSSObject = {
@@ -414,7 +449,8 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     maxWidth: maxMenuWidth === '100%' ? (overlayStyle?.minWidth ?? '100%') : maxMenuWidth,
   };
   const menuStyle = applyStyleSlot(styles, 'menu', baseMenuStyle, {});
-  const shouldLockMenuWidth = isOpen && virtualized && menuStyle.width === 'max-content';
+  const shouldLockMenuWidth =
+    !Sheet && isOpen && virtualized && menuStyle.width === 'max-content';
   const widestKey = shouldLockMenuWidth
     ? getWidestMenuItemKey(
         flattenSections(state.collection).filter(node => node.type === 'item')
@@ -443,7 +479,8 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   const {collectionProps} = useSelectableCollection({
     selectionManager,
     keyboardDelegate: delegate,
-    ref: inputRef,
+    // The collection hook would otherwise intercept focus restoration to the sheet trigger.
+    ref: Sheet ? inactiveInputRef : inputRef,
     shouldFocusWrap: true,
     shouldUseVirtualFocus: true,
     disallowTypeAhead: true,
@@ -456,10 +493,16 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     {
       id: listId,
       'aria-label': t('Options'),
-      shouldUseVirtualFocus: true,
-      shouldFocusOnHover: true,
+      shouldUseVirtualFocus: !Sheet,
+      shouldFocusOnHover: !Sheet,
       shouldSelectOnPressUp: true,
       isVirtualized: virtualized,
+      ...(Sheet && {
+        keyboardDelegate: delegate,
+        shouldFocusWrap: true,
+        escapeKeyBehavior: 'none',
+        disallowSelectAll: true,
+      }),
     },
     state,
     listRef
@@ -500,7 +543,8 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     state.collection,
   ]);
 
-  const isMenuPositioned = menuStyle.position === 'initial' || isOverlayPositioned;
+  const isMenuPositioned =
+    !!Sheet || menuStyle.position === 'initial' || isOverlayPositioned;
   const {scrollToKey} = virtual;
   const scrollKey =
     !isMenuPositioned || query || selectedOptionKey == null
@@ -549,6 +593,15 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   }
 
   function handleMenuKey(event: React.KeyboardEvent<HTMLInputElement>): boolean {
+    if (Sheet) {
+      if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+        event.preventDefault();
+        overlayState.open();
+        return true;
+      }
+      return false;
+    }
+
     const isSpaceAction = event.key === ' ' && (!searchable || !query);
     if (isSpaceAction && !isOpen) {
       event.preventDefault();
@@ -590,7 +643,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   }
 
   function handleValueKey(event: React.KeyboardEvent<HTMLInputElement>) {
-    if (query || !selected.length) {
+    if ((!Sheet && query) || !selected.length) {
       return;
     }
     if (multiple && event.key === 'ArrowLeft') {
@@ -614,17 +667,47 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     }
   }
 
+  function onSearchChange(event: React.ChangeEvent<HTMLInputElement>) {
+    updateQuery(event.currentTarget.value, 'input');
+    selectionManager.setFocusedKey(null);
+    setFocusedChip(null);
+    overlayState.open();
+  }
+
+  function onSheetSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    props.onKeyDown?.(event);
+    if (
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      (event.key !== 'ArrowDown' && event.key !== 'Enter')
+    ) {
+      return;
+    }
+    event.preventDefault();
+    const key = delegate.getFirstKey();
+    if (key == null) {
+      return;
+    }
+    if (event.key === 'ArrowDown') {
+      selectionManager.setFocusedKey(key);
+      listRef.current?.focus();
+    } else {
+      choose(key, {deselect: multiple && selectionManager.isSelected(key)});
+    }
+  }
+
   const inputEvents = {
-    onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
-      updateQuery(event.currentTarget.value, 'input');
-      selectionManager.setFocusedKey(null);
-      setFocusedChip(null);
-      overlayState.open();
-    },
+    onChange: Sheet ? undefined : onSearchChange,
     onFocus: (event: React.FocusEvent<HTMLInputElement>) => {
       cancelSelectionBlur();
       setFocused(true);
-      selectionManager.setFocused(true);
+      if (Sheet && restoreTriggerFocus.current) {
+        restoreTriggerFocus.current = false;
+        return;
+      }
+      if (!Sheet) {
+        selectionManager.setFocused(true);
+      }
       props.onFocus?.(event);
       if (openMenuOnFocus) {
         overlayState.open();
@@ -632,8 +715,12 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     },
     onBlur: (event: React.FocusEvent<HTMLInputElement>) => {
       setFocused(false);
-      selectionManager.setFocused(false);
       setFocusedChip(null);
+      if (Sheet && isOpen) {
+        restoreTriggerFocus.current = true;
+        return;
+      }
+      selectionManager.setFocused(false);
       if (overlayRef.current?.contains(event.relatedTarget)) {
         return;
       }
@@ -654,6 +741,56 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   const showClearButton = clearable && selected.length > 0 && !disabled;
   const first = selected[0];
   const activeChip = focusedChip === null ? undefined : selected[focusedChip];
+  const showQuery = !Sheet && query !== '';
+  const triggerLabel =
+    props['aria-label'] ??
+    (props.id || props['aria-labelledby'] ? undefined : t('Select options'));
+  const menu = isOpen && (
+    <SelectMenu
+      controlRef={controlRef}
+      inSheet={!!Sheet}
+      isInsideModal={props.isInsideModal}
+      isLoading={isLoading}
+      listBoxProps={listBoxProps}
+      listRef={setListElement}
+      loadingMessage={props.loadingMessage}
+      maxMenuHeight={maxMenuHeight}
+      menuFooter={props.menuFooter}
+      menuPortalTarget={menuPortalTarget}
+      menuStyle={menuStyle}
+      minMenuHeight={minMenuHeight}
+      multiple={multiple}
+      noOptionsMessage={props.noOptionsMessage}
+      onBlurOutside={event => {
+        props.onBlur?.(event);
+        overlayState.close();
+      }}
+      OptionLabel={OptionLabel}
+      overlayStyle={overlayStyle}
+      query={query}
+      rowsByKey={rowsByKey}
+      searchProps={
+        Sheet && searchable
+          ? {
+              'aria-controls': listId,
+              onChange: onSearchChange,
+              onKeyDown: onSheetSearchKeyDown,
+              value: query,
+            }
+          : undefined
+      }
+      selectStyles={selectStyles}
+      setOverlayElement={setOverlayElement}
+      showCreateOptionIcon={props.showCreateOptionIcon}
+      showDividers={props.showDividers}
+      size={size}
+      state={state}
+      styles={styles}
+      virtual={virtual}
+      virtualized={virtualized}
+      widestKey={widestKey}
+    />
+  );
 
   return (
     <div
@@ -661,7 +798,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
       ref={selectRef}
       data-scraps-select=""
       onKeyDown={event => {
-        if (!isOpen || event.defaultPrevented || event.nativeEvent.isComposing) {
+        if (Sheet || !isOpen || event.defaultPrevented || event.nativeEvent.isComposing) {
           return;
         }
         if (event.key !== 'Escape') {
@@ -687,7 +824,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
       })}
     >
       <div
-        ref={mergeRefs<HTMLDivElement>(controlRef, element => setTriggerElement(element))}
+        ref={setControlElement}
         css={applyStyleSlot(styles, 'control', selectStyles.control, {
           isDisabled: disabled,
         })}
@@ -708,6 +845,12 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
           }
           event.preventDefault();
           inputRef.current?.focus();
+          if (Sheet) {
+            if (openMenuOnClick) {
+              overlayState.open();
+            }
+            return;
+          }
           if (
             openMenuOnClick &&
             (!isOpen || event.target !== inputRef.current || !searchable)
@@ -733,7 +876,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
               styles={styles}
             />
           )}
-          {!query && !multiple && first && (
+          {!showQuery && !multiple && first && (
             <div
               css={applyStyleSlot(
                 styles,
@@ -758,7 +901,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
               )}
             </div>
           )}
-          {!query && !selected.length && (
+          {!showQuery && !selected.length && (
             <div
               css={applyStyleSlot(styles, 'placeholder', selectStyles.placeholder, {})}
             >
@@ -773,30 +916,30 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
           <input
             {...inputEvents}
             id={props.id ?? inputId}
-            aria-label={
-              props['aria-label'] ??
-              (props.id || props['aria-labelledby'] ? undefined : t('Select options'))
-            }
+            type={Sheet ? 'button' : 'text'}
+            aria-label={triggerLabel}
             aria-labelledby={props['aria-labelledby']}
             aria-describedby={
               [props['aria-describedby'], selected.length ? valueId : undefined]
                 .filter(Boolean)
                 .join(' ') || undefined
             }
-            value={query}
+            value={Sheet ? '' : query}
             autoComplete="off"
             autoFocus={props.autoFocus}
-            readOnly={!searchable}
+            readOnly={!Sheet && !searchable}
             disabled={disabled}
             ref={inputRef}
-            role="combobox"
+            role={Sheet ? undefined : 'combobox'}
             onKeyDown={onKeyDown}
             onPointerDown={cancelSelectionBlur}
             aria-invalid={props['aria-invalid']}
-            aria-autocomplete={searchable ? 'list' : 'none'}
+            aria-autocomplete={Sheet ? undefined : searchable ? 'list' : 'none'}
+            aria-haspopup={Sheet ? 'dialog' : undefined}
             aria-expanded={isOpen}
-            aria-controls={isOpen ? listId : undefined}
+            aria-controls={isOpen ? (Sheet ? sheetId : listId) : undefined}
             aria-activedescendant={
+              !Sheet &&
               isOpen &&
               focusedKey != null &&
               virtual.rows.some(row => row.node.key === focusedKey)
@@ -819,7 +962,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
       </div>
       {multiple && (
         <VisuallyHidden role="status" aria-atomic="true">
-          {!query && focusedChip !== null && activeChip
+          {!showQuery && focusedChip !== null && activeChip
             ? t(
                 '%s, %s of %s. Press Backspace to remove.',
                 optionText(activeChip),
@@ -839,40 +982,20 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
             value={String(option?.value ?? '')}
           />
         ))}
-      {isOpen && (
-        <SelectMenu
-          controlRef={controlRef}
-          isInsideModal={props.isInsideModal}
-          isLoading={isLoading}
-          listBoxProps={listBoxProps}
-          listRef={setListElement}
-          loadingMessage={props.loadingMessage}
-          maxMenuHeight={maxMenuHeight}
-          menuFooter={props.menuFooter}
-          menuPortalTarget={menuPortalTarget}
-          menuStyle={menuStyle}
-          minMenuHeight={minMenuHeight}
-          multiple={multiple}
-          noOptionsMessage={props.noOptionsMessage}
-          onBlurOutside={event => {
-            props.onBlur?.(event);
-            overlayState.close();
-          }}
-          OptionLabel={OptionLabel}
-          overlayStyle={overlayStyle}
-          query={query}
-          rowsByKey={rowsByKey}
-          selectStyles={selectStyles}
-          setOverlayElement={setOverlayElement}
-          showCreateOptionIcon={props.showCreateOptionIcon}
-          showDividers={props.showDividers}
-          size={size}
-          state={state}
-          styles={styles}
-          virtual={virtual}
-          virtualized={virtualized}
-          widestKey={widestKey}
-        />
+      {Sheet ? (
+        <Sheet
+          id={sheetId}
+          isOpen={isOpen}
+          onOpenChange={overlayState.setOpen}
+          scrollContent={false}
+          {...(props['aria-labelledby']
+            ? {'aria-labelledby': props['aria-labelledby']}
+            : {'aria-label': triggerLabel ?? t('Select options')})}
+        >
+          {menu}
+        </Sheet>
+      ) : (
+        menu
       )}
     </div>
   );
