@@ -260,7 +260,7 @@ export const useSeerExplorer = () => {
     {
       chatPrompt: ChatPrompt | null;
       insertIndex: number | undefined;
-      /** The model and effort a new chat starts on. */
+      /** The model and effort a new chat starts on, or that replace a chat's retired ones. */
       modelSelection: SeerModelSelection | undefined;
       orgSlug: string;
       pageLocation: LLMContextLocation | undefined;
@@ -332,6 +332,12 @@ export const useSeerExplorer = () => {
       // The model or effort we sent may have left seer.chat.models since we cached it.
       if (error.status === 400 && error.responseJSON?.model_selection) {
         invalidateSeerModelQueries(queryClient, params.orgSlug);
+        // A started chat sends the successor its cached state named, which may be gone too.
+        if (params.runId !== null) {
+          queryClient.invalidateQueries({
+            queryKey: makeSeerExplorerQueryKey(params.orgSlug, params.runId),
+          });
+        }
       }
       if (error.status === 409) {
         queryClient.invalidateQueries({
@@ -494,6 +500,7 @@ export const useSeerExplorer = () => {
     runIsChat: apiData?.is_chat ?? (isCreatedChat ? true : undefined),
     runSelection:
       runSelection === undefined && isCreatedChat ? createdChat.selection : runSelection,
+    runSelectionReplaced: apiData?.model_selection_replaced,
     // Another chat's message on its way doesn't lock a new chat's model.
     isSending: isSendingMessage && sendingMessage?.runId === null,
   });

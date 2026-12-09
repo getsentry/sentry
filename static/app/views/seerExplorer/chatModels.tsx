@@ -14,6 +14,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {canPickSeerChatModel} from 'sentry/utils/seer/canPickSeerChatModel';
+import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import type {SeerExplorerRunId} from './types';
@@ -154,7 +155,10 @@ interface ChatModelSelectionState {
    * user's picks load.
    */
   selection: SeerModelSelection | undefined;
-  /** What the next message sends: a new chat's pick. A started chat keeps its model. */
+  /**
+   * What the next message sends: a new chat's pick, or the model that replaced a started
+   * chat's retired one. Seer runs the chat on its retired model until a message carries it.
+   */
   sentSelection: SeerModelSelection | undefined;
   /**
    * Stores a hand pick as the user's last pick, which new chats start on. Null picks the
@@ -164,17 +168,20 @@ interface ChatModelSelectionState {
 }
 
 /**
- * The model and effort of the chat on screen, for organizations that pick the chat
- * model. A new chat shows the user's last pick, else the organization's default, and takes
- * a pick until its first message goes out. A started chat shows its own model read-only.
- * Null for other organizations, which keep Seer's default model, when chat offers no
- * models, for runs that aren't chats, which keep their feature's model, for chats Seer
- * stored no model for, and while the open run loads.
+ * The model and effort of the chat on screen, for organizations on token billing. A new
+ * chat shows the user's last pick, else the organization's default, and takes a pick until
+ * its first message goes out. A started chat shows its own model read-only. Without the
+ * rollout flag, the picker hides and new chats keep Seer's default, but a started chat
+ * still sends the model that replaced its retired one. Null for other organizations, which
+ * keep Seer's default model, when chat offers no models, for runs that aren't chats, which
+ * keep their feature's model, for chats Seer stored no model for, and while the open run
+ * loads.
  */
 export function useChatModelSelection({
   runId,
   runIsChat,
   runSelection,
+  runSelectionReplaced,
   isSending,
 }: {
   /** Whether a new chat's first message is on its way, which locks its model. */
@@ -184,10 +191,13 @@ export function useChatModelSelection({
   runIsChat: boolean | undefined;
   /** The open chat's model and effort. Undefined until we know them. */
   runSelection: SeerModelSelection | null | undefined;
+  /** Whether runSelection replaced the chat's retired model or effort. */
+  runSelectionReplaced: boolean | undefined;
 }): ChatModelSelectionState | null {
   const organization = useOrganization({allowNull: true});
   const queryClient = useQueryClient();
   const seerModels = useSeerModels(organization);
+  const isTokenBilled = !!organization && isTokenBilledSeerEnabled(organization);
   const canPickModel = !!organization && canPickSeerChatModel(organization);
   const options = chatModelPicksApiOptions(canPickModel ? organization.slug : null);
   const {data} = useQuery(options);
@@ -234,7 +244,8 @@ export function useChatModelSelection({
 
   const isNewChat = runId === null;
   if (
-    !canPickModel ||
+    !isTokenBilled ||
+    (isNewChat && !canPickModel) ||
     seerModels?.models.length === 0 ||
     (!isNewChat && (runIsChat !== true || runSelection === null))
   ) {
@@ -244,9 +255,9 @@ export function useChatModelSelection({
     ? (data?.last_model_selection ?? data?.default_model_selection ?? undefined)
     : (runSelection ?? undefined);
   return {
-    // The picker needs the models' labels and efforts.
+    // The picker needs the models' labels and efforts, which load only with the rollout flag.
     selection: seerModels ? chatSelection : undefined,
-    sentSelection: isNewChat ? chatSelection : undefined,
+    sentSelection: isNewChat || runSelectionReplaced ? chatSelection : undefined,
     models: seerModels?.models ?? [],
     defaultSelection: data?.default_model_selection ?? undefined,
     followsDefault: isNewChat && data?.last_model_selection === null,

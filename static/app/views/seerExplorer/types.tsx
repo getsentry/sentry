@@ -322,6 +322,11 @@ export type SeerExplorerResponse = {
   feature_id?: string | null;
   /** Whether the run is a chat, the only kind of run the user picks the model for. */
   is_chat?: boolean;
+  /**
+   * Whether session.model_selection shows the model that replaced the chat's retired one.
+   * Seer runs the chat on the retired model until a message carries the new selection.
+   */
+  model_selection_replaced?: boolean;
   owner_only?: boolean;
   sentry_run_id?: string | null;
 };

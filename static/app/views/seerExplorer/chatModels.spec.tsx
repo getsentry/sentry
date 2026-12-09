@@ -14,6 +14,7 @@ const NEW_CHAT = {
   runId: null,
   runIsChat: undefined,
   runSelection: undefined,
+  runSelectionReplaced: undefined,
   isSending: false,
 } as const;
 
@@ -60,6 +61,7 @@ describe('useChatModelSelection', () => {
           runId: 'run-1',
           runIsChat: true,
           runSelection: OPUS_HIGH,
+          runSelectionReplaced: undefined,
           isSending: false,
         }),
       {organization}
@@ -245,6 +247,30 @@ describe('useChatModelSelection', () => {
     await waitFor(() => expect(result.current).toBeNull());
   });
 
+  it("sends the model that replaced an open chat's retired one without the rollout flag", () => {
+    const seerModels = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/chat-models/`,
+      body: SeerModelsFixture(),
+    });
+
+    const {result} = renderHookWithProviders(
+      () =>
+        useChatModelSelection({
+          runId: 'run-1',
+          runIsChat: true,
+          runSelection: OPUS_HIGH,
+          runSelectionReplaced: true,
+          isSending: false,
+        }),
+      {organization: OrganizationFixture({features: ['token-billed-seer-enabled']})}
+    );
+
+    expect(result.current?.sentSelection).toEqual(OPUS_HIGH);
+    // The picker stays hidden.
+    expect(result.current?.selection).toBeUndefined();
+    expect(seerModels).not.toHaveBeenCalled();
+  });
+
   it('is null for a chat Seer stored no model for', () => {
     MockApiClient.addMockResponse({
       url,
@@ -257,6 +283,7 @@ describe('useChatModelSelection', () => {
           runId: 'run-1',
           runIsChat: true,
           runSelection: null,
+          runSelectionReplaced: undefined,
           isSending: false,
         }),
       {organization}
@@ -277,6 +304,7 @@ describe('useChatModelSelection', () => {
           runId: 'run-1',
           runIsChat: undefined,
           runSelection: undefined,
+          runSelectionReplaced: undefined,
           isSending: false,
         }),
       {organization}
@@ -297,6 +325,7 @@ describe('useChatModelSelection', () => {
           runId: 'run-1',
           runIsChat: false,
           runSelection: OPUS_HIGH,
+          runSelectionReplaced: undefined,
           isSending: false,
         }),
       {organization}

@@ -21,6 +21,7 @@ function ChatModelSelectionReader() {
     runId: null,
     runIsChat: undefined,
     runSelection: undefined,
+    runSelectionReplaced: undefined,
     isSending: false,
   });
   return null;
