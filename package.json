@@ -67,7 +67,7 @@
     "@rsdoctor/core": "2.0.4",
     "@rspack/core": "2.3.4",
     "@rspack/plugin-react-refresh": "2.0.3",
-    "@sentry/bundler-plugins": "11.23.0",
+    "@sentry/bundler-plugins": "11.25.0",
     "@sentry/conventions": "^0.37.0",
     "@sentry/sqlish": "1.0.1",
     "@swc/plugin-emotion": "20.0.3",
