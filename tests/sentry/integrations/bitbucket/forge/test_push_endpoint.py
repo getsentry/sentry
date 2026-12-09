@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+from django.test import override_settings
+from django.urls import reverse
+
+from sentry.silo.util import WEBHOOK_DELIVERY_SIGNATURE_HEADER, encode_webhook_delivery_signature
+from sentry.testutils.cases import APITestCase
+from sentry.testutils.silo import cell_silo_test
+from sentry.utils import json, jwt
+
+WORKSPACE_UUID = "{11111111-2222-3333-4444-555555555555}"
+REPOSITORY_UUID = "{66666666-7777-8888-9999-000000000000}"
+INSTALLATION_ID = "ari:cloud:ecosystem::installation/test"
+
+# The shape Forge sends for `avi:bitbucket:push:repository`, which leaves the braces off.
+PUSH_EVENT = {
+    "eventType": "avi:bitbucket:push:repository",
+    "workspace": {"uuid": WORKSPACE_UUID.strip("{}")},
+    "repository": {"uuid": REPOSITORY_UUID.strip("{}")},
+    "push": {"ref": {"name": "main"}, "truncated": False, "commits": []},
+}
+
+
+@cell_silo_test
+@override_settings(SENTRY_SUBNET_SECRET="secret")
+@patch("sentry.integrations.bitbucket.forge.push_endpoint._record")
+class BitbucketForgePushEndpointTest(APITestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.url = reverse("sentry-extensions-bitbucket-forge-push")
+        self.integration, _ = self.create_provider_integration_for(
+            organization=self.organization,
+            user=self.user,
+            provider="bitbucket",
+            external_id=WORKSPACE_UUID,
+            metadata={"forge": {"installation_id": INSTALLATION_ID}},
+        )
+        # Expired by the time it's delivered, which is fine: control already verified it.
+        token = jwt.encode({"app": {"installationId": INSTALLATION_ID}, "exp": 1}, "unused")
+        self.authorization = f"Bearer {token}"
+
+    def deliver(self, event: Mapping[str, Any], signed: bool = True) -> int:
+        body = json.dumps(event).encode()
+        headers = {"Authorization": self.authorization}
+        if signed:
+            signature = encode_webhook_delivery_signature(self.url, self.authorization, body)
+            assert signature
+            headers[WEBHOOK_DELIVERY_SIGNATURE_HEADER] = signature
+        response = self.client.post(
+            self.url, data=body, content_type="application/json", headers=headers
+        )
+        return response.status_code
+
+    def outcome(self, mock_record: MagicMock) -> str:
+        return mock_record.call_args.args[0]
+
+    def test_rejects_unsigned_delivery(self, mock_record: MagicMock) -> None:
+        assert self.deliver(PUSH_EVENT, signed=False) == 401
+        mock_record.assert_not_called()
+
+    def test_accepts_push_to_linked_repository(self, mock_record: MagicMock) -> None:
+        self.create_repo(
+            provider="integrations:bitbucket",
+            integration_id=self.integration.id,
+            external_id=REPOSITORY_UUID,
+        )
+
+        assert self.deliver(PUSH_EVENT) == 202
+        assert self.outcome(mock_record) == "received"
+
+    def test_drops_push_to_unlinked_repository(self, mock_record: MagicMock) -> None:
+        assert self.deliver(PUSH_EVENT) == 202
+        assert self.outcome(mock_record) == "unlinked_repository"
+
+    def test_drops_push_from_another_installation(self, mock_record: MagicMock) -> None:
+        self.create_repo(
+            provider="integrations:bitbucket",
+            integration_id=self.integration.id,
+            external_id=REPOSITORY_UUID,
+        )
+        token = jwt.encode({"app": {"installationId": "other"}, "exp": 1}, "unused")
+        self.authorization = f"Bearer {token}"
+
+        assert self.deliver(PUSH_EVENT) == 202
+        assert self.outcome(mock_record) == "unknown_installation"
+
+    def test_drops_malformed_push(self, mock_record: MagicMock) -> None:
+        assert self.deliver({**PUSH_EVENT, "repository": {}}) == 202
+        assert self.outcome(mock_record) == "invalid_payload"
+
+        assert self.deliver({**PUSH_EVENT, "workspace": {"uuid": "not-a-uuid"}}) == 202
+        assert self.outcome(mock_record) == "invalid_payload"

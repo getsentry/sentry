@@ -31,7 +31,7 @@ class AuthenticateBitbucketForgeRequestTest(TestCase):
         request = RequestFactory().post("/", headers={"Authorization": f"Bearer {token}"})
 
         with pytest.raises(ForgeRequestError) as excinfo:
-            authenticate_bitbucket_forge_request(request, module_key="installation")
+            authenticate_bitbucket_forge_request(request, module_key="repository-push")
         assert excinfo.value.status == 401
 
 

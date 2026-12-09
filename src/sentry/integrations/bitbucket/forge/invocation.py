@@ -24,6 +24,8 @@ from sentry.integrations.atlassian_forge.invocation_token import (
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration import RpcIntegration
 
+# The manifest's `avi:bitbucket:push:repository` trigger. Only it may send pushes.
+FORGE_PUSH_MODULE_KEY = "repository-push"
 # The manifest's install and upgrade trigger and hourly scheduled trigger, which bring a
 # fresh system token.
 FORGE_INSTALLATION_TRIGGER_MODULE_KEY = "installation"
@@ -114,3 +116,9 @@ def braced_uuid(value: object) -> str | None:
         return f"{{{UUID(value.strip().strip('{}'))}}}"
     except ValueError:
         return None
+
+
+def push_workspace_uuid(event: Mapping[str, Any]) -> str | None:
+    """The braced UUID of the workspace a Forge push event came from, or None."""
+    workspace = event.get("workspace")
+    return braced_uuid(workspace.get("uuid")) if isinstance(workspace, Mapping) else None
