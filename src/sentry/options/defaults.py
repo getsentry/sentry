@@ -868,6 +868,8 @@ register(
 # the rekey). Each integration keeps its bucket, so raising a rate only adds integrations,
 # and with the issue-events rate at or below the outbound one, its integrations are a
 # subset of the outbound ones. 1.0 switches everyone; lowering a rate switches back.
+# As with the list below, only raise the issue-events rate once the Forge version sites run
+# sends issue-updated events, or a rekeyed site inside it gets no inbound sync at all.
 register(
     "jira.forge.outbound-rollout-rate",
     type=Float,
