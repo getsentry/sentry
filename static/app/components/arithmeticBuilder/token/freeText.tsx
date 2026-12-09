@@ -38,6 +38,7 @@ import {ComboBox} from 'sentry/components/tokenizedInput/token/comboBox';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 
+import {focusDeleteButton} from './deleteButton';
 import {Row} from './styles';
 
 interface ArithmeticTokenFreeTextProps {
@@ -333,7 +334,15 @@ function InternalInput({
         evt.currentTarget.selectionEnd === 0 &&
         evt.key === 'Backspace'
       ) {
-        focusTarget(state, state.collection.getKeyBefore(item.key));
+        const previousKey = state.collection.getKeyBefore(item.key);
+        const previousToken = defined(previousKey)
+          ? state.collection.getItem(previousKey)?.value
+          : undefined;
+        if (isTokenReference(previousToken) || isTokenFunction(previousToken)) {
+          // Focus inside the row first, or useGridListItem's shiftFocusToChild moves it to the token's input and opens its picker.
+          focusDeleteButton(rowRef.current?.previousElementSibling);
+        }
+        focusTarget(state, previousKey);
         return;
       }
 
@@ -347,7 +356,7 @@ function InternalInput({
         return;
       }
     },
-    [state, item]
+    [state, item, rowRef]
   );
 
   const onOptionSelected = useCallback(

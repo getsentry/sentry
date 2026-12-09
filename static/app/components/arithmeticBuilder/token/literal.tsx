@@ -50,7 +50,12 @@ export function ArithmeticTokenLiteral({
         <InternalInput item={item} state={state} token={token} />
       </LeftGridCell>
       <GridCell {...gridCellProps}>
-        <DeleteButton token={token} label={t('Remove literal %s', token.text)} />
+        <DeleteButton
+          item={item}
+          state={state}
+          token={token}
+          label={t('Remove literal %s', token.text)}
+        />
       </GridCell>
     </Row>
   );

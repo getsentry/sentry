@@ -178,19 +178,22 @@ describe('ArithmeticBuilder', () => {
     const closeParenToken = screen.queryByRole('gridcell', {name: 'Delete right'});
     const addOpToken = screen.queryByRole('gridcell', {name: 'Delete +'});
 
-    // the combobox inside the function tokens will get the focus
-    const functionTokens = screen.getAllByRole('combobox', {name: 'Select an attribute'});
-    expect(functionTokens).toHaveLength(2);
+    const sumToken = screen.getByRole('button', {
+      name: 'Remove function sum(span.duration)',
+    });
+    const countIfToken = screen.getByRole('button', {
+      name: 'Remove function count_if(span.op,equals,db)',
+    });
 
     const tokens = [
       freeTextTokens[0]!,
       openParenToken,
       freeTextTokens[1]!,
-      functionTokens[0]!,
+      sumToken,
       freeTextTokens[2]!,
       addOpToken,
       freeTextTokens[3]!,
-      functionTokens[1]!,
+      countIfToken,
       freeTextTokens[4]!,
       closeParenToken,
       freeTextTokens[5]!,
@@ -217,6 +220,93 @@ describe('ArithmeticBuilder', () => {
     }
 
     expect(screen.getAllByRole('row')).toHaveLength(1);
+  });
+
+  it('selects a reference without opening its menu when pressing Backspace after it', async () => {
+    render(
+      <ArithmeticBuilderWrapper expression="A + B" references={new Set(['A', 'B'])} />
+    );
+
+    await userEvent.click(screen.getAllByRole('combobox', {name: 'Add a term'}).at(-1)!);
+    await userEvent.keyboard('{Escape}{Backspace}');
+
+    expect(screen.getByRole('button', {name: 'Remove reference B'})).toHaveFocus();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('row', {name: 'B'})).toBeInTheDocument();
+  });
+
+  it('deletes a reference when pressing Backspace twice after it', async () => {
+    render(
+      <ArithmeticBuilderWrapper expression="A + B" references={new Set(['A', 'B'])} />
+    );
+
+    await userEvent.click(screen.getAllByRole('combobox', {name: 'Add a term'}).at(-1)!);
+    await userEvent.keyboard('{Backspace}{Backspace}');
+
+    expect(screen.queryByRole('row', {name: 'B'})).not.toBeInTheDocument();
+    expect(screen.getAllByRole('combobox', {name: 'Add a term'}).at(-1)).toHaveFocus();
+  });
+
+  it('selects a function without opening its menu when pressing Backspace after it', async () => {
+    render(<ArithmeticBuilderWrapper expression="sum(span.duration)" />);
+
+    await userEvent.click(screen.getAllByRole('combobox', {name: 'Add a term'}).at(-1)!);
+    await userEvent.keyboard('{Escape}{Backspace}');
+
+    expect(
+      screen.getByRole('button', {name: 'Remove function sum(span.duration)'})
+    ).toHaveFocus();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('row', {name: 'sum(span.duration)'})).toBeInTheDocument();
+  });
+
+  it('deletes a function when pressing Backspace twice after it', async () => {
+    render(<ArithmeticBuilderWrapper expression="sum(span.duration)" />);
+
+    await userEvent.click(screen.getAllByRole('combobox', {name: 'Add a term'}).at(-1)!);
+    await userEvent.keyboard('{Backspace}{Backspace}');
+
+    expect(
+      screen.queryByRole('row', {name: 'sum(span.duration)'})
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', {name: 'Add a term'})).toHaveFocus();
+  });
+
+  it('moves to the term before a selected reference when pressing ArrowLeft', async () => {
+    render(
+      <ArithmeticBuilderWrapper expression="A + B" references={new Set(['A', 'B'])} />
+    );
+
+    const terms = screen.getAllByRole('combobox', {name: 'Add a term'});
+    await userEvent.click(terms.at(-1)!);
+    await userEvent.keyboard('{Escape}{Backspace}{ArrowLeft}');
+
+    expect(terms.at(-2)).toHaveFocus();
+  });
+
+  it('moves to the term after a selected reference when pressing ArrowRight', async () => {
+    render(
+      <ArithmeticBuilderWrapper expression="A + B" references={new Set(['A', 'B'])} />
+    );
+
+    const terms = screen.getAllByRole('combobox', {name: 'Add a term'});
+    await userEvent.click(terms.at(-1)!);
+    await userEvent.keyboard('{Escape}{Backspace}{ArrowRight}');
+
+    expect(terms.at(-1)).toHaveFocus();
+  });
+
+  it('opens the reference input when pressing ArrowLeft after a reference', async () => {
+    render(
+      <ArithmeticBuilderWrapper expression="A + B" references={new Set(['A', 'B'])} />
+    );
+
+    await userEvent.click(screen.getAllByRole('combobox', {name: 'Add a term'}).at(-1)!);
+    await userEvent.keyboard('{ArrowLeft}');
+
+    expect(
+      screen.getAllByRole('combobox', {name: 'Select a reference'}).at(-1)
+    ).toHaveFocus();
   });
 
   it('can delete tokens with delete', async () => {
