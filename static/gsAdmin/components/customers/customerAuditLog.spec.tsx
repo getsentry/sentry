@@ -80,6 +80,66 @@ describe('CustomerAuditLog', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows the credit applied and the balance after it', async () => {
+    const entry = AdminAuditLogFixture({
+      eventType: 'Org: Apply or remove credit',
+      data: {notes: 'Seer refund', balance_change: -1187, new_balance: -101187},
+    });
+
+    mockAuditLogsEndpoint([entry]);
+
+    render(<CustomerAuditLog orgSlug={org.slug} targetId={String(org.id)} />);
+
+    expect(
+      await screen.findByText(
+        'Applied $11.87 credit, balance now $1,011.87 credit: Seer refund'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('shows the credit removed and the balance after it', async () => {
+    const entry = AdminAuditLogFixture({
+      eventType: 'Org: Apply or remove credit',
+      data: {balance_change: 500, new_balance: -1500},
+    });
+
+    mockAuditLogsEndpoint([entry]);
+
+    render(<CustomerAuditLog orgSlug={org.slug} targetId={String(org.id)} />);
+
+    expect(
+      await screen.findByText('Removed $5.00 credit, balance now $15.00 credit')
+    ).toBeInTheDocument();
+  });
+
+  it('shows the credit applied when the entry has no balance after it', async () => {
+    const entry = AdminAuditLogFixture({
+      eventType: 'Org: Apply or remove credit',
+      data: {balance_change: -1187},
+    });
+
+    mockAuditLogsEndpoint([entry]);
+
+    render(<CustomerAuditLog orgSlug={org.slug} targetId={String(org.id)} />);
+
+    expect(await screen.findByText('Applied $11.87 credit')).toBeInTheDocument();
+  });
+
+  it('shows the amount of a ledger credit grant', async () => {
+    const entry = AdminAuditLogFixture({
+      eventType: 'Org: Grant ledger credit',
+      data: {notes: 'goodwill', amount: 2500},
+    });
+
+    mockAuditLogsEndpoint([entry]);
+
+    render(<CustomerAuditLog orgSlug={org.slug} targetId={String(org.id)} />);
+
+    expect(
+      await screen.findByText('Granted $25.00 credit: goodwill')
+    ).toBeInTheDocument();
+  });
+
   it('falls back to email when actor name is null', async () => {
     const entry = AdminAuditLogFixture({actor: {email: 'staff@sentry.io', name: null}});
 

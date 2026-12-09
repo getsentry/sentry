@@ -3,15 +3,41 @@ import {Table} from '@sentry/scraps/table';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
 
+import {displayPriceWithCents, formatBalance} from 'getsentry/utils/billing';
+
 const SIMULATE_LLM_USAGE_EVENT = 'Org: Simulate LLM usage';
+const BALANCE_CHANGE_EVENT = 'Org: Apply or remove credit';
+const LEDGER_GRANT_EVENT = 'Org: Grant ledger credit';
+
+function eventSummary(row: any): string | null {
+  const data = row.data ?? {};
+  switch (row.eventType) {
+    case SIMULATE_LLM_USAGE_EVENT:
+      return `Simulated $${Number(data.cost_usd).toFixed(2)} of ${data.feature} usage in project ${data.project_id} (call ${data.litellm_call_id})`;
+    case BALANCE_CHANGE_EVENT: {
+      // A negative balance change is a credit for the organization.
+      const action = data.balance_change < 0 ? 'Applied' : 'Removed';
+      const amount = displayPriceWithCents({cents: Math.abs(data.balance_change)});
+      const change = `${action} ${amount} credit`;
+      // Entries written before September 2024 have no new_balance.
+      return data.new_balance === undefined
+        ? change
+        : `${change}, balance now ${formatBalance(data.new_balance)}`;
+    }
+    case LEDGER_GRANT_EVENT:
+      return `Granted ${displayPriceWithCents({cents: data.amount})} credit`;
+    default:
+      return null;
+  }
+}
 
 function auditNote(row: any): React.ReactNode {
-  const data = row.data ?? {};
-  if (row.eventType === SIMULATE_LLM_USAGE_EVENT) {
-    const usage = `Simulated $${Number(data.cost_usd).toFixed(2)} of ${data.feature} usage in project ${data.project_id} (call ${data.litellm_call_id})`;
-    return data.notes ? `${usage}: ${data.notes}` : usage;
+  const notes = row.data?.notes;
+  const summary = eventSummary(row);
+  if (summary) {
+    return notes ? `${summary}: ${notes}` : summary;
   }
-  return data.notes ?? '—';
+  return notes ?? '—';
 }
 
 type Props = {orgSlug: string; targetId: string};
