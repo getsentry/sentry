@@ -10,7 +10,8 @@ from sentry.integrations.slack.work_objects.base import (
 )
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
-from sentry.testutils.silo import cell_silo_test
+from sentry.testutils.silo import assume_test_silo_mode_of, cell_silo_test
+from sentry.users.models.identity import IdentityProvider
 
 
 def test_create_external_ref() -> None:
@@ -161,18 +162,28 @@ class GetWorkObjectFromExternalRefTest(TestCase):
 class SlackUsersTest(TestCase):
     def test_slack_users(self) -> None:
         integration = self.create_slack_integration(self.organization, user=self.user)
-        named = self.create_user(name="Helly R.")
-        nameless = self.create_user(name="", email="nameless@example.com")
-
-        not_shown = self.create_user(name="Dylan G.")
+        # Linked to Slack, but not in the org, so it can't be tagged.
+        outsider = self.create_user(email="outsider@example.com")
+        with assume_test_silo_mode_of(IdentityProvider):
+            idp = IdentityProvider.objects.get(type="slack", external_id=integration.external_id)
+        self.create_identity(outsider, idp, "UOUTSIDER")
 
         users = slack_users(
-            integration=integration, user_ids=[self.user.id, named.id, nameless.id, not_shown.id]
+            integration=integration,
+            organization_id=self.organization.id,
+            people=[
+                {"name": "Seer's name for them", "email": self.user.email.upper()},
+                {"name": "Outsider", "email": outsider.email},
+                {"name": "Helly R."},
+                {"name": "Dylan G."},
+            ],
+            limit=3,
         )
 
-        # Unlinked users show by name, never by email; a nameless one counts toward "more".
+        # Unlinked people show by name, never by email.
         assert [user.to_dict() for user in users] == [
             {"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}},
+            {"type": "slack#/types/user", "user": {"text": "Outsider"}},
             {"type": "slack#/types/user", "user": {"text": "Helly R."}},
-            {"type": "slack#/types/user", "user": {"text": "+2 more"}},
+            {"type": "slack#/types/user", "user": {"text": "+1 more"}},
         ]

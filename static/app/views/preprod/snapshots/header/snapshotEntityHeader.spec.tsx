@@ -127,7 +127,7 @@ describe('SnapshotEntityHeader approval', () => {
 });
 
 describe('SnapshotEntityHeader approvers', () => {
-  it('names the approvers alongside the status, not inside it', () => {
+  it('names the approvers inside the approval tag', () => {
     renderHeader({
       approval_status: 'approved',
       approvers: [

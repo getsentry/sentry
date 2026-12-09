@@ -85,6 +85,7 @@ class SeerAgentChatStateResponse(BaseModel):
     sentry_run_id: str | None
     owner_only: bool
     feature_id: str | None = None
+    billing_feature: int | None = None
 
 
 class CodeModeField(serializers.Field[str | None, str | None, str | None, object]):
@@ -398,6 +399,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     sentry_run_id=resolved.uuid,
                     owner_only=resolved.owner_only,
                     feature_id=SINGLE_RUN_FEATURE_ID if is_single_run(state) else None,
+                    billing_feature=state.billing_feature,
                 ).dict()
             )
         except SeerPermissionError as e:

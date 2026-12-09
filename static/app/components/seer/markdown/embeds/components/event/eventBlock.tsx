@@ -93,6 +93,7 @@ function EventBlockView({
   }
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function SeerEventBlock({id, issueId, shortId, view, tagKeys}: EventData) {
   const organization = useOrganization();
   // A `tag` view without tag keys has nothing to break down -- show the summary.

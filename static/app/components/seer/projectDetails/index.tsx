@@ -9,6 +9,7 @@ import {hasImpactAssessment} from 'sentry/components/issues/impact/utils';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import type {DetailedProject} from 'sentry/types/project';
+import {useShowAutomationSteps} from 'sentry/utils/seer/automationSteps';
 import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -18,6 +19,7 @@ import {ImpactAssessmentSettings} from './impactAssessmentSettings';
 
 export function SeerProjectDetails({project}: {project: DetailedProject}) {
   const organization = useOrganization();
+  const showAutomationSteps = useShowAutomationSteps();
 
   const canWrite = hasEveryAccess(['project:write'], {organization, project});
   const docsLink = (
@@ -29,13 +31,18 @@ export function SeerProjectDetails({project}: {project: DetailedProject}) {
       <SentryDocumentTitle title={t('Seer for %s', project.slug)} />
       <Stack paddingBottom="xl">
         <Text as="div" variant="muted">
-          {isTokenBilledSeerEnabled(organization)
-            ? tct(
-                'Link repositories to this project, and choose which Agent should automatically process issues. [docs:Read the docs] to learn what Seer can do.',
-                {docs: docsLink}
-              )
+          {showAutomationSteps
+            ? isTokenBilledSeerEnabled(organization)
+              ? tct(
+                  'Link repositories to this project, and choose which Agent should automatically process issues. [docs:Read the docs] to learn what Seer can do.',
+                  {docs: docsLink}
+                )
+              : tct(
+                  'Connect repositories to projects, and choose which Agent should automatically process issues. [docs:Read the docs] to learn what Seer can do.',
+                  {docs: docsLink}
+                )
             : tct(
-                'Connect repositories to projects, and choose which Agent should automatically process issues. [docs:Read the docs] to learn what Seer can do.',
+                'Link repositories to this project, and choose which Agent proposes code changes when you run Autofix. [docs:Read the docs] to learn what Seer can do.',
                 {docs: docsLink}
               )}
         </Text>

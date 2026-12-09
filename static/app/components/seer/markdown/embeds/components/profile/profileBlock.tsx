@@ -145,6 +145,7 @@ function MetadataItem({label, children}: {children: ReactNode; label: string}) {
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function ProfileBlock({projectSlug, profileId}: EmbedOutput<'profile'>) {
   const organization = useOrganization();
   // Local to the embed on purpose: toggling the view must not touch the host

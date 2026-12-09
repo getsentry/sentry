@@ -377,7 +377,7 @@ function SearchQueryBuilderInputInternal({
 
   const filterValue = getWordAtCursorPosition(inputValue, selectionIndex);
 
-  const {query, dispatch, handleSearch} = useSearchQueryBuilderState();
+  const {committedQuery, query, dispatch, handleSearch} = useSearchQueryBuilderState();
   const {
     filterKeys,
     getFieldDefinition,
@@ -743,7 +743,11 @@ function SearchQueryBuilderInputInternal({
 
           // if we haven't changed anything, just search
           if (value.trim() === trimmedTokenValue) {
-            handleSearch(query);
+            if (query === committedQuery) {
+              handleSearch(query);
+            } else {
+              dispatch({type: 'COMMIT_QUERY'});
+            }
             return;
           }
 
