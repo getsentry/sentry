@@ -12,8 +12,6 @@ class Command(BaseCommand):
     )
 
     def add_arguments(self, parser: CommandParser) -> None:
-        from sentry.ai_monitoring.sample_trace import DEFAULT_MODEL, SAMPLE_MODELS
-
         parser.add_argument("--project", help="project ID or team-slug/project-slug")
         parser.add_argument(
             "--count", type=int, default=1, help="number of traces, spread over the last hour"
@@ -21,7 +19,6 @@ class Command(BaseCommand):
         parser.add_argument(
             "--city", help="city to ask about; without it, traces cycle through sample cities"
         )
-        parser.add_argument("--model", choices=sorted(SAMPLE_MODELS), default=DEFAULT_MODEL)
         parser.add_argument(
             "--tool-error",
             action="store_true",
@@ -69,7 +66,6 @@ class Command(BaseCommand):
                 # Spread traces over the last hour so the AI Agents charts show a series.
                 end=now - timedelta(seconds=i * 3600 / count),
                 city=trace_city,
-                model=cast(str, options["model"]),
                 tool_error=cast(bool, options["tool_error"]),
             )
             stored = store_sample_ai_trace(trace.spans)

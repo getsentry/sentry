@@ -10,7 +10,6 @@ from sentry_kafka_schemas.schema_types.ingest_spans_v1 import SpanEvent
 
 from sentry.ai_monitoring.sample_trace import (
     AGENT_NAME,
-    SAMPLE_MODELS,
     build_sample_ai_trace,
     process_sample_ai_trace,
 )
@@ -54,31 +53,18 @@ class BuildSampleAITraceTest(TestCase):
         assert "Vienna" in attribute_value(chats[0], "gen_ai.input.messages")
         assert "Vienna" in attribute_value(chats[-1], "gen_ai.output.messages")
 
-    def test_costs_follow_model_prices(self) -> None:
-        trace = build_sample_ai_trace(self.project, end=before_now(), model="gpt-4.1", seed=2)
-        prices = SAMPLE_MODELS["gpt-4.1"]
-
+    def test_agent_span_sums_model_calls(self) -> None:
+        trace = build_sample_ai_trace(self.project, end=before_now(), seed=2)
         chats = _spans_by_op(trace.spans, "gen_ai.chat")
-        for chat in chats:
-            input_tokens = attribute_value(chat, "gen_ai.usage.input_tokens")
-            cached_tokens = attribute_value(chat, "gen_ai.usage.cache_read.input_tokens")
-            output_tokens = attribute_value(chat, "gen_ai.usage.output_tokens")
-            expected = (
-                (input_tokens - cached_tokens) * prices.input_per_token
-                + cached_tokens * prices.input_cached_per_token
-                + output_tokens * prices.output_per_token
-            )
-            assert attribute_value(chat, "gen_ai.operation.type") == "ai_client"
-            assert attribute_value(chat, "gen_ai.cost.total_tokens") == pytest.approx(expected)
-
-        # Later calls resend the earlier prompt, so the provider serves part of it from cache.
-        assert attribute_value(chats[0], "gen_ai.usage.cache_read.input_tokens") == 0
-        assert attribute_value(chats[1], "gen_ai.usage.cache_read.input_tokens") > 0
-
         (agent,) = _spans_by_op(trace.spans, "gen_ai.invoke_agent")
-        assert attribute_value(agent, "gen_ai.cost.total_tokens") == pytest.approx(
-            sum(attribute_value(chat, "gen_ai.cost.total_tokens") for chat in chats)
-        )
+
+        assert [attribute_value(chat, "gen_ai.operation.type") for chat in chats] == [
+            "ai_client"
+        ] * 3
+        for key in ("gen_ai.usage.total_tokens", "gen_ai.cost.total_tokens"):
+            assert attribute_value(agent, key) == pytest.approx(
+                sum(attribute_value(chat, key) for chat in chats)
+            )
 
     def test_tool_error_retries_weather_lookup(self) -> None:
         trace = build_sample_ai_trace(self.project, end=before_now(), tool_error=True, seed=3)
@@ -86,10 +72,6 @@ class BuildSampleAITraceTest(TestCase):
         tools = _spans_by_op(trace.spans, "gen_ai.execute_tool")
         assert [tool["status"] for tool in tools] == ["ok", "internal_error", "ok"]
         assert len(_spans_by_op(trace.spans, "gen_ai.chat")) == 4
-
-    def test_rejects_unknown_model(self) -> None:
-        with pytest.raises(ValueError):
-            build_sample_ai_trace(self.project, end=before_now(), model="unknown")
 
     def test_segment_pipeline_enriches_spans(self) -> None:
         trace = build_sample_ai_trace(self.project, end=before_now(), seed=4)
@@ -152,7 +134,7 @@ class CreateSampleAITraceCommandTest(TestCase):
 
     @patch("sentry.ai_monitoring.sample_trace.store_sample_ai_trace", return_value=10)
     def test_stores_requested_traces(self, store: MagicMock) -> None:
-        output = self.run_command("--count", "3", "--model", "claude-sonnet-4-5")
+        output = self.run_command("--count", "3")
 
         assert store.call_count == 3
         stored: list[list[SpanEvent]] = [call.args[0] for call in store.call_args_list]

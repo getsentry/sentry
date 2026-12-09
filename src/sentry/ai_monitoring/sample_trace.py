@@ -5,18 +5,19 @@ The trace models a small tool-calling agent answering "What's the weather in <ci
 
     POST /api/chat                                   http.server (segment)
     └── invoke_agent Weather Agent                   gen_ai.invoke_agent
-        ├── chat <model>                             gen_ai.chat -> calls get_coordinates
+        ├── chat gpt-4o-mini                         gen_ai.chat -> calls get_coordinates
         ├── execute_tool get_coordinates             gen_ai.execute_tool
         │   └── GET https://geocoding-api.open-meteo.com/v1/search
-        ├── chat <model>                             gen_ai.chat -> calls get_current_weather
+        ├── chat gpt-4o-mini                         gen_ai.chat -> calls get_current_weather
         ├── execute_tool get_current_weather         gen_ai.execute_tool
         │   └── GET https://api.open-meteo.com/v1/forecast
-        └── chat <model>                             gen_ai.chat -> final answer
+        └── chat gpt-4o-mini                         gen_ai.chat -> final answer
 
 Spans are built in the shape that Relay writes to the ``ingest-spans`` topic, then run
 through the real segment pipeline (``process_segment``) and produced to ``snuba-items``,
-the same path the ``process-segments`` consumer takes. Only Relay is skipped, so
-``_normalize_ai_attributes`` derives the AI attributes Relay would add.
+the same path the ``process-segments`` consumer takes. Relay is skipped, so the spans set
+the attributes that the AI product reads, such as ``gen_ai.operation.type`` and
+``gen_ai.cost.total_tokens``, directly, as SDKs may.
 """
 
 from __future__ import annotations
@@ -36,7 +37,6 @@ from sentry_protos.snuba.v1.trace_item_pb2 import TraceItem
 
 from sentry.conf.types.kafka_definition import Topic
 from sentry.models.project import Project
-from sentry.relay.config.ai_model_costs import ai_model_metadata_config
 from sentry.spans.consumers.process_segments.convert import convert_span_to_item
 from sentry.spans.consumers.process_segments.message import process_segment
 from sentry.spans.consumers.process_segments.types import Attribute, Attributes
@@ -45,50 +45,13 @@ from sentry.utils.arroyo_producer import get_arroyo_producer
 from sentry.utils.kafka_config import get_topic_definition
 
 AGENT_NAME = "Weather Agent"
+MODEL = "gpt-4o-mini"
+PROVIDER = "openai"
+ORIGIN = "auto.ai.openai_agents"
 DEFAULT_CITY = "Vienna"
-DEFAULT_MODEL = "gpt-4o-mini"
 SAMPLE_RELEASE = "weather-agent@1.4.2"
 SAMPLE_ENVIRONMENT = "production"
 
-
-@dataclass(frozen=True)
-class SampleModel:
-    provider: str
-    origin: str
-    input_per_token: float
-    output_per_token: float
-    input_cached_per_token: float
-    context_size: int
-
-
-# Fallback list prices in USD per token, used when the model metadata cache that
-# `fetch_ai_model_metadata` fills is empty, as it usually is in local development.
-SAMPLE_MODELS: Mapping[str, SampleModel] = {
-    "gpt-4o-mini": SampleModel(
-        provider="openai",
-        origin="auto.ai.openai_agents",
-        input_per_token=0.15e-6,
-        output_per_token=0.6e-6,
-        input_cached_per_token=0.075e-6,
-        context_size=128_000,
-    ),
-    "gpt-4.1": SampleModel(
-        provider="openai",
-        origin="auto.ai.openai_agents",
-        input_per_token=2e-6,
-        output_per_token=8e-6,
-        input_cached_per_token=0.5e-6,
-        context_size=1_047_576,
-    ),
-    "claude-sonnet-4-5": SampleModel(
-        provider="anthropic",
-        origin="auto.ai.anthropic",
-        input_per_token=3e-6,
-        output_per_token=15e-6,
-        input_cached_per_token=0.3e-6,
-        context_size=200_000,
-    ),
-}
 
 CITY_COORDINATES: Mapping[str, tuple[float, float, str, str]] = {
     "Vienna": (48.2085, 16.3721, "Austria", "Europe/Vienna"),
@@ -139,12 +102,6 @@ TOOL_DEFINITIONS: list[dict[str, object]] = [
     },
 ]
 
-# Tokens taken by the system prompt and the tool definitions, which every call resends.
-PROMPT_OVERHEAD_TOKENS = 1_180
-# OpenAI only caches prompt prefixes of at least 1024 tokens, in 128-token steps.
-PROMPT_CACHE_MIN_TOKENS = 1_024
-PROMPT_CACHE_STEP_TOKENS = 128
-
 
 @dataclass
 class SampleAITrace:
@@ -153,16 +110,36 @@ class SampleAITrace:
     spans: list[SpanEvent]
 
 
-@dataclass
+@dataclass(frozen=True)
 class _Usage:
-    input_tokens: int = 0
-    cached_input_tokens: int = 0
-    output_tokens: int = 0
+    input_tokens: int
+    cached_input_tokens: int
+    output_tokens: int
+    cost: float
 
-    def add(self, other: _Usage) -> None:
-        self.input_tokens += other.input_tokens
-        self.cached_input_tokens += other.cached_input_tokens
-        self.output_tokens += other.output_tokens
+    def attributes(self) -> Attributes:
+        return _attributes(
+            {
+                ATTRIBUTE_NAMES.GEN_AI_USAGE_INPUT_TOKENS: self.input_tokens,
+                ATTRIBUTE_NAMES.GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS: self.cached_input_tokens,
+                ATTRIBUTE_NAMES.GEN_AI_USAGE_OUTPUT_TOKENS: self.output_tokens,
+                ATTRIBUTE_NAMES.GEN_AI_USAGE_TOTAL_TOKENS: self.input_tokens + self.output_tokens,
+                ATTRIBUTE_NAMES.GEN_AI_COST_TOTAL_TOKENS: self.cost,
+            }
+        )
+
+
+# Usage and cost in USD of each model call, at gpt-4o-mini list prices per million tokens:
+# $0.15 for input, $0.075 for cached input, and $0.60 for output. Every call resends the
+# system prompt and the tool definitions, so later calls mostly hit the prompt cache.
+COORDINATES_CALL = _Usage(
+    input_tokens=1200, cached_input_tokens=0, output_tokens=19, cost=0.0001914
+)
+WEATHER_CALL = _Usage(input_tokens=1298, cached_input_tokens=1152, output_tokens=24, cost=0.0001227)
+WEATHER_RETRY_CALL = _Usage(
+    input_tokens=1394, cached_input_tokens=1280, output_tokens=25, cost=0.0001281
+)
+ANSWER_CALL = _Usage(input_tokens=1452, cached_input_tokens=1280, output_tokens=58, cost=0.0001566)
 
 
 def _attribute(value: str | bool | int | float) -> Attribute:
@@ -177,18 +154,6 @@ def _attribute(value: str | bool | int | float) -> Attribute:
 
 def _attributes(values: Mapping[str, str | bool | int | float | None]) -> Attributes:
     return {key: _attribute(value) for key, value in values.items() if value is not None}
-
-
-def _string_value(attributes: Attributes, key: str) -> str | None:
-    attribute = attributes.get(key)
-    value = attribute["value"] if attribute is not None else None
-    return value if isinstance(value, str) else None
-
-
-def _int_value(attributes: Attributes, key: str) -> int:
-    attribute = attributes.get(key)
-    value = attribute["value"] if attribute is not None else None
-    return value if isinstance(value, int) else 0
 
 
 def _text_message(role: str, text: str) -> dict[str, object]:
@@ -212,99 +177,10 @@ def _tool_response_message(call_id: str, response: str) -> dict[str, object]:
     }
 
 
-def _model_costs(model: str) -> SampleModel:
-    sample = SAMPLE_MODELS[model]
-    metadata = ai_model_metadata_config()
-    if metadata is None or (cached := metadata["models"].get(model)) is None:
-        return sample
-
-    costs = cached["costs"]
-    return SampleModel(
-        provider=sample.provider,
-        origin=sample.origin,
-        input_per_token=costs["inputPerToken"],
-        output_per_token=costs["outputPerToken"],
-        input_cached_per_token=costs["inputCachedPerToken"],
-        context_size=cached.get("contextSize", sample.context_size),
-    )
-
-
-def _infer_operation_type(operation_name: str) -> str:
-    if operation_name == "invoke_agent":
-        return "agent"
-    if operation_name == "execute_tool":
-        return "tool"
-    return "ai_client"
-
-
-def _normalize_ai_attributes(
-    attributes: Attributes, duration_s: float, model_costs: SampleModel
-) -> None:
-    """
-    Adds the AI attributes that Relay derives in ``normalize_ai``
-    (relay-event-normalization/src/eap/ai.rs), since this trace never passes through Relay.
-    """
-    operation_name = _string_value(attributes, ATTRIBUTE_NAMES.GEN_AI_OPERATION_NAME)
-    if operation_name is None:
-        return
-
-    operation_type = _infer_operation_type(operation_name)
-    attributes[ATTRIBUTE_NAMES.GEN_AI_OPERATION_TYPE] = _attribute(operation_type)
-
-    if operation_type == "tool":
-        if (
-            result := _string_value(attributes, ATTRIBUTE_NAMES.GEN_AI_TOOL_CALL_RESULT)
-        ) is not None:
-            attributes[ATTRIBUTE_NAMES.GEN_AI_TOOL_CALL_RESULT_SIZE] = _attribute(
-                len(result.encode())
-            )
-        return
-
-    if (model := _string_value(attributes, ATTRIBUTE_NAMES.GEN_AI_REQUEST_MODEL)) is not None:
-        attributes.setdefault(ATTRIBUTE_NAMES.GEN_AI_RESPONSE_MODEL, _attribute(model))
-
-    input_tokens = _int_value(attributes, ATTRIBUTE_NAMES.GEN_AI_USAGE_INPUT_TOKENS)
-    output_tokens = _int_value(attributes, ATTRIBUTE_NAMES.GEN_AI_USAGE_OUTPUT_TOKENS)
-    cached_tokens = _int_value(attributes, ATTRIBUTE_NAMES.GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS)
-    if not input_tokens and not output_tokens:
-        return
-
-    total_tokens = input_tokens + output_tokens
-    attributes[ATTRIBUTE_NAMES.GEN_AI_USAGE_TOTAL_TOKENS] = _attribute(total_tokens)
-    if duration_s > 0 and output_tokens > 0:
-        attributes[ATTRIBUTE_NAMES.GEN_AI_RESPONSE_TOKENS_PER_SECOND] = _attribute(
-            output_tokens / duration_s
-        )
-
-    attributes[ATTRIBUTE_NAMES.GEN_AI_CONTEXT_WINDOW_SIZE] = _attribute(model_costs.context_size)
-    attributes[ATTRIBUTE_NAMES.GEN_AI_CONTEXT_UTILIZATION] = _attribute(
-        total_tokens / model_costs.context_size
-    )
-
-    # Cached tokens are a subset of the input tokens, billed at their own rate.
-    cache_read_cost = cached_tokens * model_costs.input_cached_per_token
-    input_cost = (input_tokens - cached_tokens) * model_costs.input_per_token + cache_read_cost
-    output_cost = output_tokens * model_costs.output_per_token
-    attributes.update(
-        {
-            ATTRIBUTE_NAMES.GEN_AI_COST_INPUT_TOKENS: _attribute(input_cost),
-            ATTRIBUTE_NAMES.GEN_AI_COST_CACHE_READ_INPUT_TOKENS: _attribute(cache_read_cost),
-            ATTRIBUTE_NAMES.GEN_AI_COST_CACHE_CREATION_INPUT_TOKENS: _attribute(0.0),
-            ATTRIBUTE_NAMES.GEN_AI_COST_OUTPUT_TOKENS: _attribute(output_cost),
-            ATTRIBUTE_NAMES.GEN_AI_COST_REASONING_OUTPUT_TOKENS: _attribute(0.0),
-            ATTRIBUTE_NAMES.GEN_AI_COST_TOTAL_TOKENS: _attribute(input_cost + output_cost),
-        }
-    )
-
-
 class _TraceBuilder:
-    def __init__(
-        self, project: Project, trace_id: str, start: float, model: str, rng: random.Random
-    ) -> None:
+    def __init__(self, project: Project, trace_id: str, start: float, rng: random.Random) -> None:
         self.project = project
         self.trace_id = trace_id
-        self.model = model
-        self.model_costs = _model_costs(model)
         self.rng = rng
         self.now = start
         self.received = time.time()
@@ -335,8 +211,7 @@ class _TraceBuilder:
             **attributes,
         }
         if op.startswith("gen_ai."):
-            span_attributes[ATTRIBUTE_NAMES.SENTRY_ORIGIN] = _attribute(self.model_costs.origin)
-            _normalize_ai_attributes(span_attributes, end - start, self.model_costs)
+            span_attributes[ATTRIBUTE_NAMES.SENTRY_ORIGIN] = _attribute(ORIGIN)
 
         span: SpanEvent = {
             "organization_id": self.project.organization_id,
@@ -363,22 +238,13 @@ class _TraceBuilder:
         conversation_id: str,
         messages: Sequence[Mapping[str, object]],
         output: Mapping[str, object],
-        output_tokens: int,
-        previous_input_tokens: int,
-    ) -> _Usage:
-        input_tokens = PROMPT_OVERHEAD_TOKENS + sum(
-            len(json.dumps(message)) // 4 for message in messages
-        )
-        cached_tokens = 0
-        if previous_input_tokens >= PROMPT_CACHE_MIN_TOKENS:
-            cached_tokens = previous_input_tokens - previous_input_tokens % PROMPT_CACHE_STEP_TOKENS
-        usage = _Usage(input_tokens, cached_tokens, output_tokens)
-
+        usage: _Usage,
+    ) -> None:
         start = self.advance(4, 12)
         # Time to first token plus decoding time per output token.
-        end = self.advance(250 + output_tokens * 12, 500 + output_tokens * 20)
+        end = self.advance(250 + usage.output_tokens * 12, 500 + usage.output_tokens * 20)
         self.add_span(
-            name=f"chat {self.model}",
+            name=f"chat {MODEL}",
             op="gen_ai.chat",
             parent_span_id=parent_span_id,
             start=start,
@@ -386,8 +252,10 @@ class _TraceBuilder:
             attributes=_attributes(
                 {
                     ATTRIBUTE_NAMES.GEN_AI_OPERATION_NAME: "chat",
-                    ATTRIBUTE_NAMES.GEN_AI_PROVIDER_NAME: self.model_costs.provider,
-                    ATTRIBUTE_NAMES.GEN_AI_REQUEST_MODEL: self.model,
+                    ATTRIBUTE_NAMES.GEN_AI_OPERATION_TYPE: "ai_client",
+                    ATTRIBUTE_NAMES.GEN_AI_PROVIDER_NAME: PROVIDER,
+                    ATTRIBUTE_NAMES.GEN_AI_REQUEST_MODEL: MODEL,
+                    ATTRIBUTE_NAMES.GEN_AI_RESPONSE_MODEL: MODEL,
                     ATTRIBUTE_NAMES.GEN_AI_REQUEST_TEMPERATURE: 0.2,
                     ATTRIBUTE_NAMES.GEN_AI_REQUEST_MAX_TOKENS: 512,
                     ATTRIBUTE_NAMES.GEN_AI_RESPONSE_ID: f"resp_{uuid.uuid4().hex[:24]}",
@@ -399,13 +267,10 @@ class _TraceBuilder:
                     ATTRIBUTE_NAMES.GEN_AI_TOOL_DEFINITIONS: json.dumps(TOOL_DEFINITIONS),
                     ATTRIBUTE_NAMES.GEN_AI_INPUT_MESSAGES: json.dumps(list(messages)),
                     ATTRIBUTE_NAMES.GEN_AI_OUTPUT_MESSAGES: json.dumps([output]),
-                    ATTRIBUTE_NAMES.GEN_AI_USAGE_INPUT_TOKENS: usage.input_tokens,
-                    ATTRIBUTE_NAMES.GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS: usage.cached_input_tokens,
-                    ATTRIBUTE_NAMES.GEN_AI_USAGE_OUTPUT_TOKENS: usage.output_tokens,
                 }
-            ),
+            )
+            | usage.attributes(),
         )
-        return usage
 
     def tool(
         self,
@@ -437,6 +302,7 @@ class _TraceBuilder:
             attributes=_attributes(
                 {
                     ATTRIBUTE_NAMES.GEN_AI_OPERATION_NAME: "execute_tool",
+                    ATTRIBUTE_NAMES.GEN_AI_OPERATION_TYPE: "tool",
                     ATTRIBUTE_NAMES.GEN_AI_TOOL_NAME: name,
                     ATTRIBUTE_NAMES.GEN_AI_TOOL_DESCRIPTION: description,
                     "gen_ai.tool.type": "function",
@@ -474,7 +340,6 @@ def build_sample_ai_trace(
     *,
     end: datetime,
     city: str = DEFAULT_CITY,
-    model: str = DEFAULT_MODEL,
     tool_error: bool = False,
     seed: int | None = None,
 ) -> SampleAITrace:
@@ -484,9 +349,6 @@ def build_sample_ai_trace(
     With ``tool_error``, the first weather lookup fails with an HTTP 503 and the model
     retries it, so the trace has a failed tool call.
     """
-    if model not in SAMPLE_MODELS:
-        raise ValueError(f"Unknown sample model {model!r}, expected one of {list(SAMPLE_MODELS)}")
-
     rng = random.Random(seed)
     city_rng = random.Random(city)
     latitude, longitude, country, timezone_name = CITY_COORDINATES.get(
@@ -506,31 +368,28 @@ def build_sample_ai_trace(
     trace_id = uuid.uuid4().hex
     conversation_id = f"conv_{uuid.uuid4().hex}"
     # Build on a relative timeline, then shift every span so the trace ends at `end`.
-    builder = _TraceBuilder(project, trace_id, start=0.0, model=model, rng=rng)
+    builder = _TraceBuilder(project, trace_id, start=0.0, rng=rng)
     segment_span_id = builder.segment_id
     agent_span_id = uuid.uuid4().hex[:16]
     agent_start = builder.advance(8, 25)
 
     question = f"What's the weather in {city}?"
     messages: list[dict[str, object]] = [_text_message("user", question)]
-    usage = _Usage()
-    previous_input_tokens = 0
+    calls: list[_Usage] = []
 
-    def call_model(output: dict[str, object], output_tokens: int) -> None:
-        nonlocal previous_input_tokens
-        call_usage = builder.chat(
+    def call_model(output: dict[str, object], usage: _Usage) -> None:
+        builder.chat(
             parent_span_id=agent_span_id,
             conversation_id=conversation_id,
             messages=messages,
             output=output,
-            output_tokens=output_tokens,
-            previous_input_tokens=previous_input_tokens,
+            usage=usage,
         )
-        usage.add(call_usage)
-        previous_input_tokens = call_usage.input_tokens
+        calls.append(usage)
         messages.append(output)
 
     def call_tool(
+        usage: _Usage,
         name: str,
         arguments: dict[str, object],
         result: dict[str, object],
@@ -538,7 +397,7 @@ def build_sample_ai_trace(
         http_status: int,
     ) -> None:
         call_id = f"call_{uuid.uuid4().hex[:24]}"
-        call_model(_tool_call_message(call_id, name, arguments), rng.randint(16, 32))
+        call_model(_tool_call_message(call_id, name, arguments), usage)
         result_json = json.dumps(result)
         builder.tool(
             parent_span_id=agent_span_id,
@@ -553,6 +412,7 @@ def build_sample_ai_trace(
         messages.append(_tool_response_message(call_id, result_json))
 
     call_tool(
+        COORDINATES_CALL,
         "get_coordinates",
         {"city": city},
         {
@@ -573,6 +433,7 @@ def build_sample_ai_trace(
     )
     if tool_error:
         call_tool(
+            WEATHER_CALL,
             "get_current_weather",
             weather_arguments,
             {"error": "Weather service unavailable (HTTP 503), try again."},
@@ -580,6 +441,7 @@ def build_sample_ai_trace(
             503,
         )
     call_tool(
+        WEATHER_RETRY_CALL if tool_error else WEATHER_CALL,
         "get_current_weather",
         weather_arguments,
         {
@@ -599,7 +461,14 @@ def build_sample_ai_trace(
     )
     call_model(
         {**_text_message("assistant", answer), "finish_reason": "stop"},
-        rng.randint(38, 72),
+        ANSWER_CALL,
+    )
+    # Agent spans carry the usage of all model calls they made.
+    agent_usage = _Usage(
+        input_tokens=sum(call.input_tokens for call in calls),
+        cached_input_tokens=sum(call.cached_input_tokens for call in calls),
+        output_tokens=sum(call.output_tokens for call in calls),
+        cost=sum(call.cost for call in calls),
     )
 
     agent_end = builder.advance(2, 8)
@@ -613,9 +482,11 @@ def build_sample_ai_trace(
         attributes=_attributes(
             {
                 ATTRIBUTE_NAMES.GEN_AI_OPERATION_NAME: "invoke_agent",
+                ATTRIBUTE_NAMES.GEN_AI_OPERATION_TYPE: "agent",
                 ATTRIBUTE_NAMES.GEN_AI_AGENT_NAME: AGENT_NAME,
-                ATTRIBUTE_NAMES.GEN_AI_PROVIDER_NAME: builder.model_costs.provider,
-                ATTRIBUTE_NAMES.GEN_AI_REQUEST_MODEL: model,
+                ATTRIBUTE_NAMES.GEN_AI_PROVIDER_NAME: PROVIDER,
+                ATTRIBUTE_NAMES.GEN_AI_REQUEST_MODEL: MODEL,
+                ATTRIBUTE_NAMES.GEN_AI_RESPONSE_MODEL: MODEL,
                 ATTRIBUTE_NAMES.GEN_AI_CONVERSATION_ID: conversation_id,
                 ATTRIBUTE_NAMES.GEN_AI_SYSTEM_INSTRUCTIONS: json.dumps(
                     [{"type": "text", "content": SYSTEM_PROMPT}]
@@ -623,12 +494,9 @@ def build_sample_ai_trace(
                 ATTRIBUTE_NAMES.GEN_AI_TOOL_DEFINITIONS: json.dumps(TOOL_DEFINITIONS),
                 ATTRIBUTE_NAMES.GEN_AI_INPUT_MESSAGES: json.dumps([messages[0]]),
                 ATTRIBUTE_NAMES.GEN_AI_OUTPUT_MESSAGES: json.dumps([messages[-1]]),
-                # Agent spans carry the usage of all model calls they made.
-                ATTRIBUTE_NAMES.GEN_AI_USAGE_INPUT_TOKENS: usage.input_tokens,
-                ATTRIBUTE_NAMES.GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS: usage.cached_input_tokens,
-                ATTRIBUTE_NAMES.GEN_AI_USAGE_OUTPUT_TOKENS: usage.output_tokens,
             }
-        ),
+        )
+        | agent_usage.attributes(),
     )
 
     segment_end = builder.advance(3, 15)
