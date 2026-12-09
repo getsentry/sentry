@@ -61,8 +61,8 @@ demomode_tasks = app.taskregistry.create_namespace(
     app_feature="shared",
 )
 
-dependency_health_tasks = app.taskregistry.create_namespace(
-    "dependency_health",
+outage_detector_tasks = app.taskregistry.create_namespace(
+    "outage_detector",
     app_feature="shared",
 )
 

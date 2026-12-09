@@ -1,6 +1,6 @@
 import pytest
 
-from sentry.dependency_health.keys import (
+from sentry.outage_detector.keys import (
     CountField,
     bucket_key,
     bucket_start,
@@ -8,7 +8,7 @@ from sentry.dependency_health.keys import (
     parse_count_field,
     volume_key,
 )
-from sentry.dependency_health.outcomes import Outcome
+from sentry.outage_detector.outcomes import Outcome
 
 
 @pytest.mark.parametrize(
@@ -26,13 +26,13 @@ def test_bucket_start(end_timestamp: float, window_seconds: int, start: int) -> 
 
 
 def test_volume_key() -> None:
-    assert volume_key(30, "backend", 1700000010) == "dep-health:30:backend:_volume:1700000010"
+    assert volume_key(30, "backend", 1700000010) == "outage-detector:30:backend:_volume:1700000010"
 
 
 def test_bucket_key() -> None:
     assert (
         bucket_key(30, "backend", "aws/s3/us-east-1", 1700000010)
-        == "dep-health:30:backend:aws/s3/us-east-1:1700000010"
+        == "outage-detector:30:backend:aws/s3/us-east-1:1700000010"
     )
 
 

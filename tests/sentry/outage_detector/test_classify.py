@@ -2,15 +2,15 @@ from dataclasses import replace
 
 import pytest
 
-from sentry.dependency_health.classify import (
+from sentry.outage_detector.classify import (
     ClassifiedCall,
     SkipReason,
     SpanCall,
     classify_span,
     host_from_url,
 )
-from sentry.dependency_health.client_classes import BACKEND, BROWSER, MOBILE
-from sentry.dependency_health.outcomes import Outcome
+from sentry.outage_detector.client_classes import BACKEND, BROWSER, MOBILE
+from sentry.outage_detector.outcomes import Outcome
 
 
 @pytest.mark.parametrize(

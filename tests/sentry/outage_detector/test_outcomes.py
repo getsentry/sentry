@@ -1,6 +1,6 @@
 import pytest
 
-from sentry.dependency_health.outcomes import Outcome, outcome_for_status, weight_class
+from sentry.outage_detector.outcomes import Outcome, outcome_for_status, weight_class
 
 
 @pytest.mark.parametrize(

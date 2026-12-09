@@ -2,9 +2,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 from urllib.parse import urlsplit
 
-from sentry.dependency_health.client_classes import ClientClass, client_class_for
-from sentry.dependency_health.dependencies import match_dependency
-from sentry.dependency_health.outcomes import Outcome, outcome_for_status, weight_class
+from sentry.outage_detector.client_classes import ClientClass, client_class_for
+from sentry.outage_detector.dependencies import match_dependency
+from sentry.outage_detector.outcomes import Outcome, outcome_for_status, weight_class
 
 
 @dataclass(frozen=True)

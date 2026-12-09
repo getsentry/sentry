@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from sentry.dependency_health.outcomes import WEIGHT_CLASSES, Outcome
+from sentry.outage_detector.outcomes import WEIGHT_CLASSES, Outcome
 
 # Consumer lag can pass a minute, so buckets outlive their window by a wide margin.
 BUCKET_TTL_SECONDS = 15 * 60
@@ -15,12 +15,12 @@ def bucket_start(end_timestamp: float, window_seconds: int) -> int:
 
 
 def bucket_key(window_seconds: int, client_class: str, dependency: str, bucket: int) -> str:
-    return f"dep-health:{window_seconds}:{client_class}:{dependency}:{bucket}"
+    return f"outage-detector:{window_seconds}:{client_class}:{dependency}:{bucket}"
 
 
 def volume_key(window_seconds: int, client_class: str, bucket: int) -> str:
     """Real span calls of a class in a window, not weighted and without error events."""
-    return f"dep-health:{window_seconds}:{client_class}:_volume:{bucket}"
+    return f"outage-detector:{window_seconds}:{client_class}:_volume:{bucket}"
 
 
 def count_field(org_id: int, project_id: int, outcome: Outcome, weight: int) -> str:
