@@ -26,6 +26,7 @@ from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.investigations.services.workflow_report import get_participants
 from sentry.investigations.types import NEXT_STEPS_NODE
+from sentry.locks import locks
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.project import Project
 from sentry.notebooks.models import Notebook, NotebookWorkflowRun
@@ -55,6 +56,7 @@ from sentry.utils.strings import truncatechars
 
 if TYPE_CHECKING:
     from sentry.notifications.platform.slack.provider import SlackRenderable
+    from sentry.utils.locking.lock import Lock
 
 JUDGMENT_SCHEMA = "HypothesisJudgmentArtifact"
 CHART_SIZE: ChartSize = {"width": 1200, "height": 300}
@@ -171,9 +173,7 @@ def send_alert_replies(*, investigation: Notebook, run: WorkflowRun) -> None:
             {"investigation_id": investigation.id, "workflow_run_id": workflow_run_id}
         )
         try:
-            with _get_announcement_lock(workflow_run_id).blocking_acquire(
-                initial_delay=0.1, timeout=10
-            ):
+            with _get_replies_lock(workflow_run_id).blocking_acquire(initial_delay=0.1, timeout=10):
                 for thread in _get_announced_threads(
                     investigation_id=investigation.id, workflow_run_id=workflow_run_id
                 ):
@@ -187,7 +187,16 @@ def send_alert_replies(*, investigation: Notebook, run: WorkflowRun) -> None:
                                 lifecycle=lifecycle,
                             )
         except UnableToAcquireLock:
-            lifecycle.record_halt(halt_reason="announcement_in_progress")
+            lifecycle.record_halt(halt_reason="replies_in_progress")
+
+
+def _get_replies_lock(workflow_run_id: str) -> Lock:
+    # Not the announcement lock: holding that would make the alert's task skip posting.
+    return locks.get(
+        f"seer:investigation:slack:alert_replies:{workflow_run_id}",
+        duration=60,
+        name="investigation_alert_replies_slack",
+    )
 
 
 def _reply_once(
