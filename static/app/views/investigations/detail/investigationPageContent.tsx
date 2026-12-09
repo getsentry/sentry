@@ -203,6 +203,8 @@ function isRunLive(orchestration: InvestigationOrchestration | undefined) {
   return orchestration !== undefined && shouldPollInvestigationRun(orchestration.status);
 }
 
+const NOTEBOOK_MAX_WIDTH = '768px';
+
 /**
  * The investigation notebook: its header, report, and activity. It reports to
  * the "investigation" node of the LLM context tree, which whoever renders it
@@ -398,7 +400,7 @@ export function InvestigationPageContent({
   return (
     <Stack flex={1}>
       <Container as="header" width="100%" padding="xl xl 2xl">
-        <Stack gap="xs" width="100%" maxWidth="960px" margin="0 auto">
+        <Stack gap="xs" width="100%" maxWidth={NOTEBOOK_MAX_WIDTH} margin="0 auto">
           <Grid
             columns={runStatus ? 'minmax(0, 1fr) auto' : 'minmax(0, 1fr)'}
             align="center"
@@ -487,7 +489,9 @@ export function InvestigationPageContent({
            * The report keeps to the middle column, as wide as the header above
            * it, which leaves the left one free for the outline.
            */}
-          <Grid columns="minmax(0, 1fr) min(960px, 100%) minmax(0, 1fr)">
+          <Grid
+            columns={`minmax(0, 1fr) min(${NOTEBOOK_MAX_WIDTH}, 100%) minmax(0, 1fr)`}
+          >
             {outline.length > 0 ? (
               <Container
                 column="1"
