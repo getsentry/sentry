@@ -41,18 +41,17 @@ export function DeleteButton({
 
   const onKeyDown = useCallback(
     (evt: KeyboardEvent<HTMLButtonElement>) => {
-      if (evt.key === 'Backspace' || evt.key === 'Delete') {
-        deleteToken(evt);
-        return;
-      }
-
-      if (evt.key === 'ArrowLeft') {
-        focusTarget(state, state.collection.getKeyBefore(item.key));
-        return;
-      }
-
-      if (evt.key === 'ArrowRight') {
-        focusTarget(state, state.collection.getKeyAfter(item.key));
+      switch (evt.key) {
+        case 'Backspace':
+        case 'Delete':
+          deleteToken(evt);
+          break;
+        case 'ArrowLeft':
+          focusTarget(state, state.collection.getKeyBefore(item.key));
+          break;
+        case 'ArrowRight':
+          focusTarget(state, state.collection.getKeyAfter(item.key));
+          break;
       }
     },
     [deleteToken, item, state]
