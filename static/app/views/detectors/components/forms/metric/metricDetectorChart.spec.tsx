@@ -97,7 +97,7 @@ describe('MetricDetectorChart', () => {
       match: [MockApiClient.matchQuery({sampling: 'NORMAL'})],
       body: {data: [[1, [{count: 0}]]], meta: {dataScanned: 'partial'}},
     });
-    MockApiClient.addMockResponse({
+    const fullAccuracyRequest = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events-stats/`,
       match: [MockApiClient.matchQuery({sampling: 'HIGHEST_ACCURACY'})],
       statusCode: 400,
@@ -111,5 +111,6 @@ describe('MetricDetectorChart', () => {
         'Showing sampled data, which may differ from what the monitor evaluates'
       )
     ).toBeInTheDocument();
+    expect(fullAccuracyRequest).toHaveBeenCalled();
   });
 });

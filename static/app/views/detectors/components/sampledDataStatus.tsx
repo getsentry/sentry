@@ -20,7 +20,7 @@ export function SampledDataStatus({
   if (isLoadingFullAccuracy) {
     return (
       <Flex align="center" gap="sm">
-        <LoadingIndicator size={16} style={{margin: 0}} />
+        <LoadingIndicator size={18} style={{margin: 0}} />
         <Text size={size} variant="muted">
           {t('Showing sampled data, loading full data...')}
         </Text>

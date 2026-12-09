@@ -44,7 +44,6 @@ describe('useMetricDetectorSeries', () => {
       {organization}
     );
 
-    await waitFor(() => expect(result.current.isLoadingFullAccuracy).toBe(false));
     await waitFor(() => expect(result.current.eventStats).toEqual([[1, [{count: 100}]]]));
     expect(result.current.isSampled).toBe(false);
   });

@@ -417,7 +417,7 @@ export function MetricDetectorChart({
             <Flex align="center" gap="sm">
               {isLoadingAnomalies ? (
                 <Fragment>
-                  <FooterLoadingIndicator size={18} />
+                  <AnomalyLoadingIndicator size={18} />
                   <Text variant="muted">{t('Loading anomalies...')}</Text>
                 </Fragment>
               ) : anomalyError ? (
@@ -459,6 +459,6 @@ const ChartFooter = styled('div')`
   padding: ${p => `${p.theme.space.sm} 0 ${p.theme.space.sm} ${p.theme.space.lg}`};
 `;
 
-const FooterLoadingIndicator = styled(LoadingIndicator)`
+const AnomalyLoadingIndicator = styled(LoadingIndicator)`
   margin: 0;
 `;

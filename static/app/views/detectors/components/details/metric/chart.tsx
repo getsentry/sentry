@@ -723,7 +723,7 @@ export function MetricDetectorDetailsChart({detector}: MetricDetectorDetailsChar
       <ChartBody>
         <AreaChart {...chartProps} />
       </ChartBody>
-      {(destination || chart.isSampled) && (
+      {destination && (
         <ChartFooter
           detector={detector}
           isAnomalyThresholdCutOff={chart.isAnomalyThresholdCutOff}
