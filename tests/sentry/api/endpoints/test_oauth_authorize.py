@@ -8,6 +8,7 @@ from django.conf import settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from sentry import audit_log
 from sentry.api.helpers.oauth_authorize.transactions import OAUTH_AUTHORIZE_SESSION_TTL
 from sentry.api.helpers.oauth_consent import persist_authorization
 from sentry.auth.authenticators.totp import TotpInterface
@@ -17,6 +18,7 @@ from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apigrant import ApiGrant
 from sentry.models.apitoken import ApiToken
+from sentry.models.auditlogentry import AuditLogEntry
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.impersonation import simulate_impersonation
@@ -341,6 +343,65 @@ class OAuthAuthorizePostTest(APITestCase):
         assert parse_qs(urlsplit(response.data["redirectUrl"]).query)["error"] == [
             "unauthorized_client"
         ]
+        assert not ApiGrant.objects.filter(application=self.application).exists()
+
+    def test_service_account_selection(self) -> None:
+        organization = self.create_organization(owner=self.user)
+        service_account = self.create_service_account(
+            organization=organization, scope_list=["project:read"]
+        )
+        self.application.update(requires_org_level_access=True, scopes=["project:read"])
+        with self.feature("organizations:service-accounts"):
+            consent = self.get_success_response(method="get", **self.query)
+            approved = self.get_success_response(
+                transactionId=consent.data["transactionId"],
+                op="approve",
+                selectedOrganizationId=str(organization.id),
+                selectedServiceAccountId=str(service_account.id),
+            )
+
+        code = parse_qs(urlsplit(approved.data["redirectUrl"]).query)["code"][0]
+        exchanged = self.client.post(
+            reverse("sentry-oauth-token"),
+            {
+                "grant_type": "authorization_code",
+                "client_id": self.application.client_id,
+                "client_secret": self.application.client_secret,
+                "code": code,
+                "redirect_uri": self.application.get_default_redirect_uri(),
+            },
+            format="multipart",
+        )
+        assert exchanged.status_code == 200
+        # The token acts as the account, so the approver's identity stays out of the response.
+        assert "user" not in exchanged.json()
+        assert exchanged.json()["service_account_id"] == str(service_account.id)
+        token = ApiToken.objects.get(application=self.application)
+        assert token.user_id == self.user.id
+        assert token.scoping_organization_id == organization.id
+        assert token.service_account_id == service_account.id
+        entry = AuditLogEntry.objects.get(
+            organization_id=organization.id,
+            event=audit_log.get_event_id("SERVICE_ACCOUNT_TOKEN_ADD"),
+        )
+        assert entry.actor_id == self.user.id
+        assert entry.target_object == service_account.id
+        assert entry.data["application_id"] == self.application.id
+
+    def test_service_account_selection_requires_feature(self) -> None:
+        organization = self.create_organization(owner=self.user)
+        service_account = self.create_service_account(
+            organization=organization, scope_list=["project:read"]
+        )
+        self.application.update(requires_org_level_access=True, scopes=["project:read"])
+        transaction = self.prepare()
+        response = self.get_success_response(
+            transactionId=transaction,
+            op="approve",
+            selectedOrganizationId=str(organization.id),
+            selectedServiceAccountId=str(service_account.id),
+        )
+        assert parse_qs(urlsplit(response.data["redirectUrl"]).query)["error"] == ["access_denied"]
         assert not ApiGrant.objects.filter(application=self.application).exists()
 
     def test_invalid_decision_preserves_transaction(self) -> None:

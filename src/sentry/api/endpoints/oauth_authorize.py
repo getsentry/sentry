@@ -28,6 +28,7 @@ from sentry.api.helpers.oauth_authorize.transactions import (
     save_authorization_transaction,
 )
 from sentry.api.helpers.oauth_consent import get_organization_options, has_existing_consent
+from sentry.api.helpers.oauth_service_account import audit_service_account_authorization
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
 from sentry.api.serializers.models.oauth_consent import (
@@ -199,8 +200,17 @@ class OAuthAuthorizeEndpoint(Endpoint):
                 client_id=authorization.application.client_id,
             )
 
-        return self.redirect_response(
-            approve_authorization(
-                authorization, request.user.id, decision["selected_organization_id"]
-            )
+        redirect_url = approve_authorization(
+            authorization,
+            request.user.id,
+            decision["selected_organization_id"],
+            decision["selected_service_account_id"],
         )
+        audit_service_account_authorization(
+            request,
+            authorization.application,
+            decision["selected_organization_id"],
+            decision["selected_service_account_id"],
+            authorization.scopes,
+        )
+        return self.redirect_response(redirect_url)

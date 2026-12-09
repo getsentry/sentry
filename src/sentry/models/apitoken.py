@@ -134,6 +134,12 @@ class TokenRefreshError(Exception):
 class ApiTokenManager(ControlOutboxProducingManager["ApiToken"]):
     def create(self, *args: Any, **kwargs: Any) -> ApiToken:
         token_type: AuthTokenType | None = kwargs.get("token_type", None)
+        if kwargs.get("service_account_id") is not None:
+            # The service account prefix keeps these away from user token authentication,
+            # so code that predates them (a rollback, a cell behind control) rejects them
+            # instead of authenticating the approver.
+            token_type = kwargs["token_type"] = AuthTokenType.SERVICE_ACCOUNT
+        default_prefix = token_type if token_type == AuthTokenType.SERVICE_ACCOUNT else None
 
         # Typically the .create() method is called with `refresh_token=None` as an
         # argument when we specifically do not want a refresh_token.
@@ -148,7 +154,7 @@ class ApiTokenManager(ControlOutboxProducingManager["ApiToken"]):
         if "refresh_token" in kwargs:
             plaintext_refresh_token = kwargs["refresh_token"]
         else:
-            plaintext_refresh_token = generate_token()
+            plaintext_refresh_token = generate_token(token_type=default_prefix)
 
         if token_type == AuthTokenType.USER:
             plaintext_token = generate_token(token_type=AuthTokenType.USER)
@@ -159,7 +165,7 @@ class ApiTokenManager(ControlOutboxProducingManager["ApiToken"]):
             if "token" in kwargs:
                 plaintext_token = kwargs["token"]
             else:
-                plaintext_token = generate_token()
+                plaintext_token = generate_token(token_type=default_prefix)
 
         kwargs["hashed_token"] = hashlib.sha256(plaintext_token.encode()).hexdigest()
 
@@ -196,6 +202,11 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
     # organization key should only be unset for trusted clients.
     scoping_organization_id = HybridCloudForeignKey(
         "sentry.Organization", null=True, on_delete="CASCADE"
+    )
+    # Set for an OAuth token issued to a service account. Requests made with it act as the
+    # account, never as `user`, who is the person that approved it.
+    service_account_id = HybridCloudForeignKey(
+        "service_accounts.ServiceAccount", null=True, on_delete="CASCADE"
     )
     name = models.CharField(max_length=255, null=True)
     token = models.CharField(max_length=71, unique=True, default=generate_token)
@@ -452,6 +463,7 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
                             user=grant.user,
                             scope_list=grant.get_scopes(),
                             scoping_organization_id=grant.organization_id,
+                            service_account_id=grant.service_account_id,
                         )
 
                         # Remove the ApiGrant from the database to prevent reuse of the same

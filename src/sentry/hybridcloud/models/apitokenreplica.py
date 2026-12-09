@@ -27,6 +27,9 @@ class ApiTokenReplica(Model, HasApiScopes):
     scoping_organization_id = HybridCloudForeignKey(
         "sentry.Organization", null=True, on_delete="CASCADE"
     )
+    service_account_id = HybridCloudForeignKey(
+        "service_accounts.ServiceAccount", null=True, on_delete="CASCADE"
+    )
 
     class Meta:
         app_label = "hybridcloud"

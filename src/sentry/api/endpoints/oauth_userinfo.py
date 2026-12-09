@@ -103,6 +103,10 @@ class OAuthUserInfoEndpoint(Endpoint):
         if token_details.is_expired():
             raise BearerTokenInvalid()
 
+        # A service account token doesn't speak for the person who approved it.
+        if token_details.service_account_id is not None:
+            raise BearerTokenInvalid()
+
         if not token_details.user.is_active:
             raise BearerTokenInvalid()
 

@@ -41,8 +41,8 @@ from sentry.sentry_apps.token_exchange.util import GrantTypes
 from sentry.service_accounts.auth import is_service_account_auth
 from sentry.service_accounts.models import ServiceAccountToken
 from sentry.service_accounts.principal import ServiceAccountPrincipal
+from sentry.service_accounts.tokens import SERVICE_ACCOUNT_TOKEN_PREFIX, stored_token_fields
 from sentry.service_accounts.tokens import generate_token as generate_service_account_token
-from sentry.service_accounts.tokens import stored_token_fields
 from sentry.silo.base import SiloMode
 from sentry.testutils.auth import generate_service_request_signature
 from sentry.testutils.cases import TestCase
@@ -738,6 +738,70 @@ class TestOrgScopedAppTokenAuthentication(TestCase):
 
         with pytest.raises(AuthenticationFailed):
             self.auth.authenticate(request)
+
+
+@control_silo_test
+@with_feature("organizations:service-accounts")
+class TestServiceAccountOAuthTokenAuthentication(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.auth = ServiceAccountTokenAuthentication()
+        self.service_account = self.create_service_account(
+            organization=self.organization, scope_list=["org:read", "event:read"]
+        )
+        self.api_token = ApiToken.objects.create(
+            user=self.user,
+            application=self.create_api_application(requires_org_level_access=True),
+            scoping_organization_id=self.organization.id,
+            service_account_id=self.service_account.id,
+            scope_list=["event:read", "project:write"],
+        )
+
+    def request(self, path: str = "/example") -> Request:
+        request = _drf_request(path=path)
+        request.META["HTTP_AUTHORIZATION"] = f"Bearer {self.api_token.token}"
+        return request
+
+    def test_authenticates_as_account(self) -> None:
+        result = self.auth.authenticate(self.request())
+
+        assert result is not None
+        principal, auth = result
+        assert principal == ServiceAccountPrincipal(
+            service_account_id=self.service_account.id,
+            organization_id=self.organization.id,
+            name=self.service_account.name,
+        )
+        assert acting_user_id(principal) is None
+        assert is_service_account_auth(auth)
+        assert auth.entity_id == self.service_account.id
+        assert auth.scopes == ["event:read"]
+
+    def test_inactive_approver_still_authenticates(self) -> None:
+        self.user.update(is_active=False)
+        assert self.auth.authenticate(self.request()) is not None
+
+    def test_deleted_account_fails(self) -> None:
+        self.service_account.deactivate()
+        with pytest.raises(AuthenticationFailed):
+            self.auth.authenticate(self.request())
+
+    def test_other_org_url_fails(self) -> None:
+        other_org = self.create_organization(owner=self.user)
+        with pytest.raises(AuthenticationFailed):
+            self.auth.authenticate(
+                self.request(path=f"/api/0/organizations/{other_org.slug}/projects/")
+            )
+
+    def test_user_token_authentication_declines(self) -> None:
+        # Code that predates these tokens only has user token authentication. The prefix
+        # keeps the token away from it, so it can't authenticate as the approver.
+        assert self.api_token.token.startswith(SERVICE_ACCOUNT_TOKEN_PREFIX)
+        assert self.api_token.refresh_token is not None
+        assert self.api_token.refresh_token.startswith(SERVICE_ACCOUNT_TOKEN_PREFIX)
+        assert not UserAuthTokenAuthentication().accepts_auth(
+            [b"bearer", self.api_token.token.encode()]
+        )
 
 
 @django_db_all

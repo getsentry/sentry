@@ -54,7 +54,9 @@ class _TokenInformation(TypedDict):
     expires_at: datetime | None
     token_type: Literal["Bearer"]
     scope: str
-    user: _TokenInformationUser
+    # Left out for a service account token, which acts as `service_account_id` instead.
+    user: NotRequired[_TokenInformationUser]
+    service_account_id: NotRequired[str]
     id_token: NotRequired[str]
     organization_id: NotRequired[str]
 
@@ -629,6 +631,7 @@ class OAuthTokenView(View):
                             user_id=device_code.user.id,
                             scope_list=device_code.scope_list,
                             scoping_organization_id=device_code.organization_id,
+                            service_account_id=device_code.service_account_id,
                         )
 
                         # Delete the device code (one-time use)
@@ -749,13 +752,17 @@ class OAuthTokenView(View):
             "expires_at": token.expires_at,
             "token_type": "Bearer",
             "scope": " ".join(token.get_scopes()),
-            "user": {
+        }
+        if token.service_account_id is not None:
+            # The approver isn't who the token acts as, so their identity stays out of it.
+            token_information["service_account_id"] = str(token.service_account_id)
+        else:
+            token_information["user"] = {
                 "id": str(token.user.id),
                 # we might need these to become scope based
                 "name": token.user.name,
                 "email": token.user.email,
-            },
-        }
+            }
         if id_token:
             token_information["id_token"] = id_token
         if token.scoping_organization_id:
