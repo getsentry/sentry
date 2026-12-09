@@ -3264,6 +3264,50 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
         ) == values_between(first.data["timeSeries"][0]["values"], self.start, self.end)
 
     @mock.patch("sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status")
+    def test_refresh_when_stored_series_reaches_past_the_window(
+        self, mock_measure: MagicMock
+    ) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    {"description": "foo", "sentry_tags": {"status": "success"}},
+                    start_ts=self.start + timedelta(minutes=30 * index),
+                )
+                for index in range(14)
+            ]
+        )
+        now = self.end + timedelta(minutes=31)
+        mock_measure.return_value = IngestionDelayStatus(
+            delay_seconds=1.0, complete_through=now, status=IngestionStatus.HEALTHY
+        )
+        data = {
+            "start": self.start.isoformat(),
+            "interval": "30m",
+            "yAxis": "count(span.duration)",
+            "project": self.project.id,
+            "dataset": "spans",
+        }
+        features = {
+            "organizations:discover-basic": True,
+            "organizations:measured-ingestion-delay-metadata": True,
+            "organizations:explore-incremental-timeseries": True,
+        }
+        with freeze_time(now):
+            first = self._do_request(data={**data, "end": now.isoformat()}, features=features)
+            assert first.status_code == 200, first.content
+            # The stored series has a bucket at end + 30m, which is the rounded end here.
+            second = self._do_request(
+                data={**data, "end": (self.end + timedelta(minutes=29)).isoformat()},
+                features=features,
+            )
+
+        assert second.status_code == 200, second.content
+        assert second.data["meta"]["isCached"] is True
+        values = second.data["timeSeries"][0]["values"]
+        assert [row["timestamp"] for row in values][-1] == self.end.timestamp() * 1000
+        assert [row["value"] for row in values] == [1] * 13
+
+    @mock.patch("sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status")
     def test_buckets_starting_before_retention_are_marked_outside_it(
         self, mock_measure: MagicMock
     ) -> None:
