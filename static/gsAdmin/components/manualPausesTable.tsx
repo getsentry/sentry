@@ -104,13 +104,13 @@ export function ManualPausesTable({orgId, project}: ManualPausesTableProps) {
           aria-label="Ingestion Pauses"
           columns={COLUMNS}
           header={
-            <PausesHeaderRow>
+            <Table.HeaderRow>
               <Table.HeaderCell>Project</Table.HeaderCell>
               <Table.HeaderCell>Category</Table.HeaderCell>
               <Table.HeaderCell>Reason</Table.HeaderCell>
               <Table.HeaderCell align="right">Paused Since</Table.HeaderCell>
               <Table.HeaderCell aria-label="Actions" />
-            </PausesHeaderRow>
+            </Table.HeaderRow>
           }
         >
           {isPending ? (
@@ -169,8 +169,4 @@ const PausesTable = styled(Table)`
   border: none;
   border-radius: 0 0 calc(${p => p.theme.radius.md} - 1px)
     calc(${p => p.theme.radius.md} - 1px);
-`;
-
-const PausesHeaderRow = styled(Table.HeaderRow)`
-  border-radius: 0;
 `;
