@@ -24,6 +24,7 @@ from sentry.search.events.types import SnubaParams
 from sentry.snuba import discover
 from sentry.snuba.spans_rpc import Spans
 from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.pytest.fixtures import django_db_all
 
 NOW = datetime(2024, 1, 2, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -310,6 +311,7 @@ def test_drop_cached_series() -> None:
         pytest.param(None, {}, id="clear"),
     ],
 )
+@django_db_all
 def test_update_complete_through_cache(
     complete_through: float | None, expected: dict[str, Any]
 ) -> None:
@@ -335,6 +337,7 @@ def test_update_complete_through_cache(
     assert stored == expected
 
 
+@django_db_all
 def test_update_result_with_cache_leaves_stored_cutoff_alone() -> None:
     cache_key = "incremental_timeseries:test"
     rows = [{"time": 1000 + 60 * index, "count()": index} for index in range(10)]
