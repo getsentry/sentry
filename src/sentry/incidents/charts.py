@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from functools import reduce
 from typing import Any
@@ -13,6 +13,7 @@ from sentry.charts import backend as charts
 from sentry.charts.types import ChartSize, ChartType
 from sentry.discover.arithmetic import is_equation
 from sentry.incidents.logic import translate_aggregate_field
+from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.typings.metric_detector import AlertContext, OpenPeriodContext
 from sentry.models.apikey import ApiKey
 from sentry.models.organization import Organization
@@ -96,12 +97,31 @@ def fetch_metric_alert_sessions_data(
         raise
 
 
+def build_events_timeseries(
+    series_name: str, points: Sequence[Any], count_key: str
+) -> dict[str, Any]:
+    return {
+        "seriesName": series_name,
+        "data": [
+            {
+                "name": point[0] * 1000,
+                "value": reduce(
+                    lambda total, counts: total + float(counts[count_key] or 0),
+                    point[1],
+                    0.0,
+                ),
+            }
+            for point in points
+        ],
+    }
+
+
 def fetch_metric_alert_events_timeseries(
     organization: Organization,
     rule_aggregate: str,
     query_params: Mapping[str, str],
     user: User | RpcUser | None = None,
-) -> list[Any]:
+) -> dict[str, list[Any]]:
     try:
         resp = client.get(
             auth=ApiKey(organization_id=organization.id, scope_list=["org:read"]),
@@ -113,18 +133,17 @@ def fetch_metric_alert_events_timeseries(
                 **query_params,
             },
         )
-        # Format the data into a timeseries object for charts
-        series = {
-            "seriesName": rule_aggregate,
-            "data": [
-                {
-                    "name": point[0] * 1000,
-                    "value": reduce(lambda a, b: a + float(b["count"] or 0), point[1], 0.0),
-                }
-                for point in resp.data["data"]
-            ],
-        }
-        return [series]
+
+        points = resp.data["data"]
+
+        timeseries = {"timeseriesData": [build_events_timeseries(rule_aggregate, points, "count")]}
+
+        if "comparisonDelta" not in query_params:
+            return timeseries
+
+        comparison_series = build_events_timeseries(rule_aggregate, points, "comparisonCount")
+
+        return {**timeseries, "comparisonTimeseriesData": [comparison_series]}
     except Exception as exc:
         logger.error(
             "Failed to load events-stats for chart: %s",
@@ -190,7 +209,11 @@ def build_metric_alert_chart(
         else ChartType.SLACK_METRIC_DETECTOR_EVENTS
     )
 
-    if features.has("organizations:higher-resolution-metric-monitor-chart", organization):
+    has_higher_resolution_chart = features.has(
+        "organizations:higher-resolution-metric-monitor-chart", organization
+    )
+
+    if has_higher_resolution_chart:
         style = HIGHER_RESOLUTION_CHART_TYPES[style]
 
     if open_period_context:
@@ -289,11 +312,21 @@ def build_metric_alert_chart(
             query_params["dataset"] = "errors"
         else:
             query_params["dataset"] = "discover"
-        chart_data["timeseriesData"] = fetch_metric_alert_events_timeseries(
-            organization,
-            aggregate,
-            query_params,
-            user,
+
+        if (
+            has_higher_resolution_chart
+            and alert_context.detection_type == AlertRuleDetectionType.PERCENT
+            and alert_context.comparison_delta
+        ):
+            query_params["comparisonDelta"] = str(alert_context.comparison_delta)
+
+        chart_data.update(
+            fetch_metric_alert_events_timeseries(
+                organization,
+                aggregate,
+                query_params,
+                user,
+            )
         )
 
     try:

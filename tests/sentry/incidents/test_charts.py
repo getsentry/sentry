@@ -50,6 +50,17 @@ ALERT_CONTEXT = AlertContext(
     resolve_threshold=None,
 )
 
+PERCENT_CHANGE_ALERT_CONTEXT = AlertContext(
+    name="Test Alert",
+    action_identifier_id=1,
+    threshold_type=AlertRuleThresholdType.ABOVE,
+    detection_type=AlertRuleDetectionType.PERCENT,
+    comparison_delta=86400,
+    sensitivity=None,
+    alert_threshold=None,
+    resolve_threshold=None,
+)
+
 
 class IncidentDateRangeTest(TestCase):
     @freeze_time(frozen_time)
@@ -329,6 +340,88 @@ class BuildMetricAlertChartTest(TestCase):
             mock_generate_chart.call_args.args[0]
             == ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS
         )
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_sends_comparison_series_for_percent_change_monitor_with_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {
+            "data": [[1652731200, [{"count": 12, "comparisonCount": 8}]]]
+        }
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=PERCENT_CHANGE_ALERT_CONTEXT,
+                snuba_query=snuba_query,
+            )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert mock_client_get.call_args[1]["params"]["comparisonDelta"] == "86400"
+
+        assert chart_data["timeseriesData"][0]["data"] == [{"name": 1652731200000, "value": 12.0}]
+
+        assert chart_data["comparisonTimeseriesData"][0]["data"] == [
+            {"name": 1652731200000, "value": 8.0}
+        ]
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_sends_no_comparison_series_for_percent_change_monitor_without_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {"data": [[1652731200, [{"count": 12}]]]}
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        build_metric_alert_chart(
+            self.organization,
+            alert_context=PERCENT_CHANGE_ALERT_CONTEXT,
+            snuba_query=snuba_query,
+        )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert "comparisonDelta" not in mock_client_get.call_args[1]["params"]
+
+        assert chart_data["timeseriesData"][0]["data"] == [{"name": 1652731200000, "value": 12.0}]
+
+        assert "comparisonTimeseriesData" not in chart_data
+
+    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.client.get")
+    def test_sends_no_comparison_series_for_static_monitor_with_flag(
+        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    ) -> None:
+        mock_client_get.return_value.data = {"data": [[1652731200, [{"count": 12}]]]}
+
+        snuba_query = self.create_eap_snuba_query(
+            query="span.op:pageload",
+            aggregate="count(span.duration)",
+        )
+
+        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
+            build_metric_alert_chart(
+                self.organization,
+                alert_context=ALERT_CONTEXT,
+                snuba_query=snuba_query,
+            )
+
+        chart_data = mock_generate_chart.call_args.args[1]
+
+        assert "comparisonDelta" not in mock_client_get.call_args[1]["params"]
+
+        assert "comparisonTimeseriesData" not in chart_data
 
 
 class FetchOpenPeriodsTest(BaseMetricIssueTest):
