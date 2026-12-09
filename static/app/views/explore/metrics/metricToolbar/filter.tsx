@@ -6,6 +6,8 @@ import {
   SearchQueryBuilderProvider,
   useSearchQueryBuilderAI,
 } from 'sentry/components/searchQueryBuilder/context';
+import {FilterType, parseSearch, Token} from 'sentry/components/searchSyntax/parser';
+import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import type {TagCollection} from 'sentry/types/group';
 import {FieldKind} from 'sentry/utils/fields';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -37,6 +39,60 @@ import {
 import type {EventValidationData} from 'sentry/views/explore/utils/validateEventParamsOptions';
 
 const EMPTY_ALIASES: TagCollection = {};
+
+function getFilterKeysMissingFromMetric(
+  query: string,
+  metricAttributes: TagCollection[]
+): string[] {
+  const parsed = parseSearch(query, {flattenParenGroups: true});
+  if (!parsed) {
+    return [];
+  }
+
+  const knownKeys = new Set<string>();
+  for (const collection of metricAttributes) {
+    for (const tag of Object.values(collection)) {
+      knownKeys.add(tag.key);
+      for (const alias of tag.secondaryAliases ?? []) {
+        knownKeys.add(alias);
+      }
+    }
+  }
+
+  const isKnownKey = (key: string) =>
+    knownKeys.has(key) ||
+    key.startsWith('sentry.') ||
+    HiddenTraceMetricSearchFields.includes(key);
+
+  const missingKeys = new Set<string>();
+  for (const token of parsed) {
+    if (
+      token.type !== Token.FILTER ||
+      token.filter === FilterType.HAS ||
+      token.filter === FilterType.IS
+    ) {
+      continue;
+    }
+
+    const {key} = token;
+    if (
+      key.type === Token.KEY_AGGREGATE ||
+      key.type === Token.KEY_ARRAY_INCLUDES ||
+      key.type === Token.KEY_EXPLICIT_FLAG ||
+      key.type === Token.KEY_EXPLICIT_STRING_FLAG
+    ) {
+      continue;
+    }
+
+    const keyName = getKeyName(key);
+    const bareName = key.type === Token.KEY_SIMPLE ? key.value : key.key.value;
+    if (!isKnownKey(keyName) && !isKnownKey(bareName)) {
+      missingKeys.add(keyName);
+    }
+  }
+
+  return Array.from(missingKeys);
+}
 
 interface MetricFilterBarProps {
   onSearch: (query: string) => void;
@@ -278,6 +334,21 @@ export function MetricFilterBar({
       localInvalidFilterKeys.push(item.name);
     }
 
+    // Dataset-wide validation accepts keys that only exist on other metrics,
+    // so also flag keys the selected metric has never reported.
+    if (attributeQuery && data) {
+      for (const key of getFilterKeysMissingFromMetric(query, [
+        data.arrayAttributes,
+        visibleBooleanTags,
+        visibleNumberTags,
+        visibleStringTags,
+      ])) {
+        if (!localInvalidFilterKeys.includes(key)) {
+          localInvalidFilterKeys.push(key);
+        }
+      }
+    }
+
     return {
       validatedArrayTags: localArrayTags,
       validatedNumberTags: localNumberTags,
@@ -286,6 +357,9 @@ export function MetricFilterBar({
       invalidFilterKeys: localInvalidFilterKeys,
     };
   }, [
+    attributeQuery,
+    data,
+    query,
     supportsArrays,
     validatedFields,
     visibleArrayTags,

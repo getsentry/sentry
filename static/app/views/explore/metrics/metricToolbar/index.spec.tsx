@@ -623,6 +623,10 @@ describe('Filter', () => {
     });
 
     MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace-items/attributes/',
+      body: [{key: 'custom.duration', name: 'custom.duration', attributeType: 'number'}],
+    });
+    MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/validate/',
       body: {
         dataset: [],
@@ -667,6 +671,96 @@ describe('Filter', () => {
     expect(screen.getByTestId('metrics-filter-search')).toHaveAttribute(
       'data-invalid-filter-keys',
       'missing.key'
+    );
+  });
+
+  it('flags filter keys the selected metric does not have when validation accepts them', async () => {
+    queryParams = new ReadableQueryParams({
+      extrapolate: true,
+      mode: Mode.SAMPLES,
+      query:
+        'mode:aggregate tags[stale.count,number]:>1 environment:prod has:other.key sentry.sdk.name:x',
+      cursor: '',
+      fields: ['id', 'timestamp'],
+      sortBys: [{field: 'timestamp', kind: 'desc'}],
+      aggregateCursor: '',
+      aggregateFields: [
+        new VisualizeFunction('sum(value,test_metric,distribution,none)'),
+      ],
+      aggregateSortBys: [
+        {field: 'sum(value,test_metric,distribution,none)', kind: 'desc'},
+      ],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace-items/attributes/',
+      body: [{key: 'environment', name: 'environment', attributeType: 'string'}],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/validate/',
+      body: {
+        ...makeValidationBody([]),
+        query: {
+          error: null,
+          fields: [
+            {attrType: 'string', error: null, name: 'mode', valid: true},
+            {attrType: 'string', error: null, name: 'environment', valid: true},
+          ],
+          valid: true,
+        },
+      },
+    });
+
+    render(<Filter traceMetric={{name: 'test_metric', type: 'distribution'}} />, {
+      organization: OrganizationFixture({features: ['tracemetrics-enabled']}),
+      additionalWrapper: ({children}: {children: ReactNode}) => (
+        <Wrapper queryParams={queryParams}>{children}</Wrapper>
+      ),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('metrics-filter-search')).toHaveAttribute(
+        'data-invalid-filter-keys',
+        'mode,tags[stale.count,number]'
+      );
+    });
+  });
+
+  it('does not flag filter keys when the search is not scoped to a metric', async () => {
+    queryParams = new ReadableQueryParams({
+      extrapolate: true,
+      mode: Mode.SAMPLES,
+      query: 'mode:aggregate',
+      cursor: '',
+      fields: ['id', 'timestamp'],
+      sortBys: [{field: 'timestamp', kind: 'desc'}],
+      aggregateCursor: '',
+      aggregateFields: [new VisualizeEquation('equation|A + B')],
+      aggregateSortBys: [],
+    });
+
+    render(
+      <Filter
+        traceMetric={{name: 'test_metric', type: 'distribution'}}
+        skipTraceMetricFilter
+        disableValidation
+      />,
+      {
+        organization: OrganizationFixture({features: ['tracemetrics-enabled']}),
+        additionalWrapper: ({children}: {children: ReactNode}) => (
+          <Wrapper queryParams={queryParams}>{children}</Wrapper>
+        ),
+      }
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('metrics-filter-search')).toHaveAttribute(
+        'data-disabled',
+        'false'
+      );
+    });
+    expect(screen.getByTestId('metrics-filter-search')).toHaveAttribute(
+      'data-invalid-filter-keys',
+      ''
     );
   });
 
