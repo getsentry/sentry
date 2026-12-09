@@ -506,6 +506,8 @@ class SeerAgentClient:
         def _create_agent_run(run: SeerRun) -> None:
             if record_in_history:
                 source = self.category_key or ""
+                # Only Seer chat starts runs without a category, and CHAT_RUN_SOURCES treats an
+                # empty source as a chat.
                 if not source:
                     logger.warning(
                         "seer_agent_run.missing_source",

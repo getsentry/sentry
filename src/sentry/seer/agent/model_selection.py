@@ -105,25 +105,9 @@ def _parse_seer_models(entries: object) -> SeerModels:
     return SeerModels(models=tuple(models.values()))
 
 
-def get_seer_models() -> SeerModels:
-    """The models Seer chat offers. Seer rejects aliases it doesn't know, so the option lists a
-    model only after Seer accepts it. Without any, nobody picks the chat model."""
-    return _parse_seer_models(options.get(CHAT_MODELS_OPTION))
-
-
-def get_default_chat_model_selection(
-    seer_models: SeerModels | None = None,
-) -> ModelSelection | None:
-    """What chats start on until the user picks a model.
-
-    The first offered model at its default effort when the option is unset or names no model
-    chat offers, and None when chat offers no models.
-    """
-    if seer_models is None:
-        seer_models = get_seer_models()
+def _resolve_default_selection(seer_models: SeerModels, stored: object) -> ModelSelection | None:
     if not seer_models.models:
         return None
-    stored = options.get(DEFAULT_CHAT_MODEL_SELECTION_OPTION)
     selection = seer_models.resolve(stored)
     if selection is not None:
         return selection
@@ -136,9 +120,58 @@ def get_default_chat_model_selection(
     return {"model": first.alias, "reasoning_effort": first.default_effort}
 
 
+@dataclass(frozen=True)
+class _ParsedChatModelOptions:
+    raw_models: object
+    raw_default: object
+    seer_models: SeerModels
+    default_selection: ModelSelection | None
+
+
+# Chat requests and polls read both options all the time, so we parse them only when they change.
+# That also reports each configuration mistake once per process rather than on every read.
+_parsed_chat_model_options: _ParsedChatModelOptions | None = None
+
+
+def _get_parsed_chat_model_options() -> _ParsedChatModelOptions:
+    global _parsed_chat_model_options
+    raw_models = options.get(CHAT_MODELS_OPTION)
+    raw_default = options.get(DEFAULT_CHAT_MODEL_SELECTION_OPTION)
+    parsed = _parsed_chat_model_options
+    if parsed is None or parsed.raw_models != raw_models or parsed.raw_default != raw_default:
+        seer_models = _parse_seer_models(raw_models)
+        parsed = _ParsedChatModelOptions(
+            raw_models=raw_models,
+            raw_default=raw_default,
+            seer_models=seer_models,
+            default_selection=_resolve_default_selection(seer_models, raw_default),
+        )
+        _parsed_chat_model_options = parsed
+    return parsed
+
+
+def get_seer_models() -> SeerModels:
+    """The models Seer chat offers. Seer rejects aliases it doesn't know, so the option lists a
+    model only after Seer accepts it. Without any, nobody picks the chat model."""
+    return _get_parsed_chat_model_options().seer_models
+
+
+def get_default_chat_model_selection() -> ModelSelection | None:
+    """What chats start on until the user picks a model.
+
+    The first offered model at its default effort when the option is unset or names no model
+    chat offers, and None when chat offers no models.
+    """
+    selection = _get_parsed_chat_model_options().default_selection
+    # A copy, so a caller can't change the cached selection.
+    return None if selection is None else selection.copy()
+
+
 # The SeerAgentRun.source of the runs that are chats: Seer chat in Sentry, which starts runs
 # without a category, and Slack threads. Only chats run on a picked model. Other runs, including
-# the ones a chat spawns, keep the model their feature chooses.
+# the ones a chat spawns, keep the model their feature chooses. SeerAgentClient.start_run warns
+# about an empty source because every other caller must set a category, or its runs count as
+# chats here.
 CHAT_RUN_SOURCES = frozenset({"", "slack_thread"})
 
 # A UserOption scoped to the organization, holding the user's last ModelSelection there.
