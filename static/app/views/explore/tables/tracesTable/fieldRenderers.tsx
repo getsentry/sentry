@@ -622,7 +622,7 @@ export function SpanTimeRenderer({
 
 type SpanStatus = SpanResponse[SpanFields.SPAN_STATUS];
 
-const STATUS_TO_TAG_TYPE: Record<SpanStatus, TagProps['variant']> = {
+const STATUS_TO_TAG_TYPE: Record<string, TagProps['variant']> = {
   ok: 'success',
   cancelled: 'warning',
   unknown: 'info',
@@ -641,10 +641,9 @@ const STATUS_TO_TAG_TYPE: Record<SpanStatus, TagProps['variant']> = {
   unavailable: 'danger',
   data_loss: 'danger',
   unauthenticated: 'warning',
-};
+} satisfies Record<SpanStatus, TagProps['variant']>;
 
 function statusToTagType(status: string) {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   return STATUS_TO_TAG_TYPE[status];
 }
 

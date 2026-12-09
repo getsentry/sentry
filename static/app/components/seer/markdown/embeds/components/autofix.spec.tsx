@@ -590,7 +590,7 @@ describe('AutofixRef embed', () => {
       slug: 'org-slug',
       features: ['token-billed-seer-enabled'],
     });
-    const retryTooltip = 'Your organization does not have enough Seer credits for this.';
+    const retryTooltip = 'Your organization does not have enough Seer credit for this.';
 
     function mockCreditCheck(
       operation: string,
@@ -722,7 +722,7 @@ describe('AutofixRef embed', () => {
       ],
       [
         'a_future_reason',
-        'Seer stopped before finishing the code changes because your organization does not have enough credits.',
+        'Seer stopped before finishing the code changes because your organization does not have enough credit.',
       ],
     ])('says why a step stopped when denied for %s', async (denialReason, message) => {
       mockRun({
@@ -788,7 +788,7 @@ describe('AutofixRef embed', () => {
 
       expect(
         screen.getByText(
-          "Seer couldn't open a pull request in getsentry/sentry because your organization does not have enough credits."
+          "Seer couldn't open a pull request in getsentry/sentry because your organization does not have enough credit."
         )
       ).toBeInTheDocument();
       expect(screen.queryByText(/This one is on us/)).not.toBeInTheDocument();

@@ -18,6 +18,11 @@ interface UseMetricOptionsProps {
   datetime?: PageFilterDatetime;
   enabled?: boolean;
   environments?: PageFilters['environments'];
+  exactName?: string;
+  /**
+   * Searching should be case-insensitive, but selected metrics should be case-sensitive
+   */
+  exactNameIgnoresCase?: boolean;
   orgSlug?: string;
   projectIds?: PageFilters['projects'];
   search?: string;
@@ -28,6 +33,8 @@ function metricOptionsQueryKey({
   projectIds,
   datetime,
   search,
+  exactName,
+  exactNameIgnoresCase,
   environments,
 }: UseMetricOptionsProps = {}) {
   const queryFields = [
@@ -39,7 +46,10 @@ function metricOptionsQueryKey({
   ];
 
   let searchValue: MutableSearch | undefined;
-  if (search) {
+  if (exactName) {
+    searchValue = new MutableSearch('');
+    searchValue.addFilterValue(TraceMetricKnownFieldKey.METRIC_NAME, exactName);
+  } else if (search) {
     searchValue = new MutableSearch('');
     searchValue.addContainsFilterValue(TraceMetricKnownFieldKey.METRIC_NAME, search);
   }
@@ -49,7 +59,8 @@ function metricOptionsQueryKey({
     field: queryFields,
     referrer: 'api.explore.metric-options',
     query: defined(searchValue) ? searchValue.formatString() : undefined,
-    caseInsensitive: defined(searchValue) ? '1' : undefined,
+    caseInsensitive:
+      defined(searchValue) && (!exactName || exactNameIgnoresCase) ? '1' : undefined,
     project: projectIds?.length ? projectIds?.map(String) : undefined,
     environment: environments?.length ? environments : undefined,
   };
@@ -74,6 +85,8 @@ function metricOptionsQueryKey({
  */
 export function useMetricOptions({
   search,
+  exactName,
+  exactNameIgnoresCase,
   projectIds,
   datetime,
   environments,
@@ -89,6 +102,8 @@ export function useMetricOptions({
   } = useQuery({
     ...metricOptionsQueryKey({
       search,
+      exactName,
+      exactNameIgnoresCase,
       orgSlug: organization.slug,
       projectIds: projectIds ?? selection.projects,
       datetime: datetime ?? selection.datetime,

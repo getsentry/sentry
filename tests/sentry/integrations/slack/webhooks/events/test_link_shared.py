@@ -231,6 +231,22 @@ class WorkObjectLinkSharedEventTest(BaseEventTest):
     @with_feature(
         ["organizations:investigations-first-class-slack", "organizations:investigations"]
     )
+    def test_issue_link_for_other_cell_org_skipped(self, mock_unfurl: MagicMock) -> None:
+        # The group id exists locally, but the link is for an org in another cell.
+        group = self.create_group(project=self.project)
+        issue_url = f"http://testserver/organizations/other-cell-org/issues/{group.id}/"
+
+        self.share(self.investigation_url, issue_url)
+
+        kwargs = mock_unfurl.call_args.kwargs
+        assert kwargs["unfurls"] is None
+        assert [
+            entity["app_unfurl_url"] for entity in kwargs["metadata"].to_dict()["entities"]
+        ] == [self.investigation_url]
+
+    @with_feature(
+        ["organizations:investigations-first-class-slack", "organizations:investigations"]
+    )
     def test_rejected_work_object_keeps_issue_unfurls(self, mock_unfurl: MagicMock) -> None:
         group = self.create_group(project=self.project)
         issue_url = f"http://testserver/organizations/{self.organization.slug}/issues/{group.id}/"

@@ -84,8 +84,8 @@ class SeerAutofixStoppedTemplate(NotificationTemplate[SeerAutofixStopped]):
 
 
 # NO_RELOADS is for when auto-reload is already on.
-AUTOFIX_OUT_OF_CREDITS_MESSAGE = "Your organization does not have enough credits to run Autofix. Set up auto-reload to keep your flow uninterrupted."
-AUTOFIX_OUT_OF_CREDITS_NO_RELOADS_MESSAGE = "Your organization does not have enough credits to run Autofix, and you have no auto-reloads remaining. Adjust your spend and turn on auto-reload."
+AUTOFIX_OUT_OF_CREDITS_MESSAGE = "Your organization does not have enough credit to run Autofix. Set up auto-reload to keep your flow uninterrupted."
+AUTOFIX_OUT_OF_CREDITS_NO_RELOADS_MESSAGE = "Your organization does not have enough credit to run Autofix, and you have no auto-reloads remaining. Adjust your spend and turn on auto-reload."
 AUTOFIX_DAILY_LIMIT_MESSAGE = (
     "Your organization hit its daily usage limit, so you cannot run Autofix."
 )
@@ -262,8 +262,8 @@ class SeerAgentErrorTemplate(NotificationTemplate[SeerAgentError]):
         )
 
 
-AGENT_OUT_OF_CREDITS_MESSAGE = "Your organization does not have enough credits left for you to message Seer. Adjust your spend and turn on auto-reload."
-AGENT_OUT_OF_CREDITS_NO_RELOADS_MESSAGE = "Your organization does not have enough credits left for you to message Seer, and you have no auto-reloads remaining. Adjust your spend and turn on auto-reload."
+AGENT_OUT_OF_CREDITS_MESSAGE = "Your organization does not have enough credit left for you to message Seer. Adjust your spend and turn on auto-reload."
+AGENT_OUT_OF_CREDITS_NO_RELOADS_MESSAGE = "Your organization does not have enough credit left for you to message Seer, and you have no auto-reloads remaining. Adjust your spend and turn on auto-reload."
 AGENT_DAILY_LIMIT_MESSAGE = (
     "Your organization hit its daily usage limit, so you cannot continue messaging Seer."
 )

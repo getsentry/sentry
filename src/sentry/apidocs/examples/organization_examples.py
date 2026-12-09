@@ -396,6 +396,7 @@ class OrganizationExamples:
                         "hasInsightsMCP": False,
                         "hasLogs": False,
                         "hasTraceMetrics": False,
+                        "hasAiConversations": False,
                         "platform": "node",
                         "platforms": [],
                         "latestRelease": None,
@@ -461,6 +462,7 @@ class OrganizationExamples:
                     "hasInsightsMCP": False,
                     "hasLogs": False,
                     "hasTraceMetrics": False,
+                    "hasAiConversations": False,
                     "latestRelease": None,
                 }
             ],

@@ -30,6 +30,7 @@ from sentry.utils.locking import UnableToAcquireLock
 from tests.sentry.integrations.seer_context.test_base import (
     CLIENT_ID,
     CLIENT_SECRET,
+    PLANETSCALE_SPEC,
     SUPABASE_SPEC,
     ProviderSpec,
 )
@@ -534,3 +535,18 @@ class SupabaseProviderTest(ProviderCases):
 class SupabasePipelineTest(PipelineCases):
     __test__ = True
     spec = SUPABASE_SPEC
+
+
+@control_silo_test
+@override_settings(**PLANETSCALE_SPEC.settings)
+class PlanetScaleProviderTest(ProviderCases):
+    __test__ = True
+    spec = PLANETSCALE_SPEC
+
+
+@control_silo_test
+@override_settings(**PLANETSCALE_SPEC.settings)
+@freeze_time("2025-01-01T00:00:00Z")
+class PlanetScalePipelineTest(PipelineCases):
+    __test__ = True
+    spec = PLANETSCALE_SPEC
