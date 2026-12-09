@@ -45,7 +45,6 @@ export const controlsiloUrlPatterns: RegExp[] = [
   new RegExp('^api/0/audit-logs/$'),
   new RegExp('^api/0/_admin/options/$'),
   new RegExp('^api/0/billingadmins/$'),
-  new RegExp('^api/0/billing-plans/$'),
   new RegExp('^api/0/employees/$'),
   new RegExp('^api/0/beacons/$'),
   new RegExp('^api/0/beacons/[^/]+/$'),

@@ -23,7 +23,10 @@ function colors() {
     'muted-foreground': content.secondary,
     accent: background.tertiary,
     'accent-foreground': content.primary,
-    destructive: button.danger.background,
+    // shadcn uses `destructive` as text too (`text-destructive`, form errors,
+    // destructive menu items), and dims it for dark buttons, so it needs the
+    // text token: the danger fill is under 4.5:1 as text on dark surfaces.
+    destructive: content.danger,
     'destructive-foreground': button.danger.content,
     border: border.primary,
     input: border.primary,

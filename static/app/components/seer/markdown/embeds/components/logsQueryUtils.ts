@@ -1,6 +1,7 @@
 import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import type {NewQuery, Organization} from 'sentry/types/organization';
 import {EventView} from 'sentry/utils/discover/eventView';
+import {getAggregateAlias} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {defaultLogFields} from 'sentry/views/explore/contexts/logs/fields';
 import {OurLogKnownFieldKey} from 'sentry/views/explore/logs/types';
@@ -9,6 +10,7 @@ import {getLogsUrl} from 'sentry/views/explore/logs/utils';
 import {
   hasQueryTransformations,
   toAggregateFields,
+  toEventsApiSort,
   toMode,
   toPageFilters,
 } from './queryEmbedParams';
@@ -53,23 +55,19 @@ export function getLogsQueryFields(data: LogsQueryData): string[] {
  * fails the whole table request rather than degrading. Seer can ask for a
  * `sort` it left out of `fields`, so fall back to a column the query actually
  * selects. Samples always select `timestamp` (see `LOG_SAMPLE_ROW_FIELDS`), so
- * they fall back to newest first.
+ * they fall back to newest first, and aggregates to their trailing y-axis.
  *
- * Aggregates need no such care: their fields are `[...groupBy, ...yAxes]`, so
- * the trailing y-axis is always selected.
+ * An aggregate sort has to reach `EventView` in its alias spelling, the only
+ * one it keeps. Spelled `-count(message)`, it was dropped, leaving the table
+ * unsorted and the chart ranking its groups differently from the table's rows.
  */
 function resolveLogsSort(data: LogsQueryData, fields: string[]): string {
-  const isSelected = (sort: string) => fields.includes(sort.replace(/^-/, ''));
+  const fallback =
+    data.mode === 'samples' && fields.includes(OurLogKnownFieldKey.TIMESTAMP)
+      ? `-${OurLogKnownFieldKey.TIMESTAMP}`
+      : `-${getAggregateAlias(fields.at(-1) ?? DEFAULT_AGGREGATE)}`;
 
-  if (data.sort && isSelected(data.sort)) {
-    return data.sort;
-  }
-
-  if (data.mode === 'samples' && isSelected('-timestamp')) {
-    return '-timestamp';
-  }
-
-  return `-${fields.at(-1)}`;
+  return toEventsApiSort(data.sort, fields, fallback);
 }
 
 /**

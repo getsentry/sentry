@@ -213,7 +213,10 @@ function buildRoutes(): RouteObject[] {
     {path: '/user-feedback/', redirectTo: '/issues/feedback/'},
     {
       path: '/organizations/new/',
-      component: make(() => import('sentry/views/organizationCreate')),
+      component: make(() => import('sentry/views/organizationCreate/layout')),
+      children: [
+        {index: true, component: make(() => import('sentry/views/organizationCreate'))},
+      ],
     },
     {
       path: '/data-export/:dataExportId',
@@ -258,8 +261,13 @@ function buildRoutes(): RouteObject[] {
       customerDomainOnlyRoute: true,
       children: [
         {
-          index: true,
-          component: make(() => import('sentry/views/onboarding/onboarding')),
+          component: make(() => import('sentry/views/onboarding/layout')),
+          children: [
+            {
+              index: true,
+              component: make(() => import('sentry/views/onboarding/onboarding')),
+            },
+          ],
         },
       ],
     },
@@ -269,8 +277,13 @@ function buildRoutes(): RouteObject[] {
       component: withDomainRedirect(errorHandler(OrganizationContainerRoute)),
       children: [
         {
-          index: true,
-          component: make(() => import('sentry/views/onboarding/onboarding')),
+          component: make(() => import('sentry/views/onboarding/layout')),
+          children: [
+            {
+              index: true,
+              component: make(() => import('sentry/views/onboarding/onboarding')),
+            },
+          ],
         },
       ],
     },
@@ -1620,12 +1633,27 @@ function buildRoutes(): RouteObject[] {
 
   const legacySettingsRedirects: SentryRouteObject = {
     children: [
-      {path: ':projectId/', redirectTo: 'projects/:projectId/'},
-      {path: ':projectId/alerts/', redirectTo: 'projects/:projectId/alerts/'},
-      {path: ':projectId/alerts/rules/', redirectTo: 'projects/:projectId/alerts/rules/'},
+      {
+        path: ':projectId/',
+        redirectTo: '/settings/:orgId/projects/:projectId/',
+        handle: {customerDomainRedirectTo: '/settings/projects/:projectId/'},
+      },
+      {
+        path: ':projectId/alerts/',
+        redirectTo: '/settings/:orgId/projects/:projectId/alerts/',
+        handle: {customerDomainRedirectTo: '/settings/projects/:projectId/alerts/'},
+      },
+      {
+        path: ':projectId/alerts/rules/',
+        redirectTo: '/settings/:orgId/projects/:projectId/alerts/rules/',
+        handle: {customerDomainRedirectTo: '/settings/projects/:projectId/alerts/rules/'},
+      },
       {
         path: ':projectId/alerts/rules/:ruleId/',
-        redirectTo: 'projects/:projectId/alerts/rules/:ruleId/',
+        redirectTo: '/settings/:orgId/projects/:projectId/alerts/rules/:ruleId/',
+        handle: {
+          customerDomainRedirectTo: '/settings/projects/:projectId/alerts/rules/:ruleId/',
+        },
       },
     ],
   };
@@ -1660,7 +1688,13 @@ function buildRoutes(): RouteObject[] {
     {index: true, component: make(() => import('sentry/views/projectsDashboard'))},
     {
       path: 'new/',
-      component: make(() => import('sentry/views/projectInstall/newProject')),
+      component: make(() => import('sentry/views/projectInstall/newProjectLayout')),
+      children: [
+        {
+          index: true,
+          component: make(() => import('sentry/views/projectInstall/newProject')),
+        },
+      ],
     },
     {path: ':projectId/', component: make(() => import('sentry/views/projectDetail'))},
     {path: ':projectId/events/:eventId/', component: errorHandler(ProjectEventRedirect)},

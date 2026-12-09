@@ -767,6 +767,8 @@ export const useSeerExplorer = () => {
   return {
     sessionData: processedSessionData,
     featureId: apiData?.feature_id ?? null,
+    billingFeature: apiData?.billing_feature ?? null,
+    ownerOnly: apiData?.owner_only ?? true,
     isPolling,
     isError,
     /** The session itself came back errored with nothing to render. */

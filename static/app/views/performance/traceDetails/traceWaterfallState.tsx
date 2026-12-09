@@ -37,19 +37,30 @@ function TraceError({trace}: TraceWaterfallStateProps) {
   return (
     <LoadingContainer animate error>
       <ErrorTitle>{t('Woof, we failed to load your trace')}</ErrorTitle>
-      <div>
-        {getTraceErrorMessage(
-          trace.error instanceof RequestError ? trace.error.status : undefined
-        )}
-      </div>
+      <div>{getTraceErrorMessage(trace.error)}</div>
     </LoadingContainer>
+  );
+}
+
+function isOutsideRetentionError(error: unknown) {
+  return (
+    error instanceof RequestError &&
+    error.status === 400 &&
+    typeof error.responseJSON?.detail === 'string' &&
+    error.responseJSON.detail.includes('outside of retention')
   );
 }
 
 const helpComponents = {feedbackLink: <FeedbackLink />};
 
-function getTraceErrorMessage(status: number | undefined) {
-  switch (status) {
+function getTraceErrorMessage(error: Error | null) {
+  if (isOutsideRetentionError(error)) {
+    return t(
+      "This trace is near or past the end of your organization's data retention period, so we can't load it."
+    );
+  }
+
+  switch (error instanceof RequestError ? error.status : undefined) {
     case 400:
     case 500:
       return tct(

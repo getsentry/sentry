@@ -5,7 +5,7 @@ import {baseTheme} from '@sentry/scraps/theme';
 
 import {generateShadcnRegistry} from '.';
 
-const uiDir = path.join(__dirname, 'ui');
+const uiDir = path.join(import.meta.dirname, 'ui');
 const uiFiles = readdirSync(uiDir)
   .sort()
   .map(name => ({name, source: readFileSync(path.join(uiDir, name), 'utf8')}));
@@ -15,7 +15,7 @@ const [item] = registry.items;
 describe('generateShadcnRegistry', () => {
   it('matches the committed registry.json', () => {
     const committed = JSON.parse(
-      readFileSync(path.join(__dirname, '../../registry.json'), 'utf8')
+      readFileSync(path.join(import.meta.dirname, '../../registry.json'), 'utf8')
     );
 
     // Run `pnpm --dir static/packages/scraps build:registry` to update it.
@@ -23,7 +23,10 @@ describe('generateShadcnRegistry', () => {
   });
 
   it('only references variables that theme.css declares', () => {
-    const css = readFileSync(path.join(__dirname, '../theme/variables.css'), 'utf8');
+    const css = readFileSync(
+      path.join(import.meta.dirname, '../theme/variables.css'),
+      'utf8'
+    );
     const values = [
       ...Object.entries(item.cssVars.theme)
         .filter(([name]) => !name.startsWith('breakpoint-'))

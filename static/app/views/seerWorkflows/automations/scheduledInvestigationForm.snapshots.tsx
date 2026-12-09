@@ -1,7 +1,9 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {SeerWorkflowConfigFixture} from 'sentry-fixture/seerWorkflowConfig';
 
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {SeerWorkflowConfigResponse} from 'sentry/views/seerWorkflows/types';
 
 import {ScheduledInvestigationForm} from './scheduledInvestigationForm';
@@ -9,6 +11,7 @@ import {
   AutomationSnapshotFrame,
   freezeSnapshotTime,
   loadSnapshotProjects,
+  makeSnapshotQueryClient,
   SNAPSHOT_TAGS,
   snapshotOrganization,
 } from './snapshotTestUtils';
@@ -35,6 +38,16 @@ const ownerOrganization = OrganizationFixture({
   orgRole: 'owner',
 });
 
+const slackWorkspace = OrganizationIntegrationsFixture({id: '15', name: 'Engineering'});
+const slackWorkspacesKey = apiOptions.asInfinite()(
+  '/organizations/$organizationIdOrSlug/integrations/',
+  {
+    path: {organizationIdOrSlug: snapshotOrganization.slug},
+    query: {providerKey: 'slack', includeConfig: 0},
+    staleTime: 0,
+  }
+).queryKey;
+
 function makeConfig(params: Partial<SeerWorkflowConfigResponse> = {}) {
   return SeerWorkflowConfigFixture({
     id: '7',
@@ -59,8 +72,16 @@ function renderEdit(
     readOnly = true,
   }: {config?: SeerWorkflowConfigResponse; readOnly?: boolean} = {}
 ) {
+  const queryClient = config.slackChannel
+    ? makeSnapshotQueryClient([
+        [
+          slackWorkspacesKey,
+          {pages: [{json: [slackWorkspace], headers: {}}], pageParams: [undefined]},
+        ],
+      ])
+    : undefined;
   return (
-    <AutomationSnapshotFrame width={width}>
+    <AutomationSnapshotFrame width={width} queryClient={queryClient}>
       <ScheduledInvestigationForm
         mode="edit"
         config={config}
@@ -107,12 +128,20 @@ describe('ScheduledInvestigationForm', () => {
     wide
   );
 
-  it.snapshot('edit-read-only', () => renderEdit(1024), wide);
-
-  it.snapshot('edit-configuring', () => renderEdit(480, {readOnly: false}), {
-    viewport: 480,
-    tags: SNAPSHOT_TAGS,
+  const configWithSlack = makeConfig({
+    slackChannel: {
+      integrationId: slackWorkspace.id,
+      channelId: 'C123',
+      channelName: '#deploys',
+    },
   });
+  it.snapshot('edit-read-only', () => renderEdit(1024, {config: configWithSlack}), wide);
+
+  it.snapshot(
+    'edit-configuring',
+    () => renderEdit(480, {config: configWithSlack, readOnly: false}),
+    {viewport: 480, tags: SNAPSHOT_TAGS}
+  );
 
   it.snapshot(
     'edit-all-projects',

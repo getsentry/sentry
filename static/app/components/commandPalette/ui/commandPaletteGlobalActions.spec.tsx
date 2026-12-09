@@ -107,13 +107,13 @@ describe('GlobalCommandPaletteActions - project settings ordering', () => {
   });
 
   async function drillIntoGeneralSettings() {
-    // Search for "General Settings" so it appears as a clickable action item.
-    // Use "Project Settings" in the pattern to disambiguate from the org-level
-    // "General Settings" entry that also appears in search results.
+    // Search for "General" so it appears as a clickable action item.
+    // Use "Project Settings" in the pattern to disambiguate from the org and
+    // account "General" entries that also appear in search results.
     const input = await screen.findByRole('searchbox', {name: 'Search commands'});
-    await userEvent.type(input, 'General Settings');
+    await userEvent.type(input, 'General');
     await userEvent.click(
-      await screen.findByRole('option', {name: /Project Settings.*General Settings/})
+      await screen.findByRole('option', {name: /Project Settings.*General/})
     );
     // The search query is cleared when drilling in; wait for project options to appear.
     await screen.findByRole('searchbox', {name: 'Search commands'});
@@ -555,7 +555,7 @@ function mockOrgApis(organization: ReturnType<typeof OrganizationFixture>) {
   });
 }
 
-describe('GlobalCommandPaletteActions - settings-v3', () => {
+describe('GlobalCommandPaletteActions - settings scopes', () => {
   function renderPalette(organization: ReturnType<typeof OrganizationFixture>) {
     mockOrgApis(organization);
 
@@ -575,7 +575,7 @@ describe('GlobalCommandPaletteActions - settings-v3', () => {
   }
 
   it('lists account pages under Account Settings', async () => {
-    renderPalette(OrganizationFixture({features: ['settings-v3']}));
+    renderPalette(OrganizationFixture());
 
     const input = await screen.findByRole('searchbox', {name: 'Search commands'});
     await userEvent.type(input, 'Personal Tokens');
@@ -589,7 +589,7 @@ describe('GlobalCommandPaletteActions - settings-v3', () => {
   });
 
   it('titles the organization index page "General"', async () => {
-    renderPalette(OrganizationFixture({features: ['settings-v3']}));
+    renderPalette(OrganizationFixture());
 
     const input = await screen.findByRole('searchbox', {name: 'Search commands'});
     await userEvent.type(input, 'General');
@@ -599,20 +599,6 @@ describe('GlobalCommandPaletteActions - settings-v3', () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('option', {name: /General Settings/})
-    ).not.toBeInTheDocument();
-  });
-
-  it('keeps account pages under Settings without the flag', async () => {
-    renderPalette(OrganizationFixture({features: []}));
-
-    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
-    await userEvent.type(input, 'Personal Tokens');
-
-    expect(
-      await screen.findByRole('option', {name: /Settings.*Personal Tokens/})
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('option', {name: /Account Settings/})
     ).not.toBeInTheDocument();
   });
 });
