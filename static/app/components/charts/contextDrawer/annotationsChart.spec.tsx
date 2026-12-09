@@ -73,6 +73,13 @@ describe('clipFocus', () => {
     });
   });
 
+  it('widens the focus to whole bars', () => {
+    expect(clipFocus({start: 90_000, end: 150_000}, 60_000, timeRange)).toEqual({
+      start: 60_000,
+      end: 180_000,
+    });
+  });
+
   it('drops a focus outside the time range', () => {
     expect(clipFocus({start: -600_000, end: -300_000}, 60_000, timeRange)).toBeNull();
   });

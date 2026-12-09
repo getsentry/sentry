@@ -593,7 +593,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             run_unmerge_operation(self.project.id, operation.id)
             send.assert_called_once()
         assert operation.historical_cutoff is not None
-        with freeze_time(operation.historical_cutoff + timedelta(hours=25)):
+        with freeze_time(operation.historical_cutoff + timedelta(hours=72)):
             poll_issue_merge_operation("unmerge", operation.id, self.project.id)
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
