@@ -80,6 +80,7 @@ const FIELD_OPTION_VALUE = '__field__';
 const FREEFORM_OPTION_VALUE = '__freeform__';
 const FREEFORM_METRIC_TYPE_OPTION_PREFIX = '__freeform_metric_type__:';
 const FREEFORM_METRIC_UNIT_OPTION_PREFIX = '__freeform_metric_unit__:';
+const INVALID_METRIC_NAME_CHARACTERS = /[^\w.]/;
 // Keeps the overlay on the side it opened on (see `freeformPlacement`).
 const NO_FLIP = {mainAxis: false};
 // The widest window Snuba serves at full fidelity (EAP_FULL_FIDELITY_QUERY_DAYS);
@@ -519,11 +520,14 @@ export function MetricSelector({
   const areOptionsCurrent =
     !isFetching && !isFetchingExactName && searchInputValue === debouncedSearch;
   const freeformName =
-    allowFreeformMetric && areOptionsCurrent && !typedNameExists
-      ? getFreeformName(
-          searchInputValue,
-          metricOptions.filter(isMetricSelectorOption).map(option => option.metricName)
-        )
+    allowFreeformMetric &&
+    areOptionsCurrent &&
+    !typedNameExists &&
+    getFreeformName(
+      searchInputValue,
+      metricOptions.filter(isMetricSelectorOption).map(option => option.metricName)
+    ) !== null
+      ? searchInputValue
       : null;
 
   const displayedOptions = useMemo((): MetricSelectorItem[] => {
@@ -607,6 +611,11 @@ export function MetricSelector({
   // Some freeform metric types are invalid, e.g., heatmaps don't support counters
   const getOptionDisabledReason = useCallback(
     (option: MetricSelectorItem): string | undefined => {
+      if (option.kind === 'freeform') {
+        return INVALID_METRIC_NAME_CHARACTERS.test(option.metricName)
+          ? t('Metric names can only contain letters, numbers, underscores, and periods')
+          : undefined;
+      }
       if (!getDisabledOptionReason) {
         return undefined;
       }

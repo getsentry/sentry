@@ -1545,6 +1545,55 @@ describe('MetricSelector', () => {
       expect(onChange).not.toHaveBeenCalled();
     });
 
+    it('disables freeform metric names with characters Relay does not allow', async () => {
+      const onChange = jest.fn();
+      render(
+        <MetricSelector
+          traceMetric={DEFAULT_TRACE_METRIC}
+          onChange={onChange}
+          allowFreeformMetric
+        />,
+        {organization}
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'bar'}));
+      await userEvent.type(
+        await screen.findByPlaceholderText('Search application metrics…'),
+        'checkout-latency ms'
+      );
+      const freeformOption = await screen.findByRole('option', {
+        name: 'checkout-latency ms',
+      });
+      expect(freeformOption).toHaveAttribute('aria-disabled', 'true');
+
+      // Picking it does not advance to the metric type step.
+      await userEvent.click(freeformOption);
+      expect(screen.queryByText(/Choose a metric type for/)).not.toBeInTheDocument();
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('disables freeform metric names with trailing whitespace', async () => {
+      render(
+        <MetricSelector
+          traceMetric={DEFAULT_TRACE_METRIC}
+          onChange={jest.fn()}
+          allowFreeformMetric
+        />,
+        {organization}
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'bar'}));
+      await userEvent.type(
+        await screen.findByPlaceholderText('Search application metrics…'),
+        'checkout.latency '
+      );
+      const freeformOption = await screen.findByRole('option', {
+        name: /checkout\.latency/,
+      });
+      expect(freeformOption).toHaveTextContent('Use freeform metric "checkout.latency "');
+      expect(freeformOption).toHaveAttribute('aria-disabled', 'true');
+    });
+
     it('does not offer a freeform metric unless allowFreeformMetric is set', async () => {
       render(<MetricSelector traceMetric={DEFAULT_TRACE_METRIC} onChange={jest.fn()} />, {
         organization,

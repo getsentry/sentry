@@ -76,13 +76,19 @@ export function FreeformOptionLabel({children}: {children: ReactNode}) {
   return (
     <Flex gap="sm" align="center" minWidth="0">
       <IconAdd size="xs" />
-      <Text ellipsis>{children}</Text>
+      <Text ellipsis variant="inherit">
+        {children}
+      </Text>
     </Flex>
   );
 }
 
 export function FreeformName({name}: {name: string}) {
-  return <Text bold>{`"${name}"`}</Text>;
+  return (
+    <Text bold variant="inherit">
+      {`"${name}"`}
+    </Text>
+  );
 }
 
 export function FreeformTypeDescription({children}: {children: ReactNode}) {
