@@ -13,6 +13,7 @@ from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.security import exposed_token_notices
 from sentry.security.exposed_token_notices import (
     NoticeSummary,
+    PreviewNotQueued,
     send_exposed_token_notices,
     send_preview_notice,
 )
@@ -225,6 +226,21 @@ class ExposedTokenNoticesTest(TestCase):
             assert send_preview_notice(REFERENCE, "security@sentry.io")
 
         assert [m.to for m in mail.outbox] == [["security@sentry.io"]]
+        assert (
+            ExposedTokenRevocation.objects.get().notification_status
+            == ExposedTokenNotificationStatus.PENDING
+        )
+
+    def test_preview_that_cannot_be_queued_raises(self) -> None:
+        plaintext, _ = self.create_org_token(self.organization.id, "ci")
+        self.revoke([plaintext])
+
+        with (
+            patch.object(send_email_control, "delay", side_effect=Exception("broker down")),
+            pytest.raises(PreviewNotQueued),
+        ):
+            send_preview_notice(REFERENCE, "security@sentry.io")
+
         assert (
             ExposedTokenRevocation.objects.get().notification_status
             == ExposedTokenNotificationStatus.PENDING

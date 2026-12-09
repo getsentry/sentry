@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from sentry.models.organizationmapping import OrganizationMapping
 from sentry.security.exposed_token_notices import (
+    PreviewNotQueued,
     send_exposed_token_notices,
     send_preview_notice,
 )
@@ -89,7 +90,7 @@ class Command(BaseCommand):
         if preview_email:
             try:
                 sent = send_preview_notice(reference, preview_email)
-            except ValueError as e:
+            except (ValueError, PreviewNotQueued) as e:
                 raise CommandError(str(e)) from e
             self.stdout.write("Preview sent." if sent else f"No pending notices under {reference}.")
             return
