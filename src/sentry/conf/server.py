@@ -936,6 +936,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.inbox.item_retention",
     "sentry.ingest.consumer.simple_event",
     "sentry.ingest.transaction_clusterer.tasks",
+    "sentry.integrations.bitbucket.tasks",
     "sentry.integrations.bitbucket_server.tasks",
     "sentry.integrations.data_forwarding.tasks",
     "sentry.integrations.github.tasks.link_all_repos",
@@ -1368,6 +1369,10 @@ TASKWORKER_CONTROL_SCHEDULES: ScheduleConfigMap = {
     },
     "find-stale-jira-forge-tokens": {
         "task": "integrations.control:sentry.integrations.jira.tasks.find_stale_forge_tokens",
+        "schedule": crontab("0", "6", "*", "*", "*"),
+    },
+    "find-stale-bitbucket-forge-tokens": {
+        "task": "integrations.control:sentry.integrations.bitbucket.tasks.find_stale_forge_tokens",
         "schedule": crontab("0", "6", "*", "*", "*"),
     },
     "schedule-vsts-integration-subscription-check": {
