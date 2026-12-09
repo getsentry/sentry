@@ -9,32 +9,20 @@ type Props = {
   height?: string;
 };
 
-export function TransitionChart({loading, reloading, height = '200px', children}: Props) {
-  // Transitions are controlled using variables called:
-  // - loading and,
-  // - reloading (also called pending in other apps)
-  //
-  // This component remounts the chart to ensure the stable transition
-  // from one dataset to the next.
-  const [previous, setPrevious] = useState({loading, reloading, key: 1});
+export function TransitionChart({loading, reloading, height, children}: Props) {
+  const [wasReloading, setWasReloading] = useState(reloading);
+  const [finishedReloads, setFinishedReloads] = useState(0);
 
-  let key = previous.key;
-  if (previous.loading !== loading || previous.reloading !== reloading) {
-    const shouldRemount =
-      previous.loading !== loading || (!loading && previous.reloading && !reloading);
-
-    if (shouldRemount) {
-      key += 1;
+  if (wasReloading !== reloading) {
+    setWasReloading(reloading);
+    if (!reloading) {
+      setFinishedReloads(finishedReloads + 1);
     }
-
-    setPrevious({loading, reloading, key});
   }
 
   if (loading && !reloading) {
     return <LoadingPanel height={height} data-test-id="events-request-loading" />;
   }
 
-  // We make use of the key prop to explicitly remount the children
-  // https://react.dev/learn/preserving-and-resetting-state#option-2-resetting-state-with-a-key
-  return <Fragment key={String(key)}>{children}</Fragment>;
+  return <Fragment key={`${loading}-${finishedReloads}`}>{children}</Fragment>;
 }

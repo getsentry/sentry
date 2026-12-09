@@ -74,7 +74,83 @@ describe('TransitionChart', () => {
     expect(onMount).toHaveBeenCalledTimes(2);
   });
 
+  it('does not remount children when re-rendered while loading and reloading', () => {
+    const {rerender} = render(
+      <TransitionChart loading reloading>
+        <Child />
+      </TransitionChart>
+    );
+
+    rerender(
+      <TransitionChart loading reloading>
+        <Child />
+      </TransitionChart>
+    );
+
+    expect(onMount).toHaveBeenCalledTimes(1);
+  });
+
+  it('remounts children each time reloading finishes', () => {
+    const {rerender} = render(
+      <TransitionChart loading={false} reloading>
+        <Child />
+      </TransitionChart>
+    );
+
+    rerender(
+      <TransitionChart loading={false} reloading={false}>
+        <Child />
+      </TransitionChart>
+    );
+
+    rerender(
+      <TransitionChart loading={false} reloading>
+        <Child />
+      </TransitionChart>
+    );
+
+    rerender(
+      <TransitionChart loading={false} reloading={false}>
+        <Child />
+      </TransitionChart>
+    );
+
+    expect(onMount).toHaveBeenCalledTimes(3);
+  });
+
   it('remounts children when loading starts while reloading', () => {
+    const {rerender} = render(
+      <TransitionChart loading={false} reloading>
+        <Child />
+      </TransitionChart>
+    );
+
+    rerender(
+      <TransitionChart loading reloading>
+        <Child />
+      </TransitionChart>
+    );
+
+    expect(onMount).toHaveBeenCalledTimes(2);
+  });
+
+  it('remounts children once when loading and reloading finish together', () => {
+    const {rerender} = render(
+      <TransitionChart loading reloading>
+        <Child />
+      </TransitionChart>
+    );
+
+    rerender(
+      <TransitionChart loading={false} reloading={false}>
+        <Child />
+      </TransitionChart>
+    );
+
+    expect(onMount).toHaveBeenCalledTimes(2);
+  });
+
+  it('remounts children when loading and reloading start together', () => {
     const {rerender} = render(
       <TransitionChart loading={false} reloading={false}>
         <Child />
