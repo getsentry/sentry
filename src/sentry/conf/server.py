@@ -725,6 +725,10 @@ LINEAR_CLIENT_SECRET = ""
 SUPABASE_FOR_SEER_CLIENT_ID = ""
 SUPABASE_FOR_SEER_CLIENT_SECRET = ""
 
+# PlanetScale integration (OAuth app credentials)
+PLANETSCALE_FOR_SEER_CLIENT_ID = ""
+PLANETSCALE_FOR_SEER_CLIENT_SECRET = ""
+
 SOCIAL_AUTH_PIPELINE = (
     "social_auth.backends.pipeline.user.get_username",
     "social_auth.backends.pipeline.social.social_auth_user",
@@ -2883,6 +2887,7 @@ SENTRY_DEFAULT_INTEGRATIONS: tuple[str, ...] = (
     "sentry.integrations.grafana.integration.GrafanaIntegrationProvider",
     "sentry.integrations.linear.integration.LinearIntegrationProvider",
     "sentry.integrations.supabase.integration.SupabaseIntegrationProvider",
+    "sentry.integrations.planetscale.integration.PlanetScaleIntegrationProvider",
     "sentry.integrations.github_copilot.integration.GithubCopilotIntegrationProvider",
     "sentry.integrations.perforce.integration.PerforceIntegrationProvider",
     "sentry.integrations.cursor_origin.integration.CursorOriginIntegrationProvider",
