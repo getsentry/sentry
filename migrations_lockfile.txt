@@ -41,7 +41,7 @@ seer: 0053_drop_seer_workflow_trigger_binding
 
 seer_workflow_outputs: 0001_initial
 
-sentry: 1281_delete_target_sample_rate_project_options
+sentry: 1282_delete_target_sample_rate_project_options
 
 service_accounts: 0008_add_owner_kind
 

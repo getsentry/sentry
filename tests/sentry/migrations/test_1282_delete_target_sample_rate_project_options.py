@@ -6,8 +6,8 @@ from sentry.testutils.cases import TestMigrations
 
 class DeleteTargetSampleRateProjectOptionsTest(TestMigrations):
     app = "sentry"
-    migrate_from = "1280_add_has_ai_conversations_project_flag"
-    migrate_to = "1281_delete_target_sample_rate_project_options"
+    migrate_from = "1281_custominboundfilter_notes"
+    migrate_to = "1282_delete_target_sample_rate_project_options"
 
     def setup_initial_state(self) -> None:
         self.other_project = self.create_project(organization=self.organization)

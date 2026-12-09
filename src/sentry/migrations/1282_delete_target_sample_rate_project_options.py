@@ -42,7 +42,7 @@ class Migration(CheckedMigration):
     is_post_deployment = True
 
     dependencies = [
-        ("sentry", "1280_add_has_ai_conversations_project_flag"),
+        ("sentry", "1281_custominboundfilter_notes"),
     ]
 
     operations = [
