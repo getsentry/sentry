@@ -162,26 +162,27 @@ def trigger_action(
         )
         raise ValueError("Exactly one of event_id or activity_id must be provided")
 
-    if detector_id is not None:
-        detector = Detector.objects.get_or_none(id=detector_id)
-        if detector is None:
-            logger.info(
-                "workflow_engine.action.detector_deleted", extra={"detector_id": detector_id}
-            )
-            return
-
-    else:
-        detector = get_preferred_detector(event_data)
-
-    metrics.incr(
-        "workflow_engine.tasks.trigger_action_task_started",
-        tags={"action_type": action.type, "detector_type": detector.type},
-        sample_rate=1.0,
-    )
     # Set up a timeout grouping context because we want to make sure any Sentry timeout reporting
     # in this scope is grouped properly.
     with timeout_grouping_context(action.type), action_context_scope(ActionSource.SYSTEM):
         try:
+            if detector_id is None:
+                detector = get_preferred_detector(event_data)
+            else:
+                selected_detector = Detector.objects.get_or_none(id=detector_id)
+                if selected_detector is None:
+                    logger.info(
+                        "workflow_engine.action.detector_deleted",
+                        extra={"detector_id": detector_id},
+                    )
+                    return
+                detector = selected_detector
+
+            metrics.incr(
+                "workflow_engine.tasks.trigger_action_task_started",
+                tags={"action_type": action.type, "detector_type": detector.type},
+                sample_rate=1.0,
+            )
             action.trigger(
                 event_data,
                 notification_uuid=notification_uuid,
