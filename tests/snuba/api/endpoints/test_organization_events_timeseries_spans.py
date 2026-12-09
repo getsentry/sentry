@@ -3721,7 +3721,7 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
         assert cache_reads[1] is not None
         assert first.data["meta"]["isCached"] is False
         assert second.data["meta"]["isCached"] is True
-        assert cache_set.call_args.kwargs["timeout"] == 24 * 60 * 60
+        assert cache_set.call_args.kwargs["timeout"] == 4 * 60 * 60
         assert first.data["timeSeries"] == second.data["timeSeries"]
         assert [
             row["value"]

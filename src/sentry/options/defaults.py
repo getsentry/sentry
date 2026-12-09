@@ -4967,6 +4967,15 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# How long a series stays in the incremental events-timeseries cache, in seconds. Every
+# write renews it, so a chart that keeps refreshing stays cached.
+register(
+    "explore.incremental-timeseries.cache-ttl-seconds",
+    type=Int,
+    default=4 * 60 * 60,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 register(
     "integrations.client.disable_retries",
     default=False,
