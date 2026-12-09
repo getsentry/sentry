@@ -18,6 +18,7 @@ from sentry.notebooks.services.notebooks import (
 )
 from sentry.viewer_context import ActorId, ActorType, viewer_context_scope
 from sentry.workflow_engine.models import Detector
+from sentry.workflow_engine.types import DetectorType
 
 if TYPE_CHECKING:
     from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
@@ -113,6 +114,7 @@ def get_or_create_anomaly_notebook(
     """The detector notebook for one anomaly run. The bool is True when it was created."""
     if not Detector.objects.filter(
         id=anomaly.detector_id,
+        type=DetectorType.ANOMALY_DETECTION,
         project__organization_id=organization.id,
         project_id__in=anomaly.project_ids,
     ).exists():
