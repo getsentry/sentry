@@ -18,6 +18,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
 from sentry.api.bases import OrganizationEventPermission
 from sentry.api.bases.organization import OrganizationEndpoint
+from sentry.api.exceptions import ConflictError
 from sentry.api.helpers.group_index import (
     build_query_params_from_request,
     calculate_stats_period,
@@ -42,6 +43,7 @@ from sentry.api.utils import (
 )
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
+    RESPONSE_CONFLICT,
     RESPONSE_FORBIDDEN,
     RESPONSE_NO_CONTENT,
     RESPONSE_NOT_FOUND,
@@ -427,6 +429,7 @@ class OrganizationGroupIndexEndpoint(OrganizationEndpoint):
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
+            409: RESPONSE_CONFLICT,
         },
         examples=IssueExamples.ORGANIZATION_GROUP_INDEX_PUT,
     )
@@ -475,6 +478,7 @@ class OrganizationGroupIndexEndpoint(OrganizationEndpoint):
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
+            409: RESPONSE_CONFLICT,
         },
     )
     @track_slo_response("workflow")
@@ -495,6 +499,8 @@ class OrganizationGroupIndexEndpoint(OrganizationEndpoint):
 
         try:
             return schedule_tasks_to_delete_groups(request, projects, organization.id, search_fn)
+        except ConflictError:
+            raise
         except Exception:
             logger.exception("Error scheduling tasks to delete groups")
             return Response({"detail": "Error deleting groups"}, status=500)

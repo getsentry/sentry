@@ -1,7 +1,11 @@
+from datetime import timedelta
 from unittest.mock import patch
 
+import pytest
 from rest_framework.response import Response
 
+from sentry.api.utils import ServiceUnavailable
+from sentry.issues.endpoints.group_hashes import dispatch_new_unmerge
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
@@ -10,7 +14,10 @@ from sentry.issues.models.issuemergeoperation import (
 from sentry.models.group import Group, GroupStatus
 from sentry.models.grouphash import GroupHash
 from sentry.models.grouptombstone import GroupTombstone
-from sentry.tasks.maintain_issue_merge_and_unmerge_operations import poll_issue_merge_operation
+from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
+    maintain_issue_merge_and_unmerge_operations,
+    poll_issue_merge_operation,
+)
 from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source_group_records
 from sentry.tasks.run_unmerge_operation import run_unmerge_operation
 from sentry.testutils.cases import APITestCase, SnubaTestCase
@@ -167,6 +174,9 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
 
     def test_delete_source_during_refresh(self) -> None:
         destination = self.create_group()
+        self.create_issue_unmerge_operation(
+            self.source.id, [self.hashes[1]], status=OperationStatus.NEEDS_ATTENTION
+        )
         operation = self.create_issue_unmerge_operation(
             self.source.id,
             [self.hashes[0]],
@@ -226,16 +236,125 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             destination_group_id=self.create_group().id,
             status=OperationStatus.REFRESHING_SOURCE,
         )
-        with self.feature(FLAGS):
+
+        def assert_both_pending(project_id: int, group_ids: list[int], transaction_id: str) -> None:
+            assert (
+                Group.objects.filter(
+                    id__in=[self.source.id, other.id], status=GroupStatus.PENDING_DELETION
+                ).count()
+                == 2
+            )
+
+        with (
+            self.feature(FLAGS),
+            patch(
+                "sentry.api.helpers.group_index.delete.schedule_group_deletion_tasks",
+                side_effect=assert_both_pending,
+            ) as schedule,
+        ):
             response = self.client.delete(
                 f"{self.issues}?project={self.project.id}&project={project.id}&id={self.source.id}&id={other.id}"
             )
         assert response.status_code == 204, response.data
+        assert schedule.call_count == 2
         other.refresh_from_db()
         self.source.refresh_from_db()
         refreshing.refresh_from_db()
         assert self.source.status == other.status == GroupStatus.PENDING_DELETION
         assert refreshing.status == OperationStatus.COMPLETE
+
+    def test_conflict_on_bulk_delete_preserves_every_issue(self) -> None:
+        project = self.create_project(organization=self.organization, teams=[self.team])
+        other = self.create_group(project=project)
+        refresh = self.create_issue_unmerge_operation(
+            self.source.id,
+            [self.hashes[0]],
+            status=OperationStatus.REFRESHING_SOURCE,
+            destination_group_id=self.create_group().id,
+        )
+        self.create_issue_unmerge_operation(other.id, ["a" * 32], project=project)
+        project_issues = f"/api/0/projects/{self.organization.slug}/{project.slug}/issues/"
+        with (
+            self.feature(FLAGS),
+            patch(
+                "sentry.api.helpers.group_index.delete.schedule_group_deletion_tasks"
+            ) as schedule,
+        ):
+            assert (
+                self.client.delete(f"{self.issues}?id={self.source.id}&id={other.id}").status_code
+                == 409
+            )
+            assert self.client.delete(f"{project_issues}?id={other.id}").status_code == 409
+            schedule.assert_not_called()
+        refresh.refresh_from_db()
+        self.source.refresh_from_db()
+        other.refresh_from_db()
+        assert refresh.status == OperationStatus.REFRESHING_SOURCE
+        assert self.source.status == other.status == GroupStatus.UNRESOLVED
+
+    def test_reprocessing_replacement_is_protected_until_original_is_gone(self) -> None:
+        original = self.create_group(status=GroupStatus.REPROCESSING)
+        self.source.update(data={"_reprocessing_old_group_id": original.id})
+        with self.feature(FLAGS):
+            assert self.client.put(f"{self.url}?id={self.hashes[0]}").status_code == 409
+            assert self.client.delete(f"{self.issues}{self.source.id}/").status_code == 409
+            other = self.create_group(first_seen=before_now(days=5))
+            response = self.client.put(
+                f"{self.issues}?id={self.source.id}&id={other.id}", {"merge": True}, format="json"
+            )
+            assert response.status_code == 409
+            original.delete()
+            assert self.client.delete(f"{self.issues}{self.source.id}/").status_code == 202
+
+    def test_recovery_dispatches_an_accepted_unmerge_after_enqueue_failure(self) -> None:
+        with self.feature(FLAGS), self.options({"issues.merge-recovery.batch-size": 5}):
+            with (
+                patch.object(
+                    run_unmerge_operation, "delay", side_effect=RuntimeError("enqueue failed")
+                ),
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                response = self.client.put(f"{self.url}?id={self.hashes[0]}")
+            assert response.status_code == 202
+            operation = IssueUnmergeOperation.objects.get(id=response.data["operation"]["id"])
+            assert operation.status == OperationStatus.QUEUED
+            operation.update(date_updated=before_now(minutes=11))
+            with patch.object(run_unmerge_operation, "delay") as dispatch:
+                maintain_issue_merge_and_unmerge_operations()
+                dispatch.assert_called_once_with(self.project.id, operation.id)
+
+    def test_enqueue_failure_without_recovery_allows_a_fresh_request(self) -> None:
+        operation = self.create_issue_unmerge_operation(self.source.id, [self.hashes[0]])
+        with (
+            self.options({"issues.merge-recovery.batch-size": 0}),
+            patch.object(
+                run_unmerge_operation, "delay", side_effect=RuntimeError("enqueue failed")
+            ),
+            pytest.raises(ServiceUnavailable),
+        ):
+            dispatch_new_unmerge(operation)
+        run_unmerge_operation(self.project.id, operation.id)
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.destination_group_id is None
+        with self.feature(FLAGS), patch.object(run_unmerge_operation, "delay"):
+            assert self.client.put(f"{self.url}?id={self.hashes[0]}").status_code == 202
+
+    def test_enqueue_error_after_worker_claim_preserves_running_operation(self) -> None:
+        operation = self.create_issue_unmerge_operation(self.source.id, [self.hashes[0]])
+
+        def deliver_then_fail(project_id: int, operation_id: int) -> None:
+            assert operation.claim(lease_duration=timedelta(minutes=10)) is not None
+            raise RuntimeError("delivery acknowledgement lost")
+
+        with (
+            self.options({"issues.merge-recovery.batch-size": 0}),
+            patch.object(run_unmerge_operation, "delay", side_effect=deliver_then_fail),
+        ):
+            dispatch_new_unmerge(operation)
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.MOVING
+        assert operation.worker_token is not None
 
     def test_pending_hashes_paginate_once_with_and_without_event(self) -> None:
         event = self.store_event(data={"message": "has event"}, project_id=self.project.id)
@@ -253,10 +372,10 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             first = self.client.get(url)
             second = self.client.get(url + "&cursor=0:1:0")
             assert first.status_code == second.status_code == 200
-            assert first.data[0]["id"] == missing
-            assert first.data[0]["latestEvent"] is None
-            assert second.data[0]["id"] == existing
-            assert second.data[0]["latestEvent"]["id"] == event.event_id
+            assert first.data[0]["id"] == existing
+            assert first.data[0]["latestEvent"]["id"] == event.event_id
+            assert second.data[0]["id"] == missing
+            assert second.data[0]["latestEvent"] is None
             for response in (first, second):
                 assert response.data[0]["pendingOperation"] == {"id": str(op.id), "kind": "merge"}
             assert self.client.get(url + "&cursor=0:2:0").data == []
@@ -264,6 +383,20 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             rows = self.client.get(url).data
             assert [r["id"] for r in rows] == [existing]
             assert "pendingOperation" not in rows[0]
+
+    def test_pending_hashes_paginate_before_any_events_arrive(self) -> None:
+        destination = self.create_group(project=self.project)
+        hashes = ["a" * 32, "b" * 32]
+        self.create_issue_merge_operation(
+            [self.source.id], destination.id, source_hashes_at_acceptance=hashes
+        )
+        url = f"{self.issues}{destination.id}/hashes/?full=0&per_page=1"
+        with self.feature(FLAGS):
+            for offset, fingerprint in enumerate(hashes):
+                [row] = self.client.get(f"{url}&cursor=0:{offset}:0").data
+                assert row["id"] == fingerprint
+                assert row["latestEvent"] is None
+            assert self.client.get(f"{url}&cursor=0:2:0").data == []
 
     def test_pending_unmerge_stays_visible_after_hash_moves(self) -> None:
         event = self.store_event(data={"message": "selected"}, project_id=self.project.id)
@@ -316,7 +449,15 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             run_unmerge_operation(self.project.id, op.id)
         op.refresh_from_db()
         selected.refresh_from_db()
-        assert op.status == OperationStatus.UNABLE_TO_START
+        assert op.status == OperationStatus.NEEDS_ATTENTION
         assert op.destination_group_id is None
         assert selected.group_id == source.id
         assert selected.state == GroupHash.State.UNLOCKED
+        with self.feature(FLAGS), patch.object(run_unmerge_operation, "delay"):
+            url = f"{self.issues}{source.id}/hashes/"
+            assert "pendingOperation" not in self.client.get(url + "?full=0").data[0]
+            assert self.client.put(f"{url}?id={selected.hash}").status_code == 409
+            other.update(group=source)
+            retry = self.client.put(f"{url}?id={selected.hash}")
+            assert retry.status_code == 202
+            assert retry.data["operation"]["id"] != str(op.id)

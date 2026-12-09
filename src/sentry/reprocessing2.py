@@ -104,7 +104,11 @@ from sentry import models, nodestore, options, quotas
 from sentry.attachments import CachedAttachment, attachment_cache, store_attachments_for_event
 from sentry.deletions.defaults.group import DIRECT_GROUP_RELATED_MODELS
 from sentry.ingest.event_payload import get_event_payload_transport
-from sentry.issues.merge_conflicts import check_move_conflicts, merge_conflict_checks_enabled
+from sentry.issues.merge_conflicts import (
+    check_move_conflicts,
+    lock_groups_for_move,
+    merge_conflict_checks_enabled,
+)
 from sentry.models.eventattachment import V1_PREFIX, V2_PREFIX, EventAttachment
 from sentry.models.files.utils import get_storage
 from sentry.models.project import Project
@@ -619,7 +623,8 @@ def start_group_reprocessing(
         project = group.project
         if merge_conflict_checks_enabled(project):
             # A merge or unmerge may have started since reprocessing was queued.
-            group = models.Group.objects.select_for_update().get(id=group_id, project_id=project_id)
+            lock_groups_for_move(project_id, [group_id])
+            group.refresh_from_db()
             check_move_conflicts(project_id, [group_id])
         organization = project.organization
         group_first_seen = group.first_seen

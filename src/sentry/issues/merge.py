@@ -23,7 +23,9 @@ from sentry.types.activity import ActivityType
 
 
 class MergedGroup(TypedDict):
-    operation: NotRequired[OperationReceipt]
+    operation: NotRequired[
+        Annotated[OperationReceipt, ApiDescription("The recorded merge operation")]
+    ]
     parent: Annotated[str, ApiDescription("ID of the issue the other issues were merged into")]
     children: Annotated[
         list[str], ApiDescription("IDs of the issues that were merged into the parent issue")

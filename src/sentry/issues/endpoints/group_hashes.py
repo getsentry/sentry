@@ -1,14 +1,17 @@
+import logging
 from collections.abc import Sequence
 from functools import partial
 from typing import Annotated, NotRequired, TypedDict
 
 from django.contrib.auth.models import AnonymousUser
 from django.db import router, transaction
+from django.db.models.functions import Now
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from sentry import options
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
@@ -21,6 +24,7 @@ from sentry.api.serializers.models.event import (
     EventSerializerResponse,
     SimpleEventSerializerResponse,
 )
+from sentry.api.utils import ServiceUnavailable
 from sentry.apidocs.constants import (
     RESPONSE_FORBIDDEN,
     RESPONSE_NOT_FOUND,
@@ -48,7 +52,7 @@ from sentry.issues.merge_tracking import (
     uses_resumable_merge,
     uses_resumable_unmerge,
 )
-from sentry.issues.models.issuemergeoperation import IssueUnmergeOperation
+from sentry.issues.models.issuemergeoperation import IssueUnmergeOperation, OperationStatus
 from sentry.models.group import Group
 from sentry.models.grouphash import GroupHash
 from sentry.service_accounts.principal import ServiceAccountPrincipal
@@ -58,15 +62,35 @@ from sentry.tasks.unmerge import start_unmerge
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
 from sentry.utils import metrics
-from sentry.utils.safe import safe_execute
+from sentry.utils.iterators import chunked
 from sentry.utils.snuba import raw_query
+
+logger = logging.getLogger(__name__)
 
 
 def dispatch_new_unmerge(operation: IssueUnmergeOperation) -> None:
     log_operation(
         operation, "issue_unmerge.operation_created", fingerprint_count=len(operation.group_hashes)
     )
-    run_unmerge_operation.delay(operation.project_id, operation.id)
+    try:
+        run_unmerge_operation.delay(operation.project_id, operation.id)
+    except Exception:
+        logger.exception(
+            "issue_unmerge.dispatch_failed",
+            extra={"project_id": operation.project_id, "operation_id": operation.id},
+        )
+        if options.get("issues.merge-recovery.batch-size") > 0:
+            return  # Maintenance retries queued operations after the dispatch grace period.
+        # The broker may have accepted the task before reporting an error. Only close
+        # the request if a worker has yet to claim it.
+        if IssueUnmergeOperation.objects.filter(
+            project_id=operation.project_id,
+            id=operation.id,
+            status=OperationStatus.QUEUED,
+            worker_token__isnull=True,
+            destination_group_id__isnull=True,
+        ).update(status=OperationStatus.NEEDS_ATTENTION, date_updated=Now()):
+            raise ServiceUnavailable() from None
 
 
 class GroupHashesResult(TypedDict):
@@ -170,26 +194,32 @@ class GroupHashesEndpoint(GroupEndpoint):
         )
 
         def page_with_pending(offset: int, limit: int) -> list[dict[str, str]]:
-            # Pending rows come first, even before Snuba has any events on this issue.
-            # Exclude them from the ordinary pages so each fingerprint appears only once.
-            hashes = sorted(pending)[offset : offset + limit]
-            page = []
-            if hashes:
-                events = {
-                    row["primary_hash"]: row
-                    for row in data_fn(
-                        conditions=[["primary_hash", "IN", hashes]], offset=0, limit=len(hashes)
+            # Clients that only display hashes with events must be able to reach them
+            # all before the eventless pending hashes start.
+            page = data_fn(offset=offset, limit=limit)
+            if len(page) == limit:
+                return page
+            missing = set(pending).difference(row["primary_hash"] for row in page)
+            if offset:
+                for hashes in chunked(sorted(missing), 500):
+                    found = data_fn(
+                        conditions=[["primary_hash", "IN", hashes]],
+                        selected_columns=["primary_hash"],
+                        aggregations=[],
+                        orderby=[],
+                        limit=len(hashes),
                     )
-                }
-                page = [events.get(h, {"primary_hash": h}) for h in hashes]
-            if len(page) < limit:
-                page.extend(
-                    data_fn(
-                        conditions=[["primary_hash", "NOT IN", list(pending)]],
-                        offset=max(0, offset - len(pending)),
-                        limit=limit - len(page),
-                    )
+                    missing.difference_update(row["primary_hash"] for row in found)
+            skip = 0
+            if missing and offset and not page:
+                # The cursor may already be partway through the eventless hashes.
+                [total] = data_fn(
+                    aggregations=[("uniqExact", "primary_hash", "total")], groupby=[], orderby=[]
                 )
+                skip = max(0, offset - total["total"])
+            page.extend(
+                {"primary_hash": h} for h in sorted(missing)[skip : skip + limit - len(page)]
+            )
             return page
 
         handle_results = partial(
@@ -228,6 +258,9 @@ class GroupHashesEndpoint(GroupEndpoint):
             409: OpenApiResponse(
                 description="The requested fingerprints are unavailable. With conflict checks enabled, this also covers a conflicting operation or a selection that would leave the source issue without a fingerprint."
             ),
+            503: OpenApiResponse(
+                description="The unmerge could not be queued. The request can be retried."
+            ),
         },
     )
     @deprecated(
@@ -261,7 +294,7 @@ class GroupHashesEndpoint(GroupEndpoint):
                     group, sorted(hashes), get_creator_reference(request)
                 )
                 transaction.on_commit(
-                    partial(safe_execute, dispatch_new_unmerge, operation),
+                    partial(dispatch_new_unmerge, operation),
                     using=db,
                 )
         else:

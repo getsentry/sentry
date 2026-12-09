@@ -37,6 +37,7 @@ from sentry.api.serializers.models.groupactionlogentry import get_serialized_act
 from sentry.apidocs.constants import (
     RESPONSE_ACCEPTED,
     RESPONSE_BAD_REQUEST,
+    RESPONSE_CONFLICT,
     RESPONSE_FORBIDDEN,
     RESPONSE_NOT_FOUND,
     RESPONSE_UNAUTHORIZED,
@@ -541,6 +542,7 @@ class GroupDetailsEndpoint(GroupEndpoint):
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
+            409: RESPONSE_CONFLICT,
         },
     )
     @deprecated(
@@ -555,7 +557,7 @@ class GroupDetailsEndpoint(GroupEndpoint):
         from sentry.utils import snuba
 
         try:
-            delete_group_list(request, group.project, [group], "delete")
+            delete_group_list(request, [group.project], [group])
 
             metrics.incr(
                 "group.delete.http_response",

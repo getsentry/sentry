@@ -147,17 +147,15 @@ def run_unmerge_operation(
         except StaleOperationBatch:
             return
         except (Group.DoesNotExist, UnmergeHashesUnavailable) as exc:
-            if operation.destination_group_id is None:
-                status, event = OperationStatus.UNABLE_TO_START, "issue_unmerge.unable_to_start"
-            else:
-                status, event = OperationStatus.NEEDS_ATTENTION, "issue_unmerge.needs_attention"
-            if release_claim(operation, token, status):
+            if release_claim(operation, token, OperationStatus.NEEDS_ATTENTION):
                 reason = (
                     "hashes_unavailable"
                     if isinstance(exc, UnmergeHashesUnavailable)
                     else "group_missing"
                 )
-                log_operation(operation, event, level=logging.WARNING, reason=reason)
+                log_operation(
+                    operation, "issue_unmerge.needs_attention", level=logging.WARNING, reason=reason
+                )
             return
         if more:
             run_unmerge_operation.delay(project_id, operation_id, str(token))
