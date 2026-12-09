@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest import mock
 
@@ -7,12 +7,13 @@ from django.http import QueryDict
 
 from sentry.api.helpers.timeseries_cache import (
     TimeseriesCache,
-    add_cache_time_filter,
     cache_candidate,
     complete_through_cache_key,
     create_cache_key,
+    drop_cached_series,
     inspect_cached_series,
     merge_from_for_cached_series,
+    read_timeseries_cache,
     read_top_events_cache,
     top_events_cache_key,
     update_complete_through_cache,
@@ -22,51 +23,116 @@ from sentry.search.eap.types import AdditionalQueries, EAPResponse
 from sentry.search.events.types import SnubaParams
 from sentry.snuba import discover
 from sentry.snuba.spans_rpc import Spans
+from sentry.testutils.helpers.datetime import freeze_time
+
+NOW = datetime(2024, 1, 2, 12, 0, 0, tzinfo=timezone.utc)
+
+
+def stats_period_request() -> Any:
+    query = QueryDict(mutable=True)
+    query["statsPeriod"] = "6h"
+    return mock.Mock(GET=query)
+
+
+def absolute_request() -> Any:
+    query = QueryDict(mutable=True)
+    query["start"] = "2024-01-02T06:00:00"
+    query["end"] = "2024-01-02T12:00:00"
+    return mock.Mock(GET=query)
+
+
+def window_ending(end: datetime) -> SnubaParams:
+    return SnubaParams(start=end - timedelta(hours=6), end=end)
 
 
 def test_legacy_dataset_is_not_cache_candidate() -> None:
-    query = QueryDict(mutable=True)
-    query["statsPeriod"] = "6h"
-    request = mock.Mock(GET=query)
-    assert not cache_candidate(
-        request,
-        discover,
-        None,
-        AdditionalQueries(),
-    )
-    assert cache_candidate(
-        request,
-        Spans,
-        None,
-        AdditionalQueries(),
-    )
+    request = stats_period_request()
+    params = window_ending(NOW)
+    assert not cache_candidate(request, discover, None, AdditionalQueries(), params, 60)
+    assert cache_candidate(request, Spans, None, AdditionalQueries(), params, 60)
 
 
 def test_additional_query_is_not_cache_candidate() -> None:
-    query = QueryDict(mutable=True)
-    query["statsPeriod"] = "6h"
-    request = mock.Mock(GET=query)
     assert not cache_candidate(
-        request,
+        stats_period_request(),
         Spans,
         None,
         AdditionalQueries(span=["is_starred_transaction:true"]),
+        window_ending(NOW),
+        60,
     )
 
 
 @pytest.mark.parametrize(
-    ("query", "expected"),
+    ("end", "rollup", "expected"),
     [
-        ("", "timestamp:>=2024-01-01T00:00:00Z"),
-        (
-            "transaction:foo OR transaction:bar",
-            "(transaction:foo OR transaction:bar) timestamp:>=2024-01-01T00:00:00Z",
-        ),
+        pytest.param(NOW, 60, True, id="ends now"),
+        pytest.param(NOW - timedelta(seconds=16), 60, True, id="ends seconds ago"),
+        pytest.param(NOW + timedelta(minutes=5), 60, True, id="ends in the future"),
+        pytest.param(NOW - timedelta(seconds=90), 30, True, id="ingestion delay is the minimum"),
+        pytest.param(NOW - timedelta(minutes=2), 60, True, id="two buckets ago"),
+        pytest.param(NOW - timedelta(minutes=3), 60, False, id="three buckets ago"),
+        pytest.param(NOW - timedelta(hours=1), 1800, True, id="two large buckets ago"),
+        pytest.param(NOW - timedelta(days=1), 3600, False, id="ends yesterday"),
     ],
 )
-def test_cache_time_filter_parenthesizes_or_queries(query: str, expected: str) -> None:
-    start = datetime(2024, 1, 1, tzinfo=timezone.utc)
-    assert add_cache_time_filter(query, start) == expected
+def test_absolute_window_is_cache_candidate_when_it_ends_near_now(
+    end: datetime, rollup: int, expected: bool
+) -> None:
+    with freeze_time(NOW):
+        candidate = cache_candidate(
+            absolute_request(), Spans, None, AdditionalQueries(), window_ending(end), rollup
+        )
+    assert candidate is expected
+
+
+@mock.patch("sentry.api.helpers.timeseries_cache.sentry_sdk.set_attribute")
+def test_ends_near_now_sets_attribute(set_attribute: mock.MagicMock) -> None:
+    with freeze_time(NOW):
+        assert cache_candidate(
+            absolute_request(), Spans, None, AdditionalQueries(), window_ending(NOW), 60
+        )
+    set_attribute.assert_called_once_with("query.cache.ends_near_now", "true")
+
+
+@mock.patch("sentry.api.helpers.timeseries_cache.sentry_sdk.set_attribute")
+def test_stats_period_does_not_set_ends_near_now(set_attribute: mock.MagicMock) -> None:
+    with freeze_time(NOW):
+        assert cache_candidate(
+            stats_period_request(), Spans, None, AdditionalQueries(), window_ending(NOW), 60
+        )
+    set_attribute.assert_not_called()
+
+
+def test_stats_period_is_cache_candidate_whatever_the_end() -> None:
+    with freeze_time(NOW):
+        assert cache_candidate(
+            stats_period_request(),
+            Spans,
+            None,
+            AdditionalQueries(),
+            window_ending(NOW - timedelta(days=1)),
+            60,
+        )
+
+
+def test_recent_absolute_window_still_needs_a_cacheable_query() -> None:
+    params = window_ending(NOW)
+    with freeze_time(NOW):
+        assert not cache_candidate(
+            absolute_request(), discover, None, AdditionalQueries(), params, 60
+        )
+        assert not cache_candidate(
+            absolute_request(), Spans, timedelta(days=1), AdditionalQueries(), params, 60
+        )
+        assert not cache_candidate(
+            absolute_request(),
+            Spans,
+            None,
+            AdditionalQueries(span=["is_starred_transaction:true"]),
+            params,
+            60,
+        )
 
 
 @pytest.mark.parametrize(
@@ -142,7 +208,7 @@ def test_inspect_cached_series_reads_complete_through_sibling() -> None:
 
     def fake_get(key: str, *args: Any, **kwargs: Any) -> Any:
         if key == cache_key:
-            return rows
+            return {"rows": rows, "routing_hint": "hint"}
         if key == complete_through_cache_key(cache_key):
             return 1480
         return None
@@ -164,7 +230,7 @@ def test_inspect_cached_series_falls_back_without_complete_through() -> None:
 
     def fake_get(key: str, *args: Any, **kwargs: Any) -> Any:
         if key == cache_key:
-            return rows
+            return {"rows": rows, "routing_hint": "hint"}
         return None
 
     with mock.patch("sentry.api.helpers.timeseries_cache.default_cache.get", side_effect=fake_get):
@@ -172,6 +238,69 @@ def test_inspect_cached_series_falls_back_without_complete_through() -> None:
 
     assert state.merge_from == rows[-3]["time"]
     assert filter_start == datetime.fromtimestamp(rows[-3]["time"], tz=timezone.utc)
+
+
+@pytest.mark.parametrize(
+    ("row_count", "start", "stored_hint", "expected_hint", "expected_filter_start"),
+    [
+        pytest.param(10, 1000, "hint", "hint", 1420, id="refresh reads the stored tier"),
+        pytest.param(3, 1000, "hint", "hint", None, id="full query reads the stored tier"),
+        pytest.param(10, 940, "hint", None, None, id="earlier start picks a new tier"),
+        pytest.param(10, 1000, None, None, None, id="no stored hint runs a full query"),
+    ],
+)
+def test_read_timeseries_cache_routing_hint(
+    row_count: int,
+    start: int,
+    stored_hint: str | None,
+    expected_hint: str | None,
+    expected_filter_start: int | None,
+) -> None:
+    rows = [{"time": 1000 + 60 * index, "count()": index} for index in range(row_count)]
+    params = SnubaParams(
+        start=datetime.fromtimestamp(start, tz=timezone.utc),
+        end=datetime.fromtimestamp(1600, tz=timezone.utc),
+    )
+
+    def fake_get(key: str, *args: Any, **kwargs: Any) -> Any:
+        if key.startswith("incremental_timeseries:"):
+            return {"rows": rows, "routing_hint": stored_hint}
+        return None
+
+    with mock.patch("sentry.api.helpers.timeseries_cache.default_cache.get", side_effect=fake_get):
+        loaded = read_timeseries_cache(
+            disabled_reason=None,
+            request=stats_period_request(),
+            dataset=Spans,
+            rollup=60,
+            top_events=0,
+            comparison_delta=None,
+            snuba_params=params,
+            additional_queries=AdditionalQueries(),
+        )
+
+    assert loaded.routing_hint == expected_hint
+    assert loaded.filter_start == (
+        datetime.fromtimestamp(expected_filter_start, tz=timezone.utc)
+        if expected_filter_start is not None
+        else None
+    )
+
+
+def test_drop_cached_series() -> None:
+    loaded = TimeseriesCache(
+        candidate=True,
+        cache_key="incremental_timeseries:test",
+        cached=[{"time": 1000, "count()": 1}],
+        cached_timestamps=[1000],
+        filter_start=datetime.fromtimestamp(1000, tz=timezone.utc),
+        merge_from=1000,
+        routing_hint="hint",
+    )
+
+    assert drop_cached_series(loaded) == TimeseriesCache(
+        candidate=True, cache_key="incremental_timeseries:test"
+    )
 
 
 @pytest.mark.parametrize(
@@ -296,7 +425,7 @@ def test_read_top_events_cache(
     cache_key = "incremental_timeseries:test"
     top_events: EAPResponse = {
         "data": [{"transaction": "foo"}, {"transaction": "bar"}],
-        "meta": {"fields": {}},
+        "meta": {"fields": {}, "routing_hint": "hint"},
         "confidence": [],
     }
     rows = [{"time": 1000 + 60 * index, "count()": index} for index in range(10)]
@@ -305,7 +434,10 @@ def test_read_top_events_cache(
         end=datetime.fromtimestamp(1600, tz=timezone.utc),
     )
     stored = {
-        top_events_cache_key(cache_key, top_events, ["transaction"], result_key): rows
+        top_events_cache_key(cache_key, top_events, ["transaction"], result_key): {
+            "rows": rows,
+            "routing_hint": "hint",
+        }
         for result_key in cached_series
     }
 
@@ -333,3 +465,5 @@ def test_read_top_events_cache(
         series_cache.filter_start == expected_filter_start
         for series_cache in series_caches.values()
     )
+    # Top events don't pin a tier.
+    assert all(series_cache.routing_hint is None for series_cache in series_caches.values())

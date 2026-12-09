@@ -114,6 +114,26 @@ Pass `sort` to show the current direction, and either `handleSortClick` or `to` 
   <SortableDemo />
 </Storybook.Demo>
 
+## Custom Header Cells
+
+`Table.HeaderCell` truncates its content to one line.
+For anything else, such as controls, wrapped text, or a timeline, use `Table.CustomHeaderCell`.
+It has no padding or text styles, and can be styled to span columns.
+
+```jsx
+const TimelineHeaderCell = styled(Table.CustomHeaderCell)`
+  grid-column: 2 / -1;
+  padding: 0 ${p => p.theme.space.xl};
+`;
+
+<Table.HeaderRow>
+  <Table.HeaderCell>Name</Table.HeaderCell>
+  <TimelineHeaderCell>
+    <TimelineLabels />
+  </TimelineHeaderCell>
+</Table.HeaderRow>;
+```
+
 ## Density
 
 `compressed` tables use small text, a shorter header, and tight cell padding, which suits long, scannable lists.

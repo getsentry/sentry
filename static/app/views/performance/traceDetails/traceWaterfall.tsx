@@ -109,6 +109,12 @@ export interface TraceWaterfallProps {
    * and pass `scrollToNode` to focus a span instead of relying on `?node=`.
    */
   disableUrlSync?: boolean;
+  /**
+   * Whether the row that `scrollToNode` targets takes keyboard focus on load. Defaults to true.
+   * Embeds that share the page with other content set it to false, so loading the waterfall
+   * does not pull focus away from whatever the user is doing.
+   */
+  focusTargetOnLoad?: boolean;
   // If set to true, the entire waterfall will not render if it is empty.
   hideIfNoData?: boolean;
   replayTraces?: ReplayTrace[];
@@ -130,6 +136,7 @@ const zoomQueryParsers = {
 
 export function TraceWaterfall(props: TraceWaterfallProps) {
   const disableUrlSync = props.disableUrlSync ?? false;
+  const focusTargetOnLoad = props.focusTargetOnLoad ?? true;
   const api = useApi();
   const routerLocation = useLocation();
   const navigate = useNavigate();
@@ -512,6 +519,10 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
       viewManager.scrollToRow(index, 'center');
       viewManager.row_measurer.on('row measure end', onTargetRowMeasure);
       previouslyScrolledToNodeRef.current = node;
+      if (!focusTargetOnLoad) {
+        // Marking the row as already focused skips the focus call in its ref callback.
+        previouslyFocusedNodeRef.current = node;
+      }
 
       traceDispatch({type: 'minimize drawer', payload: false});
       setRowAsFocused(node, null, traceStateRef.current.search.resultsLookup, index);
@@ -526,6 +537,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     traceScheduler,
     scrollQueueRef,
     props.tree,
+    focusTargetOnLoad,
   ]);
 
   // Setup the middleware for the trace reducer

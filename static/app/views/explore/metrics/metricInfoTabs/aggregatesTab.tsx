@@ -3,13 +3,12 @@ import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 
-import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
+import {Table, COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {getNextDirection} from 'sentry/components/tables/getNextSort';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {decodeColumnOrder} from 'sentry/utils/discover/decodeColumnOrder';
 import {isEquation, parseFunction} from 'sentry/utils/discover/fields';
@@ -235,7 +234,7 @@ export function AggregatesTab({traceMetric, isMetricOptionsEmpty}: AggregatesTab
       )}
 
       {result.isError ? (
-        <SimpleTable.Error />
+        <Table.Error />
       ) : result.data?.length ? (
         result.data.map((row, i) => {
           const displayRow =
@@ -244,7 +243,7 @@ export function AggregatesTab({traceMetric, isMetricOptionsEmpty}: AggregatesTab
               : row;
 
           return (
-            <SimpleTable.Row key={i} style={{minHeight: '33px'}}>
+            <Table.Row key={i} style={{minHeight: '33px'}}>
               {topEvents && i < topEvents && (
                 <StyledTopResultsIndicator as="td" count={topResultsCount} index={i} />
               )}
@@ -272,15 +271,15 @@ export function AggregatesTab({traceMetric, isMetricOptionsEmpty}: AggregatesTab
                   />
                 </AggregatesStyledRowCell>
               ))}
-            </SimpleTable.Row>
+            </Table.Row>
           );
         })
       ) : isPending ? (
-        <SimpleTable.Empty>
+        <Table.Empty>
           <LoadingIndicator size={40} style={{margin: '1em 1em'}} />
-        </SimpleTable.Empty>
+        </Table.Empty>
       ) : (
-        <SimpleTable.Empty>
+        <Table.Empty>
           <GenericWidgetEmptyStateWarning
             title={
               isEmptyEquation
@@ -289,7 +288,7 @@ export function AggregatesTab({traceMetric, isMetricOptionsEmpty}: AggregatesTab
             }
             message=""
           />
-        </SimpleTable.Empty>
+        </Table.Empty>
       )}
     </AggregatesSimpleTable>
   );

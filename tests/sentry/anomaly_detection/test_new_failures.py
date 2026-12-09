@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from unittest import mock
 
@@ -12,6 +12,7 @@ from sentry.anomaly_detection.contracts import (
     SeriesKey,
     Service,
     Signal,
+    utc_minute,
 )
 from sentry.anomaly_detection.inputs import new_failures
 from sentry.anomaly_detection.inputs.measurements import ERROR_USER
@@ -22,7 +23,7 @@ from sentry.snuba.referrer import Referrer
 from sentry.testutils.cases import TestCase
 from sentry.types.group import GroupSubStatus
 
-START = datetime(2025, 10, 1, tzinfo=UTC)
+START = utc_minute(2025, 10, 1)
 MINUTE = timedelta(minutes=1)
 
 

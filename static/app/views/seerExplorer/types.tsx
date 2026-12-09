@@ -318,6 +318,7 @@ export type SeerExplorerResponse = {
     pending_user_input?: PendingUserInput | null;
     repo_pr_states?: Record<string, RepoPRState>;
   } | null;
+  billing_feature?: number | null;
   feature_id?: string | null;
   /** Whether the run is a chat, the only kind of run the user picks the model for. */
   is_chat?: boolean;

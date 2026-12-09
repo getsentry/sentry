@@ -68,7 +68,7 @@ export function CreateAlertFromViewButton({
   const to = getMetricMonitorUrl({
     project,
     environment: queryParams.environment,
-    aggregate: queryParams.yAxis ?? alertTemplate.aggregate,
+    aggregate: decodeScalar(queryParams.yAxis, alertTemplate.aggregate),
     dataset: alertTemplate.dataset,
     organization,
     query: decodeScalar(queryParams.query),

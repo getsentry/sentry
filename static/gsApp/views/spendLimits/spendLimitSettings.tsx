@@ -31,7 +31,6 @@ import {
   getSingularCategoryName,
 } from 'getsentry/utils/dataCategory';
 import {PerformanceHovercard} from 'getsentry/views/amCheckout/components/volumeSliders';
-import {getProductCheckoutDescription} from 'getsentry/views/amCheckout/steps/productSelect';
 import {BudgetModeSettings} from 'getsentry/views/spendLimits/budgetModeSettings';
 import {
   formatPaygPricePerUnit,
@@ -42,18 +41,19 @@ import {
   SpendLimitInput,
   type PartialSpendLimitUpdate,
 } from 'getsentry/views/spendLimits/spendLimitInput';
+import {getProductCheckoutDescription} from 'getsentry/views/spendLimits/utils';
 
 const LARGE_INPUT_WIDTH = '300px';
 
 export interface SpendLimitSettingsProps {
   activePlan: Plan;
-  addOns: Partial<Record<AddOnCategory, {enabled: boolean}>>;
   currentReserved: Partial<Record<DataCategory, number>>;
   header: React.ReactNode;
   onDemandBudgets: OnDemandBudgets;
   onUpdate: ({onDemandBudgets}: {onDemandBudgets: OnDemandBudgets}) => void;
   organization: Organization;
   subscription: Subscription;
+  addOns?: Partial<Record<AddOnCategory, {enabled: boolean}>>;
   footer?: React.ReactNode;
 }
 
@@ -83,7 +83,7 @@ function InnerSpendLimitSettings({
   onDemandBudgets,
   onUpdate,
   currentReserved,
-  addOns,
+  addOns = {},
   organization,
 }: InnerSpendLimitSettingsProps) {
   const includedAddOns = Object.entries(addOns)
