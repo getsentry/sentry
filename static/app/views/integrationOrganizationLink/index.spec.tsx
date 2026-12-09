@@ -74,6 +74,28 @@ function mockVercelInstall(organization: Organization) {
   });
 }
 
+function mockBitbucketProvider(organization: Organization) {
+  MockApiClient.addMockResponse({
+    url: `/organizations/${organization.slug}/config/integrations/`,
+    match: [MockApiClient.matchQuery({provider_key: 'bitbucket'})],
+    body: {
+      providers: [
+        IntegrationProviderFixture({
+          key: 'bitbucket',
+          slug: 'bitbucket',
+          name: 'Bitbucket',
+        }),
+      ],
+    },
+  });
+
+  MockApiClient.addMockResponse({
+    url: `/organizations/${organization.slug}/`,
+    match: [MockApiClient.matchQuery({include_feature_flags: 1})],
+    body: organization,
+  });
+}
+
 describe('IntegrationOrganizationLink', () => {
   const org1 = OrganizationFixture({slug: 'org1', name: 'Organization 1'});
   const org2 = OrganizationFixture({slug: 'org2', name: 'Organization 2'});
@@ -208,6 +230,109 @@ describe('IntegrationOrganizationLink', () => {
     });
     expect(testableWindowLocation.assign).not.toHaveBeenCalledWith(
       expect.stringContaining('next=')
+    );
+  });
+
+  it('confirms a Bitbucket Forge install from its signed link', async () => {
+    setupConfigStore(org2);
+    mockBitbucketProvider(org2);
+
+    const initialize = MockApiClient.addMockResponse({
+      url: `/organizations/${org2.slug}/pipeline/integration_pipeline/`,
+      method: 'POST',
+      match: [
+        MockApiClient.matchData({
+          action: 'initialize',
+          provider: 'bitbucket',
+          initialData: {signedParams: 'signed-blob'},
+        }),
+      ],
+      body: {
+        step: 'bitbucket_forge_confirm_install',
+        stepIndex: 0,
+        totalSteps: 1,
+        provider: 'bitbucket',
+        data: {
+          workspace: 'bitbucket.org/acme',
+          organization: org2.name,
+          state: 'pipeline-sig',
+        },
+      },
+    });
+    const confirm = MockApiClient.addMockResponse({
+      url: `/organizations/${org2.slug}/pipeline/integration_pipeline/`,
+      method: 'POST',
+      match: [MockApiClient.matchData({state: 'pipeline-sig'})],
+      body: {status: 'complete', data: {id: '123', provider: {key: 'bitbucket'}}},
+    });
+
+    render(<IntegrationOrganizationLink />, {
+      organization: org2,
+      initialRouterConfig: {
+        location: {
+          pathname: '/extensions/bitbucket/link/',
+          query: {signed_params: 'signed-blob'},
+        },
+        route: '/extensions/:integrationSlug/link/',
+      },
+    });
+    renderGlobalModal({organization: org2});
+
+    await selectEvent.select(await screen.findByRole('combobox'), /Organization 2/);
+    await userEvent.click(screen.getByRole('button', {name: 'Install Bitbucket'}));
+
+    expect(await screen.findByText('bitbucket.org/acme')).toBeInTheDocument();
+    expect(initialize).toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+
+    await userEvent.click(
+      screen.getByRole('button', {name: 'Install Bitbucket integration'})
+    );
+
+    await waitFor(() => {
+      expect(testableWindowLocation.assign).toHaveBeenCalledWith(
+        expect.stringContaining('/settings/integrations/bitbucket/123/')
+      );
+    });
+  });
+
+  it('starts the usual Bitbucket flow without a signed link', async () => {
+    setupConfigStore(org2);
+    mockBitbucketProvider(org2);
+
+    const initialize = MockApiClient.addMockResponse({
+      url: `/organizations/${org2.slug}/pipeline/integration_pipeline/`,
+      method: 'POST',
+      match: [MockApiClient.matchData({action: 'initialize', provider: 'bitbucket'})],
+      body: {
+        step: 'authorize',
+        stepIndex: 0,
+        totalSteps: 1,
+        provider: 'bitbucket',
+        data: {authorizeUrl: 'https://bitbucket.org/site/addons/authorize'},
+      },
+    });
+
+    render(<IntegrationOrganizationLink />, {
+      organization: org2,
+      initialRouterConfig: {
+        location: {pathname: '/extensions/bitbucket/link/'},
+        route: '/extensions/:integrationSlug/link/',
+      },
+    });
+    renderGlobalModal({organization: org2});
+
+    await selectEvent.select(await screen.findByRole('combobox'), /Organization 2/);
+    await userEvent.click(screen.getByRole('button', {name: 'Install Bitbucket'}));
+
+    expect(
+      await screen.findByRole('button', {name: 'Authorize Bitbucket'})
+    ).toBeEnabled();
+    expect(initialize).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: expect.not.objectContaining({initialData: expect.anything()}),
+      })
     );
   });
 
