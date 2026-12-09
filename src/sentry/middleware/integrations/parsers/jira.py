@@ -143,9 +143,11 @@ class JiraRequestParser(BaseRequestParser):
         can wait, so it's verified here and the queued event is signed for the cell
         instead. The Forge OAuth tokens are dropped so they aren't stored with it.
         """
-        # Checked first, since verifying the token is the expensive part.
-        if shed_response := self.get_shed_response():
-            return shed_response
+        # Checked first, since verifying the token is the expensive part. Both answer 202:
+        # Forge retries any other status up to 4 times, which would multiply a flood.
+        if options.get("jira.forge.issue-events-dropped") or self.get_shed_response():
+            metrics.incr("jira.forge.issue_updated.dropped")
+            return HttpResponse(status=202)
 
         try:
             invocation, cloud_id = authenticate_forge_request(

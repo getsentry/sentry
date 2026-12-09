@@ -876,6 +876,15 @@ register(
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Drops every Forge issue-updated event with a 202, before the invocation token is checked.
+# Unlike the shed-inbound killswitch, it leaves the Connect webhook alone. Integrations that
+# take Forge events (see above) get no inbound sync while it's on, so unlist them first.
+register(
+    "jira.forge.issue-events-dropped",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 
 # MsTeams Integration
 register(
