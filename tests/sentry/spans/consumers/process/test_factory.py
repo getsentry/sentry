@@ -3,7 +3,7 @@ import orjson
 import pytest
 
 from sentry.spans.consumers.process.factory import (
-    DEPENDENCY_HEALTH_SPAN_DECODER,
+    OUTAGE_DETECTOR_SPAN_DECODER,
     decode_process_span_event,
 )
 
@@ -158,7 +158,7 @@ def test_optional_fields_default_when_absent() -> None:
     assert event.is_segment is None
 
 
-def test_decode_extracts_dependency_health_attributes() -> None:
+def test_decode_extracts_outage_detector_attributes() -> None:
     payload = _valid_span(
         attributes={
             "sentry.op": {"type": "string", "value": "http.client"},
@@ -171,7 +171,7 @@ def test_decode_extracts_dependency_health_attributes() -> None:
             "sentry.sdk.name": {"type": "string", "value": "sentry.python.django"},
         }
     )
-    attributes = DEPENDENCY_HEALTH_SPAN_DECODER.decode(orjson.dumps(payload)).attributes
+    attributes = OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(payload)).attributes
     assert attributes is not None
     assert attributes.op is not None and attributes.op.value == "http.client"
     assert attributes.url_full is not None
@@ -189,8 +189,8 @@ def test_decode_extracts_dependency_health_attributes() -> None:
     assert attributes.sdk_name.value == "sentry.python.django"
 
 
-def test_decode_without_dependency_health_attributes() -> None:
-    event = DEPENDENCY_HEALTH_SPAN_DECODER.decode(orjson.dumps(_valid_span()))
+def test_decode_without_outage_detector_attributes() -> None:
+    event = OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(_valid_span()))
     assert event.segment_id == "a" * 16
     attributes = event.attributes
     assert attributes is not None
@@ -217,7 +217,7 @@ def test_decode_without_dependency_health_attributes() -> None:
 )
 def test_status_code_as_int(value: object, expected: int | None) -> None:
     payload = _valid_span(attributes={"http.response.status_code": {"value": value}})
-    attributes = DEPENDENCY_HEALTH_SPAN_DECODER.decode(orjson.dumps(payload)).attributes
+    attributes = OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(payload)).attributes
     assert attributes is not None and attributes.http_status_code is not None
     assert attributes.http_status_code.as_int == expected
 
@@ -235,5 +235,5 @@ def test_status_code_as_int(value: object, expected: int | None) -> None:
 def test_decode_rejects_wrong_attribute_type(name: str, value: object) -> None:
     payload = _valid_span(attributes={name: {"value": value}})
     with pytest.raises(msgspec.ValidationError):
-        DEPENDENCY_HEALTH_SPAN_DECODER.decode(orjson.dumps(payload))
+        OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(payload))
     decode_process_span_event(orjson.dumps(payload))

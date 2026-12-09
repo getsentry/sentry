@@ -302,7 +302,7 @@ class StatusCodeAttributeValue(msgspec.Struct, gc=False):
         return None
 
 
-class DependencyHealthSpanAttributes(SpanAttributes, gc=False):
+class OutageDetectorSpanAttributes(SpanAttributes, gc=False):
     op: StrAttributeValue | None = msgspec.field(name="sentry.op", default=None)
     url_full: StrAttributeValue | None = msgspec.field(name="url.full", default=None)
     http_status_code: StatusCodeAttributeValue | None = msgspec.field(
@@ -321,8 +321,8 @@ class DependencyHealthSpanAttributes(SpanAttributes, gc=False):
     sdk_name: StrAttributeValue | None = msgspec.field(name="sentry.sdk.name", default=None)
 
 
-class DependencyHealthSpanEvent(ProcessSpanEvent, gc=False):
-    attributes: DependencyHealthSpanAttributes | None = None
+class OutageDetectorSpanEvent(ProcessSpanEvent, gc=False):
+    attributes: OutageDetectorSpanAttributes | None = None
 
 
-DEPENDENCY_HEALTH_SPAN_DECODER = msgspec.json.Decoder(type=DependencyHealthSpanEvent)
+OUTAGE_DETECTOR_SPAN_DECODER = msgspec.json.Decoder(type=OutageDetectorSpanEvent)
