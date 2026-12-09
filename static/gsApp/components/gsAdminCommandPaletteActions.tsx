@@ -11,7 +11,7 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 
-interface OnboardingTestOrg {
+interface TestOrg {
   onboardingUrl: string;
   slug: string;
 }
@@ -19,10 +19,7 @@ interface OnboardingTestOrg {
 export function GsAdminCommandPaletteActions() {
   const {mutateAsync: createTestOrg} = useMutation({
     mutationFn: () =>
-      fetchMutation<OnboardingTestOrg>({
-        url: getApiUrl('/_admin/onboarding-test-org/'),
-        method: 'POST',
-      }),
+      fetchMutation<TestOrg>({url: getApiUrl('/_admin/test-orgs/'), method: 'POST'}),
   });
 
   // Errors are caught here instead of rejecting, so the confirm modal closes and

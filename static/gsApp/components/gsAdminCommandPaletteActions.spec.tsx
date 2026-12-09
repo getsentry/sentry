@@ -21,7 +21,7 @@ import {GsAdminCommandPaletteActions} from 'getsentry/components/gsAdminCommandP
 
 mockElementSize();
 
-const ONBOARDING_URL = 'https://onboarding-test-tester.sentry.io/onboarding/';
+const ONBOARDING_URL = 'https://test-org-tester.sentry.io/onboarding/';
 
 function PaletteWithAdminActions() {
   const closeModal = jest.fn();
@@ -64,9 +64,9 @@ describe('GsAdminCommandPaletteActions', () => {
 
   it('creates a test org and opens its onboarding', async () => {
     const createTestOrg = MockApiClient.addMockResponse({
-      url: '/_admin/onboarding-test-org/',
+      url: '/_admin/test-orgs/',
       method: 'POST',
-      body: {slug: 'onboarding-test-tester', onboardingUrl: ONBOARDING_URL},
+      body: {slug: 'test-org-tester', onboardingUrl: ONBOARDING_URL},
     });
 
     render(<PaletteWithAdminActions />, {organization: OrganizationFixture()});
@@ -79,9 +79,9 @@ describe('GsAdminCommandPaletteActions', () => {
   });
 
   it('shows the server error and stays put when creation fails', async () => {
-    const detail = 'Created onboarding-test-tester, but could not sponsor it.';
+    const detail = 'Created test-org-tester, but could not sponsor it.';
     MockApiClient.addMockResponse({
-      url: '/_admin/onboarding-test-org/',
+      url: '/_admin/test-orgs/',
       method: 'POST',
       statusCode: 500,
       body: {detail},

@@ -79,7 +79,7 @@ export const controlsiloUrlPatterns: RegExp[] = [
   new RegExp('^api/0/_admin/users/[^/]+/email-activity/$'),
   new RegExp('^api/0/_admin/users/[^/]+/email-bounces/$'),
   new RegExp('^api/0/_admin/users/[^/]+/suspend/$'),
-  new RegExp('^api/0/_admin/onboarding-test-org/$'),
+  new RegExp('^api/0/_admin/test-orgs/$'),
   new RegExp('^_admin/'),
   new RegExp('^debug/mail/relocate-account/$'),
   new RegExp('^service-worker\\.js$'),
