@@ -278,7 +278,9 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             )
         ) == {"held": True, "lost": False}
         assert self.seer.call_count == 2
-        incr.assert_any_call("anomaly_detection.stranded_groups_resolved", amount=1)
+        incr.assert_any_call(
+            "anomaly_detection.stranded_groups_resolved", amount=1, sample_rate=1.0
+        )
 
     def test_seer_failure_retries_with_the_same_request(self) -> None:
         with patch.object(create_detector_investigation, "delay") as enqueue:
