@@ -4,11 +4,11 @@ from unittest import mock
 import pytest
 from django.test import override_settings
 
-from sentry.dependency_health import errors
-from sentry.dependency_health.collect import CountFlusher
-from sentry.dependency_health.errors import failed_host
-from sentry.dependency_health.keys import bucket_key, bucket_start
 from sentry.eventstream.types import EventStreamEventType
+from sentry.outage_detector import errors
+from sentry.outage_detector.collect import CountFlusher
+from sentry.outage_detector.errors import failed_host
+from sentry.outage_detector.keys import bucket_key, bucket_start
 from sentry.services.eventstore.models import Event
 from sentry.tasks.post_process import count_dependency_errors, post_process_group
 from sentry.testutils.cases import TestCase
@@ -336,9 +336,9 @@ def test_failed_host(
 
 
 COLLECT_OPTIONS = {
-    "dependency_health.collect": True,
-    "dependency_health.collect.rollout": 1.0,
-    "dependency_health.window_seconds": 30,
+    "outage_detector.collect": True,
+    "outage_detector.collect.rollout": 1.0,
+    "outage_detector.window_seconds": 30,
 }
 
 
@@ -411,13 +411,13 @@ class CountErrorEventTest(TestCase):
 
     def test_skips_when_collect_is_off(self) -> None:
         event = self._store(REQUESTS_CONNECT_CHAIN)
-        with override_options({**COLLECT_OPTIONS, "dependency_health.collect": False}):
+        with override_options({**COLLECT_OPTIONS, "outage_detector.collect": False}):
             self._post_process(event)
         assert self._stored(self._key(event)) == {}
 
     def test_skips_orgs_outside_rollout(self) -> None:
         event = self._store(REQUESTS_CONNECT_CHAIN)
-        with override_options({**COLLECT_OPTIONS, "dependency_health.collect.rollout": 0.0}):
+        with override_options({**COLLECT_OPTIONS, "outage_detector.collect.rollout": 0.0}):
             self._post_process(event)
         assert self._stored(self._key(event)) == {}
 
@@ -448,7 +448,7 @@ class CountErrorEventTest(TestCase):
         event = self._store(REQUESTS_CONNECT_CHAIN)
         with (
             override_options(COLLECT_OPTIONS),
-            override_settings(SENTRY_DEPENDENCY_HEALTH_REDIS_CLUSTER="missing"),
+            override_settings(SENTRY_OUTAGE_DETECTOR_REDIS_CLUSTER="missing"),
         ):
             self._post_process(event)
             assert not self.flusher.flush()

@@ -22,7 +22,7 @@ from sentry.outage_detector.keys import (
     count_field,
     volume_key,
 )
-from sentry.dependency_health.outcomes import Outcome
+from sentry.outage_detector.outcomes import Outcome
 from sentry.utils import metrics, redis
 
 if TYPE_CHECKING:

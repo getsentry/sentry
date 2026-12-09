@@ -18,7 +18,6 @@ from sentry_sdk import traces
 
 from sentry import features, nodestore, options, projectoptions
 from sentry.constants import ObjectStatus
-from sentry.dependency_health.errors import count_error_event
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.issues.grouptype import GroupCategory
 from sentry.issues.issue_occurrence import IssueOccurrence
@@ -27,6 +26,7 @@ from sentry.killswitches import (
     killswitch_matches_context,
     value_matches,
 )
+from sentry.outage_detector.errors import count_error_event
 from sentry.replays.lib.event_linking import transform_event_for_linking_payload
 from sentry.replays.lib.kafka import publish_replay_event
 from sentry.signals import event_processed, issue_unignored

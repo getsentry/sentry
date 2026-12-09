@@ -6,17 +6,17 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from sentry.dependency_health.classify import MAX_HOST_LENGTH
-from sentry.dependency_health.client_classes import client_class_for
-from sentry.dependency_health.collect import (
+from sentry.outage_detector.classify import MAX_HOST_LENGTH
+from sentry.outage_detector.client_classes import client_class_for
+from sentry.outage_detector.collect import (
     BatchCounts,
     add_call,
     age_skip_reason,
     collect_config,
     count_flusher,
 )
-from sentry.dependency_health.dependencies import match_dependency
-from sentry.dependency_health.outcomes import Outcome
+from sentry.outage_detector.dependencies import match_dependency
+from sentry.outage_detector.outcomes import Outcome
 from sentry.utils.safe import get_path
 
 if TYPE_CHECKING:
