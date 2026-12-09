@@ -1,8 +1,6 @@
-from collections.abc import Collection, Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Sequence
 from typing import Annotated, Literal, TypedDict
 
-from django.db import router, transaction
 from django.db.models import Q
 
 from sentry import features
@@ -14,7 +12,6 @@ from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     unfinished_unmerges,
 )
-from sentry.models.group import Group, GroupStatus
 from sentry.models.grouphash import GroupHash
 from sentry.models.project import Project
 
@@ -32,40 +29,6 @@ def merge_conflict_checks_enabled(project: Project) -> bool:
         and features.has("organizations:resumable-issue-unmerge", org)
         and not uses_legacy_similarity(project)
     )
-
-
-def lock_groups_for_move(project_id: int, group_ids: Collection[int]) -> None:
-    rows = list(
-        Group.objects.select_for_update()
-        .filter(project_id=project_id, id__in=group_ids)
-        .order_by("id")
-        .values_list("status", "data")
-    )
-    # A replacement keeps the issue's original status. Reprocessing still needs both
-    # rows until its final transaction deletes the original and clears this marker.
-    originals = {
-        data["_reprocessing_old_group_id"]
-        for _, data in rows
-        if data and data.get("_reprocessing_old_group_id") is not None
-    }
-    statuses = [status for status, _ in rows]
-    if GroupStatus.REPROCESSING in statuses or (
-        originals
-        and Group.objects.filter(
-            project_id=project_id, id__in=originals, status=GroupStatus.REPROCESSING
-        ).exists()
-    ):
-        raise ConflictError("An issue in this request is being reprocessed.")
-    if len(statuses) != len(group_ids) or any(
-        status
-        in (
-            GroupStatus.PENDING_DELETION,
-            GroupStatus.DELETION_IN_PROGRESS,
-            GroupStatus.PENDING_MERGE,
-        )
-        for status in statuses
-    ):
-        raise ConflictError("An issue is no longer available to move.")
 
 
 def check_move_conflicts(
@@ -91,18 +54,6 @@ def check_move_conflicts(
         ).exists()
     ):
         raise ConflictError("An issue in this request has an unfinished merge or unmerge.")
-
-
-@contextmanager
-def protect_merge(project: Project, sources: list[int], destination: int) -> Iterator[bool]:
-    if not merge_conflict_checks_enabled(project):
-        yield False
-        return
-    group_ids = [destination, *sources]
-    with transaction.atomic(using=router.db_for_write(Group)):
-        lock_groups_for_move(project.id, group_ids)
-        check_move_conflicts(project.id, group_ids, merge_destination=destination)
-        yield True
 
 
 def check_unmerge_selection(project_id: int, source_id: int, hashes: set[str]) -> None:

@@ -4,7 +4,6 @@ from functools import partial
 from typing import Annotated, NotRequired, TypedDict
 
 from django.contrib.auth.models import AnonymousUser
-from django.db import router, transaction
 from django.db.models.functions import Now
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
@@ -42,7 +41,6 @@ from sentry.issues.merge_conflicts import (
     OperationReceipt,
     check_move_conflicts,
     check_unmerge_selection,
-    lock_groups_for_move,
     merge_conflict_checks_enabled,
     pending_fingerprints,
 )
@@ -284,19 +282,10 @@ class GroupHashesEndpoint(GroupEndpoint):
         if group.issue_category == GroupCategory.ERROR and merge_conflict_checks_enabled(
             group.project
         ):
-            db = router.db_for_write(Group)
-            with transaction.atomic(using=db):
-                lock_groups_for_move(group.project_id, [group.id])
-                check_move_conflicts(group.project_id, [group.id], unmerge_source=group.id)
-                hashes = set(grouphash_ids)
-                check_unmerge_selection(group.project_id, group.id, hashes)
-                operation = create_unmerge_operation(
-                    group, sorted(hashes), get_creator_reference(request)
-                )
-                transaction.on_commit(
-                    partial(dispatch_new_unmerge, operation),
-                    using=db,
-                )
+            check_move_conflicts(group.project_id, [group.id], unmerge_source=group.id)
+            hashes = set(grouphash_ids)
+            check_unmerge_selection(group.project_id, group.id, hashes)
+            grouphashes = sorted(hashes)
         else:
             grouphashes = list(
                 GroupHash.objects.filter(
@@ -308,22 +297,14 @@ class GroupHashesEndpoint(GroupEndpoint):
             if not grouphashes:
                 return Response({"detail": "Already being unmerged"}, status=409)
 
-            operation = None
-            if group.issue_category == GroupCategory.ERROR and uses_resumable_unmerge(
-                group.project
-            ):
-                operation = create_unmerge_operation(
-                    group, grouphashes, get_creator_reference(request)
-                )
-                dispatch_new_unmerge(operation)
-            else:
-                start_unmerge.delay(
-                    group.project_id,
-                    group.id,
-                    None,
-                    grouphashes,
-                    acting_user_id(request.user),
-                )
+        operation = None
+        if group.issue_category == GroupCategory.ERROR and uses_resumable_unmerge(group.project):
+            operation = create_unmerge_operation(group, grouphashes, get_creator_reference(request))
+            dispatch_new_unmerge(operation)
+        else:
+            start_unmerge.delay(
+                group.project_id, group.id, None, grouphashes, acting_user_id(request.user)
+            )
 
         response = (
             {"operation": OperationReceipt(kind="unmerge", id=str(operation.id))}

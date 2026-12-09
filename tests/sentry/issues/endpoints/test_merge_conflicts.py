@@ -11,7 +11,7 @@ from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
     OperationStatus,
 )
-from sentry.models.group import Group, GroupStatus
+from sentry.models.group import Group
 from sentry.models.grouphash import GroupHash
 from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
     maintain_issue_merge_and_unmerge_operations,
@@ -43,10 +43,7 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
     def test_disjoint_unmerges_dispatch_immediately_and_leave_one_fingerprint(self) -> None:
         with self.feature(FLAGS), patch.object(run_unmerge_operation, "delay") as dispatch:
             for fingerprint in self.hashes[:-1]:
-                with (
-                    self.assertLogs("sentry.issues.merge_logging") as logs,
-                    self.captureOnCommitCallbacks(execute=True),
-                ):
+                with self.assertLogs("sentry.issues.merge_logging") as logs:
                     response = self.client.put(f"{self.url}?id={fingerprint}")
                 assert response.status_code == 202, response.data
                 receipt = response.data["operation"]
@@ -60,19 +57,17 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
                 dispatch.reset_mock()
 
             # All hashes are still on the source because the dispatched workers haven't run.
-            with self.captureOnCommitCallbacks(execute=True):
-                response = self.client.put(f"{self.url}?id={self.hashes[-1]}")
-                assert response.status_code == 409
-                assert (
-                    response.data["detail"]
-                    == "At least one fingerprint must stay on the source issue."
-                )
-                overlap = self.client.put(f"{self.url}?id={self.hashes[0]}&id={self.hashes[-1]}")
-                assert overlap.status_code == 409
-                assert (
-                    overlap.data["detail"]
-                    == "Some selected fingerprints are no longer available to unmerge."
-                )
+            response = self.client.put(f"{self.url}?id={self.hashes[-1]}")
+            assert response.status_code == 409
+            assert (
+                response.data["detail"] == "At least one fingerprint must stay on the source issue."
+            )
+            overlap = self.client.put(f"{self.url}?id={self.hashes[0]}&id={self.hashes[-1]}")
+            assert overlap.status_code == 409
+            assert (
+                overlap.data["detail"]
+                == "Some selected fingerprints are no longer available to unmerge."
+            )
             dispatch.assert_not_called()
             assert (
                 IssueUnmergeOperation.objects.filter(source_group_id=self.source.id).count()
@@ -125,12 +120,6 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
                 ).status_code
                 == 409
             )
-            assert (
-                self.client.post(
-                    f"{self.issues}{survivor.id}/reprocessing/", {"remainingEvents": "keep"}
-                ).status_code
-                == 409
-            )
             assert run.call_count == 2
 
     def test_unmerge_blocks_conflicting_requests_until_it_finishes(self) -> None:
@@ -150,10 +139,7 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
                 == 409
             )
             op.update(status=OperationStatus.COMPLETE)
-            with (
-                patch.object(run_unmerge_operation, "delay"),
-                self.captureOnCommitCallbacks(execute=True),
-            ):
+            with patch.object(run_unmerge_operation, "delay"):
                 response = self.client.put(f"{self.url}?id={self.hashes[0]}")
             assert response.status_code == 202
             assert (
@@ -161,30 +147,10 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
                 == OperationStatus.QUEUED
             )
 
-    def test_reprocessing_replacement_is_protected_until_original_is_gone(self) -> None:
-        original = self.create_group(status=GroupStatus.REPROCESSING)
-        self.source.update(data={"_reprocessing_old_group_id": original.id})
-        with self.feature(FLAGS):
-            assert self.client.put(f"{self.url}?id={self.hashes[0]}").status_code == 409
-            other = self.create_group(first_seen=before_now(days=5))
-            response = self.client.put(
-                f"{self.issues}?id={self.source.id}&id={other.id}", {"merge": True}, format="json"
-            )
-            assert response.status_code == 409
-            original.delete()
-            with (
-                patch.object(run_unmerge_operation, "delay"),
-                self.captureOnCommitCallbacks(execute=True),
-            ):
-                assert self.client.put(f"{self.url}?id={self.hashes[0]}").status_code == 202
-
     def test_recovery_dispatches_an_accepted_unmerge_after_enqueue_failure(self) -> None:
         with self.feature(FLAGS), self.options({"issues.merge-recovery.batch-size": 5}):
-            with (
-                patch.object(
-                    run_unmerge_operation, "delay", side_effect=RuntimeError("enqueue failed")
-                ),
-                self.captureOnCommitCallbacks(execute=True),
+            with patch.object(
+                run_unmerge_operation, "delay", side_effect=RuntimeError("enqueue failed")
             ):
                 response = self.client.put(f"{self.url}?id={self.hashes[0]}")
             assert response.status_code == 202
@@ -280,7 +246,6 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
         with (
             self.feature(FLAGS),
             patch.object(run_unmerge_operation, "delay"),
-            self.captureOnCommitCallbacks(execute=True),
         ):
             response = self.client.put(f"{url}?id={selected.hash}")
             assert response.status_code == 202
@@ -318,7 +283,12 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             assert response.status_code == 202
             op = IssueUnmergeOperation.objects.get(id=response.data["operation"]["id"])
             other.update(group=self.source)
-            run_unmerge_operation(self.project.id, op.id)
+            with self.assertLogs("sentry.issues.merge_logging", level="WARNING") as logs:
+                run_unmerge_operation(self.project.id, op.id)
+        [failure] = logs.records
+        assert failure.msg == "issue_unmerge.needs_attention"
+        assert vars(failure)["operation_id"] == op.id
+        assert vars(failure)["reason"] == "hashes_unavailable"
         op.refresh_from_db()
         selected.refresh_from_db()
         assert op.status == OperationStatus.NEEDS_ATTENTION

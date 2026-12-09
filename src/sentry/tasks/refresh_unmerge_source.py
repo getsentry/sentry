@@ -157,13 +157,12 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
     # Keep the environment and release records that still have events. Remove the others
     # after all remaining pairs have been accounted for.
     with transaction.atomic(using=db):
-        # A newer refresh may already have written a summary covering this operation.
-        # Serialize the writes on the source, then check the worker still owns its row.
-        Group.objects.select_for_update().filter(project_id=project_id, id=source_id).exists()
-        if not owned.select_for_update().exists():
-            return
         covered_refreshes = refreshes.filter(id__in=covered_ids)
-        covered = list(covered_refreshes.select_for_update())
+        # Overlapping refreshes share operation rows. Lock them in the same order
+        # before checking whether another worker already wrote this summary.
+        covered = list(covered_refreshes.order_by("id").select_for_update())
+        if not owned.exists():
+            return
         covered_refreshes.update(
             status=OperationStatus.COMPLETE,
             retries_without_progress=0,

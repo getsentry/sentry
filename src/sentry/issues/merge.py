@@ -11,7 +11,11 @@ from sentry import eventstream
 from sentry.api.helpers.creator import CreatorReference
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.issues.grouptype import GroupCategory
-from sentry.issues.merge_conflicts import OperationReceipt, protect_merge
+from sentry.issues.merge_conflicts import (
+    OperationReceipt,
+    check_move_conflicts,
+    merge_conflict_checks_enabled,
+)
 from sentry.issues.merge_logging import log_operation
 from sentry.issues.merge_tracking import create_merge_operation, uses_resumable_merge
 from sentry.models.activity import Activity
@@ -57,19 +61,22 @@ def handle_merge(
 
     group_ids_to_merge = [g.id for g in groups_to_merge]
     project = project_lookup[primary_group.project_id]
-    with protect_merge(project, group_ids_to_merge, primary_group.id) as checks_enabled:
-        eventstream_state = eventstream.backend.start_merge(
-            primary_group.project_id, group_ids_to_merge, primary_group.id, primary_group.first_seen
+    if merge_conflict_checks_enabled(project):
+        check_move_conflicts(
+            project.id, [primary_group.id, *group_ids_to_merge], merge_destination=primary_group.id
         )
-        with transaction.atomic(using=router.db_for_write(Group)):
-            operation = None
-            if checks_enabled or uses_resumable_merge(project):
-                operation = create_merge_operation(
-                    project, group_ids_to_merge, primary_group.id, creator, eventstream_state
-                )
-            Group.objects.filter(id__in=group_ids_to_merge).update(
-                status=GroupStatus.PENDING_MERGE, substatus=None
+    eventstream_state = eventstream.backend.start_merge(
+        project.id, group_ids_to_merge, primary_group.id, primary_group.first_seen
+    )
+    with transaction.atomic(using=router.db_for_write(Group)):
+        operation = None
+        if uses_resumable_merge(project):
+            operation = create_merge_operation(
+                project, group_ids_to_merge, primary_group.id, creator, eventstream_state
             )
+        Group.objects.filter(id__in=group_ids_to_merge).update(
+            status=GroupStatus.PENDING_MERGE, substatus=None
+        )
 
     if operation is not None:
         log_operation(operation, "issue_merge.operation_created")
