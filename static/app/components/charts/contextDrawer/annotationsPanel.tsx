@@ -1,4 +1,4 @@
-import {Fragment, useRef} from 'react';
+import {Fragment, useMemo, useRef} from 'react';
 import styled from '@emotion/styled';
 import {IconSort} from '@sentry/icons/sort';
 import {useQueryStates} from 'nuqs';
@@ -11,9 +11,13 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Heading, Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
-import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
+import {
+  ANNOTATION_CATEGORIES,
+  totalAnnotationCount,
+} from 'sentry/components/charts/annotations/kinds';
 import type {
   AnnotationCategory,
+  AnnotationCount,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
 import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
@@ -44,15 +48,21 @@ import {
   type AnnotationListSortDirection,
 } from './useAnnotationListRows';
 
+const CATEGORY_ORDER = Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[];
+
 interface AnnotationsPanelProps {
+  counts: readonly AnnotationCount[];
   dataset: DiscoverDatasets;
   interval: string;
   items: readonly AnnotationItem[];
+  pinned: readonly AnnotationItem[];
   source: DroppedDataAnalyticsSource;
 }
 
 export function AnnotationsPanel({
   items,
+  counts,
+  pinned,
   dataset,
   interval,
   source,
@@ -61,22 +71,22 @@ export function AnnotationsPanel({
   const organization = useOrganization();
   const {since, until} = usePageFilterDates();
   const timeRange = {start: since.getTime(), end: until.getTime()};
-  const bucketOf = (item: AnnotationItem) =>
-    getAnnotationBucket(item.start, intervalToMilliseconds(interval), timeRange);
   const [{contextStart, contextEnd}] = useQueryStates(ANNOTATION_FOCUS_PARSERS);
   const isSelected =
     defined(contextStart) && defined(contextEnd)
-      ? (item: AnnotationItem) => {
-          const bucket = bucketOf(item);
+      ? ({start}: {start: number}) => {
+          const bucket = getAnnotationBucket(
+            start,
+            intervalToMilliseconds(interval),
+            timeRange
+          );
           return bucket >= contextStart && bucket < contextEnd;
         }
       : undefined;
   const {
-    chartItems,
     rows,
     page,
     pageCount,
-    categoryCounts,
     selectedTypes,
     sort,
     direction,
@@ -84,6 +94,28 @@ export function AnnotationsPanel({
     setTypes,
     setSort,
   } = useAnnotationListRows(items, isSelected);
+
+  const focusedCounts = isSelected ? counts.filter(isSelected) : counts;
+  const categoryCounts = CATEGORY_ORDER.filter(
+    category =>
+      selectedTypes?.includes(category) ||
+      focusedCounts.some(count => count.category === category)
+  ).map(category => ({
+    category,
+    count: totalAnnotationCount(
+      focusedCounts.filter(count => count.category === category)
+    ),
+  }));
+  const chartCounts = useMemo(
+    () =>
+      counts.filter(({category}) => !selectedTypes || selectedTypes.includes(category)),
+    [counts, selectedTypes]
+  );
+  const chartPinned = useMemo(
+    () =>
+      pinned.filter(({category}) => !selectedTypes || selectedTypes.includes(category)),
+    [pinned, selectedTypes]
+  );
 
   const categoryColors = getAnnotationCategoryColors(theme);
   const iconColors = getAnnotationIconColors(theme);
@@ -166,7 +198,7 @@ export function AnnotationsPanel({
   const directionToggleLabel =
     direction === 'desc' ? t('Sort ascending') : t('Sort descending');
 
-  if (items.length === 0) {
+  if (counts.length === 0) {
     return (
       <Container padding="xl 2xl">
         <EmptyState
@@ -182,14 +214,15 @@ export function AnnotationsPanel({
       <Stack background="primary" padding="xl 3xl lg" gap="md">
         <Stack gap="sm">
           <Heading as="h2" size="lg">
-            {tn('%s annotation', '%s annotations', chartItems.length)}
+            {tn('%s annotation', '%s annotations', totalAnnotationCount(chartCounts))}
           </Heading>
           <Text size="sm">
             {t('Your releases, flag changes, and filters are listed below.')}
           </Text>
         </Stack>
         <AnnotationsChart
-          items={chartItems}
+          counts={chartCounts}
+          pinned={chartPinned}
           colors={categoryColors}
           interval={interval}
           timeRange={timeRange}

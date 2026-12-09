@@ -14,7 +14,7 @@ import {resolveHostname} from './utils/api/resolveHostname';
 import {isDemoModeActive} from './utils/demoMode';
 import {getCsrfToken} from './utils/getCsrfToken';
 import {uniqueId} from './utils/guid';
-import {RequestError} from './utils/requestError/requestError';
+import {RelativePathSegmentError, RequestError} from './utils/requestError/requestError';
 import {sanitizePath} from './utils/requestError/sanitizePath';
 import {testableWindowLocation} from './utils/testableWindowLocation';
 import * as qs from './utils/url/qs';
@@ -186,7 +186,7 @@ function hasDotSegment(path: string): boolean {
  */
 function buildRequestUrl(baseUrl: string, path: string, options: RequestOptions) {
   if (hasDotSegment(path)) {
-    const err = new Error('API path contains a relative path segment');
+    const err = new RelativePathSegmentError();
     Sentry.withScope(scope => {
       scope.setLevel('warning');
       scope.setFingerprint(['api-relative-path-segment']);
