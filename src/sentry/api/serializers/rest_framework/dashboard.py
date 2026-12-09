@@ -138,6 +138,8 @@ def is_table_display_type(display_type: object) -> bool:
 
 
 MAX_WIDGET_COLS = 6
+MAX_WIDGET_DESCRIPTION_LENGTH = 350
+MAX_TEXT_WIDGET_DESCRIPTION_LENGTH = 15_000
 
 
 _DEFAULT_CHART_AND_TABLE_TYPES: frozenset[int] = frozenset(
@@ -586,8 +588,9 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         allow_null=True,
         allow_blank=True,
         help_text=(
-            "Description of the widget, shown as a tooltip, up to 350 characters. For a text "
-            "widget, its markdown content, up to 15,000 characters."
+            f"Description of the widget, shown as a tooltip, up to "
+            f"{MAX_WIDGET_DESCRIPTION_LENGTH:,} characters. For a text widget, its markdown "
+            f"content, up to {MAX_TEXT_WIDGET_DESCRIPTION_LENGTH:,} characters."
         ),
     )
     thresholds = serializers.JSONField(
@@ -764,9 +767,11 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
             )
 
         description = data.get("description")
-        if description is not None and len(description) > 15000:
+        if description is not None and len(description) > MAX_TEXT_WIDGET_DESCRIPTION_LENGTH:
             raise serializers.ValidationError(
-                {"description": "Description must not exceed 15,000 characters"}
+                {
+                    "description": f"Description must not exceed {MAX_TEXT_WIDGET_DESCRIPTION_LENGTH:,} characters"
+                }
             )
 
         queries = data.get("queries")
@@ -872,9 +877,11 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
 
         description = data.get("description")
         description_length = len(description) if description else 0
-        if description_length > 350:
+        if description_length > MAX_WIDGET_DESCRIPTION_LENGTH:
             raise serializers.ValidationError(
-                {"description": "Ensure description has no more than 350 characters."}
+                {
+                    "description": f"Ensure description has no more than {MAX_WIDGET_DESCRIPTION_LENGTH} characters."
+                }
             )
 
         if data.get("queries"):
