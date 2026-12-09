@@ -16,7 +16,6 @@ from sentry.issues.models.issuemergeoperation import (
 )
 from sentry.models.group import Group, GroupStatus
 from sentry.models.grouphash import GroupHash
-from sentry.models.grouptombstone import GroupTombstone
 from sentry.models.project import Project
 
 
@@ -36,24 +35,6 @@ def merge_conflict_checks_enabled(project: Project) -> bool:
 
 
 def lock_groups_for_move(project_id: int, group_ids: Collection[int]) -> None:
-    statuses = lock_groups_and_check_reprocessing(project_id, group_ids)
-    if GroupTombstone.objects.filter(
-        project_id=project_id, previous_group_id__in=group_ids
-    ).exists():
-        raise ConflictError("An issue in this request is being discarded.")
-    if len(statuses) != len(group_ids) or any(
-        status
-        in (
-            GroupStatus.PENDING_DELETION,
-            GroupStatus.DELETION_IN_PROGRESS,
-            GroupStatus.PENDING_MERGE,
-        )
-        for status in statuses
-    ):
-        raise ConflictError("An issue is no longer available to move.")
-
-
-def lock_groups_and_check_reprocessing(project_id: int, group_ids: Collection[int]) -> list[int]:
     rows = list(
         Group.objects.select_for_update()
         .filter(project_id=project_id, id__in=group_ids)
@@ -75,7 +56,16 @@ def lock_groups_and_check_reprocessing(project_id: int, group_ids: Collection[in
         ).exists()
     ):
         raise ConflictError("An issue in this request is being reprocessed.")
-    return statuses
+    if len(statuses) != len(group_ids) or any(
+        status
+        in (
+            GroupStatus.PENDING_DELETION,
+            GroupStatus.DELETION_IN_PROGRESS,
+            GroupStatus.PENDING_MERGE,
+        )
+        for status in statuses
+    ):
+        raise ConflictError("An issue is no longer available to move.")
 
 
 def check_move_conflicts(
@@ -113,17 +103,6 @@ def protect_merge(project: Project, sources: list[int], destination: int) -> Ite
         lock_groups_for_move(project.id, group_ids)
         check_move_conflicts(project.id, group_ids, merge_destination=destination)
         yield True
-
-
-@contextmanager
-def protect_discard(project: Project, group_ids: Sequence[int]) -> Iterator[None]:
-    if not group_ids or not merge_conflict_checks_enabled(project):
-        yield
-        return
-    with transaction.atomic(using=router.db_for_write(Group)):
-        lock_groups_and_check_reprocessing(project.id, group_ids)
-        check_move_conflicts(project.id, group_ids)
-        yield
 
 
 def check_unmerge_selection(project_id: int, source_id: int, hashes: set[str]) -> None:

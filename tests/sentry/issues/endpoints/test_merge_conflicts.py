@@ -13,7 +13,6 @@ from sentry.issues.models.issuemergeoperation import (
 )
 from sentry.models.group import Group, GroupStatus
 from sentry.models.grouphash import GroupHash
-from sentry.models.grouptombstone import GroupTombstone
 from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
     maintain_issue_merge_and_unmerge_operations,
     poll_issue_merge_operation,
@@ -26,7 +25,7 @@ WORKER_FLAGS = [
     "organizations:resumable-issue-merge",
     "organizations:resumable-issue-unmerge",
 ]
-FLAGS = [*WORKER_FLAGS, "organizations:issue-merge-conflict-checks", "projects:discard-groups"]
+FLAGS = [*WORKER_FLAGS, "organizations:issue-merge-conflict-checks"]
 
 
 class MergeConflictChecksTest(APITestCase, SnubaTestCase):
@@ -134,7 +133,7 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             )
             assert run.call_count == 2
 
-    def test_protect_both_sides_of_unmerge_until_it_finishes(self) -> None:
+    def test_unmerge_blocks_conflicting_requests_until_it_finishes(self) -> None:
         destination = self.create_group()
         op = self.create_issue_unmerge_operation(
             self.source.id,
@@ -143,14 +142,7 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             status=OperationStatus.NEEDS_ATTENTION,
         )
         with self.feature(FLAGS):
-            for g in (self.source, destination):
-                assert (
-                    self.client.put(
-                        f"{self.issues}?id={g.id}", {"discard": True}, format="json"
-                    ).status_code
-                    == 409
-                )
-                assert not GroupTombstone.objects.filter(previous_group_id=g.id).exists()
+            assert self.client.put(f"{self.url}?id={self.hashes[0]}").status_code == 409
             assert (
                 self.client.put(
                     f"{self.issues}{destination.id}/hashes/?id={self.hashes[0]}"
