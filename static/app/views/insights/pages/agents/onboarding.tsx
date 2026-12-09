@@ -14,6 +14,7 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import type {
   DocsParams,
   OnboardingConfig,
+  OnboardingStep,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {DocsPageLocation} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {useSourcePackageRegistries} from 'sentry/components/onboarding/gettingStartedDoc/useSourcePackageRegistries';
@@ -49,7 +50,7 @@ const AGENT_MONITORING_BENEFITS = [
   t('Debug failed requests and slow prompts with detailed traces'),
 ];
 
-const AGENT_MONITORING_AGENT_STEPS = [
+export const AGENT_MONITORING_AGENT_STEPS = [
   t('Install or update the Sentry SDK with tracing'),
   t('Add the integration for your AI library or agent framework'),
   t('Run an agent call and check its traces in Sentry'),
@@ -100,20 +101,44 @@ function DocsFallback({children, href}: {children: React.ReactNode; href: string
   );
 }
 
+export interface AgentSetupStepsParams {
+  docParams: DocsParams<any>;
+  docs: OnboardingConfig;
+  isPhpPlatform: boolean;
+  isPythonPlatform: boolean;
+  selectedIntegration: string | undefined;
+}
+
+function getAgentMonitoringSteps({docs, docParams}: AgentSetupStepsParams) {
+  return [
+    ...(docs.install?.(docParams) || []),
+    ...(docs.configure?.(docParams) || []),
+    ...(docs.verify?.(docParams) || []),
+  ];
+}
+
 interface AgentMonitoringManualSetupProps {
   agentMonitoringDocs: OnboardingConfig | undefined;
   currentPlatform: PlatformIntegration | undefined;
   dsn: ProjectKey['dsn'] | undefined;
   project: Project;
   projectKeyId: string | undefined;
+  getSteps?: (params: AgentSetupStepsParams) => OnboardingStep[];
+  /**
+   * Shows a note on setting a conversation ID. Turn it off when the steps
+   * already cover conversation IDs.
+   */
+  showConversationsNote?: boolean;
 }
 
-function AgentMonitoringManualSetup({
+export function AgentMonitoringManualSetup({
   agentMonitoringDocs,
   currentPlatform,
   dsn,
+  getSteps = getAgentMonitoringSteps,
   project,
   projectKeyId,
+  showConversationsNote = true,
 }: AgentMonitoringManualSetupProps) {
   const api = useApi();
   const organization = useOrganization();
@@ -124,6 +149,8 @@ function AgentMonitoringManualSetup({
   const {
     deploymentTarget,
     integrationDeploymentTarget,
+    isPhpPlatform,
+    isPythonPlatform,
     platformOptions,
     projectAgentIntegration,
     selectedPlatformOptions,
@@ -185,11 +212,13 @@ function AgentMonitoringManualSetup({
 
   const introduction = agentMonitoringDocs.introduction?.(docParams);
 
-  const steps = [
-    ...(agentMonitoringDocs.install?.(docParams) || []),
-    ...(agentMonitoringDocs.configure?.(docParams) || []),
-    ...(agentMonitoringDocs.verify?.(docParams) || []),
-  ].filter(s => !s.collapsible);
+  const steps = getSteps({
+    docParams,
+    docs: agentMonitoringDocs,
+    isPhpPlatform,
+    isPythonPlatform,
+    selectedIntegration: selectedPlatformOptions.integration,
+  }).filter(s => !s.collapsible);
 
   return (
     <Stack gap="xl">
@@ -209,7 +238,7 @@ function AgentMonitoringManualSetup({
         </Flex>
       )}
       {introduction && <DescriptionWrapper>{introduction}</DescriptionWrapper>}
-      {!projectAgentIntegration && (
+      {showConversationsNote && !projectAgentIntegration && (
         <DescriptionWrapper>
           <p>
             {tct(

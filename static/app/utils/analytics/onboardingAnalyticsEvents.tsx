@@ -22,7 +22,7 @@ export type OnboardingSkipReason =
 export type OnboardingEventParameters = {
   'onboarding.ai_prompt_copied': {
     platform: string;
-    product: 'logs' | 'traces' | 'conversations' | 'agents';
+    product: 'logs' | 'traces';
     source: 'install_command' | 'prompt';
     project_id?: string;
   };
