@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 from typing import Annotated, Any, TypedDict, cast
 
@@ -6,7 +6,7 @@ from django.contrib.auth.models import AnonymousUser
 
 from sentry.api.serializers import Serializer, register
 from sentry.apidocs.descriptions import ApiDescription
-from sentry.constants import ObjectStatus, ObjectStatusName
+from sentry.constants import ObjectStatusName
 from sentry.models.projectrepository import (
     SOURCE_PRIORITY,
     ProjectRepository,
@@ -67,7 +67,7 @@ class RepositorySerializerResponseOptional(TypedDict, total=False):
     projects: Annotated[
         list[RepositoryProjectSerializerResponse],
         ApiDescription(
-            "Active projects linked to the repository, strongest link first. Only set when expand includes projects"
+            "Projects linked to the repository that the caller can access, strongest link first. Only set when expand includes projects"
         ),
     ]
 
@@ -97,9 +97,18 @@ class RepositorySettingsSerializer(Serializer[RepositorySettingsSerializerRespon
 
 @register(Repository)
 class RepositorySerializer(Serializer[RepositorySerializerResponse]):
-    def __init__(self, expand: Sequence[str] | None = None) -> None:
+    def __init__(
+        self,
+        expand: Sequence[str] | None = None,
+        visible_project_ids: Collection[int] = (),
+    ) -> None:
+        """
+        :param visible_project_ids: Projects that `expand=projects` may list, such as the
+            active projects the caller can access. Others are left out.
+        """
         super().__init__()
         self.expand = expand or []
+        self.visible_project_ids = visible_project_ids
 
     def _expand(self, key: str) -> bool:
         return key in self.expand
@@ -124,7 +133,7 @@ class RepositorySerializer(Serializer[RepositorySerializerResponse]):
         if self._expand("projects"):
             links = ProjectRepository.objects.filter(
                 repository_id__in=[repo.id for repo in item_list],
-                project__status=ObjectStatus.ACTIVE,
+                project_id__in=self.visible_project_ids,
             ).select_related("project")
             projects_by_repo: dict[int, list[ProjectRepository]] = {}
             for link in links:

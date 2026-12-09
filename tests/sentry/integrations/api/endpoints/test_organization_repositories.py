@@ -267,6 +267,26 @@ class OrganizationRepositoriesListTest(APITestCase):
             str(unlinked.id): [],
         }
 
+    def test_expand_projects_leaves_out_projects_without_access(self) -> None:
+        self.org.flags.allow_joinleave = False
+        self.org.save()
+        member = self.create_user()
+        team = self.create_team(organization=self.org)
+        self.create_member(
+            organization=self.org, user=member, has_global_access=False, teams=[team]
+        )
+        repo = Repository.objects.create(name="getsentry/example", organization_id=self.org.id)
+        visible = self.create_project(organization=self.org, teams=[team], slug="visible")
+        hidden = self.create_project(organization=self.org, teams=[], slug="hidden")
+        self.create_project_repository(project=visible, repository=repo)
+        self.create_project_repository(project=hidden, repository=repo)
+        self.login_as(user=member)
+
+        response = self.client.get(f"{self.url}?expand=projects", format="json")
+
+        assert response.status_code == 200, response.content
+        assert [p["slug"] for p in response.data[0]["projects"]] == ["visible"]
+
 
 class OrganizationRepositoriesScmConnectHeaderTest(APITestCase):
     def setUp(self) -> None:
