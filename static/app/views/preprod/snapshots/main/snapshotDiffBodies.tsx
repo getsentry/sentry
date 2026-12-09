@@ -380,7 +380,6 @@ const ImageSizer = styled('div')<{$aspectRatio?: string; $naturalWidth?: number}
 
 const ZoomTransformLayer = styled('div')`
   transform-origin: 0 0;
-  will-change: transform;
 `;
 
 const WipeImg = styled('img')`

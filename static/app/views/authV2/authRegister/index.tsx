@@ -7,14 +7,25 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Heading, Text} from '@sentry/scraps/text';
 
+import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
+import type {SignupResult} from 'sentry/types/auth';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {AuthCritter} from 'sentry/views/authV2/authCritter';
 import {useAuthConfig} from 'sentry/views/authV2/authLogin/hooks/useAuthConfig';
 import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
 
+import {getSignupPreviewCaptcha} from './getSignupPreviewCaptcha';
 import {RegistrationForm} from './registrationForm';
+
+const SignupForm = OverrideOrDefault({overrideName: 'component:signup-form'});
+
+function completeSignup(result: SignupResult) {
+  testableWindowLocation.assign(
+    'pendingVerification' in result ? result.verifyUrl : result.nextUrl
+  );
+}
 
 export default function AuthRegister() {
   const {termsUrl, privacyUrl} = useStore(
@@ -43,27 +54,39 @@ export default function AuthRegister() {
     return null;
   }
 
-  const canRegister = loginConfig?.canRegister;
+  const signupCaptcha = getSignupPreviewCaptcha(loginConfig?.signupCaptcha);
+  const secondaryAction = (
+    <Text as="div" size="sm">
+      {tct('Already have an account? [login:Sign in]', {
+        login: <Link to="/auth/login/" />,
+      })}
+    </Text>
+  );
 
   return (
     <Fragment>
-      <Stack position="relative" width="100%" maxWidth="360px" gap="2xl">
+      <Stack
+        position="relative"
+        width="100%"
+        maxWidth={signupCaptcha ? '400px' : '360px'}
+        gap="2xl"
+      >
         <Heading as="h1" size="3xl" align="center">
           {t('Create your Account')}
         </Heading>
 
         {authConfigError ? (
           <Alert variant="danger">{t('Unable to load registration. Try again.')}</Alert>
-        ) : canRegister ? (
+        ) : signupCaptcha ? (
+          <SignupForm
+            onComplete={completeSignup}
+            secondaryAction={secondaryAction}
+            signupCaptcha={signupCaptcha}
+          />
+        ) : loginConfig?.canRegister ? (
           <RegistrationForm
             hasNewsletter={loginConfig.hasNewsletter}
-            secondaryAction={
-              <Text as="div" size="sm">
-                {tct('Already have an account? [login:Sign in]', {
-                  login: <Link to="/auth/login/" />,
-                })}
-              </Text>
-            }
+            secondaryAction={secondaryAction}
           />
         ) : (
           <Alert variant="warning">{t('Registration is unavailable.')}</Alert>
@@ -79,7 +102,7 @@ export default function AuthRegister() {
             )}
           </Flex>
         )}
-        <AuthCritter />
+        {!signupCaptcha && <AuthCritter />}
       </Stack>
     </Fragment>
   );

@@ -96,7 +96,7 @@ export function ReplayBadge({replay}: Props) {
             {events.getShortEventId(replay.id)}
           </Text>
           {/* z-index lifts the timestamp above the row's ::before click target
-             (from SimpleTable.rowLinkStyle) so the TimeSince tooltip can trigger */}
+             (from Table.rowLinkStyle) so the TimeSince tooltip can trigger */}
           <Flex
             gap="xs"
             align="center"

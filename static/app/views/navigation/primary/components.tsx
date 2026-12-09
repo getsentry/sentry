@@ -201,6 +201,7 @@ interface PrimaryNavigationButtonProps extends PrimaryNavigationItemBaseProps {
     Pick<OverlayTriggerIconButtonProps, 'icon'>;
   label: string;
   indicator?: 'accent' | 'danger' | 'warning';
+  ref?: React.Ref<HTMLButtonElement>;
 }
 
 function PrimaryNavigationButton(props: PrimaryNavigationButtonProps) {
@@ -216,6 +217,7 @@ function PrimaryNavigationButton(props: PrimaryNavigationButtonProps) {
     >
       <NavigationButton
         {...props.buttonProps}
+        ref={props.ref}
         analyticsParams={props.analyticsParams}
         aria-label={props.label}
         onClick={(e: React.MouseEvent<HTMLButtonElement>) => {

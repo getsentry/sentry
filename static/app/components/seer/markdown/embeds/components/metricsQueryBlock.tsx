@@ -26,7 +26,7 @@ import {
   resolveMetricYAxes,
   type MetricsQueryData,
 } from './metricsQueryUtils';
-import {toPageFilters} from './queryEmbedParams';
+import {getQueryEmbedInterval, toPageFilters} from './queryEmbedParams';
 
 /** An aggregate that groups by nothing collapses to one row per y-axis. */
 function hasNoGroupBy(data: MetricsQueryData): boolean {
@@ -56,7 +56,7 @@ function MetricsQueryChart({
       enabled: !unsupportedTransformations,
       yAxis: resolveMetricYAxes(data),
       transformations: data.transformations,
-      interval: data.interval,
+      interval: getQueryEmbedInterval(data),
       query: data.query,
       groupBy: groupBy.length > 0 ? groupBy : undefined,
       topEvents: groupBy.length > 0 ? QUERY_EMBED_ROW_LIMIT : undefined,
@@ -82,6 +82,7 @@ function MetricsQueryChart({
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function MetricsQueryBlock({data}: {data: MetricsQueryData}) {
   const organization = useOrganization();
   const eventView = buildMetricsEventView(data);

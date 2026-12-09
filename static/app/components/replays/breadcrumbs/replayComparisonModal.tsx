@@ -11,7 +11,6 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
-import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {Hovercard} from 'sentry/components/hovercard';
 import {DiffCompareContextProvider} from 'sentry/components/replays/diff/diffCompareContext';
 import {LearnMoreButton} from 'sentry/components/replays/diff/learnMoreButton';
@@ -31,6 +30,7 @@ interface Props extends ModalRenderProps {
   replay: ReplayReader;
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function ReplayComparisonModal({
   Body,
   Header,
@@ -40,7 +40,7 @@ export default function ReplayComparisonModal({
   replay,
 }: Props) {
   // Callbacks set by GlobalModal on-render.
-  // We need these to interact with feedback opened while a modal is active.
+  // The hovercards render outside the modal's focus trap.
   const {focusTrap} = useModal();
 
   const isSameTimestamp = initialLeftOffsetMs === initialRightOffsetMs;
@@ -72,34 +72,19 @@ export default function ReplayComparisonModal({
                 <IconInfo />
               </Tooltip>
             </Title>
-            <Flex gap="md">
-              {isHydrateCrumb(frameOrEvent) ? (
-                <AutoWideHovercard
-                  body={<DiffTimestampPicker />}
-                  onHover={() => focusTrap?.pause()}
-                  onBlur={() => focusTrap?.unpause()}
-                >
-                  <Button
-                    aria-label={t('Adjust diff')}
-                    icon={<IconSliders size="md" />}
-                    variant="transparent"
-                  />
-                </AutoWideHovercard>
-              ) : null}
-              {focusTrap ? (
-                <FeedbackButton
-                  variant="secondary"
-                  feedbackOptions={{
-                    onFormOpen: () => {
-                      focusTrap.pause();
-                    },
-                    onFormClose: () => {
-                      focusTrap.unpause();
-                    },
-                  }}
+            {isHydrateCrumb(frameOrEvent) ? (
+              <AutoWideHovercard
+                body={<DiffTimestampPicker />}
+                onHover={() => focusTrap?.pause()}
+                onBlur={() => focusTrap?.unpause()}
+              >
+                <Button
+                  aria-label={t('Adjust diff')}
+                  icon={<IconSliders size="md" />}
+                  variant="transparent"
                 />
-              ) : null}
-            </Flex>
+              </AutoWideHovercard>
+            ) : null}
           </Flex>
         </Header>
         <Body>

@@ -1,7 +1,7 @@
 // https://httpwg.org/specs/rfc9110.html#overview.of.status.codes
 import {t} from 'sentry/locale';
 
-export const HTTP_RESPONSE_STATUS_CODES = {
+export const HTTP_RESPONSE_STATUS_CODES: Record<string, string> = {
   '100': t('Continue'),
   '101': t('Switching Protocols'),
   '102': t('Processing'),
