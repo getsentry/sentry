@@ -152,6 +152,7 @@ class WorkflowStorageTest(APITestCase):
         self.payload["destination"]["projectIds"] = [self.project.id]
         self.checkpoint["input"] = {
             "type": "anomaly",
+            "detector_id": self.create_detector(project=self.project).id,
             "project_ids": [self.project.id],
             "environment": "",
             "query_windows": {
