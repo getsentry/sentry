@@ -7,7 +7,7 @@ import {openConfirmModal} from '@sentry/scraps/confirm';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
-import {Table} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -35,6 +35,14 @@ type ManualPausesTableProps = {
    */
   project?: Pick<Project, 'id' | 'slug'>;
 };
+
+const COLUMNS: TableColumnConfig[] = [
+  {key: 'project', width: 'minmax(min-content, auto)'},
+  {key: 'category', width: 'minmax(min-content, auto)'},
+  {key: 'reason', width: 'minmax(min-content, auto)'},
+  {key: 'since', width: 'minmax(min-content, auto)'},
+  {key: 'actions', width: 'max-content'},
+];
 
 export function ManualPausesTable({orgId, project}: ManualPausesTableProps) {
   const queryClient = useQueryClient();
@@ -77,6 +85,7 @@ export function ManualPausesTable({orgId, project}: ManualPausesTableProps) {
         </PanelHeader>
         <PausesTable
           aria-label="Ingestion Pauses"
+          columns={COLUMNS}
           header={
             <Table.HeaderRow>
               <Table.HeaderCell>Project</Table.HeaderCell>
