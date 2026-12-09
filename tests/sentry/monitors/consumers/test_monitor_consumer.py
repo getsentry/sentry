@@ -17,7 +17,7 @@ from rest_framework.exceptions import ErrorDetail
 from sentry_kafka_schemas.schema_types.ingest_monitors_v1 import CheckIn
 
 from sentry import audit_log, killswitches
-from sentry.constants import ObjectStatus
+from sentry.constants import DataCategory, ObjectStatus
 from sentry.db.models import BoundedPositiveIntegerField
 from sentry.models.environment import Environment
 from sentry.monitors.constants import MAX_TIMEOUT, TIMEOUT, PermitCheckInStatus
@@ -649,6 +649,32 @@ class MonitorConsumerTest(TestCase):
             self.send_checkin("my-missing-monitor", expected_error=not_found)
 
         assert monitor_queries(second) == []
+
+    def test_missing_monitor_skipped_check_in_is_recorded(self) -> None:
+        not_found = ProcessingErrorsException([{"type": ProcessingErrorType.MONITOR_NOT_FOUND}])
+        self.send_checkin("my-missing-monitor", expected_error=not_found)
+        assert is_monitor_marked_missing(self.project.id, "my-missing-monitor")
+
+        with (
+            mock.patch("sentry.monitors.consumers.monitor_consumer.metrics.incr") as incr,
+            mock.patch("sentry.monitors.consumers.monitor_consumer.track_outcome") as track_outcome,
+        ):
+            self.send_checkin("my-missing-monitor", expected_error=not_found)
+
+        tags = {"source": "consumer", "sdk_platform": "test"}
+        incr.assert_any_call(
+            "monitors.checkin.result", tags={**tags, "status": "failed_validation"}
+        )
+        incr.assert_any_call("monitors.checkin.skipped_missing_monitor", tags=tags)
+        track_outcome.assert_called_once_with(
+            org_id=self.organization.id,
+            project_id=self.project.id,
+            key_id=None,
+            outcome=Outcome.INVALID,
+            reason="invalid_monitor",
+            timestamp=mock.ANY,
+            category=DataCategory.MONITOR,
+        )
 
     def test_missing_monitor_accepted_after_create(self) -> None:
         self.send_checkin(

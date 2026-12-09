@@ -853,7 +853,9 @@ def _process_checkin(item: CheckinItem, span: StreamedSpan) -> None:
             tags={**metric_kwargs, "status": "failed_validation"},
         )
         span.set_attribute("result", "failed_validation")
-        if not marked_missing:
+        if marked_missing:
+            metrics.incr("monitors.checkin.skipped_missing_monitor", tags={**metric_kwargs})
+        else:
             logger.info(
                 "monitors.consumer.monitor_validation_failed",
                 extra={"guid": guid.hex, "project": project.id, "payload": params},
