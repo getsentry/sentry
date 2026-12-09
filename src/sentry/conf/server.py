@@ -2208,6 +2208,7 @@ SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
         [
             "alerts:read",
             "dashboard:read",
+            "inbox:read",
             "replay:read",
             "saved_query:read",
             "seer:read",
@@ -2323,8 +2324,8 @@ SENTRY_SCOPE_SETS = (
         (
             "bundle:read_only",
             "Read access to alerts, dashboards, saved queries, session replays, Seer automations, "
-            "teams, and your own stars, recent searches, and dismissed prompts. Sentry may add "
-            "more read-only access to this bundle.",
+            "teams, and your own inbox, stars, recent searches, and dismissed prompts. Sentry may "
+            "add more read-only access to this bundle.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),
