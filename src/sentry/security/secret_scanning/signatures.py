@@ -73,7 +73,8 @@ def _keys_cache_key(keys_url: str) -> str:
 def _fetch_keys(keys_url: str) -> dict[str, str] | None:
     """
     Fetch the partner's keys, keeping only P-256 keys whose identifier is the
-    sha256 of their DER SubjectPublicKeyInfo. Returns None if the fetch fails.
+    sha256 of their DER SubjectPublicKeyInfo. Returns None if the fetch fails or
+    no key is usable, so a bad response never replaces the cached keys.
     """
     try:
         response = safe_urlopen(keys_url, timeout=FETCH_TIMEOUT_SECONDS)
@@ -109,4 +110,7 @@ def _fetch_keys(keys_url: str) -> dict[str, str] | None:
             )
             continue
         keys[key_id] = pem
+    if not keys:
+        logger.warning("secret_scanning.partner.keys-none-usable", extra={"url": keys_url})
+        return None
     return keys

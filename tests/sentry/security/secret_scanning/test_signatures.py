@@ -65,8 +65,8 @@ class VerifyPartnerSignatureTest(TestCase):
     @responses.activate
     def test_ignores_key_whose_id_is_not_its_hash(self) -> None:
         other = PartnerKey()
-        # Lists this key under the other key's id.
-        publish_keys(KEYS_URL, self.key.entry(key_id=other.key_id))
+        # Lists this key under the other key's id, next to a valid key.
+        publish_keys(KEYS_URL, self.key.entry(key_id=other.key_id), PartnerKey().entry())
 
         with pytest.raises(SignatureVerificationError):
             self.verify(self.key.sign(PAYLOAD), other.key_id)
@@ -127,6 +127,29 @@ class VerifyPartnerSignatureTest(TestCase):
             self.verify(self.key.sign(PAYLOAD), self.key.key_id)
 
         assert len(responses.calls) == 2
+
+    @responses.activate
+    def test_key_list_without_usable_keys_is_retryable_and_keeps_cached_keys(self) -> None:
+        other = PartnerKey()
+        with freeze_time("2024-03-01 12:00:00") as frozen:
+            publish_keys(KEYS_URL, self.key.entry())
+            self.verify(self.key.sign(PAYLOAD), self.key.key_id)
+            for entries in ([], [other.entry(key_id=self.key.key_id)]):
+                responses.replace(responses.GET, KEYS_URL, json={"public_keys": entries})
+                frozen.shift(61)
+
+                with pytest.raises(KeysUnavailable):
+                    self.verify(other.sign(PAYLOAD), other.key_id)
+                self.verify(self.key.sign(PAYLOAD), self.key.key_id)
+
+        assert len(responses.calls) == 3
+
+    @responses.activate
+    def test_cold_key_list_without_usable_keys_is_retryable(self) -> None:
+        publish_keys(KEYS_URL)
+
+        with pytest.raises(KeysUnavailable):
+            self.verify(self.key.sign(PAYLOAD), self.key.key_id)
 
     @responses.activate
     def test_empty_cache_while_another_request_fetches_is_retryable(self) -> None:
