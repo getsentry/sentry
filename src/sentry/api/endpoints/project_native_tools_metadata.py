@@ -15,7 +15,7 @@ from sentry.types.ratelimit import RateLimit, RateLimitCategory
 class ProjectNativeToolsMetadataEndpoint(ProjectEndpoint):
     owner = ApiOwner.OWNERS_INGEST
     publish_status = {
-        "GET": ApiPublishStatus.PRIVATE,
+        "GET": ApiPublishStatus.EXPERIMENTAL,
     }
 
     rate_limits = RateLimitConfig(
