@@ -307,7 +307,8 @@ export function AnnotationsPanel({
             </Container>
           </SortBar>
         </Flex>
-        {rows.length > 0 && (
+        {/* A full last page still returns a cursor, so Next can land on an empty page */}
+        {(rows.length > 0 || hasPrevious) && (
           <AnnotationsList
             rows={rows}
             colors={iconColors}

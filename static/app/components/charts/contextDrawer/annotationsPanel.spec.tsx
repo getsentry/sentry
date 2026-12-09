@@ -212,6 +212,30 @@ describe('AnnotationsPanel', () => {
     expect(await screen.findByText('first page')).toBeInTheDocument();
   });
 
+  it('keeps Previous when Next lands on an empty page', async () => {
+    const props = annotations([change('first page')]);
+    MockApiClient.addMockResponse({
+      url: LIST_URL,
+      body: {data: [listRow(change('first page'))], releaseCursor: 'next-releases'},
+    });
+    mockList([], {releaseCursor: 'next-releases'});
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        {...props}
+      />
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
+    await waitFor(() => expect(screen.queryByText('first page')).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', {name: 'Previous'}));
+
+    expect(await screen.findByText('first page')).toBeInTheDocument();
+  });
+
   it('labels the type and sort controls', () => {
     render(
       <AnnotationsPanel

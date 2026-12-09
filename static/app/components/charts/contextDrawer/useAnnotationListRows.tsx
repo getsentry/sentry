@@ -106,6 +106,11 @@ export function useAnnotationListRows({
     cursors: AnnotationListCursors[];
     queryKey: string;
   }>({queryKey, cursors: []});
+  // Drop the cursors as soon as the query changes, so returning to an earlier
+  // query starts over on the first page too
+  if (pages.queryKey !== queryKey) {
+    setPages({queryKey, cursors: []});
+  }
   const cursorStack = pages.queryKey === queryKey ? pages.cursors : [];
 
   const {data, isPlaceholderData} = useQuery({

@@ -116,7 +116,7 @@ describe('useAnnotationListRows', () => {
     expect(result.current.rows).toEqual([]);
   });
 
-  it('starts over on the first page when the sort changes', async () => {
+  it('starts over on the first page when the sort changes, and when it changes back', async () => {
     MockApiClient.addMockResponse({
       url: LIST_URL,
       body: {data: [flagChange('1')], annotationCursor: 'next-annotations'},
@@ -139,5 +139,10 @@ describe('useAnnotationListRows', () => {
     await waitFor(() =>
       expect(result.current.rows).toEqual([expect.objectContaining({id: 'flag:1'})])
     );
+
+    act(() => result.current.setSort('time', 'desc'));
+
+    await waitFor(() => expect(router.location.query.contextSortDir).toBeUndefined());
+    expect(result.current.hasPrevious).toBe(false);
   });
 });
