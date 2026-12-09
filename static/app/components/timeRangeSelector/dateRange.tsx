@@ -1,8 +1,6 @@
 import {Component} from 'react';
 import type {Range} from 'react-date-range';
 import {useMatches} from 'react-router';
-import type {Theme} from '@emotion/react';
-import {withTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import moment from 'moment-timezone';
 
@@ -57,8 +55,6 @@ type Props = {
    * Start date value for absolute date selector
    */
   start: Date | null;
-
-  theme: Theme;
 
   className?: string;
 
@@ -227,7 +223,7 @@ function DateRangeWithAnalyticsPath(props: Omit<Props, 'analyticsRoutePath'>) {
   return <BaseDateRange {...props} analyticsRoutePath={analyticsRoutePath} />;
 }
 
-export const DateRange = styled(withTheme(DateRangeWithAnalyticsPath))`
+export const DateRange = styled(DateRangeWithAnalyticsPath)`
   display: flex;
   flex-direction: column;
   border-left: 1px solid ${p => p.theme.tokens.border.primary};

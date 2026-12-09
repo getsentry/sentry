@@ -108,7 +108,7 @@ type UpsellModalProps = {
 };
 
 export async function openAM2UpsellModal(options: UpsellModalProps) {
-  const {default: Modal, modalCss} =
+  const {UpgradeNowModal: Modal, modalCss} =
     await import('getsentry/components/upgradeNowModal/index');
 
   openModal(deps => <Modal {...deps} {...options} />, {modalCss});
@@ -125,7 +125,7 @@ export type UpsellModalSamePriceProps = {
 };
 
 export async function openAM2UpsellModalSamePrice(options: UpsellModalSamePriceProps) {
-  const {default: Modal, modalCss} =
+  const {UpgradeNowModal: Modal, modalCss} =
     await import('getsentry/components/upgradeNowModal/modalSamePrice');
 
   openModal(deps => <Modal {...deps} {...options} />, {modalCss});
@@ -138,7 +138,7 @@ type ProfilingUpsellModalProps = {
 };
 
 export async function openAM2ProfilingUpsellModal(options: ProfilingUpsellModalProps) {
-  const {default: Modal, modalCss} =
+  const {UpsellModal: Modal, modalCss} =
     await import('getsentry/components/profiling/profilingUpgradeModal');
 
   openModal(deps => <Modal {...deps} {...options} />, {modalCss});

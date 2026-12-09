@@ -82,6 +82,7 @@ import {
   getConditionalFilterInvalidSeriesMessageForYAxis,
   isConditionalAggregateYAxisValid,
 } from 'sentry/views/explore/utils/conditionalAggregate';
+import {isFormulaAggregate} from 'sentry/views/explore/utils/formulaAggregate';
 import {getSaveAsAlertMenuItem} from 'sentry/views/explore/utils/saveAsAlertMenuItem';
 import {visualizesToWidgetTransformations} from 'sentry/views/explore/utils/visualizesToWidgetTransformations';
 import {ChartType} from 'sentry/views/insights/common/components/chart';
@@ -455,7 +456,7 @@ function ContextMenu({interval, visualize}: {interval: string; visualize: Visual
     return [
       {
         ...getSaveAsAlertMenuItem({
-          disabled: hasTransformations,
+          disabled: hasTransformations || isFormulaAggregate(visualize.yAxis),
           to: getAlertsUrl({
             project,
             query: search.formatString(),

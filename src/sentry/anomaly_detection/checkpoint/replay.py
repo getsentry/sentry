@@ -1,14 +1,13 @@
 """Advance and reconcile an organization's persisted evaluator checkpoint."""
 
 from collections.abc import Collection, Mapping, Sequence
-from datetime import datetime
 
 from sentry.anomaly_detection.checkpoint.retention import (
     bound_context,
     evict_stale_series,
     history_floor,
 )
-from sentry.anomaly_detection.contracts import Episode, SeriesKey, SeriesRow
+from sentry.anomaly_detection.contracts import Episode, Minute, SeriesKey, SeriesRow
 from sentry.anomaly_detection.correlation.correlator import FootprintSource
 from sentry.anomaly_detection.evaluation.baseline import MINUTE
 from sentry.anomaly_detection.evaluation.organization import (
@@ -22,10 +21,10 @@ from sentry.anomaly_detection.inputs.shapes import SeriesShape
 
 def advance_org(
     *,
-    rows: Sequence[SeriesRow],
+    rows: Sequence[SeriesRow[Minute]],
     shapes: Mapping[SeriesKey, SeriesShape],
-    start: datetime,
-    end: datetime,
+    start: Minute,
+    end: Minute,
     footprints: FootprintSource,
     projects: Collection[int],
     new_issues: Sequence[Episode] = (),
@@ -54,7 +53,7 @@ def advance_org(
     return [*scope_closes, *decisions, *stale_closes], snapshot(evaluator, end)
 
 
-def snapshot(evaluator: OrgEvaluator, end: datetime) -> Checkpoint:
+def snapshot(evaluator: OrgEvaluator, end: Minute) -> Checkpoint:
     """Bound the evaluator's state and capture what a later run needs to resume.
 
     Retention applies to the live evaluator as well; measurements are copied.

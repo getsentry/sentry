@@ -30,7 +30,7 @@ from sentry.investigations.services.breached_metrics import (
     resolve_investigation_source,
 )
 from sentry.investigations.services.issue_links import record_investigation_started
-from sentry.investigations.services.workflow_client import forward_workflow_request
+from sentry.investigations.services.workflow_client import start_workflow_run
 from sentry.models.organization import Organization
 from sentry.notebooks.models import (
     Notebook,
@@ -600,11 +600,8 @@ def start_detector_investigation_workflow(
         organization=organization, account_id=service_account_id, project_ids=project_ids
     )
     with viewer_context_scope(viewer):
-        response = forward_workflow_request(
-            "POST",
-            "/runs",
-            operation="runs",
-            data={"workflow": workflow, "requestId": request_id, "input": input},
+        response = start_workflow_run(
+            {"workflow": workflow, "requestId": request_id, "input": input}
         )
     if response.status_code >= 500 or response.status_code in (408, 429):
         raise RuntimeError(f"Seer returned {response.status_code}")

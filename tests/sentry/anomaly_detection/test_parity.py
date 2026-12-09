@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -9,11 +9,13 @@ from sentry.anomaly_detection.checkpoint.replay import advance_org
 from sentry.anomaly_detection.contracts import (
     Episode,
     Metric,
+    Minute,
     SeriesKey,
     SeriesRow,
     Service,
     Signal,
     Urgency,
+    utc_minute,
 )
 from sentry.anomaly_detection.evaluation import organization as pipeline
 from sentry.anomaly_detection.inputs import new_failures
@@ -25,7 +27,7 @@ from sentry.models.project import Project
 from sentry.search.events.types import SnubaRow
 from tests.sentry.anomaly_detection.test_helpers import NoFootprints
 
-START = datetime(2024, 1, 8, 12, tzinfo=UTC)
+START = utc_minute(2024, 1, 8, 12)
 MINUTES = 200
 PROJECT = 42
 ENV = "production"
@@ -33,11 +35,11 @@ CHECKOUT = "/checkout"
 REPORTS = "/reports"
 
 
-def _at(minute: int) -> datetime:
+def _at(minute: int) -> Minute:
     return START + timedelta(minutes=minute)
 
 
-def _evaluate(rows: Sequence[SeriesRow]) -> Sequence[pipeline.AnomalyDecision]:
+def _evaluate(rows: Sequence[SeriesRow[Minute]]) -> Sequence[pipeline.AnomalyDecision]:
     return pipeline.evaluate_org(
         rows=rows,
         shapes={},
@@ -50,7 +52,7 @@ def _evaluate(rows: Sequence[SeriesRow]) -> Sequence[pipeline.AnomalyDecision]:
 
 def _endpoint_rows(
     *, endpoint: str = CHECKOUT, slow_minutes: range = range(0), slow_samples: float = 100.0
-) -> list[SeriesRow]:
+) -> list[SeriesRow[Minute]]:
     return [
         SeriesRow(_at(i), SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, metric, endpoint), value)
         for i in range(MINUTES)
@@ -62,7 +64,7 @@ def _endpoint_rows(
     ]
 
 
-def _traffic_rows(drop_minutes: set[int]) -> list[SeriesRow]:
+def _traffic_rows(drop_minutes: set[int]) -> list[SeriesRow[Minute]]:
     return [
         SeriesRow(_at(i), SeriesKey(PROJECT, ENV, Signal.REQUESTS, metric), value)
         for i in range(MINUTES)
@@ -73,7 +75,7 @@ def _traffic_rows(drop_minutes: set[int]) -> list[SeriesRow]:
     ]
 
 
-def _failure_rows(endpoint: str) -> list[SeriesRow]:
+def _failure_rows(endpoint: str) -> list[SeriesRow[Minute]]:
     return [
         SeriesRow(
             _at(i),
@@ -190,7 +192,7 @@ class FirstUserErrors:
     """Answer new-failure error queries for one group; each user's first event is
     received at its own timestamp."""
 
-    def __init__(self, group: Group, first_users: list[datetime]) -> None:
+    def __init__(self, group: Group, first_users: Sequence[datetime]) -> None:
         self.group = group
         self.first_users = first_users
         self.run_start = START
@@ -274,7 +276,7 @@ def test_new_failure_thresholds_match_live_and_catchup_across_midnight(
     eve = START.replace(hour=23)
     midnight = day_of(eve) + timedelta(days=1)
 
-    def at(minute: int) -> datetime:
+    def at(minute: int) -> Minute:
         return eve + timedelta(minutes=minute)
 
     organization = Organization(id=1)
