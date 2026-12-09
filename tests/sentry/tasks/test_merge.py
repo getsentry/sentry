@@ -138,6 +138,29 @@ class ResumableMergeTest(TestCase):
         assert operation.historical_cutoff == cutoff
         assert operation.status == OperationStatus.WAITING_FOR_SNUBA
 
+    def test_logs_a_successful_batch(self) -> None:
+        source, survivor = self.create_group(), self.create_group()
+        group_hash = GroupHash.objects.create(project=self.project, group=source, hash="b" * 32)
+        operation = self.create_merge([source], survivor)
+        operation.update(
+            batch_cursor={"eventstream_state": {}, "source_index": 0},
+            sample_event_ids_by_source={str(source.id): None},
+        )
+        with (
+            patch.object(run_merge_operation, "delay"),
+            self.assertLogs("sentry.issues.merge_logging", level="INFO") as logs,
+        ):
+            run_merge_operation(self.project.id, operation.id)
+
+        [batch] = [record for record in logs.records if record.msg == "issue_merge.batch_complete"]
+        fields = vars(batch)
+        assert fields["operation_id"] == operation.id
+        assert fields["kind"] == "merge"
+        assert fields["source_group_id"] == source.id
+        assert fields["destination_group_id"] == survivor.id
+        assert fields["rows_processed"] == 1
+        assert fields["last_object_id"] == group_hash.id
+
     def test_uncertain_send_waits_for_polling_without_resending(self) -> None:
         state = {"transaction_id": "saved"}
         cutoff = before_now(minutes=1)

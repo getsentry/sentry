@@ -6,6 +6,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from sentry import options
+from sentry.issues.merge_logging import log_operation
 from sentry.issues.models.issuemergeoperation import (
     REFRESH_READY_TO_CLAIM,
     IssueMergeOperation,
@@ -19,7 +20,6 @@ from sentry.taskworker.namespaces import issues_merge_tasks
 from sentry.types.cell import get_local_cell
 from sentry.utils import metrics
 
-logger = logging.getLogger("sentry.issues.merge_completion")
 MAX_WAIT_FOR_SNUBA = timedelta(hours=25)
 
 OPERATION_MODELS: dict[str, type[IssueMergeOperation] | type[IssueUnmergeOperation]] = {
@@ -126,19 +126,27 @@ def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperati
     if operation.status != OperationStatus.WAITING_FOR_SNUBA or operation.historical_cutoff is None:
         return False
 
+    is_merge = isinstance(operation, IssueMergeOperation)
     if operation.check_for_snuba_completion():
-        return operation.on_snuba_completion()
+        if not operation.on_snuba_completion():
+            return False
+        status = OperationStatus.COMPLETE if is_merge else OperationStatus.REFRESHING_SOURCE
+        log_operation(
+            operation,
+            "issue_merge.snuba_confirmed" if is_merge else "issue_unmerge.snuba_confirmed",
+            status=status,
+            historical_cutoff=operation.historical_cutoff.isoformat(),
+        )
+        return True
     if timezone.now() < operation.historical_cutoff + MAX_WAIT_FOR_SNUBA:
         return False
 
     if operation.update_if_waiting_for_snuba(status=OperationStatus.NEEDS_ATTENTION):
-        logger.warning(
-            "issue_merge.completion_check.needs_attention",
-            extra={
-                "model": type(operation).__name__,
-                "operation_id": operation.id,
-                "project_id": operation.project_id,
-                "historical_cutoff": operation.historical_cutoff.isoformat(),
-            },
+        log_operation(
+            operation,
+            "issue_merge.needs_attention" if is_merge else "issue_unmerge.needs_attention",
+            level=logging.WARNING,
+            reason="snuba_timeout",
+            historical_cutoff=operation.historical_cutoff.isoformat(),
         )
     return False
