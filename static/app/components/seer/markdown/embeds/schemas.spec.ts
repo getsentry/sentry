@@ -195,6 +195,28 @@ describe('SEER_EMBED_SCHEMAS charts', () => {
 });
 
 describe('SEER_EMBED_SCHEMAS chart gaps and provenance', () => {
+  it('accepts null values and transformation provenance', () => {
+    expect(
+      SEER_EMBED_SCHEMAS.chart.schema.parse({
+        title: 'Events',
+        series: [
+          {
+            label: 'Count',
+            data: [
+              {x: '2025-07-15T14:30:00Z', y: null},
+              {x: '2025-07-15T14:31:00Z', y: 2, filled: true},
+              {x: '2025-07-15T14:32:00Z', y: 3, smoothed: true},
+            ],
+          },
+        ],
+      }).series[0]!.data
+    ).toEqual([
+      {x: '2025-07-15T14:30:00Z', y: null},
+      {x: '2025-07-15T14:31:00Z', y: 2, filled: true},
+      {x: '2025-07-15T14:32:00Z', y: 3, smoothed: true},
+    ]);
+  });
+
   it.each([{y: undefined}, {y: 1, filled: 'yes'}, {y: 1, smoothed: 1}])(
     'rejects malformed point %o',
     point => {
@@ -207,7 +229,7 @@ describe('SEER_EMBED_SCHEMAS chart gaps and provenance', () => {
     }
   );
 
-  it('keeps the agent contract on observed numeric points until readers ship', () => {
+  it('exports gaps and provenance to the agent contract', () => {
     const chart = seerEmbedsToJsonSchemas().find(widget => widget.name === 'chart');
     const series = chart?.body.properties as {
       series: {items: {anyOf: Array<{properties: {data: {items: unknown}}}>}};
@@ -215,7 +237,15 @@ describe('SEER_EMBED_SCHEMAS chart gaps and provenance', () => {
 
     for (const variant of series.series.items.anyOf) {
       expect(variant.properties.data.items).toEqual(
-        expect.objectContaining({properties: {x: expect.anything(), y: {type: 'number'}}})
+        expect.objectContaining({
+          properties: {
+            x: expect.anything(),
+            y: expect.objectContaining({type: ['number', 'null']}),
+            filled: expect.objectContaining({type: 'boolean'}),
+            smoothed: expect.objectContaining({type: 'boolean'}),
+          },
+          required: ['x', 'y'],
+        })
       );
     }
   });
