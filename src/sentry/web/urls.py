@@ -736,6 +736,11 @@ urlpatterns += [
                     name="sentry-customer-domain-auth-token-settings",
                 ),
                 re_path(
+                    r"^service-accounts/",
+                    react_page_view,
+                    name="sentry-customer-domain-service-accounts-settings",
+                ),
+                re_path(
                     r"^document-integrations/",
                     react_page_view,
                     name="sentry-customer-domain-document-integrations-settings",
