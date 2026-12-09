@@ -43,6 +43,24 @@ describe('CustomerOverview', () => {
     expect(screen.getByText('Soft Cap By Category')).toBeInTheDocument();
   });
 
+  it('renders the plan admin title for billing platform subscriptions', () => {
+    const organization = OrganizationFixture();
+    const subscription = SubscriptionFixture({
+      organization,
+      hasMigratedToBillingPlatform: true,
+      planAdminTitle: 'AM3 Business',
+    });
+    render(
+      <CustomerOverview
+        customer={subscription}
+        onAction={jest.fn()}
+        organization={organization}
+      />
+    );
+
+    expect(screen.getByText('AM3 Business')).toBeInTheDocument();
+  });
+
   it('renders Billing Platform as no for legacy subscriptions', () => {
     const organization = OrganizationFixture();
     const subscription = SubscriptionFixture({

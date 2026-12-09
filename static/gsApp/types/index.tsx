@@ -366,6 +366,11 @@ export type Subscription = {
   orgStatus?: {id: string; name: string};
 
   owner?: {email: string; name: string};
+  /**
+   * Admin-only, billing platform orgs only. Names the package generation, such as
+   * "AM3 Business", which the platform's UUID plan id does not.
+   */
+  planAdminTitle?: string;
   productTrials?: ProductTrial[];
   reservedBudgets?: ReservedBudget[];
   // Added by SubscriptionStore
