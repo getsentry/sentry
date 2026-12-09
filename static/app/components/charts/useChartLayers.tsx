@@ -4,6 +4,7 @@ import {useDroppedDataLayer} from 'sentry/components/droppedData/useDroppedDataL
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
+import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
@@ -14,6 +15,7 @@ import {useAnnotationStats} from './annotations/useAnnotationStats';
 import type {BandBucket} from './bands/bandShapes';
 import type {ChartLayer, ChartLayersControlProps} from './chartLayersControl';
 
+const ANOMALIES_LAYER = 'anomalies';
 const CONFIDENCE_LAYER = 'confidence';
 
 // Logs and Metrics charts don't show annotations yet.
@@ -34,6 +36,7 @@ interface UseChartLayersParams {
    */
   plottables: Plottable[];
   source: DroppedDataAnalyticsSource;
+  anomalies?: {disabledReason?: string};
   enabled?: boolean;
   hidden?: boolean;
 }
@@ -44,6 +47,7 @@ interface UseChartLayersParams {
  * flags decide which layers the chart offers.
  */
 export function useChartLayers({
+  anomalies,
   dataset,
   interval,
   plottables,
@@ -82,6 +86,11 @@ export function useChartLayers({
   const hasLowConfidence = hasLowConfidencePlottables(plottables);
   const isConfidenceLayerSelected = hasLowConfidence && isConfidenceLayerOn;
 
+  const isAnomaliesEnabled = enabled && defined(anomalies);
+  // Off by default, since every chart that shows it makes a detection request
+  const [isAnomaliesLayerOn, setIsAnomaliesLayerOn] = useState(false);
+  const canShowAnomalies = isAnomaliesEnabled && !defined(anomalies.disabledReason);
+
   const droppedData = useDroppedDataLayer(
     {dataset, interval},
     {source, annotationKinds, enabled, hidden, showAnnotationTabs: areAnnotationsEnabled}
@@ -100,7 +109,20 @@ export function useChartLayers({
       }
     : undefined;
 
+  const anomaliesLayer: ChartLayer | undefined = isAnomaliesEnabled
+    ? {
+        value: ANOMALIES_LAYER,
+        label: t('Anomalies'),
+        selected: canShowAnomalies && isAnomaliesLayerOn,
+        disabled: !canShowAnomalies,
+        tooltip: anomalies.disabledReason,
+      }
+    : undefined;
+
   function onLayerChange(value: string, selected: boolean) {
+    if (value === ANOMALIES_LAYER) {
+      setIsAnomaliesLayerOn(selected);
+    }
     if (value === CONFIDENCE_LAYER) {
       setIsConfidenceLayerOn(selected);
       trackAnalytics('explore.confidence.layer_toggled', {
@@ -112,9 +134,9 @@ export function useChartLayers({
     }
   }
 
-  const layerControl: ChartLayersControlProps | undefined = confidenceLayer
-    ? {layers: [confidenceLayer], onChange: onLayerChange}
-    : undefined;
+  const layers = [anomaliesLayer, confidenceLayer].filter(defined);
+  const layerControl: ChartLayersControlProps | undefined =
+    layers.length > 0 ? {layers, onChange: onLayerChange} : undefined;
 
   const {openContextDrawer} = droppedData;
   const onAnnotationClick = useCallback(
@@ -129,6 +151,7 @@ export function useChartLayers({
     pinnedAnnotations,
     layerControl,
     onAnnotationClick,
+    showAnomalies: canShowAnomalies && isAnomaliesLayerOn,
     showConfidence: isConfidenceEnabled && isConfidenceLayerSelected,
   };
 }

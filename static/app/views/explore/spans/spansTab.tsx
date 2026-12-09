@@ -216,6 +216,7 @@ function SpanTabContentSectionInner({
   const organization = useOrganization();
   const crossEventDatasetAvailability = useCrossEventDatasetAvailability(organization);
   const crossEventQueries = useCrossEventQueries(crossEventDatasetAvailability);
+  const queryExtras = {caseInsensitive, ...crossEventQueries};
   const sortBys = useQueryParamsSortBys();
   const aggregateSortBys = useQueryParamsAggregateSortBys();
   const groupBys = useQueryParamsGroupBys();
@@ -258,20 +259,16 @@ function SpanTabContentSectionInner({
     query,
     limit: SPANS_TABLE_LIMIT,
     enabled: isReady && queryType === 'aggregate',
-    queryExtras: {caseInsensitive, ...crossEventQueries},
+    queryExtras,
   });
   const spansTableResult = useExploreSpansTable({
     query,
     limit: SPANS_TABLE_LIMIT,
     enabled: isReady && queryType === 'samples',
-    queryExtras: {caseInsensitive, ...crossEventQueries},
+    queryExtras,
   });
   const tracesTableQuery = useQuery({
-    ...useExploreTracesTableApiOptions({
-      query,
-      limit: SPANS_TABLE_LIMIT,
-      queryExtras: {caseInsensitive, ...crossEventQueries},
-    }),
+    ...useExploreTracesTableApiOptions({query, limit: SPANS_TABLE_LIMIT, queryExtras}),
     select: selectJsonWithHeaders,
     enabled: isReady && queryType === 'traces',
   });
@@ -281,11 +278,7 @@ function SpanTabContentSectionInner({
   } satisfies TracesTableResult;
 
   const {result: timeseriesResult, samplingMode: timeseriesSamplingMode} =
-    useExploreTimeseries({
-      query,
-      enabled: isReady,
-      queryExtras: {caseInsensitive, ...crossEventQueries},
-    });
+    useExploreTimeseries({query, enabled: isReady, queryExtras});
 
   useAnalytics({
     queryType,
@@ -336,6 +329,7 @@ function SpanTabContentSectionInner({
               visualizes={visualizes}
               setVisualizes={setVisualizes}
               samplingMode={timeseriesSamplingMode}
+              queryExtras={queryExtras}
               rawSpanCounts={rawSpanCounts}
             />
             <ExploreTables
