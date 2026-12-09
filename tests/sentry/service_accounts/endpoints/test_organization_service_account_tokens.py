@@ -634,40 +634,41 @@ class DisallowAgentTokenWritesTest(TestCase):
 
 
 @control_silo_test
-class OrganizationServiceAccountOAuthTokensTest(ServiceAccountTokenTestCase):
+class OrganizationServiceAccountOAuthApplicationsTest(ServiceAccountTokenTestCase):
     def test_another_manager_lists_and_revokes(self) -> None:
         approver = self.create_user()
         self.create_member(organization=self.organization, user=approver, role="owner")
         application = self.create_api_application(name="Deploy Bot")
-        token = self.create_user_auth_token(
-            approver,
-            scope_list=["project:read"],
-            application=application,
-            scoping_organization_id=self.organization.id,
-            service_account_id=self.service_account.id,
-        )
         other_account = self.create_service_account(organization=self.organization, name="other")
+        for account, scope in [
+            (self.service_account, "project:read"),
+            (self.service_account, "org:read"),
+            (other_account, "org:read"),
+        ]:
+            self.create_user_auth_token(
+                approver,
+                scope_list=[scope],
+                application=application,
+                scoping_organization_id=self.organization.id,
+                service_account_id=account.id,
+            )
         index = reverse(
-            "sentry-api-0-organization-service-account-oauth-tokens",
+            "sentry-api-0-organization-service-account-oauth-applications",
             args=[self.organization.slug, self.service_account.id],
         )
         with self.feature(FEATURE_FLAG):
             listed = self.client.get(index)
-            wrong_account = self.client.delete(
-                reverse(
-                    "sentry-api-0-organization-service-account-oauth-token-details",
-                    args=[self.organization.slug, other_account.id, token.id],
-                )
-            )
-            revoked = self.client.delete(f"{index}{token.id}/")
+            revoked = self.client.delete(f"{index}{application.id}/")
+            revoked_again = self.client.delete(f"{index}{application.id}/")
 
-        assert [(row["id"], row["applicationName"]) for row in listed.data] == [
-            (str(token.id), "Deploy Bot")
+        # Two approvals of one application are one row with their combined access.
+        assert [(row["id"], row["name"], row["scopes"]) for row in listed.data] == [
+            (str(application.id), "Deploy Bot", ["org:read", "project:read"])
         ]
-        assert "token" not in listed.data[0]
-        assert wrong_account.status_code == 404
         assert revoked.status_code == 204
-        assert not ApiToken.objects.filter(id=token.id).exists()
+        assert revoked_again.status_code == 404
+        # The application keeps its access to the other account.
+        assert [token.service_account_id for token in ApiToken.objects.all()] == [other_account.id]
         entry = AuditLogEntry.objects.get(
             organization_id=self.organization.id,
             event=audit_log.get_event_id("SERVICE_ACCOUNT_TOKEN_REMOVE"),

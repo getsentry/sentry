@@ -7,11 +7,13 @@ which replicates it to the org's cell.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Any, NotRequired, TypedDict
 
 from django.db import router, transaction
+from django.db.models import QuerySet
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
@@ -43,6 +45,7 @@ from sentry.hybridcloud.models.outbox import (
     OutboxFlushError,
     outbox_context,
 )
+from sentry.models.apiapplication import ApiApplication
 from sentry.models.apitoken import ApiToken
 from sentry.models.organizationmapping import OrganizationMapping
 from sentry.organizations.services.organization import (
@@ -365,27 +368,55 @@ class OrganizationServiceAccountTokenDetailsEndpoint(ServiceAccountTokenEndpoint
         return Response(status=204)
 
 
-class ServiceAccountOAuthTokenResponse(TypedDict):
+class ServiceAccountOAuthApplicationResponse(TypedDict):
     id: str
-    applicationName: str
+    name: str
     scopes: list[str]
-    dateCreated: datetime
+    dateAuthorized: datetime
 
 
-class ServiceAccountOAuthTokenSerializer(Serializer[ServiceAccountOAuthTokenResponse]):
+def _oauth_tokens(service_account: ServiceAccount) -> QuerySet[ApiToken]:
+    return ApiToken.objects.filter(
+        service_account_id=service_account.id,
+        scoping_organization_id=service_account.organization_id,
+    )
+
+
+class ServiceAccountOAuthApplicationSerializer(Serializer[ServiceAccountOAuthApplicationResponse]):
+    """An application with the access its tokens for one service account add up to."""
+
+    def __init__(self, service_account: ServiceAccount) -> None:
+        self.service_account = service_account
+
+    def get_attrs(
+        self, item_list: Sequence[ApiApplication], user: Any, **kwargs: Any
+    ) -> dict[ApiApplication, dict[str, Any]]:
+        tokens: dict[int, list[ApiToken]] = defaultdict(list)
+        for token in _oauth_tokens(self.service_account).filter(application__in=item_list):
+            tokens[token.application_id].append(token)
+        return {
+            application: {
+                "scopes": sorted(
+                    {s for token in tokens[application.id] for s in token.get_scopes()}
+                ),
+                "dateAuthorized": max(token.date_added for token in tokens[application.id]),
+            }
+            for application in item_list
+        }
+
     def serialize(
-        self, obj: ApiToken, attrs: Mapping[str, Any], user: Any, **kwargs: Any
-    ) -> ServiceAccountOAuthTokenResponse:
+        self, obj: ApiApplication, attrs: Mapping[str, Any], user: Any, **kwargs: Any
+    ) -> ServiceAccountOAuthApplicationResponse:
         return {
             "id": str(obj.id),
-            "applicationName": obj.application.name if obj.application is not None else "",
-            "scopes": sorted(obj.get_scopes()),
-            "dateCreated": obj.date_added,
+            "name": obj.name,
+            "scopes": attrs["scopes"],
+            "dateAuthorized": attrs["dateAuthorized"],
         }
 
 
 @control_silo_endpoint
-class OrganizationServiceAccountOAuthTokenIndexEndpoint(ServiceAccountTokenEndpointBase):
+class OrganizationServiceAccountOAuthApplicationIndexEndpoint(ServiceAccountTokenEndpointBase):
     publish_status = {"GET": ApiPublishStatus.PRIVATE}
 
     def get(
@@ -395,26 +426,24 @@ class OrganizationServiceAccountOAuthTokenIndexEndpoint(ServiceAccountTokenEndpo
         organization: RpcOrganization,
         service_account: ServiceAccount,
     ) -> Response:
-        """
-        Return the OAuth tokens issued to the account, newest first, without their values.
-        Each is an application someone authorized to act as the account.
-        """
+        """Return the applications authorized over OAuth to act as the account."""
         return self.paginate(
             request=request,
-            queryset=ApiToken.objects.filter(
-                service_account_id=service_account.id,
-                scoping_organization_id=organization.id,
-            ).select_related("application"),
-            order_by="-id",
+            queryset=ApiApplication.objects.filter(
+                id__in=_oauth_tokens(service_account).values("application_id")
+            ),
+            order_by="name",
             paginator_cls=OffsetPaginator,
             on_results=lambda results: serialize(
-                results, request.user, serializer=ServiceAccountOAuthTokenSerializer()
+                results,
+                request.user,
+                serializer=ServiceAccountOAuthApplicationSerializer(service_account),
             ),
         )
 
 
 @control_silo_endpoint
-class OrganizationServiceAccountOAuthTokenDetailsEndpoint(ServiceAccountTokenEndpointBase):
+class OrganizationServiceAccountOAuthApplicationDetailsEndpoint(ServiceAccountTokenEndpointBase):
     publish_status = {"DELETE": ApiPublishStatus.PRIVATE}
 
     def delete(
@@ -423,29 +452,35 @@ class OrganizationServiceAccountOAuthTokenDetailsEndpoint(ServiceAccountTokenEnd
         organization_context: RpcUserOrganizationContext,
         organization: RpcOrganization,
         service_account: ServiceAccount,
-        token_id: str,
+        application_id: str,
     ) -> Response:
         """
-        Revoke an OAuth token issued to the account, whoever approved it. It stops working
-        once the deletion reaches the org's cell.
+        Revoke an application's access to the account: every OAuth token it holds for the
+        account, whoever approved them. They stop working once the deletion reaches the
+        org's cell.
         """
-        try:
-            token = ApiToken.objects.select_related("application").get(
-                id=to_valid_int_id("token_id", token_id, raise_404=True),
-                service_account_id=service_account.id,
-                scoping_organization_id=organization.id,
+        tokens = list(
+            _oauth_tokens(service_account)
+            .filter(
+                application_id=to_valid_int_id("application_id", application_id, raise_404=True)
             )
-        except ApiToken.DoesNotExist:
+            .select_related("application")
+        )
+        if not tokens:
             raise ResourceDoesNotExist
-        data = oauth_token_audit_log_data(service_account, token.application, token.get_scopes())
         with outbox_context(transaction.atomic(using=router.db_for_write(ApiToken)), flush=False):
-            token.delete()
+            for token in tokens:
+                token.delete()
 
         self.create_audit_entry(
             request,
             organization=organization,
             target_object=service_account.id,
             event=audit_log.get_event_id("SERVICE_ACCOUNT_TOKEN_REMOVE"),
-            data=data,
+            data=oauth_token_audit_log_data(
+                service_account,
+                tokens[0].application,
+                {scope for token in tokens for scope in token.get_scopes()},
+            ),
         )
         return Response(status=204)

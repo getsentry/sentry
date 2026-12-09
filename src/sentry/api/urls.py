@@ -717,8 +717,8 @@ from sentry.sentry_apps.api.endpoints.sentry_internal_app_tokens import (
     SentryInternalAppTokensEndpoint,
 )
 from sentry.service_accounts.endpoints.organization_service_account_tokens import (
-    OrganizationServiceAccountOAuthTokenDetailsEndpoint,
-    OrganizationServiceAccountOAuthTokenIndexEndpoint,
+    OrganizationServiceAccountOAuthApplicationDetailsEndpoint,
+    OrganizationServiceAccountOAuthApplicationIndexEndpoint,
     OrganizationServiceAccountTokenDetailsEndpoint,
     OrganizationServiceAccountTokenIndexEndpoint,
 )
@@ -1867,14 +1867,14 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-service-account-token-details",
     ),
     re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/service-accounts/(?P<service_account_id>\d+)/oauth-tokens/$",
-        OrganizationServiceAccountOAuthTokenIndexEndpoint.as_view(),
-        name="sentry-api-0-organization-service-account-oauth-tokens",
+        r"^(?P<organization_id_or_slug>[^/]+)/service-accounts/(?P<service_account_id>\d+)/oauth-apps/$",
+        OrganizationServiceAccountOAuthApplicationIndexEndpoint.as_view(),
+        name="sentry-api-0-organization-service-account-oauth-applications",
     ),
     re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/service-accounts/(?P<service_account_id>\d+)/oauth-tokens/(?P<token_id>\d+)/$",
-        OrganizationServiceAccountOAuthTokenDetailsEndpoint.as_view(),
-        name="sentry-api-0-organization-service-account-oauth-token-details",
+        r"^(?P<organization_id_or_slug>[^/]+)/service-accounts/(?P<service_account_id>\d+)/oauth-apps/(?P<application_id>\d+)/$",
+        OrganizationServiceAccountOAuthApplicationDetailsEndpoint.as_view(),
+        name="sentry-api-0-organization-service-account-oauth-application-details",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/service-accounts/(?P<service_account_id>\d+)/viewer-context/$",

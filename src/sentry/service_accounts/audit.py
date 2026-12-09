@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable
 from typing import Any
 
 from sentry.models.apiapplication import ApiApplication
@@ -26,7 +26,7 @@ def token_audit_log_data(
 
 
 def oauth_token_audit_log_data(
-    service_account: ServiceAccount, application: ApiApplication | None, scopes: Sequence[str]
+    service_account: ServiceAccount, application: ApiApplication | None, scopes: Iterable[str]
 ) -> dict[str, Any]:
     """For an OAuth token issued to the account. `name` is the application's, to tell it apart."""
     return {
