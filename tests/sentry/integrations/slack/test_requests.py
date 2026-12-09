@@ -416,9 +416,7 @@ class SlackEventRequestSeerResolutionTest(TestCase):
         self.create_organization_integration(organization_id=org.id, integration=self.integration)
         return org
 
-    def _build_request(
-        self, *, text: str = "", thread_ts: str = "", staging: bool = False
-    ) -> SlackEventRequest:
+    def _build_request(self, *, text: str = "", thread_ts: str = "") -> SlackEventRequest:
         data = {
             "type": "event_callback",
             "team_id": "T_SEER",
@@ -434,7 +432,7 @@ class SlackEventRequestSeerResolutionTest(TestCase):
             },
         }
         request = self.factory.post(
-            "/extensions/slack-staging/event/" if staging else "/extensions/slack/event/",
+            "/extensions/slack/event/",
             data=orjson.dumps(data),
             content_type="application/json",
         )
@@ -601,47 +599,6 @@ class SlackEventRequestSeerResolutionTest(TestCase):
         ]
         slack_request = self._build_request(text="<@U_BOT> help", thread_ts="0.9")
         result = slack_request.resolve_seer_organization()
-        assert result.organization_id == other_org.id
-        assert result.halt_reason is None
-
-    @override_settings(SENTRY_SLACK_STAGING_SIGNING_SECRET="test-secret")
-    @patch("sentry.integrations.slack.requests.event.SlackSdkClient")
-    @patch("sentry.integrations.slack.requests.event.get_thread_history")
-    @patch(
-        "sentry.integrations.slack.requests.event.SeerAgentOperator.has_access",
-        return_value=True,
-    )
-    def test_staging_announcement_routes_to_the_card_organization(
-        self, mock_access: MagicMock, mock_get_thread_history: MagicMock, mock_client: MagicMock
-    ) -> None:
-        other_org = self._add_second_org()
-        with assume_test_silo_mode_of(Integration):
-            self.integration.update(provider="slack_staging")
-        with assume_test_silo_mode_of(Identity):
-            self.identity_provider.update(type="slack_staging")
-            self.identity.update(data={PREFERRED_ORGANIZATION_ID_KEY: self.organization.id})
-
-        mock_client.return_value.auth_test.return_value = {"bot_id": "B_SENTRY"}
-        mock_get_thread_history.return_value = [
-            {
-                "ts": "0.9",
-                "bot_id": "B_SENTRY",
-                "metadata": {
-                    "entities": [
-                        {
-                            "external_ref": {
-                                "type": "investigation",
-                                "id": f"{other_org.id}:123",
-                            }
-                        }
-                    ]
-                },
-            }
-        ]
-        slack_request = self._build_request(text="<@U_BOT> help", thread_ts="0.9", staging=True)
-
-        result = slack_request.resolve_seer_organization()
-
         assert result.organization_id == other_org.id
         assert result.halt_reason is None
 

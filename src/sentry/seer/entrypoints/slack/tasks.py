@@ -4,7 +4,6 @@ import logging
 from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple
 
-from rest_framework.exceptions import PermissionDenied
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_SEER_AGENT_SLACK,
 )
@@ -12,7 +11,6 @@ from slack_sdk.models.blocks import MarkdownBlock
 from taskbroker_client.retry import Retry
 
 from sentry import analytics
-from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.identity.services.identity import identity_service
 from sentry.integrations.messaging.metrics import SeerSlackHaltReason
 from sentry.integrations.services.integration.model import RpcIntegration
@@ -215,27 +213,12 @@ def process_mention_for_slack(
                 channel_id=channel_id, thread_ts=thread_ts
             )
             thread_context = build_thread_context(messages) or None
-            try:
-                investigation_context = build_investigation_thread_context(
-                    organization=organization,
-                    integration_id=integration_id,
-                    channel_id=channel_id,
-                    thread_ts=thread_ts,
-                    user=user,
-                    is_app_mention=conversation_type == SlackSeerAgentConversation.APP_MENTION,
-                )
-            except (PermissionDenied, ResourceDoesNotExist):
-                lifecycle.record_halt(ProcessMentionHaltReason.INVESTIGATION_ACCESS_DENIED)
-                entrypoint.install.set_thread_status(
-                    channel_id=channel_id, thread_ts=thread_ts, status=""
-                )
-                entrypoint.install.send_threaded_ephemeral_message(
-                    channel_id=channel_id,
-                    slack_user_id=slack_user_id,
-                    thread_ts=thread_ts,
-                    renderable={"text": "This investigation is unavailable.", "blocks": []},
-                )
-                return
+            investigation_context = build_investigation_thread_context(
+                organization_id=organization_id,
+                integration_id=integration_id,
+                channel_id=channel_id,
+                thread_ts=thread_ts,
+            )
 
         parts = [p for p in (investigation_context, linked_result.block, thread_context) if p]
         on_page_context = "\n\n".join(parts) if parts else None

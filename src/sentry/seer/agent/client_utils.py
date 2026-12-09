@@ -596,7 +596,7 @@ def _normalize_wildcard_operators(text: str) -> str:
     return text
 
 
-def render_context_node(node: dict[str, Any], depth: int) -> str:
+def _render_node(node: dict[str, Any], depth: int) -> str:
     """Recursively render an LLMContextSnapshot node and its children as markdown."""
     heading = "#" * min(depth + 1, 6)
     lines = [f"{heading} {(node.get('nodeType') or 'unknown').capitalize()}"]
@@ -609,7 +609,7 @@ def render_context_node(node: dict[str, Any], depth: int) -> str:
         lines.append(f"- {orjson.dumps(data).decode()}")
 
     for child in node.get("children", []):
-        lines.append(render_context_node(child, depth + 1))
+        lines.append(_render_node(child, depth + 1))
 
     return "\n".join(lines)
 
@@ -670,7 +670,7 @@ def snapshot_to_markdown(snapshot: dict[str, Any]) -> str:
     preamble = (
         "> This is a structured summary of the page the user is viewing, not an exact screenshot.\n"
     )
-    result = location + preamble + "\n".join(render_context_node(node, 0) for node in selected)
+    result = location + preamble + "\n".join(_render_node(node, 0) for node in selected)
     return _normalize_wildcard_operators(result)
 
 
@@ -685,5 +685,5 @@ def chat_prompt_to_markdown(chat_prompt: str, context: Any) -> str:
         *(f"> {line}" for line in chat_prompt.splitlines()),
     ]
     if context is not None:
-        lines.append(render_context_node({"nodeType": "chat prompt context", "data": context}, 2))
+        lines.append(_render_node({"nodeType": "chat prompt context", "data": context}, 2))
     return "\n".join(lines)

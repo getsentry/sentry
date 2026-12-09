@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING, TypedDict
 from slack_sdk.models.metadata import EventAndEntityMetadata
 
 from sentry import features
-from sentry.auth.access import from_user
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.metrics import EventLifecycle
@@ -42,10 +41,6 @@ from sentry.notifications.platform.types import (
     NotificationSource,
     NotificationTargetResourceType,
 )
-from sentry.seer.agent.investigation_context import (
-    build_completed_investigation_context,
-    get_investigation_chat_notebook,
-)
 from sentry.seer.entrypoints.cache import SeerOperatorInvestigationCache
 from sentry.seer.entrypoints.metrics import (
     SlackEntrypointEventLifecycleMetric,
@@ -71,7 +66,6 @@ if TYPE_CHECKING:
     from sentry.integrations.slack.integration import SlackIntegration
     from sentry.integrations.slack.requests.action import SlackActionRequest
     from sentry.notifications.platform.slack.provider import SlackRenderable
-    from sentry.users.services.user.model import RpcUser
     from sentry.utils.locking.lock import Lock
 
 
@@ -840,15 +834,9 @@ def _get_investigation_thread(
 
 
 def build_investigation_thread_context(
-    *,
-    organization: Organization,
-    integration_id: int,
-    channel_id: str,
-    thread_ts: str,
-    user: RpcUser,
-    is_app_mention: bool,
+    *, organization_id: int, integration_id: int, channel_id: str, thread_ts: str
 ) -> str | None:
-    """Load the saved findings for a linked Slack sender, with context for older threads."""
+    """Describes the investigation a Slack thread belongs to, for the Seer Agent, or None if it has none."""
     thread = (
         NotificationThread.objects.filter(
             key_type=NotificationSource.SEER_INVESTIGATION_CONCLUSION,
@@ -860,23 +848,11 @@ def build_investigation_thread_context(
         .order_by("-date_added")
         .first()
     )
-    if thread is None or thread.object_id is None:
+    if thread is None:
         return None
-    investigation: Notebook | None
-    if is_app_mention and thread.provider_data.get("announced_run_id"):
-        investigation = get_investigation_chat_notebook(
-            organization=organization,
-            notebook_id=thread.object_id,
-            user=user,
-            access=from_user(user, organization=organization),
-        )
-        if features.has("organizations:investigations-first-class-slack", organization):
-            if context := build_completed_investigation_context(investigation, user=user):
-                return context
-    else:
-        investigation = Notebook.objects.get_or_none(
-            id=thread.object_id, organization_id=organization.id
-        )
+    investigation = Notebook.objects.get_or_none(
+        id=thread.object_id, organization_id=organization_id
+    )
     if investigation is None:
         return None
     lines = [
@@ -885,6 +861,8 @@ def build_investigation_thread_context(
     ]
     if investigation.summary:
         lines.append(f"Summary: {investigation.summary}")
+    if investigation.summary_description:
+        lines.append(f"Description: {investigation.summary_description}")
     return "\n".join(lines)
 
 

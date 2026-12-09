@@ -34,10 +34,6 @@ from sentry.seer.agent.client_utils import (
     has_seer_agent_access_with_detail,
     snapshot_to_markdown,
 )
-from sentry.seer.agent.investigation_context import (
-    build_completed_investigation_context,
-    get_investigation_chat_notebook,
-)
 from sentry.seer.agent.model_selection import (
     CHAT_RUN_SOURCES,
     ModelSelection,
@@ -230,12 +226,6 @@ class SeerAgentChatSerializer(serializers.Serializer):
         default=None,
         help_text="JSON-encoded context for the chat prompt: what the entry point was about.",
     )
-    investigation_id = serializers.IntegerField(
-        required=False,
-        min_value=1,
-        max_value=2**63 - 1,
-        help_text="Optional notebook ID for the investigation's Ask Seer action.",
-    )
     referrer = serializers.CharField(
         required=False,
         allow_null=True,
@@ -330,8 +320,6 @@ def _maybe_reply_to_single_run(
     reply: str,
     retry_block_id: str | None,
     retry_input_revision: int | None,
-    *,
-    investigation_prompt: bool,
 ) -> Response | None:
     """Continue an Autofix single run with the reply; None if the run isn't one."""
     single_run = (
@@ -347,9 +335,6 @@ def _maybe_reply_to_single_run(
     replier = acting_user(request.user)
     if single_run is None or single_run.group is None or replier is None:
         return None
-
-    if investigation_prompt:
-        return Response({"detail": "Start a new chat to ask about this investigation."}, status=409)
 
     project = single_run.group.project
     if not request.access.has_any_project_scope(project, AUTOFIX_RUN_SCOPES):
@@ -546,41 +531,11 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         referrer = validated_data.get("referrer")
         requested_model_selection: ModelSelection | None = validated_data.get("model_selection")
 
-        chat_prompt_enabled = bool(chat_prompt) and features.has(
-            "organizations:seer-explorer-chat-prompts", organization, actor=request.user
-        )
-        investigation_id = validated_data.get("investigation_id") if chat_prompt_enabled else None
-        investigation_context = None
-        if investigation_id is not None:
-            user = acting_user(request.user)
-            if user is None:
-                raise PermissionDenied
-            notebook = get_investigation_chat_notebook(
-                organization=organization,
-                notebook_id=investigation_id,
-                user=user,
-                access=request.access,
-            )
-            investigation_context = build_completed_investigation_context(notebook, user=user)
-            if investigation_context is not None:
-                chat_prompt_context = None
-
         # If the frontend sent a structured LLMContext JSON snapshot, convert to markdown.
         if on_page_context:
             try:
                 snapshot = json.loads(on_page_context)
                 if isinstance(snapshot, dict) and "nodes" in snapshot:
-                    if investigation_context is not None:
-                        snapshot["nodes"] = [
-                            node
-                            for node in snapshot["nodes"]
-                            if not (
-                                isinstance(node, dict)
-                                and node.get("nodeType") == "investigation"
-                                and isinstance(node_data := node.get("data"), dict)
-                                and str(node_data.get("id")) == str(investigation_id)
-                            )
-                        ]
                     on_page_context = snapshot_to_markdown(snapshot)
             except (json.JSONDecodeError, TypeError, AttributeError):
                 pass
@@ -588,10 +543,10 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         # Stored on the user message for display; the agent sees it only as page context,
         # which Seer wraps as untrusted. Appended so the page's own lines stay first.
         prompt_metadata: dict[str, str] | None = None
-        if chat_prompt_enabled and chat_prompt:
+        if chat_prompt and features.has(
+            "organizations:seer-explorer-chat-prompts", organization, actor=request.user
+        ):
             prompt_metadata = {"chat_prompt": chat_prompt}
-            if investigation_id is not None:
-                prompt_metadata["chat_prompt_investigation_id"] = str(investigation_id)
             context: Any = None
             if chat_prompt_context:
                 prompt_metadata["chat_prompt_context"] = chat_prompt_context
@@ -601,11 +556,6 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     context = chat_prompt_context
             section = chat_prompt_to_markdown(chat_prompt, context)
             on_page_context = f"{on_page_context}\n\n{section}" if on_page_context else section
-
-        if investigation_context is not None:
-            on_page_context = "\n\n".join(
-                part for part in (on_page_context, investigation_context) if part
-            )
 
         resolved: ResolvedSeerRun | None = None
         if run_id:
@@ -626,7 +576,6 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 query,
                 retry_block_id,
                 validated_data.get("retry_input_revision"),
-                investigation_prompt=investigation_id is not None,
             )
             if single_run_response is not None:
                 if single_run_response.status_code == 200:

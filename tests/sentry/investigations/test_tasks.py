@@ -4,10 +4,8 @@ from uuid import uuid4
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.investigations.tasks import handle_workflow_run_events, record_participant_inbox_items
 from sentry.notebooks.models import NotebookWorkflowRun
-from sentry.notebooks.models.notebook import WorkflowEvidenceScope
 from sentry.notifications.models.inboxitem import InboxItem
 from sentry.notifications.models.notificationthread import NotificationThread
-from sentry.seer.agent.investigation_context import build_completed_investigation_context
 from sentry.seer.entrypoints.slack.investigation import _get_announcement_lock
 from sentry.testutils.cases import TestCase
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
@@ -371,56 +369,3 @@ class HandleWorkflowRunEventsTest(TestCase):
         post.assert_called_once()
         thread = NotificationThread.objects.get(object_id=self.investigation.id)
         assert "next_steps_sent" not in thread.provider_data
-
-    def test_completed_chat_context_contains_saved_findings_and_visible_blocks(self) -> None:
-        self.investigation.update(
-            summary_description="The checkout query began scanning the whole table.",
-            workflow_evidence_scope=WorkflowEvidenceScope.ORGANIZATION,
-        )
-        self.workflow_run.update(checkpoint={"status": "succeeded"})
-        project = self.create_project(organization=self.organization)
-        self.create_notebook_project(self.investigation, project)
-        hypothesis = {"statement": "A query regressed", "rationale": "Time increased"}
-        self.create_workflow_node_run(
-            self.workflow_run,
-            "broad_scan",
-            {"output_schema": "BroadScanArtifact", "output": {"hypotheses": [hypothesis]}},
-        )
-        judgment = self.create_workflow_node_run(
-            self.workflow_run,
-            "judge",
-            {
-                "output_schema": "HypothesisJudgmentArtifact",
-                "input": {
-                    "hypothesis": hypothesis,
-                    "evidence": [{"kind": "query", "title": "Slow query trace"}],
-                },
-                "output": {"verdict": "supported", "confidence": 0.9, "rationale": "Trace match"},
-            },
-        )
-        self.create_workflow_node_run(
-            self.workflow_run,
-            "notebook/metadata",
-            {"output": {"primaryHypothesisKey": f"hypothesis-{judgment.uuid}"}},
-        )
-        self.create_notebook_block(self.investigation, position=2, content="Second block")
-        self.create_notebook_block(self.investigation, position=1, content="a" * 4_001)
-        self.create_notebook_block(
-            self.investigation,
-            position=0,
-            content="Duplicate hypothesis text",
-            producer_key=f"workflow:hypothesis-{judgment.uuid}",
-        )
-
-        context = build_completed_investigation_context(self.investigation, user=self.user)
-
-        assert context
-        assert ' **summary**: "A slow query blocked checkout"' in context
-        assert "The checkout query began scanning the whole table." in context
-        assert f"- **projectIds**: [{project.id}]" in context
-        assert ' **status**: "supported"' in context
-        assert "Slow query trace" in context
-        assert "Duplicate hypothesis text" not in context
-        assert context.index("a" * 4_000) < context.index("Second block")
-        assert "a" * 4_001 not in context
-        assert " **outputTruncated**: true" in context
