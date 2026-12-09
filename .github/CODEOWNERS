@@ -157,9 +157,12 @@
 /src/sentry/web/frontend/openidtoken.py                  @getsentry/security
 /src/sentry/security/exposed_token*                      @getsentry/security
 /src/sentry/security/models/exposedtokenrevocation.py    @getsentry/security
+/src/sentry/security/secret_scanning/                    @getsentry/security
 /src/sentry/management/commands/revoke_exposed_tokens.py @getsentry/security
 /src/sentry/templates/sentry/emails/exposed-tokens/      @getsentry/security
 /tests/sentry/security/test_exposed_token*               @getsentry/security
+/tests/sentry/security/secret_scanning/                  @getsentry/security
+/src/sentry/testutils/helpers/secret_scanning.py         @getsentry/security
 /tests/sentry/management/commands/test_revoke_exposed_tokens.py @getsentry/security
 /.agents/skills/sentry-security/                         @getsentry/security
 
