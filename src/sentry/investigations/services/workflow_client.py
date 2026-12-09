@@ -58,15 +58,12 @@ class WorkflowRunStart(TypedDict):
 def start_workflow_run(data: WorkflowRunStart) -> Response:
     """Start a workflow run with the viewer's monitoring connections and organization context."""
     providers = viewer_monitoring_providers()
+    user_org_context = viewer_user_org_context()
     return forward_workflow_request(
         "POST",
         "/runs",
         operation="runs",
-        data={
-            **data,
-            "monitoringProviders": providers,
-            "userOrgContext": viewer_user_org_context(),
-        },
+        data={**data, "monitoringProviders": providers, "userOrgContext": user_org_context},
     )
 
 
@@ -80,11 +77,7 @@ def viewer_monitoring_providers() -> list[dict[str, Any]]:
 
 
 def viewer_user_org_context() -> UserOrgContext:
-    """The viewer's organization, and the user when a person started the run.
-
-    Projects and teams are left out: the context is saved on every run, and a run's input
-    already names its projects.
-    """
+    """The viewer's organization, and the user when a person started the run."""
     viewer = get_viewer_context()
     if viewer is None or viewer.organization_id is None:
         raise MissingViewerContextError("Organization context requires an organization viewer")
