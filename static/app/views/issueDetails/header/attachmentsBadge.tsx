@@ -9,11 +9,12 @@ import {t, tct, tn} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import {useLocation} from 'sentry/utils/useLocation';
 import {Divider} from 'sentry/views/issueDetails/divider';
-import {useGroupEventAttachments} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
+import {
+  MAX_ATTACHMENT_HEADER_COUNT,
+  useGroupEventAttachments,
+} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
 import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
 import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
-
-const MAX_ATTACHMENT_COUNT = 100;
 
 export function AttachmentsBadge({group}: {group: Group}) {
   const location = useLocation();
@@ -39,8 +40,8 @@ export function AttachmentsBadge({group}: {group: Group}) {
         replace
         aria-label={t("View this issue's attachments")}
       >
-        {attachments.totalHits > MAX_ATTACHMENT_COUNT
-          ? tct('[count]+ Attachments', {count: MAX_ATTACHMENT_COUNT})
+        {attachments.totalHits > MAX_ATTACHMENT_HEADER_COUNT
+          ? tct('[count]+ Attachments', {count: MAX_ATTACHMENT_HEADER_COUNT})
           : tn('%s Attachment', '%s Attachments', attachments.totalHits)}
       </AttachmentButton>
     </Fragment>

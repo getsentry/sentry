@@ -12,6 +12,7 @@ import {t} from 'sentry/locale';
 import type {Group, IssueAttachment} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {getPaginationProps} from 'sentry/utils/pagination';
+import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -70,7 +71,10 @@ export function GroupEventAttachments({project, group}: GroupEventAttachmentsPro
 
   const {attachments, isPending, isError, pageLinks, totalHits, refetch} =
     useGroupEventAttachments({group, activeAttachmentsTab});
-  const showPagination = totalHits > GROUP_EVENT_ATTACHMENTS_PER_PAGE;
+  // Keep the buttons on a later page even when the total fits on one page (after a delete, or
+  // from an old link), so there's a way back to the first page.
+  const hasPreviousPage = parseLinkHeader(pageLinks).previous?.results === true;
+  const showPagination = totalHits > GROUP_EVENT_ATTACHMENTS_PER_PAGE || hasPreviousPage;
 
   const {mutate: deleteAttachment} = useDeleteGroupEventAttachment();
 

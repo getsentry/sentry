@@ -38,7 +38,10 @@ import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
 import {useAutofixPanel} from 'sentry/views/issueDetails/autofix/context';
 import {hasAutofixPage} from 'sentry/views/issueDetails/autofix/utils';
 import {useIssueDetails} from 'sentry/views/issueDetails/context';
-import {useGroupEventAttachments} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
+import {
+  MAX_ATTACHMENT_TAB_COUNT,
+  useGroupEventAttachments,
+} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
 import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/issueDetailsEventsQuery';
 import {
   issueAndEventToMarkdown,
@@ -170,7 +173,10 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
     {
       key: Tab.ATTACHMENTS,
       name: TabName[Tab.ATTACHMENTS]!,
-      count: attachments.totalHits > 50 ? '50+' : attachments.totalHits,
+      count:
+        attachments.totalHits > MAX_ATTACHMENT_TAB_COUNT
+          ? `${MAX_ATTACHMENT_TAB_COUNT}+`
+          : attachments.totalHits,
       hidden: !issueTypeConfig.pages.attachments.enabled,
     },
     {

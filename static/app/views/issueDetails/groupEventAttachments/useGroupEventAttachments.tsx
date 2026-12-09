@@ -9,6 +9,10 @@ import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/issueDet
 import {useEventQuery} from 'sentry/views/issueDetails/hooks/useEventQuery';
 
 export const GROUP_EVENT_ATTACHMENTS_PER_PAGE = 10;
+// Above these totals, counts show as "50+" or "100+". The tab matches the Replays tab's cap; the
+// header item and badge keep the cap they had when it came from the old page size of 100.
+export const MAX_ATTACHMENT_TAB_COUNT = 50;
+export const MAX_ATTACHMENT_HEADER_COUNT = 100;
 
 interface UseGroupEventAttachmentsOptions {
   activeAttachmentsTab: 'all' | 'onlyCrash' | 'screenshot';

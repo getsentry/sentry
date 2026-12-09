@@ -25,6 +25,11 @@ import {localStorageWrapper} from 'sentry/utils/localStorage';
 
 import {GroupEventAttachments} from './groupEventAttachments';
 
+const FIRST_PAGE_LINKS =
+  '<https://sentry.io>; rel="previous"; results="false"; cursor="1700000000000:0:1", <https://sentry.io>; rel="next"; results="true"; cursor="1700000000000:0:0"';
+const LAST_PAGE_LINKS =
+  '<https://sentry.io>; rel="previous"; results="true"; cursor="1700000000000:0:1", <https://sentry.io>; rel="next"; results="false"; cursor="1600000000000:0:0"';
+
 describe('GroupEventAttachments', () => {
   const groupId = 'group-id';
   const group = GroupFixture({id: groupId});
@@ -281,10 +286,7 @@ describe('GroupEventAttachments', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/org-slug/issues/${groupId}/attachments/`,
       body: [EventAttachmentFixture()],
-      headers: {
-        'X-Hits': '11',
-        Link: '<https://sentry.io>; rel="previous"; results="false"; cursor="1700000000000:0:1", <https://sentry.io>; rel="next"; results="true"; cursor="1700000000000:0:0"',
-      },
+      headers: {'X-Hits': '11', Link: FIRST_PAGE_LINKS},
     });
     const {router} = render(<GroupEventAttachments project={project} group={group} />, {
       organization,
@@ -297,14 +299,34 @@ describe('GroupEventAttachments', () => {
     expect(router.location.query.cursor).toBe('1700000000000:0:0');
   });
 
+  it('keeps pagination on a later page when the total fits on one page', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/org-slug/issues/${groupId}/attachments/`,
+      body: [EventAttachmentFixture()],
+      headers: {'X-Hits': '10', Link: LAST_PAGE_LINKS},
+    });
+    const {router} = render(<GroupEventAttachments project={project} group={group} />, {
+      organization,
+      initialRouterConfig: {
+        ...initialRouterConfig,
+        location: {
+          pathname: `/organizations/${organization.slug}/issues/${groupId}/attachments/`,
+          query: {cursor: '1600000000000:0:0'},
+        },
+      },
+    });
+
+    expect(await screen.findByRole('button', {name: 'Next'})).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', {name: 'Previous'}));
+
+    expect(router.location.query.cursor).toBe('1700000000000:0:1');
+  });
+
   it('hides pagination after a delete brings the count down to 10', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/org-slug/issues/${groupId}/attachments/`,
       body: [EventAttachmentFixture()],
-      headers: {
-        'X-Hits': '11',
-        Link: '<https://sentry.io>; rel="previous"; results="false"; cursor="1700000000000:0:1", <https://sentry.io>; rel="next"; results="true"; cursor="1700000000000:0:0"',
-      },
+      headers: {'X-Hits': '11', Link: FIRST_PAGE_LINKS},
     });
     MockApiClient.addMockResponse({
       url: '/projects/org-slug/project-slug/events/12345678901234567890123456789012/attachments/1/',

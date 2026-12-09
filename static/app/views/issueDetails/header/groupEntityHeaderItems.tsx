@@ -26,12 +26,14 @@ import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnaly
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeDistributionsDrawerLocation} from 'sentry/views/issueDetails/groupDistributions/distributionsDrawerQuery';
-import {useGroupEventAttachments} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
+import {
+  MAX_ATTACHMENT_HEADER_COUNT,
+  useGroupEventAttachments,
+} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
 import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
 import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
 
 const MAX_REPLAY_COUNT = 50;
-const MAX_ATTACHMENT_COUNT = 100;
 
 export function getGroupTitleTags({
   hasErrorUpsampling,
@@ -218,8 +220,8 @@ export function useGroupMetadataItems({
 
   return getGroupMetadataItems({
     attachments: {
-      count: Math.min(attachments.totalHits, MAX_ATTACHMENT_COUNT),
-      hasMore: attachments.totalHits > MAX_ATTACHMENT_COUNT,
+      count: Math.min(attachments.totalHits, MAX_ATTACHMENT_HEADER_COUNT),
+      hasMore: attachments.totalHits > MAX_ATTACHMENT_HEADER_COUNT,
     },
     baseUrl,
     culprit: getTitle(group).subtitle,
