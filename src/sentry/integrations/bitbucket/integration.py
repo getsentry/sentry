@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from itertools import chain
 from typing import Any, TypedDict, cast
@@ -10,6 +11,9 @@ from django.utils.datastructures import OrderedSet
 from django.utils.translation import gettext_lazy as _
 from rest_framework.fields import CharField
 from rest_framework.serializers import Serializer
+from scm import actions as scm_actions
+from scm.errors import ResourceNotFound, SCMCodedError
+from scm.types import GetRepositoryByNameProtocol, GitRepository, SearchRepositoriesProtocol
 
 from sentry.integrations.base import (
     FeatureDescription,
@@ -37,6 +41,8 @@ from sentry.models.repository import Repository
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.pipeline.types import PipelineStepResult
 from sentry.pipeline.views.base import ApiPipelineSteps
+from sentry.scm.errors import to_api_error
+from sentry.scm.factory import new_installation, uses_scm_platform
 from sentry.shared_integrations.exceptions import ApiError, ApiPaginationTruncated
 from sentry.utils.http import absolute_uri
 
@@ -103,6 +109,10 @@ metadata = IntegrationMetadata(
 # see https://developer.atlassian.com/bitbucket/api/2/reference/meta/authentication#scopes-bbc
 scopes = ("issue:write", "pullrequest", "webhook", "repository")
 
+MAX_SEARCH_RESULTS = 100
+
+_REPO_SLUG = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*")
+
 
 class BitbucketRepoPayload(TypedDict, total=False):
     full_name: str
@@ -143,6 +153,9 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient], BitbucketI
         raise_on_page_limit: bool = False,
         parallel: bool = False,
     ) -> list[RepositoryInfo]:
+        if query and uses_scm_platform(self.organization, self.model.provider):
+            return self._search_repositories_with_scm(query)
+
         username = self.model.metadata.get("uuid", self.username)
         if not query:
 
@@ -190,6 +203,36 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient], BitbucketI
 
         return repos
 
+    def _search_repositories_with_scm(self, query: str) -> list[RepositoryInfo]:
+        """The workspace's repositories whose names contain the query, with an exact match first."""
+        try:
+            scm = new_installation(
+                self.organization_id, self.model.id, referrer="repository-search"
+            )
+            assert isinstance(scm, SearchRepositoriesProtocol)
+            assert isinstance(scm, GetRepositoryByNameProtocol)
+            exact = self._get_repository_by_slug(scm, query)
+            # Bitbucket's default page holds only 10 repositories.
+            result = scm_actions.search_repositories(scm, query, {"per_page": MAX_SEARCH_RESULTS})
+        except SCMCodedError as e:
+            raise to_api_error(e) from e
+        repos = result["data"]
+        if exact is not None:
+            repos = [exact, *(r for r in repos if r["external_id"] != exact["external_id"])]
+        return [_repository_info(repo) for repo in repos]
+
+    def _get_repository_by_slug(
+        self, scm: GetRepositoryByNameProtocol, query: str
+    ) -> GitRepository | None:
+        """The repository whose slug is the query, which the search's page can leave out."""
+        if not _REPO_SLUG.fullmatch(query):
+            return None
+        workspace = self.model.metadata.get("uuid", self.username)
+        try:
+            return scm_actions.get_repository_by_name(scm, f"{workspace}/{query}")["data"]
+        except ResourceNotFound:
+            return None
+
     def has_repo_access(self, repo: RpcRepository) -> bool:
         client = self.get_client()
         try:
@@ -226,6 +269,14 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient], BitbucketI
     @property
     def username(self) -> str:
         return self.model.name
+
+
+def _repository_info(repo: GitRepository) -> RepositoryInfo:
+    return {
+        "identifier": repo["full_name"],
+        "name": repo["full_name"],
+        "external_id": repo["external_id"],
+    }
 
 
 class BitbucketVerifySerializer(Serializer):

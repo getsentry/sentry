@@ -20,7 +20,7 @@ from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import IntegrationRepositoryTestCase, TestCase
 from sentry.testutils.helpers.features import with_feature
-from sentry.testutils.silo import assume_test_silo_mode
+from sentry.testutils.silo import assume_test_silo_mode, cell_silo_test
 
 
 class BitbucketRepositoryProviderTest(TestCase):
@@ -353,6 +353,76 @@ index 2222222..0000000
         with pytest.raises(IntegrationError) as e:
             self.provider.compare_commits(self.repo, "c2", "c3")
         assert str(e.value) == "Error Communicating with Bitbucket (HTTP 404): Commit not found"
+
+
+WORKSPACE_UUID = "{c0ffee00-0000-0000-0000-000000000000}"
+
+
+@cell_silo_test
+@with_feature("organizations:scm-platform-bitbucket")
+class BitbucketRepositoryProviderScmTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.integration, _ = self.create_provider_integration_for(
+            self.organization,
+            self.user,
+            provider="bitbucket",
+            external_id="connect:1234567",
+            name="sentryuser",
+            metadata={
+                "base_url": "https://api.bitbucket.org",
+                "shared_secret": "234567890",
+                "uuid": WORKSPACE_UUID,
+            },
+        )
+        self.provider = BitbucketRepositoryProvider("bitbucket")
+        self.config = {"installation": self.integration.id, "identifier": "sentryuser/newsdiffs"}
+
+    def add_repo_response(self, workspace_uuid: str = WORKSPACE_UUID) -> None:
+        responses.add(
+            responses.GET,
+            "https://api.bitbucket.org/2.0/repositories/sentryuser/newsdiffs",
+            json={
+                "uuid": "{a1b2c3d4-0000-0000-0000-000000000000}",
+                "full_name": "sentryuser/newsdiffs",
+                "mainbranch": {"name": "main"},
+                "is_private": True,
+                "size": 1000,
+                "description": "",
+                "workspace": {"slug": "sentryuser", "uuid": workspace_uuid},
+            },
+        )
+
+    @responses.activate
+    def test_get_repository_data(self) -> None:
+        self.add_repo_response()
+
+        config = self.provider.get_repository_data(self.organization, dict(self.config))
+
+        assert config == {
+            **self.config,
+            "external_id": "{a1b2c3d4-0000-0000-0000-000000000000}",
+            "name": "sentryuser/newsdiffs",
+        }
+
+    @responses.activate
+    def test_get_repository_data_from_another_workspace(self) -> None:
+        self.add_repo_response(workspace_uuid="{0ther000-0000-0000-0000-000000000000}")
+
+        with pytest.raises(IntegrationError):
+            self.provider.get_repository_data(self.organization, dict(self.config))
+
+    @responses.activate
+    def test_get_repository_data_unauthorized(self) -> None:
+        responses.add(
+            responses.GET,
+            "https://api.bitbucket.org/2.0/repositories/sentryuser/newsdiffs",
+            status=401,
+            json={"type": "error", "error": {"message": "Unauthorized"}},
+        )
+
+        with pytest.raises(InvalidIdentity):
+            self.provider.get_repository_data(self.organization, dict(self.config))
 
 
 class BitbucketCreateRepositoryTestCase(IntegrationRepositoryTestCase):
