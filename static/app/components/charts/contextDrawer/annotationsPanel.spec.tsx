@@ -167,7 +167,7 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[change('deploy')]}
+        {...annotations([change('deploy')])}
       />
     );
 
@@ -443,7 +443,7 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[change('deploy', start)]}
+        {...annotations([change('deploy', start)])}
       />
     );
 
@@ -458,10 +458,10 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[
+        {...annotations([
           {...change('incident'), end: 45 * 60 * 1000},
           {...change('outage', 1), end: 'ongoing'},
-        ]}
+        ])}
       />
     );
 
@@ -477,7 +477,7 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[release, change('deploy')]}
+        {...annotations([release, change('deploy')])}
       />,
       {organization}
     );
@@ -497,7 +497,7 @@ describe('AnnotationsPanel', () => {
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[release]}
+        {...annotations([release])}
       />,
       {organization}
     );
