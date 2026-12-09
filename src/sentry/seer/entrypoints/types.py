@@ -1,12 +1,13 @@
 from enum import StrEnum
 from typing import Any, Literal, Protocol, TypedDict
 
-from sentry.investigations.models import InvestigationOrchestrationRun
+from sentry.issues.action_log.types import ActionSource
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.autofix.utils import CodingAgentProviderType
+from sentry.seer.credits import SeerCreditDenialReason
 from sentry.sentry_apps.event_types import SentryAppEventType
 
 
@@ -45,6 +46,18 @@ class SeerAutofixEntrypoint[CachePayloadT](Protocol):
         Called when an autofix failed to start.
 
         Example Usage: Adding a :x: reaction, sending a failure message, etc.
+        """
+        ...
+
+    def on_trigger_autofix_out_of_credits(
+        self, *, started: bool, denial_reason: SeerCreditDenialReason | None
+    ) -> None:
+        """
+        Called when the organization doesn't have enough Seer credits for the requested step.
+        `started` is False when the run itself was refused, True when a later step of a run was.
+        `denial_reason` tells a daily usage limit apart from running out of credits.
+
+        Example Usage: Sending a message with a link to add credits, etc.
         """
         ...
 
@@ -143,9 +156,9 @@ class SeerAgentEntrypoint[CachePayloadT](Protocol):
         state: SeerRunState,
     ) -> None:
         """
-        Called whenever Seer runs the AgentOnCompletionHook: when an invocation yields, and when
-        a PR push the Agent queued finishes. Treat it as a refresh: make the external service
-        match ``state``, whichever of those caused the call.
+        Called whenever Seer runs the AgentOnCompletionHook: when an invocation yields or fails,
+        and when a PR push the Agent queued finishes. Treat it as a refresh: make the external
+        service match ``state``, whichever of those caused the call.
 
         The shape of the cached payload is determined by `create_agent_cache_payload`.
 
@@ -161,6 +174,8 @@ class SeerInvestigationEntrypoint[CachePayloadT](Protocol):
     """
 
     key: SeerEntrypointKey
+    # Recorded as the source of the start on the issue's action log.
+    action_source: ActionSource
 
     @staticmethod
     def has_access(organization: Organization) -> bool:
@@ -183,10 +198,10 @@ class SeerInvestigationEntrypoint[CachePayloadT](Protocol):
 
     @staticmethod
     def on_investigation_update(
-        cache_payload: CachePayloadT, run: InvestigationOrchestrationRun
+        cache_payload: CachePayloadT | None, investigation: Notebook
     ) -> None:
         """
-        Called when the orchestration run of an investigation changes.
+        Called when an investigation changes. Load its latest state before sending an update.
         This is a static method, so keep all state in the cached payload.
         """
         ...

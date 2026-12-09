@@ -36,6 +36,7 @@ import {
 } from 'sentry/views/explore/queryParams/context';
 import type {Visualize} from 'sentry/views/explore/queryParams/visualize';
 import {TraceItemDataset} from 'sentry/views/explore/types';
+import {isFormulaAggregate} from 'sentry/views/explore/utils/formulaAggregate';
 import {getSaveAsAlertMenuItem} from 'sentry/views/explore/utils/saveAsAlertMenuItem';
 import {visualizesToWidgetTransformations} from 'sentry/views/explore/utils/visualizesToWidgetTransformations';
 import {getAlertsUrl} from 'sentry/views/insights/common/utils/getAlertsUrl';
@@ -141,6 +142,8 @@ export function useSaveAsItems({
       return {
         key: `${yAxis}-${index}`,
         label,
+        // Formulas are disabled for monitors (alerts).
+        disabled: isFormulaAggregate(yAxis),
         to: getAlertsUrl({
           project,
           query: search.formatString(),

@@ -32,7 +32,6 @@ export function PaymentIntentForm(props: PaymentIntentFormProps) {
 
   useEffect(() => {
     if (isError) {
-      // oxlint-disable-next-line react/set-state-in-effect
       setErrorMessage(
         error === NOT_FOUND_DETAIL
           ? t('This invoice can no longer be paid. Refresh the page to see its status.')
@@ -87,9 +86,7 @@ export function PaymentIntentForm(props: PaymentIntentFormProps) {
         elements,
         clientSecret: intentData.clientSecret,
         redirect: 'if_required', // if the payment method requires redirects, we redirect to the return_url on completion
-        confirmParams: {
-          return_url: window.location.href,
-        },
+        confirmParams: {return_url: window.location.href},
       })
       .then(async (result: PaymentIntentResult) => {
         if (result.error) {
@@ -124,6 +121,7 @@ export function PaymentIntentForm(props: PaymentIntentFormProps) {
           Sentry.withScope(scope => {
             scope.setExtras({invoiceGuid, paymentIntentId});
             scope.setTag('payment_confirm_failed', 'true');
+            // oxlint-disable-next-line react/invariant
             Sentry.captureException(err);
           });
         }

@@ -76,11 +76,10 @@ export function SeerDrawerNextStep({sections, group, autofix}: SeerDrawerNextSte
   // users to be able to keep submitting even mid-run.
   if (isPullRequestsSection(section)) {
     return (
-      <PullRequestNextStep
-        group={group}
+      <PrIterationFeedbackForm
         autofix={autofix}
+        groupId={group.id}
         runId={runId}
-        section={section}
         referrer={referrer}
       />
     );
@@ -132,20 +131,6 @@ export function SeerDrawerNextStep({sections, group, autofix}: SeerDrawerNextSte
   return null;
 }
 
-function PullRequestNextStep({autofix, group, runId, referrer}: NextStepProps) {
-  const creditsDisabled = useAutofixCreditsDisabled('pr_iteration');
-
-  return (
-    <PrIterationFeedbackForm
-      autofix={autofix}
-      groupId={group.id}
-      runId={runId}
-      referrer={referrer}
-      disabled={creditsDisabled}
-    />
-  );
-}
-
 interface NextStepProps {
   autofix: ReturnType<typeof useExplorerAutofix>;
   group: Group;
@@ -160,13 +145,7 @@ function RootCauseNextStep({autofix, group, runId, section, referrer}: NextStepP
   const {askSeer, isCodeMode} = useAskSeerHandoff();
 
   const {codingAgentIntegrations, codingAgentDisabledReason, handleCodingAgentHandoff} =
-    useCodingAgents({
-      autofix,
-      runId,
-      group,
-      step: 'root_cause',
-      referrer,
-    });
+    useCodingAgents({autofix, runId, group, step: 'root_cause', referrer});
 
   const handleYesClick = () => {
     startStep('solution', {runId});
@@ -192,13 +171,11 @@ function RootCauseNextStep({autofix, group, runId, section, referrer}: NextStepP
   );
 
   const rethinkPrompt = t('How can this root cause be improved?');
-  const rethinkInChat = useRethinkInChat({
-    prompt: rethinkPrompt,
-    step: 'root_cause',
-  });
+  const rethinkInChat = useRethinkInChat({prompt: rethinkPrompt, step: 'root_cause'});
 
   const artifact = useMemo(() => getAutofixArtifactFromSection(section), [section]);
   const creditsDisabled = useAutofixCreditsDisabled('solution', {
+    billingFeature: autofix.runState?.billing_feature,
     enabled: defined(artifact),
   });
 
@@ -249,13 +226,7 @@ function SolutionNextStep({autofix, group, runId, section, referrer}: NextStepPr
   const {askSeer, isCodeMode} = useAskSeerHandoff();
 
   const {codingAgentIntegrations, codingAgentDisabledReason, handleCodingAgentHandoff} =
-    useCodingAgents({
-      autofix,
-      runId,
-      group,
-      step: 'solution',
-      referrer,
-    });
+    useCodingAgents({autofix, runId, group, step: 'solution', referrer});
 
   const handleYesClick = () => {
     startStep('code_changes', {runId});
@@ -281,13 +252,11 @@ function SolutionNextStep({autofix, group, runId, section, referrer}: NextStepPr
   );
 
   const rethinkPrompt = t('How can this plan be improved?');
-  const rethinkInChat = useRethinkInChat({
-    prompt: rethinkPrompt,
-    step: 'solution',
-  });
+  const rethinkInChat = useRethinkInChat({prompt: rethinkPrompt, step: 'solution'});
 
   const artifact = useMemo(() => getAutofixArtifactFromSection(section), [section]);
   const creditsDisabled = useAutofixCreditsDisabled('code_changes', {
+    billingFeature: autofix.runState?.billing_feature,
     enabled: defined(artifact),
   });
 
@@ -340,6 +309,7 @@ function CodeChangesNextStep({autofix, group, runId, section, referrer}: NextSte
     enabled: defined(artifact),
   });
   const creditsDisabled = useAutofixCreditsDisabled('create_pr', {
+    billingFeature: autofix.runState?.billing_feature,
     enabled: defined(artifact),
   });
 
@@ -447,10 +417,7 @@ function CodeChangesNextStepContent({
   );
 
   const rethinkPrompt = t('How can this code change be improved?');
-  const rethinkInChat = useRethinkInChat({
-    prompt: rethinkPrompt,
-    step: 'code_changes',
-  });
+  const rethinkInChat = useRethinkInChat({prompt: rethinkPrompt, step: 'code_changes'});
 
   return (
     <NextStepTemplate
@@ -497,9 +464,7 @@ function CodeChangesNextStepContent({
 interface NextStepTemplateProps {
   /**
    * Disables everything here that would start Seer work: the org can't afford
-   * the next step, or the check hasn't answered yet. "No" and "Ask Seer" lead
-   * only to a re-run or a Seer Agent message, so they go too. Coding agents
-   * aren't paid for in Seer credits, so their hand-off stays available.
+   * the next step, or the check hasn't answered yet
    */
   creditsDisabled: boolean;
   isProcessing: boolean;
@@ -546,29 +511,6 @@ function NextStepTemplate({
   codingAgentDisabledReason,
   onCodingAgentHandoff,
 }: NextStepTemplateProps) {
-  const organization = useOrganization();
-
-  const codingAgentOptions = useMemo(() => {
-    return (codingAgentIntegrations ?? []).map(integration => {
-      const actionLabel =
-        integration.requires_identity && !integration.has_identity
-          ? t('Setup %s', integration.name)
-          : t('Send to %s', integration.name);
-
-      return {
-        key: `agent:${integration.id ?? integration.provider}`,
-        textValue: actionLabel,
-        label: (
-          <Flex gap="md" align="center">
-            <PluginIcon pluginId={integration.provider} size={16} />
-            <span>{actionLabel}</span>
-          </Flex>
-        ),
-        onAction: () => onCodingAgentHandoff?.(integration),
-      };
-    });
-  }, [codingAgentIntegrations, onCodingAgentHandoff]);
-
   const [clickedNo, handleClickedNo] = useState(false);
   const [userContext, setUserContext] = useState('');
 
@@ -620,36 +562,144 @@ function NextStepTemplate({
         )}
         <ButtonBar>
           {yesButton}
-          {codingAgentIntegrations === undefined ? null : (
-            <DropdownMenu
-              items={codingAgentOptions}
-              isDisabled={defined(codingAgentDisabledReason)}
-              trigger={(triggerProps, isOpen) => (
-                <OverlayTrigger.IconButton
-                  {...triggerProps}
-                  disabled={isProcessing || defined(codingAgentDisabledReason)}
-                  tooltipProps={{title: codingAgentDisabledReason}}
-                  variant="primary"
-                  icon={<IconChevron direction={isOpen ? 'up' : 'down'} size="xs" />}
-                  aria-label={t('More code fix options')}
-                />
-              )}
-              position="bottom-end"
-              shouldCloseOnBlur={false}
-              menuFooter={
-                <Footer>
-                  <MenuComponents.CTALinkButton
-                    icon={<IconAdd />}
-                    to={`/settings/${organization.slug}/integrations/?category=coding%20agent`}
-                  >
-                    {t('Add Integration')}
-                  </MenuComponents.CTALinkButton>
-                </Footer>
-              }
+          {codingAgentIntegrations === undefined || !onCodingAgentHandoff ? null : (
+            <CodingAgentDropdown
+              integrations={codingAgentIntegrations}
+              disabledReason={codingAgentDisabledReason}
+              isProcessing={isProcessing || creditsDisabled}
+              onHandoff={onCodingAgentHandoff}
             />
           )}
         </ButtonBar>
       </Flex>
     </Stack>
+  );
+}
+
+interface SingleRunHandoffDropdownProps {
+  autofix: ReturnType<typeof useExplorerAutofix>;
+  group: Group;
+  runId: SeerExplorerRunId;
+  /**
+   * Shows the trigger as a labeled button instead of the chevron half of a
+   * split button.
+   */
+  label?: string;
+}
+
+/**
+ * Hands a single run's root cause to a coding agent: the chevron beside "Open
+ * Autofix", or a labeled button that replaces it while the run's chat is open.
+ */
+export function SingleRunHandoffDropdown({
+  autofix,
+  group,
+  runId,
+  label,
+}: SingleRunHandoffDropdownProps) {
+  const {codingAgentIntegrations, codingAgentDisabledReason, handleCodingAgentHandoff} =
+    useCodingAgents({
+      autofix,
+      runId,
+      group,
+      step: 'root_cause',
+      referrer: autofix.runState?.blocks?.[0]?.message?.metadata?.referrer,
+    });
+
+  if (codingAgentIntegrations === undefined) {
+    // A labeled trigger is the only action left while the chat is open, so it
+    // stays in place while the agents load or if they fail to load.
+    return label ? (
+      <Button variant="primary" disabled>
+        {label}
+      </Button>
+    ) : null;
+  }
+
+  return (
+    <CodingAgentDropdown
+      integrations={codingAgentIntegrations}
+      disabledReason={codingAgentDisabledReason}
+      isProcessing={autofix.isPolling}
+      onHandoff={handleCodingAgentHandoff}
+      label={label}
+    />
+  );
+}
+
+interface CodingAgentDropdownProps {
+  integrations: CodingAgentIntegration[];
+  isProcessing: boolean;
+  onHandoff: (integration: CodingAgentIntegration) => void;
+  disabledReason?: string;
+  label?: string;
+}
+
+function CodingAgentDropdown({
+  integrations,
+  disabledReason,
+  isProcessing,
+  onHandoff,
+  label,
+}: CodingAgentDropdownProps) {
+  const organization = useOrganization();
+
+  const options = useMemo(
+    () =>
+      integrations.map(integration => {
+        const actionLabel =
+          integration.requires_identity && !integration.has_identity
+            ? t('Setup %s', integration.name)
+            : t('Send to %s', integration.name);
+
+        return {
+          key: `agent:${integration.id ?? integration.provider}`,
+          textValue: actionLabel,
+          label: (
+            <Flex gap="md" align="center">
+              <PluginIcon pluginId={integration.provider} size={16} />
+              <span>{actionLabel}</span>
+            </Flex>
+          ),
+          onAction: () => onHandoff(integration),
+        };
+      }),
+    [integrations, onHandoff]
+  );
+
+  return (
+    <DropdownMenu
+      items={options}
+      isDisabled={defined(disabledReason)}
+      trigger={(triggerProps, isOpen) => {
+        const buttonProps = {
+          ...triggerProps,
+          disabled: isProcessing || defined(disabledReason),
+          tooltipProps: {title: disabledReason},
+          variant: 'primary' as const,
+        };
+        return label ? (
+          <OverlayTrigger.Button {...buttonProps}>{label}</OverlayTrigger.Button>
+        ) : (
+          <OverlayTrigger.IconButton
+            {...buttonProps}
+            icon={<IconChevron direction={isOpen ? 'up' : 'down'} size="xs" />}
+            aria-label={t('More code fix options')}
+          />
+        );
+      }}
+      position={label ? 'bottom-start' : 'bottom-end'}
+      shouldCloseOnBlur={false}
+      menuFooter={
+        <Footer>
+          <MenuComponents.CTALinkButton
+            icon={<IconAdd />}
+            to={`/settings/${organization.slug}/integrations/?category=coding%20agent`}
+          >
+            {t('Add Integration')}
+          </MenuComponents.CTALinkButton>
+        </Footer>
+      }
+    />
   );
 }

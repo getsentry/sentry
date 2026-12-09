@@ -1,16 +1,18 @@
-import qs from 'query-string';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
+import * as qs from 'sentry/utils/url/qs';
 import {SavedQuery} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
 
 import {NONE_UNIT} from './constants';
 import {decodeMetricsQueryParams} from './metricQuery';
+import {parseMetricAggregate} from './parseMetricsAggregate';
 import {
   createTraceMetricEventsFilter,
   getAggregatesMetricsTotalFilter,
   getEquationMetricsTotalFilter,
   getMetricsUrlFromSavedQueryUrl,
+  makeMetricsAggregate,
   mapMetricUnitToFieldType,
   parseTraceMetricFromQuery,
   stripTraceMetricTokens,
@@ -82,7 +84,7 @@ describe('getMetricsUrlFromSavedQueryUrl', () => {
   const organization = OrganizationFixture();
 
   function decodeMetricFromUrl(url: string) {
-    const query = qs.parseUrl(url).query;
+    const query = qs.parse(new URL(url, 'https://sentry.io').search);
     const metricParam = Array.isArray(query.metric) ? query.metric[0] : query.metric;
     return decodeMetricsQueryParams(metricParam!);
   }
@@ -396,6 +398,43 @@ describe('createTraceMetricEventsFilter', () => {
 
     expect(result).toBe(
       '( metric.name:chat.message_sent metric.type:counter ( !has:metric.unit OR metric.unit:none ) )'
+    );
+  });
+
+  it('filters a virtual metric by the stored metric it reads', () => {
+    const result = createTraceMetricEventsFilter([
+      {name: 'browser.web_vital.lcp.score', type: 'distribution', unit: 'ratio'},
+    ]);
+
+    expect(result).toBe(
+      '( metric.name:browser.web_vital.lcp metric.type:distribution metric.unit:millisecond )'
+    );
+  });
+});
+
+describe('virtual metric aggregates', () => {
+  const score = {
+    name: 'browser.web_vital.lcp.score',
+    type: 'distribution',
+    unit: 'ratio',
+  };
+  const aggregate =
+    'avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)';
+
+  it('reads the attribute off the stored metric', () => {
+    expect(makeMetricsAggregate({aggregate: 'avg', traceMetric: score})).toBe(aggregate);
+  });
+
+  it('parses back to the virtual metric', () => {
+    expect(parseMetricAggregate(aggregate)).toEqual({
+      aggregation: 'avg',
+      traceMetric: score,
+    });
+  });
+
+  it('totals over the stored metric', () => {
+    expect(getAggregatesMetricsTotalFilter([aggregate])).toBe(
+      '( metric.name:browser.web_vital.lcp metric.type:distribution metric.unit:millisecond )'
     );
   });
 });

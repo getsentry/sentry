@@ -3,7 +3,6 @@ import styled from '@emotion/styled';
 
 import {Flex} from '@sentry/scraps/layout';
 
-import {isExpandable as frameHasExpandableDetails} from 'sentry/components/events/interfaces/frame/utils';
 import {
   StackTraceFrameContext,
   useStackTraceContext,
@@ -16,6 +15,7 @@ import {DefaultFrameActions} from './actions/default';
 import {HiddenFramesToggleAction} from './actions/hiddenFramesToggle';
 import {FrameContent} from './frameContent';
 import {FrameHeader} from './frameHeader';
+import {isExpandable as frameHasExpandableDetails} from './utils';
 
 interface StackTraceFrameRowProps {
   children: React.ReactNode;
@@ -29,6 +29,8 @@ const StackTraceFrameRowRoot = memo(function StackTraceFrameRowRootImpl({
   const {
     collapseAll,
     event,
+    defaultExpandedFrameIndex,
+    emptySourceNotation,
     frames,
     hasScmSourceContext,
     lastFrameIndex,
@@ -39,8 +41,15 @@ const StackTraceFrameRowRoot = memo(function StackTraceFrameRowRootImpl({
   } = useStackTraceContext();
 
   const registers = row.frameIndex === frames.length - 1 ? stacktrace.registers : {};
+  const isSingleEmptySourceFrame =
+    emptySourceNotation && frames.length === 1 && row.frameIndex === 0;
   const [isExpanded, setIsExpanded] = useState(
-    () => !collapseAll && row.frameIndex === lastFrameIndex
+    () =>
+      !collapseAll &&
+      row.frameIndex ===
+        (defaultExpandedFrameIndex === undefined
+          ? lastFrameIndex
+          : defaultExpandedFrameIndex)
   );
 
   const isFrameExpandable = frameHasExpandableDetails({
@@ -48,6 +57,7 @@ const StackTraceFrameRowRoot = memo(function StackTraceFrameRowRootImpl({
     registers,
     platform,
     hasScmSourceContext,
+    emptySourceNotation: isSingleEmptySourceFrame,
   });
 
   const frameContextId = useId();
@@ -62,6 +72,8 @@ const StackTraceFrameRowRoot = memo(function StackTraceFrameRowRootImpl({
       hiddenFramesExpanded: !!hiddenFrameToggleMap[row.frameIndex],
       isExpandable: isFrameExpandable,
       isExpanded,
+      isSubFrame: row.isSubFrame,
+      isUsedForGrouping: row.isUsedForGrouping,
       nextFrame: row.nextFrame,
       platform,
       timesRepeated: row.timesRepeated,
@@ -78,6 +90,8 @@ const StackTraceFrameRowRoot = memo(function StackTraceFrameRowRootImpl({
       hiddenFrameToggleMap,
       isExpanded,
       isFrameExpandable,
+      row.isSubFrame,
+      row.isUsedForGrouping,
       platform,
       row.frame,
       row.frameIndex,
@@ -89,11 +103,11 @@ const StackTraceFrameRowRoot = memo(function StackTraceFrameRowRootImpl({
   );
 
   return (
-    <StackTraceFrameContext.Provider value={value}>
+    <StackTraceFrameContext value={value}>
       <FrameRowContainer data-test-id="core-stacktrace-frame-row">
         {children}
       </FrameRowContainer>
-    </StackTraceFrameContext.Provider>
+    </StackTraceFrameContext>
   );
 });
 

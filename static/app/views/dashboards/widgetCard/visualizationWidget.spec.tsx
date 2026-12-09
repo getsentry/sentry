@@ -3,7 +3,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OutcomeRowFixture} from 'sentry-fixture/outcomeRow';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 
-import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {Button} from '@sentry/scraps/button';
 
@@ -111,18 +111,20 @@ beforeEach(() => {
     url: '/organizations/org-slug/releases/stats/',
     body: [],
   });
-  jest.mocked(WidgetCardDataLoader).mockImplementation(({children}: any) =>
-    children({
-      timeseriesResults,
-      tableResults,
-      loading: false,
-      errorMessage: undefined,
-      confidence: undefined,
-      dataScanned: undefined,
-      isSampled: undefined,
-      sampleCount: undefined,
-    })
-  );
+  jest
+    .mocked(WidgetCardDataLoader)
+    .mockImplementation(({children}: any) =>
+      children({
+        timeseriesResults,
+        tableResults,
+        loading: false,
+        errorMessage: undefined,
+        confidence: undefined,
+        dataScanned: undefined,
+        isSampled: undefined,
+        sampleCount: undefined,
+      })
+    );
 });
 
 afterEach(() => {
@@ -218,6 +220,78 @@ describe('VisualizationWidget breakdown series labels', () => {
   });
 });
 
+describe('VisualizationWidget breakdown sort indicator', () => {
+  const multiAggregateWidget = {
+    ...spansBreakdownWidget,
+    queries: [
+      {
+        ...spansBreakdownWidget.queries[0]!,
+        fields: ['transaction', 'count()', 'sum(span.duration)'],
+        aggregates: ['count()', 'sum(span.duration)'],
+        orderby: '-count()',
+      },
+    ],
+  };
+
+  it('shows what every series is sorted by', () => {
+    jest
+      .mocked(WidgetCardDataLoader)
+      .mockImplementation(({children}: any) =>
+        children({
+          timeseriesResults: [
+            makeResult('count()', [{key: 'transaction', value: 'my_transaction'}], 10),
+            makeResult(
+              'sum(span.duration)',
+              [{key: 'transaction', value: 'my_transaction'}],
+              300
+            ),
+          ],
+          tableResults: [
+            {
+              title: '',
+              data: [
+                {transaction: 'my_transaction', 'count()': 42, 'sum(span.duration)': 300},
+              ],
+              meta: {
+                fields: {
+                  transaction: 'string',
+                  'count()': 'integer',
+                  'sum(span.duration)': 'duration',
+                },
+                units: {'sum(span.duration)': 'millisecond'},
+              },
+            },
+          ],
+          loading: false,
+        })
+      );
+
+    render(<VisualizationWidget widget={multiAggregateWidget} selection={selection} />, {
+      organization: OrganizationFixture({features: []}),
+    });
+
+    expect(screen.getByText(/Sorted by count\(\)/)).toBeInTheDocument();
+    expect(screen.getByRole('img', {name: 'High to low'})).toBeInTheDocument();
+    // No extra column: count() appears once, in the count() series value
+    expect(screen.getAllByText('42')).toHaveLength(1);
+  });
+
+  it('does not show the sort when it is the only aggregate', () => {
+    render(
+      <VisualizationWidget
+        widget={{
+          ...spansBreakdownWidget,
+          queries: [{...spansBreakdownWidget.queries[0]!, orderby: '-count()'}],
+        }}
+        selection={selection}
+      />,
+      {organization: OrganizationFixture({features: []})}
+    );
+
+    expect(screen.queryByRole('img', {name: 'High to low'})).not.toBeInTheDocument();
+  });
+});
+
 describe('VisualizationWidget memoization', () => {
   function EditableWidget() {
     const [widget, setWidget] = useState(spansBreakdownWidget);
@@ -252,11 +326,7 @@ describe('VisualizationWidget memoization', () => {
 describe('VisualizationWidget threshold time windows', () => {
   const thresholdWidget = {
     ...spansBreakdownWidget,
-    thresholds: {
-      max_values: {max1: 100, max2: 200},
-      unit: null,
-      timeWindow: '10m',
-    },
+    thresholds: {max_values: {max1: 100, max2: 200}, unit: null, timeWindow: '10m'},
   };
 
   it('updates rendered threshold ranges when the widget interval changes', () => {
@@ -296,28 +366,24 @@ describe('VisualizationWidget threshold time windows', () => {
           orderby: '-release',
         },
       ],
-      thresholds: {
-        max_values: {max1: 100, max2: 200},
-        unit: null,
-        timeWindow: '1h',
-      },
+      thresholds: {max_values: {max1: 100, max2: 200}, unit: null, timeWindow: '1h'},
     };
-    jest.mocked(WidgetCardDataLoader).mockImplementationOnce(({children}: any) =>
-      children({
-        timeseriesResults: [
-          makeResult('sum(session)', [{key: 'release', value: 'v1'}], 10),
-        ],
-        timeseriesInterval: '1h',
-        loading: false,
-      })
-    );
+    jest
+      .mocked(WidgetCardDataLoader)
+      .mockImplementationOnce(({children}: any) =>
+        children({
+          timeseriesResults: [
+            makeResult('sum(session)', [{key: 'release', value: 'v1'}], 10),
+          ],
+          timeseriesInterval: '1h',
+          loading: false,
+        })
+      );
 
     render(
       <VisualizationWidget
         widget={releaseWidget}
-        selection={PageFiltersFixture({
-          datetime: {...selection.datetime, period: '14d'},
-        })}
+        selection={PageFiltersFixture({datetime: {...selection.datetime, period: '14d'}})}
         widgetInterval="3h"
       />,
       {organization: OrganizationFixture()}
@@ -329,10 +395,7 @@ describe('VisualizationWidget threshold time windows', () => {
   it('keeps fixed threshold ranges unchanged when the widget interval changes', () => {
     const fixedThresholdWidget = {
       ...thresholdWidget,
-      thresholds: {
-        max_values: {max1: 100, max2: 200},
-        unit: null,
-      },
+      thresholds: {max_values: {max1: 100, max2: 200}, unit: null},
     };
     const {rerender} = render(
       <VisualizationWidget
@@ -398,116 +461,110 @@ describe('VisualizationWidget threshold time windows', () => {
 });
 
 describe('VisualizationWidget dropped-data heatmap', () => {
-  const orgWithFlags = () =>
-    OrganizationFixture({
-      features: [
-        'explore-data-fidelity-annotations',
-        'dashboards-data-fidelity-annotations',
-      ],
-    });
-
-  let droppedDataRequest: jest.Mock;
+  const band = {
+    dataset: DiscoverDatasets.SPANS,
+    droppedEvents: [OutcomeRowFixture({count: 10})],
+    acceptedEvents: [OutcomeRowFixture({outcome: 'accepted', count: 90})],
+    onClick: jest.fn(),
+  };
 
   beforeEach(() => {
     jest.mocked(TimeSeriesWidgetVisualization).mockClear();
-    droppedDataRequest = MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/events-dropped/',
-      body: {
-        droppedEvents: [OutcomeRowFixture({count: 10})],
-        acceptedEvents: [OutcomeRowFixture({outcome: 'accepted', count: 90})],
-        meta: {dataset: 'spans', start: 0, end: 0, interval: 0},
-      },
-    });
   });
 
-  function lastDroppedDataProp() {
-    const calls = jest.mocked(TimeSeriesWidgetVisualization).mock.calls;
-    return calls.at(-1)![0].droppedData;
-  }
-
-  it('passes the band to the chart', async () => {
+  it('passes the band to the chart', () => {
     render(
       <VisualizationWidget
         widget={spansBreakdownWidget}
         selection={selection}
-        widgetInterval="5m"
-      />,
-      {organization: orgWithFlags()}
+        droppedData={band}
+      />
     );
 
-    await waitFor(() =>
-      expect(lastDroppedDataProp()).toEqual(
-        expect.objectContaining({dataset: DiscoverDatasets.SPANS})
-      )
-    );
-  });
-
-  it('waits for the band before drawing the chart', async () => {
-    let resolveDroppedData!: () => void;
-    const asyncDelay = new Promise<void>(resolve => {
-      resolveDroppedData = resolve;
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/events-dropped/',
-      body: {
-        droppedEvents: [OutcomeRowFixture({count: 10})],
-        acceptedEvents: [OutcomeRowFixture({outcome: 'accepted', count: 90})],
-        meta: {dataset: 'spans', start: 0, end: 0, interval: 0},
-      },
-      asyncDelay,
-    });
-
-    render(
-      <VisualizationWidget
-        widget={spansBreakdownWidget}
-        selection={selection}
-        widgetInterval="5m"
-      />,
-      {organization: orgWithFlags()}
-    );
-
-    expect(await screen.findByTestId('loading-placeholder')).toBeInTheDocument();
-    expect(TimeSeriesWidgetVisualization).not.toHaveBeenCalled();
-
-    await act(async () => {
-      resolveDroppedData();
-      await asyncDelay;
-    });
-
-    expect(await screen.findByTestId('chart')).toBeInTheDocument();
     expect(
-      jest.mocked(TimeSeriesWidgetVisualization).mock.calls[0]![0].droppedData
-    ).toEqual(expect.objectContaining({dataset: DiscoverDatasets.SPANS}));
+      jest.mocked(TimeSeriesWidgetVisualization).mock.calls.at(-1)![0].droppedData
+    ).toBe(band);
   });
 
-  it('hides the heatmap while editing a widget (disableFullscreen)', async () => {
+  it('passes showConfidence to the chart', () => {
     render(
       <VisualizationWidget
         widget={spansBreakdownWidget}
         selection={selection}
-        widgetInterval="5m"
-        disableFullscreen
-      />,
-      {organization: orgWithFlags()}
+        showConfidence
+      />
     );
 
-    await waitFor(() => expect(droppedDataRequest).toHaveBeenCalled());
-    expect(lastDroppedDataProp()).toBeUndefined();
+    expect(
+      jest.mocked(TimeSeriesWidgetVisualization).mock.calls.at(-1)![0].showConfidence
+    ).toBe(true);
   });
 
-  it('does not request dropped data for unsupported widget types', async () => {
+  it('shows the filter note', () => {
     render(
       <VisualizationWidget
-        widget={{...spansBreakdownWidget, widgetType: WidgetType.TRANSACTIONS}}
+        widget={spansBreakdownWidget}
         selection={selection}
-        widgetInterval="5m"
-      />,
-      {organization: orgWithFlags()}
+        droppedData={band}
+        droppedDataFilterNote={{dataset: DiscoverDatasets.SPANS, hasUserQuery: true}}
+      />
     );
 
-    await waitFor(() => expect(TimeSeriesWidgetVisualization).toHaveBeenCalled());
-    expect(droppedDataRequest).not.toHaveBeenCalled();
-    expect(lastDroppedDataProp()).toBeUndefined();
+    expect(screen.getByText('Dropped spans ignore filters')).toBeInTheDocument();
+  });
+
+  it('shows the filter note next to the low confidence marker', () => {
+    const [result] = timeseriesResults;
+    jest
+      .mocked(WidgetCardDataLoader)
+      .mockImplementation(({children}: any) =>
+        children({
+          timeseriesResults: [
+            {
+              ...result,
+              timeSeries: {
+                ...result!.timeSeries,
+                values: [
+                  {timestamp: 1_000_000, value: 10, sampleRate: 0.01, confidence: 'low'},
+                ],
+              },
+            },
+          ],
+          tableResults,
+          loading: false,
+        })
+      );
+
+    render(
+      <VisualizationWidget
+        widget={spansBreakdownWidget}
+        selection={selection}
+        isFullScreen
+        showConfidenceWarning
+        droppedData={band}
+        droppedDataFilterNote={{dataset: DiscoverDatasets.SPANS, hasUserQuery: true}}
+      />,
+      {
+        organization: OrganizationFixture({
+          features: ['data-browsing-time-series-confidence'],
+        }),
+      }
+    );
+
+    expect(screen.getByText('Low confidence data')).toBeInTheDocument();
+    expect(screen.getByText('Dropped spans ignore filters')).toBeInTheDocument();
+  });
+
+  it('shows a placeholder while the band loads', () => {
+    render(
+      <VisualizationWidget
+        widget={spansBreakdownWidget}
+        selection={selection}
+        isDroppedDataLoading
+      />
+    );
+
+    expect(screen.getByTestId('loading-placeholder')).toBeInTheDocument();
   });
 });
 
@@ -540,12 +597,13 @@ describe('VisualizationWidget releases', () => {
     expect(lastShowReleaseAsProp()).toBe('bubble');
   });
 
-  it('hides releases for mobile builds widgets', async () => {
+  it('does not request or show releases when showReleases is false', async () => {
     render(
       <VisualizationWidget
-        widget={{...spansBreakdownWidget, widgetType: WidgetType.PREPROD_APP_SIZE}}
+        widget={spansBreakdownWidget}
         selection={selection}
         widgetInterval="5m"
+        showReleases={false}
       />
     );
 

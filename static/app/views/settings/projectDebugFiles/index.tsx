@@ -6,22 +6,22 @@ import {parseAsString, useQueryStates} from 'nuqs';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {Grid} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
+import {Table} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SearchBar} from 'sentry/components/searchBar';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {BuiltinSymbolSource, CustomRepo, DebugFile} from 'sentry/types/debugFiles';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {routeTitleGen} from 'sentry/utils/routeTitle';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
@@ -34,7 +34,6 @@ import {Sources} from './sources';
 export default function ProjectDebugSymbols() {
   const organization = useOrganization();
   const {project} = useProjectSettingsOutlet();
-  const location = useLocation();
   const api = useApi();
   const queryClient = useQueryClient();
   const [showDetails, setShowDetails] = useState(false);
@@ -60,11 +59,7 @@ export default function ProjectDebugSymbols() {
     isPending: isLoadingDebugFiles,
     isLoadingError: isLoadingErrorDebugFiles,
     refetch: refetchDebugFiles,
-  } = useQuery({
-    ...debugFilesApiOptions,
-    select: selectJsonWithHeaders,
-    retry: false,
-  });
+  } = useQuery({...debugFilesApiOptions, select: selectJsonWithHeaders, retry: false});
 
   const debugFiles = debugFilesResponse?.json;
 
@@ -82,10 +77,7 @@ export default function ProjectDebugSymbols() {
     isPending: isLoadingSymbolSources,
     isError: isErrorSymbolSources,
     refetch: refetchSymbolSources,
-  } = useQuery({
-    ...symbolSourcesOptions,
-    retry: 0,
-  });
+  } = useQuery({...symbolSourcesOptions, retry: 0});
 
   const handleSearch = useCallback(
     (value: string) => {
@@ -98,14 +90,9 @@ export default function ProjectDebugSymbols() {
     mutationFn: (id: string) => {
       return api.requestPromise(
         `${getApiUrl('/projects/$organizationIdOrSlug/$projectIdOrSlug/files/dsyms/', {
-          path: {
-            organizationIdOrSlug: organization.slug,
-            projectIdOrSlug: project.slug,
-          },
+          path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug},
         })}?id=${id}`,
-        {
-          method: 'DELETE',
-        }
+        {method: 'DELETE'}
       );
     },
     onMutate: () => {
@@ -115,14 +102,10 @@ export default function ProjectDebugSymbols() {
       toast.success('Successfully deleted debug file');
 
       // invalidate debug files query
-      queryClient.invalidateQueries({
-        queryKey: debugFilesApiOptions.queryKey,
-      });
+      queryClient.invalidateQueries({queryKey: debugFilesApiOptions.queryKey});
 
       // invalidate symbol sources query
-      queryClient.invalidateQueries({
-        queryKey: symbolSourcesOptions.queryKey,
-      });
+      queryClient.invalidateQueries({queryKey: symbolSourcesOptions.queryKey});
     },
     onError: () => {
       toast.error('Failed to delete debug file');
@@ -151,7 +134,6 @@ export default function ProjectDebugSymbols() {
         />
       ) : (
         <Sources
-          location={location}
           project={project}
           organization={organization}
           customRepositories={
@@ -207,26 +189,28 @@ export default function ProjectDebugSymbols() {
 
           <StyledSimpleTable
             header={
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell>{t('Debug ID')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Information')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>
+              <Table.HeaderRow>
+                <Table.HeaderCell>{t('Debug ID')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Information')}</Table.HeaderCell>
+                <Table.HeaderCell>
                   <Actions>{t('Actions')}</Actions>
-                </SimpleTable.HeaderCell>
-              </SimpleTable.HeaderRow>
+                </Table.HeaderCell>
+              </Table.HeaderRow>
             }
           >
-            {isLoadingDebugFiles && <SimpleTable.Loading />}
+            {isLoadingDebugFiles && <Table.Loading />}
             {!isLoadingDebugFiles && debugFiles?.length === 0 && (
-              <SimpleTable.Empty>
+              <Table.Empty>
                 {query
                   ? t('There are no debug symbols that match your search.')
                   : t('There are no debug symbols for this project.')}
-              </SimpleTable.Empty>
+              </Table.Empty>
             )}
             {debugFiles?.length
               ? debugFiles.map(debugFile => {
-                  const downloadUrl = `${api.baseUrl}/projects/${organization.slug}/${project.slug}/files/dsyms/?id=${debugFile.id}`;
+                  const downloadUrl = resolveHostname(
+                    `/api/0/projects/${organization.slug}/${project.slug}/files/dsyms/?id=${debugFile.id}`
+                  );
 
                   return (
                     <DebugFileRow
@@ -249,7 +233,7 @@ export default function ProjectDebugSymbols() {
   );
 }
 
-const StyledSimpleTable = styled(SimpleTable)`
+const StyledSimpleTable = styled(Table)`
   grid-template-columns: 37% 1fr auto;
 `;
 

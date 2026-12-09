@@ -498,6 +498,33 @@ class OrganizationTraceItemAttributesEndpointLogsTest(
         assert "tags[organization.id,string]" in org_id
         assert org_id["tags[organization.id,string]"]["attributeSource"] == {"source_type": "user"}
 
+    def test_expand_context_user_attribute_shadowing_sentry_attribute(self) -> None:
+        logs = [
+            self.create_ourlog(
+                organization=self.organization,
+                project=self.project,
+                attributes={"severity": "user-severity"},
+            ),
+        ]
+        self.store_eap_items(logs)
+
+        response = self.do_request(query={"attributeType": "string", "expand": "context"})
+
+        assert response.status_code == 200, response.content
+        attributes = {item["key"]: item for item in response.data}
+        assert attributes["tags[severity,string]"]["attributeSource"] == {"source_type": "user"}
+        assert attributes["tags[severity,string]"]["context"] == {}
+        assert attributes["severity"]["attributeSource"] == {"source_type": "sentry"}
+        assert attributes["severity"]["context"] == {
+            "isConvention": False,
+            "brief": (
+                "The severity level assigned to the log, indicating its impact. "
+                "Higher severity indicates more critical issues that need attention."
+            ),
+            "examples": ["error", "warn", "info"],
+            "isDeprecated": False,
+        }
+
     def test_boolean_attributes(self) -> None:
         logs = [
             self.create_ourlog(
@@ -757,8 +784,8 @@ class OrganizationTraceItemAttributesEndpointSpansTest(
             "isDeprecated": True,
             "replacementAttribute": "sentry.segment.name",
         }
-        # Custom (non-convention) attributes aren't served yet, so they get an
-        # empty context.
+        # A custom (non-convention) attribute with no authored context gets an
+        # empty one.
         assert attributes["foo"]["context"] == {}
         assert attributes["gen_ai.request.model"]["attributeSource"]["source_type"] == "sentry"
         assert attributes["gen_ai.request.model"]["context"] == {
@@ -830,6 +857,53 @@ class OrganizationTraceItemAttributesEndpointSpansTest(
         message = attributes["tags[message,string]"]
         assert message["name"] == "message"
         assert message["context"] == {}
+
+    def _store_segment_with_user_span_description(self) -> None:
+        self.store_segment(
+            self.project.id,
+            uuid4().hex,
+            uuid4().hex,
+            organization_id=self.organization.id,
+            timestamp=before_now(days=0, minutes=10).replace(microsecond=0),
+            tags={"span.description": "user-description"},
+        )
+
+    def test_expand_context_user_attribute_shadowing_sentry_attribute(self) -> None:
+        self._store_segment_with_user_span_description()
+
+        response = self.do_request(query={"attributeType": "string", "expand": "context"})
+
+        assert response.status_code == 200, response.data
+        attributes = {item["key"]: item for item in response.data}
+        user_description = attributes["tags[span.description,string]"]
+        assert user_description["attributeSource"] == {"source_type": "user"}
+        assert user_description["context"] == {}
+        assert attributes["span.description"]["attributeSource"] == {"source_type": "sentry"}
+        assert attributes["span.description"]["context"] == {
+            "isConvention": False,
+            "brief": "Description of the span's operation.",
+            "isDeprecated": False,
+        }
+
+    def test_expand_context_custom_attribute_shadowing_sentry_attribute(self) -> None:
+        self._store_segment_with_user_span_description()
+        self.create_context("span.description", brief="Our own description")
+
+        response = self.do_request(
+            query={"attributeType": "string", "expand": "context"},
+        )
+
+        assert response.status_code == 200, response.data
+        attributes = {item["key"]: item for item in response.data}
+        assert attributes["tags[span.description,string]"]["context"] == {
+            "isCustom": True,
+            "brief": "Our own description",
+        }
+        assert attributes["span.description"]["context"] == {
+            "isConvention": False,
+            "brief": "Description of the span's operation.",
+            "isDeprecated": False,
+        }
 
     def test_expand_context_units(self) -> None:
         self.store_segment(
@@ -903,10 +977,6 @@ class OrganizationTraceItemAttributesEndpointSpansTest(
 
         response = self.do_request(
             query={"attributeType": "string", "expand": "context"},
-            features={
-                **self.feature_flags,
-                "organizations:data-browsing-attribute-context": True,
-            },
         )
         assert response.status_code == 200, response.data
 
@@ -932,10 +1002,6 @@ class OrganizationTraceItemAttributesEndpointSpansTest(
         with CaptureQueriesContext(connections["default"]) as captured:
             response = self.do_request(
                 query={"attributeType": "string", "expand": "context"},
-                features={
-                    **self.feature_flags,
-                    "organizations:data-browsing-attribute-context": True,
-                },
             )
         assert response.status_code == 200, response.data
 
@@ -971,10 +1037,6 @@ class OrganizationTraceItemAttributesEndpointSpansTest(
 
         response = self.do_request(
             query={"attributeType": "number", "expand": "context"},
-            features={
-                **self.feature_flags,
-                "organizations:data-browsing-attribute-context": True,
-            },
         )
         assert response.status_code == 200, response.data
 
@@ -1011,10 +1073,6 @@ class OrganizationTraceItemAttributesEndpointSpansTest(
 
         response = self.do_request(
             query={"expand": "context"},
-            features={
-                **self.feature_flags,
-                "organizations:data-browsing-attribute-context": True,
-            },
         )
         assert response.status_code == 200, response.data
 
@@ -1026,24 +1084,6 @@ class OrganizationTraceItemAttributesEndpointSpansTest(
         }
         # The number variant has no context authored for its type.
         assert attributes["tags[cart_total,number]"]["context"] == {}
-
-    def test_expand_context_custom_attribute_requires_feature(self) -> None:
-        self._store_basic_segment()
-        self.create_context("foo")
-
-        # Custom context is gated, unlike conventions context.
-        response = self.do_request(
-            query={"attributeType": "string", "expand": "context"},
-            features={
-                **self.feature_flags,
-                "organizations:data-browsing-attribute-context": False,
-            },
-        )
-        assert response.status_code == 200, response.data
-
-        attributes = {item["key"]: item for item in response.data}
-        assert attributes["foo"]["context"] == {}
-        assert attributes["device.class"]["context"]["isConvention"] is True
 
     def test_expand_context_custom_attribute_project_scoped(self) -> None:
         self._store_basic_segment()
@@ -1057,10 +1097,6 @@ class OrganizationTraceItemAttributesEndpointSpansTest(
                 "attributeType": "string",
                 "expand": "context",
                 "project": self.project.id,
-            },
-            features={
-                **self.feature_flags,
-                "organizations:data-browsing-attribute-context": True,
             },
         )
         assert response.status_code == 200, response.data
@@ -1079,15 +1115,15 @@ class OrganizationTraceItemAttributesEndpointSpansTest(
                 "expand": "context",
                 "project": self.project.id,
             },
-            features={
-                **self.feature_flags,
-                "organizations:data-browsing-attribute-context": True,
-            },
         )
         assert response.status_code == 200, response.data
 
         attributes = {item["key"]: item for item in response.data}
-        assert attributes["foo"]["context"]["brief"] == "Project brief"
+        assert attributes["foo"]["context"] == {
+            "isCustom": True,
+            "isProjectScoped": True,
+            "brief": "Project brief",
+        }
 
     def test_expand_context_custom_attribute_type_must_match(self) -> None:
         self._store_basic_segment()
@@ -1096,10 +1132,6 @@ class OrganizationTraceItemAttributesEndpointSpansTest(
 
         response = self.do_request(
             query={"attributeType": "string", "expand": "context"},
-            features={
-                **self.feature_flags,
-                "organizations:data-browsing-attribute-context": True,
-            },
         )
         assert response.status_code == 200, response.data
 
@@ -1113,30 +1145,11 @@ class OrganizationTraceItemAttributesEndpointSpansTest(
 
         response = self.do_request(
             query={"attributeType": "string", "expand": "context"},
-            features={
-                **self.feature_flags,
-                "organizations:data-browsing-attribute-context": True,
-            },
         )
         assert response.status_code == 200, response.data
 
         attributes = {item["key"]: item for item in response.data}
         assert attributes["foo"]["context"] == {}
-
-    def test_expand_context_without_feature_flag(self) -> None:
-        self._store_basic_segment()
-
-        # Conventions context is not gated by a feature flag: expand=context alone
-        # is enough, even with the data-browsing-attribute-context flag disabled.
-        response = self.do_request(
-            query={"attributeType": "string", "expand": "context"},
-            features={
-                **self.feature_flags,
-                "organizations:data-browsing-attribute-context": False,
-            },
-        )
-        assert response.status_code == 200, response.data
-        assert all("context" in item for item in response.data)
 
     def test_context_not_included_without_expand(self) -> None:
         self._store_basic_segment()

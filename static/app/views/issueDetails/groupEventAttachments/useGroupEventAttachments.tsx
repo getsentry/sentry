@@ -5,8 +5,8 @@ import type {Group, IssueAttachment} from 'sentry/types/group';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/issueDetailsEventsQuery';
 import {useEventQuery} from 'sentry/views/issueDetails/hooks/useEventQuery';
-import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/useIssueDetailsDiscoverQuery';
 
 interface UseGroupEventAttachmentsOptions {
   activeAttachmentsTab: 'all' | 'onlyCrash' | 'screenshot';
@@ -25,6 +25,7 @@ interface UseGroupEventAttachmentsOptions {
 type GroupEventAttachmentsTypeFilter =
   | 'event.minidump'
   | 'event.applecrashreport'
+  | 'playstation.prosperodump'
   | 'event.screenshot';
 
 type GroupEventAttachmentsQuery = {
@@ -91,16 +92,16 @@ export function fetchGroupEventAttachmentsApiOptions({
   if (activeAttachmentsTab === 'screenshot') {
     query.screenshot = '1';
   } else if (activeAttachmentsTab === 'onlyCrash') {
-    query.types = ['event.minidump', 'event.applecrashreport'];
+    query.types = [
+      'event.minidump',
+      'event.applecrashreport',
+      'playstation.prosperodump',
+    ];
   }
 
   return apiOptions.as<IssueAttachment[]>()(
     '/organizations/$organizationIdOrSlug/issues/$issueId/attachments/',
-    {
-      path: {organizationIdOrSlug: orgSlug, issueId: group.id},
-      query,
-      staleTime: 60_000,
-    }
+    {path: {organizationIdOrSlug: orgSlug, issueId: group.id}, query, staleTime: 60_000}
   );
 }
 

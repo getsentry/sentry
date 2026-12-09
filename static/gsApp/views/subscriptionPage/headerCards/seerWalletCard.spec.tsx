@@ -15,6 +15,7 @@ function WalletFixture(params: Partial<SeerWalletBalance> = {}): SeerWalletBalan
   return {
     balance: 320,
     creditPriceCents: 1,
+    dailyLimit: null,
     included: {total: 500, remaining: 320, resetsAt: '2026-11-01'},
     purchased: {total: 0, remaining: 0, expiresAt: null},
     percentUsed: 0.36,
@@ -28,8 +29,9 @@ function AutoTopUpFixture(
   return {
     enabled: false,
     thresholdCredits: 500,
-    topUpCredits: 1000,
+    topUpCredits: 1500,
     dailySpendCapCents: 7500,
+    minTopUpCredits: 1500,
     ...params,
   };
 }
@@ -58,16 +60,14 @@ describe('SeerWalletCard', () => {
     MockApiClient.clearMockResponses();
   });
 
-  it('shows included credits with auto-load off', async () => {
+  it('shows included credits with auto-reload off', async () => {
     mockWallet();
     render(<SeerWalletCard organization={organization} />);
 
-    expect(await screen.findByText('320')).toBeInTheDocument();
-    expect(
-      screen.getByText('of 500 credits remaining • Resets Nov 1')
-    ).toBeInTheDocument();
-    expect(screen.getByText('Auto-load • Off')).toBeInTheDocument();
-    expect(screen.getByText('Buy more credits when you run low')).toBeInTheDocument();
+    expect(await screen.findByText('$3.20')).toBeInTheDocument();
+    expect(screen.getByText('of $5 remaining • Resets Nov 1')).toBeInTheDocument();
+    expect(screen.getByText('Auto-reload • Off')).toBeInTheDocument();
+    expect(screen.getByText('Buy more credit when you run low')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Set up'})).toBeInTheDocument();
     expect(screen.queryByText(/Paused/)).not.toBeInTheDocument();
   });
@@ -82,11 +82,11 @@ describe('SeerWalletCard', () => {
     render(<SeerWalletCard organization={organization} />);
 
     expect(await screen.findByText('Paused until Nov 1')).toBeInTheDocument();
-    expect(screen.getByText('0')).toBeInTheDocument();
+    expect(screen.getByText('-$0.20')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Set up'})).toBeInTheDocument();
   });
 
-  it('shows paused without a date when auto-load is on', async () => {
+  it('shows paused without a date when auto-reload is on', async () => {
     mockWallet(
       WalletFixture({
         balance: 0,
@@ -100,7 +100,7 @@ describe('SeerWalletCard', () => {
     expect(screen.getByRole('button', {name: 'Manage'})).toBeInTheDocument();
   });
 
-  it('counts purchased credits with auto-load off', async () => {
+  it('counts purchased credits with auto-reload off', async () => {
     mockWallet(
       WalletFixture({
         balance: 1520,
@@ -109,14 +109,14 @@ describe('SeerWalletCard', () => {
     );
     render(<SeerWalletCard organization={organization} />);
 
-    expect(await screen.findByText('1,520')).toBeInTheDocument();
-    expect(screen.getByText('credits remaining')).toBeInTheDocument();
+    expect(await screen.findByText('$15.20')).toBeInTheDocument();
+    expect(screen.getByText('remaining')).toBeInTheDocument();
     expect(screen.getByLabelText('Credit breakdown')).toBeInTheDocument();
-    expect(screen.getByText('Auto-load • Off')).toBeInTheDocument();
+    expect(screen.getByText('Auto-reload • Off')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Set up'})).toBeInTheDocument();
   });
 
-  it('shows the reload settings with auto-load on', async () => {
+  it('shows the auto-reload settings with auto-reload on', async () => {
     mockWallet(
       WalletFixture({
         balance: 50_320,
@@ -126,10 +126,10 @@ describe('SeerWalletCard', () => {
     );
     render(<SeerWalletCard organization={organization} />);
 
-    expect(await screen.findByText('50,320')).toBeInTheDocument();
-    expect(screen.getByText('credits remaining')).toBeInTheDocument();
-    expect(screen.getByText('Auto-load • On')).toBeInTheDocument();
-    expect(screen.getByText('Adds 50,000 credits when below 1,000')).toBeInTheDocument();
+    expect(await screen.findByText('$503.20')).toBeInTheDocument();
+    expect(screen.getByText('remaining')).toBeInTheDocument();
+    expect(screen.getByText('Auto-reload • On')).toBeInTheDocument();
+    expect(screen.getByText('Adds $500 when at or below $10')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Manage'})).toBeInTheDocument();
   });
 
@@ -145,13 +145,15 @@ describe('SeerWalletCard', () => {
 
     await userEvent.hover(await screen.findByLabelText('Credit breakdown'));
 
-    expect(await screen.findByText('320 included credits remaining')).toBeInTheDocument();
-    expect(screen.getByText('Resets to 500 on Nov 1')).toBeInTheDocument();
-    expect(screen.getByText('50,000 purchased credits remaining')).toBeInTheDocument();
+    expect(
+      await screen.findByText('$3.20 of included credit remaining')
+    ).toBeInTheDocument();
+    expect(screen.getByText('Resets to $5 on Nov 1')).toBeInTheDocument();
+    expect(screen.getByText('$500.00 of purchased credit remaining')).toBeInTheDocument();
     expect(screen.getByText('Expires on Oct 1, 2027')).toBeInTheDocument();
   });
 
-  it('turns on auto-load from the modal', async () => {
+  it('turns on auto-reload from the modal', async () => {
     mockWallet();
     const saveMock = MockApiClient.addMockResponse({
       url: `/customers/${organization.slug}/seer-wallet/auto-top-up/`,
@@ -171,18 +173,21 @@ describe('SeerWalletCard', () => {
     mockWallet(
       WalletFixture({
         balance: 1320,
-        purchased: {total: 1000, remaining: 1000, expiresAt: '2027-11-01'},
+        purchased: {total: 1500, remaining: 1500, expiresAt: '2027-11-01'},
       }),
       AutoTopUpFixture({enabled: true})
     );
     await userEvent.click(
-      await screen.findByRole('button', {name: 'Turn on and pay $15.00 + tax'})
+      await screen.findByRole('checkbox', {name: 'Auto-reload enabled'})
+    );
+    await userEvent.click(
+      screen.getByRole('button', {name: 'Save and pay $15.00 + tax'})
     );
 
     expect(saveMock).toHaveBeenCalled();
-    expect(await screen.findByText('Auto-load • On')).toBeInTheDocument();
-    expect(await screen.findByText('1,320')).toBeInTheDocument();
-    expect(screen.getByText('Adds 1,000 credits when below 500')).toBeInTheDocument();
+    expect(await screen.findByText('Auto-reload • On')).toBeInTheDocument();
+    expect(await screen.findByText('$13.20')).toBeInTheDocument();
+    expect(screen.getByText('Adds $15 when at or below $5')).toBeInTheDocument();
   });
 
   it('shows an error when the wallet fails to load', async () => {
@@ -197,7 +202,7 @@ describe('SeerWalletCard', () => {
     render(<SeerWalletCard organization={organization} />);
 
     expect(
-      await screen.findByText('Unable to load your Seer credits.')
+      await screen.findByText('Unable to load your Seer credit.')
     ).toBeInTheDocument();
     expect(screen.getAllByRole('heading')).toHaveLength(1);
   });

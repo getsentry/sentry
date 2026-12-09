@@ -2,6 +2,7 @@ import {defineConfig, type OxlintConfig} from 'oxlint';
 
 import base, {
   CSS_TYPES_MESSAGE,
+  ariaDisabledAssertionRules,
   coreComponentRules,
   fakeTimerRules,
   restrictedConventionsImportPattern,
@@ -55,10 +56,7 @@ export const incubator = defineConfig({
     },
     {
       files: testFiles,
-      rules: {
-        ...fakeTimerRules,
-        '@sentry/scraps/prefer-primitives': 'off',
-      },
+      rules: {...fakeTimerRules, '@sentry/scraps/prefer-primitives': 'off'},
     },
   ],
 });
@@ -76,40 +74,11 @@ const CHARTCUTERIE_MESSAGE =
   'Chartcuterie runs server-side in Node.js. This import is not available.';
 
 const storyFilesPolicy = {
-  from: [
-    {
-      element: {
-        type: 'story-book',
-      },
-    },
-    {
-      file: {
-        categories: 'story-files',
-      },
-    },
-  ],
+  from: [{element: {type: 'story-book'}}, {file: {categories: 'story-files'}}],
   allow: [
-    {
-      to: {
-        element: {
-          type: 'story-book',
-        },
-      },
-    },
-    {
-      to: {
-        file: {
-          categories: 'story-files',
-        },
-      },
-    },
-    {
-      to: {
-        file: {
-          categories: 'test-fixtures',
-        },
-      },
-    },
+    {to: {element: {type: 'story-book'}}},
+    {to: {file: {categories: 'story-files'}}},
+    {to: {file: {categories: 'test-fixtures'}}},
   ],
 };
 
@@ -127,22 +96,12 @@ const config = defineConfig({
     ...base.jsPlugins,
     {name: 'boundaries', specifier: '@boundaries/eslint-plugin'},
   ],
-  options: {
-    typeAware: true,
-    reportUnusedDisableDirectives: 'error',
-  },
-  globals: {
-    MockApiClient: 'writable',
-    tick: 'writable',
-  },
+  options: {typeAware: true, reportUnusedDisableDirectives: 'error'},
+  globals: {MockApiClient: 'writable', tick: 'writable'},
   settings: {
     ...base.settings,
-    'import/resolver': {
-      typescript: {project: './tsconfig.lint.json'},
-    },
-    'import-x/resolver': {
-      typescript: {project: './tsconfig.lint.json'},
-    },
+    'import/resolver': {typescript: {project: './tsconfig.lint.json'}},
+    'import-x/resolver': {typescript: {project: './tsconfig.lint.json'}},
     // Shared test helpers and assets use source aliases, not package dependencies.
     // Keep workspace package imports subject to dependency checks.
     'import-x/internal-regex':
@@ -150,39 +109,27 @@ const config = defineConfig({
     // Analyze both static and dynamic imports for boundary checks.
     // https://www.jsboundaries.dev/docs/setup/settings/#boundariesdependency-nodes
     'boundaries/dependency-nodes': ['import', 'dynamic-import'],
+    // Match repo-relative patterns even when an editor runs lint from a subdirectory.
+    'boundaries/root-path': import.meta.dirname,
     // Order matters because several element roots are nested inside static/app.
     'boundaries/elements': [
-      {
-        type: 'icons',
-        pattern: 'static/packages/icons/src',
-        partialMatch: false,
-      },
+      {type: 'icons', pattern: 'static/packages/icons/src', partialMatch: false},
       {
         type: 'search-syntax',
         pattern: 'static/packages/search-syntax/src',
         partialMatch: false,
       },
       // Domain badges stay in the app after the generic badge primitives move.
-      {
-        type: 'sentry',
-        pattern: 'static/app/components/core/badge',
-        partialMatch: false,
-      },
+      {type: 'sentry', pattern: 'static/app/components/core/badge', partialMatch: false},
       // Keep core stories inside Scraps; story-files still classifies them as stories.
       {
         type: 'scraps',
         pattern: ['static/app/components/core', 'static/packages/scraps/src'],
         partialMatch: false,
       },
-      {
-        type: 'story-book',
-        pattern: ['static/app/stories', '**/__stories__'],
-      },
+      {type: 'story-book', pattern: ['static/app/stories', '**/__stories__']},
       // Debug tools such as the notification debugger.
-      {
-        type: 'debug-tools',
-        pattern: 'static/app/debug',
-      },
+      {type: 'debug-tools', pattern: 'static/app/debug'},
       {
         type: 'test',
         pattern: [
@@ -192,45 +139,17 @@ const config = defineConfig({
         ],
       },
       // Sentry application and assets.
-      {
-        type: 'sentry-images',
-        pattern: 'static/images',
-      },
-      {
-        type: 'sentry-logos',
-        pattern: 'src/sentry/static/sentry/images/logos',
-      },
-      {
-        type: 'sentry-fonts',
-        pattern: 'static/fonts',
-      },
-      {
-        type: 'sentry',
-        pattern: 'static/app',
-      },
+      {type: 'sentry-images', pattern: 'static/images'},
+      {type: 'sentry-logos', pattern: 'src/sentry/static/sentry/images/logos'},
+      {type: 'sentry', pattern: 'static/app'},
       // GetSentry application.
-      {
-        type: 'getsentry',
-        pattern: 'static/gsApp',
-      },
+      {type: 'getsentry', pattern: 'static/gsApp'},
       // GetSentry admin application.
-      {
-        type: 'gsAdmin',
-        pattern: 'static/gsAdmin',
-      },
-      {
-        type: 'build-utils',
-        pattern: 'build-utils',
-      },
-      {
-        type: 'scripts',
-        pattern: 'scripts',
-      },
+      {type: 'gsAdmin', pattern: 'static/gsAdmin'},
+      {type: 'build-utils', pattern: 'build-utils'},
+      {type: 'scripts', pattern: 'scripts'},
       // Local lint plugins and compatibility wrappers.
-      {
-        type: 'oxlint',
-        pattern: 'static/oxlint',
-      },
+      {type: 'oxlint', pattern: 'static/oxlint'},
     ],
     // File descriptors match complete file paths, preserving classifications
     // that cut across the element roots above.
@@ -250,6 +169,7 @@ const config = defineConfig({
       {
         category: 'test',
         pattern: [
+          'scripts/testCi.test.ts',
           'static/**/*.spec.{js,jsx,ts,tsx}',
           'static/**/*.test.{js,jsx,ts,tsx}',
           'static/**/*.snapshots.{js,jsx,ts,tsx}',
@@ -261,6 +181,7 @@ const config = defineConfig({
         category: 'test-support',
         pattern: [
           'jest.config.mjs',
+          'scripts/jestLimits.js',
           'scripts/testCi.js',
           'static/{app,gsApp,gsAdmin}/jest.config.mjs',
           'static/oxlint/*/jest.config.mjs',
@@ -300,6 +221,7 @@ const config = defineConfig({
     'boundaries/legacy-warnings': false,
   },
   ignorePatterns: [
+    'static/packages/api/**/*',
     'static/packages/icons/**/*',
     'static/packages/scraps/**/*',
     'static/packages/search-syntax/**/*',
@@ -314,6 +236,7 @@ const config = defineConfig({
     '**/dist/**/*',
     'tests/**/fixtures/**/*',
     '!tests/js/**/*',
+    'static/oxlint/**/fixtures/**/*',
     '**/vendor/**/*',
     'build-utils/**/*',
     'config/chartcuterie/config.js',
@@ -333,12 +256,28 @@ const config = defineConfig({
   ],
   rules: {
     ...base.rules,
-    'no-restricted-imports': [
+    '@sentry/no-default-exports-outside-routes': [
       'error',
       {
-        patterns: restrictedImportPatterns,
-        paths: restrictedImportPaths,
+        // Route modules keep the default export that lazy routes load.
+        routeFiles: [
+          'static/app/router/routes.tsx',
+          'static/app/views/authV2/routes.tsx',
+          'static/app/views/automations/routes.tsx',
+          'static/app/views/detectors/routes.tsx',
+          'static/gsApp/overrides/rootRoutes.tsx',
+          'static/gsApp/overrides/seerSettingsRoutes.ts',
+          'static/gsApp/overrides/settingsRoutes.tsx',
+          'static/gsApp/overrides/statsRoutes.tsx',
+          'static/gsApp/overrides/subscriptionSettingsRoutes.tsx',
+        ],
+        aliases: {sentry: 'static/app', getsentry: 'static/gsApp'},
       },
+    ],
+    '@sentry/no-relative-api-url': 'error',
+    'no-restricted-imports': [
+      'error',
+      {patterns: restrictedImportPatterns, paths: restrictedImportPaths},
     ],
     '@sentry/prefer-relative-child-imports': 'error',
     '@sentry/no-relative-import-paths': [
@@ -380,74 +319,21 @@ const config = defineConfig({
             ],
           },
           {
-            from: {
-              element: {
-                type: 'gsAdmin',
-              },
-            },
-            disallow: {
-              to: {
-                file: {
-                  categories: 'sentry-locale',
-                },
-              },
-            },
+            from: {element: {type: 'gsAdmin'}},
+            disallow: {to: {file: {categories: 'sentry-locale'}}},
           },
           {
-            from: {
-              element: {
-                type: 'debug-tools',
-              },
-            },
-            allow: [
-              {
-                to: {
-                  element: {
-                    type: 'debug-tools',
-                  },
-                },
-              },
-            ],
+            from: {element: {type: 'debug-tools'}},
+            allow: [{to: {element: {type: 'debug-tools'}}}],
           },
-          {
-            from: {
-              element: {
-                type: 'oxlint',
-              },
-            },
-            allow: [
-              {
-                to: {
-                  element: {
-                    type: 'oxlint',
-                  },
-                },
-              },
-            ],
-          },
+          {from: {element: {type: 'oxlint'}}, allow: [{to: {element: {type: 'oxlint'}}}]},
           // Storybook can load story files and shared test fixtures.
           storyFilesPolicy,
           {
-            from: {
-              file: {
-                categories: 'configs',
-              },
-            },
+            from: {file: {categories: 'configs'}},
             allow: [
-              {
-                to: {
-                  file: {
-                    categories: 'configs',
-                  },
-                },
-              },
-              {
-                to: {
-                  element: {
-                    type: 'build-utils',
-                  },
-                },
-              },
+              {to: {file: {categories: 'configs'}}},
+              {to: {element: {type: 'build-utils'}}},
             ],
           },
           // Test files and test support may use each other, but production files
@@ -456,59 +342,21 @@ const config = defineConfig({
             disallow: {
               from: {
                 file: [
-                  {
-                    isUnknown: true,
-                    isIgnored: false,
-                  },
-                  {
-                    categories: {
-                      noneOf: ['test', 'test-support'],
-                    },
-                    isIgnored: false,
-                  },
+                  {isUnknown: true, isIgnored: false},
+                  {categories: {noneOf: ['test', 'test-support']}, isIgnored: false},
                 ],
               },
-              to: {
-                file: {
-                  categories: {
-                    anyOf: ['test', 'test-support'],
-                  },
-                },
-              },
+              to: {file: {categories: {anyOf: ['test', 'test-support']}}},
             },
           },
           {
             from: [
-              {
-                element: {
-                  type: 'test',
-                },
-              },
-              {
-                file: {
-                  categories: {
-                    anyOf: ['test', 'test-support'],
-                  },
-                },
-              },
+              {element: {type: 'test'}},
+              {file: {categories: {anyOf: ['test', 'test-support']}}},
             ],
             allow: [
-              {
-                to: {
-                  element: {
-                    type: 'test',
-                  },
-                },
-              },
-              {
-                to: {
-                  file: {
-                    categories: {
-                      anyOf: ['test', 'test-support'],
-                    },
-                  },
-                },
-              },
+              {to: {element: {type: 'test'}}},
+              {to: {file: {categories: {anyOf: ['test', 'test-support']}}}},
             ],
           },
           // Deny every Scraps implementation file first. The public-interface
@@ -516,13 +364,7 @@ const config = defineConfig({
           {
             message:
               '{{from.element.type}} can import scraps only through public index files; "{{to.element.fileInternalPath}}" is an internal scraps implementation file',
-            disallow: {
-              to: {
-                element: {
-                  type: 'scraps',
-                },
-              },
-            },
+            disallow: {to: {element: {type: 'scraps'}}},
           },
           {
             allow: [
@@ -539,55 +381,20 @@ const config = defineConfig({
               },
             ],
           },
-          {
-            from: {
-              element: {
-                type: 'scraps',
-              },
-            },
-            allow: [
-              {
-                to: {
-                  element: {
-                    type: 'scraps',
-                  },
-                },
-              },
-            ],
-          },
+          {from: {element: {type: 'scraps'}}, allow: [{to: {element: {type: 'scraps'}}}]},
           // Scraps must not import the legacy locale module. Use useTranslation()
           // from the scraps translation context instead.
           {
-            from: {
-              element: {
-                type: 'scraps',
-              },
-            },
-            disallow: {
-              to: {
-                file: {
-                  categories: 'sentry-locale',
-                },
-              },
-            },
+            from: {element: {type: 'scraps'}},
+            disallow: {to: {file: {categories: 'sentry-locale'}}},
             message:
               'Scraps components must use useTranslation() instead of importing from sentry/locale',
           },
           // Track Scraps interactions through the injected tracking context
           // instead of coupling components to Sentry's analytics module.
           {
-            from: {
-              element: {
-                type: 'scraps',
-              },
-            },
-            disallow: {
-              to: {
-                file: {
-                  path: 'static/app/utils/analytics.tsx',
-                },
-              },
-            },
+            from: {element: {type: 'scraps'}},
+            disallow: {to: {file: {path: 'static/app/utils/analytics.tsx'}}},
             message:
               'Scraps components must use the tracking context instead of importing from sentry/utils/analytics',
           },
@@ -597,23 +404,11 @@ const config = defineConfig({
             disallow: {
               from: {
                 file: [
-                  {
-                    isUnknown: true,
-                    isIgnored: false,
-                  },
-                  {
-                    categories: {
-                      noneOf: ['story-files'],
-                    },
-                    isIgnored: false,
-                  },
+                  {isUnknown: true, isIgnored: false},
+                  {categories: {noneOf: ['story-files']}, isIgnored: false},
                 ],
               },
-              to: {
-                file: {
-                  categories: 'story-files',
-                },
-              },
+              to: {file: {categories: 'story-files'}},
             },
           },
           storyFilesPolicy,
@@ -638,6 +433,8 @@ const config = defineConfig({
         'stylelint.base.js',
         '*.config.*',
         '**/__mocks__/*',
+        // The stories viewer renders each story module's default export.
+        '**/*.stories.tsx',
         'static/app/stories/*Loader.ts',
         'static/app/chartcuterie/config.tsx',
         'static/oxlint/eslintPluginSentry/index.ts',
@@ -645,10 +442,9 @@ const config = defineConfig({
         'static/oxlint/oxlintCompat/*.ts',
         'tests/js/*-transform.*',
         'tests/js/test-*/*',
+        'tests/js/sentry-test/testCountReporter.ts',
       ],
-      rules: {
-        '@sentry/no-default-exports': 'off',
-      },
+      rules: {'@sentry/no-default-exports-outside-routes': 'off'},
     },
     {
       files: ['static/app/serviceWorker/worker/**/*.ts'],
@@ -699,32 +495,24 @@ const config = defineConfig({
     configOverride,
     {
       files: ['tests/js/fixtures/*.{ts,js,tsx,jsx}'],
-      rules: {
-        '@sentry/no-calling-components-as-functions': 'off',
-      },
+      rules: {'@sentry/no-calling-components-as-functions': 'off'},
     },
     // The lint plugins are standalone packages loaded by oxlint itself, so none
     // of the `sentry/*` aliases resolve inside them.
     {
       files: ['static/oxlint/**/*.{js,mjs,ts,jsx,tsx}'],
-      rules: {
-        'import/no-relative-parent-imports': 'off',
-      },
+      rules: {'import/no-relative-parent-imports': 'off'},
     },
     // Legacy app core components still use parent-relative imports.
     {
       files: ['static/app/components/core/**/*.{js,mjs,ts,jsx,tsx}'],
-      rules: {
-        'import/no-relative-parent-imports': 'off',
-      },
+      rules: {'import/no-relative-parent-imports': 'off'},
     },
     // Build scripts run outside the app bundle and are kept as bare as
     // possible, so they reach for source with a plain relative path.
     {
       files: ['scripts/**/*.{js,mjs,ts,jsx,tsx}'],
-      rules: {
-        'import/no-relative-parent-imports': 'off',
-      },
+      rules: {'import/no-relative-parent-imports': 'off'},
     },
     {
       files: [
@@ -754,14 +542,10 @@ const config = defineConfig({
         'static/oxlint/**/*.js',
         'scripts/**/*.{js,ts}',
         'tests/js/test-balancer/*.ts',
+        'tests/js/sentry-test/testCountReporter.ts',
       ],
-      rules: {
-        'no-console': 'off',
-        'import/no-nodejs-modules': 'off',
-      },
-      env: {
-        node: true,
-      },
+      rules: {'no-console': 'off', 'import/no-nodejs-modules': 'off'},
+      env: {node: true},
     },
     {
       files: [
@@ -776,12 +560,8 @@ const config = defineConfig({
         'tests/js/sentry-test/runner.ts',
         'tests/js/setup.ts',
       ],
-      rules: {
-        'import/no-nodejs-modules': 'off',
-      },
-      env: {
-        node: true,
-      },
+      rules: {'import/no-nodejs-modules': 'off'},
+      env: {node: true},
     },
     // These widgets are the intended public entry points for the restricted
     // insights widget implementations.
@@ -814,10 +594,7 @@ const config = defineConfig({
           {
             patterns: [
               ...restrictedImportPatterns,
-              {
-                group: ['csstype', 'csstype/*'],
-                message: CSS_TYPES_MESSAGE,
-              },
+              {group: ['csstype', 'csstype/*'], message: CSS_TYPES_MESSAGE},
             ],
             // The core component package owns this dependency.
             paths: restrictedImportPaths.filter(({name}) => name !== 'color'),
@@ -841,21 +618,25 @@ const config = defineConfig({
       },
     },
     {
+      // Build and dev server config proxies /api/0 rather than requesting it.
+      files: ['**/*.config.{js,mjs,ts}'],
+      rules: {'@sentry/no-relative-api-url': 'off'},
+    },
+    {
       files: testFiles,
       rules: {
         // Tests sometimes contain intentionally unusual hard-coded numbers.
         'no-loss-of-precision': 'off',
+        '@sentry/no-relative-api-url': 'off',
         '@sentry/prefer-react-component': 'off',
+        ...ariaDisabledAssertionRules,
         'no-restricted-imports': [
           'error',
           {
             patterns: restrictedImportPatterns,
             paths: [
               ...restrictedImportPaths,
-              {
-                name: 'sentry/locale',
-                message: 'Translations are not needed in tests.',
-              },
+              {name: 'sentry/locale', message: 'Translations are not needed in tests.'},
             ],
           },
         ],
@@ -890,12 +671,7 @@ const config = defineConfig({
     storyOverride,
     // Keep lint-disable comments out of this SDK source because users consume
     // the file directly.
-    {
-      files: ['**/js-sdk-loader.ts'],
-      rules: {
-        'no-console': 'off',
-      },
-    },
+    {files: ['**/js-sdk-loader.ts'], rules: {'no-console': 'off'}},
     {
       files: ['static/gsApp/**/*.{js,mjs,ts,jsx,tsx}'],
       rules: {
@@ -943,9 +719,7 @@ const config = defineConfig({
     // tests under static/gsApp.
     {
       files: ['tests/js/getsentry-test/**/*.{js,mjs,ts,jsx,tsx}'],
-      rules: {
-        'no-restricted-imports': 'off',
-      },
+      rules: {'no-restricted-imports': 'off'},
     },
     {
       files: coreComponentFiles,

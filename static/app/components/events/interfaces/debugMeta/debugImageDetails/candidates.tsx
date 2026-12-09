@@ -9,10 +9,10 @@ import type {SelectOption, SelectSection} from '@sentry/scraps/compactSelect';
 import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {SearchBarAction} from 'sentry/components/events/interfaces/searchBarAction';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Image} from 'sentry/types/debugImage';
 import {CandidateDownloadStatus, ImageStatus} from 'sentry/types/debugImage';
@@ -24,15 +24,11 @@ import {Status} from './candidate/status';
 import {Candidate} from './candidate';
 import {INTERNAL_SOURCE} from './utils';
 
-const filterOptionCategories = {
-  status: t('Status'),
-  source: t('Source'),
-};
+const filterOptionCategories = {status: t('Status'), source: t('Source')};
 
 type ImageCandidates = NonNullable<Image['candidates']>;
 
 type Props = {
-  baseUrl: string;
   candidates: ImageCandidates;
   hasReprocessWarning: boolean;
   isLoading: boolean;
@@ -85,10 +81,7 @@ export class Candidates extends Component<Props, State> {
         filterSelections
       );
 
-      this.setState({
-        filteredCandidatesBySearch: candidates,
-        filteredCandidatesByFilter,
-      });
+      this.setState({filteredCandidatesBySearch: candidates, filteredCandidatesByFilter});
       return;
     }
 
@@ -125,10 +118,7 @@ export class Candidates extends Component<Props, State> {
       filterSelections
     );
 
-    this.setState({
-      filteredCandidatesBySearch,
-      filteredCandidatesByFilter,
-    });
+    this.setState({filteredCandidatesBySearch, filteredCandidatesByFilter});
   }
 
   doSearch = debounce(this.filterCandidatesBySearch, 300);
@@ -257,9 +247,7 @@ export class Candidates extends Component<Props, State> {
       };
     }
 
-    return {
-      emptyMessage: t('There are no debug files to be displayed'),
-    };
+    return {emptyMessage: t('There are no debug files to be displayed')};
   }
 
   handleChangeSearchTerm = (searchTerm = '') => {
@@ -293,7 +281,6 @@ export class Candidates extends Component<Props, State> {
     const {
       organization,
       projSlug,
-      baseUrl,
       onDelete,
       isLoading,
       candidates,
@@ -365,20 +352,20 @@ export class Candidates extends Component<Props, State> {
           hasActions={haveCandidatesAtLeastOneAction}
           header={
             <ResponsiveHeaderRow>
-              <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Information')}</SimpleTable.HeaderCell>
-              {haveCandidatesAtLeastOneAction && <SimpleTable.HeaderCell />}
+              <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Information')}</Table.HeaderCell>
+              {haveCandidatesAtLeastOneAction && <Table.HeaderCell />}
             </ResponsiveHeaderRow>
           }
         >
-          {isLoading && <SimpleTable.Loading />}
+          {isLoading && <Table.Loading />}
           {!isLoading && !filteredCandidatesByFilter.length && (
-            <SimpleTable.Empty>
+            <Table.Empty>
               <Stack align="center" gap="xl">
                 {emptyMessage}
                 {emptyAction}
               </Stack>
-            </SimpleTable.Empty>
+            </Table.Empty>
           )}
           {!isLoading &&
             filteredCandidatesByFilter.map((candidate, index) => (
@@ -386,7 +373,6 @@ export class Candidates extends Component<Props, State> {
                 key={index}
                 candidate={candidate}
                 organization={organization}
-                baseUrl={baseUrl}
                 projSlug={projSlug}
                 eventDateReceived={eventDateReceived}
                 hasReprocessWarning={hasReprocessWarning}
@@ -400,7 +386,7 @@ export class Candidates extends Component<Props, State> {
   }
 }
 
-const StyledSimpleTable = styled(SimpleTable, {
+const StyledSimpleTable = styled(Table, {
   shouldForwardProp: prop => prop !== 'hasActions',
 })<{hasActions: boolean}>`
   grid-template-columns: max-content 1fr;
@@ -413,7 +399,7 @@ const StyledSimpleTable = styled(SimpleTable, {
   }
 `;
 
-const ResponsiveHeaderRow = styled(SimpleTable.HeaderRow)`
+const ResponsiveHeaderRow = styled(Table.HeaderRow)`
   display: none;
 
   @container (min-width: ${p => p.theme.container.lg}) {

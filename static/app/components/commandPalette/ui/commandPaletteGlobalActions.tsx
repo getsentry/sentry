@@ -52,7 +52,6 @@ import {DEPLOY_PREVIEW_CONFIG, NODE_ENV} from 'sentry/constants';
 import {t, toggleLocaleDebug} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
-import {useLegacyStore} from 'sentry/stores/useLegacyStore';
 import type {EventIdResponse} from 'sentry/types/event';
 import type {ShortIdResponse} from 'sentry/types/group';
 import type {Member, Team} from 'sentry/types/organization';
@@ -63,15 +62,14 @@ import {dashboardsApiOptions} from 'sentry/utils/dashboards/dashboardsApiOptions
 import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
+import {useOrganizationSwitcher} from 'sentry/utils/organization/useOrganizationSwitcher';
 import {sortProjects} from 'sentry/utils/project/sortProjects';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {resolveRoute} from 'sentry/utils/resolveRoute';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useMutateUserOptions} from 'sentry/utils/useMutateUserOptions';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {useUserOptionsMutationOptions} from 'sentry/utils/useMutateUserOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -86,6 +84,7 @@ import {
   useGetSavedQueries,
 } from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {getSavedQueryTraceItemUrl} from 'sentry/views/explore/utils';
+import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 import {AGENTS_LANDING_SUB_PATH} from 'sentry/views/insights/pages/agents/settings';
 import {BACKEND_LANDING_SUB_PATH} from 'sentry/views/insights/pages/backend/settings';
 import {FRONTEND_LANDING_SUB_PATH} from 'sentry/views/insights/pages/frontend/settings';
@@ -113,7 +112,6 @@ import type {
   NavigationItem,
   NavigationSection,
 } from 'sentry/views/settings/types';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 /**
  * Returns true if a settings navigation item should be shown in cmd+k.
@@ -146,7 +144,7 @@ const DSN_ICONS: React.ReactElement[] = [
 const helpSearch = new SentryGlobalSearch(['docs', 'develop']);
 const EVENT_ID_PATTERN =
   /^(?:[A-Fa-f0-9]{32}|[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12})$/;
-const SHORT_ID_PATTERN = /^[A-Za-z][\w-]*-\w{3,}$/;
+const SHORT_ID_PATTERN = /^[A-Za-z][\w-]*-[A-Za-z0-9]+$/;
 
 function renderAsyncResult(item: CommandPaletteAction, index: number) {
   if ('to' in item) {
@@ -159,16 +157,8 @@ function renderAsyncResult(item: CommandPaletteAction, index: number) {
 }
 
 type ResolvedIdentifier =
-  | (ShortIdResponse & {
-      kind: 'issue';
-      project: AvatarProject;
-      details?: string;
-    })
-  | (EventIdResponse & {
-      kind: 'event';
-      project: AvatarProject;
-      details?: string;
-    });
+  | (ShortIdResponse & {kind: 'issue'; project: AvatarProject; details?: string})
+  | (EventIdResponse & {kind: 'event'; project: AvatarProject; details?: string});
 
 function ResolvedIdentifierCommandPaletteAction() {
   const organization = useOrganization();
@@ -300,11 +290,11 @@ async function openCurrentReplay() {
  */
 export function GlobalCommandPaletteActions() {
   const organization = useOrganization();
-  const navigate = useNavigate();
+  const {switchTo} = useOrganizationSwitcher();
   const user = useUser();
   const isSentryEmployee = useIsSentryEmployee();
   const {projects} = useProjects();
-  const {organizations} = useLegacyStore(OrganizationsStore);
+  const organizations = useStore(OrganizationsStore, state => state.organizations);
   const {isSelfHosted, singleOrganization} = useStore(
     ConfigStore,
     useShallow(state => ({
@@ -312,18 +302,14 @@ export function GlobalCommandPaletteActions() {
       singleOrganization: state.singleOrganization,
     }))
   );
-  const settingsV3 = useSettingsV3();
   const params = useParams();
   const location = useLocation();
-  const {mutateAsync: mutateUserOptions} = useMutateUserOptions();
+  const {mutateAsync: mutateUserOptions} = useMutation(useUserOptionsMutationOptions());
   const {starredViews} = useStarredIssueViews();
   const {data: starredDashboards = []} = useGetStarredDashboards();
   const {mutate: exitSuperuser} = useMutation({
     mutationFn: () =>
-      fetchMutation({
-        url: getApiUrl('/auth/superuser/'),
-        method: 'DELETE',
-      }),
+      fetchMutation({url: getApiUrl('/auth/superuser/'), method: 'DELETE'}),
     onSuccess: () => window.location.reload(),
   });
 
@@ -350,17 +336,14 @@ export function GlobalCommandPaletteActions() {
       features: new Set(organization.features),
       organization,
     };
-    return getNavigationConfiguration({
-      organization,
-      settingsV3,
-    })
+    return getNavigationConfiguration({organization})
       .flatMap(section =>
         section.items.filter(navItem =>
           isNavItemVisible(navItem, {...context, ...section})
         )
       )
       .sort((a, b) => a.title.localeCompare(b.title));
-  }, [organization, settingsV3]);
+  }, [organization]);
 
   const {visibleOrgSettingsNavItems, visibleAccountSettingsNavItems} = useMemo(() => {
     const context: Omit<NavigationGroupProps, 'items' | 'name' | 'id'> = {
@@ -379,16 +362,10 @@ export function GlobalCommandPaletteActions() {
         .sort((a, b) => a.title.localeCompare(b.title));
 
     return {
-      visibleOrgSettingsNavItems: getVisibleItems(
-        getUserOrgNavigationConfiguration({settingsV3})
-      ),
-      // With settings-v3, account pages leave the organization settings for
-      // their own scope, so they get their own group here too.
-      visibleAccountSettingsNavItems: settingsV3
-        ? getVisibleItems(getUserNavigationConfiguration({settingsV3}))
-        : [],
+      visibleOrgSettingsNavItems: getVisibleItems(getUserOrgNavigationConfiguration()),
+      visibleAccountSettingsNavItems: getVisibleItems(getUserNavigationConfiguration()),
     };
-  }, [organization, isSelfHosted, settingsV3]);
+  }, [organization, isSelfHosted]);
 
   const prefix = `/organizations/${organization.slug}`;
   const hasInsightsRollout = organization.features.includes(
@@ -424,8 +401,8 @@ export function GlobalCommandPaletteActions() {
               />
             ))}
           <CMDKAction
-            display={{label: t('User Feedback')}}
-            to={`${prefix}/issues/feedback/`}
+            display={{label: t('Feedback')}}
+            to={makeFeedbackPathname({path: '/', organization})}
           />
           <CMDKAction display={{label: t('All Views')}} to={`${prefix}/issues/views/`} />
           {starredViews.map(starredView => (
@@ -459,12 +436,7 @@ export function GlobalCommandPaletteActions() {
             />
           )}
           {/* TODO(nikki): I removed the errors on eap UI here so it wouldn't get confused with discover errors, add it back before launch */}
-          <CMDKAction
-            display={{
-              label: t('Errors'),
-            }}
-            to={`${prefix}/explore/errors/`}
-          />
+          <CMDKAction display={{label: t('Errors')}} to={`${prefix}/explore/errors/`} />
           {organization.features.includes('profiling') && (
             <CMDKAction
               display={{label: t('Profiles')}}
@@ -484,12 +456,10 @@ export function GlobalCommandPaletteActions() {
             keywords={[t('release health')]}
             to={`${prefix}/explore/releases/`}
           />
-          {organization.features.includes('gen-ai-conversations') && (
-            <CMDKAction
-              display={{label: t('Agents')}}
-              to={`${prefix}/explore/${EXPLORE_AGENTS_SUB_PATH}/?referrer=cmdk`}
-            />
-          )}
+          <CMDKAction
+            display={{label: t('Agents')}}
+            to={`${prefix}/explore/${EXPLORE_AGENTS_SUB_PATH}/?referrer=cmdk`}
+          />
           <CMDKAction
             display={{label: t('Saved Queries')}}
             to={`${prefix}/explore/saved-queries/`}
@@ -534,9 +504,7 @@ export function GlobalCommandPaletteActions() {
             limit={5}
             resource={query =>
               cmdkQueryOptions({
-                ...dashboardsApiOptions(organization, {
-                  query: {query, per_page: 20},
-                }),
+                ...dashboardsApiOptions(organization, {query: {query, per_page: 20}}),
                 enabled: query.length >= 1,
                 select: data =>
                   data.json.map(dashboard => ({
@@ -556,12 +524,9 @@ export function GlobalCommandPaletteActions() {
 
         {/* Hide the Insights section once the insights-to-dashboards migration
             is active; Crons and Uptime now live under the Monitors section. */}
-        {organization.features.includes('performance-view') && !hasInsightsRollout && (
+        {!hasInsightsRollout && (
           <CMDKAction
-            display={{
-              label: t('Insights'),
-              icon: <IconGraph type="area" />,
-            }}
+            display={{label: t('Insights'), icon: <IconGraph type="area" />}}
             limit={4}
           >
             {!hasInsightsRollout && (
@@ -639,8 +604,8 @@ export function GlobalCommandPaletteActions() {
 
         <CMDKAction
           display={{
-            label: settingsV3 ? getSettingsScopeTitle('org') : t('Settings'),
-            icon: settingsV3 ? getSettingsScopeIcon('org') : <IconSettings />,
+            label: getSettingsScopeTitle('org'),
+            icon: getSettingsScopeIcon('org'),
           }}
           limit={4}
         >
@@ -655,24 +620,22 @@ export function GlobalCommandPaletteActions() {
           <Override name="cmdk:global-settings-actions" />
         </CMDKAction>
 
-        {settingsV3 && (
-          <CMDKAction
-            display={{
-              label: getSettingsScopeTitle('account'),
-              icon: getSettingsScopeIcon('account'),
-            }}
-            limit={4}
-          >
-            {visibleAccountSettingsNavItems.map(item => (
-              <CMDKAction
-                key={item.path}
-                display={{label: item.title, icon: item.icon}}
-                keywords={item.keywords}
-                to={item.path}
-              />
-            ))}
-          </CMDKAction>
-        )}
+        <CMDKAction
+          display={{
+            label: getSettingsScopeTitle('account'),
+            icon: getSettingsScopeIcon('account'),
+          }}
+          limit={4}
+        >
+          {visibleAccountSettingsNavItems.map(item => (
+            <CMDKAction
+              key={item.path}
+              display={{label: item.title, icon: item.icon}}
+              keywords={item.keywords}
+              to={item.path}
+            />
+          ))}
+        </CMDKAction>
 
         <CMDKAction
           display={{label: t('Projects'), icon: <IconAllProjects />}}
@@ -706,12 +669,7 @@ export function GlobalCommandPaletteActions() {
                         `/settings/${organization.slug}/`,
                         `/settings/${org.slug}/`
                       );
-                    const url = resolveRoute(newPath, null, org);
-                    if (url.startsWith('http')) {
-                      window.location.assign(url);
-                    } else {
-                      navigate(url);
-                    }
+                    switchTo(org, newPath);
                   };
 
                   return [
@@ -747,7 +705,7 @@ export function GlobalCommandPaletteActions() {
         <CMDKAction
           display={{
             label: getSettingsScopeTitle('project'),
-            icon: settingsV3 ? getSettingsScopeIcon('project') : <IconSettings />,
+            icon: getSettingsScopeIcon('project'),
           }}
           limit={4}
         >
@@ -1025,10 +983,7 @@ export function GlobalCommandPaletteActions() {
                   icon: <ProjectAvatar project={project} size={16} />,
                 },
                 keywords: [project.name, project.slug],
-                to: makeProjectsPathname({
-                  path: `/${project.slug}/`,
-                  organization,
-                }),
+                to: makeProjectsPathname({path: `/${project.slug}/`, organization}),
               })),
           });
         }}

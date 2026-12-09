@@ -10,12 +10,10 @@ from sentry.snuba import (
     errors,
     functions,
     issue_platform,
-    metrics_enhanced_performance,
-    metrics_performance,
     profiles,
-    spans_metrics,
     transactions,
 )
+from sentry.snuba.enrichment_attributes_rpc import EnrichmentAttributes
 from sentry.snuba.models import QuerySubscription, SnubaQuery
 from sentry.snuba.occurrences_rpc import Occurrences
 from sentry.snuba.ourlogs import OurLogs
@@ -29,13 +27,16 @@ from sentry.snuba.uptime_results import UptimeResults
 
 logger = logging.getLogger(__name__)
 
-# Doesn't map 1:1 with real datasets, but rather what we present to users
-# ie. metricsEnhanced is not a real dataset
+# Legacy performance metrics requests query indexed transactions.
+LEGACY_METRICS_DATASET_LABELS = {"metrics", "metricsEnhanced"}
+
+# Doesn't map 1:1 with real datasets, but rather what we present to users.
 DATASET_OPTIONS = {
     "discover": discover,
+    SupportedTraceItemType.ENRICHMENT_ATTRIBUTES.value: EnrichmentAttributes,
     "errors": errors,
-    "metricsEnhanced": metrics_enhanced_performance,
-    "metrics": metrics_performance,
+    "metricsEnhanced": transactions,
+    "metrics": transactions,
     SupportedTraceItemType.OCCURRENCES.value: Occurrences,
     # ourlogs is deprecated, please use logs instead
     "ourlogs": OurLogs,
@@ -47,14 +48,16 @@ DATASET_OPTIONS = {
     "profileFunctions": functions,
     SupportedTraceItemType.PROFILE_FUNCTIONS.value: ProfileFunctions,
     SupportedTraceItemType.REPLAYS.value: Replays,
+    # Keep the legacy label for clients that still request span metrics.
+    "spansMetrics": Spans,
     SupportedTraceItemType.SPANS.value: Spans,
-    "spansMetrics": spans_metrics,
     SupportedTraceItemType.TRACEMETRICS.value: TraceMetrics,
     SupportedTraceItemType.PROCESSING_ERRORS.value: ProcessingErrors,
     "transactions": transactions,
 }
 DEPRECATED_LABELS = {"ourlogs"}
 FEATURE_FLAGGED_DATASETS = {
+    SupportedTraceItemType.ENRICHMENT_ATTRIBUTES.value,
     SupportedTraceItemType.OCCURRENCES.value,
     SupportedTraceItemType.REPLAYS.value,
 }
@@ -65,6 +68,7 @@ PUBLIC_DATASET_LABELS = sorted(
     if key not in DEPRECATED_LABELS and key not in FEATURE_FLAGGED_DATASETS
 )
 RPC_DATASETS = {
+    EnrichmentAttributes,
     Occurrences,
     OurLogs,
     PreprodSize,

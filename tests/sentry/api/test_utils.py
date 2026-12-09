@@ -10,6 +10,7 @@ from rest_framework.exceptions import APIException, ParseError, Throttled, Valid
 from sentry_sdk import Scope
 from snuba_sdk.column import InvalidColumnError
 
+from sentry.api.event_search import parse_search_query
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.utils import (
     MAX_STATS_PERIOD,
@@ -95,6 +96,12 @@ class GetDateRangeFromParamsTest(unittest.TestCase):
         with pytest.raises(InvalidParams):
             get_date_range_from_params(
                 {"start": "2018-11-01T00:00:00", "end": "2018-11-01T00:00:00"}
+            )
+
+    def test_date_range_out_of_range_unix_timestamp(self) -> None:
+        with pytest.raises(InvalidParams):
+            get_date_range_from_params(
+                {"start": "1795557600000000000", "end": "1795644000000000000"}
             )
 
     @freeze_time("2018-12-11 03:21:34")
@@ -372,6 +379,21 @@ class HandleQueryErrorsTest(APITestCase):
         mock_set_tag.assert_called_once_with("query.error_reason", "InvalidRegex")
         mock_set_attribute.assert_called_once_with("query.error_reason", "InvalidRegex")
         mock_capture_exception.assert_not_called()
+
+    @patch("sentry.api.utils.sentry_sdk.set_attribute")
+    @patch("sentry.api.utils.sentry_sdk.set_tag")
+    def test_invalid_quote_error_reason_omits_query(
+        self, mock_set_tag: MagicMock, mock_set_attribute: MagicMock
+    ) -> None:
+        with pytest.raises(ParseError) as raised:
+            with handle_query_errors():
+                parse_search_query('message:*"rate limit"*')
+
+        detail = raised.value.detail
+        assert isinstance(detail, dict)
+        assert str(detail["detail"]).startswith("Invalid quote at '*\"rate'")
+        mock_set_tag.assert_any_call("query.error_reason", "Invalid quoting in filter")
+        mock_set_attribute.assert_any_call("query.error_reason", "Invalid quoting in filter")
 
     @patch("sentry.api.utils.sentry_sdk.capture_exception")
     def test_handle_snuba_rpc_bad_request(self, mock_capture_exception: MagicMock) -> None:

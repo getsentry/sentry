@@ -107,13 +107,13 @@ describe('GlobalCommandPaletteActions - project settings ordering', () => {
   });
 
   async function drillIntoGeneralSettings() {
-    // Search for "General Settings" so it appears as a clickable action item.
-    // Use "Project Settings" in the pattern to disambiguate from the org-level
-    // "General Settings" entry that also appears in search results.
+    // Search for "General" so it appears as a clickable action item.
+    // Use "Project Settings" in the pattern to disambiguate from the org and
+    // account "General" entries that also appear in search results.
     const input = await screen.findByRole('searchbox', {name: 'Search commands'});
-    await userEvent.type(input, 'General Settings');
+    await userEvent.type(input, 'General');
     await userEvent.click(
-      await screen.findByRole('option', {name: /Project Settings.*General Settings/})
+      await screen.findByRole('option', {name: /Project Settings.*General/})
     );
     // The search query is cleared when drilling in; wait for project options to appear.
     await screen.findByRole('searchbox', {name: 'Search commands'});
@@ -306,11 +306,7 @@ describe('GlobalCommandPaletteActions - project settings ordering', () => {
 
 describe('GlobalCommandPaletteActions - search recall', () => {
   const organization = OrganizationFixture({
-    features: [
-      'session-replay-ui',
-      'performance-view',
-      'dashboards-prebuilt-insights-dashboards',
-    ],
+    features: ['session-replay-ui', 'dashboards-prebuilt-insights-dashboards'],
   });
   const project = ProjectFixture({id: '1', slug: 'project-a', organization});
 
@@ -423,6 +419,23 @@ describe('GlobalCommandPaletteActions - search recall', () => {
     },
     {
       body: {
+        group: {
+          id: '43',
+          metadata: {},
+          project: {id: project.id, slug: project.slug},
+          status: 'unresolved',
+        },
+        groupId: '43',
+        organizationSlug: organization.slug,
+        projectSlug: project.slug,
+        shortId: 'WEB-DA',
+      },
+      expectedOption: /Issue WEB-DA/,
+      query: 'WEB-DA',
+      lookupUrl: `/organizations/${organization.slug}/shortids/WEB-DA/`,
+    },
+    {
+      body: {
         event: {id: '954df831ab094388ac98eee198584479'},
         eventId: '954df831ab094388ac98eee198584479',
         groupId: '42',
@@ -448,15 +461,13 @@ describe('GlobalCommandPaletteActions - search recall', () => {
   ])(
     'resolves pasted identifiers for %s',
     async ({query, lookupUrl, body, expectedOption}) => {
-      MockApiClient.addMockResponse({
-        url: lookupUrl,
-        body,
-      });
+      MockApiClient.addMockResponse({url: lookupUrl, body});
 
       renderPalette();
 
       const input = await screen.findByRole('searchbox', {name: 'Search commands'});
-      await userEvent.type(input, query);
+      await userEvent.click(input);
+      await userEvent.paste(query);
 
       expect(
         await screen.findByRole('option', {name: expectedOption})
@@ -562,7 +573,7 @@ function mockOrgApis(organization: ReturnType<typeof OrganizationFixture>) {
   });
 }
 
-describe('GlobalCommandPaletteActions - settings-v3', () => {
+describe('GlobalCommandPaletteActions - settings scopes', () => {
   function renderPalette(organization: ReturnType<typeof OrganizationFixture>) {
     mockOrgApis(organization);
 
@@ -582,7 +593,7 @@ describe('GlobalCommandPaletteActions - settings-v3', () => {
   }
 
   it('lists account pages under Account Settings', async () => {
-    renderPalette(OrganizationFixture({features: ['settings-v3']}));
+    renderPalette(OrganizationFixture());
 
     const input = await screen.findByRole('searchbox', {name: 'Search commands'});
     await userEvent.type(input, 'Personal Tokens');
@@ -591,35 +602,21 @@ describe('GlobalCommandPaletteActions - settings-v3', () => {
       await screen.findByRole('option', {name: /Account Settings.*Personal Tokens/})
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('option', {name: /Org Settings.*Personal Tokens/})
+      screen.queryByRole('option', {name: /Organization Settings.*Personal Tokens/})
     ).not.toBeInTheDocument();
   });
 
   it('titles the organization index page "General"', async () => {
-    renderPalette(OrganizationFixture({features: ['settings-v3']}));
+    renderPalette(OrganizationFixture());
 
     const input = await screen.findByRole('searchbox', {name: 'Search commands'});
     await userEvent.type(input, 'General');
 
     expect(
-      await screen.findByRole('option', {name: /Org Settings.*General/})
+      await screen.findByRole('option', {name: /Organization Settings.*General/})
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('option', {name: /General Settings/})
-    ).not.toBeInTheDocument();
-  });
-
-  it('keeps account pages under Settings without the flag', async () => {
-    renderPalette(OrganizationFixture({features: []}));
-
-    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
-    await userEvent.type(input, 'Personal Tokens');
-
-    expect(
-      await screen.findByRole('option', {name: /Settings.*Personal Tokens/})
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('option', {name: /Account Settings/})
     ).not.toBeInTheDocument();
   });
 });
@@ -743,10 +740,11 @@ describe('GlobalCommandPaletteActions - Open my current replay session', () => {
 
   it('flushes the replay, opens it, and copies the link', async () => {
     const flush = jest.fn().mockResolvedValue(undefined);
-    jest.spyOn(Sentry, 'getReplay').mockReturnValue({
-      flush,
-      getReplayId: () => 'abc123',
-    } as unknown as ReturnType<typeof Sentry.getReplay>);
+    jest
+      .spyOn(Sentry, 'getReplay')
+      .mockReturnValue({flush, getReplayId: () => 'abc123'} as unknown as ReturnType<
+        typeof Sentry.getReplay
+      >);
 
     await selectOpenCurrentReplay();
 

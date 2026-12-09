@@ -1,46 +1,45 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import {IconClock} from '@sentry/icons/clock';
-import {IconFire} from '@sentry/icons/fire';
 import {IconIssues} from '@sentry/icons/issues';
-import {keepPreviousData, useQuery} from '@tanstack/react-query';
+import {IconPlay} from '@sentry/icons/play';
+import {IconSiren} from '@sentry/icons/siren';
 import upperFirst from 'lodash/upperFirst';
 import {useQueryState} from 'nuqs';
 
 import {Tag} from '@sentry/scraps/badge';
+import {DateTime} from '@sentry/scraps/dateTime';
+import {getDuration} from '@sentry/scraps/duration';
 import {InfoText} from '@sentry/scraps/info';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {DateTime} from 'sentry/components/dateTime';
 import {Hovercard} from 'sentry/components/hovercard';
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
+import {UserBadge} from 'sentry/components/idBadge/userBadge';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
-import type {Detector} from 'sentry/types/workflowEngine/detectors';
-import {getDuration} from 'sentry/utils/duration/getDuration';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
-import {detectorListApiOptions} from 'sentry/views/detectors/hooks';
+import {useUserFromId} from 'sentry/utils/useUserFromId';
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 import {getInvestigationPath} from 'sentry/views/investigations/utils';
-import {useFetchConfigs} from 'sentry/views/seerWorkflows/automations/hooks/configs';
 import {useAutomationRuns} from 'sentry/views/seerWorkflows/automations/hooks/useAutomationRuns';
 import {getStrategyLabel} from 'sentry/views/seerWorkflows/strategies';
 import type {
   SeerAutomationRun,
-  SeerWorkflowConfigResponse,
   WorkflowDisplayStatus,
 } from 'sentry/views/seerWorkflows/types';
-import {getAutomationDetailPath} from 'sentry/views/seerWorkflows/utils';
+import {
+  AUTO_REFRESH_INTERVAL,
+  getAutomationDetailPath,
+} from 'sentry/views/seerWorkflows/utils';
 
 import {getRunDisplayStatus, getStatusLabel, StatusIcon} from './statusIcon';
 
@@ -50,6 +49,8 @@ type MonitorTrigger = Extract<
   NonNullable<SeerAutomationRun['trigger']>,
   {type: 'monitor'}
 >;
+
+type ManualTrigger = Extract<NonNullable<SeerAutomationRun['trigger']>, {type: 'manual'}>;
 
 function getColumns(showAutomation: boolean): TableColumnConfig[] {
   return [
@@ -75,31 +76,11 @@ export function RunsTable({
   configId?: string;
   showStrategy?: boolean;
 }) {
-  const organization = useOrganization();
   const [cursor] = useQueryState('cursor');
-  const {runs, pageLinks, isPending, isLoadingError, refetch} = useAutomationRuns({
-    configId,
-    cursor: cursor || undefined,
-  });
-
-  const configIds = [...new Set(runs.map(run => run.configId))].sort();
-  const configs = useFetchConfigs({
-    ids: showStrategy ? configIds : [],
-    keepPrevious: true,
-  });
-  const configsById = new Map(configs.data?.map(config => [config.id, config]));
-
-  const monitorIds = [
-    ...new Set(
-      runs.flatMap(run => (run.trigger?.type === 'monitor' ? run.trigger.detectorId : []))
-    ),
-  ].sort();
-  const monitors = useQuery({
-    ...detectorListApiOptions(organization, {ids: monitorIds, limit: 100}),
-    enabled: monitorIds.length > 0,
-    select: ({json}) => new Map(json.map(monitor => [monitor.id, monitor])),
-    placeholderData: keepPreviousData,
-  });
+  const {runs, pageLinks, isPending, isLoadingError, refetch} = useAutomationRuns(
+    {configId, cursor: cursor || undefined},
+    {refetchInterval: AUTO_REFRESH_INTERVAL}
+  );
 
   if (isLoadingError) {
     return <LoadingError onRetry={refetch} />;
@@ -107,26 +88,24 @@ export function RunsTable({
 
   return (
     <Fragment>
-      <SimpleTable
+      <Table
         columns={getColumns(showStrategy)}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Result')}</SimpleTable.HeaderCell>
-            {showStrategy && (
-              <SimpleTable.HeaderCell>{t('Automation')}</SimpleTable.HeaderCell>
-            )}
-            <SimpleTable.HeaderCell>{t('Triggered by')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Started')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Result')}</Table.HeaderCell>
+            {showStrategy && <Table.HeaderCell>{t('Automation')}</Table.HeaderCell>}
+            <Table.HeaderCell>{t('Triggered by')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Started')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {isPending ? (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <LoadingIndicator />
-          </SimpleTable.Empty>
+          </Table.Empty>
         ) : runs.length === 0 ? (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <Stack gap="xs" align="center">
               <Text bold>{t('No runs yet')}</Text>
               <Text variant="muted">
@@ -135,34 +114,11 @@ export function RunsTable({
                 )}
               </Text>
             </Stack>
-          </SimpleTable.Empty>
+          </Table.Empty>
         ) : (
-          runs.map(run => {
-            const config = configsById.get(run.configId);
-            const monitor =
-              run.trigger?.type === 'monitor'
-                ? monitors.data?.get(run.trigger.detectorId)
-                : undefined;
-            // Names from the previous page or poll stay on screen while the next set
-            // loads, so only rows that set doesn't cover yet are pending.
-            return (
-              <RunRow
-                key={run.id}
-                run={run}
-                showAutomation={showStrategy}
-                isConfigPending={
-                  configs.isLoading || (configs.isPlaceholderData && !config)
-                }
-                isMonitorPending={
-                  monitors.isLoading || (monitors.isPlaceholderData && !monitor)
-                }
-                config={config}
-                monitor={monitor}
-              />
-            );
-          })
+          runs.map(run => <RunRow key={run.id} run={run} showAutomation={showStrategy} />)
         )}
-      </SimpleTable>
+      </Table>
       <Pagination {...getPaginationProps(pageLinks)} />
     </Fragment>
   );
@@ -197,27 +153,19 @@ function getErrorMessage(run: SeerAutomationRun): string | null {
 function RunRow({
   run,
   showAutomation,
-  isConfigPending,
-  isMonitorPending,
-  config,
-  monitor,
 }: {
-  isConfigPending: boolean;
-  isMonitorPending: boolean;
   run: SeerAutomationRun;
   showAutomation: boolean;
-  config?: SeerWorkflowConfigResponse;
-  monitor?: Detector;
 }) {
   const organization = useOrganization();
   const status = getDisplayStatus(run);
   const outputs = run.executions.flatMap(execution => execution.outputs);
   const errorMessage = getErrorMessage(run);
-  const automationName = config?.name ?? getStrategyLabel(run.strategy);
+  const automationName = run.configName ?? getStrategyLabel(run.strategy);
 
   return (
     <RunTableRow>
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         <Stack gap="xs">
           <Flex gap="sm" align="center">
             {status ? (
@@ -237,8 +185,8 @@ function RunRow({
           </Flex>
           <Text variant="muted">{`#${run.id}`}</Text>
         </Stack>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Stack gap="xs" minWidth="0">
           <RunOutputs outputs={outputs} />
           {errorMessage ? (
@@ -251,50 +199,42 @@ function RunRow({
             </Text>
           ) : null}
         </Stack>
-      </SimpleTable.RowCell>
+      </Table.RowCell>
       {showAutomation && (
-        <SimpleTable.RowCell>
-          {isConfigPending ? (
-            <Placeholder height="20px" width="120px" />
-          ) : (
-            <InfoText title={automationName} mode="overflowOnly">
-              <UnderlineLink
-                to={getAutomationDetailPath(organization.slug, run.configId)}
-              >
-                {automationName}
-              </UnderlineLink>
-            </InfoText>
-          )}
-        </SimpleTable.RowCell>
+        <Table.RowCell>
+          <InfoText title={automationName} mode="overflowOnly">
+            <UnderlineLink to={getAutomationDetailPath(organization.slug, run.configId)}>
+              {automationName}
+            </UnderlineLink>
+          </InfoText>
+        </Table.RowCell>
       )}
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         {run.trigger?.type === 'monitor' ? (
-          <MonitorTriggerCell
-            trigger={run.trigger}
-            monitor={monitor}
-            isMonitorPending={isMonitorPending}
-          />
+          <MonitorTriggerCell trigger={run.trigger} />
         ) : run.trigger?.type === 'cron' ? (
           <Flex gap="xs" align="center">
             <IconClock size="xs" variant="muted" />
             <Text>{t('Schedule')}</Text>
           </Flex>
+        ) : run.trigger?.type === 'manual' ? (
+          <ManualTriggerCell trigger={run.trigger} />
         ) : run.trigger ? (
           <Text variant="muted">{fallbackTriggerText(run.trigger)}</Text>
         ) : (
           <Text variant="muted">{'—'}</Text>
         )}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <RunTiming run={run} />
-      </SimpleTable.RowCell>
+      </Table.RowCell>
     </RunTableRow>
   );
 }
 
-const RunTableRow = styled(SimpleTable.Row)`
-  > [role='cell']:hover {
-    background: ${p => p.theme.tokens.interactive.transparent.neutral.background.active};
+const RunTableRow = styled(Table.Row)`
+  &:hover {
+    background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
   }
 `;
 
@@ -350,37 +290,27 @@ function RunOutputs({outputs}: {outputs: RunOutput[]}) {
   );
 }
 
-function MonitorTriggerCell({
-  trigger,
-  monitor,
-  isMonitorPending,
-}: {
-  isMonitorPending: boolean;
-  trigger: MonitorTrigger;
-  monitor?: Detector;
-}) {
+function MonitorTriggerCell({trigger}: {trigger: MonitorTrigger}) {
   const organization = useOrganization();
   const project = useProjectFromId({project_id: trigger.projectId});
+  const monitorLabel = trigger.detectorName ?? t('Monitor %s', trigger.detectorId);
+  const issueLabel = trigger.groupShortId ?? `issue:${trigger.groupId}`;
 
   return (
     <Stack gap="xs" minWidth="0">
       <Flex gap="xs" align="center" minWidth="0">
-        <IconFire size="xs" variant="muted" />
-        {isMonitorPending ? (
-          <Placeholder height="20px" width="160px" />
-        ) : (
-          <InfoText title={monitor?.name} mode="overflowOnly">
-            {monitor ? (
-              <UnderlineLink
-                to={makeMonitorDetailsPathname(organization.slug, monitor.id)}
-              >
-                {monitor.name}
-              </UnderlineLink>
-            ) : (
-              t('Metric monitor breach')
-            )}
-          </InfoText>
-        )}
+        <IconSiren size="xs" variant="muted" />
+        <InfoText title={monitorLabel} mode="overflowOnly">
+          {trigger.detectorName ? (
+            <UnderlineLink
+              to={makeMonitorDetailsPathname(organization.slug, trigger.detectorId)}
+            >
+              {monitorLabel}
+            </UnderlineLink>
+          ) : (
+            <Text cursor="not-allowed">{monitorLabel}</Text>
+          )}
+        </InfoText>
       </Flex>
       <Flex gap="sm" align="center" wrap="wrap">
         {project && (
@@ -389,16 +319,44 @@ function MonitorTriggerCell({
         <Flex gap="xs" align="center">
           <IconIssues size="xs" variant="muted" />
           <Text>
-            <UnderlineLink
-              to={`/organizations/${organization.slug}/issues/${trigger.groupId}/`}
-            >
-              {trigger.groupShortId ?? `issue:${trigger.groupId}`}
-            </UnderlineLink>
+            {trigger.groupExists ? (
+              <UnderlineLink
+                to={`/organizations/${organization.slug}/issues/${trigger.groupId}/`}
+              >
+                {issueLabel}
+              </UnderlineLink>
+            ) : (
+              <Text cursor="not-allowed">{issueLabel}</Text>
+            )}
           </Text>
         </Flex>
         {trigger.environment && <Tag variant="muted">{trigger.environment}</Tag>}
       </Flex>
     </Stack>
+  );
+}
+
+function ManualTriggerCell({trigger}: {trigger: ManualTrigger}) {
+  const {data: user} = useUserFromId({
+    id: trigger.userId ? Number(trigger.userId) : undefined,
+  });
+
+  return (
+    <Flex gap="sm" align="center" wrap="wrap">
+      <Flex gap="xs" align="center">
+        <IconPlay size="xs" variant="muted" />
+        <Text>{user ? t('Manually triggered by') : t('Manually triggered')}</Text>
+      </Flex>
+      {user && (
+        <UserBadge
+          user={user}
+          hideEmail
+          avatarSize={16}
+          avatarProps={{hasTooltip: true}}
+          displayName={<Text>{user.name || user.email}</Text>}
+        />
+      )}
+    </Flex>
   );
 }
 
@@ -408,8 +366,7 @@ function RunTiming({run}: {run: SeerAutomationRun}) {
     ? getDuration(
         (new Date(run.dateCompleted).getTime() - new Date(run.dateAdded).getTime()) /
           1000,
-        0,
-        true
+        {style: 'short'}
       )
     : null;
 
@@ -427,11 +384,11 @@ function RunTiming({run}: {run: SeerAutomationRun}) {
               justifyItems="start"
             >
               <Text variant="muted">{t('Started')}</Text>
-              <DateTime date={run.dateAdded} seconds timeZone />
+              <DateTime date={run.dateAdded} precision="second" showTimezone />
               {run.dateCompleted && (
                 <Fragment>
                   <Text variant="muted">{t('Finished')}</Text>
-                  <DateTime date={run.dateCompleted} seconds timeZone />
+                  <DateTime date={run.dateCompleted} precision="second" showTimezone />
                   <Text variant="muted">{t('Duration')}</Text>
                   <Text>{duration}</Text>
                 </Fragment>

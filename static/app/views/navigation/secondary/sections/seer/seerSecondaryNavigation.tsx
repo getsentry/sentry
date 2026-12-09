@@ -1,7 +1,5 @@
 import {Fragment} from 'react';
 
-import {FeatureBadge} from '@sentry/scraps/badge';
-
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getClassifiersPath, useClassifiersEnabled} from 'sentry/views/classifiers/utils';
@@ -16,10 +14,8 @@ import {
   getAutomationsPath,
   useAutomationsEnabled,
 } from 'sentry/views/seerWorkflows/utils';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 function SeerSecondaryNavigationImpl() {
-  const settingsV3 = useSettingsV3();
   const organization = useOrganization();
   const investigationsEnabled = useInvestigationsEnabled();
   const automationsEnabled = useAutomationsEnabled();
@@ -60,8 +56,7 @@ function SeerSecondaryNavigationImpl() {
                 <SecondaryNavigation.Link
                   to={automationsPath}
                   analyticsItemName="seer_automations"
-                  leadingItems={settingsV3 ? <FeatureBadge type="alpha" /> : null}
-                  trailingItems={settingsV3 ? null : <FeatureBadge type="alpha" />}
+                  leadingItems={<SecondaryNavigation.FeatureBadge type="alpha" />}
                 >
                   {t('Automations')}
                 </SecondaryNavigation.Link>
@@ -72,8 +67,7 @@ function SeerSecondaryNavigationImpl() {
                 <SecondaryNavigation.Link
                   to={investigationsPath}
                   analyticsItemName="seer_investigations"
-                  leadingItems={settingsV3 ? <FeatureBadge type="alpha" /> : null}
-                  trailingItems={settingsV3 ? null : <FeatureBadge type="alpha" />}
+                  leadingItems={<SecondaryNavigation.FeatureBadge type="alpha" />}
                 >
                   {t('Investigations')}
                 </SecondaryNavigation.Link>
@@ -84,8 +78,7 @@ function SeerSecondaryNavigationImpl() {
                 <SecondaryNavigation.Link
                   to={classifiersPath}
                   analyticsItemName="seer_classifiers"
-                  leadingItems={settingsV3 ? <FeatureBadge type="alpha" /> : null}
-                  trailingItems={settingsV3 ? null : <FeatureBadge type="alpha" />}
+                  leadingItems={<SecondaryNavigation.FeatureBadge type="alpha" />}
                 >
                   {t('Classifiers')}
                 </SecondaryNavigation.Link>

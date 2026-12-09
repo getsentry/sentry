@@ -11,6 +11,14 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 
 import type {InviteRow, InviteStatus, NormalizedInvite} from './types';
 
+interface InviteModalState {
+  complete: boolean;
+  error: string | undefined;
+  inviteStatus: InviteStatus;
+  pendingInvites: InviteRow[];
+  sendingInvites: boolean;
+}
+
 interface Props {
   organization: Organization;
   initialData?: Array<Partial<InviteRow>>;
@@ -18,11 +26,7 @@ interface Props {
 }
 
 function defaultInvite(): InviteRow {
-  return {
-    emails: new Set<string>(),
-    teams: new Set<string>(),
-    role: 'member',
-  };
+  return {emails: new Set<string>(), teams: new Set<string>(), role: 'member'};
 }
 
 function canInvite(organization: Organization) {
@@ -68,13 +72,10 @@ export function useInviteModal({organization, initialData, source}: Props) {
     })
   );
 
-  const [state, setState] = useState(() => {
+  const [state, setState] = useState<InviteModalState>(() => {
     return {
       pendingInvites: initialData
-        ? initialData.map(initial => ({
-            ...defaultInvite(),
-            ...initial,
-          }))
+        ? initialData.map(initial => ({...defaultInvite(), ...initial}))
         : [defaultInvite()],
       inviteStatus: {},
       complete: false,
@@ -124,18 +125,11 @@ export function useInviteModal({organization, initialData, source}: Props) {
 
   const sendInvite = useCallback(
     async (invite: NormalizedInvite) => {
-      const data = {
-        email: invite.email,
-        teams: [...invite.teams],
-        role: invite.role,
-      };
+      const data = {email: invite.email, teams: [...invite.teams], role: invite.role};
 
       setState(prev => ({
         ...prev,
-        inviteStatus: {
-          ...prev.inviteStatus,
-          [invite.email]: {sent: false},
-        },
+        inviteStatus: {...prev.inviteStatus, [invite.email]: {sent: false}},
       }));
 
       try {
@@ -179,23 +173,17 @@ export function useInviteModal({organization, initialData, source}: Props) {
     setState(prev => {
       const emails = prev.pendingInvites[0]!.emails;
       const filteredEmails = Array.from(emails).filter(
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
         email => !prev.inviteStatus[email]?.sent
       );
       return {
         ...prev,
-        pendingInvites: [
-          {
-            ...prev.pendingInvites[0]!,
-            emails: new Set(filteredEmails),
-          },
-        ],
+        pendingInvites: [{...prev.pendingInvites[0]!, emails: new Set(filteredEmails)}],
       };
     });
   }, []);
 
   useEffect(() => {
-    const statuses = Object.values<InviteStatus>(state.inviteStatus);
+    const statuses = Object.values(state.inviteStatus);
     const sentCount = statuses.filter(i => i.sent).length;
     const errorCount = statuses.filter(i => i.error).length;
     // Don't track if no invites have been sent or invites are still sending
@@ -204,10 +192,7 @@ export function useInviteModal({organization, initialData, source}: Props) {
     }
     trackAnalytics(
       willInvite ? 'invite_modal.invites_sent' : 'invite_modal.requests_sent',
-      {
-        organization,
-        modal_session: sessionId.current,
-      }
+      {organization, modal_session: sessionId.current}
     );
   }, [organization, state.inviteStatus, state.sendingInvites, willInvite]);
 
@@ -217,13 +202,6 @@ export function useInviteModal({organization, initialData, source}: Props) {
     removeSentInvites();
     setState(prev => ({...prev, sendingInvites: false, complete: true}));
   }, [invites, sendInvite, removeSentInvites]);
-
-  const addInviteRow = useCallback(() => {
-    setState(prev => ({
-      ...prev,
-      pendingInvites: [...prev.pendingInvites, defaultInvite()],
-    }));
-  }, []);
 
   const setEmails = useCallback((emails: string[], index: number) => {
     setState(prev => {
@@ -258,19 +236,9 @@ export function useInviteModal({organization, initialData, source}: Props) {
     });
   }, []);
 
-  const removeInviteRow = useCallback((index: number) => {
-    setState(prev => {
-      const pendingInvites = [...prev.pendingInvites];
-      pendingInvites.splice(index, 1);
-      return {...prev, pendingInvites};
-    });
-  }, []);
-
   return {
-    addInviteRow,
     invites,
     memberResult,
-    removeInviteRow,
     reset,
     sendInvites,
     // oxlint-disable-next-line react/refs

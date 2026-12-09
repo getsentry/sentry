@@ -34,7 +34,7 @@ type Props = ModalRenderProps & {
   onComplete?: () => void;
 };
 
-function UpgradeNowModal({
+export function UpgradeNowModal({
   onComplete,
   organization,
   plan,
@@ -53,11 +53,7 @@ function UpgradeNowModal({
           path: {organizationIdOrSlug: organization.slug},
         }),
         method: 'PUT',
-        data: {
-          ...reservations,
-          plan: plan.id,
-          referrer: 'replay-am2-update-modal',
-        },
+        data: {...reservations, plan: plan.id, referrer: 'replay-am2-update-modal'},
       }),
   });
 
@@ -190,5 +186,3 @@ export const modalCss = css`
     overflow: hidden;
   }
 `;
-
-export default UpgradeNowModal;

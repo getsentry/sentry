@@ -2,6 +2,7 @@ import {parseFunction} from 'sentry/utils/discover/fields';
 
 import {NONE_UNIT} from './constants';
 import type {TraceMetric} from './metricQuery';
+import {findVirtualTraceMetricByAttribute} from './virtualMetrics';
 
 export function parseMetricAggregate(aggregate: string): {
   aggregation: string;
@@ -9,10 +10,7 @@ export function parseMetricAggregate(aggregate: string): {
 } {
   const parsed = parseFunction(aggregate);
   if (!parsed) {
-    return {
-      aggregation: 'count',
-      traceMetric: {name: '', type: ''},
-    };
+    return {aggregation: 'count', traceMetric: {name: '', type: ''}};
   }
 
   // Format is: aggregate(value,metric_name,metric_type,unit) or aggregate_if(`query`,value,metric_name,metric_type,unit)
@@ -22,8 +20,15 @@ export function parseMetricAggregate(aggregate: string): {
   const metricType = args[2 + offset] ?? '';
   const metricUnit = args[3 + offset] === '-' ? NONE_UNIT : args[3 + offset];
 
+  const virtual = findVirtualTraceMetricByAttribute(args[offset] ?? '', {
+    name: metricName,
+    type: metricType,
+  });
+
   return {
     aggregation: parsed.name,
-    traceMetric: {name: metricName, type: metricType, unit: metricUnit},
+    traceMetric: virtual
+      ? {name: virtual.name, type: virtual.type, unit: virtual.unit}
+      : {name: metricName, type: metricType, unit: metricUnit},
   };
 }

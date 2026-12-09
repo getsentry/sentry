@@ -11,6 +11,7 @@ import sentry_sdk.scope
 from django.conf import settings
 from django.db import OperationalError
 from django.http import HttpRequest
+from django.test import override_settings
 from rest_framework.request import Request
 from sentry_sdk import Scope
 from sentry_sdk.types import Log
@@ -61,6 +62,33 @@ def test_ai_conversation_routes_are_fully_sampled(path: str) -> None:
         )
         == 1.0
     )
+
+
+@pytest.mark.parametrize(
+    ("user_agent", "parent_sampled", "expected"),
+    [
+        ("sentry-cli/0.50.0 (linux-x64) node/24.22.3", True, 0.25),
+        ("sentry-cli/2.58.6 webpack-plugin/5.3.0", True, 0.25),
+        ("sentry-cli/2.58.6 webpack-plugin/5.3.0", False, False),
+        ("Mozilla/5.0", True, True),
+    ],
+)
+def test_cli_traces_are_downsampled(
+    user_agent: str, parent_sampled: bool, expected: float | bool
+) -> None:
+    with override_settings(SENTRY_CLI_APM_SAMPLING=0.25):
+        assert (
+            sdk.traces_sampler(
+                {
+                    "wsgi_environ": {
+                        "PATH_INFO": "/api/0/organizations/org-slug/chunk-upload/",
+                        "HTTP_USER_AGENT": user_agent,
+                    },
+                    "parent_sampled": parent_sampled,
+                }
+            )
+            == expected
+        )
 
 
 @pytest.mark.parametrize(

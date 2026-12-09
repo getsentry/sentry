@@ -3,7 +3,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.models.integration import Integration
-from sentry.integrations.slack.integration import SlackIntegrationProvider
+from sentry.integrations.slack.scopes import get_optional_slack_scopes, get_required_slack_scopes
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.organization import Organization
 
@@ -28,8 +28,12 @@ class Command(BaseCommand):
             )
 
         organization = self._get_organization(options["org"])
+        provider_key = IntegrationProviderSlug.SLACK.value
+        scopes = get_required_slack_scopes(provider_key=provider_key) | get_optional_slack_scopes(
+            provider_key=provider_key
+        )
         integration, _ = Integration.objects.update_or_create(
-            provider=IntegrationProviderSlug.SLACK.value,
+            provider=provider_key,
             external_id=TEAM_ID,
             defaults={
                 "name": TEAM_NAME,
@@ -38,7 +42,7 @@ class Command(BaseCommand):
                     "access_token": "xoxb-fake-slack",
                     "installation_type": "born_as_bot",
                     "domain_name": f"{TEAM_DOMAIN}.slack.com",
-                    "scopes": sorted(SlackIntegrationProvider.identity_oauth_scopes),
+                    "scopes": sorted(scopes),
                 },
             },
         )

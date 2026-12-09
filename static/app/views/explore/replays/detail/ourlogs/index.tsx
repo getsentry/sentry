@@ -50,9 +50,9 @@ export function OurLogs() {
   if (!replay || !defined(replayStartedAt) || !defined(replayEndedAt) || !replayId) {
     return (
       <BorderedSection isStatus>
-        <Table.Body>
+        <LoadingTable>
           <LoadingRenderer />
-        </Table.Body>
+        </LoadingTable>
       </BorderedSection>
     );
   }
@@ -178,7 +178,7 @@ function OurLogsContent({replayId, startTimestampMs}: OurLogsContentProps) {
         searchQueryBuilderProps={tracesItemSearchQueryBuilderProps}
         searchQueryBuilderProviderProps={searchQueryBuilderProviderProps}
       />
-      <LogsItemContainer border="primary" radius="md" flex="1 1 auto">
+      <LogsItemContainer borderColor="primary" radius="md" flex="1 1 auto">
         {isPending ? (
           <Placeholder height="100%" />
         ) : (
@@ -188,10 +188,7 @@ function OurLogsContent({replayId, startTimestampMs}: OurLogsContentProps) {
             booleanAttributes={booleanAttributes}
             embedded
             embeddedOptions={embeddedOptions}
-            localOnlyItemFilters={{
-              filteredItems: logItems,
-              filterText,
-            }}
+            localOnlyItemFilters={{filteredItems: logItems, filterText}}
             embeddedStyling={{disableBodyPadding: true, showVerticalScrollbar: false}}
             emptyRenderer={() => (
               <NoRowRenderer
@@ -214,4 +211,8 @@ const BorderedSection = styled(FluidHeight)<{isStatus?: boolean}>`
   border: 1px solid ${p => p.theme.tokens.border.primary};
   border-radius: ${p => p.theme.radius.md};
   ${p => p.isStatus && 'justify-content: center;'}
+`;
+
+const LoadingTable = styled(Table)`
+  border: 0;
 `;

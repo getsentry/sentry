@@ -1,5 +1,4 @@
 import {Fragment} from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconAttachment} from '@sentry/icons/attachment';
 import {IconReleases} from '@sentry/icons/releases';
@@ -29,6 +28,7 @@ import {t} from 'sentry/locale';
 import type {Event, EventTag} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
+import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import {isMobilePlatform, isNativePlatform} from 'sentry/utils/platform';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {Divider} from 'sentry/views/issueDetails/divider';
@@ -44,7 +44,6 @@ interface HighlightsIconSummaryProps {
 export function HighlightsIconSummary({event, group}: HighlightsIconSummaryProps) {
   const {openModal} = useModal();
 
-  const theme = useTheme();
   const organization = useOrganization();
 
   // Project slug and project id are pull out because group is not always available
@@ -81,10 +80,7 @@ export function HighlightsIconSummary({event, group}: HighlightsIconSummaryProps
         alias: item.alias,
         type: item.type,
         value: item.value,
-        contextIconProps: {
-          size: 'md',
-        },
-        theme,
+        contextIconProps: {size: 'md'},
       }),
     }))
     .filter((item, _index, array) => {
@@ -144,7 +140,9 @@ export function HighlightsIconSummary({event, group}: HighlightsIconSummaryProps
                 icon={<IconAttachment variant="muted" />}
                 tooltipProps={{title: t('View Screenshot')}}
                 onClick={() => {
-                  const downloadUrl = `/api/0/projects/${organization.slug}/${group.project.slug}/events/${event.id}/attachments/${screenshot.id}/`;
+                  const downloadUrl = resolveHostname(
+                    `/api/0/projects/${organization.slug}/${group.project.slug}/events/${event.id}/attachments/${screenshot.id}/`
+                  );
                   openModal(
                     modalProps => (
                       <ScreenshotModal

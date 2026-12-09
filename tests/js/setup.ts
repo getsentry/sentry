@@ -31,10 +31,10 @@ setLocale(DEFAULT_LOCALE_DATA);
  */
 enableFetchMocks();
 
-// @ts-expect-error XXX(epurkhiser): Gross hack to fix a bug in jsdom which makes testing of
+// XXX(epurkhiser): Gross hack to fix a bug in jsdom which makes testing of
 // framer-motion SVG components fail
 // See https://github.com/jsdom/jsdom/issues/1330
-SVGElement.prototype.getTotalLength ??= () => 1;
+(SVGElement.prototype as Partial<SVGGeometryElement>).getTotalLength ??= () => 1;
 
 /**
  * Skip all framer-motion animations in tests so components render immediately
@@ -123,16 +123,15 @@ jest.mock('@tanstack/react-pacer', () => ({
   useDebouncedCallback: <TFn>(fn: TFn) => fn,
   useDebouncedValue: <T>(value: T) => [value, {state: {isPending: false}}] as const,
 }));
-jest.mock('sentry/utils/recreateRoute');
 jest.mock('sentry/api');
 jest
   .spyOn(performanceForSentry, 'VisuallyCompleteWithData')
   .mockImplementation(props => props.children as ReactElement);
 
 jest.mock('@sentry-internal/global-search', () => ({
-  SentryGlobalSearch: jest.fn().mockImplementation(() => ({
-    query: jest.fn().mockResolvedValue([]),
-  })),
+  SentryGlobalSearch: jest
+    .fn()
+    .mockImplementation(() => ({query: jest.fn().mockResolvedValue([])})),
 }));
 
 jest.mock('sentry/utils/testableWindowLocation', () => ({
@@ -141,11 +140,7 @@ jest.mock('sentry/utils/testableWindowLocation', () => ({
    * instead of mocking properties on the testableLocation object.
    * Use this mock for checking if window.location.assign was called.
    */
-  testableWindowLocation: {
-    assign: jest.fn(),
-    replace: jest.fn(),
-    reload: jest.fn(),
-  },
+  testableWindowLocation: {assign: jest.fn(), replace: jest.fn(), reload: jest.fn()},
 }));
 
 // The hooks below reset state only when its module is already loaded. Check
@@ -195,6 +190,7 @@ jest.mock('@sentry/react', function sentryReact() {
     addBreadcrumb: jest.fn(),
     captureMessage: jest.fn(),
     captureException: jest.fn(),
+    captureFeedback: jest.fn(),
     showReportDialog: jest.fn(),
     getDefaultIntegrations: jest.spyOn(SentryReact, 'getDefaultIntegrations'),
     startSpan: jest.spyOn(SentryReact, 'startSpan'),
@@ -215,19 +211,14 @@ jest.mock('@sentry/react', function sentryReact() {
     browserTracingIntegration: jest.fn().mockReturnValue({}),
     browserProfilingIntegration: jest.fn().mockReturnValue({}),
     addEventProcessor: jest.fn(),
-    BrowserClient: jest.fn().mockReturnValue({
-      captureEvent: jest.fn(),
-    }),
+    BrowserClient: jest.fn().mockReturnValue({captureEvent: jest.fn()}),
     startInactiveSpan: () => ({
       end: jest.fn(),
       setStatus: jest.fn(),
-      startChild: jest.fn().mockReturnValue({
-        end: jest.fn(),
-      }),
-      spanContext: jest.fn().mockReturnValue({
-        spanId: 'test-span-id',
-        traceId: 'test-trace-id',
-      }),
+      startChild: jest.fn().mockReturnValue({end: jest.fn()}),
+      spanContext: jest
+        .fn()
+        .mockReturnValue({spanId: 'test-span-id', traceId: 'test-trace-id'}),
     }),
     logger: {
       warn: jest.fn(),
@@ -244,13 +235,15 @@ jest.mock('@sentry/react', function sentryReact() {
 ConfigStore.loadInitialData(ConfigFixture());
 
 // Default browser timezone to UTC
-jest.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(() => ({
-  locale: 'en-US',
-  calendar: 'gregory',
-  numberingSystem: 'latn',
-  timeZone: 'UTC',
-  timeZoneName: 'short',
-}));
+jest
+  .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+  .mockImplementation(() => ({
+    locale: 'en-US',
+    calendar: 'gregory',
+    numberingSystem: 'latn',
+    timeZone: 'UTC',
+    timeZoneName: 'short',
+  }));
 
 /**
  * Test Globals
@@ -342,15 +335,13 @@ window.IntersectionObserver = class IntersectionObserver {
 };
 
 HTMLElement.prototype.setPointerCapture ??= jest.fn();
+// jsdom does no layout, so it leaves out Range#getBoundingClientRect entirely.
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 
 window.ResizeObserver = MockResizeObserver;
 
 // Mock the crypto.subtle API for Gravatar
-Object.defineProperty(global.self, 'crypto', {
-  value: {
-    subtle: webcrypto.subtle,
-  },
-});
+Object.defineProperty(global.self, 'crypto', {value: {subtle: webcrypto.subtle}});
 
 if (typeof globalThis.structuredClone !== 'function') {
   const nodeUtil = require('node:util') as {

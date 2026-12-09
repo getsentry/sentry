@@ -30,6 +30,13 @@ import {fragment, vertex} from './shaders';
 const PHYSICAL_SPACE_PX = new Rect(0, 0, 1, 1);
 const CONFIG_TO_PHYSICAL_SPACE = mat3.create();
 const VERTICES_PER_FRAME = 6;
+const UNIFORMS = [
+  'u_border_width',
+  'u_draw_border',
+  'u_grayscale',
+  'u_model',
+  'u_projection',
+] as const;
 const COLOR_COMPONENTS = 4;
 
 const MATCHED_SEARCH_FRAME_ATTRIBUTES: Readonly<Float32Array> = new Float32Array(
@@ -56,20 +63,9 @@ export class FlamegraphRendererWebGL extends FlamegraphRenderer {
     a_color: number | null;
     a_is_search_result: number | null;
     a_position: number | null;
-  } = {
-    a_position: null,
-    a_color: null,
-    a_bounds: null,
-    a_is_search_result: null,
-  };
+  } = {a_position: null, a_color: null, a_bounds: null, a_is_search_result: null};
 
-  uniforms: {
-    u_border_width: WebGLUniformLocation | null;
-    u_draw_border: WebGLUniformLocation | null;
-    u_grayscale: WebGLUniformLocation | null;
-    u_model: WebGLUniformLocation | null;
-    u_projection: WebGLUniformLocation | null;
-  } = {
+  uniforms: Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null> = {
     u_border_width: null,
     u_draw_border: null,
     u_model: null,
@@ -206,8 +202,7 @@ export class FlamegraphRendererWebGL extends FlamegraphRenderer {
     this.program = createProgram(this.ctx, vertexShader, fragmentShader);
 
     // initialize uniforms
-    for (const uniform in this.uniforms) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+    for (const uniform of UNIFORMS) {
       this.uniforms[uniform] = getUniform(this.ctx, this.program, uniform);
     }
 

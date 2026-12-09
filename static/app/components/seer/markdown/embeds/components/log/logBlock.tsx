@@ -124,11 +124,7 @@ function toLogAttributes(
 
   return toSplicedSorted(
     details.attributes,
-    {
-      name: OurLogKnownFieldKey.TIMESTAMP,
-      type: 'str',
-      value: details.timestamp,
-    },
+    {name: OurLogKnownFieldKey.TIMESTAMP, type: 'str', value: details.timestamp},
     (a, b) => a.name.localeCompare(b.name)
   );
 }
@@ -199,6 +195,7 @@ function LogBlockContent({
   }
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function LogBlock(props: LogData) {
   const {id, traceId, timestamp, attribute} = props;
   const organization = useOrganization();

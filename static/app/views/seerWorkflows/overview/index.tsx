@@ -11,7 +11,6 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {useQuery} from '@tanstack/react-query';
 import {parseAsString, useQueryStates} from 'nuqs';
 
-import {Alert} from '@sentry/scraps/alert';
 import {FeatureBadge, Badge} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -19,11 +18,10 @@ import {Disclosure} from '@sentry/scraps/disclosure';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {TabList, Tabs} from '@sentry/scraps/tabs';
+import {Tabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {Feature} from 'sentry/components/acl/feature';
 import {LoadingError} from 'sentry/components/loadingError';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
@@ -77,9 +75,7 @@ import {useAutofixOverview} from './useAutofixOverview';
 import {useOverviewAnalytics} from './useOverviewAnalytics';
 import {useOverviewSeerDrawer} from './useOverviewSeerDrawer';
 
-const SeerTrialCTA = OverrideOrDefault({
-  overrideName: 'component:seer-trial-cta',
-});
+const SeerTrialCTA = OverrideOrDefault({overrideName: 'component:seer-trial-cta'});
 
 const FilterBar = styled(Flex)`
   @container (width < ${p => p.theme.container.sm}) {
@@ -146,39 +142,31 @@ export default function AutofixOverview() {
   const organization = useOrganization();
 
   return (
-    <Feature
-      organization={organization}
-      features="seer-night-shift-ui"
-      renderDisabled={() => <NoAccess />}
+    <PageFiltersContainer
+      defaultSelection={{datetime: {period: '7d', start: null, end: null, utc: null}}}
     >
-      <PageFiltersContainer
-        defaultSelection={{
-          datetime: {period: '7d', start: null, end: null, utc: null},
-        }}
-      >
-        <SentryDocumentTitle title={t('Autofix Overview')} orgSlug={organization.slug}>
-          <TopBar.Slot
-            name="breadcrumbs"
-            title={{
-              type: 'page-title',
-              label: t('Autofix Overview'),
-              trailingActions: {type: 'badge', element: <FeatureBadge type="new" />},
-            }}
-          />
-          {orgNeedsSeerTrial(organization) ? (
-            <Stack gap="lg" padding="lg xl">
-              <SeerTrialCTA />
-            </Stack>
-          ) : (
-            <AutofixOverviewContent organization={organization} />
-          )}
-        </SentryDocumentTitle>
-      </PageFiltersContainer>
-    </Feature>
+      <SentryDocumentTitle title={t('Autofix Overview')} orgSlug={organization.slug}>
+        <TopBar.Slot
+          name="breadcrumbs"
+          title={{
+            type: 'page-title',
+            label: t('Autofix Overview'),
+            trailingActions: {type: 'badge', element: <FeatureBadge type="new" />},
+          }}
+        />
+        {orgNeedsSeerTrial(organization) ? (
+          <Stack gap="lg" padding="lg xl">
+            <SeerTrialCTA />
+          </Stack>
+        ) : (
+          <AutofixOverviewContent organization={organization} />
+        )}
+      </SentryDocumentTitle>
+    </PageFiltersContainer>
   );
 }
 
-// Owns every request so a feature-disabled org mounts no query at all.
+// Owns every request so an org that needs a Seer trial mounts no query at all.
 function AutofixOverviewContent({organization}: {organization: Organization}) {
   const {selection, isReady: pageFiltersReady} = usePageFilters();
   const {initiallyLoaded: projectsLoaded} = useProjects();
@@ -353,10 +341,10 @@ function AutofixOverviewContent({organization}: {organization: Organization}) {
       windows.push(ids.slice(start, start + SCM_WINDOW_SIZE));
     }
     const map = new Map<string, string[][]>();
-    windows.forEach((window, index) => {
+    windows.forEach((scmWindow, index) => {
       const nextWindow = windows[index + 1];
-      const toRequest = nextWindow ? [window, nextWindow] : [window];
-      for (const id of window) {
+      const toRequest = nextWindow ? [scmWindow, nextWindow] : [scmWindow];
+      for (const id of scmWindow) {
         map.set(id, toRequest);
       }
     });
@@ -478,20 +466,23 @@ function AutofixOverviewContent({organization}: {organization: Organization}) {
             <Fragment>
               <Flex justify="between" align="center" gap="md">
                 <Tabs
+                  aria-label={t('Autofix runs')}
                   value={view}
                   onChange={next => {
                     trackFilterChanged('view_tab', next);
                     setQueryParams({view: next === 'all' ? null : next});
                   }}
                 >
-                  <TabList>
-                    <TabList.Item key="all">
-                      {t('All Runs (%s)', assigneeRuns.length)}
-                    </TabList.Item>
-                    <TabList.Item key="in_progress">
-                      {t('In Progress (%s)', inProgressCount)}
-                    </TabList.Item>
-                  </TabList>
+                  {({TabList}) => (
+                    <TabList>
+                      <TabList.Item key="all">
+                        {t('All Runs (%s)', assigneeRuns.length)}
+                      </TabList.Item>
+                      <TabList.Item key="in_progress">
+                        {t('In Progress (%s)', inProgressCount)}
+                      </TabList.Item>
+                    </TabList>
+                  )}
                 </Tabs>
                 <Button
                   size="sm"
@@ -567,7 +558,6 @@ function OverviewSectionList({
     <Stack gap="lg">
       {sections.map(({key, runs}) => {
         const meta = STATUS_GROUP_META[key];
-        const groupLabel = key === 'needs_investigation' ? t('Create Plan') : meta.label;
         const expanded = !collapsedGroups.includes(key);
         return (
           <StatusGroup
@@ -582,7 +572,7 @@ function OverviewSectionList({
                   <Tooltip title={<StatusGroupTooltip groupKey={key} />} skipWrapper>
                     <meta.Icon size="sm" aria-hidden />
                   </Tooltip>
-                  <Text bold>{groupLabel}</Text>
+                  <Text bold>{meta.label}</Text>
                   <Badge variant="muted">{runs.length}</Badge>
                 </Flex>
               </Disclosure.Title>
@@ -619,18 +609,6 @@ function OverviewSectionList({
           </StatusGroup>
         );
       })}
-    </Stack>
-  );
-}
-
-function NoAccess() {
-  return (
-    <Stack flex={1} padding="2xl 3xl">
-      <Alert.Container>
-        <Alert variant="warning" showIcon={false}>
-          {t("You don't have access to this feature")}
-        </Alert>
-      </Alert.Container>
     </Stack>
   );
 }

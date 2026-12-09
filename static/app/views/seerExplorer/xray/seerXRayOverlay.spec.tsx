@@ -36,9 +36,8 @@ function rect(overrides: Partial<DOMRect> = {}): DOMRect {
 }
 
 describe('SeerXRayOverlay', () => {
-  // jsdom doesn't implement Range#getBoundingClientRect at all, so this is
-  // `undefined` — captured here so afterEach can put the prototype back the
-  // way it found it instead of leaking the stub to other spec files.
+  // Captured so afterEach can put back the shared setup's stand-in instead of
+  // leaking this stub to other spec files.
   const originalRangeGetBoundingClientRect = Range.prototype.getBoundingClientRect;
 
   beforeEach(() => {

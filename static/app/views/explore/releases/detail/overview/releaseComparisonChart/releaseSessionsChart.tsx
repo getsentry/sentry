@@ -1,14 +1,14 @@
 import {Component} from 'react';
 import type {Theme} from '@emotion/react';
-import {withTheme} from '@emotion/react';
 import type {Location} from 'history';
 import round from 'lodash/round';
 
 import {InfoTip} from '@sentry/scraps/info';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
-import ChartZoom from 'sentry/components/charts/chartZoom';
+import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {StackedAreaChart} from 'sentry/components/charts/stackedAreaChart';
 import {HeaderTitleLegend, HeaderValue} from 'sentry/components/charts/styles';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
@@ -53,7 +53,7 @@ type Props = {
   utc?: boolean;
 };
 
-class ReleaseSessionsChart extends Component<Props> {
+class BaseReleaseSessionsChart extends Component<Props> {
   formatTooltipValue = (value: string | number | null, label?: string) => {
     if (label && Object.values(releaseMarkLinesLabels).includes(label)) {
       return '';
@@ -638,9 +638,7 @@ class ReleaseSessionsChart extends Component<Props> {
     const legend = {
       right: 10,
       top: 0,
-      textStyle: {
-        padding: [2, 0, 0, 0],
-      },
+      textStyle: {padding: [2, 0, 0, 0]},
       data: [...(series ?? []), ...(previousSeries ?? [])].map(s => s.seriesName),
     };
 
@@ -669,12 +667,7 @@ class ReleaseSessionsChart extends Component<Props> {
               series={[...(series ?? []), ...(markLines ?? [])]}
               previousPeriod={previousSeries ?? []}
               {...zoomRenderProps}
-              grid={{
-                left: '10px',
-                right: '10px',
-                top: '70px',
-                bottom: '0px',
-              }}
+              grid={{left: '10px', right: '10px', top: '70px', bottom: '0px'}}
               minutesThresholdToDisplaySeconds={MINUTES_THRESHOLD_TO_DISPLAY_SECONDS}
               yAxis={this.getYAxis()}
               tooltip={{valueFormatter: this.formatTooltipValue}}
@@ -689,9 +682,8 @@ class ReleaseSessionsChart extends Component<Props> {
   }
 }
 
-function WithLocation(props: Omit<Props, 'location'>) {
+export function ReleaseSessionsChart(props: Omit<Props, 'location' | 'theme'>) {
   const location = useLocation();
-  return <ReleaseSessionsChart {...props} location={location} />;
+  const theme = useResolvedTheme();
+  return <BaseReleaseSessionsChart {...props} theme={theme} location={location} />;
 }
-
-export default withTheme(WithLocation);

@@ -145,9 +145,13 @@ export interface ControlProps
   size?: FormSize;
 
   /**
-   * Optional replacement for the default trigger button. Note that the replacement must
-   * forward `props` and `ref` its outer wrap, otherwise many accessibility features
-   * won't work correctly.
+   * Optional replacement for the default trigger button. Return
+   * `OverlayTrigger.Button` or `OverlayTrigger.IconButton` from
+   * `@sentry/scraps/overlayTrigger` and spread `props` onto it; other
+   * components fail type-checking.
+   *
+   * @example
+   * trigger={props => <OverlayTrigger.Button {...props} prefix="Status" />}
    */
   trigger?: (props: TriggerProps, isOpen: boolean) => React.ReactNode;
   triggerId?: string;
@@ -501,7 +505,10 @@ export function Control<Value extends SelectKey>({
 
   return (
     <ControlContext value={contextValue}>
-      <Container width="max-content" position="relative" {...wrapperProps}>
+      {/* A flex wrapper hugs the trigger. As a block, it would put the inline
+          trigger on a text line, and a trigger with no text (icons, avatars)
+          would sit on the baseline with extra space below it. */}
+      <Container display="flex" width="max-content" position="relative" {...wrapperProps}>
         {trigger ? (
           // TriggerProps constrains ref forwarding; the runtime element is a button.
           trigger(mergedTriggerProps as TriggerProps, overlayIsOpen)
@@ -535,14 +542,13 @@ export function Control<Value extends SelectKey>({
             >
               <FocusScope contain>
                 {hasHeader && (
-                  <Header borderBottom={searchEnabled ? 'none' : 'muted'}>
-                    <Flex
-                      align="center"
-                      justify="between"
-                      gap="xl"
-                      minHeight="24px"
-                      padding={searchEnabled ? 'xs lg 0 lg' : 'xs lg'}
-                    >
+                  <Header
+                    borderBottomColor={searchEnabled ? 'none' : 'secondary'}
+                    padding={searchEnabled ? 'xs lg 0 lg' : 'xs lg'}
+                  >
+                    {/* The clear button's height, so the header doesn't resize
+                        when it appears or disappears */}
+                    <Flex align="center" justify="between" gap="xl" minHeight="24px">
                       {menuTitle && <Title>{menuTitle}</Title>}
                       <Flex align="center" gap="xs" marginLeft="auto">
                         {loading && <StyledSpinner size={12} />}
@@ -565,15 +571,17 @@ export function Control<Value extends SelectKey>({
                   </Header>
                 )}
                 {searchEnabled && (
-                  <Search
-                    ref={searchRef}
-                    placeholder={normalizedSearch?.placeholder ?? 'Search…'}
-                    value={searchInputValue}
-                    onFocus={onSearchFocus}
-                    onBlur={onSearchBlur}
-                    onChange={e => updateSearch(e.target.value)}
-                    {...searchKeyboardProps}
-                  />
+                  <Container borderBottomColor="secondary">
+                    <Search
+                      ref={searchRef}
+                      placeholder={normalizedSearch?.placeholder ?? 'Search…'}
+                      value={searchInputValue}
+                      onFocus={onSearchFocus}
+                      onBlur={onSearchBlur}
+                      onChange={e => updateSearch(e.target.value)}
+                      {...searchKeyboardProps}
+                    />
+                  </Container>
                 )}
                 {typeof menuBody === 'function'
                   ? menuBody({closeOverlay: overlayState.close})
@@ -638,9 +646,7 @@ export const ClearButton = styled(Button)`
 
 const withUnits = (value: unknown) => (typeof value === 'string' ? value : `${value}px`);
 
-const StyledOverlay = styled(Overlay, {
-  shouldForwardProp: prop => isPropValid(prop),
-})<{
+const StyledOverlay = styled(Overlay, {shouldForwardProp: prop => isPropValid(prop)})<{
   maxHeightProp: string | number;
   height?: string | number;
   maxHeight?: string | number;

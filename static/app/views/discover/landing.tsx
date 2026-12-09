@@ -5,7 +5,6 @@ import {Alert} from '@sentry/scraps/alert';
 import {LinkButton} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {Grid, Stack} from '@sentry/scraps/layout';
-import {Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import type {SelectValue} from '@sentry/scraps/select';
 import {Switch} from '@sentry/scraps/switch';
@@ -16,7 +15,7 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SearchBar} from 'sentry/components/searchBar';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {SavedQuery} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
@@ -117,11 +116,7 @@ const useDiscoverLandingQuery = (renderPrebuilt: boolean) => {
   return useQuery({
     ...apiOptions.as<SavedQuery[]>()(
       '/organizations/$organizationIdOrSlug/discover/saved/',
-      {
-        path: {organizationIdOrSlug: organization.slug},
-        query: queryParams,
-        staleTime: 0,
-      }
+      {path: {organizationIdOrSlug: organization.slug}, query: queryParams, staleTime: 0}
     ),
     select: selectJsonWithHeaders,
   });
@@ -129,7 +124,7 @@ const useDiscoverLandingQuery = (renderPrebuilt: boolean) => {
 
 const RENDER_PREBUILT_KEY = 'discover-render-prebuilt';
 
-function DiscoverLanding() {
+export default function DiscoverLanding() {
   const navigate = useNavigate();
   const organization = useOrganization();
   const location = useLocation();
@@ -151,20 +146,13 @@ function DiscoverLanding() {
   const savedQueries = savedQueriesResponse?.json ?? [];
   const savedQueriesPageLinks = savedQueriesResponse?.headers.Link;
 
-  const to = makeDiscoverPathname({
-    path: '/homepage/',
-    organization,
-  });
+  const to = makeDiscoverPathname({path: '/homepage/', organization});
 
   const handleSortChange = (value: string) => {
     trackAnalytics('discover_v2.change_sort', {organization, sort: value});
     navigate({
       pathname: location.pathname,
-      query: {
-        ...location.query,
-        cursor: undefined,
-        sort: value,
-      },
+      query: {...location.query, cursor: undefined, sort: value},
     });
   };
 
@@ -191,20 +179,13 @@ function DiscoverLanding() {
             name="breadcrumbs"
             title={{type: 'page-title', label: t('Saved Queries')}}
             items={[
-              {
-                type: 'link',
-                label: t('Errors'),
-                to: getDiscoverLandingUrl(organization),
-              },
+              {type: 'link', label: t('Errors'), to: getDiscoverLandingUrl(organization)},
             ]}
           />
           <Layout.Body>
             <Layout.Main width="full">
               <Grid
-                columns={{
-                  zero: 'auto',
-                  xl: 'auto max-content min-content max-content',
-                }}
+                columns={{zero: 'auto', xl: 'auto max-content min-content max-content'}}
                 gap="xl"
                 align="center"
                 marginBottom="xl"
@@ -238,9 +219,7 @@ function DiscoverLanding() {
                   to={to}
                   variant="primary"
                   onClick={() => {
-                    trackAnalytics('discover_v2.build_new_query', {
-                      organization,
-                    });
+                    trackAnalytics('discover_v2.build_new_query', {organization});
                   }}
                 >
                   {t('Build a new query')}
@@ -251,31 +230,15 @@ function DiscoverLanding() {
               ) : status === 'error' ? (
                 <LoadingError message={error.message} />
               ) : (
-                <Stack gap="xl">
-                  {organization.features.includes('expose-migrated-discover-queries') && (
-                    <Alert variant="info">
-                      {tct(
-                        'Your saved transactions queries are no longer available in this UI. Try them out in the [exploreLink:Explore Queries] page instead.',
-                        {
-                          exploreLink: (
-                            <Link
-                              to={`/organizations/${organization.slug}/explore/saved-queries/`}
-                            />
-                          ),
-                        }
-                      )}
-                    </Alert>
-                  )}
-                  <QueryList
-                    pageLinks={savedQueriesPageLinks ?? ''}
-                    savedQueries={savedQueries}
-                    savedQuerySearchQuery={savedSearchQuery}
-                    renderPrebuilt={renderPrebuilt}
-                    location={location}
-                    organization={organization}
-                    refetchSavedQueries={refreshSavedQueries}
-                  />
-                </Stack>
+                <QueryList
+                  pageLinks={savedQueriesPageLinks ?? ''}
+                  savedQueries={savedQueries}
+                  savedQuerySearchQuery={savedSearchQuery}
+                  renderPrebuilt={renderPrebuilt}
+                  location={location}
+                  organization={organization}
+                  refetchSavedQueries={refreshSavedQueries}
+                />
               )}
             </Layout.Main>
           </Layout.Body>
@@ -296,5 +259,3 @@ const PrebuiltSwitch = styled('label')`
 const StyledSearchBar = styled(SearchBar)`
   flex-grow: 1;
 `;
-
-export default DiscoverLanding;

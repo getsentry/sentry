@@ -7,6 +7,7 @@ from django.test import override_settings
 from fixtures.integrations.fake_slack.server import TEAM
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
+from sentry.integrations.slack.scopes import get_optional_slack_scopes, get_required_slack_scopes
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import no_silo_test
 
@@ -33,6 +34,10 @@ class FakeSlackSetupTest(TestCase):
         assert integration.name == TEAM["name"]
         assert integration.metadata["domain_name"] == f"{TEAM['domain']}.slack.com"
         assert integration.metadata["access_token"] == "xoxb-fake-slack"
+        assert integration.metadata["scopes"] == sorted(
+            get_required_slack_scopes(provider_key="slack")
+            | get_optional_slack_scopes(provider_key="slack")
+        )
         assert OrganizationIntegration.objects.filter(
             integration=integration, organization_id=self.organization.id
         ).exists()

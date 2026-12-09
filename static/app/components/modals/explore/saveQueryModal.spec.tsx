@@ -5,7 +5,7 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 
 import {TraceItemDataset} from 'sentry/views/explore/types';
 
-import SaveQueryModal from './saveQueryModal';
+import {SaveQueryModal} from './saveQueryModal';
 
 const stubEl = (props: {children?: React.ReactNode}) => <div>{props.children}</div>;
 

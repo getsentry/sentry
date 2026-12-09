@@ -26,6 +26,8 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
+import {toast} from '@sentry/scraps/toast';
+
 import {ConfigStore} from 'sentry/stores/configStore';
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
@@ -155,13 +157,8 @@ function Stats90DayFixture(): Response {
     ],
     groups: [
       {
-        by: {
-          outcome: 'invalid',
-          reason: 'browser-extensions',
-        },
-        totals: {
-          'sum(quantity)': 2300000,
-        },
+        by: {outcome: 'invalid', reason: 'browser-extensions'},
+        totals: {'sum(quantity)': 2300000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -172,13 +169,8 @@ function Stats90DayFixture(): Response {
         },
       },
       {
-        by: {
-          reason: 'cors',
-          outcome: 'invalid',
-        },
-        totals: {
-          'sum(quantity)': 2300000,
-        },
+        by: {reason: 'cors', outcome: 'invalid'},
+        totals: {'sum(quantity)': 2300000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -189,13 +181,8 @@ function Stats90DayFixture(): Response {
         },
       },
       {
-        by: {
-          reason: 'grace_period',
-          outcome: 'invalid',
-        },
-        totals: {
-          'sum(quantity)': 2200000,
-        },
+        by: {reason: 'grace_period', outcome: 'invalid'},
+        totals: {'sum(quantity)': 2200000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -206,13 +193,8 @@ function Stats90DayFixture(): Response {
         },
       },
       {
-        by: {
-          reason: 'usage_exceeded',
-          outcome: 'invalid',
-        },
-        totals: {
-          'sum(quantity)': 2200000,
-        },
+        by: {reason: 'usage_exceeded', outcome: 'invalid'},
+        totals: {'sum(quantity)': 2200000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -223,13 +205,8 @@ function Stats90DayFixture(): Response {
         },
       },
       {
-        by: {
-          reason: 'web-crawlers',
-          outcome: 'invalid',
-        },
-        totals: {
-          'sum(quantity)': 2300000,
-        },
+        by: {reason: 'web-crawlers', outcome: 'invalid'},
+        totals: {'sum(quantity)': 2300000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -240,13 +217,8 @@ function Stats90DayFixture(): Response {
         },
       },
       {
-        by: {
-          outcome: 'rate_limited',
-          reason: 'none',
-        },
-        totals: {
-          'sum(quantity)': 18000000,
-        },
+        by: {outcome: 'rate_limited', reason: 'none'},
+        totals: {'sum(quantity)': 18000000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -258,13 +230,8 @@ function Stats90DayFixture(): Response {
         },
       },
       {
-        by: {
-          reason: 'error-message',
-          outcome: 'invalid',
-        },
-        totals: {
-          'sum(quantity)': 2200000,
-        },
+        by: {reason: 'error-message', outcome: 'invalid'},
+        totals: {'sum(quantity)': 2200000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -275,13 +242,8 @@ function Stats90DayFixture(): Response {
         },
       },
       {
-        by: {
-          reason: 'legacy-browsers',
-          outcome: 'invalid',
-        },
-        totals: {
-          'sum(quantity)': 2300000,
-        },
+        by: {reason: 'legacy-browsers', outcome: 'invalid'},
+        totals: {'sum(quantity)': 2300000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -292,13 +254,8 @@ function Stats90DayFixture(): Response {
         },
       },
       {
-        by: {
-          reason: 'localhost',
-          outcome: 'invalid',
-        },
-        totals: {
-          'sum(quantity)': 2200000,
-        },
+        by: {reason: 'localhost', outcome: 'invalid'},
+        totals: {'sum(quantity)': 2200000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -309,13 +266,8 @@ function Stats90DayFixture(): Response {
         },
       },
       {
-        by: {
-          outcome: 'filtered',
-          reason: 'none',
-        },
-        totals: {
-          'sum(quantity)': 18000000,
-        },
+        by: {outcome: 'filtered', reason: 'none'},
+        totals: {'sum(quantity)': 18000000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -327,13 +279,8 @@ function Stats90DayFixture(): Response {
         },
       },
       {
-        by: {
-          reason: 'none',
-          outcome: 'accepted',
-        },
-        totals: {
-          'sum(quantity)': 18000000,
-        },
+        by: {reason: 'none', outcome: 'accepted'},
+        totals: {'sum(quantity)': 18000000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -378,13 +325,8 @@ function StatsBillingPeriodFixture(): Response {
     ],
     groups: [
       {
-        by: {
-          outcome: 'filtered',
-          reason: 'none',
-        },
-        totals: {
-          'sum(quantity)': 4000,
-        },
+        by: {outcome: 'filtered', reason: 'none'},
+        totals: {'sum(quantity)': 4000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 500, 500, 500, 500, 500, 500, 500, 500,
@@ -393,13 +335,8 @@ function StatsBillingPeriodFixture(): Response {
         },
       },
       {
-        by: {
-          outcome: 'filtered',
-          reason: 'browser-extensions',
-        },
-        totals: {
-          'sum(quantity)': 8000,
-        },
+        by: {outcome: 'filtered', reason: 'browser-extensions'},
+        totals: {'sum(quantity)': 8000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1000, 1000, 1000, 1000, 1000, 1000,
@@ -408,13 +345,8 @@ function StatsBillingPeriodFixture(): Response {
         },
       },
       {
-        by: {
-          outcome: 'filtered',
-          reason: 'Sampled:3',
-        },
-        totals: {
-          'sum(quantity)': 3558,
-        },
+        by: {outcome: 'filtered', reason: 'Sampled:3'},
+        totals: {'sum(quantity)': 3558},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3558, 0,
@@ -422,13 +354,8 @@ function StatsBillingPeriodFixture(): Response {
         },
       },
       {
-        by: {
-          outcome: 'filtered',
-          reason: 'Sampled:4',
-        },
-        totals: {
-          'sum(quantity)': 1404,
-        },
+        by: {outcome: 'filtered', reason: 'Sampled:4'},
+        totals: {'sum(quantity)': 1404},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1404, 0,
@@ -436,13 +363,8 @@ function StatsBillingPeriodFixture(): Response {
         },
       },
       {
-        by: {
-          outcome: 'rate_limited',
-          reason: 'grace_period',
-        },
-        totals: {
-          'sum(quantity)': 8000,
-        },
+        by: {outcome: 'rate_limited', reason: 'grace_period'},
+        totals: {'sum(quantity)': 8000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1000, 1000, 1000, 1000, 1000, 1000,
@@ -451,13 +373,8 @@ function StatsBillingPeriodFixture(): Response {
         },
       },
       {
-        by: {
-          outcome: 'rate_limited',
-          reason: 'browser-extensions',
-        },
-        totals: {
-          'sum(quantity)': 8000,
-        },
+        by: {outcome: 'rate_limited', reason: 'browser-extensions'},
+        totals: {'sum(quantity)': 8000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1000, 1000, 1000, 1000, 1000, 1000,
@@ -466,13 +383,8 @@ function StatsBillingPeriodFixture(): Response {
         },
       },
       {
-        by: {
-          outcome: 'invalid',
-          reason: 'legacy-browsers',
-        },
-        totals: {
-          'sum(quantity)': 8000,
-        },
+        by: {outcome: 'invalid', reason: 'legacy-browsers'},
+        totals: {'sum(quantity)': 8000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1000, 1000, 1000, 1000, 1000, 1000,
@@ -481,13 +393,8 @@ function StatsBillingPeriodFixture(): Response {
         },
       },
       {
-        by: {
-          reason: 'error-message',
-          outcome: 'invalid',
-        },
-        totals: {
-          'sum(quantity)': 8000,
-        },
+        by: {reason: 'error-message', outcome: 'invalid'},
+        totals: {'sum(quantity)': 8000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1000, 1000, 1000, 1000, 1000, 1000,
@@ -496,13 +403,8 @@ function StatsBillingPeriodFixture(): Response {
         },
       },
       {
-        by: {
-          outcome: 'invalid',
-          reason: 'cors',
-        },
-        totals: {
-          'sum(quantity)': 8000,
-        },
+        by: {outcome: 'invalid', reason: 'cors'},
+        totals: {'sum(quantity)': 8000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1000, 1000, 1000, 1000, 1000, 1000,
@@ -511,13 +413,8 @@ function StatsBillingPeriodFixture(): Response {
         },
       },
       {
-        by: {
-          reason: 'project_abuse_limit',
-          outcome: 'rate_limited',
-        },
-        totals: {
-          'sum(quantity)': 8000,
-        },
+        by: {reason: 'project_abuse_limit', outcome: 'rate_limited'},
+        totals: {'sum(quantity)': 8000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1000, 1000, 1000, 1000, 1000, 1000,
@@ -526,13 +423,8 @@ function StatsBillingPeriodFixture(): Response {
         },
       },
       {
-        by: {
-          reason: 'localhost',
-          outcome: 'invalid',
-        },
-        totals: {
-          'sum(quantity)': 8000,
-        },
+        by: {reason: 'localhost', outcome: 'invalid'},
+        totals: {'sum(quantity)': 8000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1000, 1000, 1000, 1000, 1000, 1000,
@@ -541,13 +433,8 @@ function StatsBillingPeriodFixture(): Response {
         },
       },
       {
-        by: {
-          outcome: 'accepted',
-          reason: 'none',
-        },
-        totals: {
-          'sum(quantity)': 8000,
-        },
+        by: {outcome: 'accepted', reason: 'none'},
+        totals: {'sum(quantity)': 8000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1000, 1000, 1000, 1000, 1000, 1000,
@@ -556,13 +443,8 @@ function StatsBillingPeriodFixture(): Response {
         },
       },
       {
-        by: {
-          outcome: 'rate_limited',
-          reason: 'usage_exceeded',
-        },
-        totals: {
-          'sum(quantity)': 8000,
-        },
+        by: {outcome: 'rate_limited', reason: 'usage_exceeded'},
+        totals: {'sum(quantity)': 8000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1000, 1000, 1000, 1000, 1000, 1000,
@@ -571,13 +453,8 @@ function StatsBillingPeriodFixture(): Response {
         },
       },
       {
-        by: {
-          reason: 'web-crawlers',
-          outcome: 'invalid',
-        },
-        totals: {
-          'sum(quantity)': 8000,
-        },
+        by: {reason: 'web-crawlers', outcome: 'invalid'},
+        totals: {'sum(quantity)': 8000},
         series: {
           'sum(quantity)': [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1000, 1000, 1000, 1000, 1000, 1000,
@@ -593,6 +470,10 @@ function setUpMocks(
   organization: Organization,
   subscription?: Partial<MockSubscription>
 ) {
+  MockApiClient.addMockResponse({
+    url: `/_admin/customers/${organization.slug}/pauses/`,
+    body: [],
+  });
   MockApiClient.addMockResponse({
     url: `/organizations/${organization.slug}/`,
     body: organization,
@@ -636,12 +517,7 @@ function setUpMocks(
   });
   MockApiClient.addMockResponse({
     url: `/organizations/${organization.slug}/projects/`,
-    body: [
-      {
-        ...ProjectFixture({}),
-        stats: [],
-      },
-    ],
+    body: [{...ProjectFixture({}), stats: []}],
   });
   MockApiClient.addMockResponse({
     url: `/customers/${organization.slug}/history/`,
@@ -671,10 +547,7 @@ function setUpMocks(
     url: `/customers/${organization.slug}/integrations/`,
     body: [],
   });
-  MockApiClient.addMockResponse({
-    url: `/audit-logs/`,
-    body: {rows: [], filters: {}},
-  });
+  MockApiClient.addMockResponse({url: `/audit-logs/`, body: {rows: [], filters: {}}});
 }
 
 async function openCustomerActions() {
@@ -690,6 +563,10 @@ describe('Customer Details', () => {
 
   beforeEach(() => {
     ConfigStore.set('user', mockUser);
+    MockApiClient.addMockResponse({
+      url: `/_admin/customers/${organization.slug}/pauses/`,
+      body: [],
+    });
   });
 
   afterEach(() => {
@@ -1188,6 +1065,136 @@ describe('Customer Details', () => {
     ).not.toBeInTheDocument();
   });
 
+  // Tests run at 2017-10-17T02:41:20Z (resetMockDate in tests/js/setup.ts).
+  describe('billing platform trials', () => {
+    function renderTrialOrg(trialEnd: string, overrides: Partial<MockSubscription> = {}) {
+      setUpMocks(organization, {
+        plan: 'am1_f',
+        isFree: true,
+        trialPlan: 'am1_t',
+        trialEnd,
+        hasMigratedToBillingPlatform: true,
+        ...overrides,
+      });
+
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${organization.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization,
+      });
+    }
+
+    async function expectDisabledReason(key: string, name: string, reason: string) {
+      expect(screen.getByTestId(key)).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.hover(within(screen.getByTestId(key)).getByText(name));
+      expect(await screen.findByText(reason)).toBeInTheDocument();
+    }
+
+    it('explains that ending a platform trial early takes effect at 00:00 UTC', async () => {
+      renderTrialOrg('2017-10-20T00:00:00Z');
+
+      await openCustomerActions();
+
+      expect(screen.getByTestId('endTrialEarly')).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+      expect(
+        screen.getByText(
+          'End the current trial at the next 00:00 UTC. Billing platform trials cannot end sooner.'
+        )
+      ).toBeInTheDocument();
+      await expectDisabledReason(
+        'startEnterpriseTrial',
+        'Start Enterprise Trial',
+        'Another trial runs until Oct 20, 2017 00:00 UTC, in 2 days 21 hours 19 minutes. End it early, then start the enterprise trial after the next 00:00 UTC.'
+      );
+    });
+
+    it('disables ending a platform trial that already stops tonight', async () => {
+      renderTrialOrg('2017-10-18T00:00:00Z');
+
+      await openCustomerActions();
+
+      await expectDisabledReason(
+        'endTrialEarly',
+        'End Trial Early',
+        'This trial already stops at Oct 18, 2017 00:00 UTC, in 21 hours 19 minutes.'
+      );
+      await expectDisabledReason(
+        'startEnterpriseTrial',
+        'Start Enterprise Trial',
+        'Available once the current trial stops at Oct 18, 2017 00:00 UTC, in 21 hours 19 minutes.'
+      );
+    });
+
+    it('asks for a reload when the platform trial stopped after the page loaded', async () => {
+      renderTrialOrg('2017-10-17T00:00:00Z');
+
+      await openCustomerActions();
+
+      await expectDisabledReason(
+        'endTrialEarly',
+        'End Trial Early',
+        'This trial stopped at Oct 17, 2017 00:00 UTC. Reload the page.'
+      );
+      await expectDisabledReason(
+        'startEnterpriseTrial',
+        'Start Enterprise Trial',
+        'The current trial stopped at Oct 17, 2017 00:00 UTC. Reload the page to start the enterprise trial.'
+      );
+    });
+
+    it('lets staff end a platform trial whose last day is tomorrow', async () => {
+      renderTrialOrg('2017-10-19T00:00:00Z');
+
+      await openCustomerActions();
+
+      expect(screen.getByTestId('endTrialEarly')).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+
+    it('says a platform enterprise trial is already an enterprise trial', async () => {
+      renderTrialOrg('2017-10-20T00:00:00Z', {isEnterpriseTrial: true});
+
+      await openCustomerActions();
+
+      await expectDisabledReason(
+        'startEnterpriseTrial',
+        'Start Enterprise Trial',
+        'Already on an enterprise trial.'
+      );
+    });
+
+    it('names the third party before the running platform trial', async () => {
+      renderTrialOrg('2017-10-20T00:00:00Z', {isPartner: true});
+
+      await openCustomerActions();
+
+      await expectDisabledReason(
+        'startEnterpriseTrial',
+        'Start Enterprise Trial',
+        'This account is managed by a third-party.'
+      );
+    });
+
+    it('keeps legacy trials ending immediately', async () => {
+      renderTrialOrg('2017-10-20T02:41:20Z', {hasMigratedToBillingPlatform: false});
+
+      await openCustomerActions();
+
+      expect(screen.getByText('End the current trial immediately.')).toBeInTheDocument();
+      expect(screen.getByTestId('startEnterpriseTrial')).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+  });
+
   describe('clear pending changes', () => {
     const pendingChangesOrg = OrganizationFixture();
 
@@ -1259,10 +1266,7 @@ describe('Customer Details', () => {
       await waitFor(() => {
         expect(updateMock).toHaveBeenCalledWith(
           `/customers/${pendingPaygOrg.slug}/`,
-          expect.objectContaining({
-            method: 'PUT',
-            data: {clearPendingPayg: true},
-          })
+          expect.objectContaining({method: 'PUT', data: {clearPendingPayg: true}})
         );
       });
     });
@@ -1299,12 +1303,7 @@ describe('Customer Details', () => {
       await waitFor(() => {
         expect(trialMock).toHaveBeenCalledWith(
           `/customers/${cannotTrialOrg.slug}/`,
-          expect.objectContaining({
-            method: 'PUT',
-            data: {
-              canTrial: true,
-            },
-          })
+          expect.objectContaining({method: 'PUT', data: {canTrial: true}})
         );
       });
     });
@@ -1347,9 +1346,7 @@ describe('Customer Details', () => {
     });
 
     it("terminates an organization's contract", async () => {
-      const mockBillingAdminUser = UserFixture({
-        permissions: new Set(['billing.admin']),
-      });
+      const mockBillingAdminUser = UserFixture({permissions: new Set(['billing.admin'])});
 
       ConfigStore.set('user', mockBillingAdminUser);
 
@@ -1383,12 +1380,7 @@ describe('Customer Details', () => {
       await waitFor(() => {
         expect(updateMock).toHaveBeenCalledWith(
           `/customers/${terminateOrg.slug}/`,
-          expect.objectContaining({
-            method: 'PUT',
-            data: {
-              terminateContract: true,
-            },
-          })
+          expect.objectContaining({method: 'PUT', data: {terminateContract: true}})
         );
       });
     });
@@ -1428,9 +1420,7 @@ describe('Customer Details', () => {
           `/customers/${recreateOrg.slug}/`,
           expect.objectContaining({
             method: 'PUT',
-            data: {
-              recreateBillingPlatformModels: true,
-            },
+            data: {recreateBillingPlatformModels: true},
           })
         );
       });
@@ -1556,6 +1546,62 @@ describe('Customer Details', () => {
     });
   });
 
+  describe('enable restricted members', () => {
+    const restrictedOrg = OrganizationFixture({slug: 'restricted-members-org'});
+
+    function renderCustomerDetails() {
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${restrictedOrg.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization: restrictedOrg,
+      });
+    }
+
+    it('enables restricted members', async () => {
+      ConfigStore.set('user', UserFixture({permissions: new Set(['billing.admin'])}));
+      setUpMocks(restrictedOrg);
+      const enableMock = MockApiClient.addMockResponse({
+        url: `/_admin/customers/${restrictedOrg.slug}/members/enable-restricted/`,
+        method: 'POST',
+        statusCode: 204,
+      });
+
+      renderCustomerDetails();
+      await openCustomerActions();
+      await userEvent.click(
+        screen.getByRole('option', {name: /Enable Restricted Members/})
+      );
+      renderGlobalModal();
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Notes'}),
+        'Trial workaround'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Enable Members'}));
+
+      await waitFor(() => {
+        expect(enableMock).toHaveBeenCalledWith(
+          `/_admin/customers/${restrictedOrg.slug}/members/enable-restricted/`,
+          expect.objectContaining({method: 'POST', data: {notes: 'Trial workaround'}})
+        );
+      });
+    });
+
+    it('requires billing admin permissions', async () => {
+      ConfigStore.set('user', UserFixture({permissions: new Set()}));
+      setUpMocks(restrictedOrg);
+
+      renderCustomerDetails();
+      await openCustomerActions();
+
+      expect(screen.getByTestId('enableRestrictedMembers')).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+  });
+
   describe('billing platform migration', () => {
     const migrationOrg = OrganizationFixture();
 
@@ -1580,9 +1626,7 @@ describe('Customer Details', () => {
       ).not.toBeInTheDocument();
 
       await userEvent.click(
-        screen.getAllByRole('button', {
-          name: 'Customers Actions',
-        })[0]!
+        screen.getAllByRole('button', {name: 'Customers Actions'})[0]!
       );
 
       await userEvent.click(screen.getByText(name));
@@ -1604,10 +1648,7 @@ describe('Customer Details', () => {
       await waitFor(() => {
         expect(migrateMock).toHaveBeenCalledWith(
           `/_admin/customers/${migrationOrg.slug}/billing-platform-migration/`,
-          expect.objectContaining({
-            method: 'POST',
-            data: {migrated: true},
-          })
+          expect.objectContaining({method: 'POST', data: {migrated: true}})
         );
       });
     });
@@ -1625,10 +1666,7 @@ describe('Customer Details', () => {
       await waitFor(() => {
         expect(unmigrateMock).toHaveBeenCalledWith(
           `/_admin/customers/${migrationOrg.slug}/billing-platform-migration/`,
-          expect.objectContaining({
-            method: 'POST',
-            data: {migrated: false},
-          })
+          expect.objectContaining({method: 'POST', data: {migrated: false}})
         );
       });
     });
@@ -1728,12 +1766,7 @@ describe('Customer Details', () => {
       await waitFor(() =>
         expect(apiMock).toHaveBeenCalledWith(
           `/customers/${organization.slug}/`,
-          expect.objectContaining({
-            method: 'PUT',
-            data: {
-              orgClose: true,
-            },
-          })
+          expect.objectContaining({method: 'PUT', data: {orgClose: true}})
         )
       );
     });
@@ -1748,11 +1781,7 @@ describe('Customer Details', () => {
         partner: {
           externalId: '123',
           name: 'test',
-          partnership: {
-            id: 'XX',
-            displayName: 'XX',
-            supportNote: '',
-          },
+          partnership: {id: 'XX', displayName: 'XX', supportNote: ''},
           isActive: true,
         },
       });
@@ -1792,13 +1821,7 @@ describe('Customer Details', () => {
       await waitFor(() =>
         expect(apiMock).toHaveBeenCalledWith(
           `/customers/${organization.slug}/refund-vercel/`,
-          expect.objectContaining({
-            method: 'POST',
-            data: {
-              guid: '123',
-              reason: 'test',
-            },
-          })
+          expect.objectContaining({method: 'POST', data: {guid: '123', reason: 'test'}})
         )
       );
     });
@@ -1811,11 +1834,7 @@ describe('Customer Details', () => {
         partner: {
           externalId: '123',
           name: 'test',
-          partnership: {
-            id: 'XX',
-            displayName: 'XX',
-            supportNote: '',
-          },
+          partnership: {id: 'XX', displayName: 'XX', supportNote: ''},
           isActive: true,
         },
       });
@@ -1844,11 +1863,7 @@ describe('Customer Details', () => {
         partner: {
           externalId: '123',
           name: 'test',
-          partnership: {
-            id: 'XX',
-            displayName: 'XX',
-            supportNote: '',
-          },
+          partnership: {id: 'XX', displayName: 'XX', supportNote: ''},
           isActive: true,
         },
       });
@@ -1873,14 +1888,8 @@ describe('Customer Details', () => {
   describe('fork customer', () => {
     beforeEach(() => {
       ConfigStore.set('localities', [
-        {
-          name: 'foo',
-          url: 'https://foo.example.com/api/0/',
-        },
-        {
-          name: 'bar',
-          url: 'https://bar.example.com/api/0/',
-        },
+        {name: 'foo', url: 'https://foo.example.com/api/0/'},
+        {name: 'bar', url: 'https://bar.example.com/api/0/'},
       ]);
     });
 
@@ -1899,16 +1908,8 @@ describe('Customer Details', () => {
           dateAdded: '2023-12-18T01:02:03:45.678Z',
           dateUpdated: '2023-12-18T02:02:03:45.678Z',
           uuid: 'd39f84fc-554a-4d7d-95b7-78f983bcba73',
-          creator: {
-            email: 'alice@example.com',
-            id: '2',
-            username: 'alice',
-          },
-          owner: {
-            email: 'alice@example.com',
-            id: '2',
-            username: 'alice',
-          },
+          creator: {email: 'alice@example.com', id: '2', username: 'alice'},
+          owner: {email: 'alice@example.com', id: '2', username: 'alice'},
           status: 'IN_PROGRESS',
           step: 'IMPORTING',
           provenanve: 'SAAS_TO_SAAS',
@@ -1935,11 +1936,11 @@ describe('Customer Details', () => {
 
       await userEvent.click(screen.getByText('Fork Customer'));
       await selectEvent.openMenu(
-        screen.getByRole('textbox', {name: 'Duplicate into Region'})
+        screen.getByRole('combobox', {name: 'Duplicate into Region'})
       );
       ['foo', 'bar'].forEach(step => expect(screen.getByText(step)).toBeInTheDocument());
       await selectEvent.select(
-        screen.getByRole('textbox', {name: 'Duplicate into Region'}),
+        screen.getByRole('combobox', {name: 'Duplicate into Region'}),
         'bar'
       );
 
@@ -1998,11 +1999,7 @@ describe('Customer Details', () => {
           `/customers/${cancelSubOrg.slug}/`,
           expect.objectContaining({
             method: 'PUT',
-            data: {
-              cancel: true,
-              cancelAtPeriodEnd: true,
-              applyBalance: true,
-            },
+            data: {cancel: true, cancelAtPeriodEnd: true, applyBalance: true},
           })
         );
       });
@@ -2010,10 +2007,7 @@ describe('Customer Details', () => {
   });
 
   describe('change plan', () => {
-    const sub = SubscriptionFixture({
-      organization,
-      plan: 'mm2_b_500k',
-    });
+    const sub = SubscriptionFixture({organization, plan: 'mm2_b_500k'});
 
     it('is enabled for NT customers', async () => {
       const Subscription = SubscriptionFixture({
@@ -2022,11 +2016,7 @@ describe('Customer Details', () => {
         partner: {
           externalId: '123',
           name: 'test',
-          partnership: {
-            id: 'NT',
-            displayName: 'NT',
-            supportNote: '',
-          },
+          partnership: {id: 'NT', displayName: 'NT', supportNote: ''},
           isActive: true,
         },
         sponsoredType: 'NT',
@@ -2051,9 +2041,7 @@ describe('Customer Details', () => {
 
       await screen.findByRole('heading', {name: 'Customers'});
       await userEvent.click(
-        screen.getAllByRole('button', {
-          name: 'Customers Actions',
-        })[0]!
+        screen.getAllByRole('button', {name: 'Customers Actions'})[0]!
       );
       expect(screen.getByTestId('changePlan')).toBeEnabled();
     });
@@ -2065,11 +2053,7 @@ describe('Customer Details', () => {
         partner: {
           externalId: '123',
           name: 'test',
-          partnership: {
-            id: 'XX',
-            displayName: 'XX',
-            supportNote: '',
-          },
+          partnership: {id: 'XX', displayName: 'XX', supportNote: ''},
           isActive: false,
         },
         sponsoredType: 'XX',
@@ -2082,10 +2066,7 @@ describe('Customer Details', () => {
         body: partnerSubscription,
       });
 
-      MockApiClient.addMockResponse({
-        url: `/customers/${sub.slug}/`,
-        body: sub,
-      });
+      MockApiClient.addMockResponse({url: `/customers/${sub.slug}/`, body: sub});
 
       render(<CustomerDetails />, {
         initialRouterConfig: {
@@ -2099,9 +2080,7 @@ describe('Customer Details', () => {
 
       await screen.findByRole('heading', {name: 'Customers'});
       await userEvent.click(
-        screen.getAllByRole('button', {
-          name: 'Customers Actions',
-        })[0]!
+        screen.getAllByRole('button', {name: 'Customers Actions'})[0]!
       );
       expect(screen.getByTestId('changePlan')).toBeEnabled();
     });
@@ -2113,11 +2092,7 @@ describe('Customer Details', () => {
         partner: {
           externalId: '123',
           name: 'test',
-          partnership: {
-            id: 'XX',
-            displayName: 'XX',
-            supportNote: '',
-          },
+          partnership: {id: 'XX', displayName: 'XX', supportNote: ''},
           isActive: true,
         },
         sponsoredType: 'XX',
@@ -2135,9 +2110,7 @@ describe('Customer Details', () => {
 
       await screen.findByRole('heading', {name: 'Customers'});
       await userEvent.click(
-        screen.getAllByRole('button', {
-          name: 'Customers Actions',
-        })[0]!
+        screen.getAllByRole('button', {name: 'Customers Actions'})[0]!
       );
 
       expect(screen.getByTestId('changePlan')).toHaveAttribute('aria-disabled', 'true');
@@ -2177,12 +2150,7 @@ describe('Customer Details', () => {
       await waitFor(() => {
         expect(updateMock).toHaveBeenCalledWith(
           `/customers/${trialOrg.slug}/`,
-          expect.objectContaining({
-            method: 'PUT',
-            data: {
-              endTrialEarly: true,
-            },
-          })
+          expect.objectContaining({method: 'PUT', data: {endTrialEarly: true}})
         );
       });
     });
@@ -2192,9 +2160,7 @@ describe('Customer Details', () => {
     const invoicedOrg = OrganizationFixture({slug: 'invoiced'});
     const onDemandInvoicedOrg = OrganizationFixture({slug: 'ondemand-invoiced'});
 
-    const mockBillingAdminUser = UserFixture({
-      permissions: new Set(['billing.admin']),
-    });
+    const mockBillingAdminUser = UserFixture({permissions: new Set(['billing.admin'])});
 
     it('does not render on-demand invoices actions when manually invoiced on-demand flag is True', async () => {
       ConfigStore.set('user', mockBillingAdminUser);
@@ -2267,12 +2233,7 @@ describe('Customer Details', () => {
       await waitFor(() =>
         expect(updateMock).toHaveBeenCalledWith(
           `/customers/${invoicedOrg.slug}/`,
-          expect.objectContaining({
-            method: 'PUT',
-            data: {
-              onDemandInvoiced: true,
-            },
-          })
+          expect.objectContaining({method: 'PUT', data: {onDemandInvoiced: true}})
         )
       );
     });
@@ -2318,12 +2279,7 @@ describe('Customer Details', () => {
       await waitFor(() =>
         expect(updateMock).toHaveBeenCalledWith(
           `/customers/${onDemandInvoicedOrg.slug}/`,
-          expect.objectContaining({
-            method: 'PUT',
-            data: {
-              onDemandInvoiced: false,
-            },
-          })
+          expect.objectContaining({method: 'PUT', data: {onDemandInvoiced: false}})
         )
       );
     });
@@ -2337,11 +2293,7 @@ describe('Customer Details', () => {
         partner: {
           externalId: '123',
           name: 'test',
-          partnership: {
-            id: 'XX',
-            displayName: 'XX',
-            supportNote: '',
-          },
+          partnership: {id: 'XX', displayName: 'XX', supportNote: ''},
           isActive: true,
         },
         sponsoredType: 'XX',
@@ -2368,7 +2320,7 @@ describe('Customer Details', () => {
 
       renderGlobalModal();
 
-      const selectSponsoredType = await screen.findByRole('textbox', {
+      const selectSponsoredType = await screen.findByRole('combobox', {
         name: 'Sponsored Type',
       });
       // Click for dropdown
@@ -2380,12 +2332,7 @@ describe('Customer Details', () => {
       await waitFor(() =>
         expect(apiMock).toHaveBeenCalledWith(
           `/customers/${organization.slug}/`,
-          expect.objectContaining({
-            method: 'PUT',
-            data: {
-              sponsoredType: 'open_source',
-            },
-          })
+          expect.objectContaining({method: 'PUT', data: {sponsoredType: 'open_source'}})
         )
       );
     });
@@ -2418,7 +2365,9 @@ describe('Customer Details', () => {
 
       renderGlobalModal();
 
-      await userEvent.click(await screen.findByRole('textbox', {name: 'Sponsored Type'}));
+      await userEvent.click(
+        await screen.findByRole('combobox', {name: 'Sponsored Type'})
+      );
       await userEvent.click(screen.getByTestId('remove'));
 
       await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
@@ -2426,19 +2375,13 @@ describe('Customer Details', () => {
       await waitFor(() =>
         expect(apiMock).toHaveBeenCalledWith(
           `/customers/${organization.slug}/`,
-          expect.objectContaining({
-            method: 'PUT',
-            data: {sponsoredType: null},
-          })
+          expect.objectContaining({method: 'PUT', data: {sponsoredType: null}})
         )
       );
     });
 
     it('cannot convert partner-type subscription to sponsored', async () => {
-      const partnerSubscription = SubscriptionFixture({
-        organization,
-        isPartner: true,
-      });
+      const partnerSubscription = SubscriptionFixture({organization, isPartner: true});
       setUpMocks(organization, partnerSubscription);
 
       render(<CustomerDetails />, {
@@ -2495,10 +2438,7 @@ describe('Customer Details', () => {
         await waitFor(() =>
           expect(updateMock).toHaveBeenCalledWith(
             `/customers/${organization.slug}/`,
-            expect.objectContaining({
-              method: 'PUT',
-              data: {[freeEventsKey]: 26000},
-            })
+            expect.objectContaining({method: 'PUT', data: {[freeEventsKey]: 26000}})
           )
         );
       }
@@ -2521,11 +2461,7 @@ describe('Customer Details', () => {
 
     renderGlobalModal();
 
-    await userEvent.click(
-      screen.getAllByRole('button', {
-        name: 'Customers Actions',
-      })[0]!
-    );
+    await userEvent.click(screen.getAllByRole('button', {name: 'Customers Actions'})[0]!);
 
     const freeEventsKey = getFreeEventsKey(DataCategory.REPLAYS);
     const updateMock = MockApiClient.addMockResponse({
@@ -2552,12 +2488,7 @@ describe('Customer Details', () => {
     await waitFor(() =>
       expect(updateMock).toHaveBeenCalledWith(
         `/customers/${organization.slug}/`,
-        expect.objectContaining({
-          method: 'PUT',
-          data: {
-            [freeEventsKey]: 50,
-          },
-        })
+        expect.objectContaining({method: 'PUT', data: {[freeEventsKey]: 50}})
       )
     );
   });
@@ -2578,11 +2509,7 @@ describe('Customer Details', () => {
 
     renderGlobalModal();
 
-    await userEvent.click(
-      screen.getAllByRole('button', {
-        name: 'Customers Actions',
-      })[0]!
-    );
+    await userEvent.click(screen.getAllByRole('button', {name: 'Customers Actions'})[0]!);
 
     const freeEventsKey = getFreeEventsKey(DataCategory.SPANS);
     const updateMock = MockApiClient.addMockResponse({
@@ -2609,12 +2536,7 @@ describe('Customer Details', () => {
     await waitFor(() =>
       expect(updateMock).toHaveBeenCalledWith(
         `/customers/${organization.slug}/`,
-        expect.objectContaining({
-          method: 'PUT',
-          data: {
-            [freeEventsKey]: 5_000_000,
-          },
-        })
+        expect.objectContaining({method: 'PUT', data: {[freeEventsKey]: 5_000_000}})
       )
     );
   });
@@ -2634,11 +2556,7 @@ describe('Customer Details', () => {
 
     renderGlobalModal();
 
-    await userEvent.click(
-      screen.getAllByRole('button', {
-        name: 'Customers Actions',
-      })[0]!
-    );
+    await userEvent.click(screen.getAllByRole('button', {name: 'Customers Actions'})[0]!);
 
     const item = screen.queryByTestId(`gift-${DataCategory.SPANS_INDEXED}`);
     expect(item).not.toBeInTheDocument();
@@ -2660,11 +2578,7 @@ describe('Customer Details', () => {
 
     renderGlobalModal();
 
-    await userEvent.click(
-      screen.getAllByRole('button', {
-        name: 'Customers Actions',
-      })[0]!
-    );
+    await userEvent.click(screen.getAllByRole('button', {name: 'Customers Actions'})[0]!);
 
     const freeEventsKey = getFreeEventsKey(DataCategory.MONITOR_SEATS);
     const updateMock = MockApiClient.addMockResponse({
@@ -2691,20 +2605,13 @@ describe('Customer Details', () => {
     await waitFor(() =>
       expect(updateMock).toHaveBeenCalledWith(
         `/customers/${organization.slug}/`,
-        expect.objectContaining({
-          method: 'PUT',
-          data: {
-            [freeEventsKey]: 50,
-          },
-        })
+        expect.objectContaining({method: 'PUT', data: {[freeEventsKey]: 50}})
       )
     );
   });
 
   describe('adjust contract end dates', () => {
-    const mockBillingAdminUser = UserFixture({
-      permissions: new Set(['billing.admin']),
-    });
+    const mockBillingAdminUser = UserFixture({permissions: new Set(['billing.admin'])});
 
     beforeEach(() => {
       ConfigStore.set('user', mockBillingAdminUser);
@@ -2782,12 +2689,7 @@ describe('Customer Details', () => {
       await waitFor(() =>
         expect(apiMock).toHaveBeenCalledWith(
           `/customers/${suspendedOrg.slug}/`,
-          expect.objectContaining({
-            method: 'PUT',
-            data: {
-              suspended: false,
-            },
-          })
+          expect.objectContaining({method: 'PUT', data: {suspended: false}})
         )
       );
     });
@@ -2819,10 +2721,10 @@ describe('Customer Details', () => {
         screen.getByText('This account was reported as fraudulent')
       ).toBeInTheDocument();
 
-      await userEvent.click(
-        screen.getByRole('radio', {
-          name: 'Fraudulent',
-        })
+      await userEvent.click(screen.getByRole('radio', {name: /^Fraudulent/}));
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Notes'}),
+        'Chargeback reported'
       );
 
       await userEvent.click(screen.getByRole('button', {name: 'Suspend Account'}));
@@ -2837,6 +2739,7 @@ describe('Customer Details', () => {
             data: {
               suspended: true,
               suspensionReason: 'fraud',
+              notes: 'Chargeback reported',
             },
           })
         );
@@ -2870,11 +2773,7 @@ describe('Customer Details', () => {
         screen.getByText('This account has been suspended for security or abuse reasons')
       ).toBeInTheDocument();
 
-      await userEvent.click(
-        screen.getByRole('radio', {
-          name: 'Security/Abuse',
-        })
-      );
+      await userEvent.click(screen.getByRole('radio', {name: /^Security\/Abuse/}));
 
       await userEvent.click(screen.getByRole('button', {name: 'Suspend Account'}));
 
@@ -2883,13 +2782,150 @@ describe('Customer Details', () => {
           `/customers/${organization.slug}/`,
           expect.objectContaining({
             method: 'PUT',
-            data: {
-              suspended: true,
-              suspensionReason: 'security_abuse',
-            },
+            data: {suspended: true, suspensionReason: 'security_abuse'},
           })
         );
       });
+    });
+  });
+
+  describe('suspend account validation', () => {
+    it('prevents duplicate submissions and closes after a successful suspension', async () => {
+      setUpMocks(organization, {isSuspended: false});
+
+      const response = Promise.withResolvers<void>();
+      const apiMock = MockApiClient.addMockResponse({
+        url: `/customers/${organization.slug}/`,
+        method: 'PUT',
+        body: organization,
+        asyncDelay: response.promise,
+      });
+
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${organization.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization,
+      });
+
+      await openCustomerActions();
+      renderGlobalModal();
+      await userEvent.click(screen.getByText('Suspend Account'));
+      await userEvent.click(screen.getByRole('radio', {name: /^Fraudulent/}));
+
+      const submitButton = screen.getByRole('button', {name: 'Suspend Account'});
+      await userEvent.click(submitButton);
+
+      expect(submitButton).toBeDisabled();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      await userEvent.click(submitButton);
+      expect(apiMock).toHaveBeenCalledTimes(1);
+
+      response.resolve();
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(apiMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the modal open after a failed suspension and allows retrying', async () => {
+      setUpMocks(organization, {isSuspended: false});
+
+      const errorMessage = jest.spyOn(toast, 'error');
+      MockApiClient.addMockResponse({
+        url: `/customers/${organization.slug}/`,
+        method: 'PUT',
+        statusCode: 400,
+        body: {detail: 'Unable to suspend account'},
+      });
+
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${organization.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization,
+      });
+
+      await openCustomerActions();
+      renderGlobalModal();
+      await userEvent.click(screen.getByText('Suspend Account'));
+      await userEvent.click(screen.getByRole('radio', {name: /^Fraudulent/}));
+      await userEvent.click(screen.getByRole('button', {name: 'Suspend Account'}));
+
+      await waitFor(() =>
+        expect(errorMessage).toHaveBeenCalledWith('Unable to suspend account')
+      );
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.getByRole('radio', {name: /^Fraudulent/})).toBeChecked();
+      expect(screen.getByRole('button', {name: 'Suspend Account'})).toBeEnabled();
+
+      MockApiClient.addMockResponse({
+        url: `/customers/${organization.slug}/`,
+        method: 'PUT',
+        body: organization,
+      });
+      await userEvent.click(screen.getByRole('button', {name: 'Suspend Account'}));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('shows an error when no reason is selected', async () => {
+      setUpMocks(organization, {isSuspended: false});
+
+      const apiMock = MockApiClient.addMockResponse({
+        url: `/customers/${organization.slug}/`,
+        method: 'PUT',
+        body: organization,
+      });
+
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${organization.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization,
+      });
+
+      await openCustomerActions();
+      renderGlobalModal();
+      await userEvent.click(screen.getByText('Suspend Account'));
+
+      const confirmButton = screen.getByRole('button', {name: 'Suspend Account'});
+      expect(confirmButton).toBeEnabled();
+      await userEvent.click(confirmButton);
+
+      expect(await screen.findByText('Select a suspension reason')).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(apiMock).not.toHaveBeenCalled();
+    });
+
+    it('does not suspend while the ticket URL is invalid', async () => {
+      setUpMocks(organization, {isSuspended: false});
+
+      const apiMock = MockApiClient.addMockResponse({
+        url: `/customers/${organization.slug}/`,
+        method: 'PUT',
+        body: organization,
+      });
+
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${organization.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization,
+      });
+
+      await openCustomerActions();
+      renderGlobalModal();
+      await userEvent.click(screen.getByText('Suspend Account'));
+
+      await userEvent.click(screen.getByRole('radio', {name: /^Fraudulent/}));
+      await userEvent.type(screen.getByRole('textbox', {name: 'TicketURL'}), 'abc');
+      await userEvent.click(screen.getByRole('button', {name: 'Suspend Account'}));
+
+      expect(await screen.findByText('Invalid ticket URL')).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(apiMock).not.toHaveBeenCalled();
     });
   });
 
@@ -2929,9 +2965,7 @@ describe('Customer Details', () => {
 
     it('does not show option when feature flag is missing', async () => {
       // Set up organization without the feature flag
-      const orgWithoutDeleteFeature = OrganizationFixture({
-        features: [],
-      });
+      const orgWithoutDeleteFeature = OrganizationFixture({features: []});
       setUpMocks(orgWithoutDeleteFeature);
 
       render(<CustomerDetails />, {

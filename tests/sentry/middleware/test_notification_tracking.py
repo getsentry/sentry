@@ -67,13 +67,12 @@ class NotificationTrackingMiddlewareTest(TestCase):
             event,
         )
 
-    def test_legacy_alert(self, mock_record: mock.MagicMock) -> None:
+    def test_legacy_referrer(self, mock_record: mock.MagicMock) -> None:
         self.login_as(self.user)
 
         self.client.get(self.issue_path(referrer="slack"))
 
-        [event] = _engagements(mock_record)
-        assert (event.source, event.category, event.provider) == ("issue", "issue", "slack")
+        assert _engagements(mock_record) == []
 
     def test_login_return(self, mock_record: mock.MagicMock) -> None:
         self.user.set_password("password")
@@ -102,6 +101,34 @@ class NotificationTrackingMiddlewareTest(TestCase):
         self.client.get(self.issue_path())
 
         assert len(_engagements(mock_record)) == 1
+
+    def test_page_reached_from_tracked_page_is_not_recorded(
+        self, mock_record: mock.MagicMock
+    ) -> None:
+        self.login_as(self.user)
+        query = urlencode(
+            {"referrer": "activity-assigned-email", "notification_uuid": self.notification_uuid}
+        )
+
+        response = self.client.get(
+            f"/organizations/{self.organization.slug}/explore/traces/trace/abc/?{query}",
+            HTTP_REFERER=f"http://testserver{self.issue_path()}",
+        )
+
+        assert response.status_code == 200
+        assert _engagements(mock_record) == []
+
+    def test_referer_from_another_notification(self, mock_record: mock.MagicMock) -> None:
+        self.login_as(self.user)
+        other_query = urlencode({"referrer": "issue-slack", "notification_uuid": str(uuid4())})
+
+        self.client.get(
+            self.issue_path(),
+            HTTP_REFERER=f"http://testserver/organizations/{self.organization.slug}/issues/456/?{other_query}",
+        )
+
+        [event] = _engagements(mock_record)
+        assert event.notification_uuid == self.notification_uuid
 
     def test_customer_domain(self, mock_record: mock.MagicMock) -> None:
         self.login_as(self.user)
@@ -188,7 +215,7 @@ class NotificationTrackingApiGatewayTest(ApiGatewayTestCase):
         self.create_member(user=self.user, organization=self.organization)
 
     def path(self, endpoint: str) -> str:
-        query = urlencode({"referrer": "slack", "notification_uuid": str(uuid4())})
+        query = urlencode({"referrer": "issue-slack", "notification_uuid": str(uuid4())})
         return f"/organizations/{self.organization.slug}/{endpoint}/?{query}"
 
     @responses.activate

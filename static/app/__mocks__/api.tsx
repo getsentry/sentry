@@ -7,7 +7,6 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 const RealApi = jest.requireActual<typeof ApiNamespace>('sentry/api');
 
 export const initApiClientErrorHandling = RealApi.initApiClientErrorHandling;
-export const hasProjectBeenRenamed = RealApi.hasProjectBeenRenamed;
 
 const respond = (
   asyncDelay: AsyncDelay,
@@ -201,9 +200,6 @@ class Client implements ApiNamespace.Client {
     const asyncDelay = Client.asyncDelay;
 
     return (...args: T) => {
-      if ((RealApi.hasProjectBeenRenamed as any)(...args)) {
-        return;
-      }
       respond(asyncDelay, func, ...args);
     };
   }
@@ -281,20 +277,11 @@ class Client implements ApiNamespace.Client {
             responseText: JSON.stringify(body),
             responseJSON: body,
           },
-          {
-            overrideMimeType: () => {},
-            abort: () => {},
-            then: () => {},
-            error: () => {},
-          }
+          {overrideMimeType: () => {}, abort: () => {}, then: () => {}, error: () => {}}
         );
 
         this.handleRequestError(
-          {
-            id: '1234',
-            path: url,
-            requestOptions: options,
-          },
+          {id: '1234', path: url, requestOptions: options},
           errorResponse as any,
           'error',
           'error'

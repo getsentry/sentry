@@ -64,7 +64,13 @@ const LINK_STATUS_PARAMS = new Set(['is_error', 'empty_results']);
 // Code Mode's tool names cover every action it can take, so "Used sentry_api_execute tool" names
 // nothing. These rows are built from the calls the execute reported instead; the tool's own label
 // is never rendered, and a call that produced nothing to show renders no row at all.
-export const CODE_MODE_TOOLS = new Set(['sentry_api_execute', 'sentry_api_search']);
+// The short names are the MCP server's and Seer's agent harness's, which Explorer may adopt.
+export const CODE_MODE_TOOLS = new Set([
+  'sentry_api_execute',
+  'sentry_api_search',
+  'execute',
+  'search',
+]);
 
 // Which `ResourceKind` glyph a call row's reference chip shows, keyed by the `links.tsx` rule id
 // that resolved it (`linkKind`) — not every rule has a Telemetry Icons entry (`get_project_details`
@@ -516,10 +522,7 @@ export function ToolCallList({block, latestTodos, getPageReferrer}: ToolCallList
           })
           // Reported rather than deleted — a row should never disappear for want of wording — but
           // given a generic label, since a raw route reads worse than no row at all.
-          .map(row => ({
-            ...row,
-            label: row.label ?? fallbackCallLabel(row.record),
-          }));
+          .map(row => ({...row, label: row.label ?? fallbackCallLabel(row.record)}));
 
         const residualNavItems = navItems.filter(
           item => !claimedLinkKinds.has(item.kind)
@@ -594,7 +597,7 @@ export function ToolCallList({block, latestTodos, getPageReferrer}: ToolCallList
                     url: toolUrl,
                     failure: failureTooltip,
                     // Only the first classic row shows the block status; call rows carry their own.
-                    // oxlint-disable-next-line react/todo
+                    // oxlint-disable-next-line react/immutability
                     status: ++rendered === 1 ? blockStatus : undefined,
                   }}
                   onLinkClick={handleLinkClick}

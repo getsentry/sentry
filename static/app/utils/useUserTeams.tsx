@@ -1,10 +1,10 @@
 import {useEffect, useMemo} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {useStore} from 'zustand';
+import {useShallow} from 'zustand/react/shallow';
 
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {TeamStore} from 'sentry/stores/teamStore';
-import {useLegacyStore} from 'sentry/stores/useLegacyStore';
 import type {Team} from 'sentry/types/organization';
 
 import {apiOptions} from './api/apiOptions';
@@ -34,7 +34,14 @@ function buildUserTeamsApiOptions(orgSlug: string) {
  */
 export function useUserTeams(): UseTeamsResult {
   const organization = useStore(OrganizationStore, state => state.organization);
-  const storeState = useLegacyStore(TeamStore);
+  const storeState = useStore(
+    TeamStore,
+    useShallow(state => ({
+      loadedUserTeams: state.loadedUserTeams,
+      loading: state.loading,
+      teams: state.teams,
+    }))
+  );
 
   // Wait until the store has loaded to start fetching
   const shouldConsiderFetching = !!organization?.slug && !storeState.loading;
@@ -42,22 +49,21 @@ export function useUserTeams(): UseTeamsResult {
   const hasMissing = !storeState.loadedUserTeams;
   const queryEnabled = shouldConsiderFetching && hasMissing;
 
-  const {
-    data: additionalTeams = [],
-    isPending,
-    isError,
-  } = useQuery({
+  const {data: additionalTeams, isError} = useQuery({
     ...buildUserTeamsApiOptions(organization?.slug ?? ''),
 
     enabled: queryEnabled,
   });
 
-  // Save fetched teams to the team store
+  // Save fetched teams to the team store. An empty list still marks the user's
+  // teams as loaded, or the hook would report loading forever for a user with
+  // no teams. Depending on queryEnabled refills the store from cached data
+  // after a store reset, when the data reference does not change.
   useEffect(() => {
-    if (additionalTeams.length > 0) {
+    if (queryEnabled && additionalTeams) {
       TeamStore.loadUserTeams(additionalTeams);
     }
-  }, [additionalTeams]);
+  }, [queryEnabled, additionalTeams]);
 
   const isSuperuser = isActiveSuperuser();
   const isOrgOwner = organization?.access.includes('org:admin');
@@ -69,7 +75,10 @@ export function useUserTeams(): UseTeamsResult {
 
   return {
     teams,
-    isLoading: queryEnabled ? isPending : storeState.loading,
+    // `teams` comes from the store, which the effect above fills one render
+    // after the request settles. Stay loading until then, so callers never
+    // decide from the stale list.
+    isLoading: queryEnabled ? !isError : storeState.loading,
     isError: queryEnabled ? isError : null,
   };
 }

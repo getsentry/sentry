@@ -25,6 +25,7 @@ from sentry.api.serializers.models.team import (
     TeamSCIMSerializer,
 )
 from sentry.apidocs.constants import (
+    RESPONSE_BAD_REQUEST,
     RESPONSE_FORBIDDEN,
     RESPONSE_NOT_FOUND,
     RESPONSE_SUCCESS,
@@ -259,6 +260,7 @@ class OrganizationSCIMTeamIndex(SCIMEndpoint):
         request=SCIMTeamRequestBodySerializer,
         responses={
             201: TeamSCIMSerializer,
+            400: RESPONSE_BAD_REQUEST,
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
@@ -337,6 +339,8 @@ class OrganizationSCIMTeamDetails(SCIMEndpoint, TeamDetailsEndpoint):
         "PUT": ApiPublishStatus.EXPERIMENTAL,
         "PATCH": ApiPublishStatus.PUBLIC,
     }
+    # Not checked against this endpoint's handler, so don't inherit the parent's.
+    project_scope = {}
     idempotent_methods = frozenset()
     permission_classes = (OrganizationSCIMTeamPermission,)
     _allow_idp_changes = True
@@ -509,7 +513,7 @@ class OrganizationSCIMTeamDetails(SCIMEndpoint, TeamDetailsEndpoint):
                 organizationmember_id=cast("str | int", member_id),
             )
             .select_related("organizationmember")
-            .first()
+            .get_or_none()
         )
         if omt is not None:
             self._remove_members_operation(request, [omt], team)
@@ -577,6 +581,7 @@ class OrganizationSCIMTeamDetails(SCIMEndpoint, TeamDetailsEndpoint):
         request=SCIMTeamPatchRequestSerializer,
         responses={
             204: RESPONSE_SUCCESS,
+            400: RESPONSE_BAD_REQUEST,
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,

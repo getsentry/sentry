@@ -74,10 +74,8 @@ function ProjectBadge({
 
   if (!disableLink && organization?.slug) {
     const defaultTo =
-      makeProjectsPathname({
-        path: `/${project.slug}/`,
-        organization,
-      }) + (project.id ? `?project=${project.id}` : '');
+      makeProjectsPathname({path: `/${project.slug}/`, organization}) +
+      (project.id ? `?project=${project.id}` : '');
 
     return (
       <StyledLink
@@ -102,4 +100,5 @@ const StyledLink = styled(Link)`
   }
 `;
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default memo(ProjectBadge);

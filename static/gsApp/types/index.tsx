@@ -2,6 +2,7 @@ import type {StripeConstructor} from '@stripe/stripe-js';
 
 import type {DATA_CATEGORY_INFO} from 'sentry/constants';
 import type {DataCategory, DataCategoryInfo} from 'sentry/types/core';
+import type {Project} from 'sentry/types/project';
 
 declare global {
   interface Window {
@@ -131,13 +132,7 @@ export type AddOn = AddOnCategoryInfo & {
 
 type AddOns = Partial<Record<AddOnCategory, AddOn>>;
 
-// how addons are represented in the checkout form data
-export type CheckoutAddOns = Partial<Record<AddOnCategory, Pick<AddOn, 'enabled'>>>;
-
-type RetentionSettings = {
-  downsampled: number | null;
-  standard: number | null;
-};
+type RetentionSettings = {downsampled: number | null; standard: number | null};
 
 export type Plan = {
   addOnCategories: Partial<Record<AddOnCategory, AddOnCategoryInfo>>;
@@ -173,11 +168,7 @@ export type Plan = {
   categoryDisplayNames?: Partial<
     Record<
       DataCategory | string,
-      {
-        plural: string;
-        singular: string;
-        unitType?: 'microCents';
-      }
+      {plural: string; singular: string; unitType?: 'microCents'}
     >
   >;
 };
@@ -213,11 +204,7 @@ type Partner = {
   externalId: string;
   isActive: boolean;
   name: string;
-  partnership: {
-    displayName: string;
-    id: string;
-    supportNote: string;
-  };
+  partnership: {displayName: string; id: string; supportNote: string};
 };
 
 export enum BillingType {
@@ -236,9 +223,7 @@ export type SharedOnDemandBudget = {
   sharedMaxBudget: number;
 };
 
-type SharedOnDemandBudgetWithSpends = SharedOnDemandBudget & {
-  onDemandSpendUsed: number;
-};
+type SharedOnDemandBudgetWithSpends = SharedOnDemandBudget & {onDemandSpendUsed: number};
 
 export type PerCategoryOnDemandBudget = {
   budgetMode: OnDemandBudgetMode.PER_CATEGORY;
@@ -251,9 +236,7 @@ type PerCategoryOnDemandBudgetWithSpends = PerCategoryOnDemandBudget & {
 
 export type OnDemandBudgets = SharedOnDemandBudget | PerCategoryOnDemandBudget;
 
-type OnDemandBudgetsEnabled = {
-  enabled: boolean;
-};
+type OnDemandBudgetsEnabled = {enabled: boolean};
 
 type OnDemandBudgetsWithSpends =
   | SharedOnDemandBudgetWithSpends
@@ -295,13 +278,7 @@ export type Subscription = {
   // Event details
   dateJoined: string;
   effectiveRetentions: Partial<
-    Record<
-      'span' | 'log' | 'traceMetric',
-      {
-        downsampled: number;
-        standard: number;
-      }
-    >
+    Record<'span' | 'log' | 'traceMetric', {downsampled: number; standard: number}>
   >;
   // GDPR Info
   gdprDetails: GDPRDetails | null;
@@ -386,10 +363,7 @@ export type Subscription = {
   msaUpdatedForDataConsent?: boolean;
   onDemandBudgets?: SubscriptionOnDemandBudgets;
   onDemandInvoicedManual?: boolean | null;
-  orgStatus?: {
-    id: string;
-    name: string;
-  };
+  orgStatus?: {id: string; name: string};
 
   owner?: {email: string; name: string};
   productTrials?: ProductTrial[];
@@ -405,10 +379,7 @@ export type Subscription = {
   stripeCustomerID?: string;
 };
 
-export type Feature = {
-  description: string;
-  name: string;
-};
+export type Feature = {description: string; name: string};
 
 export type BillingConfig = {
   annualDiscount: number;
@@ -464,16 +435,9 @@ type StructuredAddress = {
   region: string | null;
 };
 
-type TaxNumberName = {
-  taxId: string;
-  taxIdName: string;
-};
+type TaxNumberName = {taxId: string; taxIdName: string};
 
-type SentryTaxIds = TaxNumberName & {
-  region?: TaxNumberName & {
-    code: string;
-  };
-};
+type SentryTaxIds = TaxNumberName & {region?: TaxNumberName & {code: string}};
 
 export type Charge = {
   amount: number;
@@ -486,6 +450,11 @@ export type Charge = {
   isRefunded: boolean;
   stripeID: string | null;
 };
+
+/**
+ * What a receipt paid for.
+ */
+export type ReceiptType = 'subscription' | 'payg' | 'seer_token' | 'credit_grant';
 
 export type InvoiceBase = StructuredAddress & {
   amount: number;
@@ -502,19 +471,19 @@ export type InvoiceBase = StructuredAddress & {
   isPaid: boolean;
   isRefunded: boolean;
   nextChargeAttempt: string | null;
-  receipt: {
-    url: string;
-  };
+  receipt: {url: string};
   sentryTaxIds: SentryTaxIds | null;
   taxNumber: string | null;
   type: string | null;
   /**
+   * Only the receipts list returns this. Null when the API can't tell what the
+   * receipt paid for.
+   */
+  receiptType?: ReceiptType | null;
+  /**
    * Usage exports for the period (billing history or platform contract) the receipt bills usage for.
    */
-  usageCsvLinks?: {
-    csv: string;
-    csvPerProject: string;
-  } | null;
+  usageCsvLinks?: {csv: string; csvPerProject: string} | null;
 };
 
 export type Invoice = InvoiceBase & {
@@ -534,19 +503,12 @@ export type Invoice = InvoiceBase & {
   items: InvoiceItem[];
   periodEnd: string | null;
   periodStart: string | null;
-  sender: {
-    address: string[];
-    name: string;
-  };
+  sender: {address: string[]; name: string};
 };
 
 type InvoiceItemData = {period?: any; plan?: any; quantity?: any};
 
-type BaseInvoiceItem = {
-  amount: number;
-  description: string;
-  type: InvoiceItemType;
-};
+type BaseInvoiceItem = {amount: number; description: string; type: InvoiceItemType};
 
 export type InvoiceItem = BaseInvoiceItem & {
   data: InvoiceItemData;
@@ -712,6 +674,16 @@ export enum InvoiceStatus {
   AWAITING_PAYMENT = 'awaiting payment',
 }
 
+/**
+ * Tags on the billing platform line item behind a category.
+ */
+export enum LineItemTag {
+  /**
+   * The line item bills Seer usage by LLM tokens (Seer credits).
+   */
+  GEN_AI_USAGE = 'gen_ai_usage',
+}
+
 export type BillingMetricHistory = {
   /**
    * Category name (e.g. "errors")
@@ -735,6 +707,10 @@ export type BillingMetricHistory = {
   usageExceeded: boolean;
   isDisabled?: boolean;
   retention?: {downsampled: number | null; standard: number | null};
+  /**
+   * Tags on the billing platform line item. Empty on legacy plans.
+   */
+  tags?: string[];
 };
 
 export type BillingHistory = {
@@ -742,10 +718,7 @@ export type BillingHistory = {
   hadCustomDynamicSampling: boolean;
   id: string;
   isCurrent: boolean;
-  links: {
-    csv: string;
-    csvPerProject: string;
-  };
+  links: {csv: string; csvPerProject: string};
   onDemandBudgetMode: OnDemandBudgetMode;
   onDemandMaxSpend: number;
   onDemandSpend: number;
@@ -958,11 +931,7 @@ export type Policy = {
   version: string | null;
 };
 
-type PolicyFile = {
-  checksum: string;
-  name: string;
-  size: number;
-};
+type PolicyFile = {checksum: string; name: string; size: number};
 
 export type PolicyRevision = {
   createdAt: string;
@@ -1035,4 +1004,15 @@ export type BillingSeatAssignment = {
   projectId: number;
   seatIdentifier: string;
   status: SeatStatus;
+};
+
+/**
+ * A manual ingestion pause, as returned by `/_admin/customers/{org}/pauses/`.
+ */
+export type ManualPause = {
+  category: string | null;
+  dateCreated: string;
+  id: string;
+  project: Pick<Project, 'id' | 'slug'> | null;
+  reason: string;
 };

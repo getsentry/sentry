@@ -20,7 +20,6 @@ const defaultData: TableDataRow = {
   'percentile(measurements.fcp, 0.5)': 1234,
   // @ts-expect-error TODO: Fix this type
   'error.handled': [null],
-  // @ts-expect-error TODO: Fix this type
   'error.type': [
     'ServerException',
     'ClickhouseError',
@@ -44,7 +43,7 @@ function ExampleCellAction({
   data?: TableDataRow;
   handleCellAction?: (
     action: Actions,
-    value: string | number | null[] | string[] | null
+    value: string | number | null[] | string[] | null | undefined
   ) => void;
   pin?: React.ReactNode;
 }) {
@@ -246,9 +245,7 @@ describe('Discover -> CellAction', () => {
 
     it('exclude button appends exclusions', async () => {
       const excludeView = EventView.fromLocation(
-        LocationFixture({
-          query: {...location.query, query: '!transaction:nope'},
-        })
+        LocationFixture({query: {...location.query, query: '!transaction:nope'}})
       );
       render(
         <ExampleCellAction eventView={excludeView} handleCellAction={handleCellAction} />
@@ -318,12 +315,7 @@ describe('Discover -> CellAction', () => {
 
     it('does not offer link actions for wildcard URLs', async () => {
       const urlView = EventView.fromLocation(
-        LocationFixture({
-          query: {
-            ...location.query,
-            field: ['url'],
-          },
-        })
+        LocationFixture({query: {...location.query, field: ['url']}})
       );
 
       render(
@@ -348,12 +340,7 @@ describe('Discover -> CellAction', () => {
 
     it('does not offer open link for invalid external anchors', async () => {
       const urlView = EventView.fromLocation(
-        LocationFixture({
-          query: {
-            ...location.query,
-            field: ['url'],
-          },
-        })
+        LocationFixture({query: {...location.query, field: ['url']}})
       );
       const wildcardUrl = 'http://*/v1/api/auth/register';
 
@@ -379,12 +366,7 @@ describe('Discover -> CellAction', () => {
 
     it('keeps external links in the cell without duplicate menu actions', async () => {
       const urlView = EventView.fromLocation(
-        LocationFixture({
-          query: {
-            ...location.query,
-            field: ['url'],
-          },
-        })
+        LocationFixture({query: {...location.query, field: ['url']}})
       );
       const fullUrl = 'https://example.com/v1/api/auth/register';
 
@@ -454,11 +436,7 @@ describe('Discover -> CellAction', () => {
           eventView={view}
           handleCellAction={handleCellAction}
           columnIndex={7}
-          data={{
-            ...defaultData,
-            // @ts-expect-error TODO: Fix this type
-            'error.handled': ['0'],
-          }}
+          data={{...defaultData, 'error.handled': ['0']}}
         />
       );
       await openMenu();
@@ -501,11 +479,7 @@ describe('Discover -> CellAction', () => {
           eventView={view}
           handleCellAction={handleCellAction}
           column={arrayColumn}
-          data={{
-            ...defaultData,
-            // @ts-expect-error TODO: Fix this type
-            'tags[my.tags,array]': ['foo', 'bar'],
-          }}
+          data={{...defaultData, 'tags[my.tags,array]': ['foo', 'bar']}}
         />
       );
       await openMenu();
@@ -538,11 +512,7 @@ describe('Discover -> CellAction', () => {
           eventView={view}
           handleCellAction={handleCellAction}
           column={arrayColumn}
-          data={{
-            ...defaultData,
-            // @ts-expect-error TODO: Fix this type
-            'tags[my.tags,array]': null,
-          }}
+          data={{...defaultData, 'tags[my.tags,array]': null}}
         />
       );
       await openMenu();
@@ -642,7 +612,6 @@ describe('Discover -> CellAction', () => {
           eventView={view}
           handleCellAction={handleCellAction}
           columnIndex={3}
-          // @ts-expect-error TODO: Fix this type
           data={{...defaultData, release: null}}
         />
       );
@@ -683,11 +652,7 @@ describe('Discover -> CellAction', () => {
           eventView={view}
           handleCellAction={handleCellAction}
           columnIndex={5}
-          data={{
-            ...defaultData,
-            // @ts-expect-error TODO: Fix this type
-            'measurements.fcp': null,
-          }}
+          data={{...defaultData, 'measurements.fcp': null}}
         />
       );
       await openMenu();
@@ -730,11 +695,7 @@ describe('Discover -> CellAction', () => {
           eventView={view}
           handleCellAction={handleCellAction}
           columnIndex={6}
-          data={{
-            ...defaultData,
-            // @ts-expect-error TODO: Fix this type
-            'percentile(measurements.fcp, 0.5)': null,
-          }}
+          data={{...defaultData, 'percentile(measurements.fcp, 0.5)': null}}
         />
       );
       expect(screen.queryByRole('button', {name: 'Actions'})).not.toBeInTheDocument();
@@ -776,10 +737,7 @@ describe('updateQuery()', () => {
     name: 'a',
     type: 'number',
     isSortable: false,
-    column: {
-      kind: 'field',
-      field: 'a',
-    },
+    column: {kind: 'field', field: 'a'},
     width: -1,
   };
 
@@ -788,22 +746,16 @@ describe('updateQuery()', () => {
     name: 'b',
     type: 'number',
     isSortable: false,
-    column: {
-      kind: 'field',
-      field: 'b',
-    },
+    column: {kind: 'field', field: 'b'},
     width: -1,
   };
 
   it('modifies the query with has/!has', () => {
     let results = new MutableSearch([]);
-    // @ts-expect-error TODO: Fix this type
     updateQuery(results, Actions.ADD, columnA, null);
     expect(results.formatString()).toBe('!has:a');
-    // @ts-expect-error TODO: Fix this type
     updateQuery(results, Actions.EXCLUDE, columnA, null);
     expect(results.formatString()).toBe('has:a');
-    // @ts-expect-error TODO: Fix this type
     updateQuery(results, Actions.ADD, columnA, null);
     expect(results.formatString()).toBe('!has:a');
 

@@ -14,10 +14,7 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import {Broadcasts} from 'admin/views/broadcasts';
 
 function renderMockRequests() {
-  MockApiClient.addMockResponse({
-    url: '/broadcasts/?show=all',
-    body: [],
-  });
+  MockApiClient.addMockResponse({url: '/broadcasts/?show=all', body: []});
 }
 
 describe('Broadcasts', () => {
@@ -28,11 +25,7 @@ describe('Broadcasts', () => {
   });
 
   it('renders', async () => {
-    ConfigStore.loadInitialData(
-      ConfigFixture({
-        user: mockUser,
-      })
-    );
+    ConfigStore.loadInitialData(ConfigFixture({user: mockUser}));
 
     renderMockRequests();
 
@@ -43,8 +36,8 @@ describe('Broadcasts', () => {
     await userEvent.click(screen.getByText('New Broadcast'));
 
     expect(await screen.findByRole('textbox', {name: 'Image URL'})).toBeInTheDocument();
-    expect(screen.getByRole('textbox', {name: 'Category'})).toBeInTheDocument();
-    expect(screen.getByRole('textbox', {name: 'Product'})).toBeInTheDocument();
+    expect(screen.getByRole('combobox', {name: 'Category'})).toBeInTheDocument();
+    expect(screen.getByRole('combobox', {name: 'Product'})).toBeInTheDocument();
     expect(screen.queryByRole('textbox', {name: 'CTA'})).not.toBeInTheDocument();
   });
 
@@ -67,10 +60,10 @@ describe('Broadcasts', () => {
       screen.getByRole('textbox', {name: 'Link'}),
       'https://example.com'
     );
-    await userEvent.click(screen.getByRole('textbox', {name: 'Category'}));
+    await userEvent.click(screen.getByRole('combobox', {name: 'Category'}));
     await userEvent.click(screen.getByText('Announcement'));
     await userEvent.click(screen.getByLabelText('Clear choices'));
-    await userEvent.click(screen.getByRole('textbox', {name: 'Region'}));
+    await userEvent.click(screen.getByRole('combobox', {name: 'Region'}));
     await userEvent.click(screen.getByText('US'));
     await userEvent.click(screen.getByLabelText('Clear choices'));
     await userEvent.clear(screen.getByLabelText('Expires At'));

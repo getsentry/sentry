@@ -9,6 +9,7 @@ from sentry.models.files.file import File
 from sentry.models.release import Release
 from sentry.models.releasefile import ARTIFACT_INDEX_FILENAME, ReleaseFile
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.datetime import before_now
 
 
 class ReleaseFilesListTest(APITestCase):
@@ -242,6 +243,30 @@ class ReleaseFilesListTest(APITestCase):
         assert len(response.data) == 1
         assert response.data[0]["name"] == "~/index.js.map"
 
+    def test_listing_does_not_renew_date_accessed(self) -> None:
+        releasefile = self.create_release_file(
+            release_id=self.release.id,
+            file=self.create_file(name="application.js", type="release.file"),
+        )
+        date_accessed = before_now(days=60)
+        ReleaseFile.objects.filter(id=releasefile.id).update(date_accessed=date_accessed)
+
+        self.login_as(user=self.user)
+        url = reverse(
+            "sentry-api-0-project-release-files",
+            kwargs={
+                "organization_id_or_slug": self.project.organization.slug,
+                "project_id_or_slug": self.project.slug,
+                "version": self.release.version,
+            },
+        )
+        response = self.client.get(url)
+
+        assert response.status_code == 200, response.content
+        assert response.data[0]["id"] == str(releasefile.id)
+        releasefile.refresh_from_db()
+        assert releasefile.date_accessed == date_accessed
+
 
 class ReleaseFileCreateTest(APITestCase):
     def test_simple(self) -> None:
@@ -307,6 +332,27 @@ class ReleaseFileCreateTest(APITestCase):
         response = self.client.post(
             url, {"header": "X-SourceMap: http://example.com"}, format="multipart"
         )
+
+        assert response.status_code == 400, response.content
+
+    def test_file_not_a_file(self) -> None:
+        project = self.create_project(name="foo")
+
+        release = Release.objects.create(organization_id=project.organization_id, version="1")
+        release.add_project(project)
+
+        url = reverse(
+            "sentry-api-0-project-release-files",
+            kwargs={
+                "organization_id_or_slug": project.organization.slug,
+                "project_id_or_slug": project.slug,
+                "version": release.version,
+            },
+        )
+
+        self.login_as(user=self.user)
+
+        response = self.client.post(url, {"file": "not-an-uploaded-file"}, format="multipart")
 
         assert response.status_code == 400, response.content
 

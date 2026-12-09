@@ -1,3 +1,5 @@
+import contextlib
+from datetime import timedelta
 from typing import Any
 from unittest import mock
 
@@ -5,6 +7,7 @@ from django.urls import reverse
 from rest_framework.response import Response
 from sentry_protos.snuba.v1.trace_item_pb2 import TraceItem
 
+from sentry.snuba.spans_rpc import Spans
 from sentry.testutils.cases import (
     APITransactionTestCase,
     OccurrenceTestCase,
@@ -206,6 +209,31 @@ class OrganizationTraceItemStatsEndpointTest(
         assert "device" not in attribute_distribution
         assert "sentry.device" not in attribute_distribution
 
+    def test_high_cardinality_attributes_excluded(self) -> None:
+        for i in range(2):
+            self._store_span(
+                tags={
+                    "gen_ai.request.model": "gpt-4o",
+                    "gen_ai.input.messages": f"message {i}",
+                    "gen_ai.response.id": f"response-{i}",
+                    "gen_ai.prompt": f"prompt {i}",
+                }
+            )
+
+        response = self.do_request(
+            query={
+                "statsType": ["attributeDistributions"],
+                "itemType": "spans",
+            }
+        )
+
+        assert response.status_code == 200, response.data
+        attribute_distribution = response.data["data"][0]["attributeDistributions"]["data"]
+        assert "gen_ai.request.model" in attribute_distribution
+        assert "gen_ai.input.messages" not in attribute_distribution
+        assert "gen_ai.response.id" not in attribute_distribution
+        assert "gen_ai.prompt" not in attribute_distribution
+
     def test_internal_convention_attributes_without_elevated_mode(self) -> None:
         self._store_span(
             sentry_tags={"dsc.environment": "production"},
@@ -304,6 +332,27 @@ class OrganizationTraceItemStatsEndpointTest(
         assert not any(
             item["label"] == "mobile" or item["label"] == "tablet" for item in device_data
         )
+
+    def test_aggregate_filter_returns_400(self) -> None:
+        self._store_span()
+
+        for query, names in [
+            ("count(span.duration):466", "count(span.duration)"),
+            ("browser:chrome count():>1", "count()"),
+            ("browser:chrome OR (device:desktop count():>1)", "count()"),
+            ("count():>1 OR (browser:chrome cuont():>2)", "count(), cuont()"),
+        ]:
+            response = self.do_request(
+                query={
+                    "query": query,
+                    "statsType": ["attributeDistributions"],
+                }
+            )
+            assert response.status_code == 400, response.data
+            assert (
+                response.data["detail"]
+                == f"Aggregate filters are not supported for trace item stats: {names}"
+            )
 
     def test_pagination_traverses_all_pages(self) -> None:
         # Four custom attributes sharing a prefix so substringMatch yields a
@@ -437,25 +486,89 @@ class OrganizationTraceItemStatsEndpointTest(
         for tag, duration in tags:
             self._store_span(sentry_tags=tag, tags=tag, duration=duration)
 
-        response = self.do_request(
-            query={
-                "query": "",
-                "statsType": ["attributeDistributions"],
-                "substringMatch": "user.geo",
-                "itemType": "spans",
-            }
-        )
+        run_stats_query = Spans.run_stats_query
+
+        def run_stats_query_with_reversed_preflight(**kwargs: Any) -> list[dict[str, Any]]:
+            results = run_stats_query(**kwargs)
+            if kwargs.get("max_buckets") == 1:
+                distributions = results[0]["attributeDistributions"]
+                distributions["data"] = dict(reversed(distributions["data"].items()))
+            return results
+
+        # `tag` and `sentry.tag` have equal counts, so Snuba may return either first.
+        for preflight_order in (
+            contextlib.nullcontext(),
+            mock.patch.object(
+                Spans, "run_stats_query", side_effect=run_stats_query_with_reversed_preflight
+            ),
+        ):
+            with preflight_order:
+                response = self.do_request(
+                    query={
+                        "query": "",
+                        "statsType": ["attributeDistributions"],
+                        "substringMatch": "user.geo",
+                        "itemType": "spans",
+                    }
+                )
+            assert response.status_code == 200, response.data
+            assert len(response.data["data"]) == 1
+            attribute_distribution = response.data["data"][0]["attributeDistributions"]["data"]
+            city_data = attribute_distribution["tags[user.geo.city,string]"]
+            assert {"label": "world", "value": 4.0} in city_data
+            assert {"label": "foobar", "value": 3.0} in city_data
+
+            region_data = attribute_distribution["tags[user.geo.subregion,string]"]
+            assert {"label": "hello", "value": 5.0} in region_data
+            assert {"label": "woop", "value": 1.0} in region_data
+            assert {"label": "oop", "value": 1.0} in region_data
+
+            assert "user.geo.subregion" not in attribute_distribution
+            assert "user.geo.city" not in attribute_distribution
+
+    def test_preflight_narrows_time_range_to_sampled_items(self) -> None:
+        oldest = before_now(hours=3).replace(microsecond=750_000)
+        newest = before_now(minutes=10).replace(microsecond=750_000)
+        for start_ts, tag in [(oldest, "edge_oldest"), (newest, "edge_newest")]:
+            self.store_span(
+                self.create_span({"tags": {tag: "value"}}, start_ts=start_ts, duration=100)
+            )
+
+        with mock.patch.object(
+            Spans, "run_stats_query", wraps=Spans.run_stats_query
+        ) as run_stats_query:
+            response = self.do_request(
+                query={
+                    "statsType": ["attributeDistributions"],
+                    "substringMatch": "edge_",
+                    "statsPeriod": "1d",
+                }
+            )
+
         assert response.status_code == 200, response.data
-        assert len(response.data["data"]) == 1
         attribute_distribution = response.data["data"][0]["attributeDistributions"]["data"]
-        city_data = attribute_distribution["tags[user.geo.city,string]"]
-        assert {"label": "world", "value": 4.0} in city_data
-        assert {"label": "foobar", "value": 3.0} in city_data
+        assert set(attribute_distribution) == {"edge_oldest", "edge_newest"}
 
-        region_data = attribute_distribution["tags[user.geo.subregion,string]"]
-        assert {"label": "hello", "value": 5.0} in region_data
-        assert {"label": "woop", "value": 1.0} in region_data
-        assert {"label": "oop", "value": 1.0} in region_data
+        (preflight_call,) = [
+            call for call in run_stats_query.call_args_list if call.kwargs.get("max_buckets") == 1
+        ]
+        preflight_params = preflight_call.kwargs["params"]
+        assert preflight_params.start == oldest.replace(microsecond=0)
+        assert preflight_params.end == newest.replace(microsecond=0) + timedelta(seconds=1)
 
-        assert "user.geo.subregion" not in attribute_distribution
-        assert "user.geo.city" not in attribute_distribution
+        stats_calls = [
+            call for call in run_stats_query.call_args_list if call.kwargs.get("max_buckets") != 1
+        ]
+        assert stats_calls
+        for call in stats_calls:
+            assert call.kwargs["params"].start < oldest - timedelta(hours=1)
+            assert call.kwargs["params"].end > newest
+
+    def test_many_attributes(self) -> None:
+        self._store_span(tags={f"attr_{i}": "value" for i in range(2500)})
+
+        response = self.do_request(query={"statsType": ["attributeDistributions"], "limit": 2500})
+        assert response.status_code == 200, response.data
+        attribute_distribution = response.data["data"][0]["attributeDistributions"]["data"]
+        assert "attr_0" in attribute_distribution
+        assert "attr_2499" in attribute_distribution

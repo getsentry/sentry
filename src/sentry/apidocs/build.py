@@ -32,6 +32,11 @@ OPENAPI_TAGS = [
         "x-display-description": True,
     },
     {
+        "name": "Notebooks",
+        "description": "Endpoints for notebooks, which people and Seer agents write. Requires the organizations:investigations feature and open organization membership. A notebook's version is an optimistic concurrency token.",
+        "x-display-description": True,
+    },
+    {
         "name": "Teams",
         "description": "Endpoints for teams",
         "x-display-description": False,
@@ -242,6 +247,15 @@ OPENAPI_TAGS = [
         "externalDocs": {
             "description": "Found an error? Let us know.",
             "url": "https://github.com/getsentry/sentry-docs/issues/new/?title=API%20Documentation%20Error:%20/api/flags/&template=api_error_template.md",
+        },
+    },
+    {
+        "name": "Timeseries Annotations",
+        "description": "Endpoints for timeseries annotations. An annotation marks a point in time when an external event could change the shape of the data.",
+        "x-display-description": False,
+        "externalDocs": {
+            "description": "Found an error? Let us know.",
+            "url": "https://github.com/getsentry/sentry-docs/issues/new/?title=API%20Documentation%20Error:%20/api/organizations/timeseries-annotations/&template=api_error_template.md",
         },
     },
 ]
