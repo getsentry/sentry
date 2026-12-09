@@ -304,8 +304,10 @@ class SnubaQueryValidator(BaseDataSourceValidator[QuerySubscription]):
                     raise serializers.ValidationError(
                         {"aggregate": _("Invalid Metric: We do not currently support this field.")}
                     )
+                # EAP resolves `user`, `release` and `dist` itself, but not `tags[sentry:user]` etc.,
+                # so EAP monitors store the plain column.
                 data["aggregate"] = translate_aggregate_field(
-                    aggregate, allow_mri=allow_mri, allow_eap=allow_eap
+                    aggregate, reverse=allow_eap, allow_mri=allow_mri, allow_eap=allow_eap
                 )
             except InvalidSearchQuery as e:
                 raise serializers.ValidationError({"aggregate": _(f"Invalid Metric: {e}")})
