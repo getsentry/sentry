@@ -3,7 +3,7 @@ from uuid import uuid4
 
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.investigations.tasks import handle_workflow_run_events, record_participant_inbox_items
-from sentry.notebooks.models import NotebookWorkflowRun
+from sentry.notebooks.models import NotebookSourceType, NotebookWorkflowRun
 from sentry.notifications.models.inboxitem import InboxItem
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.seer.entrypoints.slack.investigation import _get_announcement_lock
@@ -11,6 +11,7 @@ from sentry.testutils.cases import TestCase
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
 
 CHANNEL_ID = "CXXXXXXXXX3"
+BREACHED_METRICS_CHANNEL_ID = "CXXXXXXXXX4"
 ALERT_TS = "1712345678.111111"
 NEXT_STEPS = {
     "suggestions": [
@@ -273,6 +274,42 @@ class HandleWorkflowRunEventsTest(TestCase):
         ):
             self.judge(("A deploy broke checkout", "supported", 0.9))
             self.finish_report()
+
+        post.assert_not_called()
+
+    def test_breached_metric_investigation_is_posted_in_its_own_channel(self) -> None:
+        self.organization.update_option(
+            "sentry:first_class_slack_seer_channel_breached_metrics", BREACHED_METRICS_CHANNEL_ID
+        )
+        self.investigation.update(
+            source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
+            source_key="metric_open_period:1:1",
+            source_revision=1,
+        )
+        NotebookWorkflowRun.objects.filter(run_id=self.workflow_run.uuid).delete()
+        self.workflow_run = self.create_run(input_type="manual")
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("A deploy broke checkout", "supported", 0.9))
+
+        post.assert_called_once()
+        assert post.call_args.kwargs["channel"] == BREACHED_METRICS_CHANNEL_ID
+
+    def test_breached_metric_investigation_is_not_posted_without_its_channel(self) -> None:
+        self.investigation.update(
+            source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
+            source_key="metric_open_period:1:1",
+            source_revision=1,
+        )
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("A deploy broke checkout", "supported", 0.9))
 
         post.assert_not_called()
 

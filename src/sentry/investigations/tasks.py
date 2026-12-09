@@ -15,7 +15,12 @@ from sentry.integrations.types import IntegrationProviderSlug
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.investigations.services.workflow_report import get_participants
 from sentry.investigations.types import PARTICIPANTS_NODE
-from sentry.notebooks.models import Notebook, NotebookStatus, NotebookWorkflowRun
+from sentry.notebooks.models import (
+    Notebook,
+    NotebookSourceType,
+    NotebookStatus,
+    NotebookWorkflowRun,
+)
 from sentry.notifications.platform.inbox import create_inbox_items
 from sentry.notifications.platform.templates.seer import SeerInvestigationNextStep
 from sentry.seer.entrypoints.slack.investigation import (
@@ -131,8 +136,13 @@ def _get_succeeded_nodes(events: list[WorkflowRunEvent]) -> set[str]:
     }
 
 
-def _get_alert_channel(run: WorkflowRun) -> str | None:
-    """The Slack channel for the run's alert. Only anomaly detection's investigations have one."""
+def _get_alert_channel(run: WorkflowRun, investigation: Notebook) -> str | None:
+    """
+    The Slack channel for the run's alert. Breached metric and anomaly detection investigations
+    each have their own; others aren't announced.
+    """
+    if investigation.source_type == NotebookSourceType.METRIC_OPEN_PERIOD:
+        return run.organization.get_option("sentry:first_class_slack_seer_channel_breached_metrics")
     workflow_input = run.checkpoint.get("input")
     if not isinstance(workflow_input, dict) or workflow_input.get("type") != ANOMALY_INPUT_TYPE:
         return None
@@ -222,7 +232,7 @@ def announce_workflow_report(run_id: int) -> None:
         return
     run, investigation = found
     organization = run.organization
-    channel_id = _get_alert_channel(run)
+    channel_id = _get_alert_channel(run, investigation)
     if not channel_id:
         return
     integrations = integration_service.get_integrations(

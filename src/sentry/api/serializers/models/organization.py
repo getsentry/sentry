@@ -836,6 +836,12 @@ class OrganizationSerializerResponse(_OrganizationSerializerResponseOptional):
         str | None,
         ApiDescription("ID of the Slack channel Seer announces investigations in, or null"),
     ]
+    seerBreachedMetricsSlackChannelId: Annotated[
+        str | None,
+        ApiDescription(
+            "ID of the Slack channel Seer announces breached metric investigations in, or null"
+        ),
+    ]
     defaultAutomatedRunStoppingPoint: Annotated[
         str, ApiDescription("Step where automated Autofix runs on new projects stop by default")
     ]
@@ -1028,6 +1034,9 @@ class OrganizationSerializer(OrganizationSummarySerializer):
                 ),
                 "seerInvestigationSlackChannelId": obj.get_option(
                     "sentry:first_class_slack_seer_channel"
+                ),
+                "seerBreachedMetricsSlackChannelId": obj.get_option(
+                    "sentry:first_class_slack_seer_channel_breached_metrics"
                 ),
                 "defaultAutomatedRunStoppingPoint": self._get_default_automated_run_stopping_point(
                     obj

@@ -1480,6 +1480,40 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
 
         assert response.data["seerInvestigationSlackChannelId"] is None
 
+    @with_feature("organizations:investigations-first-class-slack")
+    def test_seer_breached_metrics_slack_channel_id_can_be_set_and_cleared(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug, seerBreachedMetricsSlackChannelId="C123"
+        )
+
+        assert response.data["seerBreachedMetricsSlackChannelId"] == "C123"
+        assert (
+            self.organization.get_option("sentry:first_class_slack_seer_channel_breached_metrics")
+            == "C123"
+        )
+
+        response = self.get_success_response(
+            self.organization.slug, seerBreachedMetricsSlackChannelId=None
+        )
+
+        assert response.data["seerBreachedMetricsSlackChannelId"] is None
+
+    def test_seer_breached_metrics_slack_channel_id_needs_the_feature_but_can_always_be_cleared(
+        self,
+    ) -> None:
+        self.organization.update_option(
+            "sentry:first_class_slack_seer_channel_breached_metrics", "C123"
+        )
+
+        self.get_error_response(
+            self.organization.slug, status_code=400, seerBreachedMetricsSlackChannelId="C456"
+        )
+        response = self.get_success_response(
+            self.organization.slug, seerBreachedMetricsSlackChannelId=None
+        )
+
+        assert response.data["seerBreachedMetricsSlackChannelId"] is None
+
     def test_granular_replay_permissions_flag_set(self) -> None:
         with assume_test_silo_mode_of(AuditLogEntry):
             AuditLogEntry.objects.filter(organization_id=self.organization.id).delete()

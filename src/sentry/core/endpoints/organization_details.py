@@ -253,6 +253,12 @@ ORG_OPTIONS = (
         None,
     ),
     (
+        "seerBreachedMetricsSlackChannelId",
+        "sentry:first_class_slack_seer_channel_breached_metrics",
+        str,
+        None,
+    ),
+    (
         "defaultCodeReviewTriggers",
         "sentry:default_code_review_triggers",
         list,
@@ -372,6 +378,9 @@ class OrganizationSerializer(BaseOrganizationSerializer):
     seerInvestigationSlackChannelId = serializers.CharField(
         required=False, allow_null=True, max_length=255
     )
+    seerBreachedMetricsSlackChannelId = serializers.CharField(
+        required=False, allow_null=True, max_length=255
+    )
     defaultAutomatedRunStoppingPoint = serializers.CharField(required=False)
     autoOpenPrs = serializers.BooleanField(required=False)
     autoEnableCodeReview = serializers.BooleanField(required=False)
@@ -420,7 +429,7 @@ class OrganizationSerializer(BaseOrganizationSerializer):
             raise serializers.ValidationError("Integration does not exist.")
         return value
 
-    def validate_seerInvestigationSlackChannelId(self, value: str | None) -> str | None:
+    def _validate_investigation_slack_channel(self, value: str | None) -> str | None:
         # Clearing the channel always works, so only setting one needs the flag.
         if value is not None and not features.has(
             "organizations:investigations-first-class-slack",
@@ -429,6 +438,12 @@ class OrganizationSerializer(BaseOrganizationSerializer):
         ):
             raise serializers.ValidationError("This organization can't choose a channel yet.")
         return value
+
+    def validate_seerInvestigationSlackChannelId(self, value: str | None) -> str | None:
+        return self._validate_investigation_slack_channel(value)
+
+    def validate_seerBreachedMetricsSlackChannelId(self, value: str | None) -> str | None:
+        return self._validate_investigation_slack_channel(value)
 
     def validate_defaultAutomatedRunStoppingPoint(self, value: str) -> str:
         organization = self.context["organization"]

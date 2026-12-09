@@ -589,21 +589,24 @@ def _announce_once(
 def update_investigation_work_object(*, investigation: Notebook) -> None:
     """
     Pushes the investigation's latest state to each announcement's Work Object card in the
-    organization's channel. Slack links Work Objects by external ref, but only the flexpane is
+    organization's investigation alert channels. Slack links Work Objects by external ref, but only the flexpane is
     shared between messages; each card keeps its own copy, so every announcement is edited.
     """
     organization = investigation.organization
     if not features.has("organizations:investigations-first-class-slack", organization):
         return
-    channel_id = organization.get_option("sentry:first_class_slack_seer_channel")
-    if not channel_id:
+    channel_ids = {
+        organization.get_option("sentry:first_class_slack_seer_channel"),
+        organization.get_option("sentry:first_class_slack_seer_channel_breached_metrics"),
+    } - {None, ""}
+    if not channel_ids:
         return
     threads = [
         thread
         for thread in ThreadingService.get_threads_for_object(
             object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation.id
         )
-        if thread.target_id == channel_id and thread.provider_data.get("announced_run_id")
+        if thread.target_id in channel_ids and thread.provider_data.get("announced_run_id")
     ]
     for thread in threads:
         integration_id = thread.integration_id

@@ -177,6 +177,17 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
 
         self.mock_update.assert_not_called()
 
+    def test_announcement_in_the_breached_metrics_channel_is_edited(self) -> None:
+        self.organization.update_option("sentry:first_class_slack_seer_channel", None)
+        self.organization.update_option(
+            "sentry:first_class_slack_seer_channel_breached_metrics", CHANNEL_ID
+        )
+        self.announce()
+
+        update_investigation_work_object(investigation=self.investigation)
+
+        assert self.mock_update.call_args.kwargs["channel"] == CHANNEL_ID
+
     def test_nothing_is_edited_without_the_feature(self) -> None:
         self.announce()
 
