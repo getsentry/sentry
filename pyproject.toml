@@ -255,6 +255,7 @@ select = [
   "I", # isort
   "T20", # flake8-print (replaces S002)
   "UP", # pyupgrade
+  "INP001", # implicit namespace package (directory missing __init__.py)
 ]
 ignore = [
   "E203", # whitespace before ':' (black compatibility)
@@ -294,11 +295,14 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 # Allow print statements in specific files (matches S002 ignores)
-".github/*" = ["T20"]
-"devenv/*.py" = ["T20"]
+".github/*" = ["T20", "INP001"]
+"devenv/*.py" = ["T20", "INP001"]
 "src/sentry/build/*" = ["T20"]
 "tools/*" = ["T20"]
 "**/migrations/*" = ["I"]
+# Standalone scripts, not importable packages.
+"self-hosted/*" = ["INP001"]
+"src/sentry/replays/_case_studies/*" = ["INP001"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["sentry"]
