@@ -33,7 +33,7 @@ export enum ChartType {
  * prefer not to install with sentry.
  */
 
-type RenderOption = Omit<EChartsOption, 'animation' | 'tooltip' | 'toolbox'>;
+export type RenderOption = Omit<EChartsOption, 'animation' | 'tooltip' | 'toolbox'>;
 
 /**
  * Describes configuration for a renderable chart style

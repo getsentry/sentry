@@ -1,5 +1,12 @@
-import {MetricDetectorFixture} from 'sentry-fixture/detectors';
+import {
+  MetricDetectorFixture,
+  SnubaQueryDataSourceFixture,
+} from 'sentry-fixture/detectors';
+import {SessionsFieldFixture} from 'sentry-fixture/sessions';
 import {ThemeFixture} from 'sentry-fixture/theme';
+
+import {SessionFieldWithOperation} from 'sentry/types/organization';
+import {Dataset, SessionsAggregate} from 'sentry/views/alerts/rules/metric/types';
 
 import {makeMetricDetectorCharts} from './metricDetector';
 import {ChartType} from './types';
@@ -13,6 +20,25 @@ function findChart(chartType: ChartType) {
 const eventsChartData = {
   detector: MetricDetectorFixture(),
   timeseriesData: [{seriesName: 'count()', data: [{name: 1650571200000, value: 3}]}],
+  openPeriods: [],
+};
+
+const eventsDataSource = SnubaQueryDataSourceFixture();
+
+const crashFreeDataSource = SnubaQueryDataSourceFixture({
+  queryObj: {
+    ...eventsDataSource.queryObj,
+    snubaQuery: {
+      ...eventsDataSource.queryObj.snubaQuery,
+      aggregate: SessionsAggregate.CRASH_FREE_SESSIONS,
+      dataset: Dataset.METRICS,
+    },
+  },
+});
+
+const sessionsChartData = {
+  detector: MetricDetectorFixture({dataSources: [crashFreeDataSource]}),
+  sessionResponse: SessionsFieldFixture(SessionFieldWithOperation.SESSIONS),
   openPeriods: [],
 };
 
@@ -55,7 +81,26 @@ describe('makeMetricDetectorCharts', () => {
 
     expect(higherResolutionChart.getOption(eventsChartData)).toMatchObject({
       xAxis: {axisLabel: {fontFamily: 'Rubik'}},
-      yAxis: {axisLabel: {fontFamily: 'Rubik'}},
+      yAxis: [{axisLabel: {fontFamily: 'Rubik'}}],
     });
+  });
+
+  it.each([
+    ChartType.SLACK_METRIC_DETECTOR_SESSIONS,
+    ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS,
+  ])('draws the crash free rate from the session response for %s', chartType => {
+    const {series} = findChart(chartType).getOption(sessionsChartData);
+
+    expect(series).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'Crash Free Session Rate',
+          data: [
+            ['2021-03-17T00:00:00Z', 100],
+            ['2021-03-18T00:00:00Z', 100],
+          ],
+        }),
+      ])
+    );
   });
 });
