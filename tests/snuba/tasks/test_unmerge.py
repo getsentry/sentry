@@ -771,66 +771,6 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         operation.refresh_from_db()
         assert operation.status == OperationStatus.COMPLETE
 
-    def test_later_confirmed_unmerge_supersedes_in_flight_source_refresh(self) -> None:
-        source = self.create_group(times_seen=9)
-        first = self.create_issue_unmerge_operation(
-            source.id, ["a" * 32], status=OperationStatus.REFRESHING_SOURCE
-        )
-        second = self.create_issue_unmerge_operation(
-            source.id, ["b" * 32], status=OperationStatus.WAITING_FOR_SNUBA
-        )
-
-        def finish_second_refresh(**kwargs: Any) -> dict[str, Any]:
-            assert second.on_snuba_completion()
-            with patch("sentry.tasks.refresh_unmerge_source.raw_query", return_value={"data": []}):
-                refresh_unmerge_source_group_records(self.project.id, second.id)
-            return {
-                "data": [
-                    {
-                        "times_seen": 5,
-                        "first_seen": before_now().isoformat(),
-                        "last_seen": before_now().isoformat(),
-                        "environment": None,
-                        "release": None,
-                    }
-                ]
-            }
-
-        with (
-            patch(
-                "sentry.tasks.refresh_unmerge_source.raw_query", side_effect=finish_second_refresh
-            ),
-            patch.object(Group, "get_latest_event", return_value=None),
-        ):
-            refresh_unmerge_source_group_records(self.project.id, first.id)
-        source.refresh_from_db()
-        first.refresh_from_db()
-        second.refresh_from_db()
-        assert first.status == second.status == OperationStatus.COMPLETE
-        assert source.times_seen == 0
-
-    def test_refresh_leaves_moves_confirmed_during_the_read_for_their_own_refresh(self) -> None:
-        source = self.create_group()
-        first = self.create_issue_unmerge_operation(
-            source.id, ["a" * 32], status=OperationStatus.REFRESHING_SOURCE
-        )
-        second = self.create_issue_unmerge_operation(
-            source.id, ["b" * 32], status=OperationStatus.WAITING_FOR_SNUBA
-        )
-
-        def confirm_second_move(**kwargs: Any) -> dict[str, Any]:
-            assert second.on_snuba_completion()
-            return {"data": []}
-
-        with patch(
-            "sentry.tasks.refresh_unmerge_source.raw_query", side_effect=confirm_second_move
-        ):
-            refresh_unmerge_source_group_records(self.project.id, first.id)
-        first.refresh_from_db()
-        second.refresh_from_db()
-        assert first.status == OperationStatus.COMPLETE
-        assert second.status == OperationStatus.REFRESHING_SOURCE
-
     def test_replaced_refresh_worker_discards_its_results(self) -> None:
         source = self.create_group(times_seen=15)
         operation = self.create_issue_unmerge_operation(

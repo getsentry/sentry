@@ -81,13 +81,6 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
             )
         return
     org_id = source_group.project.organization_id
-    db = router.db_for_write(Group)
-    # One source query covers every unmerge whose historical move was already
-    # confirmed when the query began. Later confirmations need a fresh query.
-    refreshes = IssueUnmergeOperation.objects.using(db).filter(
-        project_id=project_id, source_group_id=source_id, status=OperationStatus.REFRESHING_SOURCE
-    )
-    covered_ids = list(refreshes.values_list("id", flat=True))
 
     # Only remove links that already existed when we started reading Snuba. Ingestion
     # can create a link while the query runs, before its event appears in the results.
@@ -156,20 +149,18 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
 
     # Keep the environment and release records that still have events. Remove the others
     # after all remaining pairs have been accounted for.
+    db = router.db_for_write(Group)
     with transaction.atomic(using=db):
-        covered_refreshes = refreshes.filter(id__in=covered_ids)
-        # Overlapping refreshes share operation rows. Lock them in the same order
-        # before checking whether another worker already wrote this summary.
-        covered = list(covered_refreshes.order_by("id").select_for_update())
-        if not owned.exists():
-            return
-        covered_refreshes.update(
+        # This update locks the operation and commits with the source writes below. A worker
+        # whose lease expired during the Snuba read must discard its results.
+        if not owned.update(
             status=OperationStatus.COMPLETE,
             retries_without_progress=0,
             worker_token=None,
             lease_expires_at=None,
             date_updated=Now(),
-        )
+        ):
+            return
         seen_environments: set[int] = set()
         first_release_id = None
         for row in rows:
@@ -218,11 +209,9 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
             # The source disappeared during the read. Roll back its related records and
             # the completion marker; the next attempt will find the missing source.
             raise Group.DoesNotExist(source_id)
-    for finished in covered:
-        log_operation(
-            finished,
-            "issue_unmerge.complete",
-            duration_ms=round((monotonic() - started) * 1000),
-            environment_release_pairs=len(rows),
-            refresh_operation_id=operation.id,
-        )
+    log_operation(
+        operation,
+        "issue_unmerge.complete",
+        duration_ms=round((monotonic() - started) * 1000),
+        environment_release_pairs=len(rows),
+    )
