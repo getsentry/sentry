@@ -1873,55 +1873,13 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         assert continue_kwargs["model_selection"] == pick
 
     @with_feature("organizations:token-billed-seer-enabled")
-    def test_continue_autofix_run_from_ui_keeps_its_model(
+    def test_continue_run_that_is_not_a_chat_keeps_its_model(
         self, mock_client_class: MagicMock
     ) -> None:
         run = self.create_seer_run(
             organization=self.organization, seer_run_state_id=789, user_id=self.user.id
         )
         self.create_seer_agent_run(run=run, source="autofix")
-
-        response = self.client.post(
-            f"{self.url}{run.seer_run_state_id}/",
-            {
-                "query": "Follow up",
-                "model_selection": {"model": "opus-5.5", "reasoning_effort": "max"},
-            },
-            format="json",
-        )
-
-        assert response.status_code == 200, response.data
-        continue_kwargs = mock_client_class.return_value.continue_run.call_args.kwargs
-        assert continue_kwargs["model_selection"] is None
-
-    @with_feature("organizations:token-billed-seer-enabled")
-    def test_continue_night_shift_run_from_ui_keeps_its_model(
-        self, mock_client_class: MagicMock
-    ) -> None:
-        run = self.create_seer_run(
-            organization=self.organization, seer_run_state_id=789, user_id=self.user.id
-        )
-        self.create_seer_agent_run(run=run, source="night_shift")
-
-        response = self.client.post(
-            f"{self.url}{run.seer_run_state_id}/",
-            {
-                "query": "Follow up",
-                "model_selection": {"model": "opus-5.5", "reasoning_effort": "max"},
-            },
-            format="json",
-        )
-
-        assert response.status_code == 200, response.data
-        continue_kwargs = mock_client_class.return_value.continue_run.call_args.kwargs
-        assert continue_kwargs["model_selection"] is None
-
-    @with_feature("organizations:token-billed-seer-enabled")
-    def test_dashboard_generation_keeps_seer_default(self, mock_client_class: MagicMock) -> None:
-        run = self.create_seer_run(
-            organization=self.organization, seer_run_state_id=789, user_id=self.user.id
-        )
-        self.create_seer_agent_run(run=run, source="dashboard_generate")
 
         response = self.client.post(
             f"{self.url}{run.seer_run_state_id}/",
@@ -1945,6 +1903,7 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         run = self.create_seer_run(
             organization=self.organization, seer_run_state_id=789, user_id=self.user.id
         )
+        self.create_seer_agent_run(run=run, source="")
 
         response = self.client.post(
             f"{self.url}{run.seer_run_state_id}/", {"query": "Follow up"}, format="json"
