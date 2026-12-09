@@ -29,6 +29,7 @@ from sentry.integrations.types import EventLifecycleOutcome
 from sentry.metrics.base import Tags
 from sentry.shared_integrations.client.proxy import IntegrationProxyClient
 from sentry.shared_integrations.exceptions import (
+    ApiError,
     ApiForbiddenError,
     ApiHostError,
     ApiInvalidRequestError,
@@ -44,7 +45,11 @@ from sentry.silo.util import (
     PROXY_SIGNATURE_HEADER,
     encode_subnet_signature,
 )
-from sentry.testutils.asserts import assert_count_of_metric, assert_failure_metric
+from sentry.testutils.asserts import (
+    assert_count_of_metric,
+    assert_failure_metric,
+    assert_halt_metric,
+)
 from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.silo import control_silo_test
 from sentry.utils import metrics
@@ -836,6 +841,75 @@ class InternalIntegrationProxyEndpointTest(APITestCase):
         assert_count_of_metric(mock_record_event, EventLifecycleOutcome.STARTED, 2)
         assert_count_of_metric(mock_record_event, EventLifecycleOutcome.SUCCESS, 1)
         assert_count_of_metric(mock_record_event, EventLifecycleOutcome.FAILURE, 1)
+
+    def _assert_authorization_error_is_relayed(self, error: Exception) -> None:
+        signature_path = f"/{self.proxy_path}"
+        headers = create_request_headers(
+            self.secret, signature_path=signature_path, integration_id=self.org_integration.id
+        )
+        mock_client = MagicMock(spec=IntegrationProxyClient)
+        mock_client.base_url = "https://example.com/api"
+        mock_client.request = MagicMock(side_effect=error)
+
+        with (
+            patch.object(ExampleIntegration, "get_client", return_value=mock_client),
+            patch.object(metrics, "incr") as mock_metrics,
+            patch("sentry.integrations.utils.metrics.EventLifecycle.record_event") as mock_record,
+        ):
+            proxy_response = self.client.get(self.path, **headers)
+
+        assert proxy_response.status_code == 502
+        assert proxy_response.headers[PROXY_ERROR_HEADER] == "authorization_failed"
+        assert proxy_response.data is None
+        self.assert_failure_metric_count(
+            failure_type=IntegrationProxyFailureMetricType.AUTHORIZATION_ERROR,
+            count=1,
+            mock_metrics=mock_metrics,
+            tags={"provider": "example"},
+        )
+        # SHOULD_PROXY (success) -> PROXY_REQUEST (halt)
+        assert_halt_metric(mock_record, error)
+        assert_count_of_metric(mock_record, EventLifecycleOutcome.FAILURE, 0)
+
+    @override_settings(SENTRY_SUBNET_SECRET=SENTRY_SUBNET_SECRET, SILO_MODE=SiloMode.CONTROL)
+    def test_relays_failed_token_mint(self) -> None:
+        self._assert_authorization_error_is_relayed(
+            ApiError(
+                '{"message":"Not Found"}',
+                code=404,
+                url="https://api.github.com/app/installations/1/access_tokens",
+            )
+        )
+
+    @override_settings(SENTRY_SUBNET_SECRET=SENTRY_SUBNET_SECRET, SILO_MODE=SiloMode.CONTROL)
+    def test_relays_html_token_mint_response(self) -> None:
+        self._assert_authorization_error_is_relayed(
+            ValueError("Not a valid response type: <!doctype html><html>")
+        )
+
+    @override_settings(SENTRY_SUBNET_SECRET=SENTRY_SUBNET_SECRET, SILO_MODE=SiloMode.CONTROL)
+    def test_api_error_without_status_is_unknown(self) -> None:
+        signature_path = f"/{self.proxy_path}"
+        headers = create_request_headers(
+            self.secret, signature_path=signature_path, integration_id=self.org_integration.id
+        )
+        mock_client = MagicMock(spec=IntegrationProxyClient)
+        mock_client.base_url = "https://example.com/api"
+        mock_client.request = MagicMock(side_effect=ApiError("Internal Error"))
+
+        with (
+            patch.object(ExampleIntegration, "get_client", return_value=mock_client),
+            patch.object(metrics, "incr") as mock_metrics,
+        ):
+            proxy_response = self.client.get(self.path, **headers)
+
+        assert proxy_response.status_code == 500
+        self.assert_failure_metric_count(
+            failure_type=IntegrationProxyFailureMetricType.UNKNOWN_ERROR,
+            count=1,
+            mock_metrics=mock_metrics,
+            tags={"provider": "example"},
+        )
 
     @override_settings(SENTRY_SUBNET_SECRET=SENTRY_SUBNET_SECRET, SILO_MODE=SiloMode.CONTROL)
     @patch.object(ExampleIntegration, "get_client")

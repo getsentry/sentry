@@ -44,6 +44,7 @@ class ProxyErrorType(StrEnum):
 
     HOST_UNREACHABLE = "host_unreachable"
     HOST_TIMEOUT = "host_timeout"
+    AUTHORIZATION_FAILED = "authorization_failed"
 
 
 # url_names whose request body is forwarded raw through the gateway and whose

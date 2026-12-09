@@ -18,6 +18,7 @@ from sentry.shared_integrations.exceptions import (
     ApiError,
     ApiHostError,
     ApiTimeoutError,
+    ProxiedApiAuthorizationError,
     ProxiedApiHostError,
 )
 from sentry.silo.base import SiloMode
@@ -300,6 +301,25 @@ class IntegrationProxyClientTest(TestCase):
             match=r"^Unable to reach host: example.com \(via integration proxy\)$",
         ):
             client.post("/some/endpoint")
+
+        assert len(responses.calls) == 1
+
+    @responses.activate
+    def test_failed_authorization_is_not_retried(self) -> None:
+        proxy_url = "http://controlserver/api/0/internal/integration-proxy/"
+        responses.add(
+            responses.GET,
+            proxy_url,
+            status=502,
+            headers={PROXY_ERROR_HEADER: "authorization_failed"},
+        )
+        client = self.client_cls(org_integration_id=self.oi_id)
+
+        with raises(
+            ProxiedApiAuthorizationError,
+            match=r"^Unable to authorize the request to host: example.com \(via integration proxy\)$",
+        ):
+            client.get("/some/endpoint")
 
         assert len(responses.calls) == 1
 

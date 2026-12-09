@@ -28,6 +28,7 @@ from sentry.integrations.utils.metrics import IntegrationProxyEvent, Integration
 from sentry.metrics.base import Tags
 from sentry.shared_integrations.client.proxy import IntegrationProxyClient
 from sentry.shared_integrations.exceptions import (
+    ApiError,
     ApiForbiddenError,
     ApiHostError,
     ApiInvalidRequestError,
@@ -81,7 +82,20 @@ class IntegrationProxyFailureMetricType(StrEnum):
     UNAUTHORIZED_ERROR = "unauthorized_error"
     RATE_LIMITED_ERROR = "rate_limited_error"
     FORBIDDEN_ERROR = "forbidden_error"
+    AUTHORIZATION_ERROR = "authorization_error"
     UNKNOWN_ERROR = "unknown_error"
+
+
+def _is_authorization_error(exc: Exception) -> bool:
+    """
+    The proxied request is sent with raw_response, so the provider's error statuses for it come
+    back as a response, not an exception. A plain ApiError with a status, or a response the
+    parser rejected, comes from a request the client made to authorize it, such as minting a
+    GitHub App installation token.
+    """
+    if type(exc) is ApiError:
+        return exc.code is not None
+    return isinstance(exc, ValueError) and "not a valid response type" in str(exc).lower()
 
 
 class IntegrationProxyRequestValidationContext(TypedDict):
@@ -484,6 +498,11 @@ class InternalIntegrationProxyEndpoint(Endpoint):
             except ApiInvalidRequestError as error:
                 lifecycle.record_halt(error)
                 raise
+            except Exception as error:
+                # The integration's owner has to fix these, e.g. by reinstalling the app.
+                if _is_authorization_error(error):
+                    lifecycle.record_halt(error)
+                raise
 
         self._add_metric(
             metric_name=IntegrationProxySuccessMetricType.COMPLETE_RESPONSE_CODE,
@@ -537,6 +556,21 @@ class InternalIntegrationProxyEndpoint(Endpoint):
             logger.info("hybrid_cloud.integration_proxy.forbidden_error", extra=self.log_extra)
             self._add_failure_metric(IntegrationProxyFailureMetricType.FORBIDDEN_ERROR)
             return self.respond(status=exc.code)
+        elif _is_authorization_error(exc):
+            logger.info(
+                "hybrid_cloud.integration_proxy.authorization_error",
+                extra={
+                    **self.log_extra,
+                    "exception_class": type(exc).__name__,
+                    "provider_status": getattr(exc, "code", None),
+                },
+            )
+            self._add_failure_metric(IntegrationProxyFailureMetricType.AUTHORIZATION_ERROR)
+            # Without the header, the cell sees a 500 for the request it made and records a
+            # failure, even though the integration's owner has to fix it.
+            return self.respond(
+                status=502, headers={PROXY_ERROR_HEADER: ProxyErrorType.AUTHORIZATION_FAILED}
+            )
 
         logger.warning(
             "hybrid_cloud.integration_proxy.unknown_error",

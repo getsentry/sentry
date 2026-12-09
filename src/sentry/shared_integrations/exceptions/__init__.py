@@ -95,6 +95,11 @@ class ApiError(Exception):
             return ProxiedApiTimeoutError(
                 f"Timed out attempting to reach host: {host} (via integration proxy)", url=url
             )
+        elif proxy_error == ProxyErrorType.AUTHORIZATION_FAILED:
+            return ProxiedApiAuthorizationError(
+                f"Unable to authorize the request to host: {host} (via integration proxy)",
+                url=url,
+            )
 
         if response.status_code == 401:
             return ApiUnauthorized(response.text, url=url)
@@ -166,6 +171,15 @@ class ApiTimeoutError(ApiError):
 
 class ProxiedApiTimeoutError(ApiTimeoutError):
     """The integration proxy reached the provider, but the provider didn't answer in time."""
+
+
+class ProxiedApiAuthorizationError(ApiError):
+    """
+    The integration proxy couldn't get credentials from the provider to authorize the request,
+    e.g. the provider refused to mint an installation token.
+    """
+
+    code = 502
 
 
 class ApiUnauthorized(ApiError):

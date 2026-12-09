@@ -45,6 +45,7 @@ from sentry.shared_integrations.exceptions import (
     ApiUnauthorized,
     IntegrationConfigurationError,
     IntegrationError,
+    ProxiedApiAuthorizationError,
     UnsupportedResponseType,
 )
 from sentry.silo.base import SiloMode
@@ -1790,6 +1791,13 @@ class IsBrokenIntegrationErrorTestCase(TestCase):
     def test_api_timeout_error(self) -> None:
         exc = ApiTimeoutError("timed out")
         assert self.installation.is_broken_integration_error(exc) == "host_timeout"
+
+    def test_proxied_authorization_error(self) -> None:
+        exc = ProxiedApiAuthorizationError(
+            "Unable to authorize the request to host: api.github.com (via integration proxy)",
+            url="https://api.github.com/repos/test/example/contents/README.md",
+        )
+        assert self.installation.is_broken_integration_error(exc) == "authorization_failed"
 
     def test_api_connection_reset(self) -> None:
         assert (
