@@ -21,6 +21,8 @@ from sentry.integrations.atlassian_forge.invocation_token import (
     ForgeInvocation,
     authenticate_forge_invocation,
 )
+from sentry.integrations.models.integration import Integration
+from sentry.integrations.services.integration import RpcIntegration
 
 # The manifest's install and upgrade trigger and hourly scheduled trigger, which bring a
 # fresh system token.
@@ -35,6 +37,9 @@ FORGE_INSTALLATION_MODULE_KEYS = frozenset(
         FORGE_PRE_UNINSTALL_MODULE_KEY,
     }
 )
+# The manifest's workspace settings page, which asks for the link to a Sentry org.
+FORGE_SETTINGS_PAGE_MODULE_KEY = "sentry-settings"
+
 # Where Forge sends a Bitbucket installation's API calls. The system and user tokens are
 # only ever sent to one of these.
 BITBUCKET_API_BASE_URL = "https://api.bitbucket.org"
@@ -81,6 +86,20 @@ def _body_workspace_uuid(body: Mapping[str, Any]) -> str | None:
     if isinstance(context, str) and context.startswith(BITBUCKET_WORKSPACE_ARI_PREFIX):
         return braced_uuid(context.removeprefix(BITBUCKET_WORKSPACE_ARI_PREFIX))
     return None
+
+
+def forge_installation_id(integration: Integration | RpcIntegration) -> str | None:
+    """The Forge installation that owns a Bitbucket integration, if it has one.
+
+    Forge-backed integrations are keyed by their workspace UUID. Checking the
+    installation as well stops another app installed on the same workspace, or a
+    removed and reinstalled one, from acting for the integration.
+    """
+    forge = integration.metadata.get("forge")
+    if not isinstance(forge, Mapping):
+        return None
+    installation_id = forge.get("installation_id")
+    return installation_id if isinstance(installation_id, str) else None
 
 
 def braced_uuid(value: object) -> str | None:

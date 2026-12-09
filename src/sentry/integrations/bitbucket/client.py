@@ -33,6 +33,10 @@ from sentry.utils.patch_set import FileChange, patch_to_file_changes
 
 logger = logging.getLogger(__name__)
 
+# A workspace member's permission on it; owners administer it.
+# https://developer.atlassian.com/cloud/bitbucket/rest/api-group-workspaces/
+WORKSPACE_ADMIN_PERMISSION = "owner"
+
 
 class BitbucketAPIPath:
     """
@@ -52,6 +56,7 @@ class BitbucketAPIPath:
     repositories = "/2.0/repositories/{username}"
     workspace = "/2.0/workspaces/{workspace}"
     workspace_hooks = "/2.0/workspaces/{workspace}/hooks"
+    user_workspace_permission = "/2.0/user/workspaces/{workspace}/permission"
     repository_commits = "/2.0/repositories/{repo}/commits/{revision}"
     repository_diff = "/2.0/repositories/{repo}/diff/{spec}"
     repository_hook = "/2.0/repositories/{repo}/hooks/{uid}"
@@ -140,6 +145,29 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
 
     def get_workspace(self, workspace: str) -> MappingApiResponse:
         return self.get_mapping(BitbucketAPIPath.workspace.format(workspace=workspace))
+
+    def is_workspace_admin(self, workspace_uuid: str) -> bool:
+        """Whether the signed-in user administers the workspace. Needs a user's token."""
+        try:
+            result = self.get(
+                BitbucketAPIPath.user_workspace_permission.format(workspace=workspace_uuid)
+            )
+        except ApiError as e:
+            # Bitbucket doesn't confirm a workspace exists to someone outside it.
+            if e.code in (403, 404):
+                return False
+            raise
+        except ValueError as e:
+            # A body that isn't JSON, such as a gateway error page.
+            raise ApiError("Unexpected Bitbucket permission response") from e
+        if not isinstance(result, Mapping):
+            raise ApiError("Unexpected Bitbucket permission response")
+        workspace = result.get("workspace")
+        return (
+            result.get("permission") == WORKSPACE_ADMIN_PERMISSION
+            and isinstance(workspace, Mapping)
+            and workspace.get("uuid") == workspace_uuid
+        )
 
     def get_workspace_hooks(self, workspace: str) -> MappingApiResponse:
         return self.get_mapping(BitbucketAPIPath.workspace_hooks.format(workspace=workspace))

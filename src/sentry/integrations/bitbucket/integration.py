@@ -54,6 +54,11 @@ from sentry.shared_integrations.exceptions import ApiError, ApiPaginationTruncat
 from sentry.utils.http import absolute_uri
 
 from .client import BitbucketApiClient, BitbucketConnectAuth
+from .forge.pipeline import (
+    FORGE_LINK_STATE_KEY,
+    BitbucketForgeConfirmInstallStep,
+    BitbucketInitialDataSerializer,
+)
 from .issues import BitbucketIssuesSpec
 from .repository import BitbucketRepositoryProvider, bitbucket_scm
 from .utils import parse_bitbucket_src_url
@@ -384,7 +389,15 @@ class BitbucketIntegrationProvider(IntegrationProvider):
     )
 
     def get_pipeline_api_steps(self) -> ApiPipelineSteps[IntegrationPipeline]:
+        # A link from the Forge app names an integration that already exists, so there's
+        # nothing to authorize; the user only confirms it.
+        pipeline = getattr(self, "pipeline", None)
+        if pipeline is not None and pipeline.fetch_state(FORGE_LINK_STATE_KEY):
+            return [BitbucketForgeConfirmInstallStep()]
         return [BitbucketAuthorizeApiStep()]
+
+    def get_initial_data_serializer_cls(self) -> type[BitbucketInitialDataSerializer]:
+        return BitbucketInitialDataSerializer
 
     def post_install(
         self,
