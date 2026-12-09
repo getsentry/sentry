@@ -46,8 +46,10 @@ function bucketedRange(interval: number, timeRange: TimeRange): TimeRange {
 }
 
 /**
- * The focus stays in the URL when the page time range changes, so clip it to
- * the chart's buckets. Any part past them would widen the X axis.
+ * Widens the focus to whole bars, since one from the main chart's band can be
+ * narrower than a bar here. The focus also stays in the URL when the page time
+ * range changes, so clip it to the chart's buckets. Any part past them would
+ * widen the X axis.
  */
 export function clipFocus(
   focus: TimeRange,
@@ -55,8 +57,8 @@ export function clipFocus(
   timeRange: TimeRange
 ): TimeRange | null {
   const bounds = bucketedRange(interval, timeRange);
-  const start = Math.max(focus.start, bounds.start);
-  const end = Math.min(focus.end, bounds.end);
+  const start = Math.max(Math.floor(focus.start / interval) * interval, bounds.start);
+  const end = Math.min(Math.ceil(focus.end / interval) * interval, bounds.end);
   return start < end ? {start, end} : null;
 }
 

@@ -70,7 +70,7 @@ export function useAnnotationStats({
   const annotationTypes =
     enabledAnnotationCategories(organization).map(annotationTypeParam);
 
-  const {data} = useQuery({
+  const {data, isLoading, isError, refetch} = useQuery({
     ...apiOptions.as<AnnotationStatsBucket[]>()(
       '/organizations/$organizationIdOrSlug/timeseries-annotations/stats/',
       {
@@ -90,5 +90,5 @@ export function useAnnotationStats({
     select: selectAnnotationStats,
   });
 
-  return data;
+  return {stats: data, isLoading, isError, refetch};
 }

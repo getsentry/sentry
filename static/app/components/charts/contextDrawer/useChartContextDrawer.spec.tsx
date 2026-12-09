@@ -899,7 +899,7 @@ describe('useChartContextDrawer', () => {
         'aria-selected',
         'true'
       );
-      expect(screen.getByText('No annotations')).toBeInTheDocument();
+      expect(await screen.findByText('No annotations')).toBeInTheDocument();
     });
 
     it('lists the annotations of each layer that is on', async () => {
@@ -1012,6 +1012,7 @@ describe('useChartContextDrawer', () => {
         'true'
       );
       expect(screen.queryByRole('tab', {name: /Dropped Spans/})).not.toBeInTheDocument();
+      expect(await screen.findByText('No annotations')).toBeInTheDocument();
       expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument();
     });
 

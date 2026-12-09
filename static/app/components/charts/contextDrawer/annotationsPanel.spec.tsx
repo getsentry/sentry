@@ -187,7 +187,15 @@ describe('AnnotationsPanel', () => {
       url: LIST_URL,
       body: {data: [listRow(firstPage)], releaseCursor: 'next-releases'},
     });
-    const nextPageRequest = mockList([secondPage], {releaseCursor: 'next-releases'});
+    let loadSecondPage!: () => void;
+    const nextPageRequest = MockApiClient.addMockResponse({
+      url: LIST_URL,
+      match: [MockApiClient.matchQuery({releaseCursor: 'next-releases'})],
+      body: {data: [listRow(secondPage)]},
+      asyncDelay: new Promise<void>(resolve => {
+        loadSecondPage = resolve;
+      }),
+    });
 
     render(
       <AnnotationsPanel
@@ -201,6 +209,15 @@ describe('AnnotationsPanel', () => {
     expect(await screen.findByText('first page')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Previous'})).toBeDisabled();
     await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+
+    // The first page stays, faded, until the next one arrives
+    expect(screen.getByRole('table', {name: 'Annotations'})).toHaveAttribute(
+      'aria-busy',
+      'true'
+    );
+    expect(screen.getByText('first page')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Previous'})).toBeDisabled();
+    act(() => loadSecondPage());
 
     expect(await screen.findByText('second page')).toBeInTheDocument();
     // A missing cursor means that source is finished, so it isn't sent back
@@ -584,6 +601,56 @@ describe('AnnotationsPanel', () => {
       'href',
       `/organizations/${organization.slug}/explore/releases/frontend%401.2.0/`
     );
+  });
+
+  it('shows a spinner while the list loads', async () => {
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        {...annotations([release])}
+      />
+    );
+
+    expect(screen.getByTestId('loading-indicator')).toBeInTheDocument();
+    expect(await screen.findByText('frontend@1.2.0')).toBeInTheDocument();
+    expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument();
+  });
+
+  it('shows a spinner instead of the chart and list while the stats load', () => {
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        {...annotations([])}
+        isLoading
+      />
+    );
+
+    expect(screen.getByTestId('loading-indicator')).toBeInTheDocument();
+    expect(screen.queryByText('No annotations')).not.toBeInTheDocument();
+  });
+
+  it('shows an error with retry when the stats fail', async () => {
+    const onRetry = jest.fn();
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        {...annotations([])}
+        isError
+        onRetry={onRetry}
+      />
+    );
+
+    expect(
+      screen.getByText('There was an error loading annotations.')
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
+    expect(onRetry).toHaveBeenCalled();
   });
 
   it('says when there are no annotations', () => {
