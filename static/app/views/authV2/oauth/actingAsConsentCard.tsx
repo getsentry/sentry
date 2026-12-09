@@ -16,7 +16,7 @@ import type {AvatarUser} from 'sentry/types/user';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 
 import type {OAuthOrganization} from './types';
-import type {ServiceAccountOption} from './useOAuthServiceAccount';
+import type {useOAuthServiceAccount} from './useOAuthServiceAccount';
 
 const MAX_NAME_LENGTH = 64;
 // The menu value for the approver. Service account IDs are numeric, so it can't collide.
@@ -27,16 +27,7 @@ interface ActingAsConsentCardProps {
   defaultName: string;
   disabled: boolean;
   organization: OAuthOrganization;
-  serviceAccount: {
-    create: (name: string, onCreated: () => void) => void;
-    createError: Error | null;
-    isCreating: boolean;
-    options: ServiceAccountOption[];
-    resetCreate: () => void;
-    select: (serviceAccountId: string | null) => void;
-    selected: ServiceAccountOption | undefined;
-    setIsDrafting: (isDrafting: boolean) => void;
-  };
+  serviceAccount: ReturnType<typeof useOAuthServiceAccount>;
   user: AvatarUser;
 }
 
@@ -57,59 +48,69 @@ export function ActingAsConsentCard({
     serviceAccount.setIsDrafting(false);
   };
 
+  const label = (
+    <Text as="p" size="sm" variant="muted" align="left">
+      {t('Acting as…')}
+    </Text>
+  );
+
   if (draftName !== null) {
     const name = draftName.trim();
     const submit = () => name && serviceAccount.create(name, stopDrafting);
     return (
-      <Stack gap="md" borderColor="secondary" radius="md" padding="lg">
-        <Flex align="center" gap="md">
-          <Input
-            autoFocus
-            aria-label={t('Service account name')}
-            placeholder={t('Service account name')}
-            size="sm"
-            value={draftName}
-            maxLength={MAX_NAME_LENGTH}
-            disabled={disabled || serviceAccount.isCreating}
-            onChange={event => setDraftName(event.target.value)}
-            // Enter would otherwise submit the consent form around this card.
-            onKeyDown={event => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                submit();
-              }
-            }}
-          />
-          <Button
-            size="sm"
-            variant="primary"
-            busy={serviceAccount.isCreating}
-            disabled={disabled || !name}
-            onClick={submit}
-          >
-            {t('Create')}
-          </Button>
-          <Button size="sm" disabled={serviceAccount.isCreating} onClick={stopDrafting}>
-            {t('Cancel')}
-          </Button>
-        </Flex>
-        <Text size="xs" variant="muted" align="left">
-          {t(
-            'It gets the permissions this application requests, on every project in %s. You can change that later in organization settings.',
-            organization.name
+      <Stack gap="sm">
+        {label}
+        <Stack gap="md" borderColor="secondary" radius="md" padding="lg">
+          <Flex align="center" gap="md">
+            <Input
+              autoFocus
+              aria-label={t('Service account name')}
+              placeholder={t('Service account name')}
+              size="sm"
+              value={draftName}
+              maxLength={MAX_NAME_LENGTH}
+              disabled={disabled || serviceAccount.isCreating}
+              onChange={event => setDraftName(event.target.value)}
+              // Enter would otherwise submit the consent form around this card.
+              onKeyDown={event => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  submit();
+                }
+              }}
+            />
+            <Button
+              size="sm"
+              variant="primary"
+              busy={serviceAccount.isCreating}
+              disabled={disabled || !name}
+              onClick={submit}
+            >
+              {t('Create')}
+            </Button>
+            <Button size="sm" disabled={serviceAccount.isCreating} onClick={stopDrafting}>
+              {t('Cancel')}
+            </Button>
+          </Flex>
+          <Text size="xs" variant="muted" align="left">
+            {t(
+              'It gets the permissions this application requests, on every project in %s. You can change that later in organization settings.',
+              organization.name
+            )}
+          </Text>
+          {serviceAccount.createError && (
+            <Alert variant="danger">
+              {getRequestErrorUserMessage(serviceAccount.createError)}
+            </Alert>
           )}
-        </Text>
-        {serviceAccount.createError && (
-          <Alert variant="danger">
-            {getRequestErrorUserMessage(serviceAccount.createError)}
-          </Alert>
-        )}
+        </Stack>
       </Stack>
     );
   }
 
   return (
     <Stack gap="sm">
+      {label}
       <Flex
         align="center"
         justify="between"

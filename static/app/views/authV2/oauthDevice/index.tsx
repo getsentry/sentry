@@ -138,18 +138,13 @@ export default function OAuthDevice() {
                   </Stack>
                 )}
                 {serviceAccount.available && organization && state.user?.id && (
-                  <Stack gap="sm">
-                    <Text as="p" size="sm" variant="muted" align="left">
-                      {t('Acting as…')}
-                    </Text>
-                    <ActingAsConsentCard
-                      defaultName={state.context.application.name}
-                      disabled={state.busy}
-                      organization={organization}
-                      serviceAccount={serviceAccount}
-                      user={state.user}
-                    />
-                  </Stack>
+                  <ActingAsConsentCard
+                    defaultName={state.context.application.name}
+                    disabled={state.busy}
+                    organization={organization}
+                    serviceAccount={serviceAccount}
+                    user={state.user}
+                  />
                 )}
                 <ConsentActions
                   application={state.context.application}
