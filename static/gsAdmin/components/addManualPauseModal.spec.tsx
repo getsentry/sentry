@@ -50,8 +50,8 @@ describe('AddManualPauseModal', () => {
 
     await userEvent.click(await screen.findByRole('combobox', {name: 'Data Category'}));
     await userEvent.click(screen.getByRole('option', {name: 'Session Replays'}));
-    await userEvent.click(screen.getByRole('combobox', {name: 'Reason Suffix'}));
-    await userEvent.click(screen.getByRole('option', {name: 'Growth limits'}));
+    expect(screen.getByText('project_category_pause_growth_limits')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', {name: /Growth limits/}));
     await userEvent.click(screen.getByRole('button', {name: 'Pause'}));
 
     await waitFor(() =>

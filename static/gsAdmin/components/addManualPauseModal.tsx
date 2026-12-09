@@ -1,3 +1,4 @@
+import {Fragment} from 'react';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -75,6 +76,8 @@ function AddManualPauseModal({
     },
   });
 
+  const baseReason = project ? 'project_category_pause' : 'organization_pause';
+
   const defaultValues: z.input<typeof schema> = {
     category: '',
     reasonSuffix: NO_REASON_SUFFIX,
@@ -106,9 +109,17 @@ function AddManualPauseModal({
       <Body>
         <Stack gap="xl">
           <Text>
-            {project
-              ? `Sentry will reject new data of the category for ${project.slug}.`
-              : 'Sentry will reject new data for every project in the organization.'}
+            {project ? (
+              <Fragment>
+                Sentry will reject new data of one category for{' '}
+                <Text bold>{project.slug}</Text>.
+              </Fragment>
+            ) : (
+              <Fragment>
+                Sentry will reject new data for <Text bold>every project</Text> in{' '}
+                <Text bold>{orgId}</Text>.
+              </Fragment>
+            )}
           </Text>
           {project && (
             <form.AppField name="category">
@@ -127,17 +138,34 @@ function AddManualPauseModal({
           )}
           <form.AppField name="reasonSuffix">
             {field => (
-              <field.Layout.Stack
-                label="Reason Suffix"
-                hintText="Added to the end of the reason that usage stats show for rejected data."
+              <field.RadioGroup
+                value={field.state.value}
+                onChange={field.handleChange}
+                disabled={mutation.isPending}
               >
-                <field.Select
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                  options={REASON_SUFFIX_OPTIONS}
-                  disabled={mutation.isPending}
-                />
-              </field.Layout.Stack>
+                {({Item}) => (
+                  <field.Layout.Stack
+                    label="Reason Suffix"
+                    hintText="Usage stats show rejected data as rate limited with the reason below. With None, the reason has no suffix."
+                  >
+                    {REASON_SUFFIX_OPTIONS.map(({value, label}) => (
+                      <Item
+                        key={value}
+                        value={value}
+                        description={
+                          <code>
+                            {value === NO_REASON_SUFFIX
+                              ? baseReason
+                              : `${baseReason}_${value}`}
+                          </code>
+                        }
+                      >
+                        {label}
+                      </Item>
+                    ))}
+                  </field.Layout.Stack>
+                )}
+              </field.RadioGroup>
             )}
           </form.AppField>
         </Stack>
