@@ -344,7 +344,7 @@ export enum IssueTitle {
   LOW_VALUE_SPAN_CONFIGURATION = 'AI Detected Low-Value Span',
 }
 
-const ISSUE_TYPE_TO_ISSUE_TITLE = {
+const ISSUE_TYPE_TO_ISSUE_TITLE: Partial<Record<string, IssueTitle>> = {
   error: IssueTitle.ERROR,
 
   performance_consecutive_db_queries: IssueTitle.PERFORMANCE_CONSECUTIVE_DB_QUERIES,
@@ -398,14 +398,12 @@ const ISSUE_TYPE_TO_ISSUE_TITLE = {
 };
 
 export function getIssueTitleFromType(issueType: string): IssueTitle | undefined {
-  if (issueType in ISSUE_TYPE_TO_ISSUE_TITLE) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    return ISSUE_TYPE_TO_ISSUE_TITLE[issueType];
-  }
-  return undefined;
+  return Object.hasOwn(ISSUE_TYPE_TO_ISSUE_TITLE, issueType)
+    ? ISSUE_TYPE_TO_ISSUE_TITLE[issueType]
+    : undefined;
 }
 
-const OCCURRENCE_TYPE_TO_ISSUE_TYPE = {
+const OCCURRENCE_TYPE_TO_ISSUE_TYPE: Record<number, IssueType> = {
   1001: IssueType.PERFORMANCE_SLOW_DB_QUERY,
   1004: IssueType.PERFORMANCE_RENDER_BLOCKING_ASSET,
   1006: IssueType.PERFORMANCE_N_PLUS_ONE_DB_QUERIES,
@@ -469,7 +467,6 @@ export function getIssueTypeFromOccurrenceType(
   if (!typeId) {
     return null;
   }
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   return OCCURRENCE_TYPE_TO_ISSUE_TYPE[typeId] ?? null;
 }
 
@@ -656,6 +653,7 @@ export enum GroupActivityType {
   UNLINK_PLATFORM_EXTERNAL_ISSUE = 'unlink_platform_external_issue',
   IMPACT_ASSESSMENT = 'impact_assessment',
   INVESTIGATION_LINKED = 'investigation_linked',
+  INVESTIGATION_STARTED = 'investigation_started',
 }
 
 export const SEER_ACTIVITY_TYPES = new Set<GroupActivityType>([
@@ -1061,7 +1059,15 @@ interface GroupActivityUnlinkPlatformExternalIssue extends GroupActivityBase {
   type: GroupActivityType.UNLINK_PLATFORM_EXTERNAL_ISSUE;
 }
 
-type ImpactLevel = 'super_low' | 'low' | 'moderate' | 'high' | 'super_high';
+// Intentionally ordered
+export const IMPACT_LEVELS = [
+  'super_low',
+  'low',
+  'moderate',
+  'high',
+  'super_high',
+] as const;
+export type ImpactLevel = (typeof IMPACT_LEVELS)[number];
 
 interface ImpactCitation {
   claim: string;
@@ -1069,10 +1075,12 @@ interface ImpactCitation {
   source: string;
 }
 
-interface ImpactAssessment {
+export interface ImpactAssessment {
   citations: ImpactCitation[];
   description: string;
   level: ImpactLevel | null;
+  promptVersion: string | null;
+  runUuid: string | null;
   score: number | null;
   sourceEventId: string;
 }
@@ -1082,10 +1090,22 @@ export interface GroupActivityImpactAssessment extends GroupActivityBase {
   type: GroupActivityType.IMPACT_ASSESSMENT;
 }
 
-interface LinkedInvestigation {
+export interface LinkedInvestigation {
   id: string;
   status: 'active' | 'archived';
   title: string;
+  runPhase?: string | null;
+  runStatus?: string | null;
+  suggestedActions?: Array<{
+    id: string;
+    impact: string | null;
+    kind: string | null;
+    primary: boolean;
+    rationale: string;
+    title: string;
+  }>;
+  summary?: string | null;
+  summaryDescription?: string | null;
 }
 
 export interface GroupActivityInvestigationLinked extends GroupActivityBase {
@@ -1105,6 +1125,19 @@ export interface GroupActivityInvestigationLinked extends GroupActivityBase {
     reason: string | null;
   };
   type: GroupActivityType.INVESTIGATION_LINKED;
+}
+
+/**
+ * An investigation was started from this issue, by a user or a Seer automation.
+ */
+export interface GroupActivityInvestigationStarted extends GroupActivityBase {
+  data: {
+    /**
+     * Null once the investigation is deleted.
+     */
+    investigation: LinkedInvestigation | null;
+  };
+  type: GroupActivityType.INVESTIGATION_STARTED;
 }
 
 export type GroupActivity =
@@ -1155,7 +1188,8 @@ export type GroupActivity =
   | GroupActivityPullRequestUnlinked
   | GroupActivityTriggerAutofix
   | GroupActivityImpactAssessment
-  | GroupActivityInvestigationLinked;
+  | GroupActivityInvestigationLinked
+  | GroupActivityInvestigationStarted;
 
 export type Activity = GroupActivity;
 
@@ -1205,12 +1239,8 @@ interface ReprocessingStatusDetails {
   pendingEvents: number;
 }
 
-export interface UserParticipant extends User {
+interface UserParticipant extends User {
   type: 'user';
-}
-
-export interface TeamParticipant extends Team {
-  type: 'team';
 }
 
 /**
@@ -1292,7 +1322,7 @@ export interface BaseGroup {
   logger: string | null;
   metadata: EventMetadata;
   numComments: number;
-  participants: Array<UserParticipant | TeamParticipant>;
+  participants: UserParticipant[];
   permalink: string;
   platform: PlatformKey;
   priority: PriorityLevel;

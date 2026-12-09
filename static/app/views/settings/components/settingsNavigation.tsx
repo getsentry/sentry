@@ -1,5 +1,7 @@
 import {cloneElement, Fragment} from 'react';
 import {matchPath, useParams as useRouteParams} from 'react-router';
+import {useTheme} from '@emotion/react';
+import styled from '@emotion/styled';
 import {mergeProps} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
 import orderBy from 'lodash/orderBy';
@@ -16,6 +18,7 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {getOrganizationItemProps} from 'sentry/utils/organization/getOrganizationItemProps';
 import {useCreateOrganizationLink} from 'sentry/utils/organization/useCreateOrganizationLink';
 import {useOrganizationSwitcher} from 'sentry/utils/organization/useOrganizationSwitcher';
+import {groupProjectsByMembership} from 'sentry/utils/project/groupProjectsByMembership';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
 import {unreachable} from 'sentry/utils/unreachable';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
@@ -26,15 +29,17 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useOrganizations} from 'sentry/utils/useOrganizations';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
+import {PRIMARY_HEADER_HEIGHT} from 'sentry/views/navigation/constants';
+import {usePrimaryNavigation} from 'sentry/views/navigation/primaryNavigationContext';
 import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
+import {useSecondaryNavigationPreview} from 'sentry/views/navigation/secondary/preview';
 import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
 import type {NavigationProps, NavigationSection} from 'sentry/views/settings/types';
 import {useSettingsProjectSwitchTemplate} from 'sentry/views/settings/useSettingsProjectSwitchTemplate';
 import {useSettingsScope} from 'sentry/views/settings/useSettingsScope';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
-import {SettingsNavigationGroup} from './settingsNavigationGroup';
+import {isItemVisible, SettingsNavigationGroup} from './settingsNavigationGroup';
 
 type Props = NavigationProps & {
   /**
@@ -57,31 +62,54 @@ export function SettingsNavigation({
   hooks,
   ...otherProps
 }: Props) {
+  const isPreview = useSecondaryNavigationPreview() !== null;
   const navWithHooks = navigationObjects.concat(hookConfigs);
+  const hookElements = hooks.map((Hook, i) => cloneElement(Hook, {key: `hook-${i}`}));
 
   return (
     <ErrorBoundary customComponent={null}>
       <SecondaryNavigation.Header>
         <SettingsNavigationHeader />
       </SecondaryNavigation.Header>
-      <SecondaryNavigation.Body>
-        {navWithHooks.map((config, index) => (
-          <Fragment key={config.name}>
-            {index > 0 && <SecondaryNavigation.Separator />}
-            <SettingsNavigationGroup {...otherProps} {...config} />
-          </Fragment>
-        ))}
-        {hooks.map((Hook, i) => cloneElement(Hook, {key: `hook-${i}`}))}
-      </SecondaryNavigation.Body>
+      {isPreview ? (
+        <SecondaryNavigation.Body
+          tabs={[
+            // Categories without visible items render nothing, so they get no tab.
+            ...navWithHooks
+              .filter(config =>
+                config.items.some(item => isItemVisible(item, {...otherProps, ...config}))
+              )
+              .map(config => ({
+                id: config.id,
+                label: config.name,
+                content: <SettingsNavigationGroup {...otherProps} {...config} />,
+              })),
+            hookElements.length > 0 && {
+              id: 'settings-additional',
+              label: t('More Settings'),
+              content: hookElements,
+            },
+          ]}
+        />
+      ) : (
+        <SecondaryNavigation.Body>
+          {navWithHooks.map((config, index) => (
+            <Fragment key={config.name}>
+              {index > 0 && <SecondaryNavigation.Separator />}
+              <SettingsNavigationGroup {...otherProps} {...config} />
+            </Fragment>
+          ))}
+          {hookElements}
+        </SecondaryNavigation.Body>
+      )}
     </ErrorBoundary>
   );
 }
 
 function SettingsNavigationHeader() {
-  const settingsV3 = useSettingsV3();
   const {scope} = useSettingsScope();
 
-  if (!settingsV3 || !scope) {
+  if (!scope) {
     return (
       <SecondaryNavigation.HeaderTitle>{t('Settings')}</SecondaryNavigation.HeaderTitle>
     );
@@ -104,6 +132,7 @@ function SettingsNavigationHeader() {
 }
 
 function SettingsProjectSelector() {
+  const overlayOffset = useHeaderSelectOverlayOffset();
   const navigate = useNavigate();
   const location = useLocation();
   const subpage = matchPath('/settings/:orgId?/projects/:projectId/*', location.pathname)
@@ -125,6 +154,7 @@ function SettingsProjectSelector() {
           position="bottom-start"
           // Same max width as the environment page filter menu
           menuWidth="24em"
+          offset={overlayOffset}
           preventOverflowOptions={{boundary: 'clippingAncestors'}}
           value={projectId}
           trigger={triggerProps => (
@@ -154,10 +184,14 @@ function SettingsProjectSelector() {
               {t('Create Project')}
             </MenuComponents.CTALinkButton>
           }
-          options={projects.map(project => ({
-            value: project.slug,
-            label: project.slug,
-            leadingItems: <ProjectAvatar project={project} size={16} />,
+          options={groupProjectsByMembership(projects).map(group => ({
+            key: group.key,
+            label: group.label,
+            options: group.projects.map(project => ({
+              value: project.slug,
+              label: project.slug,
+              leadingItems: <ProjectAvatar project={project} size={16} />,
+            })),
           }))}
           onChange={selection => {
             trackAnalytics('settings.project_selector.changed', {organization});
@@ -190,12 +224,16 @@ function SettingsHeaderSelectTrigger({
   label: React.ReactNode;
   triggerProps: TriggerProps;
 }) {
+  const {layout} = usePrimaryNavigation();
+  const isMobile = layout === 'mobile';
+  const TriggerButton = isMobile ? OverlayTrigger.Button : HeaderEdgeTriggerButton;
+
   return (
     // A one-column grid on the trigger itself stretches the label across
     // the full width: transparent buttons otherwise size it to its content.
-    <Grid width="100%" columns="minmax(0, 1fr)">
+    <Grid width={isMobile ? '100%' : undefined} columns="minmax(0, 1fr)">
       {buttonProps => (
-        <OverlayTrigger.Button
+        <TriggerButton
           {...mergeProps(buttonProps, triggerProps)}
           variant="transparent"
           aria-label={ariaLabel}
@@ -206,11 +244,67 @@ function SettingsHeaderSelectTrigger({
               {label}
             </Text>
           </Container>
-        </OverlayTrigger.Button>
+        </TriggerButton>
       )}
     </Grid>
   );
 }
+
+/**
+ * The menu is positioned against the trigger's box, which reaches the header
+ * edges. Shift it to line up with the inset surface instead: the surface is
+ * `xs` in from the left and `md` up from the bottom, and `md` matches the
+ * default gap below a trigger, so the menu needs no gap of its own.
+ */
+function useHeaderSelectOverlayOffset(): [number, number] | undefined {
+  const theme = useTheme();
+  const {layout} = usePrimaryNavigation();
+  return layout === 'mobile' ? undefined : [Number.parseFloat(theme.space.xs), 0];
+}
+
+// The desktop header has `xs` padding on its sides and none above or below.
+// The negative margin cancels that padding and the height fills the header
+// above its bottom border, so the whole header is clickable. The extra padding
+// keeps the icon and label where they were. The hover, pressed and focus
+// surface stays inset, level with the back button in the primary navigation.
+const HeaderEdgeTriggerButton = styled(OverlayTrigger.Button)`
+  width: calc(100% + 2 * ${p => p.theme.space.xs});
+  max-width: none;
+  height: ${PRIMARY_HEADER_HEIGHT - 1}px;
+  margin: 0 -${p => p.theme.space.xs};
+  padding-inline: calc(${p => p.theme.space.lg} + ${p => p.theme.space.xs});
+  isolation: isolate;
+
+  &::before {
+    display: block;
+    content: '';
+    position: absolute;
+    inset: ${p => p.theme.space.md} ${p => p.theme.space.xs};
+    z-index: -1;
+    border-radius: ${p => p.theme.radius.md};
+  }
+
+  &:hover,
+  &:active {
+    background-color: transparent;
+  }
+
+  &:not([aria-disabled='true']):hover::before {
+    background-color: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
+  }
+
+  &:not([aria-disabled='true']):active::before {
+    background-color: ${p => p.theme.tokens.interactive.transparent.neutral.background.active};
+  }
+
+  &:focus-visible {
+    box-shadow: none;
+  }
+
+  &:focus-visible::before {
+    ${p => p.theme.focusRing()}
+  }
+`;
 
 function SettingsOrganizationHeader() {
   const organization = useOrganization();
@@ -220,8 +314,9 @@ function SettingsOrganizationHeader() {
     return <SettingsOrganizationSelector />;
   }
 
-  // Same height, padding and icon spacing as the selector trigger, so the
-  // header doesn't shift between users with one organization and with several.
+  // Same height, padding, icon spacing and label weight as the selector
+  // trigger, so the header doesn't shift between users with one organization
+  // and with several.
   return (
     <Flex
       align="center"
@@ -234,7 +329,9 @@ function SettingsOrganizationHeader() {
       <Flex flexShrink={0}>
         <OrganizationAvatar organization={organization} size={16} />
       </Flex>
-      <Text ellipsis>{organization.name}</Text>
+      <Text bold ellipsis>
+        {organization.name}
+      </Text>
     </Flex>
   );
 }
@@ -253,6 +350,7 @@ function useOrganizationSettingsSection(): string | undefined {
 }
 
 function SettingsOrganizationSelector() {
+  const overlayOffset = useHeaderSelectOverlayOffset();
   const organization = useOrganization();
   const organizations = useOrganizations();
   const {switchTo} = useOrganizationSwitcher();
@@ -267,6 +365,7 @@ function SettingsOrganizationSelector() {
           size="sm"
           position="bottom-start"
           menuWidth="24em"
+          offset={overlayOffset}
           preventOverflowOptions={{boundary: 'clippingAncestors'}}
           value={organization.slug}
           trigger={triggerProps => (

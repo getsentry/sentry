@@ -168,11 +168,17 @@ describe('ConversationSpanDetail', () => {
       'a failed tool call',
       'tool',
       [
-        {name: 'span.status', type: 'str', value: 'internal_error'},
+        {name: 'span.status', type: 'str', value: 'error'},
         {name: 'error.type', type: 'str', value: 'RateLimitError'},
         {name: 'span.status.message', type: 'str', value: 'Rate limit exceeded'},
       ],
       ['RateLimitError', 'Rate limit exceeded'],
+    ],
+    [
+      'a failed tool call without a message',
+      'tool',
+      [{name: 'span.status', type: 'str', value: 'error'}],
+      ['Tool Error', 'This tool call failed but has no associated issue.'],
     ],
     [
       'an MCP tool result flagged as an error',
@@ -193,7 +199,16 @@ describe('ConversationSpanDetail', () => {
     [
       'a failed span that is not a tool call',
       'ai_client',
-      [{name: 'span.status', type: 'str', value: 'internal_error'}],
+      [
+        {name: 'span.status', type: 'str', value: 'error'},
+        {name: 'span.status.message', type: 'str', value: 'Context window exceeded'},
+      ],
+      ['Error', 'Context window exceeded'],
+    ],
+    [
+      'a failed span that is not a tool call and has no message',
+      'ai_client',
+      [{name: 'span.status', type: 'str', value: 'error'}],
       null,
     ],
   ] as const)('shows the error of %s', async (_, operationType, attributes, expected) => {
@@ -215,6 +230,7 @@ describe('ConversationSpanDetail', () => {
       }
     } else {
       expect(screen.queryByText('Tool Error')).not.toBeInTheDocument();
+      expect(screen.queryByText('Error')).not.toBeInTheDocument();
       expect(
         screen.queryByText('This tool call failed but has no associated issue.')
       ).not.toBeInTheDocument();
@@ -288,6 +304,103 @@ describe('ConversationSpanDetail', () => {
       await userEvent.click(await screen.findByRole('button', {name: 'Copy output'}));
 
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith(toolResult);
+    });
+  });
+
+  describe('input messages', () => {
+    function renderChatSpan(messages: Array<{content: string; role: string}>) {
+      mockAttributes('chat-span', [
+        {name: 'gen_ai.operation.type', type: 'str', value: 'ai_client'},
+        {name: 'gen_ai.input.messages', type: 'str', value: JSON.stringify(messages)},
+      ]);
+      render(
+        <ConversationSpanDetail
+          node={makeNode('chat-span', 'chat')}
+          traceId="trace-id"
+          activeTab="input"
+          onTabChange={jest.fn()}
+        />,
+        {organization}
+      );
+    }
+
+    const longConversation = [
+      {role: 'system', content: 'You are a support agent.'},
+      {role: 'user', content: 'First question'},
+      {role: 'assistant', content: 'First answer'},
+      {role: 'user', content: 'Second question'},
+      {role: 'assistant', content: 'Second answer'},
+      {role: 'user', content: 'Latest question'},
+      {role: 'tool', content: 'Tool result'},
+    ];
+
+    it('hides the messages before the latest exchange', async () => {
+      renderChatSpan(longConversation);
+
+      const button = await screen.findByRole('button', {
+        name: 'Show 3 previous messages',
+      });
+      expect(screen.getByText('You are a support agent.')).toAppearBefore(button);
+      expect(button).toAppearBefore(screen.getByText('Second answer'));
+      expect(screen.getByText('Second answer')).toAppearBefore(
+        screen.getByText('Latest question')
+      );
+      expect(screen.getByText('Tool result')).toBeInTheDocument();
+      expect(screen.queryByText('First question')).not.toBeInTheDocument();
+      expect(screen.queryByText('Second question')).not.toBeInTheDocument();
+    });
+
+    it('shows every message when expanded', async () => {
+      renderChatSpan(longConversation);
+
+      await userEvent.click(
+        await screen.findByRole('button', {name: 'Show 3 previous messages'})
+      );
+
+      expect(screen.getByText('First question')).toBeInTheDocument();
+      expect(screen.getByText('Second question')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {name: /previous message/})
+      ).not.toBeInTheDocument();
+    });
+
+    it.each([
+      [
+        'a single turn',
+        [
+          {role: 'system', content: 'You are a support agent.'},
+          {role: 'user', content: 'Latest question'},
+          {role: 'assistant', content: 'Calling a tool'},
+          {role: 'tool', content: 'Tool result'},
+        ],
+      ],
+      [
+        'only one message before the previous answer',
+        [
+          {role: 'system', content: 'You are a support agent.'},
+          {role: 'user', content: 'First question'},
+          {role: 'assistant', content: 'First answer'},
+          {role: 'user', content: 'Latest question'},
+        ],
+      ],
+      [
+        'only one earlier message',
+        [
+          {role: 'system', content: 'You are a support agent.'},
+          {role: 'assistant', content: 'How can I help?'},
+          {role: 'user', content: 'Latest question'},
+        ],
+      ],
+    ])('shows %s in full', async (_, messages) => {
+      renderChatSpan(messages);
+
+      expect(await screen.findByText('Latest question')).toBeInTheDocument();
+      for (const message of messages) {
+        expect(screen.getByText(message.content)).toBeInTheDocument();
+      }
+      expect(
+        screen.queryByRole('button', {name: /previous message/})
+      ).not.toBeInTheDocument();
     });
   });
 

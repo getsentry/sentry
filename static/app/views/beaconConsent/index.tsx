@@ -18,7 +18,8 @@ const defaultValues: z.infer<typeof schema> = {beacon: {record_cpu_ram_usage: 't
 
 type Props = {onSubmitSuccess?: () => void};
 
-function BeaconConsent({onSubmitSuccess}: Props) {
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
+export default function BeaconConsent({onSubmitSuccess}: Props) {
   const mutation = useMutation({
     mutationFn: (data: z.infer<typeof schema>) =>
       fetchMutation({
@@ -87,7 +88,12 @@ function BeaconConsent({onSubmitSuccess}: Props) {
                 </field.RadioGroup>
               )}
             </form.AppField>
-            <Flex justify="end" borderTop="secondary" paddingTop="xl" paddingBottom="xl">
+            <Flex
+              justify="end"
+              borderTopColor="secondary"
+              paddingTop="xl"
+              paddingBottom="xl"
+            >
               <form.SubmitButton>{t('Continue')}</form.SubmitButton>
             </Flex>
           </Stack>
@@ -96,5 +102,3 @@ function BeaconConsent({onSubmitSuccess}: Props) {
     </NarrowLayout>
   );
 }
-
-export default BeaconConsent;

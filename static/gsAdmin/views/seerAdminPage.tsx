@@ -5,10 +5,10 @@ import {Alert} from '@sentry/scraps/alert';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import type {Region} from 'sentry/types/system';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {getLocalities} from 'sentry/utils/cells';
@@ -139,7 +139,7 @@ function NightShiftForm() {
 
   return (
     <form.AppForm form={form}>
-      <Container background="secondary" border="primary" radius="md" padding="lg">
+      <Container background="secondary" borderColor="primary" radius="md" padding="lg">
         <Stack gap="lg" align="stretch">
           <Heading as="h3">Trigger Night Shift Run</Heading>
           <Text as="p" variant="muted">
@@ -260,7 +260,7 @@ function AutofixRetryForm() {
 
   return (
     <form.AppForm form={form}>
-      <Container background="secondary" border="primary" radius="md" padding="lg">
+      <Container background="secondary" borderColor="primary" radius="md" padding="lg">
         <Stack gap="lg" align="stretch">
           <Heading as="h3">Retry Autofix Runs</Heading>
           <Text as="p" variant="muted">
@@ -295,27 +295,27 @@ function AutofixRetryForm() {
             <form.SubmitButton>Retry Runs</form.SubmitButton>
           </Flex>
           {mutation.data && (
-            <SimpleTable
+            <Table
               header={
-                <SimpleTable.HeaderRow>
-                  <SimpleTable.HeaderCell>Run ID</SimpleTable.HeaderCell>
-                  <SimpleTable.HeaderCell>Result</SimpleTable.HeaderCell>
-                </SimpleTable.HeaderRow>
+                <Table.HeaderRow>
+                  <Table.HeaderCell>Run ID</Table.HeaderCell>
+                  <Table.HeaderCell>Result</Table.HeaderCell>
+                </Table.HeaderRow>
               }
             >
               {mutation.data.results.map(result => (
-                <SimpleTable.Row key={result.run_id}>
-                  <SimpleTable.RowCell>{result.run_id}</SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
+                <Table.Row key={result.run_id}>
+                  <Table.RowCell>{result.run_id}</Table.RowCell>
+                  <Table.RowCell>
                     {result.retried ? (
                       <Text variant="success">Retried {result.step}</Text>
                     ) : (
                       <Text variant="muted">Skipped: {result.reason}</Text>
                     )}
-                  </SimpleTable.RowCell>
-                </SimpleTable.Row>
+                  </Table.RowCell>
+                </Table.Row>
               ))}
-            </SimpleTable>
+            </Table>
           )}
         </Stack>
       </Container>
@@ -365,7 +365,7 @@ function SingleRunForm() {
 
   return (
     <form.AppForm form={form}>
-      <Container background="secondary" border="primary" radius="md" padding="lg">
+      <Container background="secondary" borderColor="primary" radius="md" padding="lg">
         <Stack gap="lg" align="stretch">
           <Heading as="h3">[Temporary, for testing] Start Single-Run Autofix</Heading>
           <Text as="p" variant="muted">

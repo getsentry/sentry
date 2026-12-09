@@ -102,17 +102,17 @@ describe('openSeerAutoTopUpModal', () => {
 
     await toggleAutoReload();
     expect(
-      screen.getByText('Whenever your credits are at or below $5, purchase this amount')
+      screen.getByText('Whenever your balance is at or below $5, purchase this amount')
     ).toBeInTheDocument();
-    expect(screen.getByRole('radio', {name: '$15 1,500 credits'})).toBeChecked();
+    expect(screen.getByRole('radio', {name: '$15'})).toBeChecked();
     expect(
       screen.queryByRole('textbox', {name: 'Custom credit amount'})
     ).not.toBeInTheDocument();
     expect(screen.getByText('Due now')).toBeInTheDocument();
     expect(screen.getByText('$15.00')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('radio', {name: '$25 2,500 credits'}));
-    expect(screen.getByRole('radio', {name: '$25 2,500 credits'})).toBeChecked();
+    await userEvent.click(screen.getByRole('radio', {name: '$25'}));
+    expect(screen.getByRole('radio', {name: '$25'})).toBeChecked();
     expect(screen.getByText('$25.00')).toBeInTheDocument();
 
     await userEvent.click(
@@ -177,7 +177,6 @@ describe('openSeerAutoTopUpModal', () => {
 
     await userEvent.clear(customAmount);
     await userEvent.type(customAmount, '175');
-    expect(screen.getByText('17,500 credits')).toBeInTheDocument();
 
     const dailyLimit = screen.getByRole('textbox', {name: 'Daily usage limit'});
     await userEvent.clear(dailyLimit);
@@ -217,12 +216,10 @@ describe('openSeerAutoTopUpModal', () => {
 
     await userEvent.clear(customAmount);
     await userEvent.type(customAmount, '40');
-    expect(screen.getByText('4,000 credits')).toBeInTheDocument();
 
     const dailyLimit = screen.getByRole('textbox', {name: 'Daily usage limit'});
     await userEvent.clear(dailyLimit);
     await userEvent.type(dailyLimit, '200');
-    expect(screen.getByText('20,000 credits')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
@@ -262,12 +259,12 @@ describe('openSeerAutoTopUpModal', () => {
       autoTopUp: AutoTopUpFixture({enabled: true, topUpCredits: 2500}),
     });
 
-    expect(await screen.findByRole('radio', {name: '$25 2,500 credits'})).toBeChecked();
+    expect(await screen.findByRole('radio', {name: '$25'})).toBeChecked();
     expect(
       screen.queryByRole('textbox', {name: 'Custom credit amount'})
     ).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('radio', {name: '$50 5,000 credits'}));
+    await userEvent.click(screen.getByRole('radio', {name: '$50'}));
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
     expect(saveMock).toHaveBeenCalledWith(
@@ -424,7 +421,7 @@ describe('openSeerAutoTopUpModal', () => {
     });
 
     // An amount picked before switching off is hidden, so it isn't saved.
-    await userEvent.click(await screen.findByRole('radio', {name: '$50 5,000 credits'}));
+    await userEvent.click(await screen.findByRole('radio', {name: '$50'}));
     await toggleAutoReload();
     expect(
       screen.queryByRole('radiogroup', {name: 'Credit amount'})
@@ -432,7 +429,7 @@ describe('openSeerAutoTopUpModal', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
     expect(
       screen.getByText(
-        'Your 1,200 purchased credits will remain, and expire on Oct 1, 2027. When they run out, Seer pauses until your included credits reset.'
+        'Your remaining $12.00 of purchased credit will stay, and expire on Oct 1, 2027. When it runs out, Seer pauses until your included credit resets.'
       )
     ).toBeInTheDocument();
 
@@ -461,7 +458,7 @@ describe('openSeerAutoTopUpModal', () => {
 
     expect(
       screen.getByText(
-        'Your 1,200 purchased credits will remain. When they run out, Seer pauses until your included credits reset.'
+        'Your remaining $12.00 of purchased credit will stay. When it runs out, Seer pauses until your included credit resets.'
       )
     ).toBeInTheDocument();
   });
@@ -473,9 +470,7 @@ describe('openSeerAutoTopUpModal', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
     expect(
-      screen.getByText(
-        'When your included credits run out, Seer pauses until they reset.'
-      )
+      screen.getByText('When your included credit runs out, Seer pauses until it resets.')
     ).toBeInTheDocument();
   });
 
@@ -634,13 +629,13 @@ describe('openSeerAutoTopUpModal', () => {
     openAutoTopUpModal();
 
     await toggleAutoReload();
-    await userEvent.click(screen.getByRole('radio', {name: '$25 2,500 credits'}));
+    await userEvent.click(screen.getByRole('radio', {name: '$25'}));
     await userEvent.click(
       screen.getByRole('button', {name: 'Save and pay $25.00 + tax'})
     );
 
     expect(await screen.findByText('No payment method on file.')).toBeInTheDocument();
-    expect(screen.getByRole('radio', {name: '$25 2,500 credits'})).toBeChecked();
+    expect(screen.getByRole('radio', {name: '$25'})).toBeChecked();
     expect(intentMock).toHaveBeenCalledTimes(1);
   });
 
@@ -727,7 +722,7 @@ describe('openSeerAutoTopUpModal', () => {
     openAutoTopUpModal();
 
     await toggleAutoReload();
-    await userEvent.click(screen.getByRole('radio', {name: '$25 2,500 credits'}));
+    await userEvent.click(screen.getByRole('radio', {name: '$25'}));
     await userEvent.click(
       screen.getByRole('button', {name: 'Save and pay $25.00 + tax'})
     );
@@ -736,7 +731,7 @@ describe('openSeerAutoTopUpModal', () => {
     );
 
     expect(await screen.findByText(/authentication failed/)).toBeInTheDocument();
-    expect(screen.getByRole('radio', {name: '$25 2,500 credits'})).toBeChecked();
+    expect(screen.getByRole('radio', {name: '$25'})).toBeChecked();
     expect(
       screen.getByRole('button', {name: 'Save and pay $25.00 + tax'})
     ).toBeInTheDocument();
@@ -759,13 +754,13 @@ describe('openSeerAutoTopUpModal', () => {
     openAutoTopUpModal();
 
     await toggleAutoReload();
-    await userEvent.click(screen.getByRole('radio', {name: '$25 2,500 credits'}));
+    await userEvent.click(screen.getByRole('radio', {name: '$25'}));
     await userEvent.click(
       screen.getByRole('button', {name: 'Save and pay $25.00 + tax'})
     );
     await userEvent.click(await screen.findByRole('button', {name: 'Cancel'}));
 
-    expect(screen.getByRole('radio', {name: '$25 2,500 credits'})).toBeChecked();
+    expect(screen.getByRole('radio', {name: '$25'})).toBeChecked();
     expect(
       screen.getByRole('button', {name: 'Save and pay $25.00 + tax'})
     ).toBeInTheDocument();
@@ -778,7 +773,7 @@ describe('openSeerAutoTopUpModal', () => {
     act(() => openSeerAutoTopUpModal({organization}));
 
     expect(
-      await screen.findByText('Unable to load your Seer credits.')
+      await screen.findByText('Unable to load your Seer credit.')
     ).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Retry'})).toBeInTheDocument();
   });
@@ -1040,7 +1035,7 @@ describe('openSeerAutoTopUpModal', () => {
 
       // The title and close button stay up while the subscription loads.
       expect(
-        screen.getByRole('heading', {name: 'Auto-reload credits'})
+        screen.getByRole('heading', {name: 'Auto-reload credit'})
       ).toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Close Modal'})).toBeInTheDocument();
       expect(await screen.findByRole('button', {name: 'Contact Admin'})).toBeEnabled();
@@ -1051,7 +1046,7 @@ describe('openSeerAutoTopUpModal', () => {
 
       expect(
         screen.getByText(
-          'Your organization ran out of Seer credits. Only owners and billing members can manage auto-reload, so ask your admin to check it.'
+          'Your organization does not have enough Seer credit. Only owners and billing members can manage auto-reload, so ask your admin to check it.'
         )
       ).toBeInTheDocument();
       expect(

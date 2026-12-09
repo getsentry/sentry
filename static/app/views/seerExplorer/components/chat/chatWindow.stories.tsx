@@ -32,8 +32,8 @@ const APPROVAL_ID = '11111111-1111-4111-8111-111111111111';
 type Session = NonNullable<SeerExplorerResponse['session']>;
 
 /**
- * The organization's Seer credits, which getsentry reads for the usage meter beside the send
- * button and for the out-of-credits copy.
+ * The organization's Seer credits, which getsentry reads for the out-of-credits CTA and the
+ * auto-reload modal it opens.
  */
 interface Wallet {
   autoReloadEnabled: boolean;
@@ -161,7 +161,7 @@ function ChatWindow({session, hasEnoughCredits, initialQuery, wallet}: ChatWindo
           >
             <PictureInPictureProvider>
               <SeerExplorerSessionsProvider>
-                <Container height="720px" width="480px" border="primary" radius="md">
+                <Container height="720px" width="480px" borderColor="primary" radius="md">
                   <SeerExplorerContent
                     getPageReferrer={() => '/issues/'}
                     onClose={() => {}}
@@ -530,16 +530,9 @@ export default Storybook.story('ChatWindow', story => {
     <Fragment>
       <p>
         A new chat for an organization with credits, to compare with the out-of-credits
-        stories below: the suggested questions show and the composer sends. Billing
-        members see how much of the organization's Seer credits are used next to the send
-        button; hover it for the details. Open source renders no meter; getsentry fills it
-        in.
+        stories below: the suggested questions show and the composer sends.
       </p>
-      <ChatWindow
-        session={null}
-        hasEnoughCredits
-        wallet={{autoReloadEnabled: false, remaining: 250, total: 1000}}
-      />
+      <ChatWindow session={null} hasEnoughCredits />
     </Fragment>
   ));
 
@@ -547,12 +540,11 @@ export default Storybook.story('ChatWindow', story => {
     <Fragment>
       <p>
         The organization can't afford another message and auto-reload is off. The
-        out-of-credits CTA sits right above the composer, the usage meter turns
-        warning-colored, the suggested questions are gone, and nothing sends: not the send
-        button, Enter, or the /investigate command. Typing still works so a draft isn't
-        lost. A question forwarded from elsewhere in Sentry (here, the one in the
-        composer) waits there instead of being sent. Open source renders no CTA; getsentry
-        fills it in.
+        out-of-credits CTA sits right above the composer, the suggested questions are
+        gone, and nothing sends: not the send button, Enter, or the /investigate command.
+        Typing still works so a draft isn't lost. A question forwarded from elsewhere in
+        Sentry (here, the one in the composer) waits there instead of being sent. Open
+        source renders no CTA; getsentry fills it in.
       </p>
       <ChatWindow
         session={null}

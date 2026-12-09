@@ -69,7 +69,7 @@ import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useMutateUserOptions} from 'sentry/utils/useMutateUserOptions';
+import {useUserOptionsMutationOptions} from 'sentry/utils/useMutateUserOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -84,6 +84,7 @@ import {
   useGetSavedQueries,
 } from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {getSavedQueryTraceItemUrl} from 'sentry/views/explore/utils';
+import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 import {AGENTS_LANDING_SUB_PATH} from 'sentry/views/insights/pages/agents/settings';
 import {BACKEND_LANDING_SUB_PATH} from 'sentry/views/insights/pages/backend/settings';
 import {FRONTEND_LANDING_SUB_PATH} from 'sentry/views/insights/pages/frontend/settings';
@@ -111,7 +112,6 @@ import type {
   NavigationItem,
   NavigationSection,
 } from 'sentry/views/settings/types';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 /**
  * Returns true if a settings navigation item should be shown in cmd+k.
@@ -144,7 +144,7 @@ const DSN_ICONS: React.ReactElement[] = [
 const helpSearch = new SentryGlobalSearch(['docs', 'develop']);
 const EVENT_ID_PATTERN =
   /^(?:[A-Fa-f0-9]{32}|[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12})$/;
-const SHORT_ID_PATTERN = /^[A-Za-z][\w-]*-\w{3,}$/;
+const SHORT_ID_PATTERN = /^[A-Za-z][\w-]*-[A-Za-z0-9]+$/;
 
 function renderAsyncResult(item: CommandPaletteAction, index: number) {
   if ('to' in item) {
@@ -302,10 +302,9 @@ export function GlobalCommandPaletteActions() {
       singleOrganization: state.singleOrganization,
     }))
   );
-  const settingsV3 = useSettingsV3();
   const params = useParams();
   const location = useLocation();
-  const {mutateAsync: mutateUserOptions} = useMutateUserOptions();
+  const {mutateAsync: mutateUserOptions} = useMutation(useUserOptionsMutationOptions());
   const {starredViews} = useStarredIssueViews();
   const {data: starredDashboards = []} = useGetStarredDashboards();
   const {mutate: exitSuperuser} = useMutation({
@@ -337,14 +336,14 @@ export function GlobalCommandPaletteActions() {
       features: new Set(organization.features),
       organization,
     };
-    return getNavigationConfiguration({organization, settingsV3})
+    return getNavigationConfiguration({organization})
       .flatMap(section =>
         section.items.filter(navItem =>
           isNavItemVisible(navItem, {...context, ...section})
         )
       )
       .sort((a, b) => a.title.localeCompare(b.title));
-  }, [organization, settingsV3]);
+  }, [organization]);
 
   const {visibleOrgSettingsNavItems, visibleAccountSettingsNavItems} = useMemo(() => {
     const context: Omit<NavigationGroupProps, 'items' | 'name' | 'id'> = {
@@ -363,16 +362,10 @@ export function GlobalCommandPaletteActions() {
         .sort((a, b) => a.title.localeCompare(b.title));
 
     return {
-      visibleOrgSettingsNavItems: getVisibleItems(
-        getUserOrgNavigationConfiguration({settingsV3})
-      ),
-      // With settings-v3, account pages leave the organization settings for
-      // their own scope, so they get their own group here too.
-      visibleAccountSettingsNavItems: settingsV3
-        ? getVisibleItems(getUserNavigationConfiguration({settingsV3}))
-        : [],
+      visibleOrgSettingsNavItems: getVisibleItems(getUserOrgNavigationConfiguration()),
+      visibleAccountSettingsNavItems: getVisibleItems(getUserNavigationConfiguration()),
     };
-  }, [organization, isSelfHosted, settingsV3]);
+  }, [organization, isSelfHosted]);
 
   const prefix = `/organizations/${organization.slug}`;
   const hasInsightsRollout = organization.features.includes(
@@ -408,8 +401,8 @@ export function GlobalCommandPaletteActions() {
               />
             ))}
           <CMDKAction
-            display={{label: t('User Feedback')}}
-            to={`${prefix}/issues/feedback/`}
+            display={{label: t('Feedback')}}
+            to={makeFeedbackPathname({path: '/', organization})}
           />
           <CMDKAction display={{label: t('All Views')}} to={`${prefix}/issues/views/`} />
           {starredViews.map(starredView => (
@@ -611,8 +604,8 @@ export function GlobalCommandPaletteActions() {
 
         <CMDKAction
           display={{
-            label: settingsV3 ? getSettingsScopeTitle('org') : t('Settings'),
-            icon: settingsV3 ? getSettingsScopeIcon('org') : <IconSettings />,
+            label: getSettingsScopeTitle('org'),
+            icon: getSettingsScopeIcon('org'),
           }}
           limit={4}
         >
@@ -627,24 +620,22 @@ export function GlobalCommandPaletteActions() {
           <Override name="cmdk:global-settings-actions" />
         </CMDKAction>
 
-        {settingsV3 && (
-          <CMDKAction
-            display={{
-              label: getSettingsScopeTitle('account'),
-              icon: getSettingsScopeIcon('account'),
-            }}
-            limit={4}
-          >
-            {visibleAccountSettingsNavItems.map(item => (
-              <CMDKAction
-                key={item.path}
-                display={{label: item.title, icon: item.icon}}
-                keywords={item.keywords}
-                to={item.path}
-              />
-            ))}
-          </CMDKAction>
-        )}
+        <CMDKAction
+          display={{
+            label: getSettingsScopeTitle('account'),
+            icon: getSettingsScopeIcon('account'),
+          }}
+          limit={4}
+        >
+          {visibleAccountSettingsNavItems.map(item => (
+            <CMDKAction
+              key={item.path}
+              display={{label: item.title, icon: item.icon}}
+              keywords={item.keywords}
+              to={item.path}
+            />
+          ))}
+        </CMDKAction>
 
         <CMDKAction
           display={{label: t('Projects'), icon: <IconAllProjects />}}
@@ -714,7 +705,7 @@ export function GlobalCommandPaletteActions() {
         <CMDKAction
           display={{
             label: getSettingsScopeTitle('project'),
-            icon: settingsV3 ? getSettingsScopeIcon('project') : <IconSettings />,
+            icon: getSettingsScopeIcon('project'),
           }}
           limit={4}
         >

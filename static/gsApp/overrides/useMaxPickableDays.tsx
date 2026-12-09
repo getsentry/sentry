@@ -1,9 +1,8 @@
-import {useMemo} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import moment from 'moment-timezone';
 
 import {MAX_PICKABLE_DAYS} from 'sentry/constants';
 import {DataCategory} from 'sentry/types/core';
-import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {
   ErrorsUpsellFooter,
@@ -16,6 +15,7 @@ import {
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {useSubscription} from 'getsentry/hooks/useSubscription';
+import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import type {Subscription} from 'getsentry/types';
 
 export function useDefaultMaxPickableDays() {
@@ -28,13 +28,28 @@ export function useMaxPickableDays({
 }: UseMaxPickableDaysProps): MaxPickableDaysOptions {
   const organization = useOrganization();
   const subscription = useSubscription();
+  const [failedOrgSlug, setFailedOrgSlug] = useState<string | null>(null);
+  const isLoading = !subscription && failedOrgSlug !== organization.slug;
+
+  // Callers wait on isLoading, so a failed subscription request must stop the wait
+  // instead of leaving them loading forever. Retries a load that failed earlier.
+  useEffect(() => {
+    if (!isLoading) {
+      return;
+    }
+    // loadData resolves even when the request fails, and records the error instead.
+    SubscriptionStore.loadData(organization.slug).then(() => {
+      if (SubscriptionStore.errors[organization.slug] !== undefined) {
+        setFailedOrgSlug(organization.slug);
+      }
+    });
+  }, [isLoading, organization.slug]);
 
   return useMemo(() => {
     function getMaxPickableDaysFor(dataCategory: DataCategory) {
       const maxPickableDays = getMaxPickableDaysBySubscription(
         dataCategory,
-        subscription,
-        organization
+        subscription
       );
       if (defined(maxPickableDays)) {
         return maxPickableDays;
@@ -42,14 +57,13 @@ export function useMaxPickableDays({
       return getMaxPickableDays(dataCategory, organization);
     }
 
-    return getBestMaxPickableDays(dataCategories, getMaxPickableDaysFor);
-  }, [dataCategories, organization, subscription]);
+    return {...getBestMaxPickableDays(dataCategories, getMaxPickableDaysFor), isLoading};
+  }, [dataCategories, isLoading, organization, subscription]);
 }
 
 function getMaxPickableDaysBySubscription(
   dataCategory: DataCategory,
-  subscription: Subscription | null,
-  organization: Organization
+  subscription: Subscription | null
 ): MaxPickableDaysOptions | undefined {
   switch (dataCategory) {
     case DataCategory.SPANS:
@@ -80,10 +94,13 @@ function getMaxPickableDaysBySubscription(
       };
     }
     case DataCategory.TRACE_METRICS: {
-      // Only flagged orgs get a range longer than 30 days.
-      const maxPickableDays = organization.features.includes('tracemetrics-90-day-range')
-        ? 90
-        : 30;
+      const maxPickableDays = Math.max(
+        ...[
+          30,
+          subscription?.effectiveRetentions?.traceMetric?.standard,
+          subscription?.effectiveRetentions?.traceMetric?.downsampled,
+        ].filter<number>(defined)
+      );
       return {maxPickableDays, maxUpgradableDays: maxPickableDays, defaultPeriod: '24h'};
     }
     case DataCategory.LOG_BYTE:

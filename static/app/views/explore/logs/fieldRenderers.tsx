@@ -12,9 +12,9 @@ import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Duration} from 'sentry/components/duration/duration';
-import {useStacktraceLink} from 'sentry/components/events/interfaces/frame/useStacktraceLink';
 import {ALL_DATE_TIME_QUERY_KEYS} from 'sentry/components/pageFilters/constants';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
+import {useStacktraceLink} from 'sentry/components/stackTrace/frame/useStacktraceLink';
 import {Version} from 'sentry/components/version';
 import {tct} from 'sentry/locale';
 import type {PageFilterDatetime} from 'sentry/types/core';

@@ -854,6 +854,25 @@ class SeerOperatorTest(TestCase):
         assert SeerAutofixOperator.can_trigger_autofix(group=self.group) is False
         mock_check_seer_credits.assert_called_once()
 
+    @with_feature(
+        {"organizations:token-billed-seer-enabled": True, "organizations:autofix-single-run": True}
+    )
+    @patch(
+        "sentry.seer_credit.backend.check_seer_credits",
+        return_value=CheckSeerCreditsResponse(has_enough_credits=True),
+    )
+    def test_can_trigger_autofix_checks_single_run_estimate(
+        self, mock_check_seer_credits: MagicMock
+    ) -> None:
+        SeerAutofixOperator.can_trigger_autofix(group=self.group)
+        self.organization.update_option("sentry:enable_seer_coding", False)
+        SeerAutofixOperator.can_trigger_autofix(group=self.group)
+
+        estimates = [
+            c.args[0].predicted_credit_usage for c in mock_check_seer_credits.call_args_list
+        ]
+        assert estimates == [165, 75]
+
     @patch("sentry.seer_credit.backend.check_seer_credits")
     @patch("sentry.quotas.backend.check_seer_quota", return_value=True)
     def test_can_trigger_autofix_skips_credit_check_when_not_token_billed(
@@ -1101,6 +1120,44 @@ class SeerOperatorTest(TestCase):
             activity.data["pull_requests"][0]["pull_request"]["pr_url"]
             == "https://github.com/owner/repo/pull/42"
         )
+
+    @patch.object(SeerAutofixOperator, "has_access", return_value=True)
+    def test_create_seer_activity_pr_ready_records_each_pull_request_once(
+        self, _mock_has_access: MagicMock
+    ) -> None:
+        def report(run_id: int, pr_numbers: list[int]) -> None:
+            process_autofix_updates(
+                event_type=SentryAppEventType.SEER_PR_READY_FOR_REVIEW,
+                event_payload={
+                    "run_id": run_id,
+                    "group_id": self.group.id,
+                    "pull_requests": [
+                        {"pull_request": {"pr_url": f"https://github.com/owner/repo/pull/{n}"}}
+                        for n in pr_numbers
+                    ],
+                },
+                organization_id=self.organization.id,
+            )
+
+        report(MOCK_RUN_ID, [1])
+        report(MOCK_RUN_ID, [1])
+        report(MOCK_RUN_ID, [1, 2])
+        report(MOCK_RUN_ID + 1, [1])
+
+        activities = Activity.objects.filter(
+            group=self.group, type=ActivityType.SEER_PR_READY_FOR_REVIEW.value
+        ).order_by("id")
+        assert [
+            (
+                activity.data["run_id"],
+                [pr["pull_request"]["pr_url"] for pr in activity.data["pull_requests"]],
+            )
+            for activity in activities
+        ] == [
+            (MOCK_RUN_ID, ["https://github.com/owner/repo/pull/1"]),
+            (MOCK_RUN_ID, ["https://github.com/owner/repo/pull/2"]),
+            (MOCK_RUN_ID + 1, ["https://github.com/owner/repo/pull/1"]),
+        ]
 
     @patch.object(SeerAutofixOperator, "has_access", return_value=True)
     def test_create_seer_activity_iteration_completed(self, _mock_has_access: MagicMock) -> None:
@@ -1585,6 +1642,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
 
         mock_client_cls.assert_called_once()
         assert mock_client_cls.call_args.kwargs["enable_code_mode_tools"] == "only"
+        assert mock_client_cls.call_args.kwargs["enable_investigation_tools"] is True
         mock_client.latest_run.assert_called_once_with(only_current_user=False)
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
@@ -1605,6 +1663,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
 
         mock_client_cls.assert_called_once()
         assert mock_client_cls.call_args.kwargs["enable_code_mode_tools"] == "off"
+        assert mock_client_cls.call_args.kwargs["enable_investigation_tools"] is False
         assert (
             mock_client.start_run.call_args.kwargs["billing_feature"]
             == SEER_BILLING_FEATURE_SEER_AGENT_SLACK
@@ -1632,7 +1691,6 @@ class TestSeerAgentOperatorCodeMode(TestCase):
 
         kwargs = mock_client_cls.call_args.kwargs
         assert kwargs["enable_coding"] is True
-        assert kwargs["enable_bash_mode"] is True
         assert kwargs["enable_write_pull_request"] is True
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
@@ -1740,7 +1798,7 @@ class TestProcessInvestigationUpdates(TestCase):
         self._process({"slack": entrypoint_cls})
 
         entrypoint_cls.on_investigation_update.assert_called_once_with(
-            cache_payload=self.cache_payload, run=self.orchestration_run
+            cache_payload=self.cache_payload, investigation=self.investigation
         )
 
     def test_skips_on_cache_miss(self) -> None:
@@ -1762,7 +1820,7 @@ class TestProcessInvestigationUpdates(TestCase):
         self._process({"slack": entrypoint_cls})
 
         entrypoint_cls.on_investigation_update.assert_called_once_with(
-            cache_payload=None, run=self.orchestration_run
+            cache_payload=None, investigation=self.investigation
         )
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
@@ -1825,7 +1883,7 @@ class TestProcessInvestigationUpdates(TestCase):
 
         missing_cls.on_investigation_update.assert_not_called()
         cached_cls.on_investigation_update.assert_called_once_with(
-            cache_payload=self.cache_payload, run=self.orchestration_run
+            cache_payload=self.cache_payload, investigation=self.investigation
         )
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
@@ -1897,6 +1955,6 @@ class TestProcessInvestigationUpdates(TestCase):
         self._process({"failing": failing_cls, "other": other_cls})
 
         other_cls.on_investigation_update.assert_called_once_with(
-            cache_payload=self.cache_payload, run=self.orchestration_run
+            cache_payload=self.cache_payload, investigation=self.investigation
         )
         assert_failure_metric(mock_record, Exception("boom"))

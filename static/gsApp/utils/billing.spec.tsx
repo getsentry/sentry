@@ -16,7 +16,7 @@ import {
   UNLIMITED,
   UNLIMITED_RESERVED,
 } from 'getsentry/constants';
-import {AddOnCategory, OnDemandBudgetMode} from 'getsentry/types';
+import {AddOnCategory, LineItemTag, OnDemandBudgetMode} from 'getsentry/types';
 import type {ProductTrial, Subscription} from 'getsentry/types';
 import {
   checkIsAddOn,
@@ -1053,6 +1053,23 @@ describe('getBestActionToIncreaseEventLimits', () => {
   it('returns nothing for business plan without usage exceeded', () => {
     const organization = OrganizationFixture();
     const subscription = SubscriptionFixture({organization, plan: 'am3_business'});
+    expect(getBestActionToIncreaseEventLimits(organization, subscription)).toBe('');
+  });
+
+  it('ignores exhausted Seer credits', () => {
+    const organization = OrganizationFixture();
+    const seerCreditsUid = '8ee96181-c10a-4fe1-8e00-08af59522463' as DataCategory;
+    const subscription = SubscriptionFixture({
+      organization,
+      plan: 'am3_business',
+      categories: {
+        errors: MetricHistoryFixture({usageExceeded: false}),
+        [seerCreditsUid]: MetricHistoryFixture({
+          usageExceeded: true,
+          tags: [LineItemTag.GEN_AI_USAGE],
+        }),
+      },
+    });
     expect(getBestActionToIncreaseEventLimits(organization, subscription)).toBe('');
   });
 });

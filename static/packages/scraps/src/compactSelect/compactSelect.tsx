@@ -1,10 +1,12 @@
 import type * as React from 'react';
 import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
 import {Item, Section} from '@react-stately/collections';
-import * as Sentry from '@sentry/react';
 import type {DistributedOmit} from 'type-fest';
 
 import {useTranslation} from '@sentry/scraps/translation';
+import {DEFAULT_VIRTUALIZE_THRESHOLD} from '@sentry/scraps/useVirtualCollection';
+
+import {useDiagnostics} from '../diagnostics/context';
 
 import {Control, type ControlProps} from './control';
 import type {MultipleListProps, SingleListProps} from './list';
@@ -27,8 +29,8 @@ interface BaseSelectProps<Value extends SelectKey> extends Omit<
 > {
   options: Array<SelectOptionOrSection<Value>>;
   /**
-   * Number of options above which virtualization will be enabled.
-   * Note that virtualization is always disabled if there are sections in the options.
+   * Number of options, including those inside sections, above which
+   * virtualization will be enabled.
    * @default 150
    */
   virtualizeThreshold?: number;
@@ -81,6 +83,7 @@ export function CompactSelect<Value extends SelectKey>({
   ...controlProps
 }: SelectProps<Value>) {
   const {t} = useTranslation();
+  const diagnostics = useDiagnostics();
   const generatedTriggerId = useId();
   const triggerId = controlProps.triggerId ?? generatedTriggerId;
 
@@ -119,28 +122,10 @@ export function CompactSelect<Value extends SelectKey>({
   const controlDisabled = disabled ?? options?.length === 0;
   const allItemsWithKey = useMemo(() => getItemsWithKeys(options), [options]);
 
-  const longestOptionItemsWithKey = useMemo(() => {
-    if (needsMeasuring) {
-      let longestOption: (typeof options)[number] | undefined;
-      let longestLength = -1;
-      for (const option of options) {
-        const length =
-          'options' in option
-            ? 0
-            : option.textValue
-              ? option.textValue.length
-              : typeof option.label === 'string'
-                ? option.label.length
-                : 0;
-        if (length > longestLength) {
-          longestOption = option;
-          longestLength = length;
-        }
-      }
-      return longestOption ? getItemsWithKeys([longestOption]) : [];
-    }
-    return [];
-  }, [needsMeasuring, options]);
+  const longestOptionItemsWithKey = useMemo(
+    () => (needsMeasuring ? getItemsWithKeys(getLongestOptionItems(options)) : []),
+    [needsMeasuring, options]
+  );
   const itemsWithKey = needsMeasuring ? longestOptionItemsWithKey : allItemsWithKey;
 
   const componentTitle = useMemo(
@@ -164,7 +149,7 @@ export function CompactSelect<Value extends SelectKey>({
     }
     lastLoggedDuplicateKeySignatureRef.current = duplicateOptionKeySignature;
 
-    Sentry.logger.error('CompactSelect has duplicate option keys', {
+    diagnostics.logger.error('CompactSelect has duplicate option keys', {
       component_title: componentTitle,
       duplicate_option_key_count: duplicateOptionKeys.length,
       duplicate_option_key_signature: duplicateOptionKeySignature,
@@ -172,7 +157,7 @@ export function CompactSelect<Value extends SelectKey>({
       option_count: optionCount,
       virtualize_threshold: virtualizeThreshold ?? 150,
     });
-  }, [allItemsWithKey, componentTitle, virtualizeThreshold]);
+  }, [allItemsWithKey, componentTitle, diagnostics, virtualizeThreshold]);
 
   return (
     <Control
@@ -241,12 +226,40 @@ export function CompactSelect<Value extends SelectKey>({
 
 function shouldVirtualize<Value extends SelectKey>(
   items: Array<SelectOptionOrSection<Value>>,
-  virtualizeThreshold = 150
+  virtualizeThreshold = DEFAULT_VIRTUALIZE_THRESHOLD
 ) {
-  const hasSections = items.some(item => 'options' in item);
-  if (hasSections) {
-    return false;
-  }
+  const optionCount = items.reduce(
+    (count, item) => count + ('options' in item ? item.options.length : 1),
+    0
+  );
+  return optionCount > virtualizeThreshold;
+}
 
-  return items.length > virtualizeThreshold;
+function getLabelLength<Value extends SelectKey>(option: SelectOption<Value>) {
+  if (option.textValue) {
+    return option.textValue.length;
+  }
+  return typeof option.label === 'string' ? option.label.length : 0;
+}
+
+/**
+ * The option with the longest label, to measure the menu's width with. An
+ * option inside a section is returned inside it, so its header is measured too.
+ */
+function getLongestOptionItems<Value extends SelectKey>(
+  items: Array<SelectOptionOrSection<Value>>
+): Array<SelectOptionOrSection<Value>> {
+  let longest: SelectOptionOrSection<Value> | undefined;
+  let longestLength = -1;
+  for (const item of items) {
+    const options = 'options' in item ? item.options : [item];
+    for (const option of options) {
+      const length = getLabelLength(option);
+      if (length > longestLength) {
+        longestLength = length;
+        longest = 'options' in item ? {...item, options: [option]} : option;
+      }
+    }
+  }
+  return longest ? [longest] : [];
 }

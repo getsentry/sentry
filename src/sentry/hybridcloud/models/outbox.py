@@ -88,6 +88,18 @@ def _current_caller() -> str:
     return "unknown"
 
 
+def _report_context_depth(depth: int) -> None:
+    # Reporting must never block the write.
+    try:
+        min_depth = options.get("hybridcloud.outbox.context_depth_metric.min_depth")
+        if min_depth <= 0 or depth < min_depth:
+            return
+        tags = {"depth": str(depth), "caller": _current_caller()}
+        metrics.incr("outbox.context.depth", tags=tags, sample_rate=1.0)
+    except Exception:
+        logger.exception("outbox.context_depth_metric.failed")
+
+
 class OutboxBase(Model):
     sharding_columns: Iterable[str]
     coalesced_columns: Iterable[str]
@@ -235,7 +247,7 @@ class OutboxBase(Model):
             )
 
         tags = {"category": OutboxCategory(self.category).name, **self._silo_and_type_tags()}
-        metrics.incr("outbox.saved", 1, tags=tags)
+        metrics.incr("outbox.saved", 1, tags=tags, sample_rate=1.0)
         super().save(*args, **kwargs)
 
     def _drain_shard_with_metrics(self) -> None:
@@ -248,7 +260,7 @@ class OutboxBase(Model):
         except Exception:
             logger.exception("outbox.sync_drain_caller_tag.failed")
             tags["caller"] = "unknown"
-        with metrics.timer("outbox.sync_shard_drain.duration", tags=tags):
+        with metrics.timer("outbox.sync_shard_drain.duration", tags=tags, sample_rate=1.0):
             self.drain_shard()
 
     @contextlib.contextmanager
@@ -293,6 +305,7 @@ class OutboxBase(Model):
                 datetime.datetime.now(tz=datetime.UTC).timestamp()
                 - first_coalesced.date_added.timestamp(),
                 tags=tags,
+                sample_rate=1.0,
             )
 
         yield coalesced
@@ -334,18 +347,20 @@ class OutboxBase(Model):
                     coalesced_id=coalesced_id, coalesced_count=coalesced_older_count
                 )
 
-            metrics.incr("outbox.processed", deleted_count, tags=tags)
+            metrics.incr("outbox.processed", deleted_count, tags=tags, sample_rate=1.0)
             metrics.timing(
                 "outbox.processing_lag",
                 datetime.datetime.now(tz=datetime.UTC).timestamp()
                 - first_coalesced.scheduled_from.timestamp(),
                 tags=tags,
+                sample_rate=1.0,
             )
             metrics.timing(
                 "outbox.coalesced_net_processing_time",
                 datetime.datetime.now(tz=datetime.UTC).timestamp()
                 - first_coalesced.date_added.timestamp(),
                 tags=tags,
+                sample_rate=1.0,
             )
 
     def _maybe_log_unexpected_coalescing(self, coalesced_id: int, coalesced_count: int) -> None:
@@ -400,6 +415,7 @@ class OutboxBase(Model):
                             "synchronous": int(is_synchronous_flush),
                             **coalesced._silo_and_type_tags(),
                         },
+                        sample_rate=1.0,
                     ),
                     traces.start_span(
                         name="outbox.process", attributes={"sentry.op": "outbox.process"}
@@ -696,14 +712,15 @@ def outbox_silo_modes() -> list[SiloMode]:
 
 
 class OutboxContext(threading.local):
-    in_outbox_context: bool = False
+    depth: int = 0
+    """The number of outbox_context blocks open on this thread."""
     flush_override: bool | None = None
     """The flush flag a caller passed to an enclosing outbox_context, or None if none did."""
 
     @property
     def flushing_enabled(self) -> bool | None:
         """Whether outbox saves drain on commit; None outside any outbox_context."""
-        if not self.in_outbox_context:
+        if self.depth == 0:
             return None
 
         # 1. A flag was passed to this context, or 2. to an enclosing one: use it
@@ -726,8 +743,9 @@ def get_outbox_flush_override() -> bool | None:
 def outbox_context(
     inner: Atomic | None = None, flush: bool | None = None
 ) -> Generator[Atomic | None]:
-    original_in_outbox_context = _outbox_context.in_outbox_context
+    original_depth = _outbox_context.depth
     original_override = _outbox_context.flush_override
+    depth = original_depth + 1
 
     # Without a flag of our own, keep the one an enclosing caller passed
     if flush is None:
@@ -738,18 +756,20 @@ def outbox_context(
     if inner:
         assert inner.using is not None
         with unguarded_write(using=inner.using), enforce_constraints(inner):
-            _outbox_context.in_outbox_context = True
+            _report_context_depth(depth)
+            _outbox_context.depth = depth
             _outbox_context.flush_override = flush
             try:
                 yield inner
             finally:
-                _outbox_context.in_outbox_context = original_in_outbox_context
+                _outbox_context.depth = original_depth
                 _outbox_context.flush_override = original_override
     else:
-        _outbox_context.in_outbox_context = True
+        _report_context_depth(depth)
+        _outbox_context.depth = depth
         _outbox_context.flush_override = flush
         try:
             yield None
         finally:
-            _outbox_context.in_outbox_context = original_in_outbox_context
+            _outbox_context.depth = original_depth
             _outbox_context.flush_override = original_override

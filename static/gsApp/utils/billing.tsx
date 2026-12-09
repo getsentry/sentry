@@ -1,6 +1,5 @@
 import {IconBuilding} from '@sentry/icons/building';
 import {IconGroup} from '@sentry/icons/group';
-import {IconSeer} from '@sentry/icons/seer';
 import {IconUser} from '@sentry/icons/user';
 
 import type {PromptData} from 'sentry/actionCreators/prompts';
@@ -25,6 +24,7 @@ import {
   BillingType,
   CREDIT_INVOICE_ITEM_TYPES,
   FEE_INVOICE_ITEM_TYPES,
+  LineItemTag,
   OnDemandBudgetMode,
   PlanName,
   ReservedBudgetCategoryType,
@@ -617,9 +617,10 @@ export function getBestActionToIncreaseEventLimits(
   if (!isPaidPlan && subscription.canTrial) {
     return UsageAction.START_TRIAL;
   }
-  // paid plans should add events without changing plans
+  // paid plans should add events without changing plans. Seer credits don't
+  // count: more reserved volume doesn't add credits, auto-reload does.
   const hasAnyUsageExceeded = Object.values(subscription.categories).some(
-    category => category.usageExceeded
+    category => category.usageExceeded && !isTokenBilledSeer(category)
   );
   if (isPaidPlan && hasPerformance(subscription.planDetails) && hasAnyUsageExceeded) {
     return hasBillingPerms ? UsageAction.ADD_EVENTS : UsageAction.REQUEST_ADD_EVENTS;
@@ -654,13 +655,6 @@ export function getPlanIcon(plan: Plan) {
   }
 
   return <IconUser />;
-}
-
-export function getProductIcon(product: AddOnCategory) {
-  if ([AddOnCategory.LEGACY_SEER, AddOnCategory.SEER].includes(product)) {
-    return <IconSeer />;
-  }
-  return null;
 }
 
 /**
@@ -747,6 +741,17 @@ export function getSoftCapType(metricHistory: BillingMetricHistory): string | nu
     }).replace(' ', metricHistory.softCapType === 'ON_DEMAND' ? '-' : ' ');
   }
   return null;
+}
+
+/**
+ * Whether the category bills Seer usage by LLM tokens (Seer credits). Running
+ * out of credits pauses Seer rather than dropping data, and auto-reload adds
+ * more, not a plan upgrade.
+ */
+export function isTokenBilledSeer(
+  metricHistory: BillingMetricHistory | undefined
+): boolean {
+  return !!metricHistory?.tags?.includes(LineItemTag.GEN_AI_USAGE);
 }
 
 /**

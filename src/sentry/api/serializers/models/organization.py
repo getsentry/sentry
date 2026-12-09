@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping, MutableMapping, Sequence
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar, TypedDict, cast
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, TypedDict, cast
 
 from django.contrib.auth.models import AnonymousUser
 from rest_framework import serializers
@@ -12,6 +12,7 @@ from sentry_relay.exceptions import RelayError
 from sentry_sdk import traces
 
 from sentry import features, onboarding_tasks, options, quotas, roles
+from sentry.api.fields.organization_name import OrganizationNameField
 from sentry.api.fields.sentry_slug import SentrySerializerSlugField
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.api.serializers.models.role import (
@@ -74,13 +75,16 @@ from sentry.models.team import Team, TeamStatus
 from sentry.organizations.absolute_url import generate_organization_url
 from sentry.organizations.services.organization import RpcOrganizationSummary
 from sentry.replays.models import OrganizationMemberReplayAccess
-from sentry.seer.autofix.utils import get_valid_automated_run_stopping_points
+from sentry.seer.autofix.utils import (
+    AGENTIC_TRIAGE_COHORT_OPTION,
+    get_agentic_triage_cohort,
+    get_valid_automated_run_stopping_points,
+)
 from sentry.types.cell import get_locality_name_for_cell
 from sentry.users.api.serializers.user import AvatarTypeName, SerializedAvatarFields
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
 from sentry.users.services.user.service import user_service
-from sentry.utils.display_name_filter import is_spam_display_name
 
 if TYPE_CHECKING:
     from sentry.api.serializers.models.project import OrganizationProjectResponse
@@ -182,7 +186,7 @@ class OrganizationSummarySerializerResponse(OrganizationSummarySerializerRespons
 
 
 class BaseOrganizationSerializer(serializers.Serializer):
-    name = serializers.CharField(max_length=64)
+    name = OrganizationNameField()
 
     # XXX: Sentry org slugs are different from other resource slugs. See
     # SentrySlugField for the full regex pattern. In short, they differ b/c
@@ -193,34 +197,6 @@ class BaseOrganizationSerializer(serializers.Serializer):
         org_slug=True,
         max_length=DEFAULT_SLUG_MAX_LENGTH,
     )
-
-    def _log_name_blocked(self, name: str, reason: str) -> None:
-        extra: dict[str, object] = {"attempted_name": name, "reason": reason}
-        request = self.context.get("request")
-        if request is not None:
-            extra["user_id"] = getattr(request.user, "id", None)
-            extra["user_ip"] = request.META.get("REMOTE_ADDR")
-            extra["user_agent"] = request.META.get("HTTP_USER_AGENT")
-        org = self.context.get("organization")
-        if org is not None:
-            extra["org_id"] = org.id
-            extra["org_slug"] = org.slug
-        logging.getLogger("sentry.security").warning("spam.display-name-blocked", extra=extra)
-
-    def validate_name(self, value: str) -> str:
-        if "://" in value:
-            self._log_name_blocked(value, "url_scheme")
-            raise serializers.ValidationError(
-                "Organization name cannot contain URL schemes (e.g. http:// or https://)."
-            )
-
-        if is_spam_display_name(value):
-            self._log_name_blocked(value, "spam_filter")
-            raise serializers.ValidationError(
-                "This name contains disallowed content. Please choose a different name."
-            )
-
-        return value
 
     def _validate_slug_shape(self, value: str) -> str:
         """
@@ -659,6 +635,16 @@ class OnboardingTasksSerializer(Serializer[OnboardingTasksSerializerResponse]):
         }
 
 
+# omitted here, where the fields are defined, so every subclass and union branch leaves them out
+@sentry_schema_serializer(
+    omit_from_public_schema={
+        "ingestThroughTrustedRelaysOnly": "Internal relay ingestion setting.",
+        "enabledConsolePlatforms": "Internal console-platform allowlist.",
+        "consoleSdkInviteQuota": "Internal console SDK invite quota.",
+        "dashboardsAsyncQueueParallelLimit": "Internal query-queue tuning value.",
+        "storedAgenticTriageCohort": "Internal Seer billing cohort as stored, set by staff.",
+    }
+)
 class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerResponse, total=False):
     # TODO: replace with enum/literal
     role: Annotated[str, ApiDescription("Deprecated, use orgRole")]
@@ -673,11 +659,17 @@ class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerRespo
     enabledConsolePlatforms: list[str]
     consoleSdkInviteQuota: int
     dashboardsAsyncQueueParallelLimit: int
+    storedAgenticTriageCohort: str | None
 
 
 @sentry_schema_serializer(
     omit_from_public_schema={
         "availableRoles": "Deprecated, superseded by orgRoleList.",
+        "genAIConsent": "Internal consent flag surfaced only to the Sentry UI.",
+        "rollbackEnabled": "Internal feature toggle surfaced only to the Sentry UI.",
+        "streamlineOnly": "Internal UI preference flag.",
+        "hasGranularReplayPermissions": "Internal replay permission flag surfaced only to the Sentry UI.",
+        "replayAccessMembers": "Internal replay access list surfaced only to the Sentry UI.",
     }
 )
 class OrganizationSerializerResponse(_OrganizationSerializerResponseOptional):
@@ -840,8 +832,18 @@ class OrganizationSerializerResponse(_OrganizationSerializerResponseOptional):
     defaultCodingAgentIntegrationId: Annotated[
         str | None, ApiDescription("Integration ID of the default coding agent, or null")
     ]
+    seerInvestigationSlackChannelId: Annotated[
+        str | None,
+        ApiDescription("ID of the Slack channel Seer announces investigations in, or null"),
+    ]
     defaultAutomatedRunStoppingPoint: Annotated[
         str, ApiDescription("Step where automated Autofix runs on new projects stop by default")
+    ]
+    agenticTriageCohort: Annotated[
+        Literal["legacy", "seat", "free"] | None,
+        ApiDescription(
+            "Agentic triage cohort the organization keeps after moving to token billing, or null"
+        ),
     ]
     autoEnableCodeReview: Annotated[
         bool,
@@ -1024,8 +1026,14 @@ class OrganizationSerializer(OrganizationSummarySerializer):
                 "defaultCodingAgentIntegrationId": (
                     str(coding_agent_integration_id) if coding_agent_integration_id else None
                 ),
+                "seerInvestigationSlackChannelId": obj.get_option(
+                    "sentry:first_class_slack_seer_channel"
+                ),
                 "defaultAutomatedRunStoppingPoint": self._get_default_automated_run_stopping_point(
                     obj
+                ),
+                "agenticTriageCohort": (
+                    cohort.value if (cohort := get_agentic_triage_cohort(obj)) else None
                 ),
                 "autoOpenPrs": bool(
                     obj.get_option(
@@ -1078,6 +1086,8 @@ class OrganizationSerializer(OrganizationSummarySerializer):
             DASHBOARDS_ASYNC_QUEUE_PARALLEL_LIMIT_DEFAULT,
         )
 
+        context["storedAgenticTriageCohort"] = obj.get_option(AGENTIC_TRIAGE_COHORT_OPTION)
+
         if access.role is not None:
             context["role"] = access.role  # Deprecated
             context["orgRole"] = access.role
@@ -1089,20 +1099,6 @@ class OrganizationSerializer(OrganizationSummarySerializer):
         return context
 
 
-@sentry_schema_serializer(
-    omit_from_public_schema={
-        "availableRoles": "Deprecated, superseded by orgRoleList.",
-        "genAIConsent": "Internal consent flag surfaced only to the Sentry UI.",
-        "rollbackEnabled": "Internal feature toggle surfaced only to the Sentry UI.",
-        "streamlineOnly": "Internal UI preference flag.",
-        "ingestThroughTrustedRelaysOnly": "Internal relay ingestion setting.",
-        "enabledConsolePlatforms": "Internal console-platform allowlist.",
-        "consoleSdkInviteQuota": "Internal console SDK invite quota.",
-        "dashboardsAsyncQueueParallelLimit": "Internal query-queue tuning value.",
-        "hasGranularReplayPermissions": "Internal replay permission flag surfaced only to the Sentry UI.",
-        "replayAccessMembers": "Internal replay access list surfaced only to the Sentry UI.",
-    }
-)
 class OrganizationWithProjectsAndTeamsSerializerResponse(OrganizationSerializerResponse):
     teams: Annotated[
         list[TeamSerializerResponse], ApiDescription("Active teams of the organization")

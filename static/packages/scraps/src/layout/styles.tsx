@@ -14,6 +14,7 @@ import type {
   BackgroundToken,
   BorderToken,
   BorderVariant,
+  BorderWidthToken,
   BreakpointSize,
   ContainerBreakpointSize,
   RadiusSize,
@@ -21,28 +22,18 @@ import type {
   Theme,
 } from '@sentry/scraps/theme';
 
-// A responsive prop resolves against two independent axes with their own scales:
-// - the container axis (bare keys like `md`) → `@container`, `theme.container`
-// - the viewport axis (`screen:`-prefixed keys) → `@media`, `theme.breakpoints`
-// The breakpoint passed to a resolver can come from either scale.
-type ResponsiveBreakpoint = BreakpointSize | ContainerBreakpointSize;
-
 // It is unfortunate, but Emotion seems to use the fn callback name in the classname, so lets keep it short.
 export function rc<T>(
   property: string,
   value: Responsive<T> | undefined,
   theme: Theme,
   // Optional resolver function to transform the value before it is applied to the CSS property.
-  resolver?: (
-    value: T | undefined,
-    breakpoint: ResponsiveBreakpoint | undefined,
-    theme: Theme
-  ) => string | undefined
+  resolver?: (value: T | undefined, theme: Theme) => string | undefined
 ): string | undefined {
   // Most values are unlikely to be responsive, so we can resolve
   // them directly and return early.
   if (!isResponsive(value)) {
-    const resolvedValue = resolver ? resolver(value, undefined, theme) : value;
+    const resolvedValue = resolver ? resolver(value, theme) : value;
 
     // A resolver can return undefined to indicate that the value should be omitted.
     if (resolvedValue === undefined) {
@@ -64,16 +55,10 @@ export function rc<T>(
   const declarations: string[] = [];
 
   // `propKey` is read straight from the prop as the consumer wrote it (bare for
-  // the container axis, `screen:`-prefixed for the viewport axis). `breakpoint`
-  // is the bare token handed to the resolver and used for the min-width lookup.
-  const emit = (
-    propKey: string,
-    breakpoint: ResponsiveBreakpoint,
-    atRule: '@container' | '@media',
-    size: string
-  ) => {
+  // the container axis, `screen:`-prefixed for the viewport axis).
+  const emit = (propKey: string, atRule: '@container' | '@media', size: string) => {
     const v = (value as Partial<Record<string, T>>)[propKey];
-    const resolvedValue = resolver ? resolver(v, breakpoint, theme) : v;
+    const resolvedValue = resolver ? resolver(v, theme) : v;
 
     // A resolver can return undefined to indicate that the value should be omitted.
     if (resolvedValue === undefined) {
@@ -94,10 +79,10 @@ export function rc<T>(
   };
 
   for (const breakpoint of CONTAINER_ORDER) {
-    emit(breakpoint, breakpoint, '@container', theme.container[breakpoint]);
+    emit(breakpoint, '@container', theme.container[breakpoint]);
   }
   for (const {key, token} of VIEWPORT_ORDER) {
-    emit(key, token, '@media', theme.breakpoints[token]);
+    emit(key, '@media', theme.breakpoints[token]);
   }
 
   return declarations.join('');
@@ -225,7 +210,6 @@ function resolveMargin(sizeComponent: Margin, theme: Theme) {
 
 export function getBackground(
   background: BackgroundToken | undefined,
-  _breakpoint: ResponsiveBreakpoint | undefined,
   theme: Theme
 ): string | undefined {
   if (background === undefined) {
@@ -247,28 +231,113 @@ function borderValue(path: BorderToken, theme: Theme): string {
   return node as string;
 }
 
-export function getBorder(
+export function getBorderWidth(
+  borderWidth: BorderWidthToken | undefined,
+  theme: Theme
+): string | undefined {
+  if (borderWidth === undefined) {
+    return undefined;
+  }
+
+  return theme.border[borderWidth];
+}
+
+function getBorderStyle(border: BorderVariant | undefined): string | undefined {
+  if (border === undefined) {
+    return undefined;
+  }
+  return border === 'none' ? 'none' : 'solid';
+}
+
+function getBorderColor(
   border: BorderVariant | undefined,
-  _breakpoint: ResponsiveBreakpoint | undefined,
   theme: Theme
 ): string | undefined {
   if (border === undefined) {
     return undefined;
   }
+  // `none` resets the color instead of skipping the breakpoint, so a later
+  // color stays at its own breakpoint rather than becoming the base value.
+  return borderValue(border === 'none' ? 'primary' : border, theme);
+}
 
-  if (border === 'none') {
-    return 'none';
+interface BorderProps {
+  borderBottomColor?: Responsive<BorderVariant>;
+  borderColor?: Responsive<BorderVariant>;
+  borderLeftColor?: Responsive<BorderVariant>;
+  borderRightColor?: Responsive<BorderVariant>;
+  borderTopColor?: Responsive<BorderVariant>;
+  borderWidth?: Responsive<BorderWidthToken>;
+}
+
+const BORDER_SIDES = [
+  ['top', 'borderTopColor'],
+  ['bottom', 'borderBottomColor'],
+  ['left', 'borderLeftColor'],
+  ['right', 'borderRightColor'],
+] as const;
+
+// An empty responsive object sets nothing, so it counts as omitted.
+function hasValue<T>(value: Responsive<T> | undefined): value is Responsive<T> {
+  if (isResponsive(value)) {
+    return Object.values(value).some(v => v !== undefined);
+  }
+  return value !== undefined;
+}
+
+/**
+ * Sets the style and color of one border edge (or of all edges, for `border`).
+ * `rc` makes the first defined breakpoint the base, so the edge is drawn at
+ * every width.
+ */
+export function getBorderEdge(
+  property: string,
+  value: Responsive<BorderVariant>,
+  theme: Theme
+): string {
+  return [
+    rc(`${property}-style`, value, theme, getBorderStyle),
+    rc(`${property}-color`, value, theme, getBorderColor),
+  ].join('');
+}
+
+/**
+ * Resolves the border props into CSS. `borderColor` draws all sides, a side
+ * color draws one side, and `borderWidth` sets the width of the drawn sides.
+ * The width defaults to 1px, and `borderWidth` alone draws all sides in the
+ * `primary` color.
+ */
+export function getBorderStyles(props: BorderProps, theme: Theme): string | undefined {
+  const sides = BORDER_SIDES.flatMap(([side, prop]) => {
+    const value = props[prop];
+    return hasValue(value) ? [[side, value] as const] : [];
+  });
+  const allSides = hasValue(props.borderColor)
+    ? props.borderColor
+    : hasValue(props.borderWidth) && sides.length === 0
+      ? 'primary'
+      : undefined;
+
+  if (allSides === undefined && sides.length === 0) {
+    return undefined;
   }
 
-  return border
-    .split(' ')
-    .map(b => `1px solid ${borderValue(b as BorderToken, theme)}`)
-    .join(' ');
+  return [
+    allSides === undefined ? undefined : getBorderEdge('border', allSides, theme),
+    // The nested rule is emitted after the full border's breakpoint rules, so a
+    // side keeps its own value where only `borderColor` changes.
+    sides.length === 0
+      ? undefined
+      : `&{${sides.map(([side, value]) => getBorderEdge(`border-${side}`, value, theme)).join('')}}`,
+    `border-width: ${theme.border.md};`,
+    rc('border-width', props.borderWidth, theme, getBorderWidth),
+  ]
+    .filter(Boolean)
+    .join('');
 }
 
 export function getRadius(
   radius: Shorthand<RadiusSize, 4> | undefined,
-  _breakpoint: ResponsiveBreakpoint | undefined,
   theme: Theme
 ): string | undefined {
   if (radius === undefined) {
@@ -288,7 +357,6 @@ export function getRadius(
 
 export function getSpacing(
   spacing: Shorthand<SpaceSize, 4> | undefined,
-  _breakpoint: ResponsiveBreakpoint | undefined,
   theme: Theme
 ): string | undefined {
   if (spacing === undefined) {
@@ -306,11 +374,7 @@ export function getSpacing(
     .join(' ');
 }
 
-export function getMargin(
-  margin: Shorthand<Margin, 4> | undefined,
-  _breakpoint: ResponsiveBreakpoint | undefined,
-  theme: Theme
-) {
+export function getMargin(margin: Shorthand<Margin, 4> | undefined, theme: Theme) {
   if (margin === undefined) {
     return;
   }

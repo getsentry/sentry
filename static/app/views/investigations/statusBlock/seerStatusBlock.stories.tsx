@@ -174,9 +174,9 @@ export default Storybook.story('Investigations — Seer status block', story => 
         fills its own: the latest call becomes the live title, and every call is listed
         inside in the order it ran, each drawn with the same <code>ToolCall</code>. The
         agent's reasoning sits between the calls it led to, drawn as prose rather than as
-        calls, and never becomes the title. The block is open while the run works and the
-        viewer can fold it away. A stopped run draws no thinking block, since its last
-        calls are history, not status.
+        calls, and never becomes the title. The viewer can expand the block to see its
+        activity. A stopped run draws no thinking block, since its last calls are history,
+        not status.
       </p>
       <Storybook.Demo direction="column" align="stretch" maxHeight="none">
         <Stack gap="xl">

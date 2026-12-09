@@ -1,3 +1,4 @@
+import {useEffect} from 'react';
 import styled from '@emotion/styled';
 import {IconMail} from '@sentry/icons/mail';
 
@@ -13,6 +14,9 @@ import type {
 } from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
 import {t, tct} from 'sentry/locale';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
+import {useOrganization} from 'sentry/utils/useOrganization';
+
+import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 
 /**
  * What the viewer can do about running out of credits:
@@ -27,13 +31,13 @@ export type SeerOutOfCreditsEscalation = 'configure' | 'request' | 'contact';
 // Billing members, from the Billing Gates designs.
 const BILLING_MESSAGE: Record<SeerOutOfCreditsReason, string> = {
   'agent-chat': t(
-    'Your organization does not have enough credits left for you to message Seer. Adjust your spend and turn on auto-reload.'
+    'Your organization does not have enough credit left for you to message Seer. Adjust your spend and turn on auto-reload.'
   ),
   'autofix-start': t(
-    'You do not have enough credits to start an Autofix run. Set up auto-reload to keep your flow uninterrupted.'
+    'You do not have enough credit to start an Autofix run. Set up auto-reload to keep your flow uninterrupted.'
   ),
   'autofix-continue': t(
-    'Your organization does not have enough credits to continue your Autofix run. Set up auto-reload to keep your flow uninterrupted.'
+    'Your organization does not have enough credit to continue your Autofix run. Set up auto-reload to keep your flow uninterrupted.'
   ),
 };
 
@@ -42,13 +46,13 @@ const BILLING_MESSAGE: Record<SeerOutOfCreditsReason, string> = {
 // them to turn auto-reload on, so this keeps only its first sentence.
 const BILLING_AUTO_RELOAD_ON_MESSAGE: Record<SeerOutOfCreditsReason, string> = {
   'agent-chat': t(
-    'Your organization does not have enough credits left for you to message Seer.'
+    'Your organization does not have enough credit left for you to message Seer.'
   ),
   'autofix-start': t(
-    'Your organization does not have enough credits to start an Autofix run.'
+    'Your organization does not have enough credit to start an Autofix run.'
   ),
   'autofix-continue': t(
-    'Your organization does not have enough credits to continue your Autofix run.'
+    'Your organization does not have enough credit to continue your Autofix run.'
   ),
 };
 
@@ -56,13 +60,13 @@ const BILLING_AUTO_RELOAD_ON_MESSAGE: Record<SeerOutOfCreditsReason, string> = {
 // the chat copy stops at its first sentence.
 const MEMBER_MESSAGE: Record<SeerOutOfCreditsReason, string> = {
   'agent-chat': t(
-    'Your organization does not have enough credits left for you to message Seer.'
+    'Your organization does not have enough credit left for you to message Seer.'
   ),
   'autofix-start': t(
-    'Your organization does not have enough credits to start an Autofix run. Ask your admin to increase your daily usage limit or set up auto-reload.'
+    'Your organization does not have enough credit to start an Autofix run. Ask your admin to increase your daily usage limit or set up auto-reload.'
   ),
   'autofix-continue': t(
-    'Your organization does not have enough credits to continue your Autofix run. Ask your admin to increase your daily usage limit or set up auto-reload.'
+    'Your organization does not have enough credit to continue your Autofix run. Ask your admin to increase your daily usage limit or set up auto-reload.'
   ),
 };
 
@@ -71,7 +75,7 @@ const MEMBER_MESSAGE: Record<SeerOutOfCreditsReason, string> = {
 const CONTACT_MESSAGE: Record<SeerOutOfCreditsReason, string> = {
   ...MEMBER_MESSAGE,
   'agent-chat': t(
-    'Your organization does not have enough credits left for you to message Seer. Ask your admin to set up auto-reload.'
+    'Your organization does not have enough credit left for you to message Seer. Ask your admin to set up auto-reload.'
   ),
 };
 
@@ -193,6 +197,16 @@ export function SeerOutOfCreditsNotice({
   // The chat has room for a full-size button; Autofix's spots are tighter.
   const buttonSize = size ?? (reason === 'agent-chat' ? 'md' : 'sm');
   const isDailyLimitReached = denialReason === 'daily_cap_exceeded';
+  const organization = useOrganization();
+
+  useEffect(() => {
+    trackGetsentryAnalytics('seer_credits.notice_viewed', {
+      organization,
+      reason,
+      escalation,
+      denial_reason: denialReason ?? null,
+    });
+  }, [organization, reason, escalation, denialReason]);
 
   return (
     <NoticeAlert variant={variant} data-test-id="seer-out-of-credits">
@@ -214,15 +228,19 @@ export function SeerOutOfCreditsNotice({
         )}
         <SeerOutOfCreditsAction
           escalation={escalation}
-          // The designs only ask billing members to turn auto-reload on from
-          // the chat when it's off; otherwise they configure it, which is also
-          // where the daily usage limit is set.
+          // The modal that sets auto-reload also sets the daily usage limit, so
+          // the label names whichever one stopped the viewer. The designs only
+          // ask billing members to turn auto-reload on from the chat when it's
+          // off.
           configureLabel={
-            reason === 'agent-chat' && !isDailyLimitReached && !autoReloadEnabled
-              ? t('Turn on auto-reload')
-              : t('Configure auto-reload')
+            isDailyLimitReached
+              ? t('Configure daily usage limit')
+              : reason === 'agent-chat' && !autoReloadEnabled
+                ? t('Turn on auto-reload')
+                : t('Configure auto-reload')
           }
           size={buttonSize}
+          analyticsParams={{reason, escalation, denial_reason: denialReason ?? null}}
           {...actionProps}
         />
       </Stack>
@@ -249,11 +267,16 @@ function SeerOutOfCreditsAction({
   escalation,
   configureLabel,
   size,
+  analyticsParams,
   onConfigureAutoReload,
   onRequestCredits,
   isRequestingCredits,
   hasRequestedCredits,
-}: {configureLabel: string; size: ButtonProps['size']} & Pick<
+}: {
+  analyticsParams: ButtonProps['analyticsParams'];
+  configureLabel: string;
+  size: ButtonProps['size'];
+} & Pick<
   SeerOutOfCreditsNoticeProps,
   | 'escalation'
   | 'onConfigureAutoReload'
@@ -263,7 +286,13 @@ function SeerOutOfCreditsAction({
 >) {
   if (escalation === 'configure' && onConfigureAutoReload) {
     return (
-      <Button size={size} onClick={onConfigureAutoReload}>
+      <Button
+        size={size}
+        onClick={onConfigureAutoReload}
+        analyticsEventKey="seer_credits.notice_button_clicked"
+        analyticsEventName="Seer Credits: Notice Button Clicked"
+        analyticsParams={{...analyticsParams, action: 'configure'}}
+      >
         {configureLabel}
       </Button>
     );
@@ -273,6 +302,9 @@ function SeerOutOfCreditsAction({
     return (
       <SeerContactAdminButton
         size={size}
+        analyticsEventKey="seer_credits.notice_button_clicked"
+        analyticsEventName="Seer Credits: Notice Button Clicked"
+        analyticsParams={{...analyticsParams, action: 'request'}}
         onRequestCredits={onRequestCredits}
         isRequestingCredits={isRequestingCredits}
         hasRequestedCredits={hasRequestedCredits}
@@ -292,7 +324,10 @@ export function SeerContactAdminButton({
   isRequestingCredits,
   hasRequestedCredits,
   ...buttonProps
-}: Pick<ButtonProps, 'size' | 'variant'> &
+}: Pick<
+  ButtonProps,
+  'size' | 'variant' | 'analyticsEventKey' | 'analyticsEventName' | 'analyticsParams'
+> &
   Pick<SeerOutOfCreditsNoticeProps, 'isRequestingCredits' | 'hasRequestedCredits'> & {
     onRequestCredits: () => void;
   }) {

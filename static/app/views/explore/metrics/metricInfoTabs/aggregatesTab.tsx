@@ -3,13 +3,12 @@ import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 
-import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
+import {Table, COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {getNextDirection} from 'sentry/components/tables/getNextSort';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {decodeColumnOrder} from 'sentry/utils/discover/decodeColumnOrder';
 import {isEquation, parseFunction} from 'sentry/utils/discover/fields';
@@ -176,64 +175,66 @@ export function AggregatesTab({traceMetric, isMetricOptionsEmpty}: AggregatesTab
   const isEmptyEquation = isVisualizeEquation(visualize) && !visualize.expression.text;
   const isPending = result.isPending && !isMetricOptionsEmpty && !isEmptyEquation;
 
+  const header = (
+    <AggregatesStyledHeader>
+      {displayFields.map((field, i) => {
+        let label = field;
+        const tag =
+          data?.stringAttributes?.[field] ??
+          data?.numberAttributes?.[field] ??
+          data?.booleanAttributes?.[field] ??
+          null;
+        const func = parseFunction(field);
+        if (field === TraceMetricKnownFieldKey.METRIC_NAME) {
+          label = t('Application Metric');
+        } else if (func) {
+          label = `${func.name}(…)`;
+        } else if (tag) {
+          label = tag.name;
+        } else if (isEquation(field)) {
+          // TODO: This should say the reference format of equations
+          label = t('Result');
+        } else {
+          label = prettifyTagKey(field);
+        }
+
+        const direction = sorts.find(s => s.field === field)?.kind;
+        const canSort = field !== TraceMetricKnownFieldKey.METRIC_NAME;
+        const isAggregate =
+          Boolean(func) || (isVisualizeEquation(visualize) && isEquation(field));
+
+        function updateSort() {
+          setSorts([{field, kind: getNextDirection(direction)}]);
+        }
+
+        return (
+          <AggregatesStyledHeaderCell
+            key={i}
+            align={isAggregate ? 'right' : undefined}
+            divider={shouldShowDivider(i)}
+            source="metricsPage"
+            sort={direction}
+            handleSortClick={canSort ? updateSort : undefined}
+          >
+            <Tooltip showOnlyOnOverflow title={label}>
+              {label}
+            </Tooltip>
+          </AggregatesStyledHeaderCell>
+        );
+      })}
+    </AggregatesStyledHeader>
+  );
+
   return (
-    <AggregatesSimpleTable style={tableStyle}>
+    <AggregatesSimpleTable header={header} style={tableStyle}>
       {isPending && (
         <LoadingMaskRow>
           <TransparentLoadingMask />
         </LoadingMaskRow>
       )}
 
-      <AggregatesStyledHeader>
-        {displayFields.map((field, i) => {
-          let label = field;
-          const tag =
-            data?.stringAttributes?.[field] ??
-            data?.numberAttributes?.[field] ??
-            data?.booleanAttributes?.[field] ??
-            null;
-          const func = parseFunction(field);
-          if (field === TraceMetricKnownFieldKey.METRIC_NAME) {
-            label = t('Application Metric');
-          } else if (func) {
-            label = `${func.name}(…)`;
-          } else if (tag) {
-            label = tag.name;
-          } else if (isEquation(field)) {
-            // TODO: This should say the reference format of equations
-            label = t('Result');
-          } else {
-            label = prettifyTagKey(field);
-          }
-
-          const direction = sorts.find(s => s.field === field)?.kind;
-          const canSort = field !== TraceMetricKnownFieldKey.METRIC_NAME;
-
-          function updateSort() {
-            setSorts([{field, kind: getNextDirection(direction)}]);
-          }
-
-          return (
-            <AggregatesStyledHeaderCell
-              key={i}
-              divider={shouldShowDivider(i)}
-              isAggregate={
-                Boolean(func) || (isVisualizeEquation(visualize) && isEquation(field))
-              }
-              source="metricsPage"
-              sort={direction}
-              handleSortClick={canSort ? updateSort : undefined}
-            >
-              <Tooltip showOnlyOnOverflow title={label}>
-                {label}
-              </Tooltip>
-            </AggregatesStyledHeaderCell>
-          );
-        })}
-      </AggregatesStyledHeader>
-
       {result.isError ? (
-        <SimpleTable.Error />
+        <Table.Error />
       ) : result.data?.length ? (
         result.data.map((row, i) => {
           const displayRow =
@@ -242,7 +243,7 @@ export function AggregatesTab({traceMetric, isMetricOptionsEmpty}: AggregatesTab
               : row;
 
           return (
-            <SimpleTable.Row key={i} style={{minHeight: '33px'}}>
+            <Table.Row key={i} style={{minHeight: '33px'}}>
               {topEvents && i < topEvents && (
                 <StyledTopResultsIndicator as="td" count={topResultsCount} index={i} />
               )}
@@ -270,15 +271,15 @@ export function AggregatesTab({traceMetric, isMetricOptionsEmpty}: AggregatesTab
                   />
                 </AggregatesStyledRowCell>
               ))}
-            </SimpleTable.Row>
+            </Table.Row>
           );
         })
       ) : isPending ? (
-        <SimpleTable.Empty>
+        <Table.Empty>
           <LoadingIndicator size={40} style={{margin: '1em 1em'}} />
-        </SimpleTable.Empty>
+        </Table.Empty>
       ) : (
-        <SimpleTable.Empty>
+        <Table.Empty>
           <GenericWidgetEmptyStateWarning
             title={
               isEmptyEquation
@@ -287,7 +288,7 @@ export function AggregatesTab({traceMetric, isMetricOptionsEmpty}: AggregatesTab
             }
             message=""
           />
-        </SimpleTable.Empty>
+        </Table.Empty>
       )}
     </AggregatesSimpleTable>
   );
@@ -302,16 +303,13 @@ const AggregatesStyledHeader = styled(StyledSimpleTableHeader)`
   z-index: 2;
 `;
 
-const AggregatesStyledHeaderCell = styled(StyledSimpleTableHeaderCell)<{
-  isAggregate: boolean;
-}>`
-  justify-content: ${p => (p.isAggregate ? 'flex-end' : 'flex-start')};
+const AggregatesStyledHeaderCell = styled(StyledSimpleTableHeaderCell)`
   padding: ${p => (p.noPadding ? 0 : p.theme.space.lg)};
   padding-top: ${p => (p.noPadding ? 0 : p.theme.space.xs)};
   padding-bottom: ${p => (p.noPadding ? 0 : p.theme.space.xs)};
 
   ${p =>
-    p.isAggregate &&
+    p.align === 'right' &&
     css`
       min-width: min-content;
     `}

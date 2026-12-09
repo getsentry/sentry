@@ -62,8 +62,8 @@ class SlackMetricAlertRenderer(NotificationRenderer[SlackRenderable]):
             button = BlockSlackMessageBuilder.get_button_action(investigation_action)
             blocks.append({"type": "actions", "elements": [button]})
 
-        # The footer goes last, matching the legacy builder. Like the title link, the footer link
-        # only differs from legacy when tracking is enabled for this source.
+        # The footer goes last. Like the title link, the footer link only gets tracking parameters
+        # when tracking is enabled for this source.
         if data.workflow_name and data.workflow_link:
             workflow_link = link_decorator.decorate_url(data.workflow_link)
             blocks.append(

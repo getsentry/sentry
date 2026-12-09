@@ -36,7 +36,6 @@ import {
   getFees,
   getOnDemandItems,
   getPlanIcon,
-  getProductIcon,
 } from 'getsentry/utils/billing';
 import {
   getPlanCategoryName,
@@ -56,7 +55,6 @@ interface ChangesProps {
   creditApplied: number;
   credits: Array<InvoiceItem | PreviewInvoiceItem>;
   fees: Array<InvoiceItem | PreviewInvoiceItem>;
-  products: Array<InvoiceItem | PreviewInvoiceItem>;
   reservedVolume: Array<InvoiceItem | PreviewInvoiceItem>;
   total: number;
   plan?: Plan;
@@ -109,7 +107,6 @@ function ScheduledChanges({
   credits,
   fees,
   planItem,
-  products,
   reservedVolume,
   effectiveDate,
   total,
@@ -121,7 +118,7 @@ function ScheduledChanges({
       padding="xl 0"
       width="100%"
       maxWidth={{zero: '100%', md: '445px'}}
-      border="primary"
+      borderColor="primary"
       radius="md"
     >
       <Container padding="0 xl">
@@ -181,30 +178,6 @@ function ScheduledChanges({
           })}
         </Stack>
       )}
-      {products.map(item => {
-        const addOn = utils.reservedInvoiceItemTypeToAddOn(item.type);
-        if (!addOn) {
-          return null;
-        }
-
-        return (
-          <Container padding="0 xl" key={item.type}>
-            <ScheduledChangeItem
-              firstItem={
-                <Flex align="center" gap="sm">
-                  {getProductIcon(addOn)}
-                  <Text as="div" bold>
-                    {item.description}
-                  </Text>
-                </Flex>
-              }
-              textItems={[
-                `${displayPrice({cents: item.amount})}${shortInterval && `/${shortInterval}`}`,
-              ]}
-            />
-          </Container>
-        );
-      })}
       {fees.map(item => {
         const adjustedAmount =
           item.type === 'balance_change' ? item.amount * -1 : item.amount;
@@ -234,7 +207,7 @@ function ScheduledChanges({
           </Container>
         );
       })}
-      <Container borderTop="primary" />
+      <Container borderTopColor="primary" />
       <Flex align="center" justify="between" padding="0 xl">
         <Text as="span" bold>
           {t('Total')}
@@ -292,7 +265,6 @@ function Receipt({
   credits,
   fees,
   onDemandItems,
-  products,
   reservedVolume,
   total,
   plan,
@@ -315,7 +287,7 @@ function Receipt({
             times: [0.1, 0.2, 0.3, 0.34, 0.36, 0.37, 1],
           }}
         >
-          <ReceiptPaper background="primary" border="primary">
+          <ReceiptPaper background="primary" borderColor="primary">
             <Stack gap="xl" padding="xl" align="center">
               <img src={SentryLogo} alt={t('Sentry logo')} />
               <Grid columns="1fr 2fr 1fr" align="center" gap="sm">
@@ -365,18 +337,6 @@ function Receipt({
                           formattedCategory,
                           item.amount > 0 ? displayPrice({cents: item.amount}) : null,
                         ]}
-                      />
-                    );
-                  })}
-                </ReceiptSection>
-              )}
-              {products.length > 0 && (
-                <ReceiptSection>
-                  {products.map(item => {
-                    return (
-                      <ReceiptItem
-                        key={item.type}
-                        rowItems={[item.description, displayPrice({cents: item.amount})]}
                       />
                     );
                   })}
@@ -486,8 +446,6 @@ export function CheckoutSuccess({
   const reservedVolume = invoiceItems.filter(
     item => item.type.startsWith('reserved_') && !item.type.endsWith('_budget')
   );
-  // TODO(seer): This needs to be updated once we determine how to display Seer enablement and PAYG changes on this page
-  const products = invoiceItems.filter(item => item.type === 'reserved_seer_budget');
   const onDemandItems = getOnDemandItems({invoiceItems});
   const fees = getFees({invoiceItems});
   const credits = getCredits({invoiceItems});
@@ -522,7 +480,6 @@ export function CheckoutSuccess({
     plan: basePlan,
     planItem,
     reservedVolume,
-    products,
     fees,
     creditApplied,
     total,

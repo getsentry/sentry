@@ -4,6 +4,9 @@ from unittest.mock import ANY, MagicMock, Mock, patch
 
 import pytest
 from django.test import override_settings
+from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
+    SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
+)
 from sentry_protos.billing.v1.services.seer_feature_billing.v1.endpoint_check_seer_credits_pb2 import (
     CheckSeerCreditsResponse,
 )
@@ -16,11 +19,17 @@ from sentry.seer.agent.client_models import (
     MemoryBlock,
     Message,
     PendingUserInput,
+    RepoPRState,
     SeerRunState,
     Usage,
     UsageAccumulator,
 )
 from sentry.seer.agent.client_utils import snapshot_to_markdown
+from sentry.seer.agent.model_selection import (
+    ModelSelection,
+    get_last_chat_model_selection,
+    set_last_chat_model_selection,
+)
 from sentry.seer.autofix.feature.models import SINGLE_RUN_FEATURE_ID
 from sentry.seer.autofix.prompt_redaction import AUTOFIX_PROMPT_PLACEHOLDER
 from sentry.seer.endpoints.organization_seer_agent_chat import SeerAgentChatSerializer
@@ -33,6 +42,12 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import assert_analytics_events
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.options import override_options
+from sentry.testutils.helpers.seer_chat_models import (
+    CHAT_MODEL_OPTIONS,
+    DEFAULT_CHAT_MODEL_SELECTION,
+    PICK_MODEL_FEATURES,
+)
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.utils import json
@@ -54,6 +69,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         self.organization.save()
         self.login_as(user=self.user)
         self.url = f"/api/0/organizations/{self.organization.slug}/seer/explorer-chat/"
+        self.enterContext(override_options(CHAT_MODEL_OPTIONS))
 
     def test_get_without_run_id_returns_null_session(self) -> None:
         response = self.client.get(self.url)
@@ -84,19 +100,23 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         mock_client.get_run.assert_called_once_with(run_id=123)
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
-    def test_get_reports_single_run_feature_id(self, mock_client_class: MagicMock) -> None:
+    def test_get_reports_single_run_feature_id_and_billing_feature(
+        self, mock_client_class: MagicMock
+    ) -> None:
         mock_client_class.return_value.get_run.return_value = SeerRunState(
             run_id=123,
             blocks=[],
             status="completed",
             updated_at="2024-01-01T00:00:00Z",
             metadata={"feature_id": "autofix_single_run"},
+            billing_feature=SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
         )
 
         response = self.client.get(f"{self.url}123/")
 
         assert response.status_code == 200
         assert response.data["feature_id"] == "autofix_single_run"
+        assert response.data["billing_feature"] == SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE
 
     def _step_prompt_state(self) -> SeerRunState:
         return SeerRunState(
@@ -167,6 +187,148 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
 
         assert response.status_code == 200
         assert response.data["session"]["failure_reason"] == "provider_unavailable"
+
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_get_includes_input_revision(self, mock_client_class: MagicMock) -> None:
+        seer_session = {
+            "run_id": 123,
+            "blocks": [],
+            "status": "error",
+            "updated_at": "2024-01-01T00:00:00Z",
+        }
+        for fields, expected in (
+            ({"input_revision": 2}, 2),
+            ({"input_revision": 0}, 0),
+            ({}, None),
+        ):
+            with self.subTest(expected=expected):
+                mock_client_class.return_value.get_run.return_value = SeerRunState.parse_obj(
+                    {**seer_session, **fields}
+                )
+
+                response = self.client.get(f"{self.url}123/")
+
+                assert response.status_code == 200
+                assert response.json()["session"]["input_revision"] == expected
+
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_get_includes_credit_denial_reason(self, mock_client_class: MagicMock) -> None:
+        mock_client_class.return_value.get_run.return_value = SeerRunState(
+            run_id=123,
+            blocks=[],
+            status="error",
+            updated_at="2024-01-01T00:00:00Z",
+            failure_reason="out_of_credits",
+            credit_denial_reason="daily_cap_exceeded",
+            repo_pr_states={
+                "owner/repo": RepoPRState(
+                    repo_name="owner/repo", credit_denial_reason="not_enough_credits"
+                )
+            },
+        )
+
+        response = self.client.get(f"{self.url}123/")
+
+        assert response.status_code == 200
+        session = response.data["session"]
+        assert session["credit_denial_reason"] == "daily_cap_exceeded"
+        assert session["repo_pr_states"]["owner/repo"]["credit_denial_reason"] == (
+            "not_enough_credits"
+        )
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_get_includes_model_selection(self, mock_client_class: MagicMock) -> None:
+        mock_client_class.return_value.get_run.return_value = SeerRunState.parse_obj(
+            {
+                "run_id": 123,
+                "blocks": [],
+                "status": "completed",
+                "updated_at": "2024-01-01T00:00:00Z",
+                "model_selection": {"model": "opus-5.5", "reasoning_effort": "high"},
+            }
+        )
+
+        response = self.client.get(f"{self.url}123/")
+
+        assert response.status_code == 200
+        assert response.data["session"]["model_selection"] == {
+            "model": "opus-5.5",
+            "reasoning_effort": "high",
+        }
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_get_marks_a_chat_run(self, mock_client_class: MagicMock) -> None:
+        run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
+        self.create_seer_agent_run(run=run, source="")
+        mock_client_class.return_value.get_run.return_value = SeerRunState(
+            run_id=123, blocks=[], status="completed", updated_at="2024-01-01T00:00:00Z"
+        )
+
+        response = self.client.get(f"{self.url}123/")
+
+        assert response.status_code == 200
+        assert response.data["is_chat"] is True
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_get_marks_an_investigation_as_not_a_chat(self, mock_client_class: MagicMock) -> None:
+        run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
+        self.create_seer_agent_run(run=run, source="night_shift")
+        mock_client_class.return_value.get_run.return_value = SeerRunState(
+            run_id=123, blocks=[], status="completed", updated_at="2024-01-01T00:00:00Z"
+        )
+
+        response = self.client.get(f"{self.url}123/")
+
+        assert response.status_code == 200
+        assert response.data["is_chat"] is False
+
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_get_omits_model_fields_without_token_billing(
+        self, mock_client_class: MagicMock
+    ) -> None:
+        run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
+        self.create_seer_agent_run(run=run, source="")
+        mock_client_class.return_value.get_run.return_value = SeerRunState.parse_obj(
+            {
+                "run_id": 123,
+                "blocks": [],
+                "status": "completed",
+                "updated_at": "2024-01-01T00:00:00Z",
+                "model_selection": {"model": "opus-5.5", "reasoning_effort": "high"},
+            }
+        )
+
+        response = self.client.get(f"{self.url}123/")
+
+        assert response.status_code == 200
+        assert "is_chat" not in response.data
+        assert "model_selection" not in response.data["session"]
+        assert response.data["session"]["status"] == "completed"
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @override_options({"seer.chat.models": [], "seer.chat.default-selection": {}})
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_get_omits_model_fields_without_models(self, mock_client_class: MagicMock) -> None:
+        run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
+        self.create_seer_agent_run(run=run, source="")
+        mock_client_class.return_value.get_run.return_value = SeerRunState.parse_obj(
+            {
+                "run_id": 123,
+                "blocks": [],
+                "status": "completed",
+                "updated_at": "2024-01-01T00:00:00Z",
+                "model_selection": {"model": "opus-5.5", "reasoning_effort": "high"},
+            }
+        )
+
+        response = self.client.get(f"{self.url}123/")
+
+        assert response.status_code == 200
+        assert "is_chat" not in response.data
+        assert "model_selection" not in response.data["session"]
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_get_excludes_private_fields(self, mock_client_class: MagicMock) -> None:
@@ -249,7 +411,6 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 200
         assert mock_client_class.call_args.kwargs["enable_coding"] is True
         assert mock_client_class.call_args.kwargs["enable_write_pull_request"] is True
-        assert mock_client_class.call_args.kwargs["enable_bash_mode"] is True
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_requests_investigation_tools(self, mock_client_class: MagicMock) -> None:
@@ -369,8 +530,11 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 200
         assert mock_client_class.call_args.kwargs["enable_coding"] is True
 
+    @patch("sentry.seer.endpoints.utils.sentry_sdk.metrics.count")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
-    def test_post_new_conversation_calls_client(self, mock_client_class: MagicMock) -> None:
+    def test_post_new_conversation_calls_client(
+        self, mock_client_class: MagicMock, mock_count: MagicMock
+    ) -> None:
         run_uuid = uuid.uuid4()
         mock_client = MagicMock()
         mock_client.start_run.return_value = MagicMock(seer_run_state_id=456, uuid=run_uuid)
@@ -381,11 +545,13 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
 
         assert response.status_code == 200
         assert response.data == {"run_id": 456, "sentry_run_id": str(run_uuid)}
+        assert not any(
+            c.args[0] == "seer.run.manual_continuation" for c in mock_count.call_args_list
+        )
         mock_client_class.assert_called_once_with(
             self.organization,
             ANY,
             is_interactive=True,
-            enable_bash_mode=False,
             enable_coding=False,
             enable_write_pull_request=False,
             enable_code_mode_tools="only",
@@ -405,6 +571,8 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             override_ce_enable=True,
             metadata=None,
             request=ANY,
+            enable_turn_queue=False,
+            model_selection=None,
         )
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
@@ -566,8 +734,11 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 200
         assert mock_client_class.call_args.kwargs["enable_coding"] is False
 
+    @patch("sentry.seer.endpoints.utils.sentry_sdk.metrics.count")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
-    def test_post_continue_conversation_calls_client(self, mock_client_class: MagicMock) -> None:
+    def test_post_continue_conversation_calls_client(
+        self, mock_client_class: MagicMock, mock_count: MagicMock
+    ) -> None:
         run = self.create_seer_run(
             organization=self.organization, seer_run_state_id=789, user_id=self.user.id
         )
@@ -578,16 +749,21 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         data = {
             "query": "Follow up question",
             "insert_index": 2,
+            "retry_input_revision": None,
         }
         response = self.client.post(f"{self.url}{run.seer_run_state_id}/", data, format="json")
 
         assert response.status_code == 200
         assert response.data == {"run_id": 789, "sentry_run_id": str(run.uuid)}
+        mock_count.assert_any_call(
+            "seer.run.manual_continuation",
+            1,
+            attributes={"org_id": str(self.organization.id), "run_id": "789"},
+        )
         mock_client_class.assert_called_once_with(
             self.organization,
             ANY,
             is_interactive=True,
-            enable_bash_mode=False,
             enable_coding=False,
             enable_write_pull_request=False,
             enable_code_mode_tools="only",
@@ -600,16 +776,19 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             run_id=789,
             prompt="Follow up question",
             prompt_metadata=None,
-            insert_index=2,
+            insert_index=None,
+            retry_block_id=None,
+            retry_input_revision=None,
             on_page_context=None,
             page_name=None,
             page_location=None,
             sent_at=None,
             ui_tools=None,
             request=ANY,
+            model_selection=None,
         )
 
-    def _single_run(self, *, user_id: int, project: Any = None) -> SeerRun:
+    def _single_run(self, *, user_id: int | None, project: Any = None) -> SeerRun:
         project = project or self.project
         group = self.create_group(project=project)
         run = self.create_seer_run(
@@ -620,10 +799,11 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         )
         return run
 
+    @patch("sentry.seer.endpoints.utils.sentry_sdk.metrics.count")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.continue_single_run")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_reply_to_single_run_uses_autofix_continue(
-        self, mock_client_class: MagicMock, mock_continue: MagicMock
+        self, mock_client_class: MagicMock, mock_continue: MagicMock, mock_count: MagicMock
     ) -> None:
         run = self._single_run(user_id=self.user.id)
 
@@ -635,16 +815,22 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
 
         assert response.status_code == 200
         assert response.data == {"run_id": 901, "sentry_run_id": str(run.uuid)}
+        mock_count.assert_any_call(
+            "seer.run.manual_continuation",
+            1,
+            attributes={"org_id": str(self.organization.id), "run_id": "901"},
+        )
         args, kwargs = mock_continue.call_args
         assert args[0].run == run
         assert args[2] == "make a code fix"
         assert kwargs["can_publish"] is True
         mock_client_class.return_value.continue_run.assert_not_called()
 
+    @patch("sentry.seer.endpoints.utils.sentry_sdk.metrics.count")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.continue_single_run")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_reply_to_single_run_while_it_is_processing_is_409(
-        self, mock_client_class: MagicMock, mock_continue: MagicMock
+        self, mock_client_class: MagicMock, mock_continue: MagicMock, mock_count: MagicMock
     ) -> None:
         run = self._single_run(user_id=self.user.id)
         mock_client_class.return_value.get_run.return_value.status = "processing"
@@ -656,6 +842,54 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 409
         assert response.data["code"] == "run_in_flight"
         mock_continue.assert_not_called()
+        assert not any(
+            c.args[0] == "seer.run.manual_continuation" for c in mock_count.call_args_list
+        )
+
+    @patch("sentry.seer.autofix.feature.dispatch.SeerAgentClient")
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_retry_of_single_run_reply_sends_the_retry_to_seer(
+        self, mock_client_class: MagicMock, mock_dispatch_client_class: MagicMock
+    ) -> None:
+        run = self._single_run(user_id=self.user.id)
+
+        response = self.client.post(
+            f"{self.url}{run.seer_run_state_id}/",
+            {
+                "query": "make a code fix",
+                "insert_index": 2,
+                "retry_block_id": "reply",
+                "retry_input_revision": 3,
+            },
+            format="json",
+        )
+
+        assert response.status_code == 200
+        payload = mock_dispatch_client_class.return_value.continue_feature_run.call_args.kwargs[
+            "payload"
+        ]
+        assert payload["reply"] == "make a code fix"
+        assert payload["retry_block_id"] == "reply"
+        assert payload["retry_input_revision"] == 3
+
+    @patch("sentry.seer.autofix.feature.dispatch.SeerAgentClient")
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_stale_retry_of_single_run_reply_is_409(
+        self, mock_client_class: MagicMock, mock_dispatch_client_class: MagicMock
+    ) -> None:
+        run = self._single_run(user_id=self.user.id)
+        mock_dispatch_client_class.return_value.continue_feature_run.side_effect = SeerApiError(
+            "Seer request failed", 409
+        )
+
+        response = self.client.post(
+            f"{self.url}{run.seer_run_state_id}/",
+            {"query": "make a code fix", "retry_block_id": "reply"},
+            format="json",
+        )
+
+        assert response.status_code == 409
+        assert response.data == {"detail": "This message can't be retried."}
 
     @with_feature("organizations:token-billed-seer-enabled")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
@@ -680,7 +914,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
 
                 assert response.status_code == 402
                 assert response.data == {
-                    "detail": "Your organization does not have enough credits left for you to message Seer.",
+                    "detail": "Your organization does not have enough credit left for you to message Seer.",
                     "code": "seer_out_of_credits",
                     "denialReason": expected,
                 }
@@ -716,15 +950,18 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         mock_continue.assert_not_called()
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.continue_single_run")
-    def test_reply_to_single_run_by_non_owner_is_403(self, mock_continue: MagicMock) -> None:
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_teammate_can_reply_to_single_run(
+        self, mock_client_class: MagicMock, mock_continue: MagicMock
+    ) -> None:
         run = self._single_run(user_id=self.create_user().id)
 
         response = self.client.post(
             f"{self.url}{run.seer_run_state_id}/", {"query": "hi"}, format="json"
         )
 
-        assert response.status_code == 403
-        mock_continue.assert_not_called()
+        assert response.status_code == 200
+        assert mock_continue.call_args.kwargs["user"].id == self.user.id
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.continue_single_run")
     def test_reply_to_single_run_without_project_access_is_403(
@@ -789,7 +1026,23 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         response = self.client.get(f"{self.url}{run.uuid}/")
 
         assert response.status_code == 200
+        assert response.data["owner_only"] is True
         mock_client.get_run.assert_called_once_with(run_id=555)
+
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_get_reports_issue_run_is_not_owner_only(self, mock_client_class: MagicMock) -> None:
+        run = self._single_run(user_id=self.create_user().id)
+        mock_client_class.return_value.get_run.return_value = SeerRunState(
+            run_id=run.seer_run_state_id,
+            blocks=[],
+            status="completed",
+            updated_at="2024-01-01T00:00:00Z",
+        )
+
+        response = self.client.get(f"{self.url}{run.seer_run_state_id}/")
+
+        assert response.status_code == 200
+        assert response.data["owner_only"] is False
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_get_with_unknown_uuid_returns_null_session(self, mock_client_class: MagicMock) -> None:
@@ -816,6 +1069,30 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 404
         assert response.data == {"session": None}
         mock_client.get_run.assert_not_called()
+
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_post_stale_retry_returns_409(self, mock_client_class: MagicMock) -> None:
+        run = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=555, user_id=self.user.id
+        )
+        mock_continue = mock_client_class.return_value.continue_run
+        mock_continue.side_effect = SeerApiError("Seer request failed", 409)
+
+        response = self.client.post(
+            f"{self.url}{run.uuid}/",
+            {
+                "query": "again",
+                "insert_index": 0,
+                "retry_block_id": "user-1",
+                "retry_input_revision": 0,
+            },
+            format="json",
+        )
+
+        assert response.status_code == 409
+        assert mock_continue.call_args.kwargs["insert_index"] == 0
+        assert mock_continue.call_args.kwargs["retry_block_id"] == "user-1"
+        assert mock_continue.call_args.kwargs["retry_input_revision"] == 0
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_post_continue_with_uuid_resolves(self, mock_client_class: MagicMock) -> None:
@@ -1166,7 +1443,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
 
                 assert response.status_code == 402
                 assert response.data == {
-                    "detail": "Your organization does not have enough credits left for you to message Seer.",
+                    "detail": "Your organization does not have enough credit left for you to message Seer.",
                     "code": "seer_out_of_credits",
                     "denialReason": expected,
                 }
@@ -1209,7 +1486,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
 
         assert response.status_code == 402
         assert response.data == {
-            "detail": "Your organization does not have enough credits left for you to message Seer.",
+            "detail": "Your organization does not have enough credit left for you to message Seer.",
             "code": "seer_out_of_credits",
             "denialReason": None,
         }
@@ -1321,6 +1598,29 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert sent_body["organization_id"] == self.organization.id
         assert "external_idempotency_key" in sent_body
         assert sent_body["external_idempotency_key"] == str(run.uuid)
+        assert sent_body["enable_turn_queue"] is False
+
+    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.seer.agent.client.collect_user_org_context")
+    def test_new_chat_enables_turn_queue_with_flag(
+        self, mock_collect_context: MagicMock, mock_access: MagicMock, mock_chat_request: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_collect_context.return_value = {}
+        mock_response = MagicMock()
+        mock_response.status = 200
+        mock_response.json.return_value = {"run_id": 123}
+        mock_chat_request.return_value = mock_response
+
+        with self.feature("organizations:seer-explorer-turn-queue"):
+            response = self.client.post(
+                self.url, {"query": "What is this error about?"}, format="json"
+            )
+
+        assert response.status_code == 200
+        body = mock_chat_request.call_args[0][0]
+        assert body["enable_turn_queue"] is True
 
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
@@ -1402,6 +1702,272 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
 
         assert get_response.status_code == 200
         assert post_response.status_code == 200
+
+
+@with_feature("organizations:seer-explorer")
+@override_settings(SENTRY_SELF_HOSTED=False)
+@patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        self.login_as(user=self.user)
+        self.url = f"/api/0/organizations/{self.organization.slug}/seer/explorer-chat/"
+        self.enterContext(override_options(CHAT_MODEL_OPTIONS))
+
+    def _start(self, mock_client_class: MagicMock, data: dict[str, Any]) -> Any:
+        mock_client_class.return_value.start_run.return_value = MagicMock(
+            seer_run_state_id=456, uuid=uuid.uuid4()
+        )
+        return self.client.post(self.url, data, format="json")
+
+    def test_ignores_pick_of_model_chat_does_not_offer_without_token_billing(
+        self, mock_client_class: MagicMock
+    ) -> None:
+        response = self._start(
+            mock_client_class,
+            {"query": "q", "model_selection": {"model": "gpt-6", "reasoning_effort": "low"}},
+        )
+
+        assert response.status_code == 200, response.data
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] is None
+
+    def test_ignores_pick_without_token_billing(self, mock_client_class: MagicMock) -> None:
+        response = self._start(
+            mock_client_class,
+            {"query": "q", "model_selection": {"model": "opus-5.5", "reasoning_effort": "max"}},
+        )
+
+        assert response.status_code == 200, response.data
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] is None
+        assert mock_client_class.call_args.kwargs["reasoning_effort"] == "medium"
+        assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
+
+    @with_feature(PICK_MODEL_FEATURES)
+    def test_start_forwards_pick_without_storing_it(self, mock_client_class: MagicMock) -> None:
+        pick = {"model": "opus-5.5", "reasoning_effort": "xhigh"}
+
+        response = self._start(mock_client_class, {"query": "q", "model_selection": pick})
+
+        assert response.status_code == 200, response.data
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] == pick
+        assert mock_client_class.call_args.kwargs["reasoning_effort"] == "medium"
+        assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
+
+    @with_feature(PICK_MODEL_FEATURES)
+    def test_start_without_pick_uses_last_pick(self, mock_client_class: MagicMock) -> None:
+        last_pick: ModelSelection = {"model": "haiku-5.5", "reasoning_effort": "low"}
+        set_last_chat_model_selection(self.organization.id, self.user.id, last_pick)
+
+        response = self._start(mock_client_class, {"query": "q"})
+
+        assert response.status_code == 200, response.data
+        assert (
+            mock_client_class.return_value.start_run.call_args.kwargs["model_selection"]
+            == last_pick
+        )
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    def test_start_without_rollout_flag_ignores_picks(self, mock_client_class: MagicMock) -> None:
+        set_last_chat_model_selection(
+            self.organization.id, self.user.id, {"model": "haiku-5.5", "reasoning_effort": "low"}
+        )
+
+        response = self._start(
+            mock_client_class,
+            {"query": "q", "model_selection": {"model": "opus-5.5", "reasoning_effort": "max"}},
+        )
+
+        assert response.status_code == 200, response.data
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] is None
+
+    @with_feature(PICK_MODEL_FEATURES)
+    def test_start_without_any_pick_uses_default(self, mock_client_class: MagicMock) -> None:
+        response = self._start(mock_client_class, {"query": "q"})
+
+        assert response.status_code == 200, response.data
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] == (
+            DEFAULT_CHAT_MODEL_SELECTION
+        )
+        assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @override_options({"seer.chat.models": [], "seer.chat.default-selection": {}})
+    def test_start_without_models_ignores_picks(self, mock_client_class: MagicMock) -> None:
+        set_last_chat_model_selection(
+            self.organization.id, self.user.id, {"model": "haiku-5.5", "reasoning_effort": "low"}
+        )
+
+        response = self._start(
+            mock_client_class,
+            {"query": "q", "model_selection": {"model": "opus-5.5", "reasoning_effort": "max"}},
+        )
+
+        assert response.status_code == 200, response.data
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] is None
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @override_options({"seer.chat.models": [], "seer.chat.default-selection": {}})
+    def test_continue_without_models_ignores_picks(self, mock_client_class: MagicMock) -> None:
+        run = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=789, user_id=self.user.id
+        )
+        self.create_seer_agent_run(run=run, source="")
+
+        response = self.client.post(
+            f"{self.url}{run.seer_run_state_id}/",
+            {
+                "query": "Follow up",
+                "model_selection": {"model": "opus-5.5", "reasoning_effort": "max"},
+            },
+            format="json",
+        )
+
+        assert response.status_code == 200, response.data
+        continue_kwargs = mock_client_class.return_value.continue_run.call_args.kwargs
+        assert continue_kwargs["model_selection"] is None
+
+    # Token billing alone: a started chat takes a pick even without the rollout flag, so it can
+    # move off a retired model.
+    @with_feature("organizations:token-billed-seer-enabled")
+    def test_continue_switches_model_mid_chat(self, mock_client_class: MagicMock) -> None:
+        last_pick: ModelSelection = {"model": "sonnet-5.5", "reasoning_effort": "low"}
+        set_last_chat_model_selection(self.organization.id, self.user.id, last_pick)
+        run = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=789, user_id=self.user.id
+        )
+        self.create_seer_agent_run(run=run, source="")
+        pick = {"model": "opus-5.5", "reasoning_effort": "max"}
+
+        response = self.client.post(
+            f"{self.url}{run.seer_run_state_id}/",
+            {"query": "Follow up", "model_selection": pick},
+            format="json",
+        )
+
+        assert response.status_code == 200, response.data
+        mock_client_class.return_value.continue_run.assert_called_once()
+        continue_kwargs = mock_client_class.return_value.continue_run.call_args.kwargs
+        assert continue_kwargs["model_selection"] == pick
+        assert get_last_chat_model_selection(self.organization.id, self.user.id) == last_pick
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    def test_continue_slack_thread_from_ui_switches_model(
+        self, mock_client_class: MagicMock
+    ) -> None:
+        run = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=789, user_id=self.user.id
+        )
+        self.create_seer_agent_run(run=run, source="slack_thread")
+        pick = {"model": "opus-5.5", "reasoning_effort": "max"}
+
+        response = self.client.post(
+            f"{self.url}{run.seer_run_state_id}/",
+            {"query": "Follow up", "model_selection": pick},
+            format="json",
+        )
+
+        assert response.status_code == 200, response.data
+        continue_kwargs = mock_client_class.return_value.continue_run.call_args.kwargs
+        assert continue_kwargs["model_selection"] == pick
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    def test_continue_run_that_is_not_a_chat_keeps_its_model(
+        self, mock_client_class: MagicMock
+    ) -> None:
+        run = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=789, user_id=self.user.id
+        )
+        self.create_seer_agent_run(run=run, source="autofix")
+
+        response = self.client.post(
+            f"{self.url}{run.seer_run_state_id}/",
+            {
+                "query": "Follow up",
+                "model_selection": {"model": "opus-5.5", "reasoning_effort": "max"},
+            },
+            format="json",
+        )
+
+        assert response.status_code == 200, response.data
+        continue_kwargs = mock_client_class.return_value.continue_run.call_args.kwargs
+        assert continue_kwargs["model_selection"] is None
+        assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @patch("sentry.seer.agent.model_selection.get_last_chat_model_selection")
+    def test_continue_without_pick_keeps_the_runs_model(
+        self, mock_get_last: MagicMock, mock_client_class: MagicMock
+    ) -> None:
+        run = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=789, user_id=self.user.id
+        )
+        self.create_seer_agent_run(run=run, source="")
+
+        response = self.client.post(
+            f"{self.url}{run.seer_run_state_id}/", {"query": "Follow up"}, format="json"
+        )
+
+        assert response.status_code == 200, response.data
+        continue_kwargs = mock_client_class.return_value.continue_run.call_args.kwargs
+        assert continue_kwargs["model_selection"] is None
+        mock_get_last.assert_not_called()
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @patch(
+        "sentry.seer.agent.model_selection.get_last_chat_model_selection",
+        side_effect=RuntimeError("control silo unavailable"),
+    )
+    def test_message_succeeds_when_reading_last_pick_fails(
+        self, mock_get_last: MagicMock, mock_client_class: MagicMock
+    ) -> None:
+        response = self._start(mock_client_class, {"query": "q"})
+
+        assert response.status_code == 200, response.data
+        mock_get_last.assert_called_once()
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] == (
+            DEFAULT_CHAT_MODEL_SELECTION
+        )
+
+    @with_feature(PICK_MODEL_FEATURES)
+    def test_rejects_model_chat_does_not_offer(self, mock_client_class: MagicMock) -> None:
+        response = self._start(
+            mock_client_class,
+            {"query": "q", "model_selection": {"model": "gpt-6", "reasoning_effort": "low"}},
+        )
+
+        assert response.status_code == 400
+        assert "model" in response.data["model_selection"]
+        mock_client_class.assert_not_called()
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @override_options(
+        {
+            "seer.chat.models": [
+                {"alias": "tiny-1", "label": "Tiny", "efforts": ["low"], "default_effort": "low"}
+            ]
+        }
+    )
+    def test_rejects_effort_the_model_does_not_support(self, mock_client_class: MagicMock) -> None:
+        response = self._start(
+            mock_client_class,
+            {"query": "q", "model_selection": {"model": "tiny-1", "reasoning_effort": "max"}},
+        )
+
+        assert response.status_code == 400
+        assert "reasoning_effort" in response.data["model_selection"]
+        mock_client_class.assert_not_called()
+
+    @with_feature(PICK_MODEL_FEATURES)
+    def test_rejects_unknown_effort(self, mock_client_class: MagicMock) -> None:
+        response = self._start(
+            mock_client_class,
+            {"query": "q", "model_selection": {"model": "opus-5.5", "reasoning_effort": "turbo"}},
+        )
+
+        assert response.status_code == 400
+        assert "reasoning_effort" in response.data["model_selection"]
 
 
 @with_feature("organizations:seer-explorer")

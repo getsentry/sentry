@@ -56,18 +56,20 @@ import {useParams} from 'sentry/utils/useParams';
 import {usePrevious} from 'sentry/utils/usePrevious';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
+import {useSeerSelectionContext} from 'sentry/views/seerExplorer/contexts/seerSelection';
 import {
   toLLMContextProjectFields,
   useSelectedProjectsForLLMContext,
 } from 'sentry/views/seerExplorer/utils/selectedProjectsForLLMContext';
 
+import {BULK_LIMIT} from './actions/constants';
 import {useSelectedGroupSearchView} from './issueViews/useSelectedGroupSeachView';
 import {parseIssuePrioritySearch} from './utils/parseIssuePrioritySearch';
 import {IssueListFilters} from './filters';
 import {IssueListCommandPaletteActions} from './issueListCommandPaletteActions';
 import {IssueListTable} from './issueListTable';
 import {IssuesDataConsentBanner} from './issuesDataConsentBanner';
-import {IssueSelectionProvider} from './issueSelectionContext';
+import {IssueSelectionProvider, useIssueSelectionSummary} from './issueSelectionContext';
 import {IssueViewsHeader} from './issueViewsHeader';
 import type {IssueUpdateData} from './types';
 import {
@@ -85,6 +87,34 @@ const DYNAMIC_COUNTS_STATS_PERIODS = new Set(['14d', '24h', 'auto']);
 // when no explicit period is chosen, follow the global time range selector
 const DEFAULT_GRAPH_STATS_PERIOD = 'auto';
 const MAX_ISSUES_COUNT = 100;
+
+function IssueSeerSelectionContext({
+  groups,
+  total,
+}: {
+  groups: readonly BaseGroup[];
+  total: number;
+}) {
+  const {selectedIdsSet, allInQuerySelected} = useIssueSelectionSummary();
+  useSeerSelectionContext({
+    itemType: 'issue',
+    rows: groups,
+    selectedIds: selectedIdsSet,
+    allSelected: allInQuerySelected,
+    toSummary: issueToSeerSummary,
+    total,
+  });
+  return null;
+}
+
+function issueToSeerSummary(group: BaseGroup) {
+  return {
+    shortId: group.shortId,
+    title: group.title,
+    issueType: group.issueType,
+    project: group.project.slug,
+  };
+}
 
 interface Props {
   headerActions?: ReactNode;
@@ -135,14 +165,15 @@ const parsePageQueryParam = (location: Location, defaultPage = 0) => {
   return pageInt;
 };
 
-function IssueListOverviewInner({
-  initialQuery = DEFAULT_QUERY,
-  shouldFetchOnMount = true,
-  title = t('Issues'),
-  titleBadge,
-  titleDescription,
-  headerActions,
-}: Props) {
+function IssueListOverviewInner(props: Props) {
+  const {
+    initialQuery = DEFAULT_QUERY,
+    shouldFetchOnMount = true,
+    title = t('Issues'),
+    titleBadge,
+    titleDescription,
+    headerActions,
+  } = props;
   const location = useLocation();
   const organization = useOrganization();
   const navigate = useNavigate();
@@ -182,9 +213,10 @@ function IssueListOverviewInner({
   useEffect(() => {
     const storeGroupIds = groups.map(group => group.id).slice(0, MAX_ISSUES_COUNT);
     if (!isEqual(groupIds, storeGroupIds)) {
+      // oxlint-disable-next-line react/set-state-in-effect
       setGroupIds(storeGroupIds);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [groups]);
 
   useIssuesINPObserver();
@@ -351,6 +383,7 @@ function IssueListOverviewInner({
         }
       } catch (e) {
         setError(parseApiError(e as RequestError));
+        // oxlint-disable-next-line react/todo
       } finally {
         setStatsLoading(false);
         // End navigation transaction to prevent additional page requests from impacting page metrics.
@@ -422,15 +455,15 @@ function IssueListOverviewInner({
         }
 
         navigate(
-          normalizeUrl({
-            pathname: redirect,
-            query: {
+          {
+            pathname: normalizeUrl(redirect),
+            search: `?${qs.stringify({
               referrer: 'issue-list',
               // The issue list's date range may come from pinned filters, let
               // issue details fall back to its own default instead
               ...omit(extractSelectionParameters(location.query), DATE_TIME_KEYS),
-            },
-          }),
+            })}`,
+          },
           {replace: true}
         );
         return;
@@ -508,6 +541,7 @@ function IssueListOverviewInner({
           error: parseApiError(err as RequestError),
         });
       }
+      // oxlint-disable-next-line react/todo
     } finally {
       resumePolling();
 
@@ -556,6 +590,7 @@ function IssueListOverviewInner({
   // Fetch data on mount if necessary
   useEffect(() => {
     if (!shouldFetchOnMount) {
+      // oxlint-disable-next-line react/set-state-in-effect
       setIssuesLoading(false);
       return;
     }
@@ -566,7 +601,7 @@ function IssueListOverviewInner({
       // request will be repeated in componentDidUpdate
       fetchData();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const previousSelection = usePrevious(selection);
@@ -579,10 +614,12 @@ function IssueListOverviewInner({
     // If any important url parameter changed or saved search changed
     // reload data.
     if (!isEqual(previousRequestParams, requestParams)) {
+      // oxlint-disable-next-line react/set-state-in-effect
       fetchData();
     }
   }, [
     fetchData,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     selection,
     previousSelection,
     organization.features,
@@ -734,6 +771,7 @@ function IssueListOverviewInner({
     } catch (err) {
       setError(parseApiError(err as RequestError));
       setIssuesLoading(false);
+      // oxlint-disable-next-line react/todo
     } finally {
       fetchData();
     }
@@ -916,83 +954,88 @@ function IssueListOverviewInner({
   });
 
   return (
-    <IssueSelectionProvider visibleGroupIds={groupIds}>
-      <Stack flex={1}>
-        <IssueListCommandPaletteActions
-          groupIds={groupIds}
-          query={query}
-          queryCount={modifiedQueryCount}
-          selection={selection}
-          sort={sort}
-          onSortChange={onSortChange}
-          onQueryChange={onSearch}
-          onActionTaken={onActionTaken}
+    <Sentry.Profiler name="IssueListOverview" updateProps={{...props}}>
+      <IssueSelectionProvider visibleGroupIds={groupIds}>
+        <IssueSeerSelectionContext
+          groups={groups}
+          // Bulk actions on all matching issues stop at the first BULK_LIMIT.
+          total={Math.min(modifiedQueryCount, BULK_LIMIT)}
         />
-        <IssueViewsHeader
-          title={title}
-          description={titleDescription}
-          badge={titleBadge}
-          realtimeActive={realtimeActive}
-          onRealtimeChange={onRealtimeChange}
-          headerActions={headerActions}
-        />
-        <Layout.Body>
-          <Layout.Main width="full">
-            <Grid>
-              <IssuesDataConsentBanner source="issues" />
-              <IssueListFilters
-                query={query}
-                sort={sort}
-                onSortChange={onSortChange}
-                onSearch={onSearch}
-              />
-              <IssueListTable
-                selection={selection}
-                sort={sort}
-                query={query}
-                queryCount={modifiedQueryCount}
-                onSelectStatsPeriod={onSelectStatsPeriod}
-                onActionTaken={onActionTaken}
-                onDelete={onDelete}
-                statsPeriod={getGroupStatsPeriod()}
-                groupIds={groupIds}
-                allResultsVisible={allResultsVisible()}
-                displayReprocessingActions={displayReprocessingActions}
-                memberList={memberList}
-                issuesLoading={issuesLoading}
-                statsLoading={statsLoading}
-                error={error}
-                refetchGroups={fetchData}
-                paginationCaption={
-                  !issuesLoading && modifiedQueryCount > 0
-                    ? tct('[start]-[end] of [total]', {
-                        start: numPreviousIssues + 1,
-                        end: numPreviousIssues + numIssuesOnPage,
-                        total: (
-                          <QueryCount
-                            hideParens
-                            hideIfEmpty={false}
-                            count={modifiedQueryCount}
-                            max={queryMaxCount || 100}
-                          />
-                        ),
-                      })
-                    : null
-                }
-                pageLinks={pageLinks}
-                onCursor={onCursorChange}
-                paginationAnalyticsEvent={paginationAnalyticsEvent}
-                issuesSuccessfullyLoaded={issuesSuccessfullyLoaded}
-                pageSize={MAX_ITEMS}
-              />
-            </Grid>
-          </Layout.Main>
-        </Layout.Body>
-      </Stack>
-    </IssueSelectionProvider>
+        <Stack flex={1}>
+          <IssueListCommandPaletteActions
+            groupIds={groupIds}
+            query={query}
+            queryCount={modifiedQueryCount}
+            selection={selection}
+            sort={sort}
+            onSortChange={onSortChange}
+            onQueryChange={onSearch}
+            onActionTaken={onActionTaken}
+          />
+          <IssueViewsHeader
+            title={title}
+            description={titleDescription}
+            badge={titleBadge}
+            realtimeActive={realtimeActive}
+            onRealtimeChange={onRealtimeChange}
+            headerActions={headerActions}
+          />
+          <Layout.Body>
+            <Layout.Main width="full">
+              <Grid>
+                <IssuesDataConsentBanner source="issues" />
+                <IssueListFilters
+                  query={query}
+                  sort={sort}
+                  onSortChange={onSortChange}
+                  onSearch={onSearch}
+                />
+                <IssueListTable
+                  selection={selection}
+                  sort={sort}
+                  query={query}
+                  queryCount={modifiedQueryCount}
+                  onSelectStatsPeriod={onSelectStatsPeriod}
+                  onActionTaken={onActionTaken}
+                  onDelete={onDelete}
+                  statsPeriod={getGroupStatsPeriod()}
+                  groupIds={groupIds}
+                  allResultsVisible={allResultsVisible()}
+                  displayReprocessingActions={displayReprocessingActions}
+                  memberList={memberList}
+                  issuesLoading={issuesLoading}
+                  statsLoading={statsLoading}
+                  error={error}
+                  refetchGroups={fetchData}
+                  paginationCaption={
+                    !issuesLoading && modifiedQueryCount > 0
+                      ? tct('[start]-[end] of [total]', {
+                          start: numPreviousIssues + 1,
+                          end: numPreviousIssues + numIssuesOnPage,
+                          total: (
+                            <QueryCount
+                              hideParens
+                              hideIfEmpty={false}
+                              count={modifiedQueryCount}
+                              max={queryMaxCount || 100}
+                            />
+                          ),
+                        })
+                      : null
+                  }
+                  pageLinks={pageLinks}
+                  onCursor={onCursorChange}
+                  paginationAnalyticsEvent={paginationAnalyticsEvent}
+                  issuesSuccessfullyLoaded={issuesSuccessfullyLoaded}
+                  pageSize={MAX_ITEMS}
+                />
+              </Grid>
+            </Layout.Main>
+          </Layout.Body>
+        </Stack>
+      </IssueSelectionProvider>
+    </Sentry.Profiler>
   );
 }
 
-const IssueListOverview = registerLLMContext('issue-list', IssueListOverviewInner);
-
-export default Sentry.withProfiler(IssueListOverview);
+export const IssueListOverview = registerLLMContext('issue-list', IssueListOverviewInner);

@@ -127,6 +127,10 @@ export const fakeTimerRules = defineConfig({
   },
 }).rules;
 
+export const ariaDisabledAssertionRules = defineConfig({
+  rules: {'@sentry/prefer-aria-disabled-assertion': 'error'},
+}).rules;
+
 const testFiles = ['**/*.spec.{ts,js,tsx,jsx}', 'tests/js/**/*.{ts,js,tsx,jsx}'];
 
 export const typescriptOverride: OxlintOverride = {
@@ -596,7 +600,7 @@ const base = defineConfig({
     'no-array-constructor': 'error',
     'no-unused-expressions': ['error', {allowTernary: true}],
     'no-useless-constructor': 'error',
-    '@sentry/no-default-exports': 'error',
+    '@sentry/no-default-exports-outside-routes': 'error',
     '@sentry/sort-interface-keys': [
       'error',
       'asc',
@@ -1007,7 +1011,7 @@ export function createPackageConfig(
       {
         files: ['**/*.config.*'],
         rules: {
-          '@sentry/no-default-exports': 'off',
+          '@sentry/no-default-exports-outside-routes': 'off',
           'import/no-relative-parent-imports': 'off',
           'import-js/no-relative-packages': 'off',
         },
@@ -1030,7 +1034,10 @@ export function createPackageConfig(
           ],
         },
       },
-      {files: ['**/*.spec.{ts,tsx,js,jsx}'], rules: fakeTimerRules},
+      {
+        files: ['**/*.spec.{ts,tsx,js,jsx}'],
+        rules: {...fakeTimerRules, ...ariaDisabledAssertionRules},
+      },
       ...(config.overrides ?? []),
     ],
   });

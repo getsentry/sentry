@@ -42,6 +42,7 @@ function InboxPageInContainer() {
 
 describe('InboxPage', () => {
   const organization = OrganizationFixture({
+    access: [...OrganizationFixture().access, 'event:read'],
     features: ['issue-inbox', 'seat-based-seer-enabled'],
   });
   const seerOrganization = organization;
@@ -636,7 +637,7 @@ describe('InboxPage', () => {
   it('renders with the inbox feature', async () => {
     mockSuccessfulSections();
     render(<InboxPage />, {
-      organization: OrganizationFixture({features: ['issue-inbox']}),
+      organization: {...organization, features: ['issue-inbox']},
       initialRouterConfig,
     });
 
@@ -999,7 +1000,16 @@ describe('InboxPage', () => {
     mockSuccessfulSections();
     mockIssuePreview();
 
-    const {router} = render(<InboxPage />, {organization, initialRouterConfig});
+    const source = ['first', 'second'];
+    const {router} = render(<InboxPage />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          ...initialRouterConfig.location,
+          query: {...initialRouterConfig.location.query, source},
+        },
+      },
+    });
     const preview = screen.getByRole('complementary', {name: 'Issue preview'});
     expect(
       within(preview).queryByRole('button', {name: 'Open Issue'})
@@ -1011,7 +1021,10 @@ describe('InboxPage', () => {
     });
     await userEvent.click(issueLink);
 
+    expect(router.location.pathname).toBe(initialRouterConfig.location.pathname);
     expect(router.location.query.preview).toBe(fixProposedGroup.id);
+    expect(router.location.query.source).toEqual(source);
+    expect(router.historyAction).toBe('PUSH');
     expect(issueLink).toHaveAttribute('aria-current', 'true');
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
     expect(
@@ -1036,6 +1049,8 @@ describe('InboxPage', () => {
 
     await userEvent.click(await screen.findByRole('button', {name: 'Back to inbox'}));
     expect(router.location.query.preview).toBeUndefined();
+    expect(router.location.query.source).toEqual(source);
+    expect(router.historyAction).toBe('REPLACE');
     expect(
       within(preview).queryByRole('heading', {name: 'Fix proposed issue'})
     ).not.toBeInTheDocument();
@@ -1368,9 +1383,10 @@ describe('InboxPage', () => {
   });
 
   describe('an Autofix pull request that failed for credits', () => {
-    const creditsOrganization = OrganizationFixture({
+    const creditsOrganization = {
+      ...organization,
       features: [...organization.features, 'token-billed-seer-enabled'],
-    });
+    };
 
     function mockOutOfCreditsPullRequest() {
       mockSuccessfulSections();
@@ -1417,7 +1433,7 @@ describe('InboxPage', () => {
       await userEvent.hover(retryButton);
       expect(
         await screen.findByText(
-          'Your organization does not have enough Seer credits for this.'
+          'Your organization does not have enough Seer credit for this.'
         )
       ).toBeInTheDocument();
     });
@@ -1439,7 +1455,7 @@ describe('InboxPage', () => {
       await userEvent.hover(retryButton);
       expect(
         await screen.findByText(
-          "Seer couldn't open a pull request in org/repository because your organization ran out of credits."
+          "Seer couldn't open a pull request in org/repository because your organization does not have enough credit."
         )
       ).toBeInTheDocument();
     });

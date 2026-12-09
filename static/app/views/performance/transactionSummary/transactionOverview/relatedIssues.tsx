@@ -13,12 +13,12 @@ import {GroupList} from 'sentry/components/issues/groupList';
 import {URL_PARAM} from 'sentry/components/pageFilters/constants';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
-import {DEFAULT_RELATIVE_PERIODS} from 'sentry/constants';
+import {getDefaultRelativePeriodLabel} from 'sentry/components/timeRangeSelector/utils';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {removeTracingKeysFromSearch} from 'sentry/views/performance/utils';
 
 const relatedIssuesParsers = {query: parseAsString.withDefault('')};
@@ -53,6 +53,7 @@ export function RelatedIssues({
       loadQueryParamsFromLocation(relatedIssuesParsers, location).query
     );
     currentFilter.renameFilter('request.method', 'http.method');
+    currentFilter.renameFilter('http.request.method', 'http.method');
     removeTracingKeysFromSearch(currentFilter);
     currentFilter
       .addFreeText('is:unresolved')
@@ -67,8 +68,7 @@ export function RelatedIssues({
     });
   };
 
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expression of type 'string | null | undefined' can't be used to index type
-  const selectedTimePeriod = statsPeriod && DEFAULT_RELATIVE_PERIODS[statsPeriod];
+  const selectedTimePeriod = statsPeriod && getDefaultRelativePeriodLabel(statsPeriod);
   const displayedPeriod = selectedTimePeriod
     ? selectedTimePeriod.toLowerCase()
     : t('given timeframe');

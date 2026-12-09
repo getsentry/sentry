@@ -10,7 +10,6 @@ import pytest
 from django.db.models import QuerySet
 from django.test import override_settings
 from django.urls import reverse
-from rest_framework.response import Response
 
 from sentry import audit_log
 from sentry.dashboards.endpoints.organization_dashboards import PrebuiltDashboardId
@@ -34,11 +33,11 @@ from sentry.models.dashboard_widget import (
 from sentry.models.dashboard_widget import DatasetSourcesTypes as DashboardWidgetDatasetSourcesTypes
 from sentry.models.project import Project
 from sentry.silo.base import SiloMode
-from sentry.snuba.metrics.extraction import OnDemandMetricSpecVersioning
 from sentry.testutils.asserts import assert_org_audit_log_exists
 from sentry.testutils.cases import BaseMetricsTestCase, OrganizationDashboardWidgetTestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_snuba
@@ -203,6 +202,18 @@ class OrganizationDashboardDetailsGetTest(OrganizationDashboardDetailsTestCase):
         assert response.data["environment"] == filters["environment"]
         assert response.data["filters"] == {}
         assert "period" not in response.data
+
+    def test_null_environment_filter_is_returned_as_empty_list(self) -> None:
+        dashboard = Dashboard.objects.create(
+            title="Dashboard With Null Environment",
+            created_by_id=self.user.id,
+            organization=self.organization,
+            filters={"environment": None},
+        )
+
+        response = self.do_request("get", self.url(dashboard.id))
+        assert response.status_code == 200, response.content
+        assert response.data["environment"] == []
 
     def test_dashboard_filters_are_returned_in_response(self) -> None:
         filters = {"environment": ["alpha"], "period": "24hr", "release": ["test-release"]}
@@ -1224,6 +1235,38 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
         response = self.do_request("put", self.url(self.dashboard.id), data=data)
         assert response.status_code == 400, response.data
         assert "queries" in response.data["widgets"][0], response.data
+
+    def test_put_tracemetrics_line_chart_allows_equation_with_aggregate_when_unified(
+        self,
+    ) -> None:
+        data: dict[str, Any] = {
+            "title": "First dashboard",
+            "widgets": [
+                {
+                    "title": "Metrics Equation",
+                    "displayType": "line",
+                    "widgetType": "tracemetrics",
+                    "queries": [
+                        {
+                            "name": "",
+                            "fields": [
+                                "avg(value,metric_name,gauge,none)",
+                                "equation|sum(value,metric_name,counter,none) / 100",
+                            ],
+                            "columns": [],
+                            "aggregates": [
+                                "avg(value,metric_name,gauge,none)",
+                                "equation|sum(value,metric_name,counter,none) / 100",
+                            ],
+                            "conditions": "",
+                        }
+                    ],
+                },
+            ],
+        }
+        with self.feature(["organizations:dashboards-trace-metrics-unified-visualize"]):
+            response = self.do_request("put", self.url(self.dashboard.id), data=data)
+        assert response.status_code == 200, response.data
 
     def test_add_widget_with_field_aliases(self) -> None:
         data: dict[str, Any] = {
@@ -4361,537 +4404,56 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
         revision = DashboardRevision.objects.get(dashboard=self.dashboard)
         assert revision.source == "edit"
 
-
-class OrganizationDashboardDetailsOnDemandTest(OrganizationDashboardDetailsTestCase):
-    widget_type = DashboardWidgetTypes.TRANSACTION_LIKE
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.project = self.create_project()
-        self.create_user_member_role()
-        self.widget_3 = DashboardWidget.objects.create(
+    def test_dashboard_saves_without_generating_on_demand_specs(self) -> None:
+        existing_widget = self.create_dashboard_widget(
             dashboard=self.dashboard,
-            title="Widget 3",
-            display_type=DashboardWidgetDisplayTypes.LINE_CHART,
-            widget_type=self.widget_type,
+            widget_type=DashboardWidgetTypes.TRANSACTION_LIKE,
+            display_type=DashboardWidgetDisplayTypes.TABLE,
         )
-        self.widget_4 = DashboardWidget.objects.create(
-            dashboard=self.dashboard,
-            title="Widget 4",
-            display_type=DashboardWidgetDisplayTypes.LINE_CHART,
-            widget_type=self.widget_type,
-        )
-        self.widget_ids = [self.widget_1.id, self.widget_2.id, self.widget_3.id, self.widget_4.id]
-
-    def test_ondemand_without_flags(self) -> None:
-        data: dict[str, Any] = {
-            "title": "First dashboard",
-            "widgets": [
-                {
-                    "id": str(self.widget_3.id),
-                    "title": "Errors per project",
-                    "displayType": "table",
-                    "interval": "5m",
-                    "widgetType": DashboardWidgetTypes.get_type_name(self.widget_type),
-                    "queries": [
-                        {
-                            "name": "Errors",
-                            "fields": ["count()", "sometag"],
-                            "columns": ["sometag"],
-                            "aggregates": ["count()"],
-                            "conditions": "event.type:transaction",
-                        }
-                    ],
-                },
-            ],
-        }
-        response = self.do_request("put", self.url(self.dashboard.id), data=data)
-        assert response.status_code == 200, response.data
-
-        widgets = self.get_widgets(self.dashboard.id)
-        assert len(widgets) == 1
-        last = list(widgets).pop()
-        queries = last.dashboardwidgetquery_set.all()
-
-        ondemand_objects = DashboardWidgetQueryOnDemand.objects.filter(
-            dashboard_widget_query=queries[0]
-        )
-        for version in OnDemandMetricSpecVersioning.get_spec_versions():
-            current_version = ondemand_objects.filter(spec_version=version.version).first()
-            assert current_version is not None
-            assert current_version.extraction_state == "disabled:pre-rollout"
-
-    def test_ondemand_with_unapplicable_query(self) -> None:
-        data: dict[str, Any] = {
-            "title": "First dashboard",
-            "widgets": [
-                {
-                    "id": str(self.widget_3.id),
-                    "title": "Errors per project",
-                    "displayType": "table",
-                    "interval": "5m",
-                    "widgetType": DashboardWidgetTypes.get_type_name(self.widget_type),
-                    "queries": [
-                        {
-                            "name": "Errors",
-                            "fields": ["count()", "sometag"],
-                            "columns": ["sometag"],
-                            "aggregates": ["count()"],
-                            "conditions": "event.type:error",
-                        }
-                    ],
-                },
-            ],
-        }
-        with self.feature(["organizations:on-demand-metrics-extraction-widgets"]):
-            response = self.do_request("put", self.url(self.dashboard.id), data=data)
-        assert response.status_code == 200, response.data
-
-        widgets = self.get_widgets(self.dashboard.id)
-        assert len(widgets) == 1
-        last = list(widgets).pop()
-        queries = last.dashboardwidgetquery_set.all()
-
-        ondemand_objects = DashboardWidgetQueryOnDemand.objects.filter(
-            dashboard_widget_query=queries[0]
-        )
-        for version in OnDemandMetricSpecVersioning.get_spec_versions():
-            current_version = ondemand_objects.filter(spec_version=version.version).first()
-            assert current_version is not None
-            assert current_version.extraction_state == "disabled:not-applicable"
-
-    def test_ondemand_with_flags(self) -> None:
-        data: dict[str, Any] = {
-            "title": "First dashboard",
-            "widgets": [
-                {
-                    "id": str(self.widget_3.id),
-                    "title": "Errors per project",
-                    "displayType": "table",
-                    "interval": "5m",
-                    "widgetType": DashboardWidgetTypes.get_type_name(self.widget_type),
-                    "queries": [
-                        {
-                            "name": "Errors",
-                            "fields": ["count()", "sometag"],
-                            "columns": ["sometag"],
-                            "aggregates": ["count()"],
-                            "conditions": "event.type:transaction",
-                        }
-                    ],
-                },
-            ],
-        }
-        with self.feature(["organizations:on-demand-metrics-extraction-widgets"]):
-            response = self.do_request("put", self.url(self.dashboard.id), data=data)
-        assert response.status_code == 200, response.data
-
-        widgets = self.get_widgets(self.dashboard.id)
-        assert len(widgets) == 1
-        last = list(widgets).pop()
-        queries = last.dashboardwidgetquery_set.all()
-
-        ondemand_objects = DashboardWidgetQueryOnDemand.objects.filter(
-            dashboard_widget_query=queries[0]
-        )
-        for version in OnDemandMetricSpecVersioning.get_spec_versions():
-            current_version = ondemand_objects.filter(spec_version=version.version).first()
-            assert current_version is not None
-            assert current_version.extraction_state == "enabled:creation"
-
-    @mock.patch("sentry.relay.config.metric_extraction.get_max_widget_specs", return_value=0)
-    def test_ondemand_hits_spec_limit(self, mock_max: mock.MagicMock) -> None:
-        data: dict[str, Any] = {
-            "title": "First dashboard",
-            "widgets": [
-                {
-                    "id": str(self.widget_3.id),
-                    "title": "Errors per project",
-                    "displayType": "table",
-                    "interval": "5m",
-                    "widgetType": DashboardWidgetTypes.get_type_name(self.widget_type),
-                    "queries": [
-                        {
-                            "name": "Errors",
-                            "fields": ["count()", "sometag"],
-                            "columns": ["sometag"],
-                            "aggregates": ["count()"],
-                            "conditions": "event.type:transaction",
-                        }
-                    ],
-                },
-            ],
-        }
-        with self.feature(["organizations:on-demand-metrics-extraction-widgets"]):
-            response = self.do_request("put", self.url(self.dashboard.id), data=data)
-        assert response.status_code == 200, response.data
-
-        widgets = self.get_widgets(self.dashboard.id)
-        assert len(widgets) == 1
-        last = list(widgets).pop()
-        queries = last.dashboardwidgetquery_set.all()
-
-        ondemand_objects = DashboardWidgetQueryOnDemand.objects.filter(
-            dashboard_widget_query=queries[0]
-        )
-        for version in OnDemandMetricSpecVersioning.get_spec_versions():
-            current_version = ondemand_objects.filter(spec_version=version.version).first()
-            assert current_version is not None
-            assert current_version.extraction_state == "disabled:spec-limit"
-
-    @mock.patch("sentry.tasks.on_demand_metrics._query_cardinality")
-    def test_ondemand_hits_card_limit(self, mock_query: mock.MagicMock) -> None:
-        mock_query.return_value = (
-            {"data": [{"count_unique(sometag)": 1_000_000, "count_unique(someothertag)": 1}]},
-            [
-                "sometag",
-                "someothertag",
-            ],
-        )
-        data: dict[str, Any] = {
-            "title": "first dashboard",
-            "widgets": [
-                {
-                    "id": str(self.widget_3.id),
-                    "title": "errors per project",
-                    "displayType": "table",
-                    "interval": "5m",
-                    "widgetType": DashboardWidgetTypes.get_type_name(self.widget_type),
-                    "queries": [
-                        {
-                            "name": "errors",
-                            "fields": ["count()", "sometag"],
-                            "columns": ["sometag"],
-                            "aggregates": ["count()"],
-                            "conditions": "event.type:transaction",
-                        }
-                    ],
-                },
-            ],
-        }
-        with self.feature(["organizations:on-demand-metrics-extraction-widgets"]):
-            response = self.do_request("put", self.url(self.dashboard.id), data=data)
-        assert response.status_code == 200, response.data
-
-        widgets = self.get_widgets(self.dashboard.id)
-        assert len(widgets) == 1
-        last = list(widgets).pop()
-        queries = last.dashboardwidgetquery_set.all()
-
-        ondemand_objects = DashboardWidgetQueryOnDemand.objects.filter(
-            dashboard_widget_query=queries[0]
-        )
-        for version in OnDemandMetricSpecVersioning.get_spec_versions():
-            current_version = ondemand_objects.filter(spec_version=version.version).first()
-            assert current_version is not None
-            assert current_version.extraction_state == "disabled:high-cardinality"
-
-    @mock.patch("sentry.tasks.on_demand_metrics._query_cardinality")
-    def test_ondemand_updates_existing_widget(self, mock_query: mock.MagicMock) -> None:
-        mock_query.return_value = (
-            {"data": [{"count_unique(sometag)": 1_000_000}]},
-            [
-                "sometag",
-            ],
-        )
-        data: dict[str, Any] = {
-            "title": "first dashboard",
-            "widgets": [
-                {
-                    "id": str(self.widget_3.id),
-                    "title": "errors per project",
-                    "displayType": "table",
-                    "interval": "5m",
-                    "widgetType": DashboardWidgetTypes.get_type_name(self.widget_type),
-                    "queries": [
-                        {
-                            "name": "errors",
-                            "fields": ["count()", "sometag"],
-                            "columns": ["sometag"],
-                            "aggregates": ["count()"],
-                            "conditions": "event.type:transaction",
-                        }
-                    ],
-                },
-            ],
-        }
-        with self.feature(["organizations:on-demand-metrics-extraction-widgets"]):
-            response = self.do_request("put", self.url(self.dashboard.id), data=data)
-        assert response.status_code == 200, response.data
-        widgets = self.get_widgets(self.dashboard.id)
-        assert len(widgets) == 1
-        last = list(widgets).pop()
-        queries = last.dashboardwidgetquery_set.all()
-
-        ondemand_objects = DashboardWidgetQueryOnDemand.objects.filter(
-            dashboard_widget_query=queries[0]
-        )
-        for version in OnDemandMetricSpecVersioning.get_spec_versions():
-            current_version = ondemand_objects.filter(spec_version=version.version).first()
-            assert current_version is not None
-            assert current_version.extraction_state == "disabled:high-cardinality"
-
-        data = {
-            "title": "first dashboard",
-            "widgets": [
-                {
-                    "id": str(widgets[0].id),
-                    "title": "errors per project",
-                    "displayType": "table",
-                    "interval": "5m",
-                    "widgetType": DashboardWidgetTypes.get_type_name(self.widget_type),
-                    "queries": [
-                        {
-                            "id": str(queries[0].id),
-                            "name": "errors",
-                            "fields": ["count()", "someothertag"],
-                            "columns": ["someothertag"],
-                            "aggregates": ["count()"],
-                            "conditions": "event.type:transaction",
-                        }
-                    ],
-                },
-            ],
-        }
-
-        mock_query.return_value = (
-            {"data": [{"count_unique(someothertag)": 0}]},
-            [
-                "someothertag",
-            ],
-        )
-        with self.feature(["organizations:on-demand-metrics-extraction-widgets"]):
-            response = self.do_request("put", self.url(self.dashboard.id), data=data)
-        assert response.status_code == 200, response.data
-
-        widgets = self.get_widgets(self.dashboard.id)
-        assert len(widgets) == 1
-        last = list(widgets).pop()
-        queries = last.dashboardwidgetquery_set.all()
-
-        ondemand_objects = DashboardWidgetQueryOnDemand.objects.filter(
-            dashboard_widget_query=queries[0]
-        )
-        for version in OnDemandMetricSpecVersioning.get_spec_versions():
-            current_version = ondemand_objects.filter(spec_version=version.version).first()
-            assert current_version is not None
-            assert current_version.extraction_state == "enabled:creation"
-
-    @mock.patch("sentry.tasks.on_demand_metrics._query_cardinality")
-    def test_ondemand_updates_new_widget(self, mock_query: mock.MagicMock) -> None:
-        mock_query.return_value = (
-            {"data": [{"count_unique(sometag)": 1_000_000}]},
-            [
-                "sometag",
-            ],
-        )
-        data: dict[str, Any] = {
-            "title": "first dashboard",
-            "widgets": [
-                {
-                    "id": str(self.widget_3.id),
-                    "title": "errors per project",
-                    "displayType": "table",
-                    "interval": "5m",
-                    "widgetType": DashboardWidgetTypes.get_type_name(self.widget_type),
-                    "queries": [
-                        {
-                            "name": "errors",
-                            "fields": ["count()", "sometag"],
-                            "columns": ["sometag"],
-                            "aggregates": ["count()"],
-                            "conditions": "event.type:transaction",
-                        }
-                    ],
-                },
-            ],
-        }
-        with self.feature(["organizations:on-demand-metrics-extraction-widgets"]):
-            response = self.do_request("put", self.url(self.dashboard.id), data=data)
-        assert response.status_code == 200, response.data
-        widgets = self.get_widgets(self.dashboard.id)
-        assert len(widgets) == 1
-        last = list(widgets).pop()
-        queries = last.dashboardwidgetquery_set.all()
-
-        ondemand_objects = DashboardWidgetQueryOnDemand.objects.filter(
-            dashboard_widget_query=queries[0]
-        )
-        for version in OnDemandMetricSpecVersioning.get_spec_versions():
-            current_version = ondemand_objects.filter(spec_version=version.version).first()
-            assert current_version is not None
-            assert current_version.extraction_state == "disabled:high-cardinality"
-
-        data = {
-            "title": "first dashboard",
-            "widgets": [
-                {
-                    "id": str(widgets[0].id),
-                    "title": "errors per project",
-                    "displayType": "table",
-                    "interval": "5m",
-                    "widgetType": DashboardWidgetTypes.get_type_name(self.widget_type),
-                    "queries": [
-                        {
-                            # without id here we'll make a new query and delete the old one
-                            "name": "errors",
-                            "fields": ["count()", "someotherothertag"],
-                            "columns": ["someotherothertag"],
-                            "aggregates": ["count()"],
-                            "conditions": "event.type:transaction",
-                        }
-                    ],
-                },
-            ],
-        }
-
-        mock_query.return_value = (
-            {"data": [{"count_unique(someotherothertag)": 0}]},
-            [
-                "someotherothertag",
-            ],
-        )
-        with self.feature(["organizations:on-demand-metrics-extraction-widgets"]):
-            response = self.do_request("put", self.url(self.dashboard.id), data=data)
-        assert response.status_code == 200, response.data
-
-        widgets = self.get_widgets(self.dashboard.id)
-        assert len(widgets) == 1
-        last = list(widgets).pop()
-        queries = last.dashboardwidgetquery_set.all()
-
-        ondemand_objects = DashboardWidgetQueryOnDemand.objects.filter(
-            dashboard_widget_query=queries[0]
-        )
-        for version in OnDemandMetricSpecVersioning.get_spec_versions():
-            current_version = ondemand_objects.filter(spec_version=version.version).first()
-            assert current_version is not None
-            assert current_version.extraction_state == "enabled:creation"
-
-    @mock.patch("sentry.tasks.on_demand_metrics._query_cardinality")
-    def test_cardinality_check_with_feature_flag(self, mock_query: mock.MagicMock) -> None:
-        mock_query.return_value = (
-            {"data": [{"count_unique(sometag)": 1_000_000}]},
-            [
-                "sometag",
-            ],
-        )
-        data: dict[str, Any] = {
-            "title": "first dashboard",
-            "widgets": [
-                {
-                    "id": str(self.widget_3.id),
-                    "title": "errors per project",
-                    "displayType": "table",
-                    "interval": "5m",
-                    "widgetType": DashboardWidgetTypes.get_type_name(self.widget_type),
-                    "queries": [
-                        {
-                            "name": "errors",
-                            "fields": ["count()", "sometag"],
-                            "columns": ["sometag"],
-                            "aggregates": ["count()"],
-                            "conditions": "event.type:transaction",
-                        }
-                    ],
-                },
-            ],
-        }
-
-        with self.feature(["organizations:on-demand-metrics-extraction-widgets"]):
-            response = self.do_request("put", self.url(self.dashboard.id), data=data)
-        assert response.status_code == 200, response.data
-        widgets = self.get_widgets(self.dashboard.id)
-        assert len(widgets) == 1
-        last = list(widgets).pop()
-        queries = last.dashboardwidgetquery_set.all()
-
-        ondemand_objects = DashboardWidgetQueryOnDemand.objects.filter(
-            dashboard_widget_query=queries[0]
-        )
-        for version in OnDemandMetricSpecVersioning.get_spec_versions():
-            current_version = ondemand_objects.filter(spec_version=version.version).first()
-            assert current_version is not None
-            assert current_version.extraction_state == "disabled:high-cardinality"
-
-    @mock.patch("sentry.tasks.on_demand_metrics._query_cardinality")
-    def test_feature_check_takes_precedence_over_cardinality(
-        self, mock_query: mock.MagicMock
-    ) -> None:
-        mock_query.return_value = (
-            {"data": [{"count_unique(sometag)": 1_000_000}]},
-            [
-                "sometag",
-            ],
-        )
-        data: dict[str, Any] = {
-            "title": "first dashboard",
-            "widgets": [
-                {
-                    "id": str(self.widget_3.id),
-                    "title": "errors per project",
-                    "displayType": "table",
-                    "interval": "5m",
-                    "widgetType": DashboardWidgetTypes.get_type_name(self.widget_type),
-                    "queries": [
-                        {
-                            "name": "errors",
-                            "fields": ["count()", "sometag"],
-                            "columns": ["sometag"],
-                            "aggregates": ["count()"],
-                            "conditions": "event.type:transaction",
-                        }
-                    ],
-                },
-            ],
-        }
-        response = self.do_request("put", self.url(self.dashboard.id), data=data)
-        assert response.status_code == 200, response.data
-        widgets = self.get_widgets(self.dashboard.id)
-        assert len(widgets) == 1
-        last = list(widgets).pop()
-        queries = last.dashboardwidgetquery_set.all()
-
-        ondemand_objects = DashboardWidgetQueryOnDemand.objects.filter(
-            dashboard_widget_query=queries[0]
-        )
-        for version in OnDemandMetricSpecVersioning.get_spec_versions():
-            current_version = ondemand_objects.filter(spec_version=version.version).first()
-            assert current_version is not None
-            assert current_version.extraction_state == "disabled:pre-rollout"
-
-    @mock.patch("sentry.api.serializers.rest_framework.dashboard.get_current_widget_specs")
-    def test_cardinality_skips_non_discover_widget_types(
-        self, mock_get_specs: mock.MagicMock
-    ) -> None:
         widget = {
-            "title": "issues widget",
+            "id": str(existing_widget.id),
+            "title": "Transactions per project",
             "displayType": "table",
-            "interval": "5m",
-            "widgetType": "issue",
+            "widgetType": "transaction-like",
             "queries": [
                 {
-                    "name": "errors",
-                    "fields": ["count()", "sometag"],
-                    "columns": ["sometag"],
+                    "name": "Transactions",
+                    "fields": ["count()", "project"],
                     "aggregates": ["count()"],
+                    "columns": ["project"],
                     "conditions": "event.type:transaction",
                 }
             ],
         }
-        data: dict[str, Any] = {
-            "title": "first dashboard",
-            "widgets": [
-                {**widget, "widgetType": "issue"},
-                {**widget, "widgetType": "metrics"},
-            ],
-        }
-
-        with self.feature(["organizations:on-demand-metrics-extraction-widgets"]):
-            response = self.do_request("put", self.url(self.dashboard.id), data=data)
+        response = self.do_request(
+            "put", self.url(self.dashboard.id), data={"title": "Dashboard", "widgets": [widget]}
+        )
         assert response.status_code == 200, response.data
+        saved_query = response.data["widgets"][0]["queries"][0]
+        assert saved_query["onDemand"] == []
 
-        assert mock_get_specs.call_count == 0
+        response = self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={
+                "title": "Dashboard",
+                "widgets": [
+                    {
+                        **widget,
+                        "queries": [
+                            {**saved_query, "conditions": "event.type:transaction release:v1"}
+                        ],
+                    }
+                ],
+            },
+        )
+        assert response.status_code == 200, response.data
+        assert response.data["widgets"][0]["queries"][0]["conditions"] == (
+            "event.type:transaction release:v1"
+        )
+        assert not DashboardWidgetQueryOnDemand.objects.filter(
+            dashboard_widget_query__widget__dashboard=self.dashboard
+        ).exists()
 
     def test_add_widget_with_split_widget_type_writes_to_split_decision(self) -> None:
         data: dict[str, Any] = {
@@ -4942,13 +4504,6 @@ class OrganizationDashboardDetailsOnDemandTest(OrganizationDashboardDetailsTestC
         assert widgets[1].discover_widget_split is None
 
 
-class OrganizationDashboardDetailsOnDemandTransactionLikeTest(
-    OrganizationDashboardDetailsOnDemandTest
-):
-    # Re-run the on-demand tests with the transaction-like widget type
-    widget_type = DashboardWidgetTypes.TRANSACTION_LIKE
-
-
 class OrganizationDashboardVisitTest(OrganizationDashboardDetailsTestCase):
     def url(self, dashboard_id: int | str) -> str:
         return reverse(
@@ -4971,11 +4526,16 @@ class OrganizationDashboardVisitTest(OrganizationDashboardDetailsTestCase):
         assert dashboard.visits == 2
         assert dashboard.last_visited is not None
         assert dashboard.last_visited > last_visited
+        assert DashboardLastVisited.objects.filter(
+            dashboard=self.dashboard, user_id=self.user.id
+        ).exists()
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature(["organizations:service-accounts", "organizations:dashboards-user-last-visited"])
+    @with_feature("organizations:service-accounts")
     def test_visit_dashboard_as_service_account(self) -> None:
-        service_account = self.create_service_account(organization=self.organization)
+        service_account = self.create_service_account(
+            organization=self.organization, scope_list=["dashboard:read"]
+        )
         viewer_context = encode_viewer_context(
             ViewerContext(
                 actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
@@ -4993,6 +4553,48 @@ class OrganizationDashboardVisitTest(OrganizationDashboardDetailsTestCase):
         assert not DashboardLastVisited.objects.filter(dashboard=self.dashboard).exists()
 
 
+@with_feature("organizations:granular-permission-scopes")
+class OrganizationDashboardVisitScopeTest(OrganizationDashboardDetailsTestCase):
+    def url(self, dashboard_id: int | str) -> str:
+        return reverse(
+            "sentry-api-0-organization-dashboard-visit",
+            kwargs={
+                "organization_id_or_slug": self.organization.slug,
+                "dashboard_id": dashboard_id,
+            },
+        )
+
+    def _use_token(self, scope_list: list[str]) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+    @with_feature("organizations:dashboards-user-last-visited")
+    def test_dashboard_read_can_record_visit(self) -> None:
+        self._use_token(["dashboard:read"])
+        response = self.do_request("post", self.url(self.dashboard.id))
+        assert response.status_code == 204, response.content
+        assert Dashboard.objects.get(id=self.dashboard.id).visits == 2
+        assert DashboardLastVisited.objects.filter(
+            user_id=self.user.id, dashboard=self.dashboard
+        ).exists()
+
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_org_read_token_is_translated(self) -> None:
+        self._use_token(["org:read"])
+        response = self.do_request("post", self.url(self.dashboard.id))
+        assert response.status_code == 204, response.content
+        assert Dashboard.objects.get(id=self.dashboard.id).visits == 2
+
+    def test_dashboard_write_cannot_record_visit(self) -> None:
+        # Write does not imply read.
+        self._use_token(["dashboard:write", "user_preference:read", "user_preference:write"])
+        response = self.do_request("post", self.url(self.dashboard.id))
+        assert response.status_code == 403
+        assert Dashboard.objects.get(id=self.dashboard.id).visits == 1
+
+
 class OrganizationDashboardFavoriteTest(OrganizationDashboardDetailsTestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -5002,8 +4604,14 @@ class OrganizationDashboardFavoriteTest(OrganizationDashboardDetailsTestCase):
         self.create_member(user=self.user_1, organization=self.organization)
         self.create_member(user=self.user_2, organization=self.organization)
 
-        # Both users have favorited the dashboard
-        self.dashboard.favorited_by = [self.user_1.id, self.user_2.id]
+        # Both users have favorited the dashboard. The deprecated `favorited_by` setter
+        # leaves `position` null, which the unfavorite path cannot decrement from.
+        for user in (self.user_1, self.user_2):
+            DashboardFavoriteUser.objects.insert_favorite_dashboard(
+                organization=self.organization,
+                user_id=user.id,
+                dashboard=self.dashboard,
+            )
 
     def url(self, dashboard_id: int | str) -> str:
         return reverse(
@@ -5059,15 +4667,9 @@ class OrganizationDashboardFavoriteTest(OrganizationDashboardDetailsTestCase):
 class OrganizationDashboardFavoriteReorderingTest(OrganizationDashboardDetailsTestCase):
     """
     These tests are intended to cover and eventually replace the existing
-    OrganizationDashboardFavoriteTest cases. These test the feature flagged
-    PUT logic for inserting and removing a dashboard from the favorite list.
+    OrganizationDashboardFavoriteTest cases. They test the PUT logic for
+    inserting and removing a dashboard from the favorite list.
     """
-
-    features = ["organizations:dashboards-starred"]
-
-    def do_request(self, method: str, url: str, data: dict[str, Any] | None = None) -> Response:
-        with self.feature(self.features):
-            return super().do_request(method, url, data)
 
     def setUp(self) -> None:
         super().setUp()

@@ -80,16 +80,21 @@ describe('GroupHeaderRow', () => {
     expect(mockFetchGroup).toHaveBeenCalled();
   });
 
-  it('keeps sort in link when query has sort', () => {
+  it('keeps the selected environments and sort in the issue link', () => {
     const groupDefault = GroupFixture({...group, type: EventOrGroupType.DEFAULT});
 
     render(<GroupHeaderRow data={groupDefault} />, {
-      initialRouterConfig: {location: {pathname: baseIssuesPath, query: {sort: 'freq'}}},
+      initialRouterConfig: {
+        location: {
+          pathname: baseIssuesPath,
+          query: {environment: ['prod', 'dev'], sort: 'freq'},
+        },
+      },
     });
 
     expect(screen.getByRole('link')).toHaveAttribute(
       'href',
-      `${baseIssuesPath}${groupDefault.id}/?_allp=1&project=2&referrer=event-or-group-header&sort=freq`
+      `${baseIssuesPath}${groupDefault.id}/?_allp=1&environment=prod&environment=dev&project=2&referrer=event-or-group-header&sort=freq`
     );
   });
 

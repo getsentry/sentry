@@ -92,6 +92,7 @@ export interface Organization extends OrganizationSummary {
   streamlineOnly: boolean | null;
   targetSampleRate: number;
   teamRoleList: TeamRole[];
+  agenticTriageCohort?: 'legacy' | 'seat' | 'free' | null;
   consoleSdkInviteQuota?: number;
   dashboardsAsyncQueueParallelLimit?: number;
   defaultAutofixAutomationTuning?:
@@ -102,6 +103,13 @@ export interface Organization extends OrganizationSummary {
     | 'high'
     | 'always'
     | null;
+  /**
+   * The Seer chat model and reasoning effort that Slack conversations, and chats by users
+   * who haven't picked one, run on. Only token-billed organizations can set it. Null when
+   * the organization follows Sentry's default, including when Seer chat no longer offers
+   * the model it set.
+   */
+  defaultSeerChatModelSelection?: {model: string; reasoning_effort: string} | null;
   defaultSeerScannerAutomation?: boolean;
   desiredSampleRate?: number | null;
   enableSeerCoding?: boolean;
@@ -111,6 +119,8 @@ export interface Organization extends OrganizationSummary {
   orgRole?: string;
   planSampleRate?: number | null;
   relayDsnEndpoint?: string | null;
+  seerInvestigationSlackChannelId?: string | null;
+  storedAgenticTriageCohort?: 'legacy' | 'seat' | 'free' | null;
   trustedRelays?: Relay[];
 }
 

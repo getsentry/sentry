@@ -65,9 +65,7 @@ type DataProviderProps = {
   customMeasurements?: CustomMeasurementCollection;
   dataset?: DiscoverDatasets;
   fields?: readonly Field[];
-  includeSessionTagsValues?: boolean;
   includeTransactions?: boolean;
-  omitTags?: string[];
   projectIds?: number[] | readonly number[];
 };
 
@@ -136,10 +134,8 @@ export function ResultsSearchQueryBuilder(props: Props) {
   const {
     portalTarget,
     disabled,
-    omitTags,
     fields,
     projectIds,
-    includeSessionTagsValues,
     customMeasurements,
     dataset,
     includeTransactions = true,
@@ -151,10 +147,8 @@ export function ResultsSearchQueryBuilder(props: Props) {
   const {getFilterKeys, getFilterKeySections, getTagValues} =
     useResultsSearchBarDataProvider({
       dataset,
-      omitTags,
       fields,
       projectIds,
-      includeSessionTagsValues,
       customMeasurements,
       includeTransactions,
     });
@@ -219,15 +213,7 @@ export function ResultsSearchQueryBuilder(props: Props) {
 const EXCLUDED_FILTER_KEYS = [FieldKey.ENVIRONMENT, FieldKey.TOTAL_COUNT];
 
 export function useResultsSearchBarDataProvider(props: DataProviderProps): SearchBarData {
-  const {
-    projectIds,
-    dataset,
-    omitTags,
-    fields,
-    includeSessionTagsValues,
-    customMeasurements,
-    includeTransactions,
-  } = props;
+  const {projectIds, dataset, fields, customMeasurements, includeTransactions} = props;
   const api = useApi();
   const organization = useOrganization();
   const projectIdStrings = useMemo(
@@ -242,11 +228,7 @@ export function useResultsSearchBarDataProvider(props: DataProviderProps): Searc
   const includeFeatureFlags = !dataset || dataset === DiscoverDatasets.ERRORS;
 
   const tags = useTags();
-  const filteredTags = useMemo(() => {
-    return omitTags && omitTags.length > 0
-      ? omit(tags, omitTags, EXCLUDED_FILTER_KEYS)
-      : omit(tags, EXCLUDED_FILTER_KEYS);
-  }, [tags, omitTags]);
+  const filteredTags = useMemo(() => omit(tags, EXCLUDED_FILTER_KEYS), [tags]);
   const measurements = useMemo(() => getMeasurements(), []);
   const functionTags = useMemo(() => getFunctionTags(fields), [fields]);
 
@@ -384,9 +366,6 @@ export function useResultsSearchBarDataProvider(props: DataProviderProps): Searc
         projectIds: projectIdStrings,
         // allows searching for tags on transactions as well
         includeTransactions,
-        // allows searching for tags on sessions as well
-        includeSessions: includeSessionTagsValues,
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
         dataset: dataset ? DiscoverDatasetsToDatasetMap[dataset] : undefined,
       });
 
@@ -402,7 +381,6 @@ export function useResultsSearchBarDataProvider(props: DataProviderProps): Searc
       organization,
       dateTimeParams,
       includeTransactions,
-      includeSessionTagsValues,
       dataset,
       getTagList,
       projectIdStrings,
@@ -420,7 +398,7 @@ const getFunctionTags = (fields: readonly Field[] | undefined) => {
   if (!fields?.length) {
     return [];
   }
-  return fields.reduce((acc, item) => {
+  return fields.reduce<TagCollection>((acc, item) => {
     if (
       !STATIC_FIELD_TAGS_SET.has(item.field) &&
       !isEquation(item.field) &&
@@ -428,7 +406,6 @@ const getFunctionTags = (fields: readonly Field[] | undefined) => {
     ) {
       const parsedFunction = parseFunction(item.field);
       if (parsedFunction) {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
         acc[parsedFunction.name] = {
           key: parsedFunction.name,
           name: parsedFunction.name,
@@ -449,21 +426,25 @@ const getMeasurementTags = (
     | Parameters<React.ComponentProps<typeof Measurements>['children']>[0]['measurements']
     | undefined
 ) => {
-  const measurementsWithKind = Object.keys(measurements).reduce((tags, key) => {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    tags[key] = {...measurements[key], kind: FieldKind.MEASUREMENT};
-    return tags;
-  }, {});
+  const measurementsWithKind = Object.entries(measurements).reduce<TagCollection>(
+    (tags, [key, measurement]) => {
+      tags[key] = {...measurement, kind: FieldKind.MEASUREMENT};
+      return tags;
+    },
+    {}
+  );
 
   if (!customMeasurements) {
     return measurementsWithKind;
   }
 
-  return Object.keys(customMeasurements).reduce((tags, key) => {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    tags[key] = {...customMeasurements[key], kind: FieldKind.MEASUREMENT};
-    return tags;
-  }, measurementsWithKind);
+  return Object.entries(customMeasurements).reduce<TagCollection>(
+    (tags, [key, measurement]) => {
+      tags[key] = {...measurement, kind: FieldKind.MEASUREMENT};
+      return tags;
+    },
+    measurementsWithKind
+  );
 };
 
 const getHasTag = (tags: TagCollection) => ({

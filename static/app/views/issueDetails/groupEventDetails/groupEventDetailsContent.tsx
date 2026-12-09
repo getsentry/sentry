@@ -31,6 +31,7 @@ import {SpanEvidenceSection} from 'sentry/components/events/interfaces/performan
 import {TRACE_WATERFALL_PREFERENCES_KEY} from 'sentry/components/events/interfaces/performance/utils';
 import {Request} from 'sentry/components/events/interfaces/request';
 import {Template} from 'sentry/components/events/interfaces/template';
+import {isAndroidAnrMechanism} from 'sentry/components/events/interfaces/utils';
 import {MetricsSection} from 'sentry/components/events/metrics/metricsSection';
 import {OurlogsSection} from 'sentry/components/events/ourlogs/ourlogsSection';
 import {EventPackageData} from 'sentry/components/events/packageData';
@@ -54,6 +55,10 @@ import {LowValueSpanTroubleshootingSection} from 'sentry/views/issueDetails/conf
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {useCopyIssueDetails} from 'sentry/views/issueDetails/hooks/useCopyIssueDetails';
+import {
+  MetricKitHangFlamegraphBanner,
+  shouldShowMetricKitHangFlamegraphBanner,
+} from 'sentry/views/issueDetails/metricKitHangFlamegraphBanner';
 import {ProfilePreviewSection} from 'sentry/views/issueDetails/profilePreviewSection';
 import {DEFAULT_TRACE_VIEW_PREFERENCES} from 'sentry/views/performance/traceDetails/traceState/tracePreferences';
 import {TraceStateProvider} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
@@ -150,7 +155,7 @@ export function EventDetailsContent({
   const projectSlug = project.slug;
   const hasReplay = Boolean(getReplayIdFromEvent(event));
   const mechanism = event.tags?.find(({key}) => key === 'mechanism')?.value;
-  const isANR = mechanism === 'ANR' || mechanism === 'AppExitInfo';
+  const isANR = isAndroidAnrMechanism(mechanism);
 
   useCopyIssueDetails(group, event);
 
@@ -219,6 +224,11 @@ export function EventDetailsContent({
             event={event}
             loadingFallback={null}
           />
+        </ErrorBoundary>
+      )}
+      {shouldShowMetricKitHangFlamegraphBanner(event, organization) && (
+        <ErrorBoundary mini>
+          <MetricKitHangFlamegraphBanner projectId={project.id} />
         </ErrorBoundary>
       )}
       <EventStackTrace event={event} group={group} projectSlug={projectSlug} />

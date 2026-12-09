@@ -18,6 +18,7 @@ import {
   type MarkdownTableColumn,
 } from '@sentry/scraps/markdown';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Table} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -26,7 +27,6 @@ import {SeerMarkdown} from 'sentry/components/seer/markdown';
 import {ChartContent} from 'sentry/components/seer/markdown/embeds/components/chart';
 import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
 import {ALL_SEER_EMBED_SCHEMAS} from 'sentry/components/seer/markdown/embeds/schemas';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {COLUMN_ALIGN_JUSTIFY} from 'sentry/components/tables/sortableHeaderCell';
 import {t, tn} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -61,6 +61,7 @@ import {usePendingUserInput} from 'sentry/views/seerExplorer/hooks/usePendingUse
 import type {Block} from 'sentry/views/seerExplorer/types';
 
 import {InvestigationBlockPlaceholder} from './blockPlaceholder';
+import {NotebookEmbed} from './notebookEmbed';
 
 type InvestigationNotebookBlockProps = {
   block: InvestigationBlock;
@@ -228,7 +229,12 @@ function InvestigationNotebookBlockInner({
       padding="0"
       data-test-id={`investigation-block-${block.id}`}
     >
-      {block.kind === 'query' ? (
+      {block.kind === 'embed' ? (
+        <SavedEmbedBlock
+          block={block}
+          actions={<BlockActionButtons {...actionButtonProps} size="zero" />}
+        />
+      ) : block.kind === 'query' ? (
         <Fragment>
           <QueryResult
             actions={<BlockActionButtons {...actionButtonProps} size="zero" />}
@@ -319,6 +325,33 @@ function BlockActionButtons({
   );
 }
 
+// Widgets with a card claim the actions for their header. Other widgets leave
+// the actions beside the notebook content, including when validation fails.
+function useEmbedActions() {
+  const [actionsInEmbed, setActionsInEmbed] = useState(false);
+  const claimActions = useCallback(() => {
+    setActionsInEmbed(true);
+    return () => setActionsInEmbed(false);
+  }, []);
+  return {actionsInEmbed, claimActions};
+}
+
+function SavedEmbedBlock({
+  block,
+  actions,
+}: {
+  actions: React.ReactNode;
+  block: InvestigationBlock;
+}) {
+  const {actionsInEmbed, claimActions} = useEmbedActions();
+  return (
+    <BlockHoverSurface>
+      {!actionsInEmbed && <Flex justify="end">{actions}</Flex>}
+      <NotebookEmbed block={block} hostActions={{actions, onClaim: claimActions}} />
+    </BlockHoverSurface>
+  );
+}
+
 function BlockResult({
   actions,
   block,
@@ -338,15 +371,7 @@ function BlockResult({
     () => splitFirstMarkdownBlock(markdown ?? ''),
     [markdown]
   );
-  // An embed the markdown opens with takes the actions into its card's header,
-  // so the card can run the block's full width. Until one claims them -- or if
-  // that embed renders no card -- they sit beside the first line.
-  const [actionsInEmbed, setActionsInEmbed] = useState(false);
-  // Stable, so a re-render (each streamed chunk) doesn't release and reclaim them.
-  const claimActions = useCallback(() => {
-    setActionsInEmbed(true);
-    return () => setActionsInEmbed(false);
-  }, []);
+  const {actionsInEmbed, claimActions} = useEmbedActions();
   const actionsBesideFirstLine = actionsInEmbed ? null : (
     <Grid area="1 / 2">
       {/* A hidden line of text, so the actions sit on the content's first line. */}
@@ -579,6 +604,9 @@ export function shouldDisplayInvestigationBlock(block: InvestigationBlock) {
   // Seer names a block before it fills it, so a block it has started can be shown
   // right away. A block that is only queued stays hidden — it may never produce
   // anything.
+  if (block.kind === 'embed') {
+    return Boolean(block.embed || block.embedSummary || block.embedSource);
+  }
   if (isBlockWorking(block) && block.title.trim()) {
     return true;
   }
@@ -601,7 +629,7 @@ export function shouldPollInvestigationBlocks(blocks: InvestigationBlock[]) {
 
 /**
  * A query's results arrive as a Markdown table but render through
- * `SimpleTable`, the same table the query embeds use, so the two can't drift
+ * `Table`, the same table the query embeds use, so the two can't drift
  * apart. The default widths are only a guess at what the agent wrote, so every
  * column can be dragged to the split the reader actually needs.
  */
@@ -630,28 +658,28 @@ function QueryResultTable({
       header={
         <QueryResultHeaderRow>
           {header.map((cell, index) => (
-            <SimpleTable.HeaderCell
+            <Table.HeaderCell
               key={index}
               align={columns[index]?.align}
               columnIndex={index}
             >
               {cell}
-            </SimpleTable.HeaderCell>
+            </Table.HeaderCell>
           ))}
         </QueryResultHeaderRow>
       }
     >
       {rows.map((row, rowIndex) => (
-        <SimpleTable.Row key={rowIndex}>
+        <Table.Row key={rowIndex}>
           {row.map((cell, cellIndex) => (
-            <SimpleTable.RowCell
+            <Table.RowCell
               key={cellIndex}
               justify={COLUMN_ALIGN_JUSTIFY[columns[cellIndex]?.align ?? 'left']}
             >
               {cell}
-            </SimpleTable.RowCell>
+            </Table.RowCell>
           ))}
-        </SimpleTable.Row>
+        </Table.Row>
       ))}
     </FlushSimpleTable>
   );
@@ -988,7 +1016,12 @@ function isRenderableTranscriptBlock(
     return true;
   }
 
-  const codeModeFunctions = new Set(['sentry_api_execute', 'sentry_api_search']);
+  const codeModeFunctions = new Set([
+    'sentry_api_execute',
+    'sentry_api_search',
+    'execute',
+    'search',
+  ]);
   if (block.message.tool_calls?.some(call => !codeModeFunctions.has(call.function))) {
     return true;
   }
@@ -1192,15 +1225,22 @@ function getChartMetadata(chart: ReturnType<typeof getRenderableChart>) {
     return null;
   }
 
-  const values = chart.series.flatMap(series => series.data.map(point => point.y));
+  // Filled and smoothed values are derived, so summing them would count
+  // events that were never observed.
+  const values = chart.series.flatMap(series =>
+    series.data.flatMap(point =>
+      point.y === null || point.filled || point.smoothed ? [] : [point.y]
+    )
+  );
   const total = values.reduce((sum, value) => sum + value, 0);
   const firstSeries = chart.series[0];
   const seriesName = firstSeries ? getSeriesName(firstSeries) : null;
-  const totalMetadata = Number.isFinite(total)
-    ? seriesName
-      ? t('%s total %s', new Intl.NumberFormat().format(total), seriesName)
-      : t('%s total', new Intl.NumberFormat().format(total))
-    : null;
+  const totalMetadata =
+    values.length > 0 && Number.isFinite(total)
+      ? seriesName
+        ? t('%s total %s', new Intl.NumberFormat().format(total), seriesName)
+        : t('%s total', new Intl.NumberFormat().format(total))
+      : null;
 
   if (chart.x_axis !== 'time') {
     return totalMetadata;
@@ -1251,12 +1291,12 @@ const BlockHoverSurface = styled(Stack)`
 
 /**
  * The table runs edge to edge in the query card, whose own border already
- * frames it, so `SimpleTable`'s border and rounding would draw a second box
+ * frames it, so `Table`'s border and rounding would draw a second box
  * inside the first. Only the top rule stays, dividing the header from the
  * card's header band or the content inset above it, plus a bottom rule when
  * prose follows the table, since the card's border no longer closes it off.
  */
-const FlushSimpleTable = styled(SimpleTable)`
+const FlushSimpleTable = styled(Table)`
   border-width: 1px 0 0;
   border-radius: 0;
 
@@ -1286,9 +1326,9 @@ const QueryResultMarkdown = styled('div')<{insetTop: boolean}>`
 
 /**
  * Square corners to sit flush with the table, and a slimmer row than
- * SimpleTable's own header, per the query card design.
+ * Table's own header, per the query card design.
  */
-const QueryResultHeaderRow = styled(SimpleTable.HeaderRow)`
+const QueryResultHeaderRow = styled(Table.HeaderRow)`
   border-radius: 0;
   min-height: ${p => p.theme.space['3xl']};
 `;

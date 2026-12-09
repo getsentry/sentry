@@ -1,9 +1,18 @@
-import {matchRoutes, type RouteObject} from 'react-router';
+import {matchRoutes, Outlet, type RouteObject} from 'react-router';
+import * as Sentry from '@sentry/react';
+import {OrganizationFixture} from 'sentry-fixture/organization';
+
+import {render, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import * as constants from 'sentry/constants';
+import {ConfigStore} from 'sentry/stores/configStore';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {AuthenticatedApiErrorHandler} from 'sentry/views/app/authenticatedApiErrorHandler';
+import {
+  LegacyActivityDrawerRedirect,
+  LegacyDistributionsDrawerRedirect,
+} from 'sentry/views/issueDetails/legacyIssueDrawerRedirect';
 import type {SettingsBreadcrumb} from 'sentry/views/settings/components/settingsBreadcrumb/types';
 
 import {buildRoutes} from './routes';
@@ -297,6 +306,80 @@ describe('buildRoutes()', () => {
     });
   });
 
+  describe('legacy project settings redirects', () => {
+    const organization = OrganizationFixture({slug: 'org-slug'});
+    const initialConfig = ConfigStore.getState();
+
+    afterEach(() => {
+      ConfigStore.loadInitialData(initialConfig);
+    });
+
+    it.each(['', 'alerts/', 'alerts/rules/', 'alerts/rules/123/'])(
+      'redirects the legacy project settings path ending in %s on a customer domain',
+      async suffix => {
+        jest.spyOn(constants, 'USING_CUSTOMER_DOMAIN', 'get').mockReturnValue(true);
+        ConfigStore.set('customerDomain', {
+          subdomain: organization.slug,
+          organizationUrl: 'https://org-slug.sentry.io',
+          sentryUrl: 'https://sentry.io',
+        });
+        ConfigStore.set('features', new Set(['system:multi-region']));
+
+        const from = `/settings/org-slug/project-slug/${suffix}`;
+        const to = `/settings/projects/project-slug/${suffix}`;
+        const routes = buildRoutes();
+        const matches = matchRoutes(routes, from)!;
+        const settingsIndex = matches.findIndex(({route}) => route.path === '/settings/');
+        const branch = matches
+          .slice(settingsIndex)
+          .reduceRight<RouteObject[]>(
+            (children, {route}) =>
+              children.length
+                ? [
+                    {
+                      ...route,
+                      index: false,
+                      element: route.path === '/settings/' ? undefined : route.element,
+                      children,
+                    },
+                  ]
+                : [{...route, children: undefined}],
+            []
+          );
+
+        expect(getMatchedPaths(routes, to)).toContain('projects/:projectId/');
+        const {router} = render(<Outlet />, {
+          organization,
+          initialRouterConfig: {
+            location: {pathname: `${from}?q=1#section`},
+            route: '/',
+            children: [...branch, {path: to, element: <div />}],
+          },
+        });
+
+        await waitFor(() =>
+          expect(router.location).toMatchObject({
+            pathname: to,
+            search: '?q=1',
+            hash: '#section',
+          })
+        );
+        expect(router.historyAction).toBe('REPLACE');
+      }
+    );
+
+    it('keeps the organization slug in the destination on the main domain', () => {
+      jest.spyOn(constants, 'USING_CUSTOMER_DOMAIN', 'get').mockReturnValue(false);
+
+      expect(
+        getRedirectTarget(
+          buildRoutes(),
+          '/settings/org-slug/project-slug/alerts/rules/123/'
+        )
+      ).toBe('/settings/org-slug/projects/project-slug/alerts/rules/123/');
+    });
+  });
+
   it.each([
     ['/share/issue/abc/', '/share/issue/:shareId/'],
     [
@@ -313,10 +396,59 @@ describe('buildRoutes()', () => {
     expect(components).not.toContain(AuthenticatedApiErrorHandler);
   });
 
-  it('redirects legacy project group urls to the organization issue details', () => {
-    expect(getRedirectTarget(buildRoutes(), '/test-org/test-project/group/123/')).toBe(
-      '/organizations/test-org/issues/123/'
+  it.each([
+    [
+      '/test-org/test-project/group/123/',
+      '/organizations/test-org/issues/123/',
+      '///:orgId/',
+    ],
+    [
+      '/organizations/test-org/seer/',
+      '/organizations/test-org/seer/automations/',
+      '///seer/',
+    ],
+    ['/share/group/abc/', '/share/issue/abc/', '/'],
+  ])('redirects %s to %s and records its route span', async (from, to, routePath) => {
+    const matches = matchRoutes(buildRoutes(), from)!;
+    const branch = matches.reduceRight<RouteObject[]>(
+      (children, {route}) =>
+        children.length
+          ? [{...route, index: false, element: undefined, children}]
+          : [{...route, children: undefined}],
+      []
     );
+
+    const {router} = render(<Outlet />, {
+      initialRouterConfig: {
+        location: {pathname: from},
+        route: '/',
+        children: [...branch, {path: to, element: <div />}],
+      },
+    });
+
+    await waitFor(() => expect(router.location.pathname).toBe(to));
+    expect(Sentry.startSpan).toHaveBeenCalledWith(
+      {name: 'Redirect route used', op: 'navigation.redirect', attributes: {routePath}},
+      expect.any(Function)
+    );
+  });
+
+  it.each([
+    ['/organizations/test-org/issues/123/activity/', LegacyActivityDrawerRedirect],
+    [
+      '/organizations/test-org/issues/123/events/abc/distributions/browser/',
+      LegacyDistributionsDrawerRedirect,
+    ],
+    [
+      '/organizations/test-org/issues/123/tags/browser/',
+      LegacyDistributionsDrawerRedirect,
+    ],
+  ])('redirects the legacy issue drawer route %s', (url, redirect) => {
+    const element = matchRoutes(buildRoutes(), url)?.at(-1)?.route.element as
+      | React.ReactElement
+      | undefined;
+
+    expect(element?.type).toBe(redirect);
   });
 
   it('matches legacy project event redirects under the organization layout', () => {

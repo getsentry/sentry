@@ -17,6 +17,7 @@ import {useIssueDetailsEventView} from './hooks/issueDetailsEventsQuery';
 import {EventGraph} from './eventGraph';
 import {GroupDataContextProvider} from './groupDataContext';
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function EventGraphWidget({
   pageFilters,
   chartRef,
@@ -73,11 +74,7 @@ function EventGraphLoadedWidget({
   pageFilters: PageFilters | undefined;
   chartRef?: React.Ref<ReactEchartsRef>;
 }) {
-  const eventView = useIssueDetailsEventView({
-    group,
-    isSmallContainer: true,
-    pageFilters,
-  });
+  const eventView = useIssueDetailsEventView({group, pageFilters});
 
   return (
     <Widget
