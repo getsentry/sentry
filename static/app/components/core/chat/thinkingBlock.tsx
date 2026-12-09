@@ -67,8 +67,9 @@ interface ThinkingBlockProps {
   startTime: Date;
   title: string;
   children?: React.ReactNode;
+  /** Initial expanded state. Defaults to expanded while thinking is active. */
+  defaultExpanded?: boolean;
   endTime?: Date;
-  expandWhileActive?: boolean;
   /**
    * Whether to lead the title with the Seer icon. Turn it off when the block
    * sits beside a spinning Seer of its own, so one loading state isn't shown
@@ -82,26 +83,26 @@ export function ThinkingBlock({
   startTime,
   endTime,
   children,
-  expandWhileActive = true,
+  defaultExpanded,
   showIcon = true,
 }: ThinkingBlockProps) {
   const {t} = useTranslation();
   const elapsed = useElapsedTime(startTime, endTime);
   const isActive = !endTime;
-  const [override, setOverride] = useState<boolean | null>(null);
-
-  useEffect(() => {
+  const [override, setOverride] = useState<boolean | null>(defaultExpanded ?? null);
+  const [wasActive, setWasActive] = useState(isActive);
+  if (wasActive !== isActive) {
+    setWasActive(isActive);
     if (!isActive) {
-      // oxlint-disable-next-line react/set-state-in-effect
       setOverride(null);
     }
-  }, [isActive]);
+  }
 
   const titleRef = useRef<HTMLSpanElement>(null);
   const baseTitle = title.replace(/[.…\s]+$/u, '');
   useTextDecodeAnimation(titleRef, baseTitle);
 
-  const isExpanded = override ?? (isActive && expandWhileActive);
+  const isExpanded = override ?? isActive;
   const summaryTitle = t('See thinking and tool calls');
 
   return (

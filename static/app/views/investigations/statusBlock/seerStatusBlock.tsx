@@ -144,7 +144,7 @@ function SeerThinking({
       <ThinkingBlock
         title={latestCall?.title ?? t('Thinking')}
         startTime={startTime ?? appearedAt}
-        expandWhileActive={false}
+        defaultExpanded={false}
         showIcon={false}
       >
         {toolActivity?.length
