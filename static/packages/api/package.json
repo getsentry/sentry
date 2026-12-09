@@ -102,7 +102,7 @@
     "tsrs": "7.1.0-beta.tsrs9",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "valibot": "1.4.2",
-    "vitest": "5.1.0",
+    "vitest": "5.1.2",
     "zod": "4.6.7"
   },
   "engines": {

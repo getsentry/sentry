@@ -559,6 +559,8 @@ const config = defineConfig({
         'tests/js/sentry-test/loadFixtures.ts',
         'tests/js/sentry-test/runner.ts',
         'tests/js/setup.ts',
+        'tests/js/vitest.config.ts',
+        'tests/js/vitest/*',
       ],
       rules: {'import/no-nodejs-modules': 'off'},
       env: {node: true},
