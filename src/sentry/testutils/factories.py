@@ -1041,6 +1041,7 @@ class Factories:
         data_type: str = DataType.ERROR,
         conditions: list[dict[str, object]] | None = None,
         legacy_filter: str | None = None,
+        notes: str | None = None,
         updated_by_id: int | None = None,
     ) -> CustomInboundFilter:
         if conditions is None:
@@ -1053,6 +1054,7 @@ class Factories:
             data_type=data_type,
             conditions=conditions,
             legacy_filter=legacy_filter,
+            notes=notes,
             updated_by_id=updated_by_id,
         )
 
