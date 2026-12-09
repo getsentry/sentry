@@ -13,7 +13,7 @@ import {GroupList} from 'sentry/components/issues/groupList';
 import {URL_PARAM} from 'sentry/components/pageFilters/constants';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
-import {DEFAULT_RELATIVE_PERIODS} from 'sentry/constants';
+import {getDefaultRelativePeriodLabel} from 'sentry/components/timeRangeSelector/utils';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -68,9 +68,7 @@ export function RelatedIssues({
     });
   };
 
-  const selectedTimePeriod =
-    statsPeriod &&
-    DEFAULT_RELATIVE_PERIODS[statsPeriod as keyof typeof DEFAULT_RELATIVE_PERIODS];
+  const selectedTimePeriod = statsPeriod && getDefaultRelativePeriodLabel(statsPeriod);
   const displayedPeriod = selectedTimePeriod
     ? selectedTimePeriod.toLowerCase()
     : t('given timeframe');

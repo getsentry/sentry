@@ -22,6 +22,8 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
+
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function DataConsentModal({closeModal}: ModalRenderProps) {
   const organization = useOrganization();
 

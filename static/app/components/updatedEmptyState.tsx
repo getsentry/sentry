@@ -78,6 +78,7 @@ function WaitingIndicator({project}: {project: Project}) {
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function UpdatedEmptyState({project}: {project?: Project}) {
   const theme = useTheme();
   const api = useApi();

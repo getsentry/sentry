@@ -23,7 +23,8 @@ import {DEFAULT_PROJECT_THRESHOLD} from 'sentry/views/performance/data';
 interface GetDetectorDestinationOptions {
   organization: Organization;
   projectId: string | number;
-  snubaQuery: SnubaQuery;
+  snubaQuery: Omit<SnubaQuery, 'id'>;
+  aggregateOnly?: boolean;
   detectorName?: string | null;
   end?: string | null;
   start?: string | null;
@@ -43,6 +44,7 @@ function convertTimeWindowSecondsToInterval(timeWindowSeconds: number): string {
 }
 
 function getDetectorDiscoverUrl({
+  aggregateOnly,
   detectorName,
   organization,
   projectId,
@@ -78,10 +80,11 @@ function getDetectorDiscoverUrl({
     id: undefined,
     name: detectorName || 'Transactions',
     dataset:
-      snubaQuery.dataset === Dataset.ERRORS
+      aggregateOnly || snubaQuery.dataset === Dataset.ERRORS
         ? DiscoverDatasets.ERRORS
         : DiscoverDatasets.TRANSACTIONS,
-    fields,
+    fields: aggregateOnly ? [snubaQuery.aggregate] : fields,
+    ...(aggregateOnly && {yAxis: [snubaQuery.aggregate]}),
     orderby: `-${aggregateAlias}`,
     query: datasetConfig.toSnubaQueryString(snubaQuery),
     version: 2,

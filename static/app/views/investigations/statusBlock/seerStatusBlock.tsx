@@ -116,8 +116,7 @@ function isBetweenCalls(toolActivity: SeerStatusActivity[], index: number) {
  * What the agent is doing, drawn as the Seer agent's own thinking block: the
  * latest call is the live title, the agent's reasoning and every call behind the
  * current phase are listed inside in the order they happened, and the run's clock
- * sits on the right. It opens while the run works, as the agent's does, and the
- * viewer can fold it away.
+ * sits on the right. The viewer can expand the block to see its activity.
  *
  * Before any call has landed the title is "Thinking", as the agent's is before
  * its first tool runs, so the block holds its place through phases that make no
@@ -145,6 +144,7 @@ function SeerThinking({
       <ThinkingBlock
         title={latestCall?.title ?? t('Thinking')}
         startTime={startTime ?? appearedAt}
+        defaultExpanded={false}
         showIcon={false}
       >
         {toolActivity?.length

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from typing import Any, NotRequired, TypedDict
+from typing import Any, Final, NotRequired, TypedDict
 
+ANOMALY_INVESTIGATION_WORKFLOW: Final = "anomaly_verification_then_full"
 PARTICIPANTS_NODE = "participants"
 
 

@@ -14,6 +14,7 @@ from rest_framework import serializers
 from sentry.api.exceptions import ConflictError
 from sentry.api.helpers.creator import CreatorReference
 from sentry.investigations.models import InvestigationOrchestrationRun
+from sentry.investigations.services.action_kinds.connect_telemetry import TelemetrySuggestionFilter
 from sentry.investigations.services.orchestration_events import complete_report_metadata
 from sentry.models.organization import Organization
 from sentry.notebooks.contracts import MAX_MARKDOWN_CHARS, ActionRequestItem
@@ -322,6 +323,22 @@ def deliver_finalizer(
     section: str,
     result: dict[str, Any],
 ) -> None:
+    # Verification may read the control silo. Check before taking the notebook lock.
+    suggestions = []
+    if section == "nextSteps":
+        telemetry = TelemetrySuggestionFilter()
+        suggestions = [
+            item
+            for item in result["suggestions"]
+            if telemetry.should_show(binding.organization_id, item["action"])
+        ]
+        if (
+            suggestions
+            and any(item["primary"] for item in result["suggestions"])
+            and not any(item["primary"] for item in suggestions)
+        ):
+            suggestions[0] = {**suggestions[0], "primary": True}
+
     with transaction.atomic(using=router.db_for_write(Notebook)):
         # Notebook edits and orchestration events acquire the notebook lock first.
         notebook = Notebook.objects.select_for_update().get(pk=binding.notebook_id)
@@ -366,7 +383,7 @@ def deliver_finalizer(
         else:
             actions = [
                 cast(ActionRequestItem, {**item, "reportRevision": notebook.version})
-                for item in result["suggestions"]
+                for item in suggestions
             ]
             sync_snapshot_action_requests(notebook, actions, workflow_run=binding)
             notebook.update(version=notebook.version + 1)

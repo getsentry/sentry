@@ -1,9 +1,14 @@
+from scm.facade import InstallationFacade
 from scm.manager import SourceCodeManager
 from scm.types import Referrer, RepositoryId
 
 from sentry import features
 from sentry.models.organization import Organization
-from sentry.scm.private.helpers import make_fetchers, record_count_metric
+from sentry.scm.private.helpers import (
+    make_fetchers,
+    make_installation_fetchers,
+    record_count_metric,
+)
 
 # Each provider moves Sentry's own features to scm-platform behind its own flag.
 _PROVIDER_FLAGS = {
@@ -20,6 +25,21 @@ def new(organization_id: int, repository_id: RepositoryId, referrer: Referrer) -
         referrer=referrer,
         fetch_repository=fetchers.fetch_repository,
         fetch_provider=fetchers.fetch_provider,
+        record_count=record_count_metric,
+    )
+
+
+def new_installation(
+    organization_id: int, integration_id: int, referrer: Referrer
+) -> InstallationFacade:
+    """Return a client for an integration's operations that don't need a repository."""
+    fetchers = make_installation_fetchers()
+    return SourceCodeManager.make_installation_client(
+        organization_id,
+        integration_id,
+        referrer=referrer,
+        fetch_installation=fetchers.fetch_installation,
+        fetch_installation_provider=fetchers.fetch_installation_provider,
         record_count=record_count_metric,
     )
 

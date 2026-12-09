@@ -1,4 +1,5 @@
 import type {AvatarUser} from 'sentry/types/user';
+import type {SnubaQuery} from 'sentry/types/workflowEngine/detectors';
 import type {ToolResult} from 'sentry/views/seerExplorer/types';
 
 import type {
@@ -199,6 +200,16 @@ export type WorkflowReport = {
   titlePreview?: string | null;
 };
 
+export type InvestigationHighlightQuery = {
+  end: string;
+  projectId: string;
+  snubaQuery: Omit<SnubaQuery, 'id'>;
+  start: string;
+  title: string;
+  monitorId?: string;
+  requestsQuery?: Omit<SnubaQuery, 'id'>;
+};
+
 export type InvestigationDetail = InvestigationListItem & {
   actionRequests?: InvestigationActionRequest[];
   blocks?: InvestigationBlock[];
@@ -209,6 +220,7 @@ export type InvestigationDetail = InvestigationListItem & {
     ref: Record<string, unknown>;
     revision: number | null;
     type: string;
+    highlightQuery?: InvestigationHighlightQuery;
     snapshot?: Record<string, unknown>;
   };
   workflowLaunch?: {detail: string; status: 'starting' | 'unconfirmed' | 'failed'};

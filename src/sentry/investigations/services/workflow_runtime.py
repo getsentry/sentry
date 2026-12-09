@@ -21,10 +21,12 @@ from sentry.investigations.services.anomaly import (
     workflow_anomaly,
 )
 from sentry.investigations.services.breached_metrics import resolve_investigation_source
+from sentry.investigations.services.highlight_query import anomaly_highlight
 from sentry.investigations.services.orchestration import (
     get_or_create_metric_workflow_notebook,
 )
 from sentry.investigations.tasks import enqueue_workflow_run_events
+from sentry.investigations.types import ANOMALY_INVESTIGATION_WORKFLOW
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services import NotebookSourceNotFound, NotebookValidationError
@@ -389,6 +391,20 @@ def create_run(
                     ) from exc
                 except NotebookValidationError as exc:
                     raise serializers.ValidationError(exc.errors) from exc
+                if (
+                    definition["name"] == ANOMALY_INVESTIGATION_WORKFLOW
+                    and (
+                        target is None
+                        or (
+                            target.source_type == NotebookSourceType.DETECTOR
+                            and target.source_key in (run.request_id.hex, str(run.request_id))
+                        )
+                    )
+                    and checkpoint["input"].get("type") == "anomaly"
+                ):
+                    highlight = anomaly_highlight(checkpoint["input"], destination["projectIds"])
+                    if highlight:
+                        notebook.update(source={**notebook.source, "highlightQuery": highlight})
                 if notebook.workflow_launch:
                     notebook.update(workflow_launch=None)
                 run.checkpoint = {**checkpoint, "notebook_id": notebook.id}

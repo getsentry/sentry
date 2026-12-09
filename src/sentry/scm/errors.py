@@ -1,4 +1,6 @@
 from scm.errors import (
+    InstallationInactive,
+    InstallationNotFound,
     PathIsDirectory,
     ProviderNotFound,
     RateLimitExceeded,
@@ -35,6 +37,8 @@ _STATUS_BY_SCM_ERROR: dict[type[SCMCodedError], int] = {
     ResourceUnauthorized: 401,
     ResourceForbidden: 403,
     ResourceNotFound: 404,
+    InstallationNotFound: 404,
+    InstallationInactive: 404,
     PathIsDirectory: 404,
     ProviderNotFound: 404,
     RepositoryNotFound: 404,
