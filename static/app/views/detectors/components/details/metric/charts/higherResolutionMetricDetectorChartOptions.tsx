@@ -9,7 +9,7 @@ import type {
 
 import type {AreaChartSeries} from 'sentry/components/charts/areaChart';
 import {t} from 'sentry/locale';
-import type {SeriesDataUnit} from 'sentry/types/echarts';
+import type {Series, SeriesDataUnit} from 'sentry/types/echarts';
 import type {GroupOpenPeriod} from 'sentry/types/group';
 import {DetectorPriorityLevel} from 'sentry/types/workflowEngine/dataConditions';
 import {
@@ -32,6 +32,10 @@ import {shiftSeriesToBucketEnd} from 'sentry/views/detectors/utils/shiftSeriesTo
 import type {MetricDetectorChartData} from './metricDetectorChartOptions';
 
 const OPEN_PERIOD_MARKER_Y_AXIS_INDEX = 1;
+
+interface HigherResolutionMetricDetectorChartData extends MetricDetectorChartData {
+  comparisonTimeseriesData?: Series[];
+}
 
 export interface HigherResolutionMetricDetectorChartOption {
   additionalSeries: Array<LineSeriesOption | CustomSeriesOption>;
@@ -97,7 +101,12 @@ function getTimestampMs(point: SeriesDataUnit | undefined): number | undefined {
 }
 
 export function getHigherResolutionMetricDetectorChartOption(
-  {timeseriesData, detector, openPeriods = []}: MetricDetectorChartData,
+  {
+    timeseriesData,
+    detector,
+    openPeriods = [],
+    comparisonTimeseriesData = [],
+  }: HigherResolutionMetricDetectorChartData,
   theme: Theme
 ): HigherResolutionMetricDetectorChartOption {
   const criticalCondition = detector.conditionGroup?.conditions?.find(
@@ -168,11 +177,17 @@ export function getHigherResolutionMetricDetectorChartOption(
     theme,
   });
 
+  const comparisonSeries = shiftSeriesToBucketEnd(
+    comparisonTimeseriesData,
+    snubaQuery.timeWindow
+  );
+
   const thresholdSeries = getMetricDetectorThresholdSeries({
     aggregate: snubaQuery.aggregate,
     conditions: detector.conditionGroup?.conditions,
     detectionType: detector.config.detectionType,
     theme,
+    comparisonSeries,
   });
 
   const maxThresholdValue = thresholdSeries.maxValue ?? 0;
