@@ -1,17 +1,23 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, assert_never
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, assert_never
+from uuid import UUID
 
-from django.db import router, transaction
+from pydantic import BaseModel, ValidationError
 
 from sentry.anomaly_detection.contracts import ChangeType, Metric, Signal
 from sentry.investigations.services.actor_access import resolve_investigation_service_account
 from sentry.investigations.services.workflow_client import start_workflow_run
 from sentry.models.organization import Organization
-from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
-from sentry.notebooks.services.notebooks import create_notebook, get_or_create_source_notebook
-from sentry.viewer_context import viewer_context_scope
+from sentry.notebooks.models import Notebook, NotebookSourceType
+from sentry.notebooks.services.notebooks import (
+    NotebookValidationError,
+    create_notebook,
+    get_or_create_source_notebook,
+)
+from sentry.viewer_context import ActorId, ActorType, viewer_context_scope
+from sentry.workflow_engine.models import Detector
 
 if TYPE_CHECKING:
     from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
@@ -30,7 +36,6 @@ class AnomalyInput(TypedDict):
     urgency: str
     detectedAt: str  # ISO 8601, UTC: the start of the minute the detector fired in.
     evidence: AnomalyEvidence
-    notebookId: NotRequired[str]
 
 
 def start_detector_investigation_workflow(
@@ -41,49 +46,23 @@ def start_detector_investigation_workflow(
     workflow: str,
     input: AnomalyInput,
     request_id: str,
-    final_attempt: bool = False,
 ) -> bool:
     """Start Seer's `workflow` for one detector trigger, as the detector's service account.
 
     `request_id` is the trigger's occurrence UUID, so Seer answers a repeated call (task
     retries, redelivery) with the run it already started. Returns False when Seer rejects
-    the run, and raises when a retry could succeed. On the `final_attempt` a notebook Seer
-    never bound is deleted before raising.
+    the run, and raises when a retry could succeed.
     """
     viewer = resolve_investigation_service_account(
         organization=organization, account_id=service_account_id, project_ids=project_ids
     )
-    notebook, _ = get_or_create_source_notebook(
-        organization=organization,
-        source_key=request_id,
-        create=lambda revision: create_notebook(
-            organization=organization,
-            created_by_id=None,
-            created_by_service_account_id=service_account_id,
-            title=anomaly_investigation_title(input),
-            source_type=NotebookSourceType.DETECTOR,
-            source_key=request_id,
-            source={
-                "type": NotebookSourceType.DETECTOR,
-                "ref": {"detectorId": input["detectorId"], "occurrenceId": request_id},
-                "snapshot": dict(input),
-            },
-            source_revision=revision,
-            project_ids=project_ids,
-            filters={},
-        ),
-    )
-    input = {**input, "notebookId": str(notebook.id)}
     with viewer_context_scope(viewer):
         response = start_workflow_run(
             {"workflow": workflow, "requestId": request_id, "input": input}
         )
     if response.status_code >= 500 or response.status_code in (408, 429):
-        if final_attempt:
-            _delete_unbound_notebook(notebook)
         raise RuntimeError(f"Seer returned {response.status_code}")
     if response.status_code >= 400:
-        _delete_unbound_notebook(notebook)
         logger.warning(
             "investigations.detector_workflow.rejected",
             extra={
@@ -96,33 +75,93 @@ def start_detector_investigation_workflow(
     return True
 
 
-def anomaly_investigation_title(input: AnomalyInput) -> str:
+class WorkflowAnomalyEvidence(BaseModel):
+    signal: Signal
+    change_type: ChangeType
+    metric: Metric
+    dimension_value: str | None = None
+
+
+class WorkflowAnomaly(BaseModel):
+    """The anomaly in a workflow run's input, as Seer saved it (snake_case)."""
+
+    type: Literal["anomaly"]
+    detector_id: int
+    project_ids: list[int]
+    environment: str
+    evidence: WorkflowAnomalyEvidence
+
+
+def workflow_anomaly(workflow_input: dict[str, Any]) -> WorkflowAnomaly | None:
+    """The run's anomaly, or None when the run isn't for one."""
+    if workflow_input.get("type") != "anomaly":
+        return None
+    try:
+        return WorkflowAnomaly.parse_obj(workflow_input)
+    except ValidationError as exc:
+        logger.warning("investigations.anomaly_input.invalid", extra={"errors": exc.errors()})
+        raise NotebookValidationError({"input": "Invalid anomaly."}) from exc
+
+
+def get_or_create_anomaly_notebook(
+    *,
+    organization: Organization,
+    anomaly: WorkflowAnomaly,
+    workflow_input: dict[str, Any],
+    request_id: UUID,
+    creator: ActorId,
+) -> tuple[Notebook, bool]:
+    """The detector notebook for one anomaly run. The bool is True when it was created."""
+    if not Detector.objects.filter(
+        id=anomaly.detector_id,
+        project__organization_id=organization.id,
+        project_id__in=anomaly.project_ids,
+    ).exists():
+        raise NotebookValidationError({"source": "Unknown detector."})
+    source_key = request_id.hex
+    return get_or_create_source_notebook(
+        organization=organization,
+        source_key=source_key,
+        create=lambda revision: create_notebook(
+            organization=organization,
+            created_by_id=creator.id if creator.type == ActorType.USER else None,
+            created_by_service_account_id=creator.id
+            if creator.type == ActorType.SERVICE_ACCOUNT
+            else None,
+            title=anomaly_investigation_title(anomaly),
+            source_type=NotebookSourceType.DETECTOR,
+            source_key=source_key,
+            source={
+                "type": NotebookSourceType.DETECTOR,
+                "ref": {"detectorId": anomaly.detector_id, "occurrenceId": source_key},
+                "snapshot": workflow_input,
+            },
+            source_revision=revision,
+            project_ids=anomaly.project_ids,
+            filters={},
+        ),
+    )
+
+
+def anomaly_investigation_title(anomaly: WorkflowAnomaly) -> str:
     """Placeholder title until Seer names the notebook, e.g. "Investigating p95 slowdown on
     SELECT ... FROM users (production)". No values: the evidence doesn't give their units.
     """
-    evidence = input["evidence"]
-    signal = Signal(evidence["signal"])
-    subject = _anomaly_subject(signal, Metric(evidence["metric"]))
-    change = _anomaly_change(ChangeType(evidence["change_type"]))
-    words = ["Investigating", subject, change]
-    if dimension := evidence.get("dimension_value"):
+    evidence = anomaly.evidence
+    words = [
+        "Investigating",
+        _anomaly_subject(evidence.signal, evidence.metric),
+        _anomaly_change(evidence.change_type),
+    ]
+    if evidence.dimension_value:
         words.append("on")
         # New issues are sliced by issue ID, which alone reads as a bare number.
-        if signal == Signal.NEW_ISSUE:
+        if evidence.signal == Signal.NEW_ISSUE:
             words.append("issue")
-        words.append(_shorten(dimension))
-    if input["environment"]:
-        words.append(f"({input['environment']})")
+        words.append(_shorten(evidence.dimension_value))
+    if anomaly.environment:
+        words.append(f"({anomaly.environment})")
     return " ".join(words)
-
-
-def _delete_unbound_notebook(notebook: Notebook) -> None:
-    """Nothing will ever write to a notebook Seer never bound."""
-    # Binding a run locks the notebook too, so a run can't bind between check and delete.
-    with transaction.atomic(using=router.db_for_write(Notebook)):
-        locked = Notebook.objects.select_for_update().filter(pk=notebook.pk).get_or_none()
-        if locked and not NotebookWorkflowRun.objects.filter(notebook=locked).exists():
-            locked.delete()
 
 
 _TITLE_DIMENSION_CHARS = 80

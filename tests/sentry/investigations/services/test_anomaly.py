@@ -1,21 +1,21 @@
+from typing import Any
+
 import pytest
 
 from sentry.anomaly_detection.contracts import ChangeType, Metric, Signal
-from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
-from sentry.investigations.services.anomaly import AnomalyInput, anomaly_investigation_title
+from sentry.investigations.services.anomaly import WorkflowAnomaly, anomaly_investigation_title
 
 
-def _anomaly(evidence: AnomalyEvidence, environment: str = "production") -> AnomalyInput:
-    return {
-        "type": "anomaly",
-        "detectorId": 1,
-        "projectIds": [1],
-        "environment": environment,
-        "groupKey": "group",
-        "urgency": "medium",
-        "detectedAt": "2025-01-01T12:00:00+00:00",
-        "evidence": evidence,
-    }
+def _anomaly(evidence: dict[str, Any], environment: str) -> WorkflowAnomaly:
+    return WorkflowAnomaly.parse_obj(
+        {
+            "type": "anomaly",
+            "detector_id": 1,
+            "project_ids": [1],
+            "environment": environment,
+            "evidence": evidence,
+        }
+    )
 
 
 @pytest.mark.parametrize(
@@ -81,6 +81,6 @@ def _anomaly(evidence: AnomalyEvidence, environment: str = "production") -> Anom
     ],
 )
 def test_anomaly_title_names_what_moved(
-    evidence: AnomalyEvidence, environment: str, title: str
+    evidence: dict[str, Any], environment: str, title: str
 ) -> None:
     assert anomaly_investigation_title(_anomaly(evidence, environment)) == title
