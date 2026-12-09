@@ -33,16 +33,16 @@ describe('AddManualPauseModal', () => {
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith(
         `/organizations/${org.slug}/pause/`,
-        expect.objectContaining({method: 'PUT', data: {reasonSuffix: null}})
+        expect.objectContaining({method: 'PUT'})
       )
     );
   });
 
-  it('pauses a data category of a project with a reason suffix', async () => {
+  it('pauses a data category of a project', async () => {
     const request = MockApiClient.addMockResponse({
       url: `/organizations/${org.slug}/projects/frontend/category-pauses/replay/`,
       method: 'PUT',
-      body: {category: 'replay', reason: 'project_category_pause_growth_limits'},
+      body: {category: 'replay', reason: 'project_category_pause'},
     });
 
     renderGlobalModal();
@@ -50,14 +50,12 @@ describe('AddManualPauseModal', () => {
 
     await userEvent.click(await screen.findByRole('combobox', {name: 'Data Category'}));
     await userEvent.click(screen.getByRole('option', {name: 'Session Replays'}));
-    expect(screen.getByText('project_category_pause_growth_limits')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('radio', {name: /Growth limits/}));
     await userEvent.click(screen.getByRole('button', {name: 'Pause'}));
 
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith(
         `/organizations/${org.slug}/projects/frontend/category-pauses/replay/`,
-        expect.objectContaining({method: 'PUT', data: {reasonSuffix: 'growth_limits'}})
+        expect.objectContaining({method: 'PUT'})
       )
     );
   });

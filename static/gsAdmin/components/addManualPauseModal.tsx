@@ -36,18 +36,7 @@ const CATEGORY_OPTIONS: Array<{label: string; value: string}> = PAUSABLE_CATEGOR
   category => ({value: category, label: getCategoryTitleFromApiName(category)})
 );
 
-// Keep in sync with REASON_SUFFIXES in getsentry/api/sentry_solutions/manual_pause_quotas.py.
-const NO_REASON_SUFFIX = 'none';
-const REASON_SUFFIX_OPTIONS = [
-  {value: NO_REASON_SUFFIX, label: 'None'},
-  {value: 'growth_limits', label: 'Growth limits'},
-  {value: 'cost_centers', label: 'Cost centers'},
-] as const;
-
-const schema = z.object({
-  category: z.string(),
-  reasonSuffix: z.enum([NO_REASON_SUFFIX, 'growth_limits', 'cost_centers']),
-});
+const schema = z.object({category: z.string()});
 
 interface AddManualPauseModalProps extends ModalRenderProps {
   orgId: string;
@@ -76,12 +65,7 @@ function AddManualPauseModal({
     },
   });
 
-  const baseReason = project ? 'project_category_pause' : 'organization_pause';
-
-  const defaultValues: z.input<typeof schema> = {
-    category: '',
-    reasonSuffix: NO_REASON_SUFFIX,
-  };
+  const defaultValues: z.input<typeof schema> = {category: ''};
   const form = useScrapsForm({
     ...defaultFormOptions,
     defaultValues,
@@ -91,13 +75,8 @@ function AddManualPauseModal({
         : schema,
     },
     onSubmit: ({value}) => {
-      const {category, reasonSuffix} = schema.parse(value);
-      return mutation
-        .mutateAsync({
-          category,
-          reasonSuffix: reasonSuffix === NO_REASON_SUFFIX ? null : reasonSuffix,
-        })
-        .catch(() => {});
+      const {category} = schema.parse(value);
+      return mutation.mutateAsync(category).catch(() => {});
     },
   });
 
@@ -136,38 +115,6 @@ function AddManualPauseModal({
               )}
             </form.AppField>
           )}
-          <form.AppField name="reasonSuffix">
-            {field => (
-              <field.RadioGroup
-                value={field.state.value}
-                onChange={field.handleChange}
-                disabled={mutation.isPending}
-              >
-                {({Item}) => (
-                  <field.Layout.Stack
-                    label="Reason Suffix"
-                    hintText="Usage stats show rejected data as rate limited with the reason below. With None, the reason has no suffix."
-                  >
-                    {REASON_SUFFIX_OPTIONS.map(({value, label}) => (
-                      <Item
-                        key={value}
-                        value={value}
-                        description={
-                          <code>
-                            {value === NO_REASON_SUFFIX
-                              ? baseReason
-                              : `${baseReason}_${value}`}
-                          </code>
-                        }
-                      >
-                        {label}
-                      </Item>
-                    ))}
-                  </field.Layout.Stack>
-                )}
-              </field.RadioGroup>
-            )}
-          </form.AppField>
         </Stack>
       </Body>
       <Footer>

@@ -49,18 +49,8 @@ export function addManualPauseMutationOptions({
   project?: Pick<Project, 'slug'>;
 }) {
   return mutationOptions({
-    mutationFn: ({
-      category,
-      reasonSuffix,
-    }: {
-      category: string;
-      reasonSuffix: string | null;
-    }) =>
-      fetchMutation({
-        method: 'PUT',
-        url: pauseUrl(orgId, project?.slug, category),
-        data: {reasonSuffix},
-      }),
+    mutationFn: (category: string) =>
+      fetchMutation({method: 'PUT', url: pauseUrl(orgId, project?.slug, category)}),
   });
 }
 
