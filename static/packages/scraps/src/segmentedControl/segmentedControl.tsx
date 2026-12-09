@@ -232,16 +232,16 @@ const GroupWrap = styled('div')<{listSize: number; priority: Priority; size: For
   line-height: ${p => p.theme.form[p.size].lineHeight};
   min-height: ${p => p.theme.form[p.size].minHeight};
 
-  & > label:first-child {
+  & > label:first-of-type {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
   }
 
-  & > label:not(:first-child):not(:last-child) {
+  & > label:not(:first-of-type):not(:last-of-type) {
     border-radius: 0;
   }
 
-  & > label:last-child {
+  & > label:last-of-type {
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
   }

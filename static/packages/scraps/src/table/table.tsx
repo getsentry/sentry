@@ -324,7 +324,7 @@ const ColumnHeaderCell = styled(TableCore.HeadCell, {
     box-shadow: inset 0 0 0 2px ${p => p.theme.tokens.focus.default};
   }
 
-  &:first-child {
+  &:first-of-type {
     ${HeaderDivider} {
       display: none;
     }

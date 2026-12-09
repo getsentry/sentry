@@ -455,7 +455,7 @@ const ChipRootElement = styled('div')<{chipSize: ChipSize}>`
   &:has([data-chip-interactive]) [data-chip-interactive] {
     padding-inline: calc(${p => p.theme.space.xs} / 2);
   }
-  &:has([data-chip-interactive]) > [data-chip-interactive]:first-child {
+  &:has([data-chip-interactive]) > [data-chip-interactive]:not(:not(style) ~ *) {
     padding-inline-start: ${p => p.theme.space[SIZES[p.chipSize].pad]};
   }
   &:has([data-chip-interactive]) > [data-chip-interactive]:last-child {
@@ -477,7 +477,7 @@ const ChipRootElement = styled('div')<{chipSize: ChipSize}>`
    * radius is the chip radius minus the 1px border so the corners stay
    * concentric with the chip.
    */
-  & > :first-child {
+  & > :not(style, :not(style) ~ *) {
     border-start-start-radius: calc(
       ${p => p.theme.radius[SIZES[p.chipSize].radius]} - 1px
     );

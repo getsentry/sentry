@@ -10,6 +10,13 @@ const Z_INDEX_RESIZER = 1;
 
 const Z_INDEX_STICKY_HEAD = 2;
 
+const CELL_ROLES = "[role='cell'], [role='columnheader']";
+
+// Count cells by role so inline Emotion styles cannot change the column index.
+// Interpolate the opt-out so the Emotion compiler preserves it.
+const EMOTION_SELECTOR_OPT_OUT =
+  '/* emotion-disable-server-rendering-unsafe-selector-warning-please-do-not-use-this-the-warning-exists-for-a-reason */';
+
 interface TableGridProps {
   hiddenColumnIndexes?: number[];
 }
@@ -25,7 +32,8 @@ export const TableGrid = styled('table')<TableGridProps>`
   ${p =>
     p.hiddenColumnIndexes?.map(
       index => css`
-        tr > *:nth-child(${index + 1} of [role='cell'], [role='columnheader']):not(:only-child) {
+        tr:has(> :is(${CELL_ROLES}) ~ :is(${CELL_ROLES}))
+        > :nth-child(${index + 1} of ${CELL_ROLES}) ${EMOTION_SELECTOR_OPT_OUT} {
           display: none;
         }
       `

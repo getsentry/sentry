@@ -49,11 +49,13 @@ export const ButtonBar = styled(
       position: relative;
     }
 
+    /* A bar can mix element types. Skip inline Emotion style tags when
+       checking whether an item has a preceding sibling. */
     ${p =>
       p.orientation === 'vertical'
         ? css`
             /* First button is square on the bottom side */
-            &:first-child:not(:last-child) {
+            &:not(:not(style) ~ *):not(:last-child) {
               border-bottom-left-radius: 0;
               border-bottom-right-radius: 0;
 
@@ -65,9 +67,9 @@ export const ButtonBar = styled(
             }
 
             /* Middle buttons are square */
-            &:not(:last-child):not(:first-child),
-            &:not(:last-child):not(:first-child)[role='presentation'] > button,
-            &:not(:last-child):not(:first-child)[role='presentation'] > a {
+            &:not(:last-child):is(:not(style) ~ *),
+            &:not(:last-child):is(:not(style) ~ *)[role='presentation'] > button,
+            &:not(:last-child):is(:not(style) ~ *)[role='presentation'] > a {
               border-radius: 0;
 
               & > .dropdown-actor > button,
@@ -87,7 +89,7 @@ export const ButtonBar = styled(
             }
 
             /* Last button is square on the top side */
-            &:last-child:not(:first-child) {
+            &:last-child:is(:not(style) ~ *) {
               border-top-left-radius: 0;
               border-top-right-radius: 0;
               margin-top: -1px;
@@ -104,7 +106,7 @@ export const ButtonBar = styled(
           `
         : css`
             /* First button is square on the right side */
-            &:first-child:not(:last-child) {
+            &:not(:not(style) ~ *):not(:last-child) {
               border-top-right-radius: 0;
               border-bottom-right-radius: 0;
 
@@ -116,9 +118,9 @@ export const ButtonBar = styled(
             }
 
             /* Middle buttons are square */
-            &:not(:last-child):not(:first-child),
-            &:not(:last-child):not(:first-child)[role='presentation'] > button,
-            &:not(:last-child):not(:first-child)[role='presentation'] > a {
+            &:not(:last-child):is(:not(style) ~ *),
+            &:not(:last-child):is(:not(style) ~ *)[role='presentation'] > button,
+            &:not(:last-child):is(:not(style) ~ *)[role='presentation'] > a {
               border-radius: 0;
 
               & > .dropdown-actor > button,
@@ -138,7 +140,7 @@ export const ButtonBar = styled(
             }
 
             /* Last button is square on the left side */
-            &:last-child:not(:first-child) {
+            &:last-child:is(:not(style) ~ *) {
               border-top-left-radius: 0;
               border-bottom-left-radius: 0;
               margin-left: -1px;

@@ -56,7 +56,7 @@ export const ListSeparator = styled('div')`
   border-top: solid 1px ${p => p.theme.tokens.border.secondary};
   margin: ${p => p.theme.space.xs} ${p => p.theme.space.lg};
 
-  :first-child {
+  &:not(:not(style) ~ *) {
     display: none;
   }
 
