@@ -10,6 +10,8 @@ class ClientClass:
     sdk_names: frozenset[str]
     # Only used for SDKs we don't list, like full-stack frameworks that run on both sides.
     platforms: frozenset[str]
+    # Name of the Dict option that overrides this class's detector settings.
+    thresholds_option: str
 
 
 BACKEND = ClientClass(
@@ -23,6 +25,7 @@ BACKEND = ClientClass(
         + ["sentry.javascript.hono", "sentry.javascript.node-core", "sentry.javascript.elysia"]
     ),
     platforms=frozenset({"csharp", "elixir", "go", "java", "node", "php", "python", "ruby"}),
+    thresholds_option="dependency_health.thresholds.backend",
 )
 MOBILE = ClientClass(
     name="mobile",
@@ -42,6 +45,7 @@ MOBILE = ClientClass(
         + ["sentry.javascript.angular.capacitor", "sentry.javascript.vue.capacitor"]
     ),
     platforms=frozenset({"cocoa"}),
+    thresholds_option="dependency_health.thresholds.mobile",
 )
 BROWSER = ClientClass(
     name="browser",
@@ -52,6 +56,7 @@ BROWSER = ClientClass(
         + ["sentry.dotnet.aspnetcore.blazor.webassembly"]
     ),
     platforms=frozenset({"javascript"}),
+    thresholds_option="dependency_health.thresholds.browser",
 )
 
 CLIENT_CLASSES: tuple[ClientClass, ...] = (BACKEND, MOBILE, BROWSER)
