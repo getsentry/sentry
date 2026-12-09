@@ -56,6 +56,32 @@ describe('MetricAlertRuleDetailsRedirect', () => {
     expect(detectorRequest).not.toHaveBeenCalled();
   });
 
+  it('redirects to the monitors list when a notification link has no open period', async () => {
+    const openPeriodRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/incident-groupopenperiod/`,
+      statusCode: 404,
+      body: {},
+    });
+
+    const initialRouterConfig: RouterConfig = {
+      route,
+      location: {
+        pathname,
+        query: {alert: 'alert-404', notification_uuid: 'notification-uuid'},
+      },
+    };
+
+    const {router} = render(<MetricAlertRuleDetailsRedirect />, {
+      organization,
+      initialRouterConfig,
+    });
+
+    await waitFor(() => {
+      expect(router.location.pathname).toBe(makeMonitorBasePathname(organization.slug));
+    });
+    expect(openPeriodRequest).toHaveBeenCalledTimes(1);
+  });
+
   it('redirects to the monitor details when the rule has a detector', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/alert-rule-detector/`,
