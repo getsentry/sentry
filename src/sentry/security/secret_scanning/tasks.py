@@ -34,3 +34,25 @@ def requeue_stale_partner_findings(**kwargs: object) -> None:
     now = timezone.now()
     queue_findings(findings.stale_finding_ids(now))
     findings.send_pending_notices(now)
+
+
+@instrumented_task(
+    name="sentry.security.secret_scanning.tasks.report_overdue_partner_findings",
+    namespace=auth_control_tasks,
+    processing_deadline_duration=60,
+    silo_mode=SiloMode.CONTROL,
+)
+def report_overdue_partner_findings(**kwargs: object) -> None:
+    now = timezone.now()
+    queue_findings(findings.recheck_not_found_findings(now))
+    findings.report_overdue_findings(now)
+
+
+@instrumented_task(
+    name="sentry.security.secret_scanning.tasks.cleanup_partner_findings",
+    namespace=auth_control_tasks,
+    processing_deadline_duration=60,
+    silo_mode=SiloMode.CONTROL,
+)
+def cleanup_partner_findings(**kwargs: object) -> None:
+    findings.delete_old_findings(timezone.now())

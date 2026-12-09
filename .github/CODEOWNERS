@@ -160,6 +160,7 @@
 /src/sentry/security/models/exposedtokenpartnerfinding.py @getsentry/security
 /src/sentry/security/secret_scanning/                    @getsentry/security
 /src/sentry/management/commands/revoke_exposed_tokens.py @getsentry/security
+/src/sentry/management/commands/resolve_partner_findings.py @getsentry/security
 /src/sentry/templates/sentry/emails/exposed-tokens/      @getsentry/security
 /tests/sentry/security/test_exposed_token*               @getsentry/security
 /tests/sentry/security/secret_scanning/                  @getsentry/security

@@ -1,7 +1,9 @@
+import tempfile
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from django.core import mail
+from django.core.management import call_command
 
 from sentry.security.exposed_token_notices import send_preview_notice
 from sentry.security.exposed_tokens import Outcome
@@ -15,7 +17,10 @@ from sentry.security.models.exposedtokenrevocation import (
     ExposedTokenRevocation,
 )
 from sentry.security.secret_scanning import findings
-from sentry.security.secret_scanning.tasks import requeue_stale_partner_findings
+from sentry.security.secret_scanning.tasks import (
+    report_overdue_partner_findings,
+    requeue_stale_partner_findings,
+)
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.options import override_options
@@ -201,3 +206,111 @@ class PartnerFindingsTest(TestCase):
         body = str(mail.outbox[0].body)
         assert "found in a public location" in body
         assert "deploy-pipeline" not in body
+
+    def test_not_found_findings_are_rechecked_for_thirty_days(self) -> None:
+        recent = self.create_exposed_token_partner_finding(
+            received_at=NOW - timedelta(days=29),
+            status=PartnerFindingStatus.PROCESSED,
+            outcome=PartnerFindingOutcome.NOT_FOUND,
+        )
+        self.create_exposed_token_partner_finding(
+            received_at=NOW - timedelta(days=31),
+            status=PartnerFindingStatus.PROCESSED,
+            outcome=PartnerFindingOutcome.NOT_FOUND,
+        )
+        self.create_exposed_token_partner_finding(
+            received_at=NOW - timedelta(days=1),
+            status=PartnerFindingStatus.PROCESSED,
+            outcome=PartnerFindingOutcome.SKIPPED_UNSUPPORTED,
+        )
+
+        with patch(QUEUE) as queue:
+            report_overdue_partner_findings()
+
+        queue.delay.assert_called_once_with(finding_ids=[recent.id])
+        recent.refresh_from_db()
+        assert recent.status == PartnerFindingStatus.PENDING
+
+    def test_deadline_report_counts_unresolved_findings_past_the_report_age(self) -> None:
+        old = NOW - timedelta(days=8)
+        processed = PartnerFindingStatus.PROCESSED
+        self.create_exposed_token_partner_finding(received_at=old)
+        self.create_exposed_token_partner_finding(
+            received_at=old, status=processed, outcome=PartnerFindingOutcome.NOT_FOUND
+        )
+        self.create_exposed_token_partner_finding(
+            received_at=old, status=processed, outcome=PartnerFindingOutcome.SKIPPED_UNSUPPORTED
+        )
+        self.create_exposed_token_partner_finding(
+            received_at=old,
+            status=processed,
+            outcome=PartnerFindingOutcome.REVOKED,
+            resolved_at=old,
+        )
+        self.create_exposed_token_partner_finding(
+            received_at=old,
+            status=processed,
+            outcome=PartnerFindingOutcome.SKIPPED_UNSUPPORTED,
+            resolved_at=NOW,
+        )
+        self.create_exposed_token_partner_finding(received_at=NOW - timedelta(days=6))
+
+        with (
+            override_options({"secret-scanning.partners.deadline-report-days": 7}),
+            patch("sentry.security.secret_scanning.findings.metrics") as metrics,
+        ):
+            report = findings.report_overdue_findings(NOW)
+
+        assert report == {
+            "truffle": {"pending": 1, "not_found": 1, "skipped_unsupported": 1},
+        }
+        metrics.gauge.assert_called_once_with(
+            "secret_scanning.partner.overdue_findings", 3, tags={"partner": "truffle"}
+        )
+
+    def test_resolve_command_resolves_listed_processed_findings(self) -> None:
+        processed = PartnerFindingStatus.PROCESSED
+        unsupported = PartnerFindingOutcome.SKIPPED_UNSUPPORTED
+        self.create_exposed_token_partner_finding(
+            finding_id="a", status=processed, outcome=unsupported
+        )
+        self.create_exposed_token_partner_finding(finding_id="b")
+        self.create_exposed_token_partner_finding(
+            finding_id="c", status=processed, outcome=unsupported
+        )
+        # Saved from a numeric partner id.
+        self.create_exposed_token_partner_finding(
+            finding_id="7", status=processed, outcome=unsupported
+        )
+        ids_file = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False)
+        ids_file.write("a\nb\n\n7\n")
+        ids_file.close()
+
+        call_command(
+            "resolve_partner_findings", "--partner", "truffle", "--finding-ids-file", ids_file.name
+        )
+
+        resolved = dict(ExposedTokenPartnerFinding.objects.values_list("finding_id", "resolved_at"))
+        assert resolved == {"a": NOW, "b": None, "c": None, "7": NOW}
+
+    def test_cleanup_deletes_old_findings(self) -> None:
+        self.create_exposed_token_partner_finding(
+            finding_id="old", resolved_at=NOW - timedelta(days=91)
+        )
+        self.create_exposed_token_partner_finding(
+            finding_id="recent", resolved_at=NOW - timedelta(days=89)
+        )
+        self.create_exposed_token_partner_finding(
+            finding_id="unresolved", received_at=NOW - timedelta(days=200)
+        )
+        self.create_exposed_token_partner_finding(
+            finding_id="ancient", received_at=NOW - timedelta(days=366)
+        )
+
+        with patch.object(findings, "CLEANUP_BATCH_SIZE", 1):
+            assert findings.delete_old_findings(NOW) == 2
+
+        assert sorted(ExposedTokenPartnerFinding.objects.values_list("finding_id", flat=True)) == [
+            "recent",
+            "unresolved",
+        ]
