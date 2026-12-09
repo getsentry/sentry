@@ -339,7 +339,6 @@ function InternalInput({
           ? state.collection.getItem(previousKey)?.value
           : undefined;
         if (isTokenReference(previousToken) || isTokenFunction(previousToken)) {
-          // Focus inside the row first, or useGridListItem's shiftFocusToChild moves it to the token's input and opens its picker.
           focusDeleteButton(rowRef.current?.previousElementSibling);
         }
         focusTarget(state, previousKey);
