@@ -718,7 +718,7 @@ const FieldLabel = styled('label')`
 `;
 
 const TruncatedNote = styled(Text)`
-  margin-left: 8px;
+  margin-left: ${p => p.theme.space.md};
 `;
 
 const Table = styled('table')`
@@ -726,7 +726,7 @@ const Table = styled('table')`
   border-collapse: collapse;
   th,
   td {
-    padding: 8px 12px;
+    padding: ${p => p.theme.space.md} ${p => p.theme.space.lg};
     border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
     text-align: left;
   }

@@ -12,7 +12,7 @@ export const Wrapper = styled('div')`
   width: 100%;
   color: ${p => p.theme.tokens.content.secondary};
   mark {
-    border-radius: 8px;
+    border-radius: ${p => p.theme.radius.lg};
     padding: ${p => p.theme.space['2xs']} ${p => p.theme.space.xs}
       ${p => p.theme.space['2xs']} ${p => p.theme.space.xs};
     background: ${p => p.theme.colors.gray100};

@@ -60,7 +60,7 @@ const Difference = styled(ColorizedRating)`
 `;
 
 const Text = styled('div')`
-  font-size: 14px;
+  font-size: ${p => p.theme.font.size.md};
 
   @container (min-height: 50px) {
     font-size: clamp(14px, calc(10px + 4cqi), 30cqh);
