@@ -136,7 +136,12 @@ export function getHigherResolutionMetricDetectorChartOption(
   const lastPoint = endDate.getTime();
 
   series.push(
-    createStatusAreaSeries(theme.colors.green400, firstPoint, lastPoint, minChartValue)
+    createStatusAreaSeries(
+      theme.tokens.graphics.success.vibrant,
+      firstPoint,
+      lastPoint,
+      minChartValue
+    )
   );
 
   if (openPeriods) {
@@ -161,8 +166,8 @@ export function getHigherResolutionMetricDetectorChartOption(
         const timeWindowMs = snubaQuery.timeWindow * 1000;
         const incidentColor =
           warningCondition && !statusChanges.some(({value}) => value === 'high')
-            ? theme.colors.yellow400
-            : theme.colors.red400;
+            ? theme.tokens.graphics.warning.vibrant
+            : theme.tokens.graphics.danger.vibrant;
 
         const incidentStartDate = new Date(openPeriod.start).getTime();
         series.push(createIncidentSeries(incidentColor, incidentStartDate));
@@ -173,7 +178,9 @@ export function getHigherResolutionMetricDetectorChartOption(
             : new Date(incidentEnd).getTime(),
           lastPoint
         );
-        const areaColor = warningCondition ? theme.colors.yellow400 : theme.colors.red400;
+        const areaColor = warningCondition
+          ? theme.tokens.graphics.warning.vibrant
+          : theme.tokens.graphics.danger.vibrant;
 
         if (areaEnd > areaStart) {
           series.push(
@@ -193,7 +200,9 @@ export function getHigherResolutionMetricDetectorChartOption(
             lastPoint
           );
           const statusAreaColor =
-            activity.value === 'high' ? theme.colors.red400 : theme.colors.yellow400;
+            activity.value === 'high'
+              ? theme.tokens.graphics.danger.vibrant
+              : theme.tokens.graphics.warning.vibrant;
           if (statusAreaEnd > statusAreaStart) {
             series.push(
               createStatusAreaSeries(
@@ -214,7 +223,7 @@ export function getHigherResolutionMetricDetectorChartOption(
   ) {
     const warningThreshold = warningCondition.comparison;
     const warningThresholdLine = createThresholdSeries(
-      theme.colors.yellow400,
+      theme.tokens.graphics.warning.vibrant,
       warningThreshold
     );
     series.push(warningThresholdLine);
@@ -227,7 +236,7 @@ export function getHigherResolutionMetricDetectorChartOption(
   ) {
     const criticalThreshold = criticalCondition.comparison;
     const criticalThresholdLine = createThresholdSeries(
-      theme.colors.red400,
+      theme.tokens.graphics.danger.vibrant,
       criticalThreshold
     );
     series.push(criticalThresholdLine);
@@ -239,7 +248,7 @@ export function getHigherResolutionMetricDetectorChartOption(
     typeof resolutionCondition?.comparison === 'number'
   ) {
     const resolveThresholdLine = createThresholdSeries(
-      theme.colors.green400,
+      theme.tokens.graphics.success.vibrant,
       resolutionCondition.comparison
     );
     series.push(resolveThresholdLine);
