@@ -43,7 +43,7 @@ describe('SeerStatusBlock', () => {
     expect(screen.getByRole('button', {name: 'Connect Datadog'})).toBeInTheDocument();
   });
 
-  it('lists every tool call in an open thinking block, in the order they ran', async () => {
+  it('keeps tool calls collapsed until opened, then lists them in order', async () => {
     render(
       <SeerStatusBlock
         variant="running"
@@ -60,6 +60,9 @@ describe('SeerStatusBlock', () => {
     // The latest call is the title, as the agent's current tool is in its own
     // thinking block.
     const toggle = within(thinking).getByRole('button', {name: /Compare releases/});
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('Query spans')).not.toBeVisible();
+    await userEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(
       within(thinking)
@@ -68,14 +71,13 @@ describe('SeerStatusBlock', () => {
     ).toEqual(['Compare releases', 'Query spans', 'Fetch traces', 'Compare releases']);
     expect(within(thinking).getByRole('status', {name: 'Running'})).toBeVisible();
 
-    // Open while the run works, but the viewer can fold it away.
     await userEvent.click(toggle);
 
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('Query spans')).not.toBeVisible();
   });
 
-  it("shows the agent's reasoning between its calls, in the order they happened", () => {
+  it("shows the agent's reasoning between its calls, in the order they happened", async () => {
     render(
       <SeerStatusBlock
         variant="running"
@@ -94,9 +96,7 @@ describe('SeerStatusBlock', () => {
 
     const thinking = screen.getByTestId('seer-status-block-thinking');
     // Reasoning came last, but the block is still titled by what the agent did.
-    expect(
-      within(thinking).getByRole('button', {name: /Query spans/})
-    ).toBeInTheDocument();
+    await userEvent.click(within(thinking).getByRole('button', {name: /Query spans/}));
     const first = within(thinking).getByText('Start with the error spans.');
     const call = within(thinking).getAllByText('Query spans').at(-1)!;
     const second = within(thinking).getByText('Check the environment filter.');
@@ -106,7 +106,7 @@ describe('SeerStatusBlock', () => {
     expect(within(thinking).getAllByLabelText('Succeeded')).toHaveLength(1);
   });
 
-  it('announces a queued call as waiting, not as awaiting approval', () => {
+  it('announces a queued call as waiting, not as awaiting approval', async () => {
     render(
       <SeerStatusBlock
         variant="running"
@@ -118,6 +118,7 @@ describe('SeerStatusBlock', () => {
       />
     );
 
+    await userEvent.click(screen.getByRole('button', {name: /Fetch traces/}));
     expect(screen.getByRole('status', {name: 'Waiting'})).toBeInTheDocument();
     expect(screen.queryByLabelText('Waiting for approval')).not.toBeInTheDocument();
   });

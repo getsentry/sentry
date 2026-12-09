@@ -32,6 +32,7 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
 from sentry.constants import CELL_API_DEPRECATION_DATE
 from sentry.issues.endpoints.bases.group import GroupEndpoint
+from sentry.issues.merge_logging import log_operation
 from sentry.issues.merge_tracking import record_unmerge_request
 from sentry.models.group import Group
 from sentry.models.grouphash import GroupHash
@@ -205,6 +206,9 @@ class GroupHashesEndpoint(GroupEndpoint):
 
         operation = record_unmerge_request(group, grouphashes, get_creator_reference(request))
         if operation is not None:
+            log_operation(
+                operation, "issue_unmerge.operation_created", fingerprint_count=len(grouphashes)
+            )
             run_unmerge_operation.delay(group.project_id, operation.id)
         else:
             start_unmerge.delay(

@@ -2,7 +2,7 @@ import zlib
 from collections import Counter, deque
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from math import copysign, inf
 from random import Random
 from unittest.mock import patch
@@ -17,12 +17,16 @@ from sentry.anomaly_detection.checkpoint.retention import evict_stale_series, hi
 from sentry.anomaly_detection.contracts import (
     ChangeType,
     Episode,
+    Hour,
     Metric,
+    Minute,
     SeriesKey,
     SeriesRow,
     Service,
     Signal,
     Urgency,
+    hour_of,
+    utc_minute,
 )
 from sentry.anomaly_detection.correlation.correlator import MemberState, episode_key
 from sentry.anomaly_detection.correlation.footprint import (
@@ -59,7 +63,7 @@ from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.silo import cell_silo_test
 from sentry.workflow_engine.types import DetectorType
 
-START = datetime(2024, 1, 8, 12, tzinfo=UTC)
+START = utc_minute(2024, 1, 8, 12)
 PROJECT = 42
 ENV = "production"
 ENDPOINT = "/checkout"
@@ -67,7 +71,7 @@ LATENCY = SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, Metric.P95_DURATION, ENDPOIN
 
 
 class Footprints:
-    def footprint(self, episode: Episode, observation_end: datetime, /) -> TraceFootprint:
+    def footprint(self, episode: Episode, observation_end: Minute, /) -> TraceFootprint:
         return TraceFootprint(
             slices={
                 ServiceSlice(Service(PROJECT, ENV), Signal.ENDPOINTS, ENDPOINT): SliceStats(
@@ -78,7 +82,7 @@ class Footprints:
         )
 
 
-def _at(minute: int) -> datetime:
+def _at(minute: int) -> Minute:
     return START + timedelta(minutes=minute)
 
 
@@ -90,7 +94,7 @@ def _round_trip(checkpoint: Checkpoint) -> Checkpoint:
 
 def _endpoint_rows(
     start: int, stop: int, *, slow_until: int = 156, normal: float = 100.0
-) -> list[SeriesRow]:
+) -> list[SeriesRow[Minute]]:
     return [
         SeriesRow(_at(i), SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, metric, ENDPOINT), value)
         for i in range(start, stop)
@@ -101,7 +105,7 @@ def _endpoint_rows(
     ]
 
 
-def _shapes(rows: Sequence[SeriesRow]) -> dict[SeriesKey, SeriesShape]:
+def _shapes(rows: Sequence[SeriesRow[Hour]]) -> dict[SeriesKey, SeriesShape]:
     """The daily shapes a build over these hourly rows stores for START's day."""
     return compute(build(rows), day_of(START), [PROJECT]).series
 
@@ -112,7 +116,7 @@ def _endpoint_shapes() -> dict[SeriesKey, SeriesShape]:
             SeriesRow(ts, SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, metric, ENDPOINT), value)
             for hour in range(12, 16)
             for day in range(1, 15)
-            for ts in [START.replace(hour=hour) - timedelta(days=day)]
+            for ts in [hour_of(START).replace(hour=hour) - timedelta(days=day)]
             for metric, value in ((Metric.COUNT_SAMPLE, 6000.0), (Metric.P95_DURATION, 100.0))
         ]
     )
@@ -182,11 +186,11 @@ def test_restored_slowdown_keeps_its_shape_when_daily_top_slices_change(
 ) -> None:
     # The normal level changes from 100 to 250 at 15:00. A fixed-scale
     # fallback would still see normal 15:00 latency as a slowdown.
-    hourly: list[SeriesRow] = [
+    hourly: list[SeriesRow[Hour]] = [
         SeriesRow(ts, SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, metric, ENDPOINT), value)
         for hour in range(12, 16)
         for day in range(1, 16)  # Includes an out-of-window day.
-        for ts in [START.replace(hour=hour) - timedelta(days=day)]
+        for ts in [hour_of(START).replace(hour=hour) - timedelta(days=day)]
         for metric, value in (
             (Metric.COUNT_SAMPLE, 6000.0),
             (Metric.P95_DURATION, 250.0 if hour == 15 else 100.0),
@@ -239,7 +243,7 @@ def test_restored_slowdown_keeps_its_shape_when_daily_top_slices_change(
 
 
 def test_split_during_change_point_persistence_and_open_episode() -> None:
-    def rows(start: int, stop: int) -> list[SeriesRow]:
+    def rows(start: int, stop: int) -> list[SeriesRow[Minute]]:
         # A 1.45x increase is large enough for CP without opening a 1.5x spike.
         return [
             SeriesRow(_at(i), SeriesKey(PROJECT, ENV, signal, metric), value)
@@ -585,7 +589,7 @@ def test_stale_slice_evicts_watch_state_but_keeps_aggregate_presence() -> None:
     assert deviations.watched_rules.keys() == deviations.series_states.keys() == {total, current}
     assert stale not in deviations.excluded_series
     # Retiring minute data does not lose recent novelty exposure.
-    assert restored.state.novelty.coverage[stale][START] == 1
+    assert restored.state.novelty.coverage[stale][hour_of(START)] == 1
 
 
 def _unobserved_open_slice() -> tuple[AnomalyDecision, Checkpoint]:
@@ -932,10 +936,10 @@ class TestDenseWorkerCheckpoint(TestCase):
         def collect(
             organization: Organization,
             scoped_projects: Sequence[Project],
-            start: datetime,
-            end: datetime,
+            start: Minute,
+            end: Minute,
             interval: str,
-        ) -> list[SeriesRow]:
+        ) -> list[SeriesRow[Minute]]:
             assert organization == self.organization
             assert {project.id for project in scoped_projects} == project_ids
             assert interval == "1m"

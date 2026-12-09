@@ -18,6 +18,8 @@ export enum ChartType {
   SLACK_METRIC_ALERT_SESSIONS = 'slack:metricAlert.sessions',
   SLACK_METRIC_DETECTOR_EVENTS = 'slack:metricDetector.events',
   SLACK_METRIC_DETECTOR_SESSIONS = 'slack:metricDetector.sessions',
+  SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS = 'slack:metricDetector.higherResolutionEvents',
+  SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS = 'slack:metricDetector.higherResolutionSessions',
   SLACK_PERFORMANCE_ENDPOINT_REGRESSION = 'slack:performance.endpointRegression',
   SLACK_PERFORMANCE_FUNCTION_REGRESSION = 'slack:performance.functionRegression',
   SLACK_TIMESERIES = 'slack:timeseries',
@@ -44,14 +46,19 @@ export type RenderDescriptor<D extends string = string> = {
    */
   getOption: (data: any) => RenderOption;
   /**
-   * Height of the produced image in pixels
+   * Height of the chart in pixels
    */
   height: number;
   key: D;
   /**
-   * Width of the produced image in pixels
+   * Width of the chart in pixels
    */
   width: number;
+  /**
+   * An optional value that tells the echart rendered how many pixels to draw for each pixel of height and width
+   * This value defaults to 1 and can be set to 2 for a higher resolution image that uses twice the number of pixels
+   */
+  devicePixelRatio?: number;
 };
 
 /**

@@ -12,6 +12,7 @@ import {Link} from '@sentry/scraps/link';
 import {Separator} from '@sentry/scraps/separator';
 import {Heading, Text} from '@sentry/scraps/text';
 
+import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {t, tct, tn} from 'sentry/locale';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
@@ -71,6 +72,7 @@ import {
   shouldDisplayInvestigationBlock,
 } from './block';
 import {InvestigationBlockPlaceholder} from './blockPlaceholder';
+import {InvestigationHighlight} from './investigationHighlight';
 import {
   ACTIVITY_ELEMENT_ID,
   getInvestigationOutline,
@@ -202,6 +204,8 @@ function useRecheckRunWait(actionRequests: InvestigationActionRequest[] = []) {
 function isRunLive(orchestration: InvestigationOrchestration | undefined) {
   return orchestration !== undefined && shouldPollInvestigationRun(orchestration.status);
 }
+
+const NOTEBOOK_MAX_WIDTH = '768px';
 
 /**
  * The investigation notebook: its header, report, and activity. It reports to
@@ -398,7 +402,7 @@ export function InvestigationPageContent({
   return (
     <Stack flex={1}>
       <Container as="header" width="100%" padding="xl xl 2xl">
-        <Stack gap="xs" width="100%" maxWidth="960px" margin="0 auto">
+        <Stack gap="xs" width="100%" maxWidth={NOTEBOOK_MAX_WIDTH} margin="0 auto">
           <Grid
             columns={runStatus ? 'minmax(0, 1fr) auto' : 'minmax(0, 1fr)'}
             align="center"
@@ -487,7 +491,9 @@ export function InvestigationPageContent({
            * The report keeps to the middle column, as wide as the header above
            * it, which leaves the left one free for the outline.
            */}
-          <Grid columns="minmax(0, 1fr) min(960px, 100%) minmax(0, 1fr)">
+          <Grid
+            columns={`minmax(0, 1fr) min(${NOTEBOOK_MAX_WIDTH}, 100%) minmax(0, 1fr)`}
+          >
             {outline.length > 0 ? (
               <Container
                 column="1"
@@ -528,6 +534,14 @@ export function InvestigationPageContent({
                     <Text role="alert">{t('Unable to retry the investigation.')}</Text>
                   )}
                 </Stack>
+              )}
+              {investigation.source?.highlightQuery && (
+                <ErrorBoundary customComponent={null}>
+                  <InvestigationHighlight
+                    query={investigation.source.highlightQuery}
+                    groupId={source.groupId}
+                  />
+                </ErrorBoundary>
               )}
               <InvestigationSummaryCard
                 id={SUMMARY_ELEMENT_ID}

@@ -1,5 +1,6 @@
 from typing import assert_type
 from unittest.mock import patch
+from uuid import uuid4
 
 import orjson
 import pytest
@@ -138,7 +139,9 @@ class InboxItemSerializerTest(TestCase):
         ]
         for item in items:
             self.create_inbox_item_event(
-                inbox_item=item, type="notebook.participant_added", data={}
+                inbox_item=item,
+                type="notebook.participant_added",
+                data={"investigation_run_uuid": str(uuid4())},
             )
 
         with self.assertNumQueries(3):
@@ -292,14 +295,14 @@ class TestNotebookEvents:
             ),
             (
                 "notebook.participant_added",
-                NotebookParticipantAddedData(),
+                NotebookParticipantAddedData(investigation_run_uuid=str(uuid4())),
                 True,
                 {},
                 "Example User added you to the investigation",
             ),
             (
                 "notebook.participant_added",
-                NotebookParticipantAddedData(),
+                NotebookParticipantAddedData(investigation_run_uuid=str(uuid4())),
                 False,
                 {},
                 "Added you to the investigation",
@@ -640,7 +643,7 @@ def test_pr_ready_for_review_summary(pr_urls: list[str], expected_summary: str) 
         ),
         (
             "notebook.participant_added",
-            {"activity_id": 123},
+            {"investigation_run_uuid": str(uuid4())},
             {},
         ),
     ],
@@ -653,7 +656,7 @@ def test_pr_ready_for_review_summary(pr_urls: list[str], expected_summary: str) 
         "completed-investigation",
         "default-block-id",
         "block-comment",
-        "empty-payload",
+        "participant-run",
     ],
 )
 @django_db_all
