@@ -157,16 +157,19 @@ const swcEnv: SwcLoaderOptions['env'] = {
   coreJs: '3.51.0',
   targets: packageJson.browserslist.production,
   shippedProposals: false,
-  // Native in every target browser. core-js only injects these to patch edge
-  // cases, or because usage mode matches on the method name.
   exclude: [
+    // Native in every target browser. core-js only replaces these to patch
+    // edge cases: cloning Error objects, sparse arrays, argument coercion
+    // order, and `.stack` on `new DOMException()`.
     'web.structured-clone',
+    'es.array.includes',
+    'es.typed-array.with',
+    'web.dom-exception.stack',
+    // Not a browser API. The only reference is React's scheduler, which
+    // feature-detects it and otherwise uses MessageChannel.
     'web.immediate',
     'web.set-immediate',
     'web.clear-immediate',
-    'web.dom-exception.stack',
-    'es.array.includes',
-    'es.typed-array.with',
   ],
 };
 
