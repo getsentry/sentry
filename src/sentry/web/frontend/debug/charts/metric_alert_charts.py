@@ -8,9 +8,7 @@ from sentry.charts.types import ChartType
 from sentry.seer.anomaly_detection.types import AnomalyType
 from sentry.web.frontend.base import internal_cell_silo_view
 from sentry.web.frontend.debug.charts.metric_detector_examples import (
-    MetricDetectorExample,
-    build_crash_free_metric_detector_example,
-    build_metric_detector_examples,
+    METRIC_DETECTOR_EXAMPLES_BY_TITLE,
 )
 from sentry.web.frontend.debug.mail import MailPreview
 
@@ -443,7 +441,7 @@ metric_alert_with_anomalies["anomalies"] = [
     },
 ]
 
-crash_free_metric_alert: dict[str, Any] = {
+crash_free_metric_alert = {
     "sessionResponse": {
         "start": "2022-05-06T13:00:00Z",
         "end": "2022-05-06T19:50:00Z",
@@ -517,10 +515,12 @@ crash_free_metric_alert: dict[str, Any] = {
 }
 
 
-def render_metric_detector_example(example: MetricDetectorExample) -> dict[str, str | int]:
+def render_higher_resolution_chart(title: str, chart_data: dict[str, Any]) -> dict[str, str | int]:
     return {
-        "chart": charts.generate_chart(example.chart_type, example.chart_data),
-        "title": example.title,
+        "chart": charts.generate_chart(
+            ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS, chart_data
+        ),
+        "title": title,
         "width": HIGHER_RESOLUTION_SLACK_CHART_WIDTH,
     }
 
@@ -528,23 +528,18 @@ def render_metric_detector_example(example: MetricDetectorExample) -> dict[str, 
 @internal_cell_silo_view
 class DebugMetricAlertChartRendererView(View):
     def get(self, request: HttpRequest) -> HttpResponse:
-        metric_detector_examples = [
-            *build_metric_detector_examples(),
-            build_crash_free_metric_detector_example(crash_free_metric_alert["sessionResponse"]),
-        ]
-
         production_charts: list[dict[str, str | int]] = []
         production_charts.append(
             {
                 "chart": charts.generate_chart(
-                    ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS, open_periods
+                    ChartType.SLACK_METRIC_DETECTOR_EVENTS, open_periods
                 ),
-                "title": "Slack open period events, higher resolution",
-                "width": HIGHER_RESOLUTION_SLACK_CHART_WIDTH,
+                "title": "Slack open period events",
             }
         )
         production_charts.extend(
-            render_metric_detector_example(example) for example in metric_detector_examples
+            render_higher_resolution_chart(title, chart_data)
+            for title, chart_data in METRIC_DETECTOR_EXAMPLES_BY_TITLE.items()
         )
 
         unused_charts: list[dict[str, str | int]] = []
