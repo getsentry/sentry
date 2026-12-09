@@ -433,7 +433,7 @@ def build_investigation_details(
     next_step = get_next_step(binding=binding)
     status = get_status(notebook=notebook, run=run)
     report = notebook_report(notebook)
-    description = notebook.summary_description or notebook.summary
+    description = notebook.summary or notebook.summary_description
     monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
     chart_url = get_investigation_chart(notebook, size=DETAIL_CHART_SIZE)
 
