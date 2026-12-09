@@ -99,9 +99,9 @@ describe('ManualPausesTable', () => {
     renderGlobalModal();
 
     const row = await screen.findByRole('row', {name: /frontend/});
-    await userEvent.click(within(row).getByRole('button', {name: 'Remove'}));
+    await userEvent.click(within(row).getByRole('button', {name: 'Remove pause'}));
     expect(
-      await screen.findByText('Start accepting Session Replays of frontend again?')
+      await screen.findByRole('heading', {name: 'Remove Pause'})
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Remove Pause'}));
 

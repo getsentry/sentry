@@ -1,5 +1,6 @@
 import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
+import {IconDelete} from '@sentry/icons/delete';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
@@ -8,6 +9,7 @@ import {DateTime} from '@sentry/scraps/dateTime';
 import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -66,10 +68,25 @@ export function ManualPausesTable({orgId, project}: ManualPausesTableProps) {
 
   const confirmRemove = (pause: ManualPause) =>
     openConfirmModal({
-      message:
-        pause.project === null
-          ? 'Start accepting all data of every project again?'
-          : `Start accepting ${getCategoryTitleFromApiName(pause.category ?? '')} of ${pause.project.slug} again?`,
+      header: <Heading as="h2">Remove Pause</Heading>,
+      message: (
+        <Text as="p">
+          {pause.project === null ? (
+            <Fragment>
+              Sentry will start accepting new data for every project in{' '}
+              <Text bold>{orgId}</Text> again. Data categories paused for a single project
+              stay paused.
+            </Fragment>
+          ) : (
+            <Fragment>
+              Sentry will start accepting new{' '}
+              <Text bold>{getCategoryTitleFromApiName(pause.category ?? '')}</Text> for{' '}
+              <Text bold>{pause.project.slug}</Text> again.
+            </Fragment>
+          )}{' '}
+          The change can take a few minutes to apply.
+        </Text>
+      ),
       confirmText: 'Remove Pause',
       onConfirm: () => removeMutation.mutate(pause),
     });
@@ -78,7 +95,7 @@ export function ManualPausesTable({orgId, project}: ManualPausesTableProps) {
     <Fragment>
       <Panel>
         <PanelHeader hasButtons>
-          Ingestion Pauses
+          <div>Ingestion Pauses</div>
           <Button size="sm" onClick={() => openAddManualPauseModal({orgId, project})}>
             Add Pause
           </Button>
@@ -130,11 +147,13 @@ export function ManualPausesTable({orgId, project}: ManualPausesTableProps) {
                 <Table.RowCell justify="end">
                   <Button
                     size="xs"
+                    variant="danger"
+                    icon={<IconDelete />}
+                    aria-label="Remove pause"
+                    tooltipProps={{title: 'Remove pause'}}
                     disabled={removeMutation.isPending}
                     onClick={() => confirmRemove(row)}
-                  >
-                    Remove
-                  </Button>
+                  />
                 </Table.RowCell>
               </Table.Row>
             ))
