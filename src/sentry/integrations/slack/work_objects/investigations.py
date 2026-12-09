@@ -4,6 +4,7 @@ import logging
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import urlencode
 
 from django.core.cache import cache
 from slack_sdk.models.metadata import (
@@ -60,6 +61,7 @@ from sentry.snuba.query_sources import QuerySource
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.spans_rpc import Spans
 from sentry.users.services.user.model import RpcUser
+from sentry.utils import json
 from sentry.utils.dates import outside_retention_with_modified_start, validate_interval
 from sentry.workflow_engine.models import Detector
 
@@ -370,6 +372,57 @@ def get_breached_metric_query(monitor: Mapping[str, Any], organization: Organiza
     )
 
 
+def get_anomaly_query(highlight: Mapping[str, Any], organization: Organization) -> str | None:
+    """
+    What the anomaly chart measures, from the notebook's highlight query, as markdown, e.g.
+    "`p95(span.duration)` where `span.category:db` in `production`", then a link to explore it.
+    """
+    query = highlight.get("snubaQuery") or {}
+    aggregate, filters = query.get("aggregate"), query.get("query")
+    environment = query.get("environment")
+    if not aggregate:
+        return None
+    # An empty environment means events without one; the query already filters for that.
+    params = {
+        "project": highlight.get("projectId"),
+        "environment": environment,
+        "start": highlight.get("start"),
+        "end": highlight.get("end"),
+        "query": filters,
+    }
+    if query.get("dataset") == Dataset.EventsAnalyticsPlatform.value:
+        path = "explore/traces"
+        params["visualize"] = json.dumps({"yAxes": [aggregate]})
+    else:
+        path = "discover/results"
+        params |= {
+            "dataset": "errors",
+            "queryDataset": "error-events",
+            "yAxis": aggregate,
+            "field": aggregate,
+        }
+    url = organization.absolute_url(
+        f"/organizations/{organization.slug}/{path}/",
+        query=urlencode({key: value for key, value in params.items() if value}),
+    )
+    return "".join(
+        [
+            _code(aggregate),
+            f" where {_code(filters)}" if filters else "",
+            f" in {_code(environment)}" if environment else "",
+            f" ([View in Sentry]({url}))",
+        ]
+    )
+
+
+def get_investigation_query(notebook: Notebook) -> str | None:
+    """What the investigation's chart measures, as markdown."""
+    if notebook.source_type == NotebookSourceType.METRIC_OPEN_PERIOD:
+        monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
+        return get_breached_metric_query(monitor, notebook.organization)
+    return get_anomaly_query(notebook.source.get("highlightQuery") or {}, notebook.organization)
+
+
 def build_investigation_entity(
     *,
     notebook: Notebook,
@@ -447,7 +500,6 @@ def build_investigation_details(
     status = get_status(notebook=notebook, run=run)
     report = notebook_report(notebook)
     description = notebook.summary or notebook.summary_description
-    monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
     chart_url = get_investigation_chart(notebook, size=DETAIL_CHART_SIZE)
 
     # Only the hypotheses Seer supported; the rest are left to the investigation page.
@@ -503,9 +555,7 @@ def build_investigation_details(
             markdown_field(
                 key="metric_query",
                 label="Metric Query",
-                value=get_breached_metric_query(monitor, notebook.organization)
-                if chart_url
-                else None,
+                value=get_investigation_query(notebook) if chart_url else None,
             ),
             image_field(key="chart", label="Metric Chart", image_url=chart_url),
             text_field(

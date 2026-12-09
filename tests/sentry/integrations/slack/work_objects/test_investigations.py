@@ -1,6 +1,7 @@
 from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
+from urllib.parse import urlencode
 
 from django.utils import timezone
 
@@ -14,6 +15,7 @@ from sentry.integrations.slack.work_objects.investigations import (
     build_alert_details,
     build_investigation_details,
     build_investigation_entity,
+    get_anomaly_query,
     get_breached_metric_query,
     get_investigation_chart,
     get_notebook,
@@ -30,6 +32,7 @@ from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscrip
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import cell_silo_test
+from sentry.utils import json
 from sentry.utils.snuba import SnubaTSResult
 
 CHART_URL = "https://charts.example.com/breach.png"
@@ -695,6 +698,81 @@ class BuildInvestigationDetailsTest(TestCase):
             "`count()` where `message:'&lt;!channel&gt;' &amp; more` "
             f"([View in Sentry]({org.absolute_url(f'/organizations/{org.slug}/monitors/7/')}))"
         )
+
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.get_investigation_chart",
+        return_value=CHART_URL,
+    )
+    def test_anomaly_query(self, mock_chart: MagicMock) -> None:
+        self.notebook.update(
+            source={
+                "highlightQuery": {
+                    "projectId": str(self.project.id),
+                    "title": "Database latency",
+                    "start": "2026-12-09T10:00:00+00:00",
+                    "end": "2026-12-09T11:00:00+00:00",
+                    "snubaQuery": {
+                        "dataset": Dataset.EventsAnalyticsPlatform.value,
+                        "aggregate": "p95(span.duration)",
+                        "query": 'span.category:db AND db.name:"orders"',
+                        "environment": "production",
+                        "timeWindow": 60,
+                    },
+                }
+            }
+        )
+
+        custom = {field["key"]: field for field in self.payload()["custom_fields"]}
+
+        org = self.organization
+        explore = org.absolute_url(
+            f"/organizations/{org.slug}/explore/traces/",
+            query=urlencode(
+                {
+                    "project": self.project.id,
+                    "environment": "production",
+                    "start": "2026-12-09T10:00:00+00:00",
+                    "end": "2026-12-09T11:00:00+00:00",
+                    "query": 'span.category:db AND db.name:"orders"',
+                    "visualize": json.dumps({"yAxes": ["p95(span.duration)"]}),
+                }
+            ),
+        )
+        assert custom["metric_query"]["value"] == (
+            '`p95(span.duration)` where `span.category:db AND db.name:"orders"` in `production` '
+            f"([View in Sentry]({explore}))"
+        )
+
+    def test_anomaly_query_for_errors(self) -> None:
+        org = self.organization
+        assert get_anomaly_query({}, org) is None
+        # No environment means events without one, which the query already filters for.
+        value = get_anomaly_query(
+            {
+                "projectId": "1",
+                "snubaQuery": {
+                    "dataset": Dataset.Events.value,
+                    "aggregate": "count_unique(user)",
+                    "query": "issue.id:42",
+                    "environment": "",
+                },
+            },
+            org,
+        )
+        discover = org.absolute_url(
+            f"/organizations/{org.slug}/discover/results/",
+            query=urlencode(
+                {
+                    "project": "1",
+                    "query": "issue.id:42",
+                    "dataset": "errors",
+                    "queryDataset": "error-events",
+                    "yAxis": "count_unique(user)",
+                    "field": "count_unique(user)",
+                }
+            ),
+        )
+        assert value == f"`count_unique(user)` where `issue.id:42` ([View in Sentry]({discover}))"
 
 
 @cell_silo_test
