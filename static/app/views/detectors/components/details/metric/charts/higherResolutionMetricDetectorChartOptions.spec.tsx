@@ -1,4 +1,8 @@
 import {MetricDetectorFixture} from 'sentry-fixture/detectors';
+import {
+  GroupOpenPeriodActivityFixture,
+  GroupOpenPeriodFixture,
+} from 'sentry-fixture/groupOpenPeriod';
 import {ThemeFixture} from 'sentry-fixture/theme';
 
 import {
@@ -6,6 +10,12 @@ import {
   DataConditionType,
   DetectorPriorityLevel,
 } from 'sentry/types/workflowEngine/dataConditions';
+import {
+  INCIDENT_MARKER_GRID,
+  INCIDENT_MARKER_SERIES_ID,
+  INCIDENT_MARKER_X_AXIS_CONFIG,
+  INCIDENT_MARKER_Y_AXIS,
+} from 'sentry/views/detectors/utils/incidentMarkers';
 
 import {getHigherResolutionMetricDetectorChartOption} from './higherResolutionMetricDetectorChartOptions';
 
@@ -52,23 +62,42 @@ const timeseriesData = [
   },
 ];
 
+const openedActivity = GroupOpenPeriodActivityFixture({
+  type: 'opened',
+  value: 'high',
+  dateCreated: '2024-01-01T00:01:00Z',
+});
+
+const closedOpenPeriod = GroupOpenPeriodFixture({
+  start: '2024-01-01T00:01:00Z',
+  end: '2024-01-01T00:02:00Z',
+  isOpen: false,
+  activities: [openedActivity],
+});
+
+const ongoingOpenPeriod = GroupOpenPeriodFixture({
+  start: '2024-01-01T00:01:00Z',
+  end: null,
+  isOpen: true,
+  activities: [openedActivity],
+});
+
+const openPeriodBeforeChart = GroupOpenPeriodFixture({
+  start: '2023-12-31T23:50:00Z',
+  end: '2023-12-31T23:55:00Z',
+  isOpen: false,
+  activities: [
+    GroupOpenPeriodActivityFixture({
+      type: 'opened',
+      value: 'high',
+      dateCreated: '2023-12-31T23:50:00Z',
+    }),
+  ],
+});
+
+const openPeriodMarkerSeries = expect.objectContaining({id: INCIDENT_MARKER_SERIES_ID});
+
 describe('getHigherResolutionMetricDetectorChartOption', () => {
-  it('returns the metric series and its y-axis with no additional axes or grid', () => {
-    const chartOption = getHigherResolutionMetricDetectorChartOption(
-      {detector, timeseriesData},
-      theme
-    );
-
-    expect(chartOption).toEqual({
-      series: expect.arrayContaining([expect.objectContaining({seriesName: 'count()'})]),
-      additionalSeries: expect.any(Array),
-      yAxis: expect.objectContaining({axisLabel: {formatter: expect.any(Function)}}),
-      additionalYAxes: [],
-      xAxis: {},
-      grid: {},
-    });
-  });
-
   it('shifts data points to the end of their bucket', () => {
     const chartOption = getHigherResolutionMetricDetectorChartOption(
       {detector, timeseriesData},
@@ -111,5 +140,80 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
     );
 
     expect(chartOption.yAxis.max).toBe(20);
+  });
+
+  it('draws open period markers below the chart on their own hidden axis, without the trigger interval', () => {
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {detector, timeseriesData, openPeriods: [closedOpenPeriod]},
+      theme
+    );
+
+    expect(chartOption.additionalSeries).toContainEqual(
+      expect.objectContaining({
+        id: INCIDENT_MARKER_SERIES_ID,
+        type: 'custom',
+        yAxisIndex: 1,
+        data: [
+          expect.objectContaining({
+            type: 'open-period-start',
+            priority: 'high',
+            start: Date.parse('2024-01-01T00:01:00Z'),
+            end: Date.parse('2024-01-01T00:02:00Z'),
+          }),
+        ],
+      })
+    );
+
+    expect(chartOption.additionalYAxes).toEqual([INCIDENT_MARKER_Y_AXIS]);
+
+    expect(chartOption.xAxis).toEqual(INCIDENT_MARKER_X_AXIS_CONFIG);
+
+    expect(chartOption.grid).toEqual(INCIDENT_MARKER_GRID);
+  });
+
+  it('ends ongoing open periods at the last data point', () => {
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {detector, timeseriesData, openPeriods: [ongoingOpenPeriod]},
+      theme
+    );
+
+    const lastDataPointMs = firstBucketStartMs + intervalMs * 2;
+
+    expect(chartOption.additionalSeries).toContainEqual(
+      expect.objectContaining({
+        id: INCIDENT_MARKER_SERIES_ID,
+        data: [
+          expect.objectContaining({
+            type: 'open-period-start',
+            isOngoing: true,
+            end: lastDataPointMs,
+          }),
+        ],
+      })
+    );
+  });
+
+  it('leaves out open periods that ended before the first data point', () => {
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {detector, timeseriesData, openPeriods: [openPeriodBeforeChart]},
+      theme
+    );
+
+    expect(chartOption.additionalSeries).not.toContainEqual(openPeriodMarkerSeries);
+  });
+
+  it('leaves the axes alone when there are no open periods', () => {
+    const chartOption = getHigherResolutionMetricDetectorChartOption(
+      {detector, timeseriesData},
+      theme
+    );
+
+    expect(chartOption.additionalSeries).not.toContainEqual(openPeriodMarkerSeries);
+
+    expect(chartOption.additionalYAxes).toEqual([]);
+
+    expect(chartOption.xAxis).toEqual({});
+
+    expect(chartOption.grid).toEqual({});
   });
 });
