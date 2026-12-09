@@ -3,8 +3,8 @@ import styled from '@emotion/styled';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Flex} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct, tn} from 'sentry/locale';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {ListItemSelectedState} from 'sentry/utils/list/listItemSelectedState';
@@ -48,7 +48,7 @@ export function ReplayTableHeader({
     <Fragment>
       <TableHeader style={headerStyle}>
         {columns.map(({Header, sortKey}, columnIndex) => (
-          <SimpleTable.HeaderCell
+          <Table.HeaderCell
             key={`${sortKey}-${columnIndex}`}
             handleSortClick={
               onSortClick && sortKey ? () => onSortClick(sortKey) : undefined
@@ -58,20 +58,20 @@ export function ReplayTableHeader({
             {typeof Header === 'function'
               ? Header({columnIndex, listItemCheckboxState, replays})
               : Header}
-          </SimpleTable.HeaderCell>
+          </Table.HeaderCell>
         ))}
       </TableHeader>
 
       <ListItemSelectedState selected="indeterminate-or-all">
         <TableHeader>
-          <SimpleTable.HeaderCell variant="first">
+          <Table.HeaderCell variant="first">
             <ReplaySelectColumn.Header
               columnIndex={0}
               listItemCheckboxState={listItemCheckboxState}
               replays={replays}
             />
-          </SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell variant="remaining" divider={false}>
+          </Table.HeaderCell>
+          <Table.HeaderCell variant="remaining" divider={false}>
             <Flex align="center" flex="1" gap="md" justify="start" wrap="wrap">
               {selectedIds !== 'all' && (
                 <ReplayBulkViewedActions
@@ -88,12 +88,12 @@ export function ReplayTableHeader({
                 selectedIds={selectedIds}
               />
             </Flex>
-          </SimpleTable.HeaderCell>
+          </Table.HeaderCell>
         </TableHeader>
       </ListItemSelectedState>
 
       <ListItemSelectedState selected="indeterminate">
-        <SimpleTable.FullWidthRow>
+        <Table.FullWidthRow>
           <Alert variant="info" system>
             <Flex justify="start" width="100%" wrap="wrap" gap="md">
               {tn(
@@ -112,11 +112,11 @@ export function ReplayTableHeader({
               </a>
             </Flex>
           </Alert>
-        </SimpleTable.FullWidthRow>
+        </Table.FullWidthRow>
       </ListItemSelectedState>
 
       <ListItemSelectedState selected="all">
-        <SimpleTable.FullWidthRow>
+        <Table.FullWidthRow>
           <Alert variant="info" system>
             {/* oxlint-disable-next-line react/refs */}
             {queryString
@@ -132,13 +132,13 @@ export function ReplayTableHeader({
                     countSelected
                   )}
           </Alert>
-        </SimpleTable.FullWidthRow>
+        </Table.FullWidthRow>
       </ListItemSelectedState>
     </Fragment>
   );
 }
 
-const TableHeader = styled(SimpleTable.HeaderRow)`
+const TableHeader = styled(Table.HeaderRow)`
   grid-row: 1;
   z-index: ${p => p.theme.zIndex.initial};
   height: min-content;

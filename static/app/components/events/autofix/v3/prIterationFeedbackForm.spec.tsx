@@ -76,7 +76,7 @@ describe('PrIterationFeedbackForm', () => {
   it.each([
     [
       'not_enough_credits',
-      "Seer can't iterate on this pull request because your organization does not have enough credits.",
+      "Seer can't iterate on this pull request because your organization does not have enough credit.",
     ],
     [
       'daily_cap_exceeded',

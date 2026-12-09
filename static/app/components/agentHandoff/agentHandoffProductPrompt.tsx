@@ -65,7 +65,12 @@ export function AgentHandoffProductPrompt({
             </Button>
           </Flex>
 
-          <HandoffPromptError error={handoff.error} />
+          <HandoffPromptError
+            canRetry={!copyDisabled}
+            error={handoff.error}
+            isRetrying={handoff.isPending}
+            onRetry={copyPrompt}
+          />
         </Stack>
 
         <Stack gap="lg">

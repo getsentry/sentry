@@ -7,7 +7,6 @@ import {ISSUE_TAXONOMY_CONFIG} from 'sentry/views/issueList/taxonomies';
 import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
-import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {IssueViews} from './issueViews/issueViews';
 import {IssueCount} from './issueCount';
@@ -31,7 +30,6 @@ function InboxCountBadgeImpl() {
 const InboxCountBadge = registerLLMContext('navigation', InboxCountBadgeImpl);
 
 function IssuesSecondaryNavigationImpl() {
-  const settingsV3 = useSettingsV3();
   const organization = useOrganization();
   const baseUrl = `/organizations/${organization.slug}/issues`;
   const hasIssueInbox = organization.features.includes('issue-inbox');
@@ -82,17 +80,8 @@ function IssuesSecondaryNavigationImpl() {
                     to={`${baseUrl}/inbox/`}
                     end
                     analyticsItemName="issues_inbox"
-                    leadingItems={
-                      settingsV3 ? <SecondaryNavigation.FeatureBadge type="new" /> : null
-                    }
-                    trailingItems={
-                      <Fragment>
-                        <InboxCountBadge />
-                        {settingsV3 ? null : (
-                          <SecondaryNavigation.FeatureBadge type="new" />
-                        )}
-                      </Fragment>
-                    }
+                    leadingItems={<SecondaryNavigation.FeatureBadge type="new" />}
+                    trailingItems={<InboxCountBadge />}
                   >
                     {t('Inbox')}
                   </SecondaryNavigation.Link>
@@ -110,14 +99,7 @@ function IssuesSecondaryNavigationImpl() {
                     end
                     analyticsItemName={`issues_types_${key}`}
                     leadingItems={
-                      settingsV3 && badge ? (
-                        <SecondaryNavigation.FeatureBadge type={badge} />
-                      ) : null
-                    }
-                    trailingItems={
-                      !settingsV3 && badge ? (
-                        <SecondaryNavigation.FeatureBadge type={badge} />
-                      ) : null
+                      badge ? <SecondaryNavigation.FeatureBadge type={badge} /> : null
                     }
                   >
                     {label}
@@ -148,12 +130,7 @@ function IssuesSecondaryNavigationImpl() {
                 to={`${baseUrl}/autofix/`}
                 analyticsItemName="issues_autofix_overview"
                 end
-                leadingItems={
-                  settingsV3 ? <SecondaryNavigation.FeatureBadge type="new" /> : null
-                }
-                trailingItems={
-                  settingsV3 ? null : <SecondaryNavigation.FeatureBadge type="new" />
-                }
+                leadingItems={<SecondaryNavigation.FeatureBadge type="new" />}
               >
                 {t('Overview')}
               </SecondaryNavigation.Link>

@@ -10,6 +10,7 @@ import {QUERY_EMBED_ROW_LIMIT} from './queryEmbed/queryEmbedConstants';
 import {QueryEmbedIssueList} from './queryEmbed/queryEmbedIssueList';
 import {getIssuesQueryHref} from './issuesQueryLink';
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function IssuesQueryBlock({data}: {data: EmbedOutput<'issuesQuery'>}) {
   const organization = useOrganization();
   const queryParams = useMemo(

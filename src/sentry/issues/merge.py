@@ -5,16 +5,19 @@ from typing import Annotated, TypedDict
 from uuid import uuid4
 
 import rest_framework
+from django.db import router, transaction
 
 from sentry import eventstream
 from sentry.api.helpers.creator import CreatorReference
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.issues.grouptype import GroupCategory
-from sentry.issues.merge_tracking import operation_kwargs, record_merge_request
+from sentry.issues.merge_logging import log_operation
+from sentry.issues.merge_tracking import record_merge_request
 from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
 from sentry.models.project import Project
 from sentry.tasks.merge import start_merge_groups
+from sentry.tasks.run_merge_operation import run_merge_operation
 from sentry.types.activity import ActivityType
 
 
@@ -53,21 +56,28 @@ def handle_merge(
         primary_group.project_id, group_ids_to_merge, primary_group.id, primary_group.first_seen
     )
 
-    operation_id = record_merge_request(
-        project_lookup[primary_group.project_id], group_ids_to_merge, primary_group.id, creator
-    )
-    Group.objects.filter(id__in=group_ids_to_merge).update(
-        status=GroupStatus.PENDING_MERGE, substatus=None
-    )
+    with transaction.atomic(using=router.db_for_write(Group)):
+        operation = record_merge_request(
+            project_lookup[primary_group.project_id],
+            group_ids_to_merge,
+            primary_group.id,
+            creator,
+            eventstream_state,
+        )
+        Group.objects.filter(id__in=group_ids_to_merge).update(
+            status=GroupStatus.PENDING_MERGE, substatus=None
+        )
 
-    transaction_id = uuid4().hex
-    start_merge_groups.delay(
-        from_object_ids=group_ids_to_merge,
-        to_object_id=primary_group.id,
-        transaction_id=transaction_id,
-        eventstream_state=eventstream_state,
-        **operation_kwargs(operation_id),
-    )
+    if operation is not None:
+        log_operation(operation, "issue_merge.operation_created")
+        run_merge_operation.delay(primary_group.project_id, operation.id)
+    else:
+        start_merge_groups.delay(
+            from_object_ids=group_ids_to_merge,
+            to_object_id=primary_group.id,
+            transaction_id=uuid4().hex,
+            eventstream_state=eventstream_state,
+        )
 
     Activity.objects.create(
         project=project_lookup[primary_group.project_id],

@@ -29,6 +29,7 @@ from sentry.integrations.mixins import NotifyBasicMixin
 from sentry.integrations.models.gcp_service_account import GcpServiceAccount
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.integration_external_project import IntegrationExternalProject
+from sentry.integrations.models.jira_connect_client_key import jira_integration_for_client_key
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.msteams.client import MsTeamsClient
 from sentry.integrations.msteams.metrics import record_lifecycle_termination_level
@@ -52,7 +53,10 @@ from sentry.integrations.services.integration.serial import (
     serialize_organization_integration,
 )
 from sentry.integrations.source_code_management.repo_sync_status import RepoSyncFailed, get_statuses
-from sentry.integrations.types import IntegrationProviderSlug
+from sentry.integrations.types import (
+    REFRESHABLE_ORG_MONITORING_PROVIDERS,
+    IntegrationProviderSlug,
+)
 from sentry.sentry_apps.api.serializers.app_platform_event import AppPlatformEvent
 from sentry.sentry_apps.event_types import SentryAppEventType
 from sentry.sentry_apps.metrics import (
@@ -84,8 +88,7 @@ ACCESS_TOKEN_PROVIDERS = (
     IntegrationProviderSlug.GITHUB_ENTERPRISE.value,
     IntegrationProviderSlug.CURSOR_ORIGIN.value,
     IntegrationProviderSlug.GITLAB.value,
-    IntegrationProviderSlug.LINEAR.value,
-    IntegrationProviderSlug.SUPABASE.value,
+    *sorted(REFRESHABLE_ORG_MONITORING_PROVIDERS),
 )
 
 # Not tuned: a caller uses the token within seconds, and a wider margin only means minting
@@ -701,6 +704,10 @@ class DatabaseBackedIntegrationService(IntegrationService):
             return None
         return sa.service_account_email
 
+    def get_jira_integration_by_client_key(self, *, client_key: str) -> RpcIntegration | None:
+        integration = jira_integration_for_client_key(client_key)
+        return serialize_integration(integration) if integration else None
+
     def refresh_github_access_token(
         self, *, integration_id: int, organization_id: int
     ) -> RpcIntegration | None:
@@ -742,10 +749,7 @@ class DatabaseBackedIntegrationService(IntegrationService):
         if integration is None:
             return None
 
-        if force_refresh and integration.provider not in (
-            IntegrationProviderSlug.LINEAR.value,
-            IntegrationProviderSlug.SUPABASE.value,
-        ):
+        if force_refresh and integration.provider not in REFRESHABLE_ORG_MONITORING_PROVIDERS:
             return None
 
         try:

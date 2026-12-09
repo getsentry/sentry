@@ -17,6 +17,7 @@ from slack_sdk.models.metadata import (
     EntityPayload,
     EntityTitle,
     EntityUserField,
+    EntityUserIDField,
     ExternalRef,
     FileEntityFields,
     IncidentEntityFields,
@@ -25,10 +26,13 @@ from slack_sdk.models.metadata import (
 
 from sentry import features
 from sentry.constants import ObjectStatus
+from sentry.identity.services.identity import identity_service
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration import RpcIntegration, integration_service
+from sentry.investigations.types import InvestigationParticipant
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.notebooks.models import Notebook
+from sentry.users.services.user.service import user_service
 
 WORK_OBJECTS_FEATURE = "organizations:investigations-first-class-slack"
 USER_TYPE = "slack#/types/user"
@@ -52,6 +56,20 @@ class LabelledCustomField(EntityCustomField):
         return {"label": self.label, **super().to_dict()}
 
 
+class RefreshableEntityMetadata(EntityMetadata):
+    """slack_sdk has no `is_refreshable` yet, so this sends it when it's set."""
+
+    def __init__(self, *, is_refreshable: bool | None = None, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.is_refreshable = is_refreshable
+
+    def to_dict(self) -> dict[str, Any]:
+        data = super().to_dict()
+        if self.is_refreshable is not None:
+            data["is_refreshable"] = self.is_refreshable
+        return data
+
+
 def _org_link_regexes(path: str) -> list[re.Pattern[str]]:
     """Matchers for an org-scoped Sentry path, with and without customer domains."""
     end = r"/?(?=[?#]|$)"
@@ -65,6 +83,20 @@ def _org_link_regexes(path: str) -> list[re.Pattern[str]]:
 _LINK_REGEXES = {
     SlackWorkObjectLinkType.INVESTIGATION: _org_link_regexes(r"seer/investigations/(?P<id>\d+)"),
 }
+
+
+class ParsedSlackWorkObject(TypedDict):
+    """
+    What a link or `external_ref` points at, parsed without any lookups so the control silo can
+    route on it too. Unverified: the organization may not exist or be installed, and the object
+    may not belong to it. Use `SlackWorkObject` for anything beyond routing.
+    """
+
+    link_type: SlackWorkObjectLinkType
+    # A URL carries the slug, an `external_ref` the id; the other is None.
+    organization_slug: str | None
+    organization_id: int | None
+    object_id: str
 
 
 class SlackWorkObject(TypedDict):
@@ -117,23 +149,21 @@ def _validate_work_object(
     return SlackWorkObject(link_type=link_type, organization=organization, object_id=object_id)
 
 
-def parse_work_object_url(url: str) -> tuple[SlackWorkObjectLinkType, str, str] | None:
-    """
-    The (link type, organization slug, object id) a link points at, without any lookups, so the
-    control silo can route on it too.
-    """
+def parse_work_object_url(url: str) -> ParsedSlackWorkObject | None:
     for link_type, regexes in _LINK_REGEXES.items():
         for regex in regexes:
             if match := regex.match(url):
-                return link_type, match["org_slug"], match["id"]
+                return ParsedSlackWorkObject(
+                    link_type=link_type,
+                    organization_slug=match["org_slug"],
+                    organization_id=None,
+                    object_id=match["id"],
+                )
     return None
 
 
-def parse_external_ref(external_ref: Any) -> tuple[SlackWorkObjectLinkType, int, str] | None:
-    """
-    The (link type, organization id, object id) from a `create_external_ref` value, without any
-    lookups, so the control silo can route on it too.
-    """
+def parse_external_ref(external_ref: Any) -> ParsedSlackWorkObject | None:
+    """Parses a `create_external_ref` value."""
     if not isinstance(external_ref, dict):
         return None
     organization_id, _, object_id = str(external_ref.get("id", "")).partition(":")
@@ -143,39 +173,40 @@ def parse_external_ref(external_ref: Any) -> tuple[SlackWorkObjectLinkType, int,
         return None
     if not organization_id.isdigit() or not object_id:
         return None
-    return link_type, int(organization_id), object_id
+    return ParsedSlackWorkObject(
+        link_type=link_type,
+        organization_slug=None,
+        organization_id=int(organization_id),
+        object_id=object_id,
+    )
+
+
+def _verify(
+    parsed: ParsedSlackWorkObject | None, integration: Integration | RpcIntegration
+) -> SlackWorkObject | None:
+    if parsed is None:
+        return None
+    return _validate_work_object(
+        link_type=parsed["link_type"],
+        object_id=parsed["object_id"],
+        organization=_validate_organization(
+            integration=integration,
+            organization_slug=parsed["organization_slug"],
+            organization_id=parsed["organization_id"],
+        ),
+    )
 
 
 def get_work_object_from_url(
     *, url: str, integration: Integration | RpcIntegration
 ) -> SlackWorkObject | None:
-    parsed = parse_work_object_url(url)
-    if parsed is None:
-        return None
-    link_type, organization_slug, object_id = parsed
-    return _validate_work_object(
-        link_type=link_type,
-        object_id=object_id,
-        organization=_validate_organization(
-            integration=integration, organization_slug=organization_slug
-        ),
-    )
+    return _verify(parse_work_object_url(url), integration)
 
 
 def get_work_object_from_external_ref(
     *, external_ref: Any, integration: Integration | RpcIntegration
 ) -> SlackWorkObject | None:
-    parsed = parse_external_ref(external_ref)
-    if parsed is None:
-        return None
-    link_type, organization_id, object_id = parsed
-    return _validate_work_object(
-        link_type=link_type,
-        object_id=object_id,
-        organization=_validate_organization(
-            integration=integration, organization_id=organization_id
-        ),
-    )
+    return _verify(parse_external_ref(external_ref), integration)
 
 
 def create_external_ref(
@@ -188,14 +219,52 @@ def create_external_ref(
     return ExternalRef(id=f"{organization_id}:{object_id}", type=link_type.value)
 
 
-def named_users(names: Sequence[str], limit: int = MAX_USERS) -> list[EntityArrayItemField]:
+def slack_users(
+    *,
+    integration: Integration | RpcIntegration,
+    organization_id: int,
+    people: Sequence[InvestigationParticipant],
+    limit: int = MAX_USERS,
+) -> list[EntityArrayItemField]:
     """
-    The first `limit` names, then "+N more". Always plain names, even for people who've linked
-    Slack, so every card reads the same.
+    The first `limit` people, then "+N more". A person whose email belongs to a verified org
+    member with a linked Slack identity is tagged as that Slack user; anyone else shows by name.
     """
-    users = [EntityUserField(text=name) for name in names[:limit]]
-    if len(names) > limit:
-        users.append(EntityUserField(text=f"+{len(names) - limit} more"))
+    total = len(people)
+    people = people[:limit]
+    emails = [person["email"] for person in people if "email" in person]
+    user_ids = {
+        useremail.email.lower(): user.id
+        for user in (
+            user_service.get_many_by_email(emails=emails, organization_id=organization_id)
+            if emails
+            else []
+        )
+        for useremail in user.useremails
+        if useremail.is_verified
+    }
+    users: list[EntityUserIDField | EntityUserField] = []
+    for person in people:
+        user_id = user_ids.get(person.get("email", "").lower())
+        # TODO(Leander): We can't replace this with one RPC call yet, since `get_identities` expects
+        # one user, so looping this for now.
+        identity = (
+            identity_service.get_identity(
+                filter={
+                    "user_id": user_id,
+                    "provider_type": integration.provider,
+                    "provider_ext_id": integration.external_id,
+                }
+            )
+            if user_id is not None
+            else None
+        )
+        if identity is not None:
+            users.append(EntityUserIDField(user_id=identity.external_id))
+        else:
+            users.append(EntityUserField(text=person["name"]))
+    if total > limit:
+        users.append(EntityUserField(text=f"+{total - limit} more"))
     return [EntityArrayItemField(type=USER_TYPE, user=user) for user in users]
 
 
@@ -243,15 +312,17 @@ def build_entity(
     fields: EntityFields,
     custom_fields: Sequence[EntityCustomField | None],
     display_order: Sequence[str],
+    is_refreshable: bool | None = None,
 ) -> EntityMetadata:
     """
     A Work Object entity, sent as `metadata=EventAndEntityMetadata(entities=[...])` to
     `chat.unfurl` or `chat.postMessage`, or as the flexpane's `metadata` to
-    `entity.presentDetails`.
+    `entity.presentDetails`. `is_refreshable=False` hides the card's refresh button.
     """
     present_custom_fields = [field for field in custom_fields if field is not None]
     present = {*fields.to_dict(), *(field.key for field in present_custom_fields)}
-    return EntityMetadata(
+    return RefreshableEntityMetadata(
+        is_refreshable=is_refreshable,
         url=url,
         app_unfurl_url=app_unfurl_url or None,
         external_ref=create_external_ref(

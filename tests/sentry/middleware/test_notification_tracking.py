@@ -102,6 +102,34 @@ class NotificationTrackingMiddlewareTest(TestCase):
 
         assert len(_engagements(mock_record)) == 1
 
+    def test_page_reached_from_tracked_page_is_not_recorded(
+        self, mock_record: mock.MagicMock
+    ) -> None:
+        self.login_as(self.user)
+        query = urlencode(
+            {"referrer": "activity-assigned-email", "notification_uuid": self.notification_uuid}
+        )
+
+        response = self.client.get(
+            f"/organizations/{self.organization.slug}/explore/traces/trace/abc/?{query}",
+            HTTP_REFERER=f"http://testserver{self.issue_path()}",
+        )
+
+        assert response.status_code == 200
+        assert _engagements(mock_record) == []
+
+    def test_referer_from_another_notification(self, mock_record: mock.MagicMock) -> None:
+        self.login_as(self.user)
+        other_query = urlencode({"referrer": "issue-slack", "notification_uuid": str(uuid4())})
+
+        self.client.get(
+            self.issue_path(),
+            HTTP_REFERER=f"http://testserver/organizations/{self.organization.slug}/issues/456/?{other_query}",
+        )
+
+        [event] = _engagements(mock_record)
+        assert event.notification_uuid == self.notification_uuid
+
     def test_customer_domain(self, mock_record: mock.MagicMock) -> None:
         self.login_as(self.user)
 
