@@ -36,13 +36,15 @@ interface GroupMergedContentProps {
 
 export function GroupMergedView({project, groupId}: Props) {
   const organization = useOrganization();
-  const {dataUpdatedAt, error, fingerprints, loading, pageLinks, refetch} =
-    useGroupMergedHashes({groupId, organization});
+  const {error, fingerprints, loading, pageLinks, refetch} = useGroupMergedHashes({
+    groupId,
+    organization,
+  });
 
-  // A poll that finds the same pending rows should preserve the user's selection.
-  const contentKey = fingerprints.some(row => row.pendingOperation)
-    ? fingerprints.map(row => `${row.id}:${row.pendingOperation?.id ?? ''}`).join(',')
-    : dataUpdatedAt;
+  // Preserve selection and locally busy checkboxes when a refetch returns the same rows.
+  const contentKey = fingerprints
+    .map(row => `${row.id}:${row.pendingOperation?.id ?? ''}`)
+    .join(',');
 
   return (
     <GroupMergedContent

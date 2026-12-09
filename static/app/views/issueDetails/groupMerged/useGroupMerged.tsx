@@ -214,7 +214,6 @@ export function useGroupMergedHashes({
   const [cursor] = useMergedCursor();
   const {
     data,
-    dataUpdatedAt,
     isError,
     isPending: isLoading,
     refetch,
@@ -234,7 +233,6 @@ export function useGroupMergedHashes({
   });
 
   return {
-    dataUpdatedAt,
     error: isError,
     fingerprints: data?.json ?? [],
     loading: isLoading,
@@ -260,7 +258,7 @@ export function useGroupMergedState({
     createInitialGroupMergedState
   );
   const {isPending: isUnmerging, mutate: unmergeFingerprints} = useMutation<
-    {operation?: {id: string; kind: 'unmerge'}} | null,
+    void,
     RequestError,
     {fingerprintIds: string[]}
   >({
@@ -320,12 +318,10 @@ export function useGroupMergedState({
       unmergeFingerprints(
         {fingerprintIds},
         {
-          onSuccess: response => {
+          onSuccess: () => {
             toast.success(successMessage);
             dispatch({type: 'unmergeSuccess', fingerprintIds});
-            if (response?.operation) {
-              refetch();
-            }
+            refetch();
           },
           onError: requestError => {
             toast.error(getErrorMessage(requestError, errorMessage));

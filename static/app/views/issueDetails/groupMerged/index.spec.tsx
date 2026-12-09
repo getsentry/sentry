@@ -6,6 +6,7 @@ import {
   act,
   cleanup,
   render,
+  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
@@ -29,6 +30,41 @@ describe('GroupMergedView', () => {
   beforeEach(() => {
     MockApiClient.clearMockResponses();
   });
+
+  it.each([true, false])(
+    'refetches after an empty unmerge response and keeps the checkbox disabled (tracked: %s)',
+    async tracked => {
+      MockApiClient.addMockResponse({url: hashesUrl, body: mergedFingerprints});
+      MockApiClient.addMockResponse({
+        url: hashesUrl,
+        method: 'PUT',
+        statusCode: 202,
+        body: null,
+      });
+      render(<GroupMergedView project={project} groupId={group.id} />);
+      renderGlobalModal();
+
+      const first = mergedFingerprints[0]!;
+      const checkboxName = `Select fingerprint ${first.id}`;
+      await userEvent.click(await screen.findByRole('checkbox', {name: checkboxName}));
+      await userEvent.click(screen.getByRole('button', {name: 'Unmerge (1)'}));
+      MockApiClient.addMockResponse({
+        url: hashesUrl,
+        body: [
+          {
+            ...first,
+            latestEvent: {...first.latestEvent, title: 'After refetch'},
+            pendingOperation: tracked ? {kind: 'unmerge', id: '17'} : undefined,
+          },
+          mergedFingerprints[1],
+        ],
+      });
+      await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+      expect(await screen.findByText('After refetch')).toBeInTheDocument();
+      expect(screen.getByRole('checkbox', {name: checkboxName})).toBeDisabled();
+      expect(screen.queryAllByText('Being unmerged')).toHaveLength(tracked ? 1 : 0);
+    }
+  );
 
   it('shows pending fingerprints after a reload, including one without an event', async () => {
     const pending = [
