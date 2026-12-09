@@ -3,7 +3,6 @@ import pytest
 from sentry.api.helpers.oauth_device import complete_device_request
 from sentry.api.helpers.oauth_service_account import (
     InvalidServiceAccountSelection,
-    ServiceAccountSelectionError,
     resolve_service_account_selection,
 )
 from sentry.testutils.cases import TestCase
@@ -37,38 +36,29 @@ class ResolveServiceAccountSelectionTest(TestCase):
 
     def assert_rejected(
         self,
-        reason: ServiceAccountSelectionError,
+        message: str,
         scopes: list[str],
         user_id: int | None = None,
         organization_id: int | None = None,
     ) -> None:
-        with pytest.raises(InvalidServiceAccountSelection) as error:
+        with pytest.raises(InvalidServiceAccountSelection, match=message):
             self.resolve(scopes, user_id=user_id, organization_id=organization_id)
-        assert error.value.reason == reason
 
     def test_requires_org_scoped_application(self) -> None:
         self.application.update(requires_org_level_access=False)
-        self.assert_rejected(ServiceAccountSelectionError.ORGANIZATION_REQUIRED, scopes=[])
+        self.assert_rejected("only be authorized for an organization", scopes=[])
 
     def test_member_cannot_authorize_account(self) -> None:
         member = self.create_user()
         self.create_member(user=member, organization=self.organization, role="member")
-        self.assert_rejected(
-            ServiceAccountSelectionError.NOT_PERMITTED, scopes=["org:read"], user_id=member.id
-        )
+        self.assert_rejected("can't authorize", scopes=["org:read"], user_id=member.id)
 
     def test_scopes_beyond_account(self) -> None:
-        self.assert_rejected(
-            ServiceAccountSelectionError.SCOPES_NOT_GRANTABLE, scopes=["project:write"]
-        )
+        self.assert_rejected("lack scopes", scopes=["project:write"])
 
     def test_account_in_other_org(self) -> None:
         other_org = self.create_organization(owner=self.user)
-        self.assert_rejected(
-            ServiceAccountSelectionError.INVALID,
-            scopes=["org:read"],
-            organization_id=other_org.id,
-        )
+        self.assert_rejected("Invalid", scopes=["org:read"], organization_id=other_org.id)
 
     def test_device_approval_records_account(self) -> None:
         device = self.create_api_device_code(

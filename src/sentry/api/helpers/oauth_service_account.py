@@ -8,7 +8,6 @@ token is also a credential handed to the caller.
 """
 
 from collections.abc import Sequence
-from enum import Enum
 
 from django.http import HttpRequest
 
@@ -23,30 +22,15 @@ from sentry.organizations.services.organization import (
 from sentry.service_accounts.audit import oauth_token_audit_log_data
 from sentry.service_accounts.endpoints.organization_service_accounts import (
     FEATURE_FLAG,
-    hidden_project_ids,
+    reaches_account_projects,
 )
 from sentry.service_accounts.models import ServiceAccount
 from sentry.users.services.user.service import user_service
 from sentry.utils.audit import create_audit_entry
 
 
-class ServiceAccountSelectionError(Enum):
-    ORGANIZATION_REQUIRED = "organization_required"
-    INVALID = "invalid"
-    NOT_PERMITTED = "not_permitted"
-    SCOPES_NOT_GRANTABLE = "scopes_not_grantable"
-
-
 class InvalidServiceAccountSelection(Exception):
-    def __init__(self, reason: ServiceAccountSelectionError) -> None:
-        self.reason = reason
-        self.public_message = {
-            ServiceAccountSelectionError.ORGANIZATION_REQUIRED: "Service accounts can only be authorized for an organization.",
-            ServiceAccountSelectionError.INVALID: "Invalid service account selection.",
-            ServiceAccountSelectionError.NOT_PERMITTED: "You can't authorize this service account.",
-            ServiceAccountSelectionError.SCOPES_NOT_GRANTABLE: "The service account or you lack scopes this application requests.",
-        }[reason]
-        super().__init__(self.public_message)
+    """The message is shown to the approver."""
 
 
 def _get_manager_access(user_id: int, organization_id: int) -> Access | None:
@@ -67,19 +51,6 @@ def _get_manager_access(user_id: int, organization_id: int) -> Access | None:
     return user_access
 
 
-def _can_authorize(
-    user_access: Access, service_account: ServiceAccount, scopes: Sequence[str]
-) -> bool:
-    requested = set(scopes)
-    return (
-        requested <= set(service_account.scope_list)
-        and requested <= user_access.scopes
-        # The token reaches every project the account does, so the approver must too.
-        and (user_access.has_global_access or not service_account.all_projects)
-        and not hidden_project_ids(user_access, service_account)
-    )
-
-
 def resolve_service_account_selection(
     application: ApiApplication,
     user_id: int,
@@ -95,26 +66,35 @@ def resolve_service_account_selection(
         return None
 
     if not application.requires_org_level_access or organization_id is None:
-        raise InvalidServiceAccountSelection(ServiceAccountSelectionError.ORGANIZATION_REQUIRED)
+        raise InvalidServiceAccountSelection(
+            "Service accounts can only be authorized for an organization."
+        )
 
     try:
         service_account_id = int(selected_service_account_id)
     except ValueError:
-        raise InvalidServiceAccountSelection(ServiceAccountSelectionError.INVALID)
+        raise InvalidServiceAccountSelection("Invalid service account selection.")
 
     user_access = _get_manager_access(user_id, organization_id)
     if user_access is None:
-        raise InvalidServiceAccountSelection(ServiceAccountSelectionError.NOT_PERMITTED)
+        raise InvalidServiceAccountSelection("You can't authorize this service account.")
 
     try:
         service_account = ServiceAccount.objects.get(
             id=service_account_id, organization_id=organization_id, is_active=True
         )
     except ServiceAccount.DoesNotExist:
-        raise InvalidServiceAccountSelection(ServiceAccountSelectionError.INVALID)
+        raise InvalidServiceAccountSelection("Invalid service account selection.")
 
-    if not _can_authorize(user_access, service_account, scopes):
-        raise InvalidServiceAccountSelection(ServiceAccountSelectionError.SCOPES_NOT_GRANTABLE)
+    requested = set(scopes)
+    if not (
+        requested <= set(service_account.scope_list)
+        and requested <= user_access.scopes
+        and reaches_account_projects(user_access, service_account)
+    ):
+        raise InvalidServiceAccountSelection(
+            "The service account or you lack scopes this application requests."
+        )
 
     return service_account.id
 

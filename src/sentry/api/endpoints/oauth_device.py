@@ -198,7 +198,7 @@ class OAuthDeviceEndpoint(Endpoint):
         except InvalidOrganizationSelection as exc:
             raise ValidationError({"selectedOrganizationId": exc.public_message}) from exc
         except InvalidServiceAccountSelection as exc:
-            raise ValidationError({"selectedServiceAccountId": exc.public_message}) from exc
+            raise ValidationError({"selectedServiceAccountId": str(exc)}) from exc
 
         if status == "approved":
             audit_service_account_authorization(

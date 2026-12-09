@@ -169,6 +169,13 @@ def hidden_project_ids(access: Access, service_account: ServiceAccount) -> set[i
     return set(linked) - access.accessible_project_ids
 
 
+def reaches_account_projects(access: Access, service_account: ServiceAccount) -> bool:
+    """Whether the caller can access every project the account can, so may hand it out."""
+    return (
+        access.has_global_access or not service_account.all_projects
+    ) and not hidden_project_ids(access, service_account)
+
+
 class ServiceAccountCreateSerializer(serializers.Serializer):
     name = serializers.CharField(
         max_length=MAX_NAME_LENGTH, help_text="The name of the service account."
@@ -392,8 +399,7 @@ class OrganizationAuthorizableServiceAccountsEndpoint(OrganizationServiceAccount
                 [
                     service_account
                     for service_account in results
-                    if (request.access.has_global_access or not service_account.all_projects)
-                    and not hidden_project_ids(request.access, service_account)
+                    if reaches_account_projects(request.access, service_account)
                 ],
                 request.user,
                 serializer=ServiceAccountSerializer(),

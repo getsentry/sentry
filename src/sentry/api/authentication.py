@@ -830,11 +830,7 @@ class ServiceAccountTokenAuthentication(StandardAuthentication):
     def _authenticate_oauth_token(
         self, request: Request, token_str: str
     ) -> tuple[ServiceAccountPrincipal, AuthenticatedToken]:
-        """
-        An OAuth token issued to a service account acts as the account, never as the person
-        who approved it, with its scopes capped by the account's current scopes. It skips the
-        user checks, so it doesn't depend on the approver staying active.
-        """
+        """Skips the user checks, so the token doesn't depend on the approver staying active."""
         hashed_token = hashlib.sha256(token_str.encode()).hexdigest()
         token: ApiToken | ApiTokenReplica | None
         if SiloMode.get_current_mode() == SiloMode.CELL:
