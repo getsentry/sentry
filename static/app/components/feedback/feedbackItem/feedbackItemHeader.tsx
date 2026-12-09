@@ -19,7 +19,7 @@ import {FeedbackViewers} from './feedbackViewers';
 interface Props {
   eventData: Event | undefined;
   feedbackItem: FeedbackIssue;
-  onBackToList?: () => void;
+  onBackToList: () => void;
 }
 
 function dimensionsToSize({width}: Dimensions) {
@@ -39,17 +39,15 @@ export function FeedbackItemHeader({eventData, feedbackItem, onBackToList}: Prop
     <Stack gap="md" padding="md xl" borderBottomColor="secondary" ref={wrapperRef}>
       <Flex wrap="wrap" flex="1 1 auto" gap="md" justify="between">
         <Flex gap="md" align="center">
-          {onBackToList && (
-            <Container display={{zero: 'block', '3xl': 'none'}}>
-              <Button
-                variant="primary"
-                icon={<IconArrow direction="left" size="xs" />}
-                onClick={onBackToList}
-                size="zero"
-                aria-label={t('Back to list')}
-              />
-            </Container>
-          )}
+          <Container display={{zero: 'block', '3xl': 'none'}}>
+            <Button
+              variant="primary"
+              icon={<IconArrow direction="left" size="xs" />}
+              onClick={onBackToList}
+              size="zero"
+              aria-label={t('Back to list')}
+            />
+          </Container>
           <FeedbackShortId feedbackItem={feedbackItem} />
         </Flex>
         <FeedbackActions

@@ -85,7 +85,7 @@ const inviteRequestsOptions = ({organization}: {organization: Organization}) =>
     staleTime: 0,
   });
 
-function OrganizationMembersList() {
+export default function OrganizationMembersList() {
   const queryClient = useQueryClient();
   const api = useApi({persistInFlight: true});
   const organization = useOrganization();
@@ -437,8 +437,6 @@ function OrganizationMembersList() {
     </Fragment>
   );
 }
-
-export default OrganizationMembersList;
 
 function InviteMembersButton({
   disabled,

@@ -135,6 +135,7 @@ function LogsQueryChart({
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function LogsQueryBlock({data}: {data: LogsQueryData}) {
   const organization = useOrganization();
   const eventView = buildLogsEventView(data);
