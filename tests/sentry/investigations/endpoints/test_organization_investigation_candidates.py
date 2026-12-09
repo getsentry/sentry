@@ -28,6 +28,7 @@ from sentry.snuba.models import SnubaQuery
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.action_log import capture_action_log
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import DetectorPriorityLevel
@@ -187,6 +188,7 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
             ]
         }
 
+    @freeze_time()
     def test_v2_uses_the_legacy_monitor_snapshot_and_reopens_its_own_notebook(self) -> None:
         group, period = self.create_metric_open_period()
         end = timezone.now() - timedelta(minutes=1)
