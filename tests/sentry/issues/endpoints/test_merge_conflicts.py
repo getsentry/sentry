@@ -15,15 +15,14 @@ from sentry.tasks.run_unmerge_operation import run_unmerge_operation
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now
 
-FLAGS = [
-    "organizations:issue-merge-admission",
+WORKER_FLAGS = [
     "organizations:resumable-issue-merge",
     "organizations:resumable-issue-unmerge",
-    "projects:discard-groups",
 ]
+FLAGS = [*WORKER_FLAGS, "organizations:issue-merge-conflict-checks", "projects:discard-groups"]
 
 
-class MergeAdmissionTest(APITestCase, SnubaTestCase):
+class MergeConflictChecksTest(APITestCase, SnubaTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.login_as(user=self.user)
@@ -74,6 +73,21 @@ class MergeAdmissionTest(APITestCase, SnubaTestCase):
                 == len(self.hashes) - 1
             )
 
+    def test_enabling_conflict_checks_includes_operations_created_while_off(self) -> None:
+        url = f"{self.url}?id={self.hashes[0]}"
+        with self.feature(WORKER_FLAGS), patch.object(run_unmerge_operation, "delay") as run:
+            response = self.client.put(url)
+            assert response.status_code == 202
+            run.assert_called_once()
+
+        with self.feature(FLAGS), patch.object(run_unmerge_operation, "delay") as run:
+            assert self.client.put(url).status_code == 409
+            run.assert_not_called()
+
+        with self.feature(WORKER_FLAGS), patch.object(run_unmerge_operation, "delay") as run:
+            assert self.client.put(url).status_code == 202
+            run.assert_called_once()
+
     def test_merge_survivor_can_receive_another_merge_but_cannot_be_removed(self) -> None:
         survivor = self.create_group(first_seen=before_now(days=2))
         older = self.create_group(first_seen=before_now(days=3))
@@ -114,13 +128,12 @@ class MergeAdmissionTest(APITestCase, SnubaTestCase):
             )
             assert run.call_count == 2
 
-    def test_protect_both_sides_of_unmerge_and_ignore_tracking_only_rows(self) -> None:
+    def test_protect_both_sides_of_unmerge_until_it_finishes(self) -> None:
         destination = self.create_group()
         op = self.create_issue_unmerge_operation(
             self.source.id,
             [self.hashes[0]],
             destination_group_id=destination.id,
-            admitted=True,
             status=OperationStatus.NEEDS_ATTENTION,
         )
         with self.feature(FLAGS):
@@ -139,7 +152,7 @@ class MergeAdmissionTest(APITestCase, SnubaTestCase):
                 ).status_code
                 == 409
             )
-            op.update(admitted=False)
+            op.update(status=OperationStatus.COMPLETE)
             with (
                 patch.object(run_unmerge_operation, "delay"),
                 self.captureOnCommitCallbacks(execute=True),
@@ -161,7 +174,6 @@ class MergeAdmissionTest(APITestCase, SnubaTestCase):
             [self.source.id],
             group.id,
             source_hashes_at_acceptance=[missing, existing],
-            admitted=True,
         )
         url = f"{self.issues}{group.id}/hashes/?full=0&per_page=1"
         with self.feature(FLAGS):
@@ -187,10 +199,17 @@ class MergeAdmissionTest(APITestCase, SnubaTestCase):
         selected = GroupHash.objects.get(project=self.project, group=source)
         GroupHash.objects.create(project=self.project, group=source, hash="f" * 32)
         url = f"{self.issues}{source.id}/hashes/"
-        with self.feature(FLAGS), self.tasks():
+        with (
+            self.feature(FLAGS),
+            patch.object(run_unmerge_operation, "delay"),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
             response = self.client.put(f"{url}?id={selected.hash}")
             assert response.status_code == 202
-            op = IssueUnmergeOperation.objects.get(id=response.data["operation"]["id"])
+        op = IssueUnmergeOperation.objects.get(id=response.data["operation"]["id"])
+        with self.feature(WORKER_FLAGS), self.tasks():
+            run_unmerge_operation(self.project.id, op.id)
+            op.refresh_from_db()
             selected.refresh_from_db()
             assert selected.group_id == op.destination_group_id != source.id
             assert op.status == OperationStatus.WAITING_FOR_SNUBA

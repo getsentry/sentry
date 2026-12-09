@@ -80,6 +80,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         second = self.store_group_event(dict(data))
         source = first.group
         group_hash = GroupHash.objects.get(project=self.project, group=source)
+        GroupHash.objects.create(project=self.project, group_id=source.id, hash="f" * 32)
         operation = self.create_issue_unmerge_operation(source.id, [group_hash.hash])
         report = self.create_userreport(project=self.project)
         report.update(group_id=source.id, event_id=first.event_id)
@@ -237,6 +238,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
 
     def test_delayed_continuation_renews_its_lease(self) -> None:
         event = self.store_group_event({"message": "selected"})
+        GroupHash.objects.create(project=self.project, group_id=event.group_id, hash="f" * 32)
         operation = self.create_issue_unmerge_operation(event.group_id, [event.get_primary_hash()])
         with patch.object(run_unmerge_operation, "delay") as dispatch:
             run_unmerge_operation(self.project.id, operation.id)
@@ -252,6 +254,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
 
     def test_redelivered_continuation_does_not_run_another_batch(self) -> None:
         event = self.store_group_event({"message": "selected"})
+        GroupHash.objects.create(project=self.project, group_id=event.group_id, hash="f" * 32)
         operation = self.create_issue_unmerge_operation(event.group_id, [event.get_primary_hash()])
         with patch.object(run_unmerge_operation, "delay") as dispatch:
             run_unmerge_operation(self.project.id, operation.id)
@@ -287,6 +290,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         with patch.object(release_health.backend, "check_has_health_data", return_value=False):
             removed.safe_delete()
 
+        GroupHash.objects.create(project=self.project, group_id=selected.group_id, hash="f" * 32)
         operation = self.create_issue_unmerge_operation(
             selected.group_id, [selected.get_primary_hash()]
         )
@@ -314,6 +318,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             {"message": "selected", "timestamp": (seed_time - timedelta(minutes=1)).isoformat()}
         )
         seed = self.store_group_event({"message": "selected", "timestamp": seed_time.isoformat()})
+        GroupHash.objects.create(project=self.project, group_id=seed.group_id, hash="f" * 32)
         operation = self.create_issue_unmerge_operation(seed.group_id, [seed.get_primary_hash()])
         with (
             patch.object(run_unmerge_operation, "delay") as dispatch,
@@ -340,13 +345,14 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         other = self.store_group_event({"message": "other fingerprint"})
         other_hash = GroupHash.objects.get(project=self.project, group_id=other.group_id)
         other_hash.update(group_id=event.group_id, state=GroupHash.State.LOCKED_IN_MIGRATION)
+        GroupHash.objects.create(project=self.project, group_id=event.group_id, hash="f" * 32)
         operation = self.create_issue_unmerge_operation(
             event.group_id, [group_hash.hash, other_hash.hash]
         )
         with patch.object(run_unmerge_operation, "delay") as dispatch:
             run_unmerge_operation(self.project.id, operation.id)
             operation.refresh_from_db()
-            assert operation.status == OperationStatus.NEEDS_ATTENTION
+            assert operation.status == OperationStatus.UNABLE_TO_START
             assert operation.batch_cursor == {}
             assert operation.worker_token is None
             assert operation.lease_expires_at is None
@@ -355,7 +361,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             run_unmerge_operation(self.project.id, operation.id)
             operation.refresh_from_db()
             group_hash.refresh_from_db()
-            assert operation.status == OperationStatus.NEEDS_ATTENTION
+            assert operation.status == OperationStatus.UNABLE_TO_START
             assert operation.batch_cursor == {}
             assert operation.destination_group_id is None
             assert group_hash.state != GroupHash.State.LOCKED_IN_MIGRATION
@@ -380,6 +386,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
     def test_missing_source_stops_without_retrying(self) -> None:
         event = self.store_group_event({"message": "selected"})
         source = event.group
+        GroupHash.objects.create(project=self.project, group_id=source.id, hash="f" * 32)
         operation = self.create_issue_unmerge_operation(source.id, [event.get_primary_hash()])
         with patch.object(run_unmerge_operation, "delay") as dispatch:
             run_unmerge_operation(self.project.id, operation.id)
@@ -396,6 +403,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
     def test_maintenance_recovers_unmerge_after_nodestore_read_error(self) -> None:
         event = self.store_group_event({"message": "selected"})
         group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
+        GroupHash.objects.create(project=self.project, group_id=event.group_id, hash="f" * 32)
         operation = self.create_issue_unmerge_operation(event.group_id, [group_hash.hash])
         with (
             patch.object(nodestore.backend, "get", side_effect=TimeoutError("Nodestore timed out")),
@@ -464,6 +472,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
     def test_killswitch_pauses_and_resumes_into_the_same_destination(self) -> None:
         event = self.store_group_event({"message": "selected"})
         group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
+        GroupHash.objects.create(project=self.project, group_id=event.group_id, hash="f" * 32)
         operation = self.create_issue_unmerge_operation(event.group_id, [group_hash.hash])
         with patch.object(run_unmerge_operation, "delay") as dispatch:
             run_unmerge_operation(self.project.id, operation.id)
@@ -505,6 +514,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         other = self.store_group_event({"message": "different fingerprint"})
         other_hash = GroupHash.objects.get(project=self.project, group_id=other.group_id)
         other_hash.update(group_id=event.group_id, state=GroupHash.State.LOCKED_IN_MIGRATION)
+        GroupHash.objects.create(project=self.project, group_id=event.group_id, hash="f" * 32)
         operation = self.create_issue_unmerge_operation(event.group_id, [group_hash.hash])
         with patch.object(run_unmerge_operation, "delay") as dispatch:
             run_unmerge_operation(self.project.id, operation.id)
@@ -526,6 +536,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
     def test_destination_deleted_during_start_releases_selected_hash(self) -> None:
         event = self.store_group_event({"message": "selected"})
         group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
+        GroupHash.objects.create(project=self.project, group_id=event.group_id, hash="f" * 32)
         operation = self.create_issue_unmerge_operation(event.group_id, [group_hash.hash])
         with patch.object(run_unmerge_operation, "delay") as dispatch:
             run_unmerge_operation(self.project.id, operation.id)
@@ -548,6 +559,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
 
     def test_destination_deleted_after_last_batch_prevents_historical_move(self) -> None:
         event = self.store_group_event({"message": "selected"})
+        GroupHash.objects.create(project=self.project, group_id=event.group_id, hash="f" * 32)
         operation = self.create_issue_unmerge_operation(event.group_id, [event.get_primary_hash()])
         with patch.object(run_unmerge_operation, "delay") as dispatch:
             run_unmerge_operation(self.project.id, operation.id)
@@ -564,6 +576,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
     def test_missing_eventstream_state_releases_hashes(self) -> None:
         event = self.store_group_event({"message": "selected"})
         group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
+        GroupHash.objects.create(project=self.project, group_id=event.group_id, hash="f" * 32)
         operation = self.create_issue_unmerge_operation(event.group_id, [group_hash.hash])
         with (
             self.tasks(),
@@ -580,6 +593,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
 
     def test_unconfirmed_end_send_is_not_replayed(self) -> None:
         event = self.store_group_event({"message": "selected"})
+        GroupHash.objects.create(project=self.project, group_id=event.group_id, hash="f" * 32)
         operation = self.create_issue_unmerge_operation(event.group_id, [event.get_primary_hash()])
         with patch.object(eventstream.backend, "end_unmerge", side_effect=RuntimeError) as send:
             with self.tasks(), pytest.raises(RuntimeError):

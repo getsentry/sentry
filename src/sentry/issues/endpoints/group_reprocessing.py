@@ -6,7 +6,7 @@ from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
 from sentry.api.helpers.deprecation import deprecated
 from sentry.constants import CELL_API_DEPRECATION_DATE
 from sentry.issues.endpoints.bases.group import GroupEndpoint
-from sentry.issues.merge_admission import admission_enabled, check_move_conflicts
+from sentry.issues.merge_conflicts import check_move_conflicts, merge_conflict_checks_enabled
 from sentry.models.group import Group
 from sentry.tasks.reprocessing2 import reprocess_group
 
@@ -56,7 +56,7 @@ class GroupReprocessingEndpoint(GroupEndpoint):
                 {"error": "you do not have permission to delete remaining events"}, status=403
             )
 
-        if admission_enabled(group.project):
+        if merge_conflict_checks_enabled(group.project):
             check_move_conflicts(group.project_id, [group.id])
         reprocess_group.delay(
             project_id=group.project_id,

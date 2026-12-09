@@ -34,16 +34,20 @@ from sentry.auth.principal import acting_user_id
 from sentry.constants import CELL_API_DEPRECATION_DATE
 from sentry.issues.endpoints.bases.group import GroupEndpoint
 from sentry.issues.grouptype import GroupCategory
-from sentry.issues.merge_admission import (
+from sentry.issues.merge_conflicts import (
     OperationReceipt,
-    admission_enabled,
     check_move_conflicts,
     check_unmerge_selection,
     lock_groups_for_move,
+    merge_conflict_checks_enabled,
     pending_fingerprints,
 )
 from sentry.issues.merge_logging import log_operation
-from sentry.issues.merge_tracking import record_unmerge_request
+from sentry.issues.merge_tracking import (
+    create_unmerge_operation,
+    uses_resumable_merge,
+    uses_resumable_unmerge,
+)
 from sentry.issues.models.issuemergeoperation import IssueUnmergeOperation
 from sentry.models.group import Group
 from sentry.models.grouphash import GroupHash
@@ -160,7 +164,8 @@ class GroupHashesEndpoint(GroupEndpoint):
 
         pending = (
             pending_fingerprints(group.project_id, group.id)
-            if admission_enabled(group.project)
+            if group.issue_category == GroupCategory.ERROR
+            and (uses_resumable_merge(group.project) or uses_resumable_unmerge(group.project))
             else {}
         )
 
@@ -210,12 +215,12 @@ class GroupHashesEndpoint(GroupEndpoint):
                 required=True,
                 many=True,
                 type=OpenApiTypes.STR,
-                description="The hashes to split off, from the `id` field of the issue's hashes. When operation admission is enabled, every selected hash must be available on the source and at least one must remain.",
+                description="The hashes to split off, from the `id` field of the issue's hashes. When conflict checks are enabled, every selected hash must be available on the source and at least one must remain.",
             ),
         ],
         responses={
             202: OpenApiResponse(
-                description="The unmerge was accepted. When operation admission is enabled, the response includes the operation kind and ID."
+                description="The unmerge was accepted. When an operation is recorded, the response includes its kind and ID."
             ),
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
@@ -243,22 +248,22 @@ class GroupHashesEndpoint(GroupEndpoint):
         if not grouphash_ids:
             return Response()
 
-        if group.issue_category == GroupCategory.ERROR and admission_enabled(group.project):
+        if group.issue_category == GroupCategory.ERROR and merge_conflict_checks_enabled(
+            group.project
+        ):
             db = router.db_for_write(Group)
             with transaction.atomic(using=db):
                 lock_groups_for_move(group.project_id, [group.id])
                 check_move_conflicts(group.project_id, [group.id], unmerge_source=group.id)
                 hashes = set(grouphash_ids)
                 check_unmerge_selection(group.project_id, group.id, hashes)
-                operation = record_unmerge_request(
-                    group, sorted(hashes), get_creator_reference(request), admitted=True
+                operation = create_unmerge_operation(
+                    group, sorted(hashes), get_creator_reference(request)
                 )
-                assert operation is not None
                 transaction.on_commit(
                     partial(safe_execute, dispatch_new_unmerge, operation),
                     using=db,
                 )
-            response = {"operation": OperationReceipt(kind="unmerge", id=str(operation.id))}
         else:
             grouphashes = list(
                 GroupHash.objects.filter(
@@ -270,8 +275,13 @@ class GroupHashesEndpoint(GroupEndpoint):
             if not grouphashes:
                 return Response({"detail": "Already being unmerged"}, status=409)
 
-            operation = record_unmerge_request(group, grouphashes, get_creator_reference(request))
-            if operation is not None:
+            operation = None
+            if group.issue_category == GroupCategory.ERROR and uses_resumable_unmerge(
+                group.project
+            ):
+                operation = create_unmerge_operation(
+                    group, grouphashes, get_creator_reference(request)
+                )
                 dispatch_new_unmerge(operation)
             else:
                 start_unmerge.delay(
@@ -282,7 +292,11 @@ class GroupHashesEndpoint(GroupEndpoint):
                     acting_user_id(request.user),
                 )
 
-            response = None
+        response = (
+            {"operation": OperationReceipt(kind="unmerge", id=str(operation.id))}
+            if operation
+            else None
+        )
         metrics.incr(
             "grouping.unmerge_issues",
             sample_rate=1.0,

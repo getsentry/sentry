@@ -20,9 +20,9 @@ from sentry.apidocs.response_types import ValidationErrorResponse
 from sentry.deletions.defaults.group import GROUP_CHUNK_SIZE
 from sentry.deletions.tasks.groups import delete_groups_for_project
 from sentry.exceptions import InvalidSearchQuery
-from sentry.issues.merge_admission import (
-    admission_enabled,
+from sentry.issues.merge_conflicts import (
     check_move_conflicts,
+    merge_conflict_checks_enabled,
     protect_destructive_action,
 )
 from sentry.models.group import Group, GroupStatus
@@ -212,7 +212,7 @@ def schedule_tasks_to_delete_groups(
     # Reject the whole bulk request before scheduling deletions in its first project.
     if len(groups_by_project_id) > 1:
         for project in projects:
-            if groups_by_project_id.get(project.id) and admission_enabled(project):
+            if groups_by_project_id.get(project.id) and merge_conflict_checks_enabled(project):
                 check_move_conflicts(project.id, [g.id for g in groups_by_project_id[project.id]])
 
     for project in sorted(projects, key=lambda p: p.id):

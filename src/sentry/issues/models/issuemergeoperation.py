@@ -58,8 +58,6 @@ class BaseIssueOperation(DefaultFieldsModel):
     status = models.CharField(
         max_length=32, choices=OperationStatus, default=OperationStatus.QUEUED
     )
-    # Only requests checked at admission participate in conflict checks.
-    admitted = models.BooleanField(default=False, db_default=False)
     worker_token = models.UUIDField(null=True)
     lease_expires_at = models.DateTimeField(null=True, db_index=True)
     retries_without_progress = models.PositiveIntegerField(default=0)

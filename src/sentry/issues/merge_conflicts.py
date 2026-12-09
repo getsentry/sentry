@@ -24,10 +24,10 @@ class OperationReceipt(TypedDict):
     id: str
 
 
-def admission_enabled(project: Project) -> bool:
+def merge_conflict_checks_enabled(project: Project) -> bool:
     org = project.organization
     return (
-        features.has("organizations:issue-merge-admission", org)
+        features.has("organizations:issue-merge-conflict-checks", org)
         and features.has("organizations:resumable-issue-merge", org)
         and features.has("organizations:resumable-issue-unmerge", org)
         and not uses_legacy_similarity(project)
@@ -63,10 +63,10 @@ def check_move_conflicts(
 ) -> None:
     """A survivor can receive multiple merges. A source can have multiple disjoint unmerges."""
     merges = IssueMergeOperation.objects.filter(
-        project_id=project_id, admitted=True, status__in=UNFINISHED_STATUSES
+        project_id=project_id, status__in=UNFINISHED_STATUSES
     )
     unmerges = IssueUnmergeOperation.objects.filter(
-        project_id=project_id, admitted=True, status__in=UNFINISHED_STATUSES
+        project_id=project_id, status__in=UNFINISHED_STATUSES
     )
     if (
         merges.filter(
@@ -82,8 +82,8 @@ def check_move_conflicts(
 
 
 @contextmanager
-def admit_merge(project: Project, sources: list[int], destination: int) -> Iterator[bool]:
-    if not admission_enabled(project):
+def protect_merge(project: Project, sources: list[int], destination: int) -> Iterator[bool]:
+    if not merge_conflict_checks_enabled(project):
         yield False
         return
     group_ids = [destination, *sources]
@@ -95,7 +95,7 @@ def admit_merge(project: Project, sources: list[int], destination: int) -> Itera
 
 @contextmanager
 def protect_destructive_action(project: Project, group_ids: Sequence[int]) -> Iterator[None]:
-    if not group_ids or not admission_enabled(project):
+    if not group_ids or not merge_conflict_checks_enabled(project):
         yield
         return
     with transaction.atomic(using=router.db_for_write(Group)):
@@ -113,7 +113,6 @@ def check_unmerge_selection(project_id: int, source_id: int, hashes: set[str]) -
     selections = IssueUnmergeOperation.objects.filter(
         project_id=project_id,
         source_group_id=source_id,
-        admitted=True,
         status__in=UNFINISHED_STATUSES,
     ).values_list("group_hashes", flat=True)
     # A pending worker may not have locked its fingerprints yet.
@@ -135,14 +134,12 @@ def pending_fingerprints(project_id: int, group_id: int) -> dict[str, OperationR
     for operation_id, hashes in IssueMergeOperation.objects.filter(
         project_id=project_id,
         destination_group_id=group_id,
-        admitted=True,
         status__in=UNFINISHED_STATUSES,
     ).values_list("id", "source_hashes_at_acceptance"):
         pending.update({h: OperationReceipt(id=str(operation_id), kind="merge") for h in hashes})
     for operation_id, hashes in IssueUnmergeOperation.objects.filter(
         project_id=project_id,
         source_group_id=group_id,
-        admitted=True,
         status__in=UNFINISHED_STATUSES,
     ).values_list("id", "group_hashes"):
         pending.update({h: OperationReceipt(id=str(operation_id), kind="unmerge") for h in hashes})

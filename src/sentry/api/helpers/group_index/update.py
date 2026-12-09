@@ -46,7 +46,7 @@ from sentry.issues.ignored import (
     prepare_ignored,
 )
 from sentry.issues.merge import handle_merge
-from sentry.issues.merge_admission import protect_destructive_action
+from sentry.issues.merge_conflicts import protect_destructive_action
 from sentry.issues.priority import update_priority
 from sentry.issues.status_change import handle_status_update, infer_substatus
 from sentry.models.activity import Activity, ActivityIntegration

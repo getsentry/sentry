@@ -147,7 +147,7 @@ def run_unmerge_operation(
         except StaleOperationBatch:
             return
         except (Group.DoesNotExist, UnmergeHashesUnavailable) as exc:
-            if operation.admitted and operation.destination_group_id is None:
+            if operation.destination_group_id is None:
                 status, event = OperationStatus.UNABLE_TO_START, "issue_unmerge.unable_to_start"
             else:
                 status, event = OperationStatus.NEEDS_ATTENTION, "issue_unmerge.needs_attention"
@@ -252,17 +252,16 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
         with advance() as locked:
             if locked.destination_group_id is not None:
                 raise StaleOperationBatch(operation.id)
-            if operation.admitted:
-                # Fingerprint ownership may have changed since the request was accepted.
-                Group.objects.select_for_update().get(project_id=project_id, pk=source.id)
-                if (
-                    not GroupHash.objects.filter(
-                        project_id=project_id, group_id=source.id, state=GroupHash.State.UNLOCKED
-                    )
-                    .exclude(hash__in=hashes)
-                    .exists()
-                ):
-                    raise UnmergeHashesUnavailable
+            # Fingerprint ownership may have changed since the request was accepted.
+            Group.objects.select_for_update().get(project_id=project_id, pk=source.id)
+            if (
+                not GroupHash.objects.filter(
+                    project_id=project_id, group_id=source.id, state=GroupHash.State.UNLOCKED
+                )
+                .exclude(hash__in=hashes)
+                .exists()
+            ):
+                raise UnmergeHashesUnavailable
             if not lock_hashes(project_id, source.id, hashes, require_all=True):
                 raise UnmergeHashesUnavailable
             destination = Group.objects.create(project=project, short_id=short_id, **fields)
