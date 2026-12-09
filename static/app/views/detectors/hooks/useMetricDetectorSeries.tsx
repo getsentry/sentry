@@ -133,7 +133,7 @@ export function useMetricDetectorSeries({
       Boolean(refetchPartialScans) && options?.enabled !== false && isInitialScanPartial,
   });
 
-  const data = fullAccuracy.data ?? initialData;
+  const data = (refetchPartialScans ? fullAccuracy.data : undefined) ?? initialData;
 
   const chartSeries = useMemo(() => {
     // TypeScript can't infer that each dataset config expects its own specific response type
@@ -162,7 +162,7 @@ export function useMetricDetectorSeries({
     isLoading,
     error,
     isLoadingFullAccuracy: fullAccuracy.isLoading,
-    isSampled: !fullAccuracy.data && isInitialScanPartial,
+    isSampled: isPartialScan(data),
     unit: meta?.units?.[aggregate] ?? meta?.units?.[alias] ?? null,
     outputType: meta?.fields?.[aggregate] ?? meta?.fields?.[alias],
   };

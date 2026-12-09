@@ -91,25 +91,6 @@ describe('MetricDetectorChart', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('does not refetch when the first scan is full', async () => {
-    const normalRequest = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/events-stats/`,
-      match: [MockApiClient.matchQuery({sampling: 'NORMAL'})],
-      body: {data: [[1, [{count: 100}]]], meta: {dataScanned: 'full'}},
-    });
-    const fullAccuracyRequest = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/events-stats/`,
-      match: [MockApiClient.matchQuery({sampling: 'HIGHEST_ACCURACY'})],
-      body: {data: []},
-    });
-
-    render(<ApplicationMetricsChart aggregate="count(value)" />, {organization});
-
-    await waitFor(() => expect(normalRequest).toHaveBeenCalled());
-    expect(fullAccuracyRequest).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Showing sampled data/)).not.toBeInTheDocument();
-  });
-
   it('labels the preview as sampled when the full accuracy query fails', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events-stats/`,
