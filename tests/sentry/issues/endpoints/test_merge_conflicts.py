@@ -201,7 +201,7 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             maintain_issue_merge_and_unmerge_operations()
         dispatch.assert_called_once_with(self.project.id, operation.id)
 
-    def test_pending_hashes_paginate_once_with_and_without_event(self) -> None:
+    def test_merge_only_marks_fingerprints_with_events_on_the_destination(self) -> None:
         event = self.store_event(data={"message": "has event"}, project_id=self.project.id)
         group = event.group
         assert group is not None
@@ -217,33 +217,28 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             first = self.client.get(url)
             second = self.client.get(url + "&cursor=0:1:0")
             assert first.status_code == second.status_code == 200
-            assert first.data[0]["id"] == existing
-            assert first.data[0]["latestEvent"]["id"] == event.event_id
-            assert second.data[0]["id"] == missing
-            assert second.data[0]["latestEvent"] is None
-            for response in (first, second):
-                assert response.data[0]["pendingOperation"] == {"id": str(op.id), "kind": "merge"}
-            assert self.client.get(url + "&cursor=0:2:0").data == []
+            [row] = first.data
+            assert row["id"] == existing
+            assert row["latestEvent"]["id"] == event.event_id
+            assert row["pendingOperation"] == {"id": str(op.id), "kind": "merge"}
+            assert second.data == []
             op.update(status=OperationStatus.COMPLETE)
             rows = self.client.get(url).data
             assert [r["id"] for r in rows] == [existing]
             assert "pendingOperation" not in rows[0]
 
-    def test_pending_hashes_paginate_before_any_events_arrive(self) -> None:
+    def test_merge_destination_has_no_rows_before_any_events_arrive(self) -> None:
         destination = self.create_group(project=self.project)
         hashes = ["a" * 32, "b" * 32]
         self.create_issue_merge_operation(
             [self.source.id], destination.id, source_hashes_at_acceptance=hashes
         )
-        url = f"{self.issues}{destination.id}/hashes/?full=0&per_page=1"
         with self.feature(FLAGS):
-            for offset, fingerprint in enumerate(hashes):
-                [row] = self.client.get(f"{url}&cursor=0:{offset}:0").data
-                assert row["id"] == fingerprint
-                assert row["latestEvent"] is None
-            assert self.client.get(f"{url}&cursor=0:2:0").data == []
+            response = self.client.get(f"{self.issues}{destination.id}/hashes/?full=0")
+        assert response.status_code == 200
+        assert response.data == []
 
-    def test_pending_unmerge_stays_visible_after_hash_moves(self) -> None:
+    def test_unmerge_marks_the_source_fingerprint_while_snuba_still_returns_it(self) -> None:
         event = self.store_event(data={"message": "selected"}, project_id=self.project.id)
         source = event.group
         assert source is not None
@@ -256,17 +251,18 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
         ):
             response = self.client.put(f"{url}?id={selected.hash}")
             assert response.status_code == 202
-        op = IssueUnmergeOperation.objects.get(id=response.data["operation"]["id"])
+            op = IssueUnmergeOperation.objects.get(id=response.data["operation"]["id"])
+            [row] = self.client.get(f"{url}?full=0").data
+            assert row["id"] == selected.hash
+            assert row["latestEvent"]["id"] == event.event_id
+            assert row["pendingOperation"] == {"id": str(op.id), "kind": "unmerge"}
+
         with self.feature(WORKER_FLAGS), self.tasks():
             run_unmerge_operation(self.project.id, op.id)
             op.refresh_from_db()
             selected.refresh_from_db()
             assert selected.group_id == op.destination_group_id != source.id
             assert op.status == OperationStatus.WAITING_FOR_SNUBA
-            rows = self.client.get(f"{url}?full=0").data
-            assert [(r["id"], r.get("pendingOperation")) for r in rows] == [
-                (selected.hash, response.data["operation"])
-            ]
             with patch.object(
                 IssueUnmergeOperation, "check_for_snuba_completion", return_value=True
             ):

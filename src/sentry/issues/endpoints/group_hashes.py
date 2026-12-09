@@ -55,7 +55,6 @@ from sentry.tasks.unmerge import start_unmerge
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
 from sentry.utils import metrics
-from sentry.utils.iterators import chunked
 from sentry.utils.snuba import raw_query
 
 logger = logging.getLogger(__name__)
@@ -161,35 +160,6 @@ class GroupHashesEndpoint(GroupEndpoint):
             else {}
         )
 
-        def page_with_pending(offset: int, limit: int) -> list[dict[str, str]]:
-            # Clients that only display hashes with events must be able to reach them
-            # all before the eventless pending hashes start.
-            page = data_fn(offset=offset, limit=limit)
-            if len(page) == limit:
-                return page
-            missing = set(pending).difference(row["primary_hash"] for row in page)
-            if offset:
-                for hashes in chunked(sorted(missing), 500):
-                    found = data_fn(
-                        conditions=[["primary_hash", "IN", hashes]],
-                        selected_columns=["primary_hash"],
-                        aggregations=[],
-                        orderby=[],
-                        limit=len(hashes),
-                    )
-                    missing.difference_update(row["primary_hash"] for row in found)
-            skip = 0
-            if missing and offset and not page:
-                # The cursor may already be partway through the eventless hashes.
-                [total] = data_fn(
-                    aggregations=[("uniqExact", "primary_hash", "total")], groupby=[], orderby=[]
-                )
-                skip = max(0, offset - total["total"])
-            page.extend(
-                {"primary_hash": h} for h in sorted(missing)[skip : skip + limit - len(page)]
-            )
-            return page
-
         handle_results = partial(
             self.__handle_results, group.project_id, group.id, request.user, full, pending
         )
@@ -197,7 +167,7 @@ class GroupHashesEndpoint(GroupEndpoint):
         return self.paginate(
             request=request,
             on_results=handle_results,
-            paginator=GenericOffsetPaginator(data_fn=page_with_pending if pending else data_fn),
+            paginator=GenericOffsetPaginator(data_fn=data_fn),
         )
 
     @extend_schema(
@@ -332,11 +302,7 @@ class GroupHashesEndpoint(GroupEndpoint):
         result: dict[str, str],
         grouphash: GroupHash | None = None,
     ) -> GroupHashesResult:
-        event = (
-            eventstore.backend.get_event_by_id(project_id, result["event_id"])
-            if "event_id" in result
-            else None
-        )
+        event = eventstore.backend.get_event_by_id(project_id, result["event_id"])
         if grouphash and grouphash.metadata and grouphash.metadata.seer_matched_grouphash:
             merged_by_seer = True
             seer_match_distance = grouphash.metadata.seer_match_distance
