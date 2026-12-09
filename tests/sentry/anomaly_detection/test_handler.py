@@ -182,6 +182,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                     "evidence": EVIDENCE,
                 },
                 "monitoringProviders": [gcp.dict()],
+                "userOrgContext": {"org_slug": self.organization.slug},
             },
         )
 
