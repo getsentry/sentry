@@ -1,6 +1,7 @@
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 
 import {BILLION, MILLION} from 'getsentry/constants';
+import type {SpendAllocation} from 'getsentry/views/spendAllocations/components/types';
 
 /**
  * Extracts a user-facing message from a failed API request. Falls back to the
@@ -16,6 +17,13 @@ export function getRequestErrorMessage(err: unknown, fallback: string): string {
     return detail.message;
   }
   return fallback;
+}
+
+export function getAvailableQuantity(allocation: SpendAllocation): number {
+  return (
+    allocation.availableQuantity ??
+    Math.max(allocation.reservedQuantity - allocation.consumedQuantity, 0)
+  );
 }
 
 export enum BigNumUnits {

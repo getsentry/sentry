@@ -31,6 +31,7 @@ import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 import {
   bigNumFormatter,
   BigNumUnits,
+  getAvailableQuantity,
   getRequestErrorMessage,
 } from 'getsentry/views/spendAllocations/utils';
 
@@ -87,11 +88,7 @@ export function AllocationForm({
     return allocated;
   }, [spendAllocations, selectedMetric]);
 
-  const availableUnconsumedEvents = useMemo(() => {
-    return rootAllocation
-      ? Math.max(rootAllocation.reservedQuantity - rootAllocation.consumedQuantity, 0)
-      : 0;
-  }, [rootAllocation]);
+  const availableEvents = rootAllocation ? getAvailableQuantity(rootAllocation) : 0;
 
   const overConsumedEvents = useMemo(() => {
     // The consumed amount is greater than the allocated amount
@@ -103,12 +100,12 @@ export function AllocationForm({
   }, [selectedMetric]);
 
   const exhaustedEvents = useMemo(() => {
-    // The desired allocated volume is greater than the available unconsumed amount
+    // The desired allocated volume is greater than the available amount
     const additional = initializedData
       ? Number(initializedData.reservedQuantity) / incrementSize
       : 0;
-    return allocationVolume > availableUnconsumedEvents + additional;
-  }, [availableUnconsumedEvents, allocationVolume, initializedData, incrementSize]);
+    return allocationVolume > availableEvents + additional;
+  }, [availableEvents, allocationVolume, initializedData, incrementSize]);
 
   const overBudgetedEvents = useMemo(() => {
     // The desired allocated volume is greater than the total available amount
@@ -377,7 +374,7 @@ export function AllocationForm({
                       {t('Available Unconsumed Spend')}
                     </Text>
                     <Text variant={exhaustedEvents ? 'danger' : 'primary'}>
-                      {displayPrice({cents: costPerItem * availableUnconsumedEvents})}
+                      {displayPrice({cents: costPerItem * availableEvents})}
                     </Text>
                   </HalvedGrid>
                   <HalvedGrid>
@@ -400,8 +397,8 @@ export function AllocationForm({
                       {t('Available Unconsumed Events')}
                     </Text>
                     <Text variant={exhaustedEvents ? 'danger' : 'primary'}>
-                      <Tooltip title={availableUnconsumedEvents}>
-                        {bigNumFormatter(availableUnconsumedEvents, 2, metricUnit)}
+                      <Tooltip title={availableEvents}>
+                        {bigNumFormatter(availableEvents, 2, metricUnit)}
                       </Tooltip>
                     </Text>
                   </HalvedGrid>

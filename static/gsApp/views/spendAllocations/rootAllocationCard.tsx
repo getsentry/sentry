@@ -19,7 +19,7 @@ import {getCategoryInfoFromPlural} from 'getsentry/utils/dataCategory';
 
 import {Card, HalvedGrid} from './components/styles';
 import type {SpendAllocation} from './components/types';
-import {bigNumFormatter, BigNumUnits} from './utils';
+import {bigNumFormatter, BigNumUnits, getAvailableQuantity} from './utils';
 
 type Props = {
   createRootAllocation: (e: React.MouseEvent) => void;
@@ -34,11 +34,7 @@ export function RootAllocationCard({
   selectedMetric,
   subscription,
 }: Props) {
-  const availableEvents = useMemo(() => {
-    return rootAllocation
-      ? Math.max(rootAllocation.reservedQuantity - rootAllocation.consumedQuantity, 0)
-      : 0;
-  }, [rootAllocation]);
+  const availableEvents = rootAllocation ? getAvailableQuantity(rootAllocation) : 0;
 
   const metricUnit = useMemo(() => {
     const categoryInfo = getCategoryInfoFromPlural(selectedMetric as DataCategory);

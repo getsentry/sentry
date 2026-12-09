@@ -216,6 +216,20 @@ describe('enabled Spend Allocations page', () => {
     expect(screen.getByTestId('attachments')).toBeInTheDocument();
   });
 
+  it('shows the available volume the API reports for the root allocation', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/spend-allocations/`,
+      method: 'GET',
+      body: [{...mockRootAllocations[0]!, consumedQuantity: 30, availableQuantity: 100}],
+      match: [MockApiClient.matchQuery({timestamp: dateTs})],
+    });
+    render(<SpendAllocationsRoot subscription={subscription} />, {organization});
+
+    await screen.findByText('Un-Allocated Errors Pool');
+    expect(screen.getByRole('row', {name: 'Available 100'})).toBeInTheDocument();
+    expect(screen.getByRole('row', {name: 'Consumed 30'})).toBeInTheDocument();
+  });
+
   it('only renders allocation-supported categories that are on the subscription', async () => {
     const am3Sub = SubscriptionFixture({organization, plan: 'am3_f'});
     render(<SpendAllocationsRoot subscription={am3Sub} />, {organization});
