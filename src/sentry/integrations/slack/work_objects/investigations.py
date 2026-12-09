@@ -83,6 +83,7 @@ ENTITY_TYPE = "slack#/entities/incident"
 DISPLAY_TYPE = "Investigation"
 # The flexpane has room for more people than the unfurl card.
 MAX_DETAIL_USERS = 10
+MAX_NEXT_STEPS = 5
 
 SOURCE_LABELS = {
     NotebookSourceType.MANUAL: "Manual",
@@ -143,6 +144,27 @@ def get_next_step(*, binding: NotebookWorkflowRun | None) -> NotebookActionReque
         .order_by("-producer_revision", "-id")
         .first()
     )
+
+
+def get_next_steps(*, binding: NotebookWorkflowRun | None) -> list[NotebookActionRequest]:
+    if binding is None:
+        return []
+    requests = NotebookActionRequest.objects.filter(
+        notebook_id=binding.notebook_id, workflow_run=binding, state__in=LIVE_STATES
+    )
+    revision = (
+        requests.order_by("-producer_revision").values_list("producer_revision", flat=True).first()
+    )
+    if revision is None:
+        return []
+    return list(
+        requests.filter(producer_revision=revision).order_by("-primary", "id")[:MAX_NEXT_STEPS]
+    )
+
+
+def get_trigger_name(notebook: Notebook) -> str | None:
+    monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
+    return (notebook.source.get("highlightQuery") or {}).get("title") or monitor.get("name")
 
 
 def _anomaly_chart(notebook: Notebook, highlight: dict[str, Any], size: ChartSize) -> str | None:
@@ -350,7 +372,6 @@ def build_investigation_entity(
     """
     binding, run = _latest_workflow(notebook)
     next_step = get_next_step(binding=binding)
-    monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
     return build_entity(
         organization=notebook.organization,
         object_id=str(notebook.id),
@@ -372,9 +393,7 @@ def build_investigation_entity(
             image_field(
                 key="chart",
                 # Slack doesn't show image labels, but they're the image's alt text.
-                label=(notebook.source.get("highlightQuery") or {}).get("title")
-                or monitor.get("name")
-                or "Breached metric",
+                label=get_trigger_name(notebook) or "Breached metric",
                 image_url=get_investigation_chart(notebook),
             ),
             text_field(
@@ -400,6 +419,8 @@ def build_investigation_entity(
     )
 
 
+# Not called for now: build_alert_details replaces it while we try the Slack alert. Kept with
+# tasks.handle_card_events, so that going back to the card also brings back its side panel.
 def build_investigation_details(
     *, notebook: Notebook, integration: Integration | RpcIntegration
 ) -> EntityMetadata:
@@ -501,4 +522,50 @@ def build_investigation_details(
             "date_created",
             "participants",
         ],
+    )
+
+
+def build_alert_details(
+    *, notebook: Notebook, integration: Integration | RpcIntegration
+) -> EntityMetadata:
+    binding, run = _latest_workflow(notebook)
+    summary = notebook.summary_description or notebook.summary
+    next_steps = get_next_steps(binding=binding)
+    return build_entity(
+        organization=notebook.organization,
+        object_id=str(notebook.id),
+        link_type=SlackWorkObjectLinkType.INVESTIGATION,
+        entity_type=ENTITY_TYPE,
+        display_type=DISPLAY_TYPE,
+        url=notebook.get_absolute_url(),
+        app_unfurl_url=None,
+        title=notebook.title,
+        last_modified=max(notebook.date_updated, run.date_updated)
+        if run
+        else notebook.date_updated,
+        fields=IncidentEntityFields(),
+        custom_fields=[
+            text_field(key="summary", label="Summary", value=summary or None),
+            text_field(
+                key="next_steps",
+                label="Next steps",
+                value="\n".join(f"• {step.title}" for step in next_steps) or None,
+            ),
+            image_field(
+                key="chart",
+                label=get_trigger_name(notebook) or "Chart",
+                image_url=get_investigation_chart(notebook, size=DETAIL_CHART_SIZE),
+            ),
+            users_field(
+                key="participants",
+                label="Participants",
+                users=slack_users(
+                    integration=integration,
+                    organization_id=notebook.organization_id,
+                    people=get_participants(run),
+                    limit=MAX_DETAIL_USERS,
+                ),
+            ),
+        ],
+        display_order=["summary", "next_steps", "chart", "participants"],
     )

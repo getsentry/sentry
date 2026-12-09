@@ -11,6 +11,7 @@ from sentry.integrations.slack.work_objects.investigations import (
     RUN_STATUSES,
     STATUS_COLORS,
     _anomaly_chart,
+    build_alert_details,
     build_investigation_details,
     build_investigation_entity,
     get_breached_metric_query,
@@ -689,6 +690,129 @@ class BuildInvestigationDetailsTest(TestCase):
             )
             == "count() ≥ 80"
         )
+
+
+@cell_silo_test
+@with_feature("organizations:investigations")
+class BuildAlertDetailsTest(TestCase):
+    def setUp(self) -> None:
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        self.integration = self.create_slack_integration(self.organization, user=self.user)
+        self.notebook = self.create_notebook(
+            organization=self.organization,
+            created_by=self.user,
+            title="Checkout latency spike",
+            summary="A deploy slowed checkout.",
+            summary_description="Latency rose 4x right after release 1.2.",
+        )
+
+    def payload(self) -> dict[str, Any]:
+        return build_alert_details(notebook=self.notebook, integration=self.integration).to_dict()[
+            "entity_payload"
+        ]
+
+    def test_details(self) -> None:
+        run = self.create_workflow_run(
+            organization=self.organization, user=self.user, status="succeeded"
+        )
+        binding = self.create_notebook_workflow_run(self.notebook, run)
+        self.create_notebook_action_request(
+            self.notebook,
+            workflow_run=binding,
+            key="add-index",
+            title="Add an index",
+            rationale="The query scans the table.",
+        )
+        self.create_notebook_action_request(
+            self.notebook,
+            workflow_run=binding,
+            key="roll-back",
+            primary=True,
+            title="Roll back release 1.2",
+            rationale="It's the only change in the window.",
+        )
+        self.create_notebook_action_request(
+            self.notebook,
+            workflow_run=binding,
+            key="withdrawn",
+            title="Restart the database",
+            state=NotebookActionRequestState.WITHDRAWN,
+        )
+        tag_participants(self, run, [{"name": "Helly R.", "email": self.user.email}])
+
+        details = build_alert_details(
+            notebook=self.notebook, integration=self.integration
+        ).to_dict()
+
+        assert details["external_ref"] == {
+            "id": f"{self.organization.id}:{self.notebook.id}",
+            "type": "investigation",
+        }
+        payload = details["entity_payload"]
+        assert payload["attributes"]["title"] == {"text": "Checkout latency spike"}
+        assert payload["fields"] == {}
+        custom = {field["key"]: field for field in payload["custom_fields"]}
+        assert (custom["summary"]["label"], custom["summary"]["value"]) == (
+            "Summary",
+            "Latency rose 4x right after release 1.2.",
+        )
+        assert (custom["next_steps"]["label"], custom["next_steps"]["value"]) == (
+            "Next steps",
+            "• Roll back release 1.2\n• Add an index",
+        )
+        assert custom["participants"]["value"] == [
+            {"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}}
+        ]
+        assert payload["display_order"] == ["summary", "next_steps", "participants"]
+
+    def test_only_the_latest_next_steps_show(self) -> None:
+        run = self.create_workflow_run(
+            organization=self.organization, user=self.user, status="succeeded"
+        )
+        binding = self.create_notebook_workflow_run(self.notebook, run)
+        self.create_notebook_action_request(
+            self.notebook, workflow_run=binding, key="old", title="Old advice"
+        )
+        self.create_notebook_action_request(
+            self.notebook,
+            workflow_run=binding,
+            producer_revision=1,
+            key="new",
+            title="New advice",
+        )
+
+        custom = {field["key"]: field for field in self.payload()["custom_fields"]}
+
+        assert custom["next_steps"]["value"] == "• New advice"
+
+    def test_draft(self) -> None:
+        self.notebook.update(summary_description=None)
+
+        payload = self.payload()
+
+        (summary,) = payload["custom_fields"]
+        assert summary["value"] == "A deploy slowed checkout."
+        assert payload["display_order"] == ["summary"]
+
+    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        return_value=CHART_URL,
+    )
+    def test_breached_metric_chart(self, mock_chart: MagicMock, mock_enabled: MagicMock) -> None:
+        mock_enabled.return_value = True
+        self.notebook, _ = create_breached_metric_notebook(self)
+
+        payload = self.payload()
+
+        custom = {field["key"]: field for field in payload["custom_fields"]}
+        assert (custom["chart"]["label"], custom["chart"]["image_url"]) == (
+            "Checkout errors",
+            CHART_URL,
+        )
+        assert payload["display_order"] == ["summary", "chart"]
+        assert mock_chart.call_args.kwargs["size"] == {"width": 1200, "height": 400}
 
 
 @cell_silo_test
