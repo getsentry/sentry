@@ -116,6 +116,77 @@ describe('ProjectSessionsChartRequest', () => {
     );
   });
 
+  it('requests the absolute range again when only UTC changes', async () => {
+    const sessionsRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/sessions/',
+      body: SessionUserCountByStatusFixture(),
+    });
+    const absoluteSelection = PageFiltersFixture({
+      datetime: {
+        start: '2026-11-01T00:00:00',
+        end: '2026-11-08T00:00:00',
+        period: null,
+        utc: false,
+      },
+      projects: [2],
+    });
+    const children = jest.fn(() => null);
+    const onTotalValuesChange = jest.fn();
+    const {rerender} = render(
+      <ProjectSessionsChartRequest
+        displayMode={DisplayModes.SESSIONS}
+        onTotalValuesChange={onTotalValuesChange}
+        organization={organization}
+        selection={absoluteSelection}
+      >
+        {children}
+      </ProjectSessionsChartRequest>
+    );
+    await waitFor(() => expect(onTotalValuesChange).toHaveBeenCalledTimes(1));
+
+    rerender(
+      <ProjectSessionsChartRequest
+        displayMode={DisplayModes.SESSIONS}
+        onTotalValuesChange={onTotalValuesChange}
+        organization={organization}
+        selection={{
+          ...absoluteSelection,
+          datetime: {...absoluteSelection.datetime, utc: true},
+        }}
+      >
+        {children}
+      </ProjectSessionsChartRequest>
+    );
+
+    await waitFor(() => expect(onTotalValuesChange).toHaveBeenCalledTimes(2));
+    expect(sessionsRequest).toHaveBeenNthCalledWith(
+      1,
+      '/organizations/org-slug/sessions/',
+      expect.objectContaining({
+        query: expect.objectContaining({
+          start: '2026-11-01T00:00:00.000',
+          end: '2026-11-08T00:00:00.000',
+          utc: 'false',
+        }),
+      })
+    );
+    expect(sessionsRequest).toHaveBeenNthCalledWith(
+      2,
+      '/organizations/org-slug/sessions/',
+      expect.objectContaining({
+        query: expect.objectContaining({
+          start: '2026-11-01T00:00:00.000',
+          end: '2026-11-08T00:00:00.000',
+          utc: 'true',
+        }),
+      })
+    );
+    expect(sessionsRequest).toHaveBeenCalledTimes(2);
+    expect(children).toHaveBeenLastCalledWith(
+      expect.objectContaining({loading: false, reloading: false})
+    );
+  });
+
   it('renders an error and shows a toast when the sessions request fails', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/sessions/',
@@ -174,6 +245,109 @@ describe('ProjectSessionsChartRequest', () => {
     );
     expect(toast.error).toHaveBeenCalledTimes(1);
     expect(toast.error).toHaveBeenCalledWith('Error loading chart data');
+  });
+
+  it('renders an error and shows a toast when the total request fails', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/sessions/',
+      body: SessionsFieldFixture('crash_free_rate(session)'),
+      match: [MockApiClient.matchQuery({field: 'crash_free_rate(session)'})],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/sessions/',
+      statusCode: 500,
+      body: {},
+      match: [MockApiClient.matchQuery({field: 'sum(session)'})],
+    });
+    const children = jest.fn(() => null);
+
+    render(
+      <ProjectSessionsChartRequest
+        displayMode={DisplayModes.STABILITY}
+        onTotalValuesChange={jest.fn()}
+        organization={organization}
+        selection={selection}
+      >
+        {children}
+      </ProjectSessionsChartRequest>
+    );
+
+    await waitFor(() =>
+      expect(children).toHaveBeenLastCalledWith(expect.objectContaining({errored: true}))
+    );
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports each result and each failure once when rerendered with the same props', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/sessions/',
+      body: SessionUserCountByStatusFixture(),
+      match: [MockApiClient.matchQuery({statsPeriod: '14d'})],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/sessions/',
+      statusCode: 500,
+      body: {},
+      match: [MockApiClient.matchQuery({statsPeriod: '7d'})],
+    });
+    const sevenDaySelection = {
+      ...selection,
+      datetime: {...selection.datetime, period: '7d'},
+    };
+    const children = jest.fn(() => null);
+    const onTotalValuesChange = jest.fn();
+    const {rerender} = render(
+      <ProjectSessionsChartRequest
+        disablePrevious
+        displayMode={DisplayModes.SESSIONS}
+        onTotalValuesChange={onTotalValuesChange}
+        organization={organization}
+        selection={selection}
+      >
+        {children}
+      </ProjectSessionsChartRequest>
+    );
+    await waitFor(() => expect(onTotalValuesChange).toHaveBeenCalledTimes(1));
+    rerender(
+      <ProjectSessionsChartRequest
+        disablePrevious
+        displayMode={DisplayModes.SESSIONS}
+        onTotalValuesChange={onTotalValuesChange}
+        organization={organization}
+        selection={selection}
+      >
+        {children}
+      </ProjectSessionsChartRequest>
+    );
+    rerender(
+      <ProjectSessionsChartRequest
+        disablePrevious
+        displayMode={DisplayModes.SESSIONS}
+        onTotalValuesChange={onTotalValuesChange}
+        organization={organization}
+        selection={sevenDaySelection}
+      >
+        {children}
+      </ProjectSessionsChartRequest>
+    );
+    await waitFor(() =>
+      expect(children).toHaveBeenLastCalledWith(expect.objectContaining({errored: true}))
+    );
+
+    rerender(
+      <ProjectSessionsChartRequest
+        disablePrevious
+        displayMode={DisplayModes.SESSIONS}
+        onTotalValuesChange={onTotalValuesChange}
+        organization={organization}
+        selection={sevenDaySelection}
+      >
+        {children}
+      </ProjectSessionsChartRequest>
+    );
+
+    expect(onTotalValuesChange).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the previous chart while reloading when the page filters change', async () => {
