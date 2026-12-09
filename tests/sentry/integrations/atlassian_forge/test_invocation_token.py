@@ -91,6 +91,25 @@ class VerifyForgeInvocationTokenTest(TestCase):
         )
         assert invocation.issue_key == "APP-1"
 
+    def test_reads_workspace_id_from_signed_context(self) -> None:
+        # Bitbucket names the workspace by its ARI in the signed context.
+        workspace_uuid = "b7ea02c9-0871-4858-a2a6-a190d7de977c"
+        context = {
+            "cloudId": workspace_uuid,
+            "moduleKey": "installation",
+            "id": f"ari:cloud:bitbucket::workspace/{workspace_uuid}",
+        }
+        invocation = verify_forge_invocation_token(
+            _token(_claims(context=context)), app_ids=[APP_ID]
+        )
+        assert invocation.workspace_id == workspace_uuid
+
+        jira_context = {"cloudId": "cloud-123", "id": "ari:cloud:jira::site/cloud-123"}
+        invocation = verify_forge_invocation_token(
+            _token(_claims(context=jira_context)), app_ids=[APP_ID]
+        )
+        assert invocation.workspace_id is None
+
     def test_rejects_invalid_tokens(self) -> None:
         now = int(time.time())
         app = _claims()["app"]
