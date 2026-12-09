@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, TypedDict, TypeGuard
 
 from rest_framework import serializers
 
@@ -83,6 +83,15 @@ class SeerModels:
         return current if current != selection else None
 
 
+def _is_str_list(value: object) -> TypeGuard[Sequence[str]]:
+    # A string is a sequence of its characters, so it doesn't count.
+    return (
+        isinstance(value, Sequence)
+        and not isinstance(value, str)
+        and all(isinstance(item, str) for item in value)
+    )
+
+
 def _parse_seer_model(entry: object) -> SeerModel | None:
     if not isinstance(entry, Mapping):
         return None
@@ -92,19 +101,12 @@ def _parse_seer_model(entry: object) -> SeerModel | None:
     default_effort = entry.get("default_effort")
     # The automator's YAML reads `replaces:` with nothing under it as None.
     replaces = entry.get("replaces") or []
-    if (
-        not isinstance(alias, str)
-        or not isinstance(label, str)
-        or not isinstance(efforts, Sequence)
-        or isinstance(efforts, str)
-        or not efforts
-        or any(effort not in REASONING_EFFORTS for effort in efforts)
-        or not isinstance(default_effort, str)
-        or default_effort not in efforts
-        or not isinstance(replaces, Sequence)
-        or isinstance(replaces, str)
-        or not all(isinstance(retired, str) for retired in replaces)
-    ):
+    if not isinstance(alias, str) or not isinstance(label, str) or not _is_str_list(replaces):
+        return None
+    if not _is_str_list(efforts) or not set(efforts) <= set(REASONING_EFFORTS):
+        return None
+    # This also rejects an entry without efforts.
+    if not isinstance(default_effort, str) or default_effort not in efforts:
         return None
     return SeerModel(
         alias=alias,
@@ -133,13 +135,11 @@ def _parse_seer_models(entries: object) -> SeerModels:
             # An offered model stays itself, so nothing replaces it.
             if retired in models:
                 continue
-            if retired in successors:
+            if successors.setdefault(retired, model) is not model:
                 logger.error(
                     "seer.chat_models.duplicate_successor",
                     extra={"alias": retired, "option": CHAT_MODELS_OPTION},
                 )
-                continue
-            successors[retired] = model
     return SeerModels(models=tuple(models.values()), successors=successors)
 
 

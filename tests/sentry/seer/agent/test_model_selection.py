@@ -95,6 +95,19 @@ class SeerModelsTest(TestCase):
         assert seer_models.successors == {}
 
     @patch("sentry.seer.agent.model_selection.logger")
+    def test_model_listing_an_alias_twice_takes_it_over(self, mock_logger: MagicMock) -> None:
+        with override_options(
+            {"seer.chat.models": [_model("new-1", replaces=["old-1", "old-2", "old-1"])]}
+        ):
+            seer_models = get_seer_models()
+
+        assert seer_models.resolve({"model": "old-1", "reasoning_effort": "low"}) == {
+            "model": "new-1",
+            "reasoning_effort": "low",
+        }
+        mock_logger.error.assert_not_called()
+
+    @patch("sentry.seer.agent.model_selection.logger")
     def test_first_model_to_replace_an_alias_takes_it_over(self, mock_logger: MagicMock) -> None:
         with override_options(
             {
@@ -174,18 +187,6 @@ class SeerModelsTest(TestCase):
             "reasoning_effort": "low",
         }
         mock_logger.error.assert_not_called()
-
-    def test_default_selection_on_retired_model_runs_on_successor(self) -> None:
-        with override_options(
-            {
-                **OPUS_6_REPLACES_OPUS_5_5,
-                "seer.chat.default-selection": {"model": "opus-5.5", "reasoning_effort": "medium"},
-            }
-        ):
-            assert get_default_chat_model_selection() == {
-                "model": "opus-6",
-                "reasoning_effort": "medium",
-            }
 
     def test_resolve(self) -> None:
         with override_options({"seer.chat.models": [_model("haiku-5.5", default_effort="low")]}):

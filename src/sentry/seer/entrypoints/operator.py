@@ -128,8 +128,9 @@ def _get_replaced_thread_model(client: SeerAgentClient, run_id: int) -> ModelSel
     """The model and effort that replaced the conversation's retired model, else None."""
     seer_models = get_seer_models()
     if not seer_models.successors:
-        # We read the run from Seer only while some model was retired, to spare every reply that
-        # request. A thread on an effort its model dropped keeps that effort until then.
+        # Nothing replaces a thread's model before the first retirement, so until then we skip
+        # reading it from Seer, and a thread keeps an effort its model dropped. Entries keep their
+        # retired aliases, so after the first retirement every reply reads it.
         return None
     try:
         stored = client.get_run(run_id).model_selection
