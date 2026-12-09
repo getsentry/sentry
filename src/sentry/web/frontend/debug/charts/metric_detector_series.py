@@ -63,24 +63,31 @@ def apply_bumps(value: float, bumps: Sequence[Bump], index: int) -> float:
     return value
 
 
-def build_expected_values(shape: SeriesShape, interval_seconds: int) -> list[float]:
+def build_expected_values(
+    shape: SeriesShape, interval_seconds: int, first_index: int = 0
+) -> list[float]:
     points_per_day = SECONDS_PER_DAY / interval_seconds
 
     return [
         shape.level + shape.daily_swing * math.sin(2 * math.pi * index / points_per_day)
-        for index in range(shape.point_count)
+        for index in range(first_index, shape.point_count)
     ]
 
 
-def build_series_values(shape: SeriesShape, interval_seconds: int) -> list[float]:
-    expected_values = build_expected_values(shape, interval_seconds)
+def build_series_values(
+    shape: SeriesShape, interval_seconds: int, history_point_count: int = 0
+) -> list[float]:
+    first_index = -history_point_count
+
+    expected_values = build_expected_values(shape, interval_seconds, first_index)
 
     noise_generator = random.Random(shape.seed)
 
     noisy_values = [value + noise_generator.gauss(0, shape.noise) for value in expected_values]
 
     bumped_values = [
-        apply_bumps(value, shape.bumps, index) for index, value in enumerate(noisy_values)
+        apply_bumps(value, shape.bumps, index)
+        for index, value in enumerate(noisy_values, start=first_index)
     ]
 
     return [round(max(value, 0), shape.decimals) for value in bumped_values]

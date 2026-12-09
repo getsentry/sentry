@@ -2,9 +2,19 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sentry.web.frontend.debug.charts.metric_detector_evaluation import ThresholdCondition
+from sentry.seer.anomaly_detection.types import (
+    AnomalyDetectionSeasonality,
+    AnomalyDetectionSensitivity,
+    AnomalyDetectionThresholdType,
+    AnomalyThresholdDataPoint,
+)
+from sentry.web.frontend.debug.charts.metric_detector_evaluation import (
+    AnomalyBand,
+    ThresholdCondition,
+)
 from sentry.web.frontend.debug.charts.metric_detector_open_periods import OpenPeriod
 from sentry.web.frontend.debug.charts.metric_detector_series import TimeseriesPoint
+from sentry.workflow_engine.types import DetectorPriorityLevel
 
 
 @dataclass(frozen=True)
@@ -62,6 +72,26 @@ def build_threshold_condition_payloads(
     ]
 
 
+def build_anomaly_condition_payloads(
+    sensitivity: AnomalyDetectionSensitivity,
+    seasonality: AnomalyDetectionSeasonality,
+    direction: AnomalyDetectionThresholdType,
+) -> list[dict[str, Any]]:
+    comparison = {
+        "sensitivity": sensitivity.value,
+        "seasonality": seasonality.value,
+        "thresholdType": direction.value,
+    }
+
+    return [
+        {
+            "type": "anomaly_detection",
+            "comparison": comparison,
+            "conditionResult": DetectorPriorityLevel.HIGH.value,
+        }
+    ]
+
+
 def build_detector_payload(
     detector_id: int,
     query: MetricQuery,
@@ -100,18 +130,47 @@ def build_detector_payload(
     }
 
 
+def build_anomaly_threshold_payloads(
+    band: AnomalyBand, values: Sequence[float], bucket_starts_ms: Sequence[int], alert_id: int
+) -> list[AnomalyThresholdDataPoint]:
+    return [
+        {
+            "external_alert_id": alert_id,
+            "timestamp": bucket_start_ms / 1000,
+            "value": value,
+            "yhat_lower": expected_value - band.tolerance,
+            "yhat_upper": expected_value + band.tolerance,
+        }
+        for bucket_start_ms, value, expected_value in zip(
+            bucket_starts_ms, values, band.expected_values
+        )
+    ]
+
+
 def build_events_chart_data_payload(
     *,
     detector: dict[str, Any],
     aggregate: str,
     points: Sequence[TimeseriesPoint],
     open_periods: Sequence[OpenPeriod],
+    comparison_points: Sequence[TimeseriesPoint],
+    anomaly_thresholds: Sequence[AnomalyThresholdDataPoint],
 ) -> dict[str, Any]:
-    return {
+    payload: dict[str, Any] = {
         "detector": detector,
         "timeseriesData": [{"seriesName": aggregate, "data": list(points)}],
         "openPeriods": list(open_periods),
     }
+
+    if comparison_points:
+        payload["comparisonTimeseriesData"] = [
+            {"seriesName": aggregate, "data": list(comparison_points)}
+        ]
+
+    if anomaly_thresholds:
+        payload["anomalyThresholds"] = list(anomaly_thresholds)
+
+    return payload
 
 
 def build_sessions_chart_data_payload(
