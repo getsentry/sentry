@@ -40,31 +40,33 @@ import type {EventValidationData} from 'sentry/views/explore/utils/validateEvent
 
 const EMPTY_ALIASES: TagCollection = {};
 
-function getFilterKeysMissingFromMetric(
+function collectAttributeKeys(collections: Record<string, TagCollection>): Set<string> {
+  const keys = new Set<string>();
+  for (const collection of Object.values(collections)) {
+    for (const tag of Object.values(collection)) {
+      keys.add(tag.key);
+      for (const alias of tag.secondaryAliases ?? []) {
+        keys.add(alias);
+      }
+    }
+  }
+  return keys;
+}
+
+function getFilterKeysOnlyOnOtherMetrics(
   query: string,
-  metricAttributes: TagCollection[]
+  metricAttributes: Record<string, TagCollection>,
+  datasetAttributes: Record<string, TagCollection>
 ): string[] {
   const parsed = parseSearch(query, {flattenParenGroups: true});
   if (!parsed) {
     return [];
   }
 
-  const knownKeys = new Set<string>();
-  for (const collection of metricAttributes) {
-    for (const tag of Object.values(collection)) {
-      knownKeys.add(tag.key);
-      for (const alias of tag.secondaryAliases ?? []) {
-        knownKeys.add(alias);
-      }
-    }
-  }
+  const metricKeys = collectAttributeKeys(metricAttributes);
+  const datasetKeys = collectAttributeKeys(datasetAttributes);
 
-  const isKnownKey = (key: string) =>
-    knownKeys.has(key) ||
-    key.startsWith('sentry.') ||
-    HiddenTraceMetricSearchFields.includes(key);
-
-  const missingKeys = new Set<string>();
+  const keysOnlyOnOtherMetrics = new Set<string>();
   for (const token of parsed) {
     if (
       token.type !== Token.FILTER ||
@@ -85,13 +87,16 @@ function getFilterKeysMissingFromMetric(
     }
 
     const keyName = getKeyName(key);
-    const bareName = key.type === Token.KEY_SIMPLE ? key.value : key.key.value;
-    if (!isKnownKey(keyName) && !isKnownKey(bareName)) {
-      missingKeys.add(keyName);
+    const names = [keyName, key.type === Token.KEY_SIMPLE ? key.value : key.key.value];
+    if (
+      names.some(name => datasetKeys.has(name)) &&
+      !names.some(name => metricKeys.has(name))
+    ) {
+      keysOnlyOnOtherMetrics.add(keyName);
     }
   }
 
-  return Array.from(missingKeys);
+  return Array.from(keysOnlyOnOtherMetrics);
 }
 
 interface MetricFilterBarProps {
@@ -198,6 +203,17 @@ export function MetricFilterBar({
       environments,
     }),
     enabled: skipTraceMetricFilter || Boolean(traceMetricFilter),
+    select: selectTraceItemTagCollection(),
+  });
+  const {data: datasetData} = useQuery({
+    ...traceItemAttributeKeysOptions({
+      organization,
+      selection,
+      traceItemType: TraceItemDataset.TRACEMETRICS,
+      projectIds,
+      environments,
+    }),
+    enabled: Boolean(attributeQuery),
     select: selectTraceItemTagCollection(),
   });
   const isSearchBarDisabled =
@@ -334,15 +350,9 @@ export function MetricFilterBar({
       localInvalidFilterKeys.push(item.name);
     }
 
-    // Dataset-wide validation accepts keys that only exist on other metrics,
-    // so also flag keys the selected metric has never reported.
-    if (attributeQuery && data) {
-      for (const key of getFilterKeysMissingFromMetric(query, [
-        data.arrayAttributes,
-        visibleBooleanTags,
-        visibleNumberTags,
-        visibleStringTags,
-      ])) {
+    // Column-backed keys like `trace` are in neither list, so only flag keys another metric reports.
+    if (attributeQuery && data && datasetData) {
+      for (const key of getFilterKeysOnlyOnOtherMetrics(query, data, datasetData)) {
         if (!localInvalidFilterKeys.includes(key)) {
           localInvalidFilterKeys.push(key);
         }
@@ -359,6 +369,7 @@ export function MetricFilterBar({
   }, [
     attributeQuery,
     data,
+    datasetData,
     query,
     supportsArrays,
     validatedFields,

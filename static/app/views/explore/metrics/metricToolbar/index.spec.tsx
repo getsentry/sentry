@@ -623,10 +623,6 @@ describe('Filter', () => {
     });
 
     MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/trace-items/attributes/',
-      body: [{key: 'custom.duration', name: 'custom.duration', attributeType: 'number'}],
-    });
-    MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/validate/',
       body: {
         dataset: [],
@@ -674,12 +670,12 @@ describe('Filter', () => {
     );
   });
 
-  it('flags filter keys the selected metric does not have when validation accepts them', async () => {
+  it('flags filter keys only other metrics report when validation accepts them', async () => {
     queryParams = new ReadableQueryParams({
       extrapolate: true,
       mode: Mode.SAMPLES,
       query:
-        'mode:aggregate tags[stale.count,number]:>1 environment:prod has:other.key sentry.sdk.name:x',
+        'mode:aggregate tags[stale.count,number]:>1 environment:prod has:other.key trace:abc project.slug:backend sentry.sdk.name:x',
       cursor: '',
       fields: ['id', 'timestamp'],
       sortBys: [{field: 'timestamp', kind: 'desc'}],
@@ -693,7 +689,17 @@ describe('Filter', () => {
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/trace-items/attributes/',
+      body: [
+        {key: 'environment', name: 'environment', attributeType: 'string'},
+        {key: 'mode', name: 'mode', attributeType: 'string'},
+        {key: 'other.key', name: 'other.key', attributeType: 'string'},
+        {key: 'stale.count', name: 'stale.count', attributeType: 'number'},
+      ],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace-items/attributes/',
       body: [{key: 'environment', name: 'environment', attributeType: 'string'}],
+      match: [(_url, options) => Boolean(options.query?.query)],
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/validate/',
@@ -704,6 +710,8 @@ describe('Filter', () => {
           fields: [
             {attrType: 'string', error: null, name: 'mode', valid: true},
             {attrType: 'string', error: null, name: 'environment', valid: true},
+            {attrType: 'string', error: null, name: 'trace', valid: true},
+            {attrType: 'string', error: null, name: 'project.slug', valid: true},
           ],
           valid: true,
         },
