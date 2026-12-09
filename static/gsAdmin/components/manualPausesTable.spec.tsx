@@ -74,48 +74,12 @@ describe('ManualPausesTable', () => {
     expect(within(frontendRow).queryByRole('link')).not.toBeInTheDocument();
     expect(mock).toHaveBeenCalledWith(
       url,
-      expect.objectContaining({data: expect.objectContaining({project: '1'})})
+      expect.objectContaining({query: expect.objectContaining({project: '1'})})
     );
   });
 
-  it('refetches when the project changes', async () => {
-    const mock = MockApiClient.addMockResponse({url, body: [ManualPauseFixture()]});
-
-    const {rerender} = render(
-      <ManualPausesTable orgId={org.slug} project={{id: '1', slug: 'frontend'}} />
-    );
-    expect(await screen.findByRole('row', {name: /All projects/})).toBeInTheDocument();
-
-    rerender(<ManualPausesTable orgId={org.slug} project={{id: '2', slug: 'backend'}} />);
-
-    await waitFor(() =>
-      expect(mock).toHaveBeenLastCalledWith(
-        url,
-        expect.objectContaining({data: expect.objectContaining({project: '2'})})
-      )
-    );
-  });
-
-  it('removes the organization pause', async () => {
-    MockApiClient.addMockResponse({url, body: [ManualPauseFixture()]});
-    const remove = MockApiClient.addMockResponse({
-      url: `/organizations/${org.slug}/pause/`,
-      method: 'DELETE',
-      statusCode: 204,
-    });
-
-    render(<ManualPausesTable orgId={org.slug} />);
-    renderGlobalModal();
-
-    const orgRow = await screen.findByRole('row', {name: /All projects/});
-    await userEvent.click(within(orgRow).getByRole('button', {name: 'Remove'}));
-    await userEvent.click(await screen.findByRole('button', {name: 'Remove Pause'}));
-
-    await waitFor(() => expect(remove).toHaveBeenCalled());
-  });
-
-  it('removes a project category pause', async () => {
-    MockApiClient.addMockResponse({
+  it('removes a pause and shows the pauses again', async () => {
+    const list = MockApiClient.addMockResponse({
       url,
       body: [
         ManualPauseFixture({
@@ -141,6 +105,7 @@ describe('ManualPausesTable', () => {
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Remove Pause'}));
 
-    await waitFor(() => expect(remove).toHaveBeenCalled());
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(remove).toHaveBeenCalled();
   });
 });

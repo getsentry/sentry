@@ -1,4 +1,4 @@
-import {useMutation} from '@tanstack/react-query';
+import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
@@ -10,10 +10,12 @@ import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import type {Project} from 'sentry/types/project';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 
+import {
+  addManualPauseMutationOptions,
+  manualPausesQueryFilter,
+} from 'admin/components/manualPauseQueries';
 import {getCategoryTitleFromApiName} from 'admin/utils';
 
 // Keep in sync with PAUSABLE_CATEGORIES in getsentry/api/sentry_solutions/manual_pause_quotas.py.
@@ -47,13 +49,8 @@ const schema = z.object({
 });
 
 interface AddManualPauseModalProps extends ModalRenderProps {
-  onSuccess: () => void;
   orgId: string;
-  /**
-   * Pauses one data category of this project. Without a project, the modal
-   * pauses all data of the organization.
-   */
-  project?: Pick<Project, 'id' | 'slug'>;
+  project?: Pick<Project, 'slug'>;
 }
 
 function AddManualPauseModal({
@@ -63,31 +60,13 @@ function AddManualPauseModal({
   closeModal,
   orgId,
   project,
-  onSuccess,
 }: AddManualPauseModalProps) {
+  const queryClient = useQueryClient();
   const mutation = useMutation({
-    mutationFn: ({category, reasonSuffix}: z.output<typeof schema>) =>
-      fetchMutation({
-        method: 'PUT',
-        url: project
-          ? getApiUrl(
-              '/organizations/$organizationIdOrSlug/projects/$projectIdOrSlug/category-pauses/$category/',
-              {
-                path: {
-                  organizationIdOrSlug: orgId,
-                  projectIdOrSlug: project.slug,
-                  category,
-                },
-              }
-            )
-          : getApiUrl('/organizations/$organizationIdOrSlug/pause/', {
-              path: {organizationIdOrSlug: orgId},
-            }),
-        data: {reasonSuffix: reasonSuffix === NO_REASON_SUFFIX ? null : reasonSuffix},
-      }),
+    ...addManualPauseMutationOptions({orgId, project}),
     onSuccess: () => {
       toast.success('Ingestion paused. The change can take a few minutes to apply.');
-      onSuccess();
+      queryClient.invalidateQueries(manualPausesQueryFilter(orgId));
       closeModal();
     },
     onError: error => {
@@ -108,15 +87,21 @@ function AddManualPauseModal({
         ? schema.extend({category: z.string().min(1, 'Select a data category')})
         : schema,
     },
-    onSubmit: ({value}) => mutation.mutateAsync(schema.parse(value)).catch(() => {}),
+    onSubmit: ({value}) => {
+      const {category, reasonSuffix} = schema.parse(value);
+      return mutation
+        .mutateAsync({
+          category,
+          reasonSuffix: reasonSuffix === NO_REASON_SUFFIX ? null : reasonSuffix,
+        })
+        .catch(() => {});
+    },
   });
 
   return (
     <form.AppForm form={form}>
       <Header>
-        <Heading as="h2">
-          {project ? 'Pause Data Category' : 'Pause All Projects'}
-        </Heading>
+        <Heading as="h2">Add Pause</Heading>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -168,7 +153,7 @@ function AddManualPauseModal({
 }
 
 export function openAddManualPauseModal(
-  props: Pick<AddManualPauseModalProps, 'onSuccess' | 'orgId' | 'project'>
+  props: Pick<AddManualPauseModalProps, 'orgId' | 'project'>
 ) {
   openModal(modalProps => <AddManualPauseModal {...modalProps} {...props} />);
 }

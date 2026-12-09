@@ -1,19 +1,28 @@
-import {useState} from 'react';
-import {useMutation} from '@tanstack/react-query';
+import {Fragment, useState} from 'react';
+import styled from '@emotion/styled';
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Link} from '@sentry/scraps/link';
+import {Pagination} from '@sentry/scraps/pagination';
 import {Table} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
-import {ResultGrid} from 'sentry/components/resultGrid';
+import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {Panel} from 'sentry/components/panels/panel';
+import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import type {Project} from 'sentry/types/project';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {fetchMutation} from 'sentry/utils/queryClient';
+import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
+import {getPaginationProps} from 'sentry/utils/pagination';
 
 import {openAddManualPauseModal} from 'admin/components/addManualPauseModal';
+import {
+  manualPausesApiOptions,
+  manualPausesQueryFilter,
+  removeManualPauseMutationOptions,
+} from 'admin/components/manualPauseQueries';
 import {getCategoryTitleFromApiName} from 'admin/utils';
 import type {ManualPause} from 'getsentry/types';
 
@@ -27,42 +36,20 @@ type ManualPausesTableProps = {
   project?: Pick<Project, 'id' | 'slug'>;
 };
 
-function getPauseUrl(orgId: string, pause: ManualPause) {
-  if (pause.project === null) {
-    return getApiUrl('/organizations/$organizationIdOrSlug/pause/', {
-      path: {organizationIdOrSlug: orgId},
-    });
-  }
-  return getApiUrl(
-    '/organizations/$organizationIdOrSlug/projects/$projectIdOrSlug/category-pauses/$category/',
-    {
-      path: {
-        organizationIdOrSlug: orgId,
-        projectIdOrSlug: pause.project.slug,
-        category: pause.category ?? '',
-      },
-    }
-  );
-}
-
-function describePause(pause: ManualPause) {
-  if (pause.project === null) {
-    return 'all data of every project';
-  }
-  return `${pause.category ? getCategoryTitleFromApiName(pause.category) : 'all data'} of ${pause.project.slug}`;
-}
-
 export function ManualPausesTable({orgId, project}: ManualPausesTableProps) {
-  // ResultGrid only fetches on mount, so a new key makes it show the changed pauses.
-  const [version, setVersion] = useState(0);
-  const reload = () => setVersion(v => v + 1);
+  const queryClient = useQueryClient();
+  const [cursor, setCursor] = useState<string | undefined>();
+
+  const {data, isPending, isError} = useQuery({
+    ...manualPausesApiOptions({orgId, projectId: project?.id, cursor}),
+    select: selectJsonWithHeaders,
+  });
 
   const removeMutation = useMutation({
-    mutationFn: (pause: ManualPause) =>
-      fetchMutation({method: 'DELETE', url: getPauseUrl(orgId, pause)}),
+    ...removeManualPauseMutationOptions(orgId),
     onSuccess: () => {
       toast.success('Pause removed. The change can take a few minutes to apply.');
-      reload();
+      queryClient.invalidateQueries(manualPausesQueryFilter(orgId));
     },
     onError: () => {
       toast.error('Failed to remove the pause.');
@@ -71,66 +58,86 @@ export function ManualPausesTable({orgId, project}: ManualPausesTableProps) {
 
   const confirmRemove = (pause: ManualPause) =>
     openConfirmModal({
-      message: `Start accepting ${describePause(pause)} again?`,
+      message:
+        pause.project === null
+          ? 'Start accepting all data of every project again?'
+          : `Start accepting ${getCategoryTitleFromApiName(pause.category ?? '')} of ${pause.project.slug} again?`,
       confirmText: 'Remove Pause',
       onConfirm: () => removeMutation.mutate(pause),
     });
 
   return (
-    <ResultGrid
-      key={`${project?.id}-${version}`}
-      inPanel
-      panelTitle="Ingestion Pauses"
-      path={`/_admin/customers/${orgId}/`}
-      endpoint={getApiUrl('/_admin/customers/$organizationIdOrSlug/pauses/', {
-        path: {organizationIdOrSlug: orgId},
-      })}
-      defaultParams={project ? {per_page: 10, project: project.id} : {per_page: 10}}
-      useQueryString={false}
-      buttonGroup={
-        <Button
-          size="sm"
-          onClick={() => openAddManualPauseModal({orgId, project, onSuccess: reload})}
-        >
-          {project ? 'Pause Data Category' : 'Pause All Projects'}
-        </Button>
-      }
-      columns={[
-        {key: 'project', label: 'Project'},
-        {key: 'category', label: 'Category'},
-        {key: 'reason', label: 'Reason'},
-        {key: 'since', label: 'Paused Since', align: 'right'},
-        {key: 'actions', label: 'Actions', hideLabel: true, align: 'right'},
-      ]}
-      columnsForRow={(row: ManualPause) => [
-        <Table.RowCell key="project">
-          {row.project === null ? (
-            'All projects'
-          ) : project ? (
-            row.project.slug
-          ) : (
-            <Link to={`/_admin/customers/${orgId}/projects/${row.project.slug}/`}>
-              {row.project.slug}
-            </Link>
-          )}
-        </Table.RowCell>,
-        <Table.RowCell key="category">
-          {row.category ? getCategoryTitleFromApiName(row.category) : 'All categories'}
-        </Table.RowCell>,
-        <Table.RowCell key="reason">{row.reason}</Table.RowCell>,
-        <Table.RowCell key="since" justify="end">
-          <DateTime date={row.dateCreated} />
-        </Table.RowCell>,
-        <Table.RowCell key="actions" justify="end">
-          <Button
-            size="xs"
-            disabled={removeMutation.isPending}
-            onClick={() => confirmRemove(row)}
-          >
-            Remove
+    <Fragment>
+      <Panel>
+        <PanelHeader hasButtons>
+          Ingestion Pauses
+          <Button size="sm" onClick={() => openAddManualPauseModal({orgId, project})}>
+            Add Pause
           </Button>
-        </Table.RowCell>,
-      ]}
-    />
+        </PanelHeader>
+        <PausesTable
+          aria-label="Ingestion Pauses"
+          header={
+            <Table.HeaderRow>
+              <Table.HeaderCell>Project</Table.HeaderCell>
+              <Table.HeaderCell>Category</Table.HeaderCell>
+              <Table.HeaderCell>Reason</Table.HeaderCell>
+              <Table.HeaderCell align="right">Paused Since</Table.HeaderCell>
+              <Table.HeaderCell aria-label="Actions" />
+            </Table.HeaderRow>
+          }
+        >
+          {isPending ? (
+            <Table.Empty>
+              <LoadingIndicator />
+            </Table.Empty>
+          ) : isError ? (
+            <Table.Error message="Failed to load the pauses." />
+          ) : data.json.length === 0 ? (
+            <Table.Empty>No pauses</Table.Empty>
+          ) : (
+            data.json.map(row => (
+              <Table.Row key={row.id}>
+                <Table.RowCell>
+                  {row.project === null ? (
+                    'All projects'
+                  ) : project ? (
+                    row.project.slug
+                  ) : (
+                    <Link to={`/_admin/customers/${orgId}/projects/${row.project.slug}/`}>
+                      {row.project.slug}
+                    </Link>
+                  )}
+                </Table.RowCell>
+                <Table.RowCell>
+                  {row.category
+                    ? getCategoryTitleFromApiName(row.category)
+                    : 'All categories'}
+                </Table.RowCell>
+                <Table.RowCell>{row.reason}</Table.RowCell>
+                <Table.RowCell justify="end">
+                  <DateTime date={row.dateCreated} />
+                </Table.RowCell>
+                <Table.RowCell justify="end">
+                  <Button
+                    size="xs"
+                    disabled={removeMutation.isPending}
+                    onClick={() => confirmRemove(row)}
+                  >
+                    Remove
+                  </Button>
+                </Table.RowCell>
+              </Table.Row>
+            ))
+          )}
+        </PausesTable>
+      </Panel>
+      <Pagination {...getPaginationProps(data?.headers.Link)} onCursor={setCursor} />
+    </Fragment>
   );
 }
+
+const PausesTable = styled(Table)`
+  border: none;
+  border-radius: 0 0 ${p => p.theme.radius.md} ${p => p.theme.radius.md};
+`;

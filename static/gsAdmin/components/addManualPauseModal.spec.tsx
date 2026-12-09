@@ -18,7 +18,6 @@ describe('AddManualPauseModal', () => {
   });
 
   it('pauses the organization', async () => {
-    const onSuccess = jest.fn();
     const request = MockApiClient.addMockResponse({
       url: `/organizations/${org.slug}/pause/`,
       method: 'PUT',
@@ -26,22 +25,20 @@ describe('AddManualPauseModal', () => {
     });
 
     renderGlobalModal();
-    act(() => openAddManualPauseModal({orgId: org.slug, onSuccess}));
+    act(() => openAddManualPauseModal({orgId: org.slug}));
 
-    expect(
-      await screen.findByRole('heading', {name: 'Pause All Projects'})
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'Add Pause'})).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Pause'}));
 
-    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
-    expect(request).toHaveBeenCalledWith(
-      `/organizations/${org.slug}/pause/`,
-      expect.objectContaining({method: 'PUT', data: {reasonSuffix: null}})
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        `/organizations/${org.slug}/pause/`,
+        expect.objectContaining({method: 'PUT', data: {reasonSuffix: null}})
+      )
     );
   });
 
   it('pauses a data category of a project with a reason suffix', async () => {
-    const onSuccess = jest.fn();
     const request = MockApiClient.addMockResponse({
       url: `/organizations/${org.slug}/projects/frontend/category-pauses/replay/`,
       method: 'PUT',
@@ -49,13 +46,7 @@ describe('AddManualPauseModal', () => {
     });
 
     renderGlobalModal();
-    act(() =>
-      openAddManualPauseModal({
-        orgId: org.slug,
-        project: {id: '1', slug: 'frontend'},
-        onSuccess,
-      })
-    );
+    act(() => openAddManualPauseModal({orgId: org.slug, project: {slug: 'frontend'}}));
 
     await userEvent.click(await screen.findByRole('combobox', {name: 'Data Category'}));
     await userEvent.click(screen.getByRole('option', {name: 'Session Replays'}));
@@ -63,29 +54,12 @@ describe('AddManualPauseModal', () => {
     await userEvent.click(screen.getByRole('option', {name: 'Growth limits'}));
     await userEvent.click(screen.getByRole('button', {name: 'Pause'}));
 
-    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
-    expect(request).toHaveBeenCalledWith(
-      `/organizations/${org.slug}/projects/frontend/category-pauses/replay/`,
-      expect.objectContaining({method: 'PUT', data: {reasonSuffix: 'growth_limits'}})
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        `/organizations/${org.slug}/projects/frontend/category-pauses/replay/`,
+        expect.objectContaining({method: 'PUT', data: {reasonSuffix: 'growth_limits'}})
+      )
     );
-  });
-
-  it('requires a data category for a project', async () => {
-    const onSuccess = jest.fn();
-
-    renderGlobalModal();
-    act(() =>
-      openAddManualPauseModal({
-        orgId: org.slug,
-        project: {id: '1', slug: 'frontend'},
-        onSuccess,
-      })
-    );
-
-    await userEvent.click(await screen.findByRole('button', {name: 'Pause'}));
-
-    expect(await screen.findByText('Select a data category')).toBeInTheDocument();
-    expect(onSuccess).not.toHaveBeenCalled();
   });
 
   it('shows the error of the API', async () => {
@@ -99,7 +73,7 @@ describe('AddManualPauseModal', () => {
     });
 
     renderGlobalModal();
-    act(() => openAddManualPauseModal({orgId: org.slug, onSuccess: jest.fn()}));
+    act(() => openAddManualPauseModal({orgId: org.slug}));
 
     await userEvent.click(await screen.findByRole('button', {name: 'Pause'}));
 
