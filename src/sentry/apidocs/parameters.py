@@ -445,16 +445,6 @@ class DeployParams:
 
 To find the deploys of code running in an environment, use `releaseEnvironment` instead.""",
     )
-    RELEASE_ENVIRONMENT = OpenApiParameter(
-        name="releaseEnvironment",
-        location="query",
-        required=False,
-        many=True,
-        type=str,
-        description="""Only return deploys of releases that are in these environments, whatever environment name each deploy was recorded under. A release is in an environment once an error, span or session of that release arrives from it, or a deploy of that release is recorded under that name. This is the same match as the `environment` parameter of "List an Organization's Releases", applied to the projects the request covers.
-
-Use this to find the deploys of code running in the environment of an issue or alert. Every deploy of a matching release is returned, including a deploy to another environment, so read each deploy's `environment` to see where it was recorded. A release that has sent nothing from the environment yet is not matched.""",
-    )
     START = OpenApiParameter(
         name="start",
         location="query",

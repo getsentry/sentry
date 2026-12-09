@@ -1,5 +1,6 @@
 from django.db.models import Exists, F, Model, OuterRef, QuerySet
 from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -37,6 +38,18 @@ from sentry.models.project import Project
 from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
 from sentry.models.releases.release_project import ReleaseProject
 from sentry.organizations.services.organization import RpcOrganization
+
+
+class OrganizationDeploysQuerySerializer(serializers.Serializer[dict[str, list[str]]]):
+    releaseEnvironment = serializers.ListField(
+        # Any environment name `environment` takes, including the empty name of events that
+        # report no environment.
+        child=serializers.CharField(allow_blank=True, trim_whitespace=False),
+        required=False,
+        help_text="""Only return deploys of releases that are in these environments, whatever environment name each deploy was recorded under. A release is in an environment once an error, span or session of that release arrives from it, or a deploy of that release is recorded under that name. This is the same match as the `environment` parameter of "List an Organization's Releases", applied to the projects the request covers.
+
+Use this to find the deploys of code running in the environment of an issue or alert. Every deploy of a matching release is returned, including a deploy to another environment, so read each deploy's `environment` to see where it was recorded. A release that has sent nothing from the environment yet is not matched.""",
+    )
 
 
 class DeployPaginator(DateTimePaginator):
@@ -86,7 +99,7 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
             GlobalParams.ORG_ID_OR_SLUG,
             OrganizationParams.PROJECT,
             DeployParams.ENVIRONMENT,
-            DeployParams.RELEASE_ENVIRONMENT,
+            OrganizationDeploysQuerySerializer,
             DeployParams.START,
             DeployParams.END,
             DeployParams.STATS_PERIOD,
@@ -151,7 +164,9 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
                 ]
             )
 
-        release_environments = set(request.GET.getlist("releaseEnvironment"))
+        query = OrganizationDeploysQuerySerializer(data=request.GET)
+        query.is_valid(raise_exception=True)
+        release_environments = set(query.validated_data.get("releaseEnvironment", []))
         if release_environments:
             environment_ids = dict(
                 Environment.objects.filter(

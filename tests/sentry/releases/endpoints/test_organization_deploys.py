@@ -229,6 +229,21 @@ class OrganizationDeploysTest(APITestCase):
         )
         assert [d["id"] for d in response.data] == [str(second.id), str(first.id)]
 
+    def test_release_environment_takes_the_empty_name(self) -> None:
+        # Events that report no environment arrive in the environment with the empty name.
+        no_environment = self.create_environment(name="", project=self.backend)
+        unnamed = self.create_release(
+            project=self.backend, version="backend@1.0.0", environments=[no_environment]
+        )
+        in_production = self.create_release(
+            project=self.backend, version="backend@2.0.0", environments=[self.production]
+        )
+        deploy = self.create_deploy(unnamed, self.staging, before_now(hours=2))
+        self.create_deploy(in_production, self.production, before_now(hours=1))
+
+        response = self.get_success_response(self.organization.slug, releaseEnvironment="")
+        assert [d["id"] for d in response.data] == [str(deploy.id)]
+
     def test_release_environment_includes_deploys_recorded_under_the_name(self) -> None:
         # Creating a deploy ties its release to the deploy's environment, so a deploy recorded
         # under the name is matched before any event of the release arrives.
