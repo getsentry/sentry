@@ -67,6 +67,8 @@ interface ThinkingBlockProps {
   startTime: Date;
   title: string;
   children?: React.ReactNode;
+  /** Initial expanded state. Defaults to expanded while thinking is active. */
+  defaultExpanded?: boolean;
   endTime?: Date;
   /**
    * Whether to lead the title with the Seer icon. Turn it off when the block
@@ -81,20 +83,20 @@ export function ThinkingBlock({
   startTime,
   endTime,
   children,
+  defaultExpanded,
   showIcon = true,
 }: ThinkingBlockProps) {
   const {t} = useTranslation();
   const elapsed = useElapsedTime(startTime, endTime);
   const isActive = !endTime;
-  // ponytail: null = no user interaction, falls through to isActive default
-  const [override, setOverride] = useState<boolean | null>(null);
-
-  useEffect(() => {
+  const [override, setOverride] = useState<boolean | null>(defaultExpanded ?? null);
+  const [wasActive, setWasActive] = useState(isActive);
+  if (wasActive !== isActive) {
+    setWasActive(isActive);
     if (!isActive) {
-      // oxlint-disable-next-line react/set-state-in-effect
       setOverride(null);
     }
-  }, [isActive]);
+  }
 
   const titleRef = useRef<HTMLSpanElement>(null);
   const baseTitle = title.replace(/[.…\s]+$/u, '');

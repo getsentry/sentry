@@ -223,7 +223,6 @@ class DataExportQuerySerializer(serializers.Serializer[dict[str, Any]]):
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
         organization = self.context["organization"]
-        has_metrics = self.context["has_metrics"]
         query_info = data["query_info"]
 
         # Validate the project field, if provided
@@ -258,7 +257,6 @@ class DataExportQuerySerializer(serializers.Serializer[dict[str, Any]]):
                 config = QueryBuilderConfig(
                     auto_fields=True,
                     auto_aggregations=True,
-                    has_metrics=has_metrics,
                 )
                 if dataset == "errors":
                     query_builder_cls = ErrorsQueryBuilder
@@ -409,7 +407,6 @@ class DataExportEndpoint(OrganizationEndpoint):
                     request=request, organization=organization, project_ids=project_query
                 ),
                 "get_projects": lambda: self.get_projects(request, organization),
-                "has_metrics": True,
                 "user": request.user,
             },
         )

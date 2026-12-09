@@ -100,4 +100,5 @@ const StyledLink = styled(Link)`
   }
 `;
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default memo(ProjectBadge);

@@ -85,6 +85,20 @@ _LINK_REGEXES = {
 }
 
 
+class ParsedSlackWorkObject(TypedDict):
+    """
+    What a link or `external_ref` points at, parsed without any lookups so the control silo can
+    route on it too. Unverified: the organization may not exist or be installed, and the object
+    may not belong to it. Use `SlackWorkObject` for anything beyond routing.
+    """
+
+    link_type: SlackWorkObjectLinkType
+    # A URL carries the slug, an `external_ref` the id; the other is None.
+    organization_slug: str | None
+    organization_id: int | None
+    object_id: str
+
+
 class SlackWorkObject(TypedDict):
     """A Work Object whose organization and object have been checked against the integration."""
 
@@ -135,23 +149,21 @@ def _validate_work_object(
     return SlackWorkObject(link_type=link_type, organization=organization, object_id=object_id)
 
 
-def parse_work_object_url(url: str) -> tuple[SlackWorkObjectLinkType, str, str] | None:
-    """
-    The (link type, organization slug, object id) a link points at, without any lookups, so the
-    control silo can route on it too.
-    """
+def parse_work_object_url(url: str) -> ParsedSlackWorkObject | None:
     for link_type, regexes in _LINK_REGEXES.items():
         for regex in regexes:
             if match := regex.match(url):
-                return link_type, match["org_slug"], match["id"]
+                return ParsedSlackWorkObject(
+                    link_type=link_type,
+                    organization_slug=match["org_slug"],
+                    organization_id=None,
+                    object_id=match["id"],
+                )
     return None
 
 
-def parse_external_ref(external_ref: Any) -> tuple[SlackWorkObjectLinkType, int, str] | None:
-    """
-    The (link type, organization id, object id) from a `create_external_ref` value, without any
-    lookups, so the control silo can route on it too.
-    """
+def parse_external_ref(external_ref: Any) -> ParsedSlackWorkObject | None:
+    """Parses a `create_external_ref` value."""
     if not isinstance(external_ref, dict):
         return None
     organization_id, _, object_id = str(external_ref.get("id", "")).partition(":")
@@ -161,39 +173,40 @@ def parse_external_ref(external_ref: Any) -> tuple[SlackWorkObjectLinkType, int,
         return None
     if not organization_id.isdigit() or not object_id:
         return None
-    return link_type, int(organization_id), object_id
+    return ParsedSlackWorkObject(
+        link_type=link_type,
+        organization_slug=None,
+        organization_id=int(organization_id),
+        object_id=object_id,
+    )
+
+
+def _verify(
+    parsed: ParsedSlackWorkObject | None, integration: Integration | RpcIntegration
+) -> SlackWorkObject | None:
+    if parsed is None:
+        return None
+    return _validate_work_object(
+        link_type=parsed["link_type"],
+        object_id=parsed["object_id"],
+        organization=_validate_organization(
+            integration=integration,
+            organization_slug=parsed["organization_slug"],
+            organization_id=parsed["organization_id"],
+        ),
+    )
 
 
 def get_work_object_from_url(
     *, url: str, integration: Integration | RpcIntegration
 ) -> SlackWorkObject | None:
-    parsed = parse_work_object_url(url)
-    if parsed is None:
-        return None
-    link_type, organization_slug, object_id = parsed
-    return _validate_work_object(
-        link_type=link_type,
-        object_id=object_id,
-        organization=_validate_organization(
-            integration=integration, organization_slug=organization_slug
-        ),
-    )
+    return _verify(parse_work_object_url(url), integration)
 
 
 def get_work_object_from_external_ref(
     *, external_ref: Any, integration: Integration | RpcIntegration
 ) -> SlackWorkObject | None:
-    parsed = parse_external_ref(external_ref)
-    if parsed is None:
-        return None
-    link_type, organization_id, object_id = parsed
-    return _validate_work_object(
-        link_type=link_type,
-        object_id=object_id,
-        organization=_validate_organization(
-            integration=integration, organization_id=organization_id
-        ),
-    )
+    return _verify(parse_external_ref(external_ref), integration)
 
 
 def create_external_ref(

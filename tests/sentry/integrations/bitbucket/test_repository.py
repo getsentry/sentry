@@ -237,9 +237,8 @@ class BitbucketRepositoryProviderTest(TestCase):
             },
         )
 
-    def add_changes_responses(self, sha: str, files: list[dict[str, object]]) -> None:
-        responses.add(responses.GET, f"{self.api_url}/diffstat/{sha}", json={"values": files})
-        responses.add(responses.GET, f"{self.api_url}/diff/{sha}", body=COMMIT_DIFF_PATCH)
+    def add_diff_response(self, sha: str, diff: bytes) -> None:
+        responses.add(responses.GET, f"{self.api_url}/diff/{sha}", body=diff)
 
     def commit_data(self, sha: str, patch_set: list[dict[str, str]]) -> dict[str, object]:
         return {
@@ -269,43 +268,33 @@ class BitbucketRepositoryProviderTest(TestCase):
     @responses.activate
     def test_compare_commits_with_scm_recent(self) -> None:
         self.add_commits_response("c2", ["c2", "c1"], pagelen=10)
-        self.add_changes_responses(
+        self.add_diff_response(
             "c2",
-            [
-                {
-                    "status": "modified",
-                    "old": {"path": "README.md"},
-                    "new": {"path": "README.md"},
-                    "lines_added": 1,
-                    "lines_removed": 1,
-                },
-                {
-                    "status": "renamed",
-                    "old": {"path": "a.py"},
-                    "new": {"path": "b.py"},
-                    "lines_added": 0,
-                    "lines_removed": 0,
-                },
-            ],
+            COMMIT_DIFF_PATCH
+            + b"""
+diff --git a/a.py b/b.py
+similarity index 100%
+rename from a.py
+rename to b.py
+""",
         )
-        self.add_changes_responses(
+        self.add_diff_response(
             "c1",
-            [
-                {
-                    "status": "added",
-                    "old": None,
-                    "new": {"path": "new.py"},
-                    "lines_added": 3,
-                    "lines_removed": 0,
-                },
-                {
-                    "status": "removed",
-                    "old": {"path": "old.py"},
-                    "new": None,
-                    "lines_added": 0,
-                    "lines_removed": 3,
-                },
-            ],
+            b"""diff --git a/new.py b/new.py
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/new.py
+@@ -0,0 +1 @@
++print("new")
+diff --git a/old.py b/old.py
+deleted file mode 100644
+index 2222222..0000000
+--- a/old.py
++++ /dev/null
+@@ -1 +0,0 @@
+-print("old")
+""",
         )
 
         res = self.provider.compare_commits(self.repo, None, "c2")
@@ -323,7 +312,7 @@ class BitbucketRepositoryProviderTest(TestCase):
     @responses.activate
     def test_compare_commits_with_scm_range(self) -> None:
         self.add_commits_response("c3", ["c3", "c2", "c1"], pagelen=90)
-        self.add_changes_responses("c3", [])
+        self.add_diff_response("c3", b"")
 
         res = self.provider.compare_commits(self.repo, "c2", "c3")
 

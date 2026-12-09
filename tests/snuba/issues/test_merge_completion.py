@@ -250,7 +250,11 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         assert not advance_if_events_moved(operation)
         operation.refresh_from_db()
         assert operation.status == OperationStatus.WAITING_FOR_SNUBA
-        with freeze_time(cutoff + timedelta(hours=25)):
+        with freeze_time(cutoff + timedelta(hours=72, seconds=-1)):
+            poll_issue_merge_operation("unmerge", operation.id, operation.project_id)
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.WAITING_FOR_SNUBA
+        with freeze_time(cutoff + timedelta(hours=72)):
             poll_issue_merge_operation("unmerge", operation.id, operation.project_id)
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
