@@ -35,6 +35,13 @@ def _model(alias: str, **overrides: object) -> dict[str, object]:
 
 
 class SeerModelsTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        # We report a mistake once per option value, so each test starts without that memory.
+        self.enterContext(
+            patch("sentry.seer.agent.model_selection._parsed_chat_model_options", None)
+        )
+
     def test_offers_no_models_by_default(self) -> None:
         assert get_seer_models().models == ()
         assert get_default_chat_model_selection() is None
@@ -107,6 +114,26 @@ class SeerModelsTest(TestCase):
             "seer.chat_models.duplicate_successor",
             extra={"alias": "old-1", "option": "seer.chat.models"},
         )
+
+    @patch("sentry.seer.agent.model_selection.logger")
+    def test_reports_each_mistake_once_per_option_value(self, mock_logger: MagicMock) -> None:
+        with override_options(
+            {
+                "seer.chat.models": [_model("good-1"), "not-an-entry"],
+                "seer.chat.default-selection": {"model": "gone-1", "reasoning_effort": "low"},
+            }
+        ):
+            for _ in range(3):
+                get_seer_models()
+                get_default_chat_model_selection()
+        assert [call.args[0] for call in mock_logger.error.call_args_list] == [
+            "seer.chat_models.invalid_entry",
+            "seer.chat_models.default_not_offered",
+        ]
+
+        with override_options({"seer.chat.models": [_model("good-1"), "another-bad-entry"]}):
+            get_seer_models()
+        assert mock_logger.error.call_count == 3
 
     def test_default_selection_comes_from_its_option(self) -> None:
         with override_options(
