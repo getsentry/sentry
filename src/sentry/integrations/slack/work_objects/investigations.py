@@ -372,6 +372,7 @@ def build_investigation_entity(
     """
     binding, run = _latest_workflow(notebook)
     next_step = get_next_step(binding=binding) if app_unfurl_url else None
+    status = get_status(notebook=notebook, run=run)
     return build_entity(
         organization=notebook.organization,
         object_id=str(notebook.id),
@@ -385,7 +386,7 @@ def build_investigation_entity(
         if run
         else notebook.date_updated,
         fields=IncidentEntityFields(
-            status=EntityStringField(value=get_status(notebook=notebook, run=run))
+            status=EntityStringField(value=status, tag_color=STATUS_COLORS[status])
         ),
         custom_fields=[
             # Slack labels the standard description field, so the summary is a custom field.

@@ -175,7 +175,7 @@ class BuildInvestigationEntityTest(TestCase):
                         max(run.date_updated, self.notebook.date_updated).timestamp()
                     ),
                 },
-                "fields": {"status": {"value": "Complete"}},
+                "fields": {"status": {"value": "Complete", "tag_color": "blue"}},
                 "custom_fields": [
                     {
                         "key": "summary",
@@ -298,7 +298,7 @@ class BuildInvestigationEntityTest(TestCase):
         self.notebook.update(summary=None)
         payload = self.payload()
 
-        assert payload["fields"] == {"status": {"value": "Draft"}}
+        assert payload["fields"] == {"status": {"value": "Draft", "tag_color": "gray"}}
         # slack_sdk leaves empty lists out of the payload.
         assert "custom_fields" not in payload
         assert payload["display_order"] == ["status"]
