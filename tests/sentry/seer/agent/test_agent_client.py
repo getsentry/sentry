@@ -104,7 +104,9 @@ class TestSeerAgentClient(TestCase):
         run = client.start_run("Test query")
 
         assert run.seer_run_state_id == 123
-        mock_collect_context.assert_called_once_with(self.user, self.organization, request=None)
+        mock_collect_context.assert_called_once_with(
+            self.user, self.organization, request=None, include_scm_providers=False
+        )
         assert mock_post.called
         body = mock_post.call_args[0][0]
         assert body["agent_run_options"]["enable_assisted_query_code_mode"] is False
@@ -319,8 +321,27 @@ class TestSeerAgentClient(TestCase):
         run_id = client.start_run("Test query", request=request).seer_run_state_id
 
         assert run_id == 123
-        mock_collect_context.assert_called_once_with(self.user, self.organization, request=request)
+        mock_collect_context.assert_called_once_with(
+            self.user, self.organization, request=request, include_scm_providers=False
+        )
         assert mock_post.called
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
+    @patch("sentry.seer.agent.client.collect_user_org_context")
+    def test_start_run_collects_scm_providers_when_it_can_ask_to_connect_scm(
+        self, mock_collect_context: MagicMock, mock_post: MagicMock, mock_access: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_collect_context.return_value = {"user_id": self.user.id}
+        mock_post.return_value = self._mock_run_response()
+
+        client = SeerAgentClient(self.organization, self.user, enable_scm_connect_prompt=True)
+        client.start_run("Test query")
+
+        mock_collect_context.assert_called_once_with(
+            self.user, self.organization, request=None, include_scm_providers=True
+        )
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")

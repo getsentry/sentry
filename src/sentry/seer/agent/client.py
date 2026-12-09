@@ -419,7 +419,12 @@ class SeerAgentClient:
         if bool(artifact_schema) != bool(artifact_key):
             raise ValueError("artifact_key and artifact_schema must be provided together")
 
-        user_org_context = collect_user_org_context(self.user, self.organization, request=request)
+        user_org_context = collect_user_org_context(
+            self.user,
+            self.organization,
+            request=request,
+            include_scm_providers=self.enable_scm_connect_prompt,
+        )
 
         agent_run_options: dict[str, Any] = {
             "enable_coding": self.enable_coding,

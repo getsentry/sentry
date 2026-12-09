@@ -16,6 +16,7 @@ from typing import Any, Literal, NotRequired, TypedDict
 import orjson
 from django.conf import settings
 from django.db import router, transaction
+from django.db.models import Count
 from django.http import HttpRequest
 from django.utils.timezone import now
 from rest_framework.request import Request
@@ -40,7 +41,12 @@ from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.autofix.utils import bulk_read_preferences_from_sentry_db
 from sentry.seer.models import SeerApiError, SeerUnavailableError
 from sentry.seer.models.run import SeerRun, SeerRunMirrorStatus, SeerRunType
-from sentry.seer.seer_setup import has_seer_access_with_detail
+from sentry.seer.scm_connect import (
+    get_seer_scm_integrations,
+    openable_repositories,
+    scm_account_path,
+)
+from sentry.seer.seer_setup import get_supported_scm_providers, has_seer_access_with_detail
 from sentry.seer.signed_seer_api import SeerViewerContext, make_signed_seer_api_request
 from sentry.users.services.user_option import user_option_service
 from sentry.users.services.user_option.service import get_option_from_list
@@ -75,6 +81,14 @@ class UserOrgContextProject(TypedDict):
     repos: list[dict[str, Any]]
 
 
+class UserOrgContextScmProvider(TypedDict):
+    """A source control account connected to the organization."""
+
+    provider: str
+    name: str
+    repo_count: int
+
+
 class UserOrgContext(TypedDict):
     org_slug: str
     user_id: NotRequired[int]
@@ -85,6 +99,7 @@ class UserOrgContext(TypedDict):
     user_teams: NotRequired[list[UserOrgContextTeam]]
     user_projects: NotRequired[list[UserOrgContextProject]]
     all_org_projects: NotRequired[list[UserOrgContextProject]]
+    scm_providers: NotRequired[list[UserOrgContextScmProvider]]
 
 
 class AgentChatRequest(TypedDict):
@@ -423,17 +438,49 @@ def has_seer_agent_access_with_detail(
     return True, None
 
 
+def _collect_scm_providers(organization: Organization) -> list[UserOrgContextScmProvider]:
+    """The source control accounts Seer can open repositories from, most repositories first."""
+    providers = get_supported_scm_providers(organization)
+    integrations = get_seer_scm_integrations(organization.id, providers)
+    if not integrations:
+        return []
+    repo_counts = {
+        row["integration_id"]: row["repo_count"]
+        for row in openable_repositories(organization.id, providers)
+        .filter(integration_id__in=[integration.id for integration in integrations])
+        .values("integration_id")
+        .annotate(repo_count=Count("id"))
+    }
+    scm_providers = [
+        UserOrgContextScmProvider(
+            provider=integration.provider,
+            name=scm_account_path(integration),
+            repo_count=repo_counts.get(integration.id, 0),
+        )
+        for integration in integrations
+    ]
+    return sorted(
+        # A GitLab integration that never recorded its group's URL has no path to name it by.
+        (scm for scm in scm_providers if scm["name"]),
+        key=lambda scm: (-scm["repo_count"], scm["name"]),
+    )
+
+
 def collect_user_org_context(
     user: RequestPrincipal | None,
     organization: Organization,
     request: HttpRequest | Request | None = None,
     *,
     include_projects_and_teams: bool = True,
+    include_scm_providers: bool = False,
     priority_project_repo_ids: Collection[int] = (),
 ) -> UserOrgContext:
-    """Collect sender context and optionally the organization's projects and teams."""
+    """Collect sender context and optionally the organization's projects, teams and SCM accounts."""
     context = UserOrgContext(org_slug=organization.slug)
     sender = acting_user(user) if user is not None else None
+
+    if include_scm_providers:
+        context["scm_providers"] = _collect_scm_providers(organization)
 
     if include_projects_and_teams:
         all_projects = Project.objects.filter(
