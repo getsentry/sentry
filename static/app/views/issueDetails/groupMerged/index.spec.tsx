@@ -1,7 +1,9 @@
+import {QueryClientProvider} from '@tanstack/react-query';
 import {DetailedEventsFixture} from 'sentry-fixture/events';
 import {GroupFixture} from 'sentry-fixture/group';
 import {ProjectFixture} from 'sentry-fixture/project';
 
+import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {
   act,
   cleanup,
@@ -83,11 +85,25 @@ describe('GroupMergedView', () => {
       },
     ];
     MockApiClient.addMockResponse({url: hashesUrl, body: pending});
-    const view = () => render(<GroupMergedView project={project} groupId={group.id} />);
+    const queryClient = makeTestQueryClient();
+    const view = () =>
+      render(
+        <QueryClientProvider client={queryClient}>
+          <GroupMergedView project={project} groupId={group.id} />
+        </QueryClientProvider>
+      );
     const first = view();
     expect(await screen.findByText('Being unmerged')).toBeInTheDocument();
     first.unmount();
+    const failedRefetch = MockApiClient.addMockResponse({
+      url: hashesUrl,
+      statusCode: 503,
+    });
     const second = view();
+    await waitFor(() => {
+      expect(failedRefetch).toHaveBeenCalledTimes(1);
+      expect(queryClient.isFetching()).toBe(0);
+    });
     expect(await screen.findByText('Being merged')).toBeInTheDocument();
     expect(screen.getByText('Being unmerged')).toBeInTheDocument();
     expect(
@@ -108,11 +124,13 @@ describe('GroupMergedView', () => {
     second.unmount();
     MockApiClient.addMockResponse({url: hashesUrl, body: mergedFingerprints});
     view();
-    expect(
-      await screen.findByRole('checkbox', {
-        name: `Select fingerprint ${mergedFingerprints[0]!.id}`,
-      })
-    ).toBeEnabled();
+    await waitFor(() =>
+      expect(
+        screen.getByRole('checkbox', {
+          name: `Select fingerprint ${mergedFingerprints[0]!.id}`,
+        })
+      ).toBeEnabled()
+    );
     expect(screen.queryByText('Being unmerged')).not.toBeInTheDocument();
     expect(screen.queryByText('Being merged')).not.toBeInTheDocument();
   });
@@ -129,8 +147,8 @@ describe('GroupMergedView', () => {
         jest.useRealTimers();
       }
     });
-    it('clears the pending label when a poll sees that the move has finished', async () => {
-      MockApiClient.addMockResponse({
+    it('fetches the hashes once while the view stays open', async () => {
+      const getHashes = MockApiClient.addMockResponse({
         url: hashesUrl,
         body: [
           {...mergedFingerprints[0], pendingOperation: {kind: 'merge', id: '9'}},
@@ -139,17 +157,18 @@ describe('GroupMergedView', () => {
       });
       render(<GroupMergedView project={project} groupId={group.id} />);
       expect(await screen.findByText('Being merged')).toBeInTheDocument();
-      MockApiClient.addMockResponse({url: hashesUrl, body: mergedFingerprints});
-      await act(() => jest.advanceTimersByTimeAsync(30_000));
-      await waitFor(() =>
-        expect(screen.queryByText('Being merged')).not.toBeInTheDocument()
-      );
-      expect(
-        screen.getByRole('checkbox', {
-          name: `Select fingerprint ${mergedFingerprints[0]!.id}`,
-        })
-      ).toBeEnabled();
+      await act(() => jest.advanceTimersByTimeAsync(60_000));
+      expect(getHashes).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('shows the loading error when the first request fails', async () => {
+    MockApiClient.addMockResponse({url: hashesUrl, statusCode: 503});
+    render(<GroupMergedView project={project} groupId={group.id} />);
+
+    expect(
+      await screen.findByText('Unable to load merged events, please try again later')
+    ).toBeInTheDocument();
   });
 
   it('renders merged groups', async () => {

@@ -224,7 +224,7 @@ export function useGroupMergedHashes({
   const [cursor] = useMergedCursor();
   const {
     data,
-    isError,
+    isLoadingError,
     isPending: isLoading,
     refetch,
   } = useQuery({
@@ -236,16 +236,13 @@ export function useGroupMergedHashes({
         staleTime: 30_000,
       }
     ),
-    refetchInterval: query =>
-      query.state.data?.json.some(row => row.latestEvent && row.pendingOperation)
-        ? 30_000
-        : false,
+    refetchOnMount: 'always',
     retry: false,
     select: selectJsonWithHeaders,
   });
 
   return {
-    error: isError,
+    error: isLoadingError,
     fingerprints: data?.json ?? [],
     loading: isLoading,
     pageLinks: data?.headers.Link,
