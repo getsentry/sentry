@@ -14,7 +14,14 @@ from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.investigations.services.workflow_report import get_participants
-from sentry.investigations.types import PARTICIPANTS_NODE
+from sentry.investigations.types import (
+    BROAD_SCAN_NODE,
+    JUDGE_NODE,
+    NEXT_STEPS_NODE,
+    PARTICIPANTS_NODE,
+    REPORT_READY_NODE,
+    SKEPTIC_NODE,
+)
 from sentry.notebooks.models import Notebook, NotebookStatus, NotebookWorkflowRun
 from sentry.notifications.platform.inbox import create_inbox_items
 from sentry.notifications.platform.templates.seer import SeerInvestigationNextStep
@@ -24,18 +31,17 @@ from sentry.seer.entrypoints.slack.investigation import (
     reply_with_next_steps,
     update_investigation_work_object,
 )
+from sentry.seer.entrypoints.slack.investigation_alert import (
+    get_alert_lines,
+    post_investigation_alert,
+    send_alert_replies,
+)
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 from sentry.users.services.user.service import user_service
 
 logger = logging.getLogger(__name__)
 
-REPORT_READY_NODE = "notebook/metadata"
-NEXT_STEPS_NODE = "notebook/next_steps"
-JUDGE_NODE = "judge"
-BROAD_SCAN_NODE = "broad_scan"
-# Anomaly verification's last step. Its final_verdict is the verdict after the skeptic's attack.
-SKEPTIC_NODE = "verdict_skeptic"
 HYPOTHESIS_KEY_PREFIX = "hypothesis-"
 # The input type of the investigations anomaly detection starts.
 ANOMALY_INPUT_TYPE = "anomaly"
@@ -168,6 +174,71 @@ def handle_workflow_run_events(run_id: int) -> None:
             handled_at=timezone.now()
         )
     succeeded = _get_succeeded_nodes(events)
+    handle_alert_events(run_id=run_id, succeeded=succeeded)
+
+
+def handle_alert_events(*, run_id: int, succeeded: set[str]) -> None:
+    if JUDGE_NODE in succeeded:
+        announce_investigation_alert.delay(run_id)
+    if succeeded & {PARTICIPANTS_NODE, NEXT_STEPS_NODE}:
+        send_investigation_alert_replies.delay(run_id)
+    if PARTICIPANTS_NODE in succeeded:
+        record_participant_inbox_items.delay(run_id)
+
+
+@instrumented_task(
+    name="sentry.investigations.tasks.announce_investigation_alert",
+    namespace=seer_tasks,
+    at_most_once=True,
+)
+def announce_investigation_alert(run_id: int) -> None:
+    if _is_verified_noise(run_id) or get_alert_lines(run_id) is None:
+        return
+    found = _get_investigation(run_id)
+    if found is None:
+        return
+    run, investigation = found
+    organization = run.organization
+    channel_id = _get_alert_channel(run)
+    if not channel_id:
+        return
+    integrations = integration_service.get_integrations(
+        organization_id=organization.id,
+        providers=[IntegrationProviderSlug.SLACK_STAGING.value],
+        status=ObjectStatus.ACTIVE,
+        org_integration_status=ObjectStatus.ACTIVE,
+    )
+    if not integrations:
+        logger.info(
+            "investigations.investigation_alert.no_slack_integration",
+            extra={"run_id": run_id, "organization_id": organization.id},
+        )
+        return
+    post_investigation_alert(
+        investigation=investigation,
+        run=run,
+        integration_id=min(integration.id for integration in integrations),
+        channel_id=channel_id,
+    )
+    send_investigation_alert_replies.delay(run_id)
+
+
+@instrumented_task(
+    name="sentry.investigations.tasks.send_investigation_alert_replies",
+    namespace=seer_tasks,
+    at_most_once=True,
+)
+def send_investigation_alert_replies(run_id: int) -> None:
+    found = _get_investigation(run_id)
+    if found is None:
+        return
+    run, investigation = found
+    send_alert_replies(investigation=investigation, run=run)
+
+
+# Not called for now: handle_alert_events replaces it while we try the Slack alert. Kept so that
+# reverting is calling this from handle_workflow_run_events again.
+def handle_card_events(*, run_id: int, succeeded: set[str]) -> None:
     if (
         (JUDGE_NODE in succeeded and _get_judged_alert(run_id))
         or (REPORT_READY_NODE in succeeded and _has_supported_primary_hypothesis(run_id))
