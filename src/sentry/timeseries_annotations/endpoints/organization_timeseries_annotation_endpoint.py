@@ -143,38 +143,6 @@ class TimeseriesAnnotationResponse(TypedDict):
     ]
 
 
-class TimeseriesAnnotationKeysetPage(TypedDict):
-    """The response shape when pageSize or a per-source cursor is sent."""
-
-    data: Annotated[
-        list[TimeseriesAnnotationResponse],
-        ApiDescription("Annotations and releases on this page, in list order."),
-    ]
-    annotationCursor: NotRequired[
-        Annotated[
-            str,
-            ApiDescription(
-                "Pass back as annotationCursor, with the same sort and pin, for the next page of "
-                "stored annotations. Omitted when that source is finished."
-            ),
-        ]
-    ]
-    releaseCursor: NotRequired[
-        Annotated[
-            str,
-            ApiDescription(
-                "Pass back as releaseCursor, with the same sort and pin, for the next page of "
-                "releases. Omitted when that source is finished."
-            ),
-        ]
-    ]
-
-
-TimeseriesAnnotationListResponse = (
-    list[TimeseriesAnnotationResponse] | TimeseriesAnnotationKeysetPage
-)
-
-
 @extend_schema(tags=["Timeseries Annotations"])
 @cell_silo_endpoint
 class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
@@ -203,7 +171,7 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
                 required=False,
                 many=True,
                 type=int,
-                description="Limit stored annotations to these projects. Org-wide annotations always show. Does not filter releases.",
+                description="Limit the list to these projects. Org-wide annotations always show. Releases are scoped to these projects too.",
             ),
             OpenApiParameter(
                 name="scope",
@@ -235,7 +203,7 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
                 required=False,
                 type=str,
                 enum=("timestamp", "-timestamp", "annotationType", "-annotationType"),
-                description="Order by this attribute, with a leading - for descending. Defaults to timestamp. Send the same value with the cursors.",
+                description="Order by this attribute, with a leading - for descending. Defaults to timestamp.",
             ),
             OpenApiParameter(
                 name="pin",
@@ -243,33 +211,12 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
                 required=False,
                 type=str,
                 enum=("pinned",),
-                description="Send pin=pinned to list pinned annotations first. Send the same value with the cursors.",
-            ),
-            OpenApiParameter(
-                name="pageSize",
-                location="query",
-                required=False,
-                type=int,
-                description="Read one merged page of at most this many rows, instead of the single keyset cursor. Returns per-source cursors.",
-            ),
-            OpenApiParameter(
-                name="annotationCursor",
-                location="query",
-                required=False,
-                type=str,
-                description="From a previous page. Reads the next page of stored annotations.",
-            ),
-            OpenApiParameter(
-                name="releaseCursor",
-                location="query",
-                required=False,
-                type=str,
-                description="From a previous page. Reads the next page of releases.",
+                description="Send pin=pinned to list pinned annotations first.",
             ),
         ],
         responses={
             200: inline_sentry_response_serializer(
-                "TimeseriesAnnotationListResponse", TimeseriesAnnotationListResponse
+                "TimeseriesAnnotationListResponse", list[TimeseriesAnnotationResponse]
             ),
             400: RESPONSE_BAD_REQUEST,
             401: RESPONSE_UNAUTHORIZED,
@@ -279,19 +226,15 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
     )
     def get(
         self, request: Request, organization: Organization
-    ) -> Response[TimeseriesAnnotationListResponse]:
+    ) -> Response[list[TimeseriesAnnotationResponse]]:
         """
         List an organization's timeseries annotations overlapping a time window.
 
-        ``pageSize``, ``annotationCursor``, or ``releaseCursor`` reads one limited
-        slice from each source and merges that page. A request with none of those
-        params keeps the single ``cursor``.
-
-        ``sort`` is ``timestamp`` or ``annotationType``, with a leading ``-`` for
-        descending. The default is ``timestamp``. ``pin=pinned`` leads with pinned
-        rows, the same idea as dashboards' ``pin=favorites``. Without ``pin``, the
-        pinned flag does not change order. Pinned rows still use the same filters
-        and the same page.
+        Returns stored annotations and release markers, ordered by ``sort`` and paged
+        with the ``cursor`` header. ``sort`` is ``timestamp`` or ``annotationType``,
+        with a leading ``-`` for descending, and defaults to ``timestamp``.
+        ``pin=pinned`` leads with pinned annotations; without it, the pinned flag does
+        not change order.
         """
         if not features.has(
             "organizations:timeseries-annotations", organization, actor=request.user
