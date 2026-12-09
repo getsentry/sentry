@@ -878,7 +878,8 @@ register(
 )
 # Drops every Forge issue-updated event with a 202, before the invocation token is checked.
 # Unlike the shed-inbound killswitch, it leaves the Connect webhook alone. Integrations that
-# take Forge events (see above) get no inbound sync while it's on, so unlist them first.
+# take Forge events get no inbound sync while it's on: listed ones (unlist them first) and
+# Forge-only ones, which have no Connect webhook to fall back to.
 register(
     "jira.forge.issue-events-dropped",
     type=Bool,

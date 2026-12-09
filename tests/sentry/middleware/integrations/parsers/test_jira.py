@@ -409,6 +409,12 @@ class JiraForgeIssueUpdatedParserTest(TestCase):
         mock_verify.assert_not_called()
         assert_no_webhook_payloads()
 
+    def test_shed_for_one_integration_answers_202(self, mock_verify: MagicMock) -> None:
+        shed = [{"provider": "jira", "integration_id": str(self.integration.id)}]
+        with override_options({SHED_INBOUND_KILLSWITCH: shed}):
+            assert self.post(mock_verify).status_code == 202
+        assert_no_webhook_payloads()
+
     @override_settings(SENTRY_SUBNET_SECRET="")
     def test_asks_forge_to_retry_when_it_cannot_sign(self, mock_verify: MagicMock) -> None:
         assert self.post(mock_verify).status_code == 503
