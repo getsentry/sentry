@@ -42,3 +42,11 @@ export interface ServiceAccountTokenInput {
   name: string;
   scopes: string[];
 }
+
+/** An application authorized over OAuth to act as the service account. */
+export interface ServiceAccountOAuthApplication {
+  dateAuthorized: string;
+  id: string;
+  name: string;
+  scopes: string[];
+}
