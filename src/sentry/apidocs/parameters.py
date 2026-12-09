@@ -435,6 +435,26 @@ The six session-based values only work with `flatten=1`, and return a 400 withou
 
 
 class DeployParams:
+    ENVIRONMENT = OpenApiParameter(
+        name="environment",
+        location="query",
+        required=False,
+        many=True,
+        type=str,
+        description="""Only return deploys recorded under these environment names. A deploy's environment is the name that was sent when the deploy was created, and it can differ from the environment on the events of the same code. For example, a deploy can be recorded under `vercel-production` while its events report `production`.
+
+To find the deploys of code running in an environment, use `releaseEnvironment` instead.""",
+    )
+    RELEASE_ENVIRONMENT = OpenApiParameter(
+        name="releaseEnvironment",
+        location="query",
+        required=False,
+        many=True,
+        type=str,
+        description="""Only return deploys of releases that are in these environments, whatever environment name each deploy was recorded under. A release is in an environment once an error, span or session of that release arrives from it, or a deploy of that release is recorded under that name. This is the same match as the `environment` parameter of "List an Organization's Releases", applied to the projects the request covers.
+
+Use this to find the deploys of code running in the environment of an issue or alert. Every deploy of a matching release is returned, including a deploy to another environment, so read each deploy's `environment` to see where it was recorded. A release that has sent nothing from the environment yet is not matched.""",
+    )
     START = OpenApiParameter(
         name="start",
         location="query",

@@ -8,6 +8,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects
 from sentry.api.bases.organization import OrganizationReleasesBaseEndpoint
+from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.paginator import ChainPaginator, DateTimePaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.deploy import (
@@ -30,8 +31,10 @@ from sentry.apidocs.parameters import (
 )
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.deploy import Deploy
+from sentry.models.environment import Environment
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
 from sentry.models.releases.release_project import ReleaseProject
 from sentry.organizations.services.organization import RpcOrganization
 
@@ -82,7 +85,8 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
             OrganizationParams.PROJECT,
-            GlobalParams.ENVIRONMENT,
+            DeployParams.ENVIRONMENT,
+            DeployParams.RELEASE_ENVIRONMENT,
             DeployParams.START,
             DeployParams.END,
             DeployParams.STATS_PERIOD,
@@ -113,8 +117,14 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
         A deploy belongs to a release and is not stored per project. Filtering by `project`
         returns the deploys of every release that includes one of those projects, even if a
         deploy was created for only some of its release's projects. A `project` that does not
-        exist, or that the requesting user cannot access, returns a 403. An `environment` that
-        does not exist returns a 404.
+        exist, or that the requesting user cannot access, returns a 403.
+
+        A deploy's environment is the name that was sent when the deploy was created. It can
+        differ from the environment on the events of the same code, so filtering by
+        `environment` can leave out deploys of code that runs there. `releaseEnvironment`
+        matches on the release instead and returns the deploys of releases that are in an
+        environment, under any deploy name. An `environment` or `releaseEnvironment` that does
+        not exist returns a 404.
         """
         try:
             filter_params = self.get_filter_params(request, organization)
@@ -139,6 +149,28 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
                 environment_id__in=[
                     environment.id for environment in filter_params["environment_objects"]
                 ]
+            )
+
+        release_environments = set(request.GET.getlist("releaseEnvironment"))
+        if release_environments:
+            environment_ids = dict(
+                Environment.objects.filter(
+                    organization_id=organization.id, name__in=release_environments
+                ).values_list("name", "id")
+            )
+            if set(environment_ids) != release_environments:
+                raise ResourceDoesNotExist
+            # The same link the releases list filters on. Events, spans and sessions tie a
+            # release to the environment they arrive from, and creating a deploy ties its
+            # release to the deploy's environment. The deploy's own environment is not checked.
+            queryset = queryset.filter(
+                Exists(
+                    ReleaseProjectEnvironment.objects.filter(
+                        release_id=OuterRef("release_id"),
+                        project_id__in=filter_params["project_id"],
+                        environment_id__in=list(environment_ids.values()),
+                    )
+                )
             )
 
         return self.paginate(

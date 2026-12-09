@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from django.db import connection
 from django.db.models import F
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.deploy import OrganizationDeploySerializer
@@ -12,6 +13,7 @@ from sentry.models.environment import Environment
 from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.models.project import Project
 from sentry.models.release import Release
+from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now
@@ -165,6 +167,110 @@ class OrganizationDeploysTest(APITestCase):
         assert [d["id"] for d in response.data] == [str(to_production.id), str(to_staging.id)]
 
         self.get_error_response(self.organization.slug, environment="nope", status_code=404)
+
+    def test_filter_by_release_environment(self) -> None:
+        vercel_production = self.create_environment(name="vercel-production", project=self.backend)
+        vercel_preview = self.create_environment(name="vercel-preview", project=self.backend)
+        # Events of this release arrive in production. Its deploys carry other names.
+        running = self.create_release(
+            project=self.backend, version="backend@1.0.0", environments=[self.production]
+        )
+        preview_only = self.create_release_for("backend@2.0.0", self.backend)
+        to_staging = self.create_deploy(running, self.staging, before_now(hours=3))
+        to_vercel_production = self.create_deploy(running, vercel_production, before_now(hours=2))
+        self.create_deploy(preview_only, vercel_preview, before_now(hours=1))
+
+        response = self.get_success_response(
+            self.organization.slug, releaseEnvironment="production"
+        )
+        assert [d["id"] for d in response.data] == [
+            str(to_vercel_production.id),
+            str(to_staging.id),
+        ]
+        # Each deploy keeps the name it was recorded under.
+        assert [d["environment"] for d in response.data] == ["vercel-production", "staging"]
+
+        # No deploy was recorded under the name the events carry.
+        response = self.get_success_response(self.organization.slug, environment="production")
+        assert response.data == []
+
+        # Both filters apply when both are sent.
+        response = self.get_success_response(
+            self.organization.slug,
+            releaseEnvironment="production",
+            environment="vercel-production",
+        )
+        assert [d["id"] for d in response.data] == [str(to_vercel_production.id)]
+
+        response = self.get_success_response(
+            self.organization.slug, releaseEnvironment="vercel-preview"
+        )
+        assert response.data == []
+
+        self.get_error_response(self.organization.slug, releaseEnvironment="nope", status_code=404)
+        self.get_error_response(
+            self.organization.slug, releaseEnvironment=["production", "nope"], status_code=404
+        )
+
+    def test_release_environment_takes_several_names(self) -> None:
+        in_production = self.create_release(
+            project=self.backend, version="backend@1.0.0", environments=[self.production]
+        )
+        in_staging = self.create_release(
+            project=self.backend, version="backend@2.0.0", environments=[self.staging]
+        )
+        nowhere = self.create_release_for("backend@3.0.0", self.backend)
+        first = self.create_deploy(in_production, self.production, before_now(hours=3))
+        second = self.create_deploy(in_staging, self.staging, before_now(hours=2))
+        self.create_deploy(nowhere, self.staging, before_now(hours=1))
+
+        response = self.get_success_response(
+            self.organization.slug, releaseEnvironment=["production", "staging"]
+        )
+        assert [d["id"] for d in response.data] == [str(second.id), str(first.id)]
+
+    def test_release_environment_includes_deploys_recorded_under_the_name(self) -> None:
+        # Creating a deploy ties its release to the deploy's environment, so a deploy recorded
+        # under the name is matched before any event of the release arrives.
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        url = reverse(
+            "sentry-api-0-organization-release-deploys",
+            kwargs={
+                "organization_id_or_slug": self.organization.slug,
+                "version": release.version,
+            },
+        )
+        created = self.client.post(url, {"environment": "production"})
+        assert created.status_code == 201, created.content
+
+        response = self.get_success_response(
+            self.organization.slug, releaseEnvironment="production"
+        )
+        assert [d["id"] for d in response.data] == [created.data["id"]]
+
+    def test_release_environment_is_matched_per_project(self) -> None:
+        self.production.add_project(self.frontend)
+        shared = self.create_release_for("shared@1.0.0", self.backend, self.frontend)
+        # Only the frontend's events of this release arrive in production.
+        ReleaseProjectEnvironment.objects.create(
+            release=shared, project=self.frontend, environment=self.production
+        )
+        deploy = self.create_deploy(shared, self.staging, before_now(hours=1))
+
+        response = self.get_success_response(
+            self.organization.slug, project=self.frontend.id, releaseEnvironment="production"
+        )
+        assert [d["id"] for d in response.data] == [str(deploy.id)]
+
+        response = self.get_success_response(
+            self.organization.slug, project=self.backend.id, releaseEnvironment="production"
+        )
+        assert response.data == []
+
+        response = self.get_success_response(
+            self.organization.slug, releaseEnvironment="production"
+        )
+        assert [d["id"] for d in response.data] == [str(deploy.id)]
 
     def test_filter_by_project(self) -> None:
         backend_release = self.create_release_for("backend@1.0.0", self.backend)
