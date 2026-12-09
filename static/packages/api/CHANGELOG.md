@@ -1,3 +1,7 @@
+## 3.17.0
+
+- deps(ui): Upgrade tsrs to 7.1.0-beta.tsrs9 by @scttcper and @claude in [#132606](https://github.com/getsentry/sentry/pull/132606)
+
 ## 3.16.0
 
 - No documented changes.
