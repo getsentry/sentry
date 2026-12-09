@@ -175,12 +175,7 @@ class DatabaseWrapper(DjangoDatabaseWrapper):
                 self.savepoints_peak = self.savepoints_alive
                 if self.savepoints_peak == FIRST_OVERFLOWING_SAVEPOINT:
                     tags = _savepoint_metric_tags(self.alias)
-                    try:
-                        metrics.incr(
-                            "db.transaction.savepoint_overflow", tags=tags, sample_rate=1.0
-                        )
-                    except Exception:
-                        logger.exception("db.savepoint_metrics.failed")
+                    metrics.incr("db.transaction.savepoint_overflow", tags=tags, sample_rate=1.0)
                     report_savepoint_overflow(tags)
         except Exception:
             logger.exception("db.savepoint_metrics.failed")
