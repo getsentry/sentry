@@ -883,17 +883,17 @@ function GroupDetails() {
   );
 }
 
-function GroupDetailsContainer() {
+export default function GroupDetailsContainer() {
   const params = useParams<{groupId: string}>();
 
   return (
-    <GroupIdProvider groupId={params.groupId}>
-      <GroupDetails />
-    </GroupIdProvider>
+    <Sentry.Profiler name="GroupDetailsContainer" updateProps={{}}>
+      <GroupIdProvider groupId={params.groupId}>
+        <GroupDetails />
+      </GroupIdProvider>
+    </Sentry.Profiler>
   );
 }
-
-export default Sentry.withProfiler(GroupDetailsContainer);
 
 function GroupLoadingError(props: React.ComponentProps<typeof LoadingError>) {
   return (
