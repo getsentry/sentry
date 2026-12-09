@@ -421,11 +421,9 @@ export default function IntegrationOrganizationLink() {
       return <LoadingIndicator />;
     }
 
-    const isVercel = integrationSlug === 'vercel';
-
     return (
       <Fragment>
-        {selectedOrgSlug && organization && !hasAccess && !isVercel && (
+        {selectedOrgSlug && organization && !hasAccess && (
           <Alert.Container>
             <Alert variant="danger">
               <p>
@@ -437,17 +435,6 @@ export default function IntegrationOrganizationLink() {
                 )}
               </p>
               <TextCopyInput>{generateOrgSlugUrl(selectedOrgSlug)}</TextCopyInput>
-            </Alert>
-          </Alert.Container>
-        )}
-        {/* A shared link drops Vercel's install code, so send owners to Vercel. */}
-        {selectedOrgSlug && organization && !hasAccess && isVercel && (
-          <Alert.Container>
-            <Alert variant="danger">
-              {tct(
-                'You do not have permission to install integrations in [organization]. Ask an organization owner or manager to install Sentry from the Vercel Marketplace.',
-                {organization: <strong>{organization.slug}</strong>}
-              )}
             </Alert>
           </Alert.Container>
         )}
@@ -477,7 +464,6 @@ export default function IntegrationOrganizationLink() {
     organization,
     renderAddButton,
     selectedOrgSlug,
-    integrationSlug,
   ]);
 
   if (isPendingOrganizations) {
