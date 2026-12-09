@@ -62,7 +62,7 @@ export function useDeleteGroupEventAttachment() {
           ...oldData,
           headers: {
             ...oldData.headers,
-            'X-Hits': hits === undefined ? hits : Math.max(Number(hits) - 1, 0),
+            'X-Hits': hits === undefined ? hits : Math.max(hits - 1, 0),
           },
           json: oldData.json.filter(
             oldAttachment => oldAttachment.id !== variables.attachment.id

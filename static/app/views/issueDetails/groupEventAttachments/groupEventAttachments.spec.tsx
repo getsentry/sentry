@@ -322,9 +322,7 @@ describe('GroupEventAttachments', () => {
       within(await screen.findByRole('dialog')).getByRole('button', {name: 'Delete'})
     );
 
-    await waitFor(() => {
-      expect(screen.queryByRole('button', {name: 'Next'})).not.toBeInTheDocument();
-    });
+    expect(screen.queryByRole('button', {name: 'Next'})).not.toBeInTheDocument();
   });
 
   it('filters by date/query on issue details', () => {

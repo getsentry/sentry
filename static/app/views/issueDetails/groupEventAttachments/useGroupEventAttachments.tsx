@@ -146,7 +146,7 @@ export function useGroupEventAttachments({
     select: selectJsonWithHeaders,
   });
 
-  const totalHits = data ? Number(data.headers['X-Hits'] ?? data.json.length) : 0;
+  const totalHits = data ? (data.headers['X-Hits'] ?? data.json.length) : 0;
 
   return {
     attachments: data?.json ?? [],
