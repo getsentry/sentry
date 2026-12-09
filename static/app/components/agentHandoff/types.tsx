@@ -8,7 +8,7 @@ interface ProjectSetupContext {
   runId: string;
 }
 
-export type AddFeatureProduct = 'tracing';
+export type AddFeatureProduct = 'tracing' | 'agent_monitoring';
 
 export interface AddFeatureContext {
   product: AddFeatureProduct;

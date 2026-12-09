@@ -1707,16 +1707,11 @@
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "views/insights/pages/agents/onboarding.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 4},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
+    "@sentry/scraps/no-dom-coupling": {"count": 2}
   },
   "views/insights/pages/mcp/onboarding.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 5},
     "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "views/insights/pages/onboardingUtils.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/insights/pages/platform/nextjs/deadRageClickWidget.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}

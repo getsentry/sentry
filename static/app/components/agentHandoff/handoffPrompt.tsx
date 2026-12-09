@@ -4,7 +4,18 @@ import {reactNodeToText} from 'sentry/components/onboarding/utils/stepsToMarkdow
 import {tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 
-import {AgentHandoffFlow, type AgentHandoffContext} from './types';
+import {
+  AgentHandoffFlow,
+  type AddFeatureProduct,
+  type AgentHandoffContext,
+} from './types';
+
+// Keep these in sync with the backend labels, so agents get the same prompt
+// whichever client produced it.
+const ADD_FEATURE_PRODUCT_LABELS: Record<AddFeatureProduct, string> = {
+  tracing: 'tracing',
+  agent_monitoring: 'AI agent monitoring',
+};
 
 interface HandoffPromptParts {
   code: ReactNode;
@@ -28,7 +39,7 @@ export function getHandoffPrompt(
   if (flow === AgentHandoffFlow.ADD_FEATURE && context && 'product' in context) {
     return tct(
       'Read and follow [url] verbatim to set up [product]. Your handoff code is [code].',
-      {url, code, product: context.product}
+      {url, code, product: ADD_FEATURE_PRODUCT_LABELS[context.product]}
     );
   }
   return tct('Read and follow [url] verbatim. Your handoff code is [code].', {url, code});

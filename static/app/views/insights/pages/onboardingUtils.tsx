@@ -1,8 +1,6 @@
 import {useEffect, useState} from 'react';
 import styled from '@emotion/styled';
 
-import {Container, type ContainerProps} from '@sentry/scraps/layout';
-
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {agentMonitoringPlatforms} from 'sentry/data/platformCategories';
 import {pulsingIndicatorStyles} from 'sentry/styles/pulsingIndicator';
@@ -67,29 +65,7 @@ export function useOnboardingProject() {
   return selectedProjects[0];
 }
 
-export const PulseSpacer = styled('div')`
-  height: ${p => p.theme.space['3xl']};
-`;
-
 export const PulsingIndicator = styled('div')`
   ${pulsingIndicatorStyles};
   flex-shrink: 0;
-`;
-
-export function HeaderText(props: ContainerProps) {
-  return <Container flex={{zero: 1, xl: 0.65}} {...props} />;
-}
-
-export const SubTitle = styled('div')`
-  margin-bottom: ${p => p.theme.space.md};
-`;
-
-export const BulletList = styled('ul')`
-  list-style-type: disc;
-  padding-left: 20px;
-  margin-bottom: ${p => p.theme.space.xl};
-
-  li {
-    margin-bottom: ${p => p.theme.space.md};
-  }
 `;

@@ -10,51 +10,9 @@ import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {PlatformKey} from 'sentry/types/platform';
 
-import {NoDocsOnboarding, Onboarding, UnsupportedPlatformOnboarding} from './onboarding';
+import {Onboarding} from './onboarding';
 
-describe('UnsupportedPlatformOnboarding', () => {
-  const project = ProjectFixture();
-
-  beforeEach(() => {
-    Object.assign(navigator, {clipboard: {writeText: jest.fn().mockResolvedValue('')}});
-  });
-
-  it('renders CopyMarkdownButton', () => {
-    const organization = OrganizationFixture();
-
-    render(<UnsupportedPlatformOnboarding project={project} platformName="ruby" />, {
-      organization,
-    });
-
-    expect(screen.getByRole('button', {name: 'Copy instructions'})).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', {name: 'Copy Prompt for AI Agent'})
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByText(
-        textWithMarkupMatcher(
-          'You can manually instrument your agents using the Sentry SDK tracing API, or click Copy instructions to have an AI coding agent do it for you.'
-        )
-      )
-    ).toBeInTheDocument();
-  });
-
-  it('copies LLM instructions to clipboard when CopyMarkdownButton is clicked', async () => {
-    const organization = OrganizationFixture();
-
-    render(<UnsupportedPlatformOnboarding project={project} platformName="ruby" />, {
-      organization,
-    });
-
-    await userEvent.click(screen.getByRole('button', {name: 'Copy instructions'}));
-
-    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-      expect.stringContaining('Instrument Sentry AI Agent Monitoring')
-    );
-  });
-});
-
-describe('Onboarding deployment target', () => {
+describe('Onboarding manual setup', () => {
   function setupProject(platform: PlatformKey) {
     const organization = OrganizationFixture();
     const project = ProjectFixture({platform, firstTransactionEvent: false});
@@ -90,10 +48,15 @@ describe('Onboarding deployment target', () => {
     MockApiClient.clearMockResponses();
   });
 
+  async function renderManualSetup(options: Parameters<typeof render>[1]) {
+    render(<Onboarding />, options);
+    await userEvent.click(await screen.findByRole('radio', {name: 'Manually'}));
+  }
+
   it('defaults a Node project to the Node target and installs @sentry/node', async () => {
     const {organization} = setupProject('node');
 
-    render(<Onboarding />, {organization});
+    await renderManualSetup({organization});
 
     // The deployment-target selector renders alongside the integration selector
     expect(await screen.findByRole('button', {name: 'Node'})).toBeInTheDocument();
@@ -113,7 +76,7 @@ describe('Onboarding deployment target', () => {
       ],
     });
 
-    render(<Onboarding />, {organization});
+    await renderManualSetup({organization});
     await userEvent.click(await screen.findByRole('button', {name: 'Node'}));
     await userEvent.click(await screen.findByRole('option', {name: 'Bun'}));
 
@@ -135,7 +98,7 @@ describe('Onboarding deployment target', () => {
       ],
     });
 
-    render(<Onboarding />, {organization});
+    await renderManualSetup({organization});
     await userEvent.click(await screen.findByRole('button', {name: 'Vercel AI SDK'}));
     await userEvent.click(await screen.findByRole('option', {name: 'Workers AI'}));
 
@@ -148,10 +111,10 @@ describe('Onboarding deployment target', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows the unsupported platform setup for a browser project', async () => {
+  it('shows a manual instrumentation docs link for a browser project', async () => {
     const {organization} = setupProject('javascript');
 
-    render(<Onboarding />, {
+    await renderManualSetup({
       organization,
       initialRouterConfig: {
         location: {
@@ -163,16 +126,13 @@ describe('Onboarding deployment target', () => {
 
     expect(
       await screen.findByText(
-        textWithMarkupMatcher(
-          /Auto instrumentation of AI Agents is not available for your Browser JavaScript project/
-        )
+        /Auto instrumentation of AI Agents is not available for your Browser JavaScript project/
       )
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: /manually instrument/i})).toHaveAttribute(
+    expect(screen.getByRole('button', {name: 'Go to Documentation'})).toHaveAttribute(
       'href',
       'https://docs.sentry.io/platforms/javascript/guides/node/agent-tracing/manual-instrumentation/'
     );
-    expect(screen.getByRole('button', {name: 'Copy instructions'})).toBeInTheDocument();
   });
 
   it('prefers a supported project over a selected browser project', async () => {
@@ -188,13 +148,10 @@ describe('Onboarding deployment target', () => {
       false
     );
 
-    render(<Onboarding />, {organization});
+    await renderManualSetup({organization});
 
-    expect(
-      await screen.findByText(
-        textWithMarkupMatcher(`Set up the Sentry SDK for ${project.slug}`)
-      )
-    ).toBeInTheDocument();
+    expect(await screen.findByText(project.slug)).toBeInTheDocument();
+    expect(screen.queryByText(browserProject.slug)).not.toBeInTheDocument();
   });
 
   it.each([
@@ -211,7 +168,7 @@ describe('Onboarding deployment target', () => {
     async (platform, integration, setupCode) => {
       const {organization} = setupProject(platform);
 
-      render(<Onboarding />, {organization});
+      await renderManualSetup({organization});
 
       expect(
         (await screen.findAllByText(textWithMarkupMatcher(setupCode))).length
@@ -225,9 +182,9 @@ describe('Onboarding deployment target', () => {
     async platform => {
       const {organization} = setupProject(platform);
 
-      render(<Onboarding />, {organization});
+      await renderManualSetup({organization});
 
-      expect(await screen.findByText('Install')).toBeInTheDocument();
+      expect(await screen.findByText('Install Sentry')).toBeInTheDocument();
       expect(screen.queryByRole('link', {name: 'Conversations'})).not.toBeInTheDocument();
     }
   );
@@ -235,7 +192,7 @@ describe('Onboarding deployment target', () => {
   it('ignores integration and deployment query overrides for framework projects', async () => {
     const {organization} = setupProject('node-eve');
 
-    render(<Onboarding />, {
+    await renderManualSetup({
       organization,
       initialRouterConfig: {
         location: {
@@ -259,7 +216,7 @@ describe('Onboarding deployment target', () => {
   it('pins Cloudflare Workers projects to the Cloudflare runtime with no Node toggle', async () => {
     const {organization} = setupProject('node-cloudflare-workers');
 
-    render(<Onboarding />, {organization});
+    await renderManualSetup({organization});
 
     // Cloudflare install instructions render...
     expect(
@@ -277,7 +234,7 @@ describe('Onboarding deployment target', () => {
   it('does not show the deployment selector for Cloudflare Pages', async () => {
     const {organization} = setupProject('node-cloudflare-pages');
 
-    render(<Onboarding />, {organization});
+    await renderManualSetup({organization});
 
     // Pages keeps its existing onboarding and is left out of the runtime selector
     expect(
@@ -290,7 +247,7 @@ describe('Onboarding deployment target', () => {
   it('does not offer Cloudflare-only SDKs to Bun projects', async () => {
     const {organization} = setupProject('bun');
 
-    render(<Onboarding />, {organization});
+    await renderManualSetup({organization});
 
     await userEvent.click(await screen.findByRole('button', {name: 'Vercel AI SDK'}));
     expect(await screen.findByRole('option', {name: 'Mastra'})).toBeInTheDocument();
@@ -303,7 +260,7 @@ describe('Onboarding deployment target', () => {
   it('offers every SDK regardless of the selected runtime', async () => {
     const {organization} = setupProject('node');
 
-    render(<Onboarding />, {organization});
+    await renderManualSetup({organization});
 
     // On the Node runtime both the Node-only (Mastra) and Cloudflare-only
     // (Workers AI) SDKs are offered; the list is no longer filtered by runtime.
@@ -315,7 +272,7 @@ describe('Onboarding deployment target', () => {
   it('pins and locks the runtime to Cloudflare when a Cloudflare-only SDK is selected', async () => {
     const {organization} = setupProject('node');
 
-    render(<Onboarding />, {organization});
+    await renderManualSetup({organization});
 
     // Node runtime is selected by default
     expect(await screen.findByRole('button', {name: 'Node'})).toBeInTheDocument();
@@ -340,7 +297,7 @@ describe('Onboarding deployment target', () => {
   it('keeps the runtime selector interactive for a runtime-agnostic SDK (Flue)', async () => {
     const {organization} = setupProject('node');
 
-    render(<Onboarding />, {organization});
+    await renderManualSetup({organization});
 
     await userEvent.click(await screen.findByRole('button', {name: 'Vercel AI SDK'}));
     await userEvent.click(await screen.findByRole('option', {name: 'Flue'}));
@@ -357,7 +314,7 @@ describe('Onboarding deployment target', () => {
   it('pins and locks the runtime to Node when a Node-only SDK is selected', async () => {
     const {organization} = setupProject('node');
 
-    render(<Onboarding />, {organization});
+    await renderManualSetup({organization});
 
     // Manually switch to the Cloudflare runtime first
     await userEvent.click(await screen.findByRole('button', {name: 'Node'}));
@@ -376,7 +333,7 @@ describe('Onboarding deployment target', () => {
   it('hides the runtime selector and shows the Node setup for Pi Durable', async () => {
     const {organization} = setupProject('node');
 
-    render(<Onboarding />, {
+    await renderManualSetup({
       organization,
       initialRouterConfig: {
         location: {pathname: '/', query: {deploymentTarget: 'cloudflare'}},
@@ -400,7 +357,7 @@ describe('Onboarding deployment target', () => {
   it('offers the Node, Cloudflare, Deno, and Bun runtimes in Pi Durable projects', async () => {
     const {organization} = setupProject('node-pi-durable');
 
-    render(<Onboarding />, {organization});
+    await renderManualSetup({organization});
 
     const runtimeSelector = await screen.findByRole('button', {name: 'Node'});
     expect(runtimeSelector).toBeEnabled();
@@ -421,7 +378,7 @@ describe('Onboarding deployment target', () => {
     async (runtime, installText) => {
       const {organization} = setupProject('node-pi-durable');
 
-      render(<Onboarding />, {organization});
+      await renderManualSetup({organization});
 
       await userEvent.click(await screen.findByRole('button', {name: 'Node'}));
       await userEvent.click(await screen.findByRole('option', {name: runtime}));
@@ -434,7 +391,7 @@ describe('Onboarding deployment target', () => {
   it('shows the Cloudflare setup for Pi Durable in Cloudflare Workers projects', async () => {
     const {organization} = setupProject('node-cloudflare-workers');
 
-    render(<Onboarding />, {organization});
+    await renderManualSetup({organization});
 
     await userEvent.click(await screen.findByRole('button', {name: 'Vercel AI SDK'}));
     await userEvent.click(await screen.findByRole('option', {name: 'Pi Durable'}));
@@ -454,7 +411,7 @@ describe('Onboarding deployment target', () => {
   it('switches instructions when the deployment target changes', async () => {
     const {organization} = setupProject('node');
 
-    render(<Onboarding />, {organization});
+    await renderManualSetup({organization});
 
     // Starts on the Node target
     expect(
@@ -475,40 +432,32 @@ describe('Onboarding deployment target', () => {
   });
 });
 
-describe('NoDocsOnboarding', () => {
-  const project = ProjectFixture();
-
-  beforeEach(() => {
-    Object.assign(navigator, {clipboard: {writeText: jest.fn().mockResolvedValue('')}});
-  });
-
-  it('renders CopyMarkdownButton', () => {
+describe('Onboarding', () => {
+  it('shows agent setup for the onboarding project by default', async () => {
     const organization = OrganizationFixture();
+    const project = ProjectFixture({platform: 'python', firstTransactionEvent: false});
 
-    render(<NoDocsOnboarding project={project} />, {organization});
-
-    expect(screen.getByRole('button', {name: 'Copy instructions'})).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', {name: 'Copy Prompt for AI Agent'})
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByText(
-        textWithMarkupMatcher(
-          'You can set up the Sentry SDK by following our documentation, or click Copy instructions to have an AI coding agent do it for you.'
-        )
-      )
-    ).toBeInTheDocument();
-  });
-
-  it('copies LLM instructions to clipboard when CopyMarkdownButton is clicked', async () => {
-    const organization = OrganizationFixture();
-
-    render(<NoDocsOnboarding project={project} />, {organization});
-
-    await userEvent.click(screen.getByRole('button', {name: 'Copy instructions'}));
-
-    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-      expect.stringContaining('Instrument Sentry AI Agent Monitoring')
+    ProjectsStore.loadInitialData([project]);
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({projects: [Number(project.id)]}),
+      false
     );
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/keys/`,
+      body: ProjectKeysFixture(),
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {data: []},
+    });
+
+    render(<Onboarding />, {organization});
+
+    expect(await screen.findByText('Agent Monitoring in Sentry')).toBeInTheDocument();
+    expect(screen.getByRole('radio', {name: 'Using my coding agent'})).toBeChecked();
+    expect(screen.getByText(/to set up AI agent monitoring/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Waiting for this project's first agent events")
+    ).toBeInTheDocument();
   });
 });

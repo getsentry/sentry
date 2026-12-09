@@ -22,20 +22,7 @@ export type ConversationsEventParameters = {
   'conversations.message.click-memory': Record<string, unknown>;
   'conversations.message.click-tool-call': Record<string, unknown>;
   'conversations.onboarding.interaction': {
-    action:
-      | 'collapse_prompt'
-      | 'copy_agent_prompt'
-      | 'expand_prompt'
-      | 'next_step'
-      | 'previous_step'
-      | 'select_setup_option'
-      | 'switch_tab'
-      | 'view_conversations'
-      | 'view_other_projects';
-    option?: string;
-    step?: number;
-    tab?: 'agent' | 'human';
-    value?: string;
+    action: 'view_conversations' | 'view_other_projects';
   };
   'conversations.onboarding.page-view': {
     empty_state: 'no_agent_spans' | 'no_conversations';
