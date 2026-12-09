@@ -1,4 +1,4 @@
-import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconChat} from '@sentry/icons/chat';
 import {IconClose} from '@sentry/icons/close';
@@ -8,6 +8,7 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
+import {ThinkingBlock} from '@sentry/scraps/chat';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
@@ -42,6 +43,7 @@ import {
   getInvestigationReference,
   useInvestigationAskSeer,
 } from 'sentry/views/investigations/investigationLLMContext';
+import {ToolCallGroup} from 'sentry/views/investigations/toolCallGroup';
 import type {
   InvestigationBlock,
   InvestigationBlockKind,
@@ -54,7 +56,21 @@ import type {
 import {visibleCallRecords} from 'sentry/views/seerExplorer/callRecords';
 import {AskUserQuestionBlock} from 'sentry/views/seerExplorer/components/askUserQuestionBlock';
 import {BlockComponent} from 'sentry/views/seerExplorer/components/chat';
-import {MessagePlaceholder} from 'sentry/views/seerExplorer/components/chat/shared';
+import {
+  ThinkingProse,
+  deriveThinkingTitle,
+} from 'sentry/views/seerExplorer/components/chat/responseGroup';
+import {
+  MessagePlaceholder,
+  hasValidContent,
+} from 'sentry/views/seerExplorer/components/chat/shared';
+import {
+  ToolCallList,
+  blockRendersToolContent,
+  countToolCallRows,
+  findLatestTodos,
+  type LatestTodos,
+} from 'sentry/views/seerExplorer/components/chat/toolUse';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 import {usePendingUserInput} from 'sentry/views/seerExplorer/hooks/usePendingUserInput';
@@ -895,6 +911,31 @@ function PendingInvestigationQuestion({
   );
 }
 
+type TranscriptItem =
+  | {index: number; kind: 'entry'}
+  | {blocks: Block[]; indices: number[]; kind: 'group'};
+
+/**
+ * Folds each run of the agent's tool steps (its reasoning and its calls) into
+ * one group, and leaves everything else (what it said, what it was asked) as
+ * its own row.
+ */
+function layoutTranscript(blocks: Block[]): TranscriptItem[] {
+  const items: TranscriptItem[] = [];
+  blocks.forEach((block, index) => {
+    const last = items.at(-1);
+    if (block.message.role !== 'tool_use') {
+      items.push({kind: 'entry', index});
+    } else if (last?.kind === 'group') {
+      last.indices.push(index);
+      last.blocks.push(block);
+    } else {
+      items.push({kind: 'group', indices: [index], blocks: [block]});
+    }
+  });
+  return items;
+}
+
 function Transcript({
   active,
   blockKind,
@@ -918,6 +959,8 @@ function Transcript({
     () => visibleBlocks.map(adaptTranscriptBlock),
     [visibleBlocks]
   );
+  const items = useMemo(() => layoutTranscript(explorerBlocks), [explorerBlocks]);
+  const latestTodos = useMemo(() => findLatestTodos(explorerBlocks), [explorerBlocks]);
 
   if (visibleBlocks.length === 0) {
     return <Text variant="muted">{active ? t('Starting Seer…') : t('No steps')}</Text>;
@@ -931,14 +974,41 @@ function Transcript({
       radius="lg"
       data-test-id="investigation-transcript"
     >
-      {explorerBlocks.map((block, index) => {
-        const currentVisibleBlock = visibleBlocks[index];
-        if (!currentVisibleBlock) {
+      {items.map((item, itemIndex) => {
+        const first = item.kind === 'entry' ? item.index : item.indices[0]!;
+        const last = item.kind === 'entry' ? item.index : item.indices.at(-1)!;
+        const block = explorerBlocks[first];
+        const currentVisibleBlock = visibleBlocks[first];
+        if (!block || !currentVisibleBlock) {
           return null;
         }
         const end =
-          visibleBlocks[index + 1]?.timestamp ?? completedAt ?? (active ? now : null);
+          visibleBlocks[last + 1]?.timestamp ?? completedAt ?? (active ? now : null);
         const duration = getElapsedMilliseconds(block.timestamp, end);
+        const elapsed =
+          duration === null ? null : <ElapsedDuration milliseconds={duration} />;
+
+        if (item.kind === 'group') {
+          // Only the last group can still be moving: anything after it means the
+          // agent has moved on. A finished group with nothing after it in a run
+          // that has stopped ends at its own last step.
+          const working = active && itemIndex === items.length - 1;
+          const endedAt = end ?? item.blocks.at(-1)!.timestamp;
+          return (
+            <ThinkingBlock
+              key={block.id}
+              title={deriveThinkingTitle(item.blocks)}
+              startTime={new Date(block.timestamp)}
+              endTime={working ? undefined : new Date(endedAt)}
+              // The panel's own Seer already shows the run at work.
+              showIcon={false}
+              defaultExpanded={false}
+            >
+              <TranscriptSteps blocks={item.blocks} latestTodos={latestTodos} />
+            </ThinkingBlock>
+          );
+        }
+
         // Still streaming in: the raw JSON is unreadable as prose, so this row is rendered as a
         // plain loading placeholder instead of routing it through `BlockComponent`, which would
         // otherwise show it as assistant markdown. `isRenderableTranscriptBlock` drops the row
@@ -953,19 +1023,93 @@ function Transcript({
             ) : (
               <BlockComponent
                 block={block}
-                blockIndex={index}
+                blockIndex={first}
                 blocks={explorerBlocks}
                 readOnly
                 showThinking
               />
             )}
-            {duration === null ? null : <ElapsedDuration milliseconds={duration} />}
+            {elapsed}
           </Grid>
         );
       })}
     </TraceSurface>
   );
 }
+
+type StepSegment = {block: Block; kind: 'thought'} | {blocks: Block[]; kind: 'calls'};
+
+/**
+ * A group's steps as the reasoning, with the calls of consecutive steps that no
+ * reasoning separates gathered into one segment.
+ */
+function segmentSteps(blocks: Block[], latestTodos: LatestTodos | null): StepSegment[] {
+  const segments: StepSegment[] = [];
+  for (const block of blocks) {
+    if (hasValidContent(block.message.thinking_content)) {
+      segments.push({kind: 'thought', block});
+    }
+    if (!blockRendersToolContent(block, latestTodos)) {
+      continue;
+    }
+    const last = segments.at(-1);
+    if (last?.kind === 'calls') {
+      last.blocks.push(block);
+    } else {
+      segments.push({kind: 'calls', blocks: [block]});
+    }
+  }
+  return segments;
+}
+
+/**
+ * The inside of a group of tool steps: the agent's reasoning, with each run of
+ * calls between two thoughts folded behind a line that counts them.
+ */
+const TranscriptSteps = memo(function TranscriptSteps({
+  blocks,
+  latestTodos,
+}: {
+  blocks: Block[];
+  latestTodos: LatestTodos | null;
+}) {
+  const segments = segmentSteps(blocks, latestTodos);
+  const isCalls = (segment: StepSegment) => segment.kind === 'calls';
+  return (
+    <Stack gap="xs">
+      {segments.map((segment, index) =>
+        segment.kind === 'thought' ? (
+          // Reasoning between two runs of calls is set apart, as in the Seer
+          // agent's thinking block; at either end it stays tight against the edge.
+          <ThinkingProse
+            key={`${segment.block.id}-thought`}
+            data-spaced={
+              segments.slice(0, index).some(isCalls) &&
+              segments.slice(index + 1).some(isCalls)
+            }
+          >
+            <SeerMarkdown raw={segment.block.message.thinking_content!} />
+          </ThinkingProse>
+        ) : (
+          // Keyed by its first step, which stays put as later steps join it.
+          <ToolCallGroup
+            key={`${segment.blocks[0]!.id}-calls`}
+            calls={segment.blocks.reduce((sum, step) => sum + countToolCallRows(step), 0)}
+          >
+            {segment.blocks.map(step => (
+              <ToolCallList
+                key={step.id}
+                block={step}
+                latestTodos={latestTodos}
+                compact
+              />
+            ))}
+          </ToolCallGroup>
+        )
+      )}
+    </Stack>
+  );
+});
 
 function isInternalPromptBlock(block: InvestigationTranscriptBlock, index: number) {
   return (
