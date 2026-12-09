@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import type {LocationDescriptor} from 'history';
 
@@ -41,9 +42,7 @@ import {SavedQueryDatasets} from 'sentry/utils/discover/types';
 import {isCtrlKeyPressed} from 'sentry/utils/isCtrlKeyPressed';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
 import {ListItemCheckbox} from 'sentry/utils/list/listItemSelectCheckbox';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
 import {GroupPriority} from 'sentry/views/issueDetails/groupPriority';
@@ -536,11 +535,7 @@ export function StreamGroup({
       return;
     }
 
-    navigate(
-      normalizeUrl(
-        createIssueLink({data: group, organization, referrer, location, query})
-      )
-    );
+    navigate(createIssueLink({data: group, organization, referrer, location, query}));
   };
 
   const renderCellContent = (column: StreamGroupColumn) => {

@@ -455,15 +455,15 @@ function IssueListOverviewInner(props: Props) {
         }
 
         navigate(
-          normalizeUrl({
-            pathname: redirect,
-            query: {
+          {
+            pathname: normalizeUrl(redirect),
+            search: `?${qs.stringify({
               referrer: 'issue-list',
               // The issue list's date range may come from pinned filters, let
               // issue details fall back to its own default instead
               ...omit(extractSelectionParameters(location.query), DATE_TIME_KEYS),
-            },
-          }),
+            })}`,
+          },
           {replace: true}
         );
         return;

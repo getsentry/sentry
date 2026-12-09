@@ -365,6 +365,7 @@ describe('groupDetails', () => {
           ...initialRouterConfig.location,
           query: {
             project: group.project.id,
+            extra: ['z', '', 'a b'],
             seerDrawer: 'true',
             seerDrawerAction: 'retry_code_changes',
           },
@@ -380,6 +381,7 @@ describe('groupDetails', () => {
     });
     expect(router.location.query).toEqual({
       project: group.project.id,
+      extra: ['z', '', 'a b'],
       seerDrawerAction: 'retry_code_changes',
     });
     expect(router.historyAction).toBe('REPLACE');
