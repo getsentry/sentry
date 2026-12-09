@@ -15,7 +15,12 @@ import {
   DataConditionType,
   DetectorPriorityLevel,
 } from 'sentry/types/workflowEngine/dataConditions';
-import {Dataset, SessionsAggregate} from 'sentry/views/alerts/rules/metric/types';
+import {
+  AlertRuleSensitivity,
+  AlertRuleThresholdType,
+  Dataset,
+  SessionsAggregate,
+} from 'sentry/views/alerts/rules/metric/types';
 
 import {makeMetricDetectorCharts} from './metricDetector';
 import {ChartType} from './types';
@@ -69,6 +74,32 @@ const percentChangeChartData = {
   }),
   comparisonTimeseriesData: [
     {seriesName: 'count()', data: [{name: 1650571200000, value: 2}]},
+  ],
+};
+
+const anomalyDetectionChartData = {
+  ...eventsChartData,
+  detector: MetricDetectorFixture({
+    config: {detectionType: 'dynamic'},
+    conditionGroup: {
+      id: '1',
+      logicType: DataConditionGroupLogicType.ANY,
+      conditions: [
+        {
+          id: '1',
+          type: DataConditionType.ANOMALY_DETECTION,
+          comparison: {
+            seasonality: 'auto',
+            sensitivity: AlertRuleSensitivity.LOW,
+            thresholdType: AlertRuleThresholdType.ABOVE,
+          },
+          conditionResult: DetectorPriorityLevel.HIGH,
+        },
+      ],
+    },
+  }),
+  anomalyThresholds: [
+    {external_alert_id: 1, timestamp: 1650571200, value: 3, yhat_lower: 1, yhat_upper: 6},
   ],
 };
 
@@ -213,6 +244,24 @@ describe('makeMetricDetectorCharts', () => {
 
     expect(standardChart.getOption(percentChangeChartData).series).not.toEqual(
       expect.arrayContaining([percentChangeThreshold])
+    );
+  });
+
+  it('draws anomaly bounds in the higher resolution chart and not in the standard chart', () => {
+    const standardChart = findChart(ChartType.SLACK_METRIC_DETECTOR_EVENTS);
+
+    const higherResolutionChart = findChart(
+      ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS
+    );
+
+    const anomalyBound = expect.objectContaining({name: 'Upper Threshold'});
+
+    expect(higherResolutionChart.getOption(anomalyDetectionChartData).series).toEqual(
+      expect.arrayContaining([anomalyBound])
+    );
+
+    expect(standardChart.getOption(anomalyDetectionChartData).series).not.toEqual(
+      expect.arrayContaining([anomalyBound])
     );
   });
 
