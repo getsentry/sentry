@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import mimetypes
+import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from hashlib import sha1
@@ -243,7 +244,9 @@ class EventAttachment(EventAttachmentBase):
             # repopulated with the next incoming crash report.
             cache.delete(get_crashreport_key(self.group_id))
 
-        self.delete_blob()
+        # Retention cleanup leaves Objectstore blobs to expire via their TTL.
+        if not (os.environ.get("_SENTRY_CLEANUP") and self.uses_objectstore()):
+            self.delete_blob()
 
         return rv
 
