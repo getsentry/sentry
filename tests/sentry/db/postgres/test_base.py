@@ -1,13 +1,16 @@
 from unittest import mock
 
 import pytest
+import sentry_sdk
 from django.db import connection, transaction
 from django.db.utils import DataError
 from django.http import HttpRequest
+from django.test import override_settings
 from django.urls import resolve
 
 from sentry.app import env
 from sentry.constants import MAX_CULPRIT_LENGTH
+from sentry.db.postgres import savepoint_overflow
 from sentry.testutils.cases import TestCase, TransactionTestCase
 from sentry.testutils.pytest.fixtures import django_db_all
 
@@ -83,6 +86,15 @@ def _request_resolved_to(path: str) -> HttpRequest:
 
 
 class SavepointMetricsTest(TransactionTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        savepoint_overflow._overflow_scope.cache_clear()
+        self.addCleanup(savepoint_overflow._overflow_scope.cache_clear)
+
+    @override_settings(
+        SENTRY_SAVEPOINT_OVERFLOW_DSN="https://public@o1.ingest.example.com/1",
+        SENTRY_LOCAL_CELL="us",
+    )
     @mock.patch("sentry.db.postgres.base.current_task")
     @mock.patch("sentry.db.postgres.base.metrics")
     def test_reports_savepoints_per_transaction(
@@ -99,13 +111,48 @@ class SavepointMetricsTest(TransactionTestCase):
             "/api/0/internal/rpc/organization/get_organization_by_id/"
         )
         overflow = mock.call("db.transaction.savepoint_overflow", tags=tags, sample_rate=1.0)
+        overflow_scope = savepoint_overflow._overflow_scope()
+        assert overflow_scope is not None
+        overflow_client = overflow_scope.client
+        assert isinstance(overflow_client, sentry_sdk.Client)
+        transport = mock.Mock()
+        overflow_client.transport = transport
 
-        with transaction.atomic(using="default"):
-            _open_savepoints(64)
-            assert metrics.incr.call_args_list == []
-            _open_savepoints(1)
-            assert metrics.incr.call_args_list == [overflow]
-            _open_savepoints(5)
+        with sentry_sdk.isolation_scope() as request_scope:
+            request_scope.set_user({"email": "user@example.com"})
+            request_scope.set_tag("organization.slug", "org-slug")
+            request_scope.add_event_processor(
+                lambda event, hint: {**event, "request": {"url": "https://example.com/"}}
+            )
+            active_trace = sentry_sdk.get_current_scope().get_trace_context()
+            with transaction.atomic(using="default"):
+                _open_savepoints(64)
+                assert metrics.incr.call_args_list == []
+                _open_savepoints(1)
+                assert metrics.incr.call_args_list == [overflow]
+                _open_savepoints(5)
+
+        [envelope] = [call.args[0] for call in transport.capture_envelope.call_args_list]
+        event = envelope.get_event()
+        frames = event["threads"]["values"][0]["stacktrace"]["frames"]
+        functions = {frame["function"] for frame in frames}
+        in_app_modules = {frame["module"] for frame in frames if frame.get("in_app")}
+        assert event["tags"] == {**tags, "sentry_region": "us"}
+        assert event["contexts"]["trace"] == {
+            "trace_id": active_trace["trace_id"],
+            "span_id": active_trace["span_id"],
+        }
+        assert "test_reports_savepoints_per_transaction" in functions
+        assert "sentry.db.postgres.base" in in_app_modules
+        assert not any("vars" in frame for frame in frames)
+        assert "user" not in event
+        assert "request" not in event
+
+        with mock.patch(
+            "sentry.db.postgres.base.report_savepoint_overflow", side_effect=RuntimeError
+        ):
+            with transaction.atomic(using="default"):
+                _open_savepoints(65)
 
         with transaction.atomic(using="default"):
             _open_savepoints(9)
@@ -131,9 +178,11 @@ class SavepointMetricsTest(TransactionTestCase):
                 transaction.savepoint(using="default")
             connection.close()
 
-        assert metrics.incr.call_args_list == [overflow]
+        assert metrics.incr.call_args_list == [overflow, overflow]
+        assert transport.capture_envelope.call_count == 1
         assert metrics.distribution.call_args_list == [
             mock.call("db.transaction.savepoints", 70, tags=tags, sample_rate=1.0),
+            mock.call("db.transaction.savepoints", 65, tags=tags, sample_rate=1.0),
             mock.call("db.transaction.savepoints", 41, tags=tags, sample_rate=1.0),
             mock.call("db.transaction.savepoints", 10, tags=api_tags, sample_rate=1.0),
             mock.call("db.transaction.savepoints", 10, tags=rpc_tags, sample_rate=1.0),
