@@ -73,6 +73,8 @@ class ApiAuthorizationsEndpoint(Endpoint):
                 is_owned_by_acting_user(request.user),
                 application=api_authorization.application_id,
                 organization_id=api_authorization.organization_id,
+                # Access granted to a service account is revoked from the account instead.
+                service_account_id__isnull=True,
             ):
                 grant.delete()
 

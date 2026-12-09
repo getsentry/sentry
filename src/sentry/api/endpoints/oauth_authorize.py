@@ -28,6 +28,12 @@ from sentry.api.helpers.oauth_authorize.transactions import (
     save_authorization_transaction,
 )
 from sentry.api.helpers.oauth_consent import get_organization_options, has_existing_consent
+from sentry.api.helpers.oauth_service_account import (
+    InvalidServiceAccountSelection,
+    audit_service_account_authorization,
+    get_service_account_organizations,
+    resolve_service_account_selection,
+)
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
 from sentry.api.serializers.models.oauth_consent import (
@@ -62,12 +68,15 @@ class OAuthAuthorizeConsentResponse(TypedDict):
     # decision POST, which validates the bound transaction and current access.
     hasExistingConsent: bool
     organizationOptions: list[ControlSiloOrganizationSerializerResponse]
+    # Organizations for the service account option, for any application. Empty hides it.
+    serviceAccountOrganizationOptions: list[ControlSiloOrganizationSerializerResponse]
 
 
 @dataclass(frozen=True, eq=False)
 class OAuthAuthorizeConsent:
     transaction_id: str = field(repr=False)
     organizations: Sequence[RpcOrganizationMapping]
+    service_account_organizations: Sequence[RpcOrganizationMapping]
     has_existing_consent: bool
 
 
@@ -85,6 +94,9 @@ class OAuthAuthorizeConsentSerializer(Serializer[OAuthAuthorizeConsentResponse])
             "hasExistingConsent": obj.has_existing_consent,
             "organizationOptions": serialize(
                 obj.organizations, serializer=ControlSiloOrganizationSerializer()
+            ),
+            "serviceAccountOrganizationOptions": serialize(
+                obj.service_account_organizations, serializer=ControlSiloOrganizationSerializer()
             ),
         }
 
@@ -150,14 +162,22 @@ class OAuthAuthorizeEndpoint(Endpoint):
                 "This authorization flow is only available for users who are members of an organization."
             )
 
+        # The implicit flow is refused for service accounts.
+        service_account_organizations = (
+            get_service_account_organizations(request.user.id, authorization.scopes)
+            if authorization.response_type == "code"
+            else []
+        )
         consent = OAuthAuthorizeConsent(
             transaction_id=save_authorization_transaction(
                 request.session, authorization, request.user.id
             ),
             organizations=organizations,
-            has_existing_consent=has_existing_consent(
-                application, request.user.id, authorization.scopes
-            ),
+            service_account_organizations=service_account_organizations,
+            # Skipping the prompt would hide the service account option from someone who can
+            # use it, since clients such as MCP don't ask for the prompt on a return visit.
+            has_existing_consent=not service_account_organizations
+            and has_existing_consent(application, request.user.id, authorization.scopes),
         )
         analytics.record(
             OAuthConsentEvent(
@@ -199,8 +219,37 @@ class OAuthAuthorizeEndpoint(Endpoint):
                 client_id=authorization.application.client_id,
             )
 
-        return self.redirect_response(
-            approve_authorization(
-                authorization, request.user.id, decision["selected_organization_id"]
+        try:
+            if (
+                decision["selected_service_account_id"] is not None
+                and authorization.response_type != "code"
+            ):
+                # The implicit flow puts the token in the redirect URL, and it can't be refreshed.
+                raise InvalidServiceAccountSelection(
+                    "Service accounts can only be authorized with an authorization code."
+                )
+            service_account = resolve_service_account_selection(
+                request,
+                decision["selected_organization_id"],
+                decision["selected_service_account_id"],
+                authorization.scopes,
             )
+        except InvalidServiceAccountSelection as exc:
+            raise authorization_error(
+                response_type=authorization.response_type,
+                redirect_uri=authorization.redirect_uri,
+                name="access_denied",
+                state=authorization.state,
+                client_id=authorization.application.client_id,
+            ) from exc
+
+        redirect_url = approve_authorization(
+            authorization,
+            request.user.id,
+            decision["selected_organization_id"],
+            service_account,
         )
+        audit_service_account_authorization(
+            request, authorization.application, service_account, authorization.scopes
+        )
+        return self.redirect_response(redirect_url)

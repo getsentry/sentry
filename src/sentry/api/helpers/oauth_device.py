@@ -10,6 +10,7 @@ from sentry.api.helpers.oauth_consent import (
     persist_authorization,
     resolve_organization,
 )
+from sentry.api.helpers.oauth_service_account import ServiceAccountSelection
 from sentry.models.apiapplication import ApiApplicationStatus
 from sentry.models.apidevicecode import (
     USER_CODE_GROUP_LENGTH,
@@ -97,7 +98,14 @@ def complete_device_request(
     user_id: int,
     decision: OAuthDecision,
     selected_organization_id: str | None = None,
+    service_account: ServiceAccountSelection | None = None,
 ) -> Literal["approved", "denied"]:
+    """
+    `service_account` is a selection `resolve_service_account_selection` already checked.
+    The device code is for the account's organization, even when the application isn't
+    organization-scoped. Its access is listed under the account, so the approver gets no
+    authorization of their own.
+    """
     # Hold the pending request until both its decision and authorization commit.
     with transaction.atomic(router.db_for_write(ApiDeviceCode)):
         try:
@@ -111,7 +119,11 @@ def complete_device_request(
 
         validate_device_request(device)
         organization_id = None
-        if decision == "approve":
+        service_account_id = None
+        if decision == "approve" and service_account is not None:
+            organization_id = service_account.organization_id
+            service_account_id = service_account.service_account_id
+        elif decision == "approve":
             organization_id = resolve_organization(
                 device.application, user_id, selected_organization_id
             )
@@ -122,6 +134,7 @@ def complete_device_request(
             status=status,
             user_id=user_id if decision == "approve" else None,
             organization_id=organization_id,
+            service_account_id=service_account_id,
         )
 
     if decision == "approve":
@@ -137,6 +150,7 @@ def complete_device_request(
                 "application_id": device.application_id,
                 "user_id": user_id,
                 "organization_id": organization_id,
+                "service_account_id": service_account_id,
             },
         )
     else:
