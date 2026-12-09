@@ -102,13 +102,13 @@ export function useDeleteServiceAccount(
 export function serviceAccountTokensApiOptions(
   organization: Organization,
   serviceAccountId: string,
-  {cursor, perPage}: {cursor?: string; perPage?: number} = {}
+  {cursor}: {cursor?: string} = {}
 ) {
   return apiOptions.as<ServiceAccountToken[]>()(
     '/organizations/$organizationIdOrSlug/service-accounts/$serviceAccountId/tokens/',
     {
       path: {organizationIdOrSlug: organization.slug, serviceAccountId},
-      query: {cursor, per_page: perPage},
+      query: {cursor},
       staleTime: 0,
     }
   );

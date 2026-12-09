@@ -1,19 +1,11 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
-import {
-  render,
-  renderGlobalModal,
-  screen,
-  userEvent,
-  waitFor,
-  within,
-} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 
 import EditServiceAccount from './editServiceAccount';
-import type {ServiceAccountToken} from './types';
 
 describe('EditServiceAccount', () => {
   const organization = OrganizationFixture({
@@ -28,17 +20,6 @@ describe('EditServiceAccount', () => {
     allProjects: false,
     ownerKind: 'organization',
     dateCreated: '2026-11-01T00:00:00Z',
-  };
-  const accountUrl = `/organizations/${organization.slug}/service-accounts/10/`;
-  const tokensUrl = `/organizations/${organization.slug}/service-accounts/10/tokens/`;
-  const token: ServiceAccountToken = {
-    id: '5',
-    name: 'GitHub Actions: prod',
-    scopes: ['org:read', 'project:read'],
-    tokenLastCharacters: 'a1b2',
-    dateCreated: '2026-11-02T00:00:00Z',
-    dateLastUsed: null,
-    dateExpires: null,
   };
 
   function renderEdit() {
@@ -57,10 +38,12 @@ describe('EditServiceAccount', () => {
   });
 
   it('saves the account and returns to its details', async () => {
-    MockApiClient.addMockResponse({url: accountUrl, body: account});
-    MockApiClient.addMockResponse({url: tokensUrl, body: [token]});
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/service-accounts/10/`,
+      body: account,
+    });
     const request = MockApiClient.addMockResponse({
-      url: accountUrl,
+      url: `/organizations/${organization.slug}/service-accounts/10/`,
       method: 'PUT',
       body: {...account, name: 'deploy-prod'},
     });
@@ -73,7 +56,7 @@ describe('EditServiceAccount', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
 
     expect(request).toHaveBeenCalledWith(
-      accountUrl,
+      `/organizations/${organization.slug}/service-accounts/10/`,
       expect.objectContaining({
         data: {
           name: 'deploy-prod',
@@ -87,80 +70,6 @@ describe('EditServiceAccount', () => {
       expect(router.location.pathname).toBe(
         `/settings/${organization.slug}/service-accounts/10/`
       )
-    );
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
-  it('asks before removing a scope that tokens were created with', async () => {
-    MockApiClient.addMockResponse({url: accountUrl, body: account});
-    MockApiClient.addMockResponse({url: tokensUrl, body: [token]});
-    const request = MockApiClient.addMockResponse({
-      url: accountUrl,
-      method: 'PUT',
-      body: {...account, scopes: ['org:read']},
-    });
-
-    render(<EditServiceAccount />, {
-      organization,
-      initialRouterConfig: {
-        location: {pathname: `/settings/${organization.slug}/service-accounts/10/edit/`},
-        route: '/settings/:orgId/service-accounts/:serviceAccountId/edit/',
-      },
-    });
-    renderGlobalModal({organization});
-
-    await userEvent.click(
-      await screen.findByRole('button', {name: 'Project permission'})
-    );
-    await userEvent.click(screen.getByRole('option', {name: 'No Access'}));
-    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
-
-    const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent(
-      'project:read removed from 1 token: GitHub Actions: prod'
-    );
-    expect(request).not.toHaveBeenCalled();
-
-    await userEvent.click(within(dialog).getByRole('button', {name: 'Save Changes'}));
-
-    await waitFor(() =>
-      expect(request).toHaveBeenCalledWith(
-        accountUrl,
-        expect.objectContaining({data: expect.objectContaining({scopes: ['org:read']})})
-      )
-    );
-  });
-
-  it('does not save when the token change is canceled', async () => {
-    MockApiClient.addMockResponse({url: accountUrl, body: account});
-    MockApiClient.addMockResponse({url: tokensUrl, body: [token]});
-    const request = MockApiClient.addMockResponse({
-      url: accountUrl,
-      method: 'PUT',
-      body: account,
-    });
-
-    const {router} = render(<EditServiceAccount />, {
-      organization,
-      initialRouterConfig: {
-        location: {pathname: `/settings/${organization.slug}/service-accounts/10/edit/`},
-        route: '/settings/:orgId/service-accounts/:serviceAccountId/edit/',
-      },
-    });
-    renderGlobalModal({organization});
-
-    await userEvent.click(
-      await screen.findByRole('button', {name: 'Project permission'})
-    );
-    await userEvent.click(screen.getByRole('option', {name: 'No Access'}));
-    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
-    const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('button', {name: 'Cancel'}));
-
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(request).not.toHaveBeenCalled();
-    expect(router.location.pathname).toBe(
-      `/settings/${organization.slug}/service-accounts/10/edit/`
     );
   });
 
