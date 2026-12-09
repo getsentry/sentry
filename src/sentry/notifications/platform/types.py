@@ -80,7 +80,6 @@ class NotificationSource(StrEnum):
     SEER_INVESTIGATION_ERROR = "seer-investigation-error"
     SEER_INVESTIGATION_STATUS = "seer-investigation-status"
     SEER_INVESTIGATION_CONCLUSION = "seer-investigation-conclusion"
-    SEER_INVESTIGATION_ANNOUNCEMENT = "seer-investigation-announcement"
     SEER_INVESTIGATION_NEXT_STEPS = "seer-investigation-next-steps"
 
     # SENTRY_APP
@@ -154,7 +153,6 @@ NOTIFICATION_SOURCE_MAP: dict[NotificationCategory, list[NotificationSource]] = 
         NotificationSource.SEER_INVESTIGATION_ERROR,
         NotificationSource.SEER_INVESTIGATION_STATUS,
         NotificationSource.SEER_INVESTIGATION_CONCLUSION,
-        NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT,
         NotificationSource.SEER_INVESTIGATION_NEXT_STEPS,
     ],
     NotificationCategory.SENTRY_APP: [

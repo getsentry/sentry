@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any, NotRequired, TypedDict
 
+PARTICIPANTS_NODE = "participants"
+
 
 class InvestigationParticipant(TypedDict):
     """Someone Seer found to involve in an investigation."""

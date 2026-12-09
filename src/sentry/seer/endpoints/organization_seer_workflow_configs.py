@@ -12,14 +12,17 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from pydantic import ValidationError as PydanticValidationError
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from sentry import audit_log, features, roles
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
+from sentry.api.exceptions import UserRequired
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers.rest_framework.base import convert_dict_key_case, snake_to_camel_case
 from sentry.api.utils import to_valid_int_id, to_valid_int_id_list
@@ -71,6 +74,7 @@ from sentry.seer.workflows.breached_metrics import (
 from sentry.seer.workflows.definitions import get_definition, is_scheduled
 from sentry.seer.workflows.scheduled import ScheduleDefinition, ScheduleSettings
 from sentry.seer.workflows.workflow import SeerWorkflow
+from sentry.service_accounts.auth import is_service_account_auth
 from sentry.service_accounts.models import (
     GRANTABLE_SCOPES,
     ServiceAccountProjectReplica,
@@ -160,6 +164,15 @@ class SeerWorkflowConfigPermission(OrganizationPermission):
         "PUT": ["org:write", "org:admin", "seer:write"],
         "DELETE": ["org:write", "org:admin", "seer:write"],
     }
+
+
+class SeerWorkflowConfigEditPermission(SeerWorkflowConfigPermission):
+    """Service accounts run automations, so only a person may create, change, or delete one."""
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        if request.method not in SAFE_METHODS and is_service_account_auth(request.auth):
+            raise UserRequired()
+        return super().has_permission(request, view)
 
 
 class ServiceAccountGrantSerializer(serializers.Serializer):
@@ -507,7 +520,7 @@ def _with_no_access_monitor_ids(
 class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
     owner = ApiOwner.ML_AI
     publish_status = {"GET": ApiPublishStatus.PRIVATE, "POST": ApiPublishStatus.PRIVATE}
-    permission_classes = (SeerWorkflowConfigPermission,)
+    permission_classes = (SeerWorkflowConfigEditPermission,)
     enforce_rate_limit = True
     rate_limits = RateLimitConfig(
         limit_overrides={
@@ -735,7 +748,7 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         "PUT": ApiPublishStatus.PRIVATE,
         "DELETE": ApiPublishStatus.PRIVATE,
     }
-    permission_classes = (SeerWorkflowConfigPermission,)
+    permission_classes = (SeerWorkflowConfigEditPermission,)
 
     def serialize(
         self,
