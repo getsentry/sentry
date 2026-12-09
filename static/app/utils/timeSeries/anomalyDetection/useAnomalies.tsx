@@ -18,7 +18,7 @@ import type {
 import {Anomalies} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/anomalies';
 import {FALLBACK_TYPE} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
 
-import type {AnomalyWindow} from './getAnomalyWindow';
+import {SEER_MIN_HISTORY_MINUTES, type AnomalyWindow} from './getAnomalyWindow';
 
 // Currently hardcoding the config so users don't have to choose. Only spikes
 // are flagged, since the chart only draws the top of the expected range.
@@ -45,6 +45,22 @@ export type AnomalyWithBounds = Anomaly & {
  * A bucket's start in seconds, and its value
  */
 export type AnomalyDataPoint = [timestamp: number, {count: number}];
+
+/**
+ * Whether the history reaches far enough back for Seer. Buckets outside the
+ * org's retention were already dropped, so this is the history that's kept.
+ */
+export function hasEnoughHistory(
+  historicalData: AnomalyDataPoint[],
+  currentData: AnomalyDataPoint[]
+): boolean {
+  const historyStart = historicalData[0]?.[0];
+  const chartStart = currentData[0]?.[0];
+  if (historyStart === undefined || chartStart === undefined) {
+    return false;
+  }
+  return (chartStart - historyStart) / 60 >= SEER_MIN_HISTORY_MINUTES;
+}
 
 /**
  * Converts list of TimeSeriesItem to a list of AnomalyDataPoint.
@@ -150,10 +166,18 @@ export function useAnomalies({
     [historyResult.data, chartTimeSeries]
   );
 
+  const enoughHistory = hasEnoughHistory(historicalData, currentData);
+  // The history came back, but retention cut it too short for Seer
+  const historyOutsideRetention =
+    anomalyWindow !== null &&
+    chartTimeSeries !== undefined &&
+    historyResult.isSuccess &&
+    !enoughHistory;
+
   const projectId = getProjectId(selection.projects, projects);
-  // Only built once there's data to send. The endpoint rejects empty data.
+  // Only built once there's enough data to send. The endpoint rejects empty data.
   const payload =
-    anomalyWindow && projectId && historicalData.length > 0 && currentData.length > 0
+    anomalyWindow && projectId && enoughHistory
       ? {
           organization_id: organization.id,
           project_id: projectId,
@@ -206,5 +230,9 @@ export function useAnomalies({
     );
   }, [anomaliesResult.data, intervalMinutes, dataType]);
 
-  return {anomalies, isLoading: historyResult.isLoading || anomaliesResult.isLoading};
+  return {
+    anomalies,
+    historyOutsideRetention,
+    isLoading: historyResult.isLoading || anomaliesResult.isLoading,
+  };
 }

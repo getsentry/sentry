@@ -391,6 +391,70 @@ describe('ExploreCharts', () => {
     expect(await screen.findByText('Detecting anomalies')).toBeInTheDocument();
   });
 
+  it('says when retention leaves too little history to detect anomalies', async () => {
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({
+        datetime: {period: '7d', start: null, end: null, utc: null},
+        projects: [2],
+      })
+    );
+    // Every history bucket is outside retention, so none come back
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: []},
+    });
+    const seerRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/anomalies/',
+      method: 'POST',
+      body: [],
+    });
+    const timeseriesResult = timeseriesResultFixture({
+      data: {
+        'count(span.duration)': [
+          TimeSeriesFixture({
+            yAxis: 'count(span.duration)',
+            values: [{timestamp: 1729796400000, value: 10}],
+          }),
+        ],
+      },
+    });
+
+    render(
+      <SpansQueryParamsProvider>
+        <ChartSelectionProvider>
+          <ExploreCharts
+            extrapolate
+            query=""
+            timeseriesResult={timeseriesResult}
+            visualizes={defaultVisualizes()}
+            setVisualizes={() => {}}
+            rawSpanCounts={{
+              total: {count: 100, isLoading: false},
+              normal: {count: 100, isLoading: false},
+            }}
+          />
+        </ChartSelectionProvider>
+      </SpansQueryParamsProvider>,
+      {
+        organization: OrganizationFixture({
+          features: ['explore-anomaly-detection', 'anomaly-detection-alerts'],
+        }),
+        initialRouterConfig: {
+          location: {
+            pathname: '/organizations/org-slug/explore/traces/',
+            query: {interval: '1h'},
+          },
+        },
+      }
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Chart layers'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Anomalies'}));
+
+    expect(await screen.findByText('Not enough history')).toBeInTheDocument();
+    expect(seerRequest).not.toHaveBeenCalled();
+  });
+
   it('filters anomaly history like the chart', async () => {
     PageFiltersStore.onInitializeUrlState(
       PageFiltersFixture({

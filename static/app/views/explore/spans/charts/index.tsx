@@ -9,6 +9,7 @@ import {IconGraph} from '@sentry/icons/graph';
 import {Button} from '@sentry/scraps/button';
 import {CompactSelect, type SelectOption} from '@sentry/scraps/compactSelect';
 import {getDuration} from '@sentry/scraps/duration';
+import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, type ContainerProps} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Spinner} from '@sentry/scraps/spinner';
@@ -20,9 +21,7 @@ import {useChartLayers} from 'sentry/components/charts/useChartLayers';
 import {DroppedDataFilterNote} from 'sentry/components/droppedData/droppedDataFilterNote';
 import {DroppedDataLLMContext} from 'sentry/components/droppedData/droppedDataLLMContext';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {MAX_PICKABLE_DAYS} from 'sentry/constants';
 import {t} from 'sentry/locale';
-import {getOverride} from 'sentry/overrideRegistry';
 import type {ReactEchartsRef} from 'sentry/types/echarts';
 import {defined} from 'sentry/utils/defined';
 import {getAnomalyWindow} from 'sentry/utils/timeSeries/anomalyDetection/getAnomalyWindow';
@@ -317,12 +316,6 @@ function Chart({
   const visualize = visualizes[0]!;
 
   const organization = useOrganization();
-  // The org's event retention, which the backend marks older buckets with. Not
-  // the date picker's limit: that also covers downsampled spans kept far longer
-  const useGetMaxRetentionDays =
-    getOverride('react-hook:use-get-max-retention-days') ?? (() => MAX_PICKABLE_DAYS);
-  const retentionDays = useGetMaxRetentionDays() ?? MAX_PICKABLE_DAYS; // oxlint-disable-line react/hooks -- Hook comes from the override registry, which is populated before React renders.
-
   const {chartSelection, setChartSelection} = useChartSelection();
   const [tab] = useTab();
   const isAttributeBreakdown = tab === Tab.ATTRIBUTE_BREAKDOWNS;
@@ -386,7 +379,6 @@ function Chart({
     datetime: selection.datetime,
     groupBys,
     interval: chartInterval,
-    retentionDays,
     yAxisCount: visualizes.length,
   });
 
@@ -523,6 +515,18 @@ function Chart({
             {t('Detecting anomalies')}
           </Text>
         </Flex>
+      ) : null}
+      {showAnomalies && anomaliesResult.historyOutsideRetention ? (
+        <InfoText
+          size="xs"
+          variant="muted"
+          wrap="nowrap"
+          title={t(
+            'Select a more recent time range, required history range falls outside of retention'
+          )}
+        >
+          {t('Not enough history')}
+        </InfoText>
       ) : null}
       {layerControl ? <ChartLayersControl {...layerControl} /> : null}
       <Tooltip
