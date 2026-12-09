@@ -410,6 +410,36 @@ class OrganizationMemberTest(TestCase, HybridCloudTestMixin):
         assert "alerts:write" not in member.get_scopes()
         assert "alerts:write" in admin.get_scopes()
 
+    def test_scopes_with_attachments_role(self) -> None:
+        members = {
+            role: self.create_member(
+                organization=self.organization, role=role, email=f"{role}@example.com"
+            )
+            for role in ("member", "admin", "manager", "owner")
+        }
+
+        for member in members.values():
+            assert "attachment:read" in member.get_scopes()
+
+        # Admins hold project:write, so this also covers the NON_MEMBER_SCOPES shortcut.
+        self.organization.update_option("sentry:attachments_role", "manager")
+
+        readers = {
+            role for role, member in members.items() if "attachment:read" in member.get_scopes()
+        }
+        assert readers == {"manager", "owner"}
+
+    def test_can_role_read_attachments(self) -> None:
+        assert self.organization.can_role_read_attachments("member")
+        assert self.organization.can_role_read_attachments(None)
+
+        self.organization.update_option("sentry:attachments_role", "admin")
+
+        assert not self.organization.can_role_read_attachments("member")
+        assert self.organization.can_role_read_attachments("admin")
+        assert self.organization.can_role_read_attachments("owner")
+        assert not self.organization.can_role_read_attachments(None)
+
     def test_scopes_without_granular_permission_scopes(self) -> None:
         for role in roles.get_all():
             member = self.create_member(

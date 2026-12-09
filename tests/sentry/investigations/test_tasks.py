@@ -2,8 +2,9 @@ from typing import Any
 from uuid import uuid4
 
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
-from sentry.investigations.tasks import handle_workflow_run_events
+from sentry.investigations.tasks import handle_workflow_run_events, record_participant_inbox_items
 from sentry.notebooks.models import NotebookWorkflowRun
+from sentry.notifications.models.inboxitem import InboxItem
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.seer.entrypoints.slack.investigation import _get_announcement_lock
 from sentry.testutils.cases import TestCase
@@ -40,14 +41,14 @@ class HandleWorkflowRunEventsTest(TestCase):
         self.update = update_patch.start()
         self.addCleanup(update_patch.stop)
 
-    def create_run(self) -> WorkflowRun:
+    def create_run(self, input_type: str = "anomaly") -> WorkflowRun:
         run = WorkflowRun.objects.create(
             uuid=uuid4(),
             organization=self.organization,
             user_id=self.user.id,
             request_id=uuid4(),
             definition={},
-            checkpoint={},
+            checkpoint={"input": {"type": input_type}},
         )
         NotebookWorkflowRun.objects.create(
             organization=self.organization, run_id=run.uuid, notebook=self.investigation
@@ -119,6 +120,28 @@ class HandleWorkflowRunEventsTest(TestCase):
         assert heading.text.text == "Here's what you should do next:"
         assert first.text.text == "*1. Add an index*\nThe query scans the table."
         assert second.text.text == "*2. Cache the cart*\nThe cart rarely changes."
+        assert first.expand is True
+        assert second.expand is True
+
+    def test_participant_inbox_event_is_recorded_once_per_investigation_run(self) -> None:
+        output = {"participants": [{"name": "Participant", "email": self.user.email}]}
+        first_run = self.workflow_run
+        self.add_node("participants", output=output)
+        self.workflow_run = self.create_run()
+        self.add_node("participants", output=output)
+
+        with self.feature(
+            ["organizations:investigations", "organizations:universal-inbox-recording"]
+        ):
+            record_participant_inbox_items(self.workflow_run.id)
+            record_participant_inbox_items(first_run.id)
+            record_participant_inbox_items(first_run.id)
+
+        item = InboxItem.objects.get(user_id=self.user.id)
+        assert list(item.events.order_by("id").values_list("data", flat=True)) == [
+            {"investigation_run_uuid": str(self.workflow_run.uuid)},
+            {"investigation_run_uuid": str(first_run.uuid)},
+        ]
 
     def test_finished_summary_with_a_supported_hypothesis_is_posted_to_slack(self) -> None:
         self.add_supported_report()
@@ -138,7 +161,7 @@ class HandleWorkflowRunEventsTest(TestCase):
 
         post.assert_called_once()
         assert post.call_args.kwargs["channel"] == CHANNEL_ID
-        assert post.call_args.kwargs["text"] == "Seer looked into an alert"
+        assert post.call_args.kwargs["text"] == ""
         (card,) = post.call_args.kwargs["metadata"].entities
         assert card.to_dict()["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
         thread = NotificationThread.objects.get(object_id=self.investigation.id)
@@ -181,9 +204,7 @@ class HandleWorkflowRunEventsTest(TestCase):
             ALERT_TS,
             "1712345999.222222",
         ]
-        assert {call.kwargs["text"] for call in update.call_args_list} == {
-            "Seer looked into an alert"
-        }
+        assert {call.kwargs["text"] for call in update.call_args_list} == {""}
 
     def test_alert_is_posted_once_the_hypotheses_are_judged(self) -> None:
         with (
@@ -240,6 +261,21 @@ class HandleWorkflowRunEventsTest(TestCase):
         (card,) = post.call_args.kwargs["metadata"].entities
         assert card.to_dict()["entity_payload"]["attributes"]["title"]["text"] == "Checkout is slow"
 
+    def test_nothing_is_posted_for_an_investigation_anomaly_detection_did_not_start(
+        self,
+    ) -> None:
+        NotebookWorkflowRun.objects.filter(run_id=self.workflow_run.uuid).delete()
+        self.workflow_run = self.create_run(input_type="manual")
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("A deploy broke checkout", "supported", 0.9))
+            self.finish_report()
+
+        post.assert_not_called()
+
     def test_nothing_is_posted_when_judge_supports_nothing(self) -> None:
         with (
             self.feature("organizations:investigations-first-class-slack"),
@@ -249,6 +285,35 @@ class HandleWorkflowRunEventsTest(TestCase):
             self.judge(("Traffic grew", "refuted", 0.95), ("A cache expired", "inconclusive", 0.4))
 
         post.assert_not_called()
+
+    def test_nothing_is_posted_when_anomaly_verification_calls_it_noise(self) -> None:
+        self.add_node(
+            "verdict_skeptic",
+            output={"verdict": "noise", "outcome": "upheld", "final_verdict": "noise"},
+        )
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("A load test drove the spike", "supported", 0.9))
+            self.finish_report()
+
+        post.assert_not_called()
+
+    def test_alert_is_posted_when_the_skeptic_breaks_a_noise_call(self) -> None:
+        self.add_node(
+            "verdict_skeptic",
+            output={"verdict": "noise", "outcome": "broken", "final_verdict": "unsure"},
+        )
+        with (
+            self.feature("organizations:investigations-first-class-slack"),
+            mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
+            self.tasks(),
+        ):
+            self.judge(("A deploy broke checkout", "supported", 0.9))
+
+        post.assert_called_once()
 
     def test_next_steps_finished_after_the_alert_are_posted_in_its_thread(self) -> None:
         with (
@@ -276,7 +341,7 @@ class HandleWorkflowRunEventsTest(TestCase):
             self.finish_report()
 
         assert post.call_count == 2
-        assert post.call_args_list[0].kwargs["text"] == "Seer looked into an alert"
+        assert post.call_args_list[0].kwargs["text"] == ""
         self.assert_next_steps_reply(post.call_args_list[1])
 
     def test_next_steps_are_posted_once(self) -> None:

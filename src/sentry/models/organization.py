@@ -20,6 +20,7 @@ from sentry.backup.helpers import ImportFlags
 from sentry.backup.scopes import ImportScope, RelocationScope
 from sentry.constants import (
     ALERTS_MEMBER_WRITE_DEFAULT,
+    ATTACHMENTS_ROLE_DEFAULT,
     EVENTS_MEMBER_ADMIN_DEFAULT,
     RESERVED_ORGANIZATION_SLUGS,
 )
@@ -580,6 +581,13 @@ class Organization(ReplicatedCellModel):
         Note that scopes for team-roles are filtered through this method too.
         """
         role_scopes = self.get_role_scopes(role)
+        # Before the NON_MEMBER_SCOPES shortcut, because the attachments role can be above admin.
+        if (
+            isinstance(role, OrganizationRole)
+            and "attachment:read" in role_scopes
+            and not self.can_role_read_attachments(role.id)
+        ):
+            role_scopes = role_scopes - {"attachment:read"}
         if bool(NON_MEMBER_SCOPES & role_scopes):
             return role_scopes
 
@@ -589,6 +597,19 @@ class Organization(ReplicatedCellModel):
         if not self.get_option("sentry:alerts_member_write", ALERTS_MEMBER_WRITE_DEFAULT):
             scopes.discard("alerts:write")
         return frozenset(scopes)
+
+    def can_role_read_attachments(self, role_id: str | None) -> bool:
+        """
+        Whether a role meets the organization's `sentry:attachments_role`. A caller with no
+        role, such as a service account, meets it only where every member does.
+        """
+        # The top role meets any attachments role, so skip the option read for it.
+        if role_id == roles.get_top_dog().id:
+            return True
+        required_role_id = self.get_option("sentry:attachments_role") or ATTACHMENTS_ROLE_DEFAULT
+        if role_id is None:
+            return required_role_id == roles.get_default().id
+        return roles.get(role_id).priority >= roles.get(required_role_id).priority
 
     def get_option(
         self, key: str, default: Any | None = None, validate: Callable[[object], bool] | None = None

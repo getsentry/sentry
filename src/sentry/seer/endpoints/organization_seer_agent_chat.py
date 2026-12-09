@@ -34,6 +34,15 @@ from sentry.seer.agent.client_utils import (
     has_seer_agent_access_with_detail,
     snapshot_to_markdown,
 )
+from sentry.seer.agent.model_selection import (
+    CHAT_RUN_SOURCES,
+    ModelSelection,
+    ModelSelectionSerializer,
+    can_pick_chat_model,
+    get_chat_model_selection,
+    get_default_chat_model_selection,
+    offers_chat_models,
+)
 from sentry.seer.agent.scm_connect_analytics import (
     record_scm_connect_new_message,
     record_scm_connect_shown,
@@ -84,6 +93,8 @@ class SeerAgentChatStateResponse(BaseModel):
     session: SeerRunState
     sentry_run_id: str | None
     owner_only: bool
+    # Whether the run is a chat, the only kind of run a user picks the model for.
+    is_chat: bool
     feature_id: str | None = None
     billing_feature: int | None = None
 
@@ -223,6 +234,16 @@ class SeerAgentChatSerializer(serializers.Serializer):
         max_length=64,
         help_text="The UI entry point that started a new chat. Ignored when continuing a run.",
     )
+    model_selection = ModelSelectionSerializer(
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text=(
+            "The model and reasoning effort for this message and the ones after it. Only "
+            "organizations with token-billed Seer can pick them, and a new chat takes one only "
+            "with the seer-chat-model-selection flag."
+        ),
+    )
 
 
 class OrganizationSeerAgentChatPermission(OrganizationPermission):
@@ -265,6 +286,31 @@ def _is_dashboard_generate_run(organization: Organization, resolved: ResolvedSee
         run__seer_run_state_id=resolved.seer_run_state_id,
         source=_DASHBOARD_GENERATE_RUN_SOURCE,
     ).exists()
+
+
+# The state response's fields about picking the model, which only token-billed organizations do.
+_MODEL_PICK_FIELDS: dict[int | str, Any] = {"is_chat": True, "session": {"model_selection": True}}
+
+
+def _is_chat_run(resolved: ResolvedSeerRun) -> bool:
+    return resolved.source in CHAT_RUN_SOURCES
+
+
+def _get_starting_model_selection(
+    organization_id: int, user_id: int | None
+) -> ModelSelection | None:
+    """What a new chat starts on: the user's last pick, else the default."""
+    if user_id is not None:
+        try:
+            return get_chat_model_selection(organization_id, user_id)
+        except Exception:
+            # The pick only chooses the model, so a control silo outage shouldn't fail the
+            # message.
+            logger.exception(
+                "seer.agent_chat.read_model_selection_failed",
+                extra={"organization_id": organization_id, "user_id": user_id},
+            )
+    return get_default_chat_model_selection()
 
 
 def _maybe_reply_to_single_run(
@@ -393,14 +439,22 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 can_install_integrations=request.access.has_scope("org:integrations"),
             )
             session = state if has_elevated_mode(request) else redact_autofix_prompts(state)
+            response = SeerAgentChatStateResponse(
+                session=session,
+                sentry_run_id=resolved.uuid,
+                owner_only=resolved.owner_only,
+                is_chat=_is_chat_run(resolved),
+                feature_id=SINGLE_RUN_FEATURE_ID if is_single_run(state) else None,
+                billing_feature=state.billing_feature,
+            )
             return Response(
-                SeerAgentChatStateResponse(
-                    session=session,
-                    sentry_run_id=resolved.uuid,
-                    owner_only=resolved.owner_only,
-                    feature_id=SINGLE_RUN_FEATURE_ID if is_single_run(state) else None,
-                    billing_feature=state.billing_feature,
-                ).dict()
+                response.dict(
+                    exclude=(
+                        None
+                        if offers_chat_models(organization, request.user)
+                        else _MODEL_PICK_FIELDS
+                    )
+                )
             )
         except SeerPermissionError as e:
             raise PermissionDenied(e.message) from e
@@ -430,6 +484,9 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         - retry_block_id: Optional ID of the user message being retried.
         - retry_input_revision: Optional input_revision last seen. Not checked if omitted.
         - on_page_context: Optional context from the user's screen.
+        - model_selection: Optional {model, reasoning_effort}, from this message on. Honored
+          only for token-billed organizations, and on a new chat only with the
+          seer-chat-model-selection flag.
 
         Returns:
         - run_id: The numeric Seer run id.
@@ -441,7 +498,20 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         if not has_access and (run_id is None or not has_seer_access):
             raise PermissionDenied(error)
 
-        serializer = SeerAgentChatSerializer(data=request.data)
+        # Without the rollout flag, new chats keep Seer's default. We still take a pick on a
+        # started chat, so a chat on a picked model can move off a retired one.
+        can_pick_model = (
+            offers_chat_models(organization, request.user)
+            if run_id is not None
+            else can_pick_chat_model(organization, request.user)
+        )
+        data = request.data
+        if not can_pick_model and "model_selection" in data:
+            # We ignore a pick from an organization that can't pick, so we don't check it against
+            # models it can't pick either.
+            data = data.copy()
+            data.pop("model_selection")
+        serializer = SeerAgentChatSerializer(data=data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=400)
 
@@ -459,6 +529,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         chat_prompt = validated_data.get("chat_prompt")
         chat_prompt_context = validated_data.get("chat_prompt_context")
         referrer = validated_data.get("referrer")
+        requested_model_selection: ModelSelection | None = validated_data.get("model_selection")
 
         # If the frontend sent a structured LLMContext JSON snapshot, convert to markdown.
         if on_page_context:
@@ -526,6 +597,16 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL, get_denial_reason(credits)
                 )
 
+        model_selection: ModelSelection | None = None
+        if can_pick_model:
+            if resolved is None:
+                model_selection = requested_model_selection or _get_starting_model_selection(
+                    organization.id, acting_user_id(request.user)
+                )
+            elif _is_chat_run(resolved):
+                # Without a pick we send none, so Seer keeps the chat's model.
+                model_selection = requested_model_selection
+
         try:
             # Seer only exposes write_pull_request when coding is also on.
             has_create_pr = features.has(
@@ -569,6 +650,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     sent_at=sent_at,
                     ui_tools=ui_tools,
                     request=request,
+                    model_selection=model_selection,
                 )
                 record_manual_continuation(request, run_id=resolved.seer_run_state_id)
                 # A new message closes a popup still asking to fix repository access.
@@ -598,6 +680,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 enable_turn_queue=features.has(
                     "organizations:seer-explorer-turn-queue", organization, actor=request.user
                 ),
+                model_selection=model_selection,
             )
             return Response({"run_id": run.seer_run_state_id, "sentry_run_id": str(run.uuid)})
         except SeerPermissionError as e:

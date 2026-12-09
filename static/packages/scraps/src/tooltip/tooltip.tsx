@@ -72,10 +72,15 @@ function TooltipComponent({
     return children;
   }
 
+  // document.body can briefly be null (e.g. while the document is being torn
+  // down or replaced), and createPortal throws when given a non-DOM target.
+  const portalTarget =
+    typeof document === 'undefined' ? null : (container ?? document.body);
+
   return (
     <Fragment>
       {wrapTrigger(children)}
-      {typeof document !== 'undefined' &&
+      {portalTarget &&
         createPortal(
           // Unmounting AnimatePresence (rather than toggling its child) skips
           // the exit animation entirely. snapClosed is set when another overlay
@@ -114,7 +119,7 @@ function TooltipComponent({
               </AnimatePresence>
             </ThemeScopePortalContents>
           ),
-          container ?? document.body
+          portalTarget
         )}
     </Fragment>
   );

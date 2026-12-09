@@ -7,7 +7,7 @@ import {
 } from './emotionRules.ts';
 import {namingConvention} from './namingConvention.ts';
 import {noCallingComponentsAsFunctions} from './noCallingComponentsAsFunctions.ts';
-import {noDefaultExports} from './noDefaultExports.ts';
+import {noDefaultExportsOutsideRoutes} from './noDefaultExportsOutsideRoutes.ts';
 import {noDigitsInTn} from './noDigitsInTn.ts';
 import {noDynamicTranslations} from './noDynamicTranslations.ts';
 import {noFlagComments} from './noFlagComments.ts';
@@ -35,7 +35,7 @@ export const rules = {
   'emotion-syntax-preference': emotionSyntaxPreference,
   'naming-convention': namingConvention,
   'no-calling-components-as-functions': noCallingComponentsAsFunctions,
-  'no-default-exports': noDefaultExports,
+  'no-default-exports-outside-routes': noDefaultExportsOutsideRoutes,
   'no-digits-in-tn': noDigitsInTn,
   'no-dynamic-translations': noDynamicTranslations,
   'no-flag-comments': noFlagComments,
