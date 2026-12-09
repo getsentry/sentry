@@ -105,13 +105,17 @@ class TestWorkflowSerializer(TestCase):
             event_id=self.event.event_id,
         )
         # Too old, shouldn't be used.
-        WorkflowFireHistory.objects.create(
+        older_history = WorkflowFireHistory.objects.create(
             workflow=workflow,
             group=self.group,
             event_id=self.event.event_id,
         )
+        # date_added is auto_now_add, so set both timestamps after insert. Otherwise the
+        # older row keeps its insert time, which is the newer one when setup takes over 1s.
         history.date_added = workflow.date_added + timedelta(seconds=1)
         history.save()
+        older_history.date_added = workflow.date_added
+        older_history.save()
 
         result = serialize(workflow)
 
