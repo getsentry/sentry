@@ -5,8 +5,8 @@ from unittest import mock
 import orjson
 import pytest
 
-from sentry.dependency_health import collect
-from sentry.dependency_health.collect import (
+from sentry.outage_detector import collect
+from sentry.outage_detector.collect import (
     BatchCounts,
     CollectConfig,
     collect_config,
@@ -14,20 +14,20 @@ from sentry.dependency_health.collect import (
     count_spans,
     write_counts,
 )
-from sentry.spans.consumers.process.factory import DEPENDENCY_HEALTH_SPAN_DECODER
+from sentry.spans.consumers.process.factory import OUTAGE_DETECTOR_SPAN_DECODER
 from sentry.testutils.helpers.options import override_options
 from sentry.utils import redis
 
 CONFIG = CollectConfig(window_seconds=30, rollout=1.0)
 COLLECT_OPTIONS = {
-    "dependency_health.collect": True,
-    "dependency_health.collect.rollout": 1.0,
-    "dependency_health.window_seconds": 30,
+    "outage_detector.collect": True,
+    "outage_detector.collect.rollout": 1.0,
+    "outage_detector.window_seconds": 30,
 }
 END = 1700000000.0
 NOW = END + 1
-STRIPE_KEY = "dep-health:30:backend:stripe:1699999980"
-BACKEND_VOLUME = "dep-health:30:backend:_volume:1699999980"
+STRIPE_KEY = "outage-detector:30:backend:stripe:1699999980"
+BACKEND_VOLUME = "outage-detector:30:backend:_volume:1699999980"
 
 
 def _span(
@@ -67,15 +67,15 @@ def test_rollout_includes(rollout: float, org_id: int, included: bool) -> None:
 
 
 def test_collect_config() -> None:
-    with override_options({**COLLECT_OPTIONS, "dependency_health.collect": False}):
+    with override_options({**COLLECT_OPTIONS, "outage_detector.collect": False}):
         assert collect_config() is None
-    with override_options({**COLLECT_OPTIONS, "dependency_health.window_seconds": 0}):
+    with override_options({**COLLECT_OPTIONS, "outage_detector.window_seconds": 0}):
         assert collect_config() is None
     with override_options(
         {
             **COLLECT_OPTIONS,
-            "dependency_health.collect.rollout": 0.25,
-            "dependency_health.window_seconds": 10,
+            "outage_detector.collect.rollout": 0.25,
+            "outage_detector.window_seconds": 10,
         }
     ):
         assert collect_config() == CollectConfig(window_seconds=10, rollout=0.25)
@@ -112,14 +112,14 @@ def test_collect_config() -> None:
         (_span(end=END + 9.9), {(STRIPE_KEY, "1:12:ok:1")}, {BACKEND_VOLUME}, {}),
         (
             _span(end=END + 10),
-            {("dep-health:30:backend:stripe:1700000010", "1:12:ok:1")},
-            {"dep-health:30:backend:_volume:1700000010"},
+            {("outage-detector:30:backend:stripe:1700000010", "1:12:ok:1")},
+            {"outage-detector:30:backend:_volume:1700000010"},
             {},
         ),
         (
             _span({"sentry.sdk.name": "sentry.cocoa"}),
-            {("dep-health:30:mobile:stripe:1699999980", "1:12:ok:1")},
-            {"dep-health:30:mobile:_volume:1699999980"},
+            {("outage-detector:30:mobile:stripe:1699999980", "1:12:ok:1")},
+            {"outage-detector:30:mobile:_volume:1699999980"},
             {},
         ),
         (
@@ -145,7 +145,7 @@ def test_count_span(
     skipped: dict[str, int],
 ) -> None:
     counts = BatchCounts()
-    count_span(counts, CONFIG, DEPENDENCY_HEALTH_SPAN_DECODER.decode(orjson.dumps(span)), now=NOW)
+    count_span(counts, CONFIG, OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(span)), now=NOW)
     assert set(counts.fields) == fields
     assert set(counts.volume) == volume
     assert counts.skipped == Counter(skipped)
@@ -156,7 +156,7 @@ def test_count_span_outside_rollout() -> None:
     count_span(
         counts,
         replace(CONFIG, rollout=0.5),
-        DEPENDENCY_HEALTH_SPAN_DECODER.decode(orjson.dumps(_span(org_id=50))),
+        OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(_span(org_id=50))),
         NOW,
     )
     assert counts == BatchCounts()
@@ -165,7 +165,7 @@ def test_count_span_outside_rollout() -> None:
 @pytest.mark.parametrize("age,late", [(30 + 180, 0), (30 + 181, 1)])
 def test_count_span_counts_late_spans(age: int, late: int) -> None:
     counts = BatchCounts()
-    span = DEPENDENCY_HEALTH_SPAN_DECODER.decode(orjson.dumps(_span(end=1699999980.0)))
+    span = OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(_span(end=1699999980.0)))
     count_span(counts, CONFIG, span, now=1699999980.0 + age)
     assert counts.late == late
     assert len(counts.fields) == 1
@@ -174,7 +174,7 @@ def test_count_span_counts_late_spans(age: int, late: int) -> None:
 @pytest.mark.parametrize("cluster", ["default", "cluster"])
 def test_write_counts_with_ttl(cluster: str) -> None:
     client = redis.redis_clusters.get(cluster)
-    openai_key = "dep-health:30:backend:openai:1699999980"
+    openai_key = "outage-detector:30:backend:openai:1699999980"
     client.delete(STRIPE_KEY, openai_key, BACKEND_VOLUME)
     try:
         write_counts(
@@ -214,7 +214,7 @@ def test_every_write_pushes_the_ttl_out() -> None:
 
 
 def test_count_spans_keeps_counting_after_an_error() -> None:
-    spans = [DEPENDENCY_HEALTH_SPAN_DECODER.decode(orjson.dumps(_span())) for _ in range(3)]
+    spans = [OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(_span())) for _ in range(3)]
     with mock.patch.object(
         collect, "count_span", side_effect=[None, ValueError("boom"), None]
     ) as counted:

@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from sentry import options
-from sentry.dependency_health.classify import SkipReason, SpanCall, classify_span
-from sentry.dependency_health.keys import (
+from sentry.outage_detector.classify import SkipReason, SpanCall, classify_span
+from sentry.outage_detector.keys import (
     BUCKET_TTL_SECONDS,
     bucket_key,
     bucket_start,
@@ -19,7 +19,7 @@ from sentry.dependency_health.keys import (
 from sentry.utils import metrics, redis
 
 if TYPE_CHECKING:
-    from sentry.spans.consumers.process.factory import DependencyHealthSpanEvent
+    from sentry.spans.consumers.process.factory import OutageDetectorSpanEvent
 
 logger = logging.getLogger(__name__)
 
@@ -41,15 +41,15 @@ class CollectConfig:
 
 def collect_config() -> CollectConfig | None:
     """None when collect is off. Read it once per batch, not per span."""
-    if not options.get("dependency_health.collect"):
+    if not options.get("outage_detector.collect"):
         return None
-    window_seconds = options.get("dependency_health.window_seconds")
+    window_seconds = options.get("outage_detector.window_seconds")
     if window_seconds < 1:
-        metrics.incr("dependency_health.collect.bad_window")
+        metrics.incr("outage_detector.collect.bad_window")
         return None
     return CollectConfig(
         window_seconds=window_seconds,
-        rollout=options.get("dependency_health.collect.rollout"),
+        rollout=options.get("outage_detector.collect.rollout"),
     )
 
 
@@ -79,7 +79,7 @@ def age_skip_reason(timestamp: float, now: float) -> SkipReason | None:
     return None
 
 
-def is_http_client(span: DependencyHealthSpanEvent) -> bool:
+def is_http_client(span: OutageDetectorSpanEvent) -> bool:
     attributes = span.attributes
     return (
         attributes is not None
@@ -102,7 +102,7 @@ _next_error_log_at = 0.0
 
 
 def count_spans(
-    config: CollectConfig, spans: Iterable[DependencyHealthSpanEvent], now: float
+    config: CollectConfig, spans: Iterable[OutageDetectorSpanEvent], now: float
 ) -> BatchCounts:
     global _next_error_log_at
     counts = BatchCounts()
@@ -114,15 +114,15 @@ def count_spans(
             # Log at most once a minute. The metric below counts them all.
             if time.monotonic() >= _next_error_log_at:
                 _next_error_log_at = time.monotonic() + ERROR_LOG_EVERY_SECONDS
-                logger.exception("dependency_health.collect.count_error")
+                logger.exception("outage_detector.collect.count_error")
             errors += 1
     if errors:
-        metrics.incr("dependency_health.collect.count_error", amount=errors)
+        metrics.incr("outage_detector.collect.count_error", amount=errors)
     return counts
 
 
 def count_span(
-    counts: BatchCounts, config: CollectConfig, span: DependencyHealthSpanEvent, now: float
+    counts: BatchCounts, config: CollectConfig, span: OutageDetectorSpanEvent, now: float
 ) -> None:
     attributes = span.attributes
     if attributes is None or not is_http_client(span):

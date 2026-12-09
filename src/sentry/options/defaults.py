@@ -3919,17 +3919,17 @@ register(
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# DEPENDENCY HEALTH
+# OUTAGE DETECTOR
 # Count outbound calls to third-party dependencies in process-spans and post_process.
 register(
-    "dependency_health.collect",
+    "outage_detector.collect",
     type=Bool,
     default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 # Fraction of orgs to count, from 0 to 1, picked by org ID.
 register(
-    "dependency_health.collect.rollout",
+    "outage_detector.collect.rollout",
     type=Float,
     default=0.0,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
