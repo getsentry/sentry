@@ -5,6 +5,7 @@ from django.urls import reverse
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.example import ExampleRepositoryProvider
+from sentry.models.projectrepository import ProjectRepositorySource
 from sentry.models.repository import Repository
 from sentry.models.repositorysettings import CodeReviewTrigger
 from sentry.seer.scm_connect import SCM_CONNECT_HEADER
@@ -227,6 +228,44 @@ class OrganizationRepositoriesListTest(APITestCase):
         assert response.data[0]["id"] == str(repo.id)
         assert "settings" in response.data[0]
         assert response.data[0]["settings"] is None
+
+    def test_without_expand_projects(self) -> None:
+        repo = Repository.objects.create(name="example", organization_id=self.org.id)
+        self.create_project_repository(
+            project=self.create_project(organization=self.org), repository=repo
+        )
+
+        response = self.client.get(self.url, format="json")
+
+        assert response.status_code == 200, response.content
+        assert "projects" not in response.data[0]
+
+    def test_expand_projects(self) -> None:
+        repo = Repository.objects.create(name="getsentry/example", organization_id=self.org.id)
+        guessed = self.create_project(organization=self.org, slug="a-guessed")
+        manual = self.create_project(organization=self.org, slug="z-manual")
+        deleted = self.create_project(organization=self.org, slug="deleted")
+        deleted.update(status=ObjectStatus.PENDING_DELETION)
+        self.create_project_repository(
+            project=guessed, repository=repo, source=ProjectRepositorySource.AUTO_NAME_MATCH
+        )
+        self.create_project_repository(
+            project=manual, repository=repo, source=ProjectRepositorySource.MANUAL
+        )
+        self.create_project_repository(project=deleted, repository=repo)
+        unlinked = Repository.objects.create(name="getsentry/other", organization_id=self.org.id)
+
+        response = self.client.get(f"{self.url}?expand=projects", format="json")
+
+        assert response.status_code == 200, response.content
+        projects_by_repo = {row["id"]: row["projects"] for row in response.data}
+        assert projects_by_repo == {
+            str(repo.id): [
+                {"id": str(manual.id), "slug": "z-manual", "source": "manual"},
+                {"id": str(guessed.id), "slug": "a-guessed", "source": "auto_name_match"},
+            ],
+            str(unlinked.id): [],
+        }
 
 
 class OrganizationRepositoriesScmConnectHeaderTest(APITestCase):

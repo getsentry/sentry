@@ -76,7 +76,7 @@ class OrganizationRepositoriesEndpoint(OrganizationEndpoint):
                 required=False,
                 type=str,
                 many=True,
-                description="Optional repository fields to expand, such as `settings`.",
+                description="Optional repository fields to expand: `settings`, or `projects` for the projects linked to each repository.",
             ),
             CursorQueryParam,
             OpenApiParameter(

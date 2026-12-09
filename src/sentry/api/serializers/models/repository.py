@@ -6,7 +6,12 @@ from django.contrib.auth.models import AnonymousUser
 
 from sentry.api.serializers import Serializer, register
 from sentry.apidocs.descriptions import ApiDescription
-from sentry.constants import ObjectStatusName
+from sentry.constants import ObjectStatus, ObjectStatusName
+from sentry.models.projectrepository import (
+    SOURCE_PRIORITY,
+    ProjectRepository,
+    ProjectRepositorySource,
+)
 from sentry.models.repository import Repository
 from sentry.models.repositorysettings import RepositorySettings
 from sentry.users.models.user import User
@@ -21,6 +26,17 @@ class RepositorySettingsSerializerResponse(TypedDict):
         list[str],
         ApiDescription(
             "Pull request events that start a code review: on_new_commit or on_ready_for_review"
+        ),
+    ]
+
+
+class RepositoryProjectSerializerResponse(TypedDict):
+    id: Annotated[str, ApiDescription("ID of the project")]
+    slug: Annotated[str, ApiDescription("Slug of the project")]
+    source: Annotated[
+        str,
+        ApiDescription(
+            "How the link was made: manual, scm_onboarding, auto_event, auto_name_match or seer_preference"
         ),
     ]
 
@@ -46,6 +62,12 @@ class RepositorySerializerResponseOptional(TypedDict, total=False):
         RepositorySettingsSerializerResponse | None,
         ApiDescription(
             "Settings of the repository. Only set when expand includes settings. Null when it has none"
+        ),
+    ]
+    projects: Annotated[
+        list[RepositoryProjectSerializerResponse],
+        ApiDescription(
+            "Active projects linked to the repository, strongest link first. Only set when expand includes projects"
         ),
     ]
 
@@ -99,6 +121,23 @@ class RepositorySerializer(Serializer[RepositorySerializerResponse]):
             for repo in item_list:
                 result[repo]["settings"] = settings_by_repo.get(repo.id)
 
+        if self._expand("projects"):
+            links = ProjectRepository.objects.filter(
+                repository_id__in=[repo.id for repo in item_list],
+                project__status=ObjectStatus.ACTIVE,
+            ).select_related("project")
+            projects_by_repo: dict[int, list[ProjectRepository]] = {}
+            for link in links:
+                projects_by_repo.setdefault(link.repository_id, []).append(link)
+            for repo in item_list:
+                result[repo]["projects"] = sorted(
+                    projects_by_repo.get(repo.id, []),
+                    key=lambda link: (
+                        -SOURCE_PRIORITY.get(ProjectRepositorySource(link.source), 0),
+                        link.project.slug,
+                    ),
+                )
+
         return result
 
     def serialize(
@@ -137,5 +176,16 @@ class RepositorySerializer(Serializer[RepositorySerializerResponse]):
                 data["settings"] = RepositorySettingsSerializer().serialize(settings, {}, user)
             else:
                 data["settings"] = None
+
+        if self._expand("projects"):
+            links = cast(list[ProjectRepository], attrs["projects"])
+            data["projects"] = [
+                {
+                    "id": str(link.project_id),
+                    "slug": link.project.slug,
+                    "source": link.get_source_display(),
+                }
+                for link in links
+            ]
 
         return data
