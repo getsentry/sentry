@@ -7,6 +7,7 @@ from django.db.models.functions import Now
 
 from sentry import features
 from sentry.api.helpers.creator import CreatorReference
+from sentry.issues.merge_logging import log_operation
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
@@ -69,13 +70,15 @@ def create_merge_operation(
 def create_unmerge_operation(
     source: Group, hashes: Sequence[str], creator: CreatorReference
 ) -> IssueUnmergeOperation:
-    return IssueUnmergeOperation.objects.create(
+    operation = IssueUnmergeOperation.objects.create(
         project_id=source.project_id,
         source_group_id=source.id,
         group_hashes=list(hashes),
         actor_id=creator["created_by_id"],
         service_account_id=creator["created_by_service_account_id"],
     )
+    log_operation(operation, "issue_unmerge.operation_created", fingerprint_count=len(hashes))
+    return operation
 
 
 def record_progress(

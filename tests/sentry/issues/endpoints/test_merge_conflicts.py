@@ -1,11 +1,7 @@
-from datetime import timedelta
 from unittest.mock import patch
 
-import pytest
 from rest_framework.response import Response
 
-from sentry.api.utils import ServiceUnavailable
-from sentry.issues.endpoints.group_hashes import dispatch_new_unmerge
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
@@ -148,51 +144,29 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             )
 
     def test_recovery_dispatches_an_accepted_unmerge_after_enqueue_failure(self) -> None:
-        with self.feature(FLAGS), self.options({"issues.merge-recovery.batch-size": 5}):
-            with patch.object(
-                run_unmerge_operation, "delay", side_effect=RuntimeError("enqueue failed")
-            ):
-                response = self.client.put(f"{self.url}?id={self.hashes[0]}")
-            assert response.status_code == 202
-            operation = IssueUnmergeOperation.objects.get(id=response.data["operation"]["id"])
-            assert operation.status == OperationStatus.QUEUED
-            operation.update(date_updated=before_now(minutes=11))
-            with patch.object(run_unmerge_operation, "delay") as dispatch:
-                maintain_issue_merge_and_unmerge_operations()
-                dispatch.assert_called_once_with(self.project.id, operation.id)
-
-    def test_enqueue_failure_without_recovery_allows_a_fresh_request(self) -> None:
-        operation = self.create_issue_unmerge_operation(self.source.id, [self.hashes[0]])
         with (
+            self.feature(FLAGS),
             self.options({"issues.merge-recovery.batch-size": 0}),
             patch.object(
                 run_unmerge_operation, "delay", side_effect=RuntimeError("enqueue failed")
             ),
-            pytest.raises(ServiceUnavailable),
+            self.assertLogs("sentry.issues.endpoints.group_hashes", level="ERROR") as logs,
         ):
-            dispatch_new_unmerge(operation)
-        run_unmerge_operation(self.project.id, operation.id)
-        operation.refresh_from_db()
-        assert operation.status == OperationStatus.NEEDS_ATTENTION
-        assert operation.destination_group_id is None
-        with self.feature(FLAGS), patch.object(run_unmerge_operation, "delay"):
-            assert self.client.put(f"{self.url}?id={self.hashes[0]}").status_code == 202
+            response = self.client.put(f"{self.url}?id={self.hashes[0]}")
+        assert response.status_code == 202
+        operation = IssueUnmergeOperation.objects.get(id=response.data["operation"]["id"])
+        assert operation.status == OperationStatus.QUEUED
+        [failure] = logs.records
+        assert failure.msg == "issue_unmerge.dispatch_failed"
+        assert vars(failure)["operation_id"] == operation.id
 
-    def test_enqueue_error_after_worker_claim_preserves_running_operation(self) -> None:
-        operation = self.create_issue_unmerge_operation(self.source.id, [self.hashes[0]])
-
-        def deliver_then_fail(project_id: int, operation_id: int) -> None:
-            assert operation.claim(lease_duration=timedelta(minutes=10)) is not None
-            raise RuntimeError("delivery acknowledgement lost")
-
+        operation.update(date_updated=before_now(minutes=11))
         with (
-            self.options({"issues.merge-recovery.batch-size": 0}),
-            patch.object(run_unmerge_operation, "delay", side_effect=deliver_then_fail),
+            self.options({"issues.merge-recovery.batch-size": 5}),
+            patch.object(run_unmerge_operation, "delay") as dispatch,
         ):
-            dispatch_new_unmerge(operation)
-        operation.refresh_from_db()
-        assert operation.status == OperationStatus.MOVING
-        assert operation.worker_token is not None
+            maintain_issue_merge_and_unmerge_operations()
+        dispatch.assert_called_once_with(self.project.id, operation.id)
 
     def test_pending_hashes_paginate_once_with_and_without_event(self) -> None:
         event = self.store_event(data={"message": "has event"}, project_id=self.project.id)

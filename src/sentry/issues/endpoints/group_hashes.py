@@ -4,13 +4,11 @@ from functools import partial
 from typing import Annotated, NotRequired, TypedDict
 
 from django.contrib.auth.models import AnonymousUser
-from django.db.models.functions import Now
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import options
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
@@ -23,7 +21,6 @@ from sentry.api.serializers.models.event import (
     EventSerializerResponse,
     SimpleEventSerializerResponse,
 )
-from sentry.api.utils import ServiceUnavailable
 from sentry.apidocs.constants import (
     RESPONSE_FORBIDDEN,
     RESPONSE_NOT_FOUND,
@@ -44,13 +41,11 @@ from sentry.issues.merge_conflicts import (
     merge_conflict_checks_enabled,
     pending_fingerprints,
 )
-from sentry.issues.merge_logging import log_operation
 from sentry.issues.merge_tracking import (
     create_unmerge_operation,
     uses_resumable_merge,
     uses_resumable_unmerge,
 )
-from sentry.issues.models.issuemergeoperation import IssueUnmergeOperation, OperationStatus
 from sentry.models.group import Group
 from sentry.models.grouphash import GroupHash
 from sentry.service_accounts.principal import ServiceAccountPrincipal
@@ -64,31 +59,6 @@ from sentry.utils.iterators import chunked
 from sentry.utils.snuba import raw_query
 
 logger = logging.getLogger(__name__)
-
-
-def dispatch_new_unmerge(operation: IssueUnmergeOperation) -> None:
-    log_operation(
-        operation, "issue_unmerge.operation_created", fingerprint_count=len(operation.group_hashes)
-    )
-    try:
-        run_unmerge_operation.delay(operation.project_id, operation.id)
-    except Exception:
-        logger.exception(
-            "issue_unmerge.dispatch_failed",
-            extra={"project_id": operation.project_id, "operation_id": operation.id},
-        )
-        if options.get("issues.merge-recovery.batch-size") > 0:
-            return  # Maintenance retries queued operations after the dispatch grace period.
-        # The broker may have accepted the task before reporting an error. Only close
-        # the request if a worker has yet to claim it.
-        if IssueUnmergeOperation.objects.filter(
-            project_id=operation.project_id,
-            id=operation.id,
-            status=OperationStatus.QUEUED,
-            worker_token__isnull=True,
-            destination_group_id__isnull=True,
-        ).update(status=OperationStatus.NEEDS_ATTENTION, date_updated=Now()):
-            raise ServiceUnavailable() from None
 
 
 class GroupHashesResult(TypedDict):
@@ -256,9 +226,6 @@ class GroupHashesEndpoint(GroupEndpoint):
             409: OpenApiResponse(
                 description="The requested fingerprints are unavailable. With conflict checks enabled, this also covers a conflicting operation or a selection that would leave the source issue without a fingerprint."
             ),
-            503: OpenApiResponse(
-                description="The unmerge could not be queued. The request can be retried."
-            ),
         },
     )
     @deprecated(
@@ -300,7 +267,14 @@ class GroupHashesEndpoint(GroupEndpoint):
         operation = None
         if group.issue_category == GroupCategory.ERROR and uses_resumable_unmerge(group.project):
             operation = create_unmerge_operation(group, grouphashes, get_creator_reference(request))
-            dispatch_new_unmerge(operation)
+            try:
+                run_unmerge_operation.delay(group.project_id, operation.id)
+            except Exception:
+                # Maintenance retries queued operations if dispatch fails.
+                logger.exception(
+                    "issue_unmerge.dispatch_failed",
+                    extra={"project_id": group.project_id, "operation_id": operation.id},
+                )
         else:
             start_unmerge.delay(
                 group.project_id, group.id, None, grouphashes, acting_user_id(request.user)
