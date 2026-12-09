@@ -316,10 +316,10 @@ interface CachedSourceFile {
   sourceFile: SourceFile | null;
 }
 
-// `new API()` spawns the tsrs process, and oxlint loads every rule in the
-// plugin, so wait until an import actually needs resolving.
-let api: API | undefined;
-let debugErrorReported = false;
+// Spawn the tsrs process while the plugin loads. Once linting starts, oxlint
+// reserves tens of GB for its threads, and forking it then fails with ENOMEM on
+// hosts that don't overcommit memory, like CI runners.
+const api = new API({cwd: process.cwd()});
 const configPathByDirectory = new Map<string, string | null>();
 const resolverByConfig = new Map<string, SyntacticResolver | null>();
 const packageScopeByDirectory = new Map<string, string>();
@@ -347,26 +347,21 @@ function getConfigPath(fileName: string): string | undefined {
   return configPathByDirectory.get(directory) ?? undefined;
 }
 
-function getApi(): API {
-  api ??= new API({cwd: process.cwd()});
-  return api;
-}
-
 function createSyntacticResolver(configPath: string): SyntacticResolver | undefined {
-  const {config} = getApi().readConfigFile(configPath);
+  const {config} = api.readConfigFile(configPath);
   if (!config) {
     return undefined;
   }
 
   // Module resolution only needs the inherited compiler options. Drop `files`
   // and `include` so each new lint process doesn't enumerate every project file.
-  const {options} = getApi().parseJsonConfigFileContent(
+  const {options} = api.parseJsonConfigFileContent(
     {...config, files: [], include: []},
     {configFileName: configPath}
   );
   return {
     defaultsByExport: new Map(),
-    moduleResolver: getApi().createModuleResolver(options),
+    moduleResolver: api.createModuleResolver(options),
     resolvedModules: new Map(),
     sourceFiles: new Map(),
   };
@@ -393,14 +388,14 @@ function getModifiedTime(fileName: string): number | undefined {
 
 // Only the local AST is read, so each remote copy is released right away.
 function parseSourceFile(fileName: string, source: string): SourceFile {
-  using retained = getApi().createSourceFile(fileName, source, {
+  using retained = api.createSourceFile(fileName, source, {
     scriptKind: getScriptKind(fileName),
   });
   return retained.sourceFile;
 }
 
 function readSourceFile(fileName: string): SourceFile {
-  using retained = getApi().createSourceFileFromFile(fileName, {
+  using retained = api.createSourceFileFromFile(fileName, {
     scriptKind: getScriptKind(fileName),
   });
   return retained.sourceFile;
@@ -843,33 +838,18 @@ export const noRedundantDefaultArgument = defineRule({
         return;
       }
 
-      // DEBUG: temporary, prints the first lookup error in CI. Remove before merge.
-      let defaults: FunctionDefaults | undefined;
-      try {
-        if (syntacticResolver === undefined) {
-          syntacticResolver = getSyntacticResolver(currentFileName) ?? null;
-        }
-        defaults = syntacticResolver
-          ? resolveModuleExport(
-              syntacticResolver,
-              currentFileName,
-              imported.moduleSpecifier,
-              imported.exportName,
-              new Set()
-            )
-          : undefined;
-      } catch (error) {
-        if (!debugErrorReported) {
-          debugErrorReported = true;
-          process.stderr.write(
-            `\n[no-redundant-default-argument debug] ${currentFileName} importing ${imported.moduleSpecifier}\n` +
-              `node ${process.version} ${process.platform}-${process.arch} execPath=${process.execPath}\n` +
-              `getOrInsertComputed=${typeof Map.prototype.getOrInsertComputed} api=${api === undefined ? 'unset' : 'set'} cwd=${process.cwd()}\n` +
-              `${error instanceof Error ? `${error.stack}\ncause: ${String(error.cause)}` : String(error)}\n\n`
-          );
-        }
-        throw error;
+      if (syntacticResolver === undefined) {
+        syntacticResolver = getSyntacticResolver(currentFileName) ?? null;
       }
+      const defaults = syntacticResolver
+        ? resolveModuleExport(
+            syntacticResolver,
+            currentFileName,
+            imported.moduleSpecifier,
+            imported.exportName,
+            new Set()
+          )
+        : undefined;
       importedDefaultsByVariable.set(variable, defaults ?? null);
       return defaults;
     }
