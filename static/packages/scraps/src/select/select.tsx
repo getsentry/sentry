@@ -239,6 +239,7 @@ export function SelectControl<TValue, TOption extends SelectValue<TValue>>(
   const selectRef = useRef<HTMLDivElement>(null);
   const controlRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const [listElement, setListElement] = useState<HTMLUListElement | null>(null);
   const scrolledLists = useRef<WeakSet<HTMLUListElement> | null>(null);
   const [localQuery, setLocalQuery] = useState('');
   const [focused, setFocused] = useState(false);
@@ -489,6 +490,9 @@ export function SelectControl<TValue, TOption extends SelectValue<TValue>>(
     isVirtualized: virtualized,
   });
 
+  // React Aria subscribes to scroll events when the ref object changes.
+  // The list can mount later than Select, when its overlay opens.
+  const listBoxRef = useMemo(() => ({current: listElement}), [listElement]);
   const {listBoxProps} = useListBox(
     {
       id: listId,
@@ -505,7 +509,7 @@ export function SelectControl<TValue, TOption extends SelectValue<TValue>>(
       }),
     },
     state,
-    listRef
+    listBoxRef
   );
 
   useImperativeHandle(
@@ -552,9 +556,10 @@ export function SelectControl<TValue, TOption extends SelectValue<TValue>>(
       : String(selectedOptionKey);
   const selectedOptionId =
     scrollKey === undefined ? undefined : getItemId(state, scrollKey);
-  const setListElement = useCallback(
+  const attachList = useCallback(
     (list: HTMLUListElement | null) => {
       listRef.current = list;
+      setListElement(list);
       if (!list || scrolledLists.current?.has(list) || scrollKey === undefined) {
         return;
       }
@@ -576,6 +581,7 @@ export function SelectControl<TValue, TOption extends SelectValue<TValue>>(
       return () => {
         cancelAnimationFrame(frame);
         listRef.current = null;
+        setListElement(null);
       };
     },
     [scrollKey, scrollToKey, selectedOptionId]
@@ -752,7 +758,7 @@ export function SelectControl<TValue, TOption extends SelectValue<TValue>>(
       isInsideModal={props.isInsideModal}
       isLoading={isLoading}
       listBoxProps={listBoxProps}
-      listRef={setListElement}
+      listRef={attachList}
       loadingMessage={props.loadingMessage}
       maxMenuHeight={maxMenuHeight}
       menuFooter={props.menuFooter}

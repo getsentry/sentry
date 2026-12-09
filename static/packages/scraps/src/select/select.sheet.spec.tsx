@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {render, screen, waitFor, within} from '@testing-library/react';
+import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {options, ThemeWrapper} from '../../test/selectFixtures';
@@ -136,6 +136,26 @@ it('omits the search field when search is disabled', async () => {
   expect(
     within(dialog).getByRole('option', {name: 'Apple', selected: true})
   ).toHaveFocus();
+});
+
+it('keeps the scrolled position when an option first receives focus', async () => {
+  const onChange = jest.fn();
+  render(
+    <Select aria-label="Fruit" options={options} value={null} onChange={onChange} />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.click(screen.getByRole('button', {name: 'Fruit'}));
+  const listbox = screen.getByRole('listbox', {name: 'Options'});
+  const option = within(listbox).getByRole('option', {name: 'Cherry'});
+  listbox.scrollTop = 100;
+  fireEvent.scroll(listbox);
+  const user = userEvent.setup();
+  await user.pointer({keys: '[MouseLeft>]', target: option});
+  expect(option).toHaveFocus();
+  expect(listbox.scrollTop).toBe(100);
+  await user.pointer('[/MouseLeft]');
+  expect(onChange).toHaveBeenCalledWith(options[1]);
 });
 
 it('restores focus on dismiss without reopening a sheet that opens on focus', async () => {
