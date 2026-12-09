@@ -49,6 +49,48 @@ describe('MetricDetectorDetailsChart', () => {
     expect(screen.getByText('Error loading chart data')).toBeInTheDocument();
   });
 
+  it('refetches at full accuracy when the first scan is partial', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      match: [MockApiClient.matchQuery({sampling: 'NORMAL'})],
+      body: {data: [[1, [{count: 0}]]], meta: {dataScanned: 'partial'}},
+    });
+    const fullAccuracyRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      match: [MockApiClient.matchQuery({sampling: 'HIGHEST_ACCURACY'})],
+      body: {data: [[1, [{count: 100}]]], meta: {dataScanned: 'full'}},
+    });
+
+    render(<MetricDetectorDetailsChart detector={detector} />);
+
+    await waitFor(() => expect(fullAccuracyRequest).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.queryByText(/Showing sampled data/)).not.toBeInTheDocument()
+    );
+  });
+
+  it('labels the chart as sampled when the full accuracy query fails', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      match: [MockApiClient.matchQuery({sampling: 'NORMAL'})],
+      body: {data: [[1, [{count: 0}]]], meta: {dataScanned: 'partial'}},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      match: [MockApiClient.matchQuery({sampling: 'HIGHEST_ACCURACY'})],
+      statusCode: 400,
+      body: {detail: 'Query timed out'},
+    });
+
+    render(<MetricDetectorDetailsChart detector={detector} />);
+
+    expect(
+      await screen.findByText(
+        'Showing sampled data, which may differ from what the monitor evaluates'
+      )
+    ).toBeInTheDocument();
+  });
+
   describe('anomaly threshold cutoff message', () => {
     const organization = OrganizationFixture({features: ['visibility-explore-view']});
 
