@@ -17,6 +17,7 @@ from sentry_protos.snuba.v1.endpoint_trace_item_table_pb2 import (
     TraceItemTableRequest,
     TraceItemTableResponse,
 )
+from sentry_protos.snuba.v1.request_common_pb2 import PageToken
 from sentry_protos.snuba.v1.trace_item_attribute_pb2 import AttributeKey, AttributeValue
 from sentry_protos.snuba.v1.trace_item_filter_pb2 import (
     AndFilter,
@@ -34,7 +35,13 @@ from sentry.search.eap.types import SearchResolverConfig, SupportedTraceItemType
 from sentry.search.events.types import SAMPLING_MODES, SnubaParams
 from sentry.snuba.occurrences_rpc import Occurrences
 from sentry.snuba.ourlogs import OurLogs
-from sentry.snuba.rpc_dataset_common import LimitBy, RPCBase, TableQuery, TableRequest
+from sentry.snuba.rpc_dataset_common import (
+    LimitBy,
+    RPCBase,
+    TableQuery,
+    TableRequest,
+    record_table_result_size,
+)
 from sentry.snuba.spans_rpc import Spans
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
@@ -122,6 +129,25 @@ def _identity_column() -> MagicMock:
     resolved_column = MagicMock()
     resolved_column.process_column = lambda v: v
     return resolved_column
+
+
+def test_record_table_result_size_handles_protobuf_values() -> None:
+    query = MagicMock(offset=0, page_token=None, referrer="api.explore.logs-table")
+    result: Any = {
+        "data": [{"message": "hello"}],
+        "meta": {},
+        "confidence": [],
+        "page_token": PageToken(end_pagination=True),
+    }
+
+    with (
+        mock.patch("sentry.snuba.rpc_dataset_common.sentry_sdk") as sdk,
+        mock.patch("sentry.snuba.rpc_dataset_common.logger") as logger,
+    ):
+        record_table_result_size("OurLogs", query, result)
+
+    logger.exception.assert_not_called()
+    sdk.set_attribute.assert_called_once_with("query.table.result_bytes", mock.ANY)
 
 
 def test_refresh_params_rounds_the_window_and_moves_only_the_start() -> None:
