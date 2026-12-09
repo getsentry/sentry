@@ -38,8 +38,6 @@ Determine what you are reviewing and load the relevant reference.
 | Dict iteration, shared state, concurrent access                   | `references/concurrency-bugs.md`     |
 | Snuba queries, metric subscriptions, search filters               | `references/query-validation.md`     |
 | Redirect URLs, URL construction, routing                          | `references/url-safety.md`           |
-| Querysets whose row order reaches a response, export, or `[0]`    | `references/flaky-tests.md`          |
-| Test files (`tests/**`, `src/**/tests/**`)                        | `references/flaky-tests.md`          |
 
 If the code spans multiple categories, load all relevant references.
 
@@ -253,8 +251,6 @@ A query without an `ORDER BY`, or one ordered only by a column with ties, return
 - `.first()` and `.last()` on an unordered queryset. Django orders those by primary key.
 - `.get()`, `.exists()`, `.count()`, aggregates, and results that only feed set membership or dict lookups
 - Order that no caller, response, or test depends on. Say who depends on it before reporting.
-
-For test files, also check the flaky-test patterns in `references/flaky-tests.md`: fixed-window clocks, two separate clock reads, global `time.sleep` patches, and asserting before background work finishes.
 
 ### Check 12: Logic Correctness -- not pattern-based
 
