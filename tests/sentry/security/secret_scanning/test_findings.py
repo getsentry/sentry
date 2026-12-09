@@ -1,10 +1,203 @@
+from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
+
+from django.core import mail
+
+from sentry.security.exposed_token_notices import send_preview_notice
 from sentry.security.exposed_tokens import Outcome
-from sentry.security.models.exposedtokenpartnerfinding import PartnerFindingOutcome
+from sentry.security.models.exposedtokenpartnerfinding import (
+    ExposedTokenPartnerFinding,
+    PartnerFindingOutcome,
+    PartnerFindingStatus,
+)
+from sentry.security.models.exposedtokenrevocation import (
+    ExposedTokenNotificationStatus,
+    ExposedTokenRevocation,
+)
+from sentry.security.secret_scanning import findings
+from sentry.security.secret_scanning.tasks import requeue_stale_partner_findings
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.options import override_options
+from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import control_silo_test
+from sentry.utils.security.orgauthtoken_token import generate_token, hash_token
+
+NOW = datetime(2024, 3, 1, 12, 0, tzinfo=UTC)
+QUEUE = "sentry.security.secret_scanning.tasks.process_partner_findings"
 
 
 @control_silo_test
 class PartnerFindingsTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(freeze_time(NOW))
+        self.owner = self.create_user(email="owner@example.com")
+        self.organization = self.create_organization(owner=self.owner)
+
+    def create_org_token_finding(self, finding_id: str = "finding-1") -> ExposedTokenPartnerFinding:
+        plaintext = generate_token(self.organization.slug, "https://us.sentry.io")
+        with outbox_runner():
+            self.create_org_auth_token(
+                organization_id=self.organization.id,
+                name="deploy-pipeline",
+                token_hashed=hash_token(plaintext),
+                token_last_characters=plaintext[-4:],
+                scope_list=["org:ci"],
+            )
+        return self.create_exposed_token_partner_finding(
+            finding_id=finding_id, hashes=[hash_token(plaintext)], received_at=NOW
+        )
+
     def test_every_revocation_outcome_is_a_finding_outcome(self) -> None:
         assert {o.value for o in Outcome} <= set(PartnerFindingOutcome.values)
+
+    def test_revocation_is_recorded_under_a_daily_partner_reference(self) -> None:
+        finding = self.create_org_token_finding()
+
+        with self.tasks(), outbox_runner():
+            findings.process_findings([finding.id])
+
+        record = ExposedTokenRevocation.objects.get()
+        assert record.reference == "partner:truffle:2024-03-01"
+        assert record.source == "github https://example.com/repo"
+        # Notices wait for the sweeper.
+        assert record.notification_status == ExposedTokenNotificationStatus.PENDING
+        assert not mail.outbox
+
+    def test_failed_finding_goes_back_to_pending(self) -> None:
+        finding = self.create_exposed_token_partner_finding()
+
+        with patch(
+            "sentry.security.secret_scanning.findings.revoke_exposed_tokens",
+            side_effect=RuntimeError("boom"),
+        ):
+            findings.process_findings([finding.id])
+
+        finding.refresh_from_db()
+        assert finding.status == PartnerFindingStatus.PENDING
+        assert finding.outcome is None
+
+    def test_finding_that_keeps_failing_is_recorded_as_failed(self) -> None:
+        finding = self.create_exposed_token_partner_finding(attempts=findings.MAX_ATTEMPTS - 1)
+
+        with patch(
+            "sentry.security.secret_scanning.findings.revoke_exposed_tokens",
+            side_effect=RuntimeError("boom"),
+        ):
+            findings.process_findings([finding.id])
+
+        finding.refresh_from_db()
+        assert finding.status == PartnerFindingStatus.PROCESSED
+        assert finding.outcome == PartnerFindingOutcome.FAILED
+        assert finding.attempts == findings.MAX_ATTEMPTS
+        assert finding.resolved_at is None
+
+    def test_run_that_died_counts_as_an_attempt(self) -> None:
+        stuck = dict(status=PartnerFindingStatus.PROCESSING, processed_at=NOW - timedelta(hours=2))
+        retried = self.create_exposed_token_partner_finding(attempts=0, **stuck)
+        given_up = self.create_exposed_token_partner_finding(
+            attempts=findings.MAX_ATTEMPTS - 1, **stuck
+        )
+
+        findings.stale_finding_ids(NOW)
+
+        retried.refresh_from_db()
+        given_up.refresh_from_db()
+        assert (retried.status, retried.attempts) == (PartnerFindingStatus.PENDING, 1)
+        assert (given_up.status, given_up.outcome) == (
+            PartnerFindingStatus.PROCESSED,
+            PartnerFindingOutcome.FAILED,
+        )
+
+    def test_processed_finding_is_not_processed_again(self) -> None:
+        finding = self.create_exposed_token_partner_finding(status=PartnerFindingStatus.PROCESSED)
+
+        with patch("sentry.security.secret_scanning.findings.revoke_exposed_tokens") as revoke:
+            findings.process_findings([finding.id])
+
+        revoke.assert_not_called()
+
+    def test_sweeper_requeues_stale_findings_in_batches(self) -> None:
+        self.create_exposed_token_partner_finding(received_at=NOW - timedelta(minutes=5))
+        stale = [
+            self.create_exposed_token_partner_finding(received_at=NOW - timedelta(minutes=30))
+            for _ in range(11)
+        ]
+        stuck = self.create_exposed_token_partner_finding(
+            received_at=NOW - timedelta(hours=3),
+            status=PartnerFindingStatus.PROCESSING,
+            processed_at=NOW - timedelta(hours=2),
+        )
+        running = self.create_exposed_token_partner_finding(
+            received_at=NOW - timedelta(hours=3),
+            status=PartnerFindingStatus.PROCESSING,
+            processed_at=NOW - timedelta(minutes=5),
+        )
+
+        with patch(QUEUE) as queue:
+            requeue_stale_partner_findings()
+
+        ids = [f.id for f in stale] + [stuck.id]
+        assert [c.kwargs["finding_ids"] for c in queue.delay.call_args_list] == [ids[:10], ids[10:]]
+        running.refresh_from_db()
+        assert running.status == PartnerFindingStatus.PROCESSING
+
+    def test_one_notice_per_organization_for_tokens_reported_separately(self) -> None:
+        first = self.create_org_token_finding("finding-1")
+        second = self.create_org_token_finding("finding-2")
+        with outbox_runner():
+            findings.process_findings([first.id])
+            findings.process_findings([second.id])
+        assert not mail.outbox
+
+        with self.tasks():
+            findings.send_pending_notices(NOW)
+            findings.send_pending_notices(NOW)
+
+        assert [m.to for m in mail.outbox] == [["owner@example.com"]]
+        assert "found in a public location" in str(mail.outbox[0].body)
+
+    def test_failed_notices_are_retried_for_a_week(self) -> None:
+        finding = self.create_org_token_finding()
+        with outbox_runner():
+            findings.process_findings([finding.id])
+
+        with self.tasks():
+            findings.send_pending_notices(NOW + timedelta(days=8))
+        assert not mail.outbox
+        with self.tasks():
+            findings.send_pending_notices(NOW + timedelta(days=6))
+        assert [m.to for m in mail.outbox] == [["owner@example.com"]]
+
+    def test_notices_with_no_recipients_are_retried_for_recent_days(self) -> None:
+        finding = self.create_org_token_finding()
+        with outbox_runner():
+            findings.process_findings([finding.id])
+        self.owner.update(is_active=False)
+        findings.send_pending_notices(NOW)
+        self.owner.update(is_active=True)
+        record = ExposedTokenRevocation.objects.get()
+        assert record.notification_status == ExposedTokenNotificationStatus.NO_RECIPIENTS
+
+        with self.tasks():
+            findings.send_pending_notices(NOW + timedelta(days=8))
+        assert not mail.outbox
+        with self.tasks():
+            findings.send_pending_notices(NOW + timedelta(days=1))
+        assert [m.to for m in mail.outbox] == [["owner@example.com"]]
+
+    def test_preview_of_partner_notice_uses_partner_wording(self) -> None:
+        finding = self.create_org_token_finding()
+        with outbox_runner():
+            findings.process_findings([finding.id])
+
+        with (
+            override_options({"system.security-email": "security@example.com"}),
+            self.tasks(),
+        ):
+            assert send_preview_notice("partner:truffle:2024-03-01", "me@example.com")
+
+        body = str(mail.outbox[0].body)
+        assert "found in a public location" in body
+        assert "deploy-pipeline" not in body
