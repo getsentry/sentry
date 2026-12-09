@@ -11,6 +11,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from sentry import features
 from sentry.api.api_owners import ApiOwner
@@ -25,6 +26,13 @@ from sentry.auth.principal import resolve_actor
 from sentry.db.models.manager.base_query_set import BaseQuerySet
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.organizations.services.organization import (
+    RpcOrganization,
+    RpcUserOrganizationContext,
+)
+from sentry.timeseries_annotations.endpoints.authentication import (
+    FiretowerRpcSignatureAuthentication,
+)
 from sentry.timeseries_annotations.endpoints.serializers import (
     TimeseriesAnnotationPostSerializer,
     TimeseriesAnnotationPutSerializer,
@@ -45,6 +53,7 @@ from sentry.timeseries_annotations.service import (
     ListSort,
     ReleaseAnnotation,
     TimeseriesAnnotationData,
+    bulk_create_region_outage_annotations,
     create_timeseries_annotation,
     get_annotations,
     get_releases,
@@ -53,6 +62,15 @@ from sentry.timeseries_annotations.service import (
 )
 from sentry.viewer_context import ActorId, ActorType
 
+OUTAGE_PRODUCER_LABEL = "firetower"
+
+
+def _is_firetower(request: Request) -> bool:
+    return bool(
+        request.auth
+        and isinstance(request.successful_authenticator, FiretowerRpcSignatureAuthentication)
+    )
+
 
 class TimeseriesAnnotationPermission(OrganizationPermission):
     scope_map = {
@@ -60,6 +78,21 @@ class TimeseriesAnnotationPermission(OrganizationPermission):
         "POST": ["org:write", "org:admin"],
         "PUT": ["org:write", "org:admin"],
     }
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        if _is_firetower(request):
+            return True
+        return super().has_permission(request, view)
+
+    def has_object_permission(
+        self,
+        request: Request,
+        view: APIView,
+        organization: Organization | RpcOrganization | RpcUserOrganizationContext,
+    ) -> bool:
+        if _is_firetower(request):
+            return True
+        return super().has_object_permission(request, view, organization)
 
 
 def _external_writes_enabled(request: Request, organization: Organization) -> bool:
@@ -79,6 +112,10 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
         "POST": ApiPublishStatus.EXPERIMENTAL,
         "PUT": ApiPublishStatus.EXPERIMENTAL,
     }
+    authentication_classes = (
+        FiretowerRpcSignatureAuthentication,
+        *OrganizationEndpoint.authentication_classes,
+    )
     permission_classes = (TimeseriesAnnotationPermission,)
 
     def get(self, request: Request, organization: Organization) -> Response:
@@ -189,12 +226,19 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
 
     def post(self, request: Request, organization: Organization) -> Response:
         """
-        Create a timeseries annotation
+        Create a timeseries annotation.
+
+        A Firetower-signed request fans one sentry_outage out to every active
+        organization in the region. Every other caller is rejected for that type.
         """
         if not features.has(
             "organizations:timeseries-annotations", organization, actor=request.user
         ):
             raise ResourceDoesNotExist
+
+        if _is_firetower(request):
+            return self._create_region_outage(request, organization)
+
         if not _external_writes_enabled(request, organization):
             raise ResourceDoesNotExist
 
@@ -202,6 +246,12 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
         if not serializer.is_valid():
             return Response(serializer.errors, status=400)
         data = serializer.validated_data
+
+        if data["annotationType"] == AnnotationType.SENTRY_OUTAGE:
+            return Response(
+                {"detail": "sentry_outage annotations cannot be created through this endpoint"},
+                status=400,
+            )
 
         project_id = data.get("projectId")
         if project_id is not None:
@@ -229,6 +279,40 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
         return Response(
             serialize(annotation, request.user, TimeseriesAnnotationSerializer()), status=201
         )
+
+    def _create_region_outage(self, request: Request, organization: Organization) -> Response:
+        """Fan one Firetower outage out to every active org in the region."""
+        serializer = TimeseriesAnnotationPostSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=400)
+        data = serializer.validated_data
+
+        if not features.has(
+            "organizations:timeseries-annotations-usecase-outage", organization, actor=None
+        ):
+            raise ResourceDoesNotExist
+
+        if data["annotationType"] != AnnotationType.SENTRY_OUTAGE:
+            return Response(
+                {"detail": "Firetower may only create sentry_outage annotations"}, status=400
+            )
+
+        created = bulk_create_region_outage_annotations(
+            TimeseriesAnnotationData(
+                organization_id=organization.id,  # ignored by the bulk writer; it fans out
+                annotation_type=AnnotationType.SENTRY_OUTAGE,
+                title=data["title"],
+                description=data["description"],
+                start_timestamp=data["startTimestamp"],
+                end_timestamp=data.get("endTimestamp"),
+                interval_type=data["intervalType"],
+                scope=data["scope"],
+                severity=data["severity"],
+                tags=data.get("tags"),
+                created_by_label=OUTAGE_PRODUCER_LABEL,
+            )
+        )
+        return Response({"created": created}, status=201)
 
     def put(self, request: Request, organization: Organization) -> Response:
         """
