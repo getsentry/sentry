@@ -10,7 +10,14 @@ from django.utils import timezone
 from scm import actions as scm_actions
 from scm.errors import SCMCodedError
 from scm.helpers import iter_all_pages
-from scm.types import Commit, CommitAuthor, FileStatus, GetCommitChangesProtocol, GetCommitsProtocol
+from scm.types import (
+    Commit,
+    CommitAuthor,
+    FileStatus,
+    GetCommitChangesProtocol,
+    GetCommitsProtocol,
+    GetRepositoryByNameProtocol,
+)
 
 from sentry.integrations.services.repository.model import RpcRepository
 from sentry.integrations.services.repository.service import repository_service
@@ -26,7 +33,7 @@ from sentry.plugins.providers import IntegrationRepositoryProvider
 from sentry.plugins.providers.integration_repository import CommitData, CommitPatchFile
 from sentry.scm.errors import to_api_error
 from sentry.scm.factory import new as make_scm
-from sentry.scm.factory import uses_scm_platform
+from sentry.scm.factory import new_installation, uses_scm_platform
 from sentry.shared_integrations.exceptions import ApiError
 from sentry.utils.email import parse_email, parse_user_name
 from sentry.utils.http import absolute_uri
@@ -52,8 +59,21 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
     ) -> MutableMapping[str, object]:
         installation_id = cast(int | None, config.get("installation"))
         installation = self.get_installation(installation_id, organization.id)
-        client = installation.get_client()
         identifier = cast(str, config["identifier"])
+        if uses_scm_platform(organization, self.repo_provider):
+            try:
+                scm = new_installation(
+                    organization.id, installation.model.id, referrer="repository-add"
+                )
+                assert isinstance(scm, GetRepositoryByNameProtocol)
+                scm_repo = scm_actions.get_repository_by_name(scm, identifier)["data"]
+            except SCMCodedError as e:
+                installation.raise_error(to_api_error(e))
+            config["external_id"] = scm_repo["external_id"]
+            config["name"] = scm_repo["full_name"]
+            return config
+
+        client = installation.get_client()
         try:
             repo = client.get_repo(identifier)
         except Exception as e:

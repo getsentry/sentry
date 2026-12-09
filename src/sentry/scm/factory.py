@@ -4,6 +4,7 @@ from scm.types import Referrer, RepositoryId
 
 from sentry import features
 from sentry.models.organization import Organization
+from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.scm.private.helpers import (
     make_fetchers,
     make_installation_fetchers,
@@ -44,7 +45,7 @@ def new_installation(
     )
 
 
-def uses_scm_platform(organization: Organization, provider: str) -> bool:
+def uses_scm_platform(organization: Organization | RpcOrganization, provider: str) -> bool:
     """Whether Sentry's own features for a provider's repositories go through scm-platform.
 
     `provider` is an integration key, with or without the `integrations:` prefix.
