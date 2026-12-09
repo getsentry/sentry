@@ -187,9 +187,7 @@ class GroupHashesEndpoint(GroupEndpoint):
             ),
         ],
         responses={
-            202: OpenApiResponse(
-                description="The unmerge was accepted. When an operation is recorded, the response includes its kind and ID."
-            ),
+            202: OpenApiResponse(description="The unmerge was accepted."),
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
@@ -234,7 +232,6 @@ class GroupHashesEndpoint(GroupEndpoint):
             if not grouphashes:
                 return Response({"detail": "Already being unmerged"}, status=409)
 
-        operation = None
         if group.issue_category == GroupCategory.ERROR and uses_resumable_unmerge(group.project):
             operation = create_unmerge_operation(group, grouphashes, get_creator_reference(request))
             try:
@@ -250,11 +247,6 @@ class GroupHashesEndpoint(GroupEndpoint):
                 group.project_id, group.id, None, grouphashes, acting_user_id(request.user)
             )
 
-        response = (
-            {"operation": OperationReceipt(kind="unmerge", id=str(operation.id))}
-            if operation
-            else None
-        )
         metrics.incr(
             "grouping.unmerge_issues",
             sample_rate=1.0,
@@ -262,7 +254,7 @@ class GroupHashesEndpoint(GroupEndpoint):
             tags={"platform": group.platform or "unknown", "sdk": group.sdk or "unknown"},
         )
 
-        return Response(response, status=202)
+        return Response(status=202)
 
     def __handle_results(
         self,

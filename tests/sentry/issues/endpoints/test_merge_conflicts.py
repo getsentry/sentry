@@ -44,9 +44,10 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
                 with self.assertLogs("sentry.issues.merge_logging") as logs:
                     response = self.client.put(f"{self.url}?id={fingerprint}")
                 assert response.status_code == 202, response.data
-                receipt = response.data["operation"]
-                assert receipt["kind"] == "unmerge"
-                operation = IssueUnmergeOperation.objects.get(id=receipt["id"])
+                assert response.content == b""
+                operation = IssueUnmergeOperation.objects.get(
+                    source_group_id=self.source.id, group_hashes=[fingerprint]
+                )
                 assert operation.status == OperationStatus.QUEUED
                 [created] = logs.records
                 assert created.msg == "issue_unmerge.operation_created"
@@ -140,10 +141,9 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             with patch.object(run_unmerge_operation, "delay"):
                 response = self.client.put(f"{self.url}?id={self.hashes[0]}")
             assert response.status_code == 202
-            assert (
-                IssueUnmergeOperation.objects.get(id=response.data["operation"]["id"]).status
-                == OperationStatus.QUEUED
-            )
+            assert IssueUnmergeOperation.objects.filter(
+                source_group_id=self.source.id, status=OperationStatus.QUEUED
+            ).exists()
 
     def test_recovery_dispatches_an_accepted_merge_after_enqueue_failure(self) -> None:
         destination = self.create_group(first_seen=before_now(days=2))
@@ -187,7 +187,7 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
         ):
             response = self.client.put(f"{self.url}?id={self.hashes[0]}")
         assert response.status_code == 202
-        operation = IssueUnmergeOperation.objects.get(id=response.data["operation"]["id"])
+        operation = IssueUnmergeOperation.objects.get(source_group_id=self.source.id)
         assert operation.status == OperationStatus.QUEUED
         [failure] = logs.records
         assert failure.msg == "issue_unmerge.dispatch_failed"
@@ -251,7 +251,7 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
         ):
             response = self.client.put(f"{url}?id={selected.hash}")
             assert response.status_code == 202
-            op = IssueUnmergeOperation.objects.get(id=response.data["operation"]["id"])
+            op = IssueUnmergeOperation.objects.get(source_group_id=source.id)
             [row] = self.client.get(f"{url}?full=0").data
             assert row["id"] == selected.hash
             assert row["latestEvent"]["id"] == event.event_id
@@ -284,7 +284,7 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
         with self.feature(FLAGS), patch.object(run_unmerge_operation, "delay"):
             response = self.client.put(f"{self.issues}{source.id}/hashes/?id={selected.hash}")
             assert response.status_code == 202
-            op = IssueUnmergeOperation.objects.get(id=response.data["operation"]["id"])
+            op = IssueUnmergeOperation.objects.get(source_group_id=source.id)
             other.update(group=self.source)
             with self.assertLogs("sentry.issues.merge_logging", level="WARNING") as logs:
                 run_unmerge_operation(self.project.id, op.id)
@@ -305,4 +305,10 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             other.update(group=source)
             retry = self.client.put(f"{url}?id={selected.hash}")
             assert retry.status_code == 202
-            assert retry.data["operation"]["id"] != str(op.id)
+            assert (
+                IssueUnmergeOperation.objects.filter(
+                    source_group_id=source.id, status=OperationStatus.QUEUED
+                )
+                .exclude(id=op.id)
+                .exists()
+            )
