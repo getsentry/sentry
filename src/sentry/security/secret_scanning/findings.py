@@ -273,7 +273,9 @@ def delete_old_findings(now: datetime) -> int:
     Delete findings resolved long ago, and unresolved ones received even longer
     ago, in batches.
     """
-    old = Q(resolved_at__lt=now - RETENTION) | Q(received_at__lt=now - UNRESOLVED_RETENTION)
+    old = Q(resolved_at__lt=now - RETENTION) | Q(
+        resolved_at__isnull=True, received_at__lt=now - UNRESOLVED_RETENTION
+    )
     total = 0
     for _ in range(CLEANUP_MAX_BATCHES):
         ids = list(

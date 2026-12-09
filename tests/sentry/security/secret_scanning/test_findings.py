@@ -306,11 +306,17 @@ class PartnerFindingsTest(TestCase):
         self.create_exposed_token_partner_finding(
             finding_id="ancient", received_at=NOW - timedelta(days=366)
         )
+        self.create_exposed_token_partner_finding(
+            finding_id="ancient-recently-resolved",
+            received_at=NOW - timedelta(days=366),
+            resolved_at=NOW - timedelta(days=1),
+        )
 
         with patch.object(findings, "CLEANUP_BATCH_SIZE", 1):
             assert findings.delete_old_findings(NOW) == 2
 
         assert sorted(ExposedTokenPartnerFinding.objects.values_list("finding_id", flat=True)) == [
+            "ancient-recently-resolved",
             "recent",
             "unresolved",
         ]
