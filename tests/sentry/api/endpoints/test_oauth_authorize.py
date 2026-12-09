@@ -5,9 +5,11 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from django.conf import settings
+from django.db.models import F
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from sentry import audit_log
 from sentry.api.helpers.oauth_authorize.transactions import OAUTH_AUTHORIZE_SESSION_TTL
 from sentry.api.helpers.oauth_consent import persist_authorization
 from sentry.auth.authenticators.totp import TotpInterface
@@ -17,6 +19,11 @@ from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apigrant import ApiGrant
 from sentry.models.apitoken import ApiToken
+from sentry.models.auditlogentry import AuditLogEntry
+from sentry.models.authidentity import AuthIdentity
+from sentry.models.authprovider import AuthProvider
+from sentry.models.organization import Organization
+from sentry.service_accounts.models import ServiceAccount, ServiceAccountToken
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.impersonation import simulate_impersonation
@@ -341,6 +348,115 @@ class OAuthAuthorizePostTest(APITestCase):
         assert parse_qs(urlsplit(response.data["redirectUrl"]).query)["error"] == [
             "unauthorized_client"
         ]
+        assert not ApiGrant.objects.filter(application=self.application).exists()
+
+    def approve_for_service_account(
+        self, organization: Organization, service_account: ServiceAccount, **query: str
+    ) -> dict[str, list[str]]:
+        self.application.update(requires_org_level_access=True, scopes=["project:read"])
+        with self.feature("organizations:service-accounts"):
+            approved = self.get_success_response(
+                transactionId=self.prepare(**query),
+                op="approve",
+                selectedOrganizationId=str(organization.id),
+                selectedServiceAccountId=str(service_account.id),
+            )
+        callback = urlsplit(approved.data["redirectUrl"])
+        return parse_qs(
+            callback.fragment if query.get("response_type") == "token" else callback.query
+        )
+
+    def test_service_account_selection(self) -> None:
+        organization = self.create_organization(owner=self.user)
+        service_account = self.create_service_account(
+            organization=organization, scope_list=["project:read"]
+        )
+
+        params = self.approve_for_service_account(organization, service_account)
+
+        exchanged = self.client.post(
+            reverse("sentry-oauth-token"),
+            {
+                "grant_type": "authorization_code",
+                "client_id": self.application.client_id,
+                "client_secret": self.application.client_secret,
+                "code": params["code"][0],
+                "redirect_uri": self.application.get_default_redirect_uri(),
+            },
+            format="multipart",
+        )
+        assert exchanged.status_code == 200
+        assert exchanged.json()["service_account_id"] == str(service_account.id)
+        token = ServiceAccountToken.objects.get(application=self.application)
+        assert token.created_by_id == self.user.id
+        assert token.organization_id == organization.id
+        assert token.service_account_id == service_account.id
+        assert not ApiToken.objects.filter(application=self.application).exists()
+        # The access is listed and revoked under the account, not the approver.
+        assert not ApiAuthorization.objects.filter(application=self.application).exists()
+        entry = AuditLogEntry.objects.get(
+            organization_id=organization.id,
+            event=audit_log.get_event_id("SERVICE_ACCOUNT_TOKEN_ADD"),
+        )
+        assert entry.actor_id == self.user.id
+        assert entry.target_object == service_account.id
+        assert entry.data["application_id"] == self.application.id
+
+    def test_service_account_selection_requires_feature(self) -> None:
+        organization = self.create_organization(owner=self.user)
+        service_account = self.create_service_account(
+            organization=organization, scope_list=["project:read"]
+        )
+        self.application.update(requires_org_level_access=True, scopes=["project:read"])
+        response = self.get_success_response(
+            transactionId=self.prepare(),
+            op="approve",
+            selectedOrganizationId=str(organization.id),
+            selectedServiceAccountId=str(service_account.id),
+        )
+        assert parse_qs(urlsplit(response.data["redirectUrl"]).query)["error"] == ["access_denied"]
+        assert not ApiGrant.objects.filter(application=self.application).exists()
+
+    def test_service_account_rejects_implicit_flow(self) -> None:
+        organization = self.create_organization(owner=self.user)
+        service_account = self.create_service_account(
+            organization=organization, scope_list=["project:read"]
+        )
+
+        params = self.approve_for_service_account(
+            organization, service_account, response_type="token"
+        )
+
+        assert params["error"] == ["access_denied"]
+        assert not ApiToken.objects.filter(application=self.application).exists()
+        assert not ServiceAccountToken.objects.filter(application=self.application).exists()
+
+    def test_service_account_requires_completed_sso(self) -> None:
+        organization = self.create_organization(owner=self.user)
+        service_account = self.create_service_account(
+            organization=organization, scope_list=["project:read"]
+        )
+        auth_provider = AuthProvider.objects.create(
+            organization_id=organization.id, provider="dummy"
+        )
+        AuthIdentity.objects.create(auth_provider=auth_provider, user=self.user)
+
+        params = self.approve_for_service_account(organization, service_account)
+
+        assert params["error"] == ["access_denied"]
+        assert not ApiGrant.objects.filter(application=self.application).exists()
+
+    def test_service_account_requires_2fa(self) -> None:
+        organization = self.create_organization(owner=self.user)
+        with assume_test_silo_mode(SiloMode.CELL):
+            organization.update(flags=F("flags").bitor(Organization.flags.require_2fa))
+        service_account = self.create_service_account(
+            organization=organization, scope_list=["project:read"]
+        )
+
+        params = self.approve_for_service_account(organization, service_account)
+
+        assert params["error"] == ["access_denied"]
         assert not ApiGrant.objects.filter(application=self.application).exists()
 
     def test_invalid_decision_preserves_transaction(self) -> None:

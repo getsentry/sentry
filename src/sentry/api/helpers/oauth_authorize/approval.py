@@ -29,7 +29,12 @@ def approve_authorization(
     authorization: AuthorizationRequest,
     user_id: int,
     selected_organization_id: str | None = None,
+    service_account_id: int | None = None,
 ) -> str:
+    """
+    `service_account_id` is an account `resolve_service_account_selection` already checked.
+    Its access is listed under the account, so the approver gets no authorization of their own.
+    """
     try:
         organization_id = resolve_organization(
             authorization.application, user_id, selected_organization_id
@@ -42,7 +47,10 @@ def approve_authorization(
             state=authorization.state,
             client_id=authorization.application.client_id,
         ) from exc
-    persist_authorization(authorization.application, user_id, authorization.scopes, organization_id)
+    if service_account_id is None:
+        persist_authorization(
+            authorization.application, user_id, authorization.scopes, organization_id
+        )
     metrics.incr(
         "oauth_authorize.get.approve",
         sample_rate=1.0,
@@ -50,13 +58,18 @@ def approve_authorization(
     )
 
     if authorization.response_type == "code":
-        return issue_authorization_code(authorization, user_id, organization_id)
+        return issue_authorization_code(authorization, user_id, organization_id, service_account_id)
 
+    # The implicit flow puts the token in the redirect URL, so service accounts never use it.
+    assert service_account_id is None
     return issue_implicit_token(authorization, user_id, organization_id)
 
 
 def issue_authorization_code(
-    authorization: AuthorizationRequest, user_id: int, organization_id: int | None
+    authorization: AuthorizationRequest,
+    user_id: int,
+    organization_id: int | None,
+    service_account_id: int | None,
 ) -> str:
     grant = ApiGrant.objects.create(
         user_id=user_id,
@@ -66,6 +79,7 @@ def issue_authorization_code(
         organization_id=organization_id,
         code_challenge=authorization.code_challenge,
         code_challenge_method=authorization.code_challenge_method,
+        service_account_id=service_account_id,
     )
     logger.info(
         "approve.grant",

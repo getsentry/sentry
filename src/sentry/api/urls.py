@@ -733,6 +733,7 @@ from sentry.service_accounts.endpoints.organization_service_account_viewer_conte
     OrganizationServiceAccountViewerContextEndpoint,
 )
 from sentry.service_accounts.endpoints.organization_service_accounts import (
+    OrganizationAuthorizableServiceAccountsEndpoint,
     OrganizationServiceAccountDetailsEndpoint,
     OrganizationServiceAccountIndexEndpoint,
 )
@@ -1854,6 +1855,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/service-accounts/$",
         OrganizationServiceAccountIndexEndpoint.as_view(),
         name="sentry-api-0-organization-service-accounts",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/service-accounts/authorizable/$",
+        OrganizationAuthorizableServiceAccountsEndpoint.as_view(),
+        name="sentry-api-0-organization-authorizable-service-accounts",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/service-accounts/(?P<service_account_id>\d+)/$",

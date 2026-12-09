@@ -97,7 +97,12 @@ def complete_device_request(
     user_id: int,
     decision: OAuthDecision,
     selected_organization_id: str | None = None,
+    service_account_id: int | None = None,
 ) -> Literal["approved", "denied"]:
+    """
+    `service_account_id` is an account `resolve_service_account_selection` already checked.
+    Its access is listed under the account, so the approver gets no authorization of their own.
+    """
     # Hold the pending request until both its decision and authorization commit.
     with transaction.atomic(router.db_for_write(ApiDeviceCode)):
         try:
@@ -115,13 +120,17 @@ def complete_device_request(
             organization_id = resolve_organization(
                 device.application, user_id, selected_organization_id
             )
-            persist_authorization(device.application, user_id, device.get_scopes(), organization_id)
+            if service_account_id is None:
+                persist_authorization(
+                    device.application, user_id, device.get_scopes(), organization_id
+                )
 
         status: Literal["approved", "denied"] = "approved" if decision == "approve" else "denied"
         device.update(
             status=status,
             user_id=user_id if decision == "approve" else None,
             organization_id=organization_id,
+            service_account_id=service_account_id if decision == "approve" else None,
         )
 
     if decision == "approve":
@@ -137,6 +146,7 @@ def complete_device_request(
                 "application_id": device.application_id,
                 "user_id": user_id,
                 "organization_id": organization_id,
+                "service_account_id": service_account_id,
             },
         )
     else:

@@ -27,6 +27,11 @@ from sentry.api.helpers.oauth_device import (
     get_prepared_device_request,
     prepare_device_consent,
 )
+from sentry.api.helpers.oauth_service_account import (
+    InvalidServiceAccountSelection,
+    audit_service_account_authorization,
+    resolve_service_account_selection,
+)
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
 from sentry.api.serializers.models.organization import (
@@ -198,12 +203,32 @@ class OAuthDeviceEndpoint(Endpoint):
         decision = serializer.validated_data
         device = get_prepared_device_request(request.session, decision["user_code"], user.id)
         ensure_expected_account(device, user)
+        service_account_id = None
         try:
+            if decision["op"] == "approve":
+                service_account_id = resolve_service_account_selection(
+                    request,
+                    device.application,
+                    decision["selected_organization_id"],
+                    decision["selected_service_account_id"],
+                    device.get_scopes(),
+                )
             status = complete_device_request(
-                device.id, user.id, decision["op"], decision["selected_organization_id"]
+                device.id,
+                user.id,
+                decision["op"],
+                decision["selected_organization_id"],
+                service_account_id,
             )
         except InvalidOrganizationSelection as exc:
             raise ValidationError({"selectedOrganizationId": exc.public_message}) from exc
+        except InvalidServiceAccountSelection as exc:
+            raise ValidationError({"selectedServiceAccountId": exc.public_message}) from exc
+
+        if status == "approved":
+            audit_service_account_authorization(
+                request, device.application, service_account_id, device.get_scopes()
+            )
 
         analytics.record(
             OAuthConsentEvent(
