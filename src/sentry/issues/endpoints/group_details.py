@@ -16,7 +16,6 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
 from sentry.api.client import client
-from sentry.api.exceptions import ConflictError
 from sentry.api.helpers.deprecation import deprecated
 from sentry.api.helpers.environments import get_environment_func, get_environments
 from sentry.api.helpers.group_index import (
@@ -37,7 +36,6 @@ from sentry.api.serializers.models.groupactionlogentry import get_serialized_act
 from sentry.apidocs.constants import (
     RESPONSE_ACCEPTED,
     RESPONSE_BAD_REQUEST,
-    RESPONSE_CONFLICT,
     RESPONSE_FORBIDDEN,
     RESPONSE_NOT_FOUND,
     RESPONSE_UNAUTHORIZED,
@@ -542,7 +540,6 @@ class GroupDetailsEndpoint(GroupEndpoint):
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
-            409: RESPONSE_CONFLICT,
         },
     )
     @deprecated(
@@ -557,7 +554,7 @@ class GroupDetailsEndpoint(GroupEndpoint):
         from sentry.utils import snuba
 
         try:
-            delete_group_list(request, [group.project], [group])
+            delete_group_list(request, group.project, [group], "delete")
 
             metrics.incr(
                 "group.delete.http_response",
@@ -565,13 +562,6 @@ class GroupDetailsEndpoint(GroupEndpoint):
                 tags={"status": 200, "detail": "group_details:delete:Response"},
             )
             return Response(status=202)
-        except ConflictError:
-            metrics.incr(
-                "group.delete.http_response",
-                sample_rate=1.0,
-                tags={"status": 409, "detail": "group_details:delete:ConflictError"},
-            )
-            raise
         except snuba.RateLimitExceeded:
             metrics.incr(
                 "group.delete.http_response",

@@ -4,7 +4,6 @@ from typing import Annotated, Literal, TypedDict
 
 from django.db import router, transaction
 from django.db.models import Q
-from django.db.models.functions import Now
 
 from sentry import features
 from sentry.api.exceptions import ConflictError
@@ -13,8 +12,6 @@ from sentry.issues.merge_tracking import uses_legacy_similarity
 from sentry.issues.models.issuemergeoperation import (
     UNFINISHED_STATUSES,
     IssueMergeOperation,
-    IssueUnmergeOperation,
-    OperationStatus,
     unfinished_unmerges,
 )
 from sentry.models.group import Group, GroupStatus
@@ -119,27 +116,12 @@ def protect_merge(project: Project, sources: list[int], destination: int) -> Ite
 
 
 @contextmanager
-def protect_destructive_action(
-    project: Project, group_ids: Sequence[int], *, deleting: bool = False
-) -> Iterator[None]:
+def protect_discard(project: Project, group_ids: Sequence[int]) -> Iterator[None]:
     if not group_ids or not merge_conflict_checks_enabled(project):
         yield
         return
     with transaction.atomic(using=router.db_for_write(Group)):
         lock_groups_and_check_reprocessing(project.id, group_ids)
-        if deleting:
-            # Snuba has moved these events. Deleting the source supersedes its refresh.
-            IssueUnmergeOperation.objects.filter(
-                project_id=project.id,
-                source_group_id__in=group_ids,
-                status=OperationStatus.REFRESHING_SOURCE,
-            ).exclude(destination_group_id__in=group_ids).update(
-                status=OperationStatus.COMPLETE,
-                worker_token=None,
-                lease_expires_at=None,
-                retries_without_progress=0,
-                date_updated=Now(),
-            )
         check_move_conflicts(project.id, group_ids)
         yield
 

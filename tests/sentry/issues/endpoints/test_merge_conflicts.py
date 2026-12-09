@@ -18,7 +18,6 @@ from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
     maintain_issue_merge_and_unmerge_operations,
     poll_issue_merge_operation,
 )
-from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source_group_records
 from sentry.tasks.run_unmerge_operation import run_unmerge_operation
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now
@@ -96,7 +95,7 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
             assert self.client.put(url).status_code == 202
             run.assert_called_once()
 
-    def test_merge_survivor_can_receive_another_merge_but_cannot_be_removed(self) -> None:
+    def test_merge_survivor_can_receive_another_merge_but_cannot_be_merged_away(self) -> None:
         survivor = self.create_group(first_seen=before_now(days=2))
         older = self.create_group(first_seen=before_now(days=3))
         incoming = self.create_group()
@@ -127,7 +126,6 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
                 ).status_code
                 == 409
             )
-            assert self.client.delete(f"{self.issues}{survivor.id}/").status_code == 409
             assert (
                 self.client.post(
                     f"{self.issues}{survivor.id}/reprocessing/", {"remainingEvents": "keep"}
@@ -146,7 +144,6 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
         )
         with self.feature(FLAGS):
             for g in (self.source, destination):
-                assert self.client.delete(f"{self.issues}{g.id}/").status_code == 409
                 assert (
                     self.client.put(
                         f"{self.issues}?id={g.id}", {"discard": True}, format="json"
@@ -172,139 +169,22 @@ class MergeConflictChecksTest(APITestCase, SnubaTestCase):
                 == OperationStatus.QUEUED
             )
 
-    def test_delete_source_during_refresh(self) -> None:
-        destination = self.create_group()
-        self.create_issue_unmerge_operation(
-            self.source.id, [self.hashes[1]], status=OperationStatus.NEEDS_ATTENTION
-        )
-        operation = self.create_issue_unmerge_operation(
-            self.source.id,
-            [self.hashes[0]],
-            destination_group_id=destination.id,
-            status=OperationStatus.REFRESHING_SOURCE,
-        )
-        self.source.update(times_seen=9)
-
-        def delete_while_reading_snuba(**kwargs: object) -> dict[str, list[object]]:
-            assert self.client.delete(f"{self.issues}{self.source.id}/").status_code == 202
-            return {"data": []}
-
-        with (
-            self.feature(FLAGS),
-            patch(
-                "sentry.tasks.refresh_unmerge_source.raw_query",
-                side_effect=delete_while_reading_snuba,
-            ) as query,
-        ):
-            assert self.client.delete(f"{self.issues}{destination.id}/").status_code == 409
-            refresh_unmerge_source_group_records(self.project.id, operation.id)
-            query.assert_called_once()
-        self.source.refresh_from_db()
-        operation.refresh_from_db()
-        assert self.source.status == GroupStatus.PENDING_DELETION
-        assert self.source.times_seen == 9
-        assert operation.status == OperationStatus.COMPLETE
-        assert operation.worker_token is None
-        assert operation.lease_expires_at is None
-
-    def test_delete_with_another_unmerge_still_waiting_preserves_refresh(self) -> None:
-        refreshing = self.create_issue_unmerge_operation(
-            self.source.id,
-            [self.hashes[0]],
-            destination_group_id=self.create_group().id,
-            status=OperationStatus.REFRESHING_SOURCE,
-        )
-        self.create_issue_unmerge_operation(
-            self.source.id,
-            [self.hashes[1]],
-            destination_group_id=self.create_group().id,
-            status=OperationStatus.WAITING_FOR_SNUBA,
-        )
-        with self.feature(FLAGS):
-            assert self.client.delete(f"{self.issues}{self.source.id}/").status_code == 409
-        self.source.refresh_from_db()
-        refreshing.refresh_from_db()
-        assert self.source.status == GroupStatus.UNRESOLVED
-        assert refreshing.status == OperationStatus.REFRESHING_SOURCE
-
-    def test_bulk_delete_across_projects_accepts_source_refresh(self) -> None:
-        project = self.create_project(organization=self.organization, teams=[self.team])
-        other = self.create_group(project=project)
-        refreshing = self.create_issue_unmerge_operation(
-            self.source.id,
-            [self.hashes[0]],
-            destination_group_id=self.create_group().id,
-            status=OperationStatus.REFRESHING_SOURCE,
-        )
-
-        def assert_both_pending(project_id: int, group_ids: list[int], transaction_id: str) -> None:
-            assert (
-                Group.objects.filter(
-                    id__in=[self.source.id, other.id], status=GroupStatus.PENDING_DELETION
-                ).count()
-                == 2
-            )
-
-        with (
-            self.feature(FLAGS),
-            patch(
-                "sentry.api.helpers.group_index.delete.schedule_group_deletion_tasks",
-                side_effect=assert_both_pending,
-            ) as schedule,
-        ):
-            response = self.client.delete(
-                f"{self.issues}?project={self.project.id}&project={project.id}&id={self.source.id}&id={other.id}"
-            )
-        assert response.status_code == 204, response.data
-        assert schedule.call_count == 2
-        other.refresh_from_db()
-        self.source.refresh_from_db()
-        refreshing.refresh_from_db()
-        assert self.source.status == other.status == GroupStatus.PENDING_DELETION
-        assert refreshing.status == OperationStatus.COMPLETE
-
-    def test_conflict_on_bulk_delete_preserves_every_issue(self) -> None:
-        project = self.create_project(organization=self.organization, teams=[self.team])
-        other = self.create_group(project=project)
-        refresh = self.create_issue_unmerge_operation(
-            self.source.id,
-            [self.hashes[0]],
-            status=OperationStatus.REFRESHING_SOURCE,
-            destination_group_id=self.create_group().id,
-        )
-        self.create_issue_unmerge_operation(other.id, ["a" * 32], project=project)
-        project_issues = f"/api/0/projects/{self.organization.slug}/{project.slug}/issues/"
-        with (
-            self.feature(FLAGS),
-            patch(
-                "sentry.api.helpers.group_index.delete.schedule_group_deletion_tasks"
-            ) as schedule,
-        ):
-            assert (
-                self.client.delete(f"{self.issues}?id={self.source.id}&id={other.id}").status_code
-                == 409
-            )
-            assert self.client.delete(f"{project_issues}?id={other.id}").status_code == 409
-            schedule.assert_not_called()
-        refresh.refresh_from_db()
-        self.source.refresh_from_db()
-        other.refresh_from_db()
-        assert refresh.status == OperationStatus.REFRESHING_SOURCE
-        assert self.source.status == other.status == GroupStatus.UNRESOLVED
-
     def test_reprocessing_replacement_is_protected_until_original_is_gone(self) -> None:
         original = self.create_group(status=GroupStatus.REPROCESSING)
         self.source.update(data={"_reprocessing_old_group_id": original.id})
         with self.feature(FLAGS):
             assert self.client.put(f"{self.url}?id={self.hashes[0]}").status_code == 409
-            assert self.client.delete(f"{self.issues}{self.source.id}/").status_code == 409
             other = self.create_group(first_seen=before_now(days=5))
             response = self.client.put(
                 f"{self.issues}?id={self.source.id}&id={other.id}", {"merge": True}, format="json"
             )
             assert response.status_code == 409
             original.delete()
-            assert self.client.delete(f"{self.issues}{self.source.id}/").status_code == 202
+            with (
+                patch.object(run_unmerge_operation, "delay"),
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                assert self.client.put(f"{self.url}?id={self.hashes[0]}").status_code == 202
 
     def test_recovery_dispatches_an_accepted_unmerge_after_enqueue_failure(self) -> None:
         with self.feature(FLAGS), self.options({"issues.merge-recovery.batch-size": 5}):

@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from collections.abc import Generator, Sequence
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 from dataclasses import replace
 from typing import Literal
 from uuid import uuid4
@@ -20,7 +20,6 @@ from sentry.apidocs.response_types import ValidationErrorResponse
 from sentry.deletions.defaults.group import GROUP_CHUNK_SIZE
 from sentry.deletions.tasks.groups import delete_groups_for_project
 from sentry.exceptions import InvalidSearchQuery
-from sentry.issues.merge_conflicts import protect_destructive_action
 from sentry.models.group import Group, GroupStatus
 from sentry.models.project import Project
 from sentry.signals import issue_deleted
@@ -36,48 +35,31 @@ delete_logger = logging.getLogger("sentry.deletions.api")
 
 def delete_group_list(
     request: Request,
-    projects: Sequence[Project],
-    group_list: Sequence[Group],
+    project: Project,
+    group_list: list[Group],
+    delete_type: Literal["delete", "discard"],
 ) -> None:
-    """Mark every selected issue pending deletion before scheduling the per-project tasks."""
+    """Deletes a list of groups which belong to a single project.
+
+    :param request: The request object.
+    :param project: The project the groups belong to.
+    :param group_list: The list of groups to delete.
+    :param delete_type: The type of deletion to perform. This is used to determine the type of audit log to create.
+    """
     if not group_list:
         return
 
-    projects_by_id = {project.id: project for project in projects}
-    by_project: dict[int, list[Group]] = defaultdict(list)
-    for group in sorted(group_list, key=lambda g: (g.times_seen, g.id)):
-        if group.project_id not in projects_by_id:
-            raise ValueError("Issue does not belong to a selected project")
-        by_project[group.project_id].append(group)
+    # deterministic sort for sanity, and for very large deletions we'll
+    # delete the "smaller" groups first
+    group_list.sort(key=lambda g: (g.times_seen, g.id))
 
-    with ExitStack() as locks:
-        for project_id in sorted(by_project):
-            locks.enter_context(
-                protect_destructive_action(
-                    projects_by_id[project_id],
-                    [g.id for g in by_project[project_id]],
-                    deleting=True,
-                )
-            )
-        Group.objects.filter(project_id__in=by_project, id__in=[g.id for g in group_list]).exclude(
-            status__in=[GroupStatus.PENDING_DELETION, GroupStatus.DELETION_IN_PROGRESS]
-        ).update(status=GroupStatus.PENDING_DELETION, substatus=None)
+    # Assert that all groups belong to the same project
+    if not all(g.project_id == project.id for g in group_list):
+        raise ValueError("All groups must belong to the same project")
 
-    # A retry skips issues already pending deletion. Audit every project before
-    # an enqueue failure can interrupt the request.
-    deletions = []
-    for project_id in sorted(by_project):
-        project = projects_by_id[project_id]
-        groups = by_project[project_id]
-        transaction_id = uuid4().hex
-        create_audit_entries(request, project, groups, "delete", transaction_id)
-        deletions.append((project, [g.id for g in groups], transaction_id))
+    group_ids = [g.id for g in group_list]
 
-    for project, group_ids, transaction_id in deletions:
-        schedule_project_deletion(project, group_ids, transaction_id)
-
-
-def schedule_project_deletion(project: Project, group_ids: list[int], transaction_id: str) -> None:
+    transaction_id = uuid4().hex
     delete_logger.info(
         "object.delete.api",
         extra={
@@ -95,6 +77,15 @@ def schedule_project_deletion(project: Project, group_ids: list[int], transactio
             "group_deletion_group_ids": str(group_ids),
         },
     )
+
+    Group.objects.filter(id__in=group_ids).exclude(
+        status__in=[GroupStatus.PENDING_DELETION, GroupStatus.DELETION_IN_PROGRESS]
+    ).update(status=GroupStatus.PENDING_DELETION, substatus=None)
+
+    # The moment groups are marked as pending deletion, we create audit entries
+    # so that we can see who requested the deletion. Even if anything after this point
+    # fails, we will still have a record of who requested the deletion.
+    create_audit_entries(request, project, group_list, delete_type, transaction_id)
 
     # Schedule a task per GROUP_CHUNK_SIZE batch of groups
     with project_viewer_context(project):
@@ -205,6 +196,16 @@ def schedule_tasks_to_delete_groups(
 
         group_list = list(cursor_result)
 
-    delete_group_list(request, projects, group_list)
+    if not group_list:
+        return Response(status=204)
+
+    groups_by_project_id = defaultdict(list)
+    for group in group_list:
+        groups_by_project_id[group.project_id].append(group)
+
+    for project in sorted(projects, key=lambda p: p.id):
+        delete_group_list(
+            request, project, groups_by_project_id.get(project.id, []), delete_type="delete"
+        )
 
     return Response(status=204)

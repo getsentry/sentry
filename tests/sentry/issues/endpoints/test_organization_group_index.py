@@ -18,10 +18,9 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.response import Response
 
-from sentry import audit_log, options
+from sentry import options
 from sentry.analytics.events.advanced_search_feature_gated import AdvancedSearchFeatureGateEvent
 from sentry.analytics.events.issue_search_endpoint_queried import IssueSearchEndpointQueriedEvent
-from sentry.deletions.tasks.groups import delete_groups_for_project
 from sentry.feedback.lib.utils import FeedbackCreationSource
 from sentry.feedback.usecases.ingest.create_feedback import create_feedback_issue
 from sentry.incidents.grouptype import MetricIssue
@@ -38,7 +37,6 @@ from sentry.issues.models.issuemergeoperation import IssueMergeOperation
 from sentry.models.activity import Activity
 from sentry.models.apikey import ApiKey
 from sentry.models.apitoken import ApiToken
-from sentry.models.auditlogentry import AuditLogEntry
 from sentry.models.eventattachment import EventAttachment
 from sentry.models.group import Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
@@ -74,7 +72,6 @@ from sentry.testutils.helpers.analytics import (
 )
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import Feature, with_feature
-from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.types.activity import ActivityType
 from sentry.types.group import GroupSubStatus, PriorityLevel
@@ -4907,30 +4904,6 @@ class GroupDeleteTest(APITestCase, SnubaTestCase):
         for group in groups:
             assert not Group.objects.filter(id=group.id).exists()
             assert not GroupHash.objects.filter(group_id=group.id).exists()
-
-    def test_bulk_delete_audits_all_projects_when_first_enqueue_fails(self) -> None:
-        self.login_as(self.user)
-        first = self.create_group(project=self.project)
-        other_project = self.create_project(organization=self.organization, teams=[self.team])
-        second = self.create_group(project=other_project)
-        group_ids = [first.id, second.id]
-
-        with (
-            self.tasks(),
-            outbox_runner(),
-            patch.object(
-                delete_groups_for_project, "apply_async", side_effect=RuntimeError
-            ) as enqueue,
-        ):
-            assert self.get_response(qs_params={"id": group_ids}).status_code == 500
-            enqueue.assert_called_once()
-            assert enqueue.call_args.kwargs["kwargs"]["project_id"] == first.project_id
-
-        with assume_test_silo_mode(SiloMode.CONTROL):
-            audited_ids = AuditLogEntry.objects.filter(
-                organization_id=self.organization.id, event=audit_log.get_event_id("ISSUE_DELETE")
-            ).values_list("target_object", flat=True)
-            assert sorted(audited_ids) == sorted(group_ids)
 
     @patch("sentry.eventstream.backend")
     def test_delete_performance_issue_by_id(self, mock_eventstream: MagicMock) -> None:

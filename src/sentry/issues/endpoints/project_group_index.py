@@ -12,7 +12,6 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
 from sentry.api.bases.project import ProjectEndpoint, ProjectEventPermission
-from sentry.api.exceptions import ConflictError
 from sentry.api.helpers.environments import get_environment_func
 from sentry.api.helpers.group_index import (
     get_by_short_ids,
@@ -329,8 +328,6 @@ class ProjectGroupIndexEndpoint(ProjectEndpoint):
             return schedule_tasks_to_delete_groups(
                 request, [project], project.organization_id, search_fn
             )
-        except ConflictError:
-            raise
         except Exception:
             logger.exception("Error deleting groups")
             return Response({"detail": "Error deleting groups"}, status=500)

@@ -46,7 +46,7 @@ from sentry.issues.ignored import (
     prepare_ignored,
 )
 from sentry.issues.merge import handle_merge
-from sentry.issues.merge_conflicts import protect_destructive_action
+from sentry.issues.merge_conflicts import protect_discard
 from sentry.issues.priority import update_priority
 from sentry.issues.status_change import handle_status_update, infer_substatus
 from sentry.models.activity import Activity, ActivityIntegration
@@ -122,7 +122,7 @@ def handle_discard(
     with ExitStack() as locks:
         for project in sorted(projects, key=lambda p: p.id):
             ids = [g.id for g in group_list if g.project_id == project.id]
-            locks.enter_context(protect_destructive_action(project, ids))
+            locks.enter_context(protect_discard(project, ids))
         for group in group_list:
             try:
                 with transaction.atomic(router.db_for_write(GroupTombstone)):
