@@ -29,7 +29,6 @@ export const MENU_GAP = 8;
 
 export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   controlRef,
-  inSheet,
   isInsideModal,
   isLoading,
   listBoxProps,
@@ -40,6 +39,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   menuPortalTarget,
   menuStyle,
   minMenuHeight,
+  mode,
   multiple,
   noOptionsMessage,
   onBlurOutside,
@@ -60,7 +60,6 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   widestKey,
 }: {
   controlRef: React.RefObject<HTMLDivElement | null>;
-  inSheet: boolean;
   listBoxProps: ReturnType<typeof useListBox>['listBoxProps'];
   listRef: React.Ref<HTMLUListElement>;
   maxMenuHeight: number;
@@ -85,6 +84,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   menuFooter?: React.ReactNode;
   menuPortalTarget?: HTMLElement | null;
   minMenuHeight?: number;
+  mode?: 'embedded';
   noOptionsMessage?: (state: {inputValue: string}) => React.ReactNode;
   overlayStyle?: React.CSSProperties;
   searchProps?: Pick<InputProps, 'aria-controls' | 'onChange' | 'onKeyDown' | 'value'>;
@@ -93,13 +93,14 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   styles?: StylesConfig<TValue, TOption>;
   widestKey?: Key;
 }) {
+  const isEmbedded = mode === 'embedded';
   const theme = useTheme();
   const {t} = useTranslation();
   const menuRef = useRef<HTMLDivElement>(null);
   const [lockedMenuWidth, setLockedMenuWidth] = useState<number>();
   const [sheetContentHeight, setSheetContentHeight] = useState<number>();
   const shouldLockMenuWidth =
-    !inSheet && virtualized && menuStyle.width === 'max-content';
+    !isEmbedded && virtualized && menuStyle.width === 'max-content';
   useVirtualMenuWidth({
     enabled: shouldLockMenuWidth,
     isWidthCandidateMounted: virtual.rows.some(row => row.node.key === widestKey),
@@ -122,9 +123,9 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   const menuListStyle = {
     ...selectStyles.menuList,
     padding: isEmpty ? 0 : selectStyles.menuList.padding,
-    maxHeight: inSheet ? undefined : maxMenuHeight,
-    minHeight: inSheet ? 0 : (minMenuHeight ?? 0),
-    overscrollBehavior: inSheet ? ('contain' as const) : undefined,
+    maxHeight: isEmbedded ? undefined : maxMenuHeight,
+    minHeight: isEmbedded ? 0 : (minMenuHeight ?? 0),
+    overscrollBehavior: isEmbedded ? ('contain' as const) : undefined,
   };
   function keepFocusOnMouseDown(event: React.MouseEvent<HTMLDivElement>): void {
     const {currentTarget, target} = event;
@@ -201,7 +202,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
     </Fragment>
   );
 
-  if (inSheet) {
+  if (isEmbedded) {
     const searchLabel = t('Search options');
     return (
       <PanelProvider>

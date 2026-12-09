@@ -754,7 +754,7 @@ export function SelectControl<TValue, TOption extends SelectValue<TValue>>(
   const menu = isOpen && (
     <SelectMenu
       controlRef={controlRef}
-      inSheet={!!Sheet}
+      mode={Sheet ? 'embedded' : undefined}
       isInsideModal={props.isInsideModal}
       isLoading={isLoading}
       listBoxProps={listBoxProps}
