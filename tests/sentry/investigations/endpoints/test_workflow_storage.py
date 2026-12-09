@@ -13,6 +13,8 @@ from sentry.investigations.services.workflow_runtime import workflow_launch_requ
 from sentry.investigations.tasks import handle_workflow_run_events
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services.notebooks import default_notebook_title
+from sentry.notifications.models.inboxitem import InboxItem
+from sentry.notifications.models.inboxitemevent import InboxActorType, InboxItemEvent
 from sentry.seer.models.workflow import (
     SeerWorkflowExecutionStatus,
     SeerWorkflowRun,
@@ -741,6 +743,53 @@ class WorkflowStorageTest(APITestCase):
             {"name": "Alex Chen", "email": "alex@example.com"},
             {"name": "Sam Lee"},
         ]
+
+    @with_feature("organizations:universal-inbox-recording")
+    def test_new_participants_get_a_notebook_inbox_event(self) -> None:
+        participant = self.create_user()
+        with outbox_runner():
+            self.create_member(organization=self.organization, user=participant)
+        alias = self.create_useremail(user=participant)
+        unverified = self.create_useremail(user=self.user, is_verified=False)
+        outsider = self.create_user()
+        people = [
+            {"name": "Participant", "email": alias.email.upper()},
+            {"name": "Participant again", "email": participant.email},
+            {"name": "Unverified", "email": unverified.email},
+            {"name": "Outside this organization", "email": outsider.email},
+            {"name": "Name only"},
+        ]
+        self.leaf.update(node_id="participants", state={"output": {"participants": people}})
+        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        assert not InboxItem.objects.exists()
+
+        self.leaf["status"] = "succeeded"
+        update = {"version": 1, "run": {}, "nodes": [self.leaf]}
+        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
+            response = self.client.put(self.url, update, format="json", **self.system)
+        assert response.status_code == 204, response.data
+        event = InboxItemEvent.objects.get()
+        assert event.inbox_item.user_id == participant.id
+        assert event.inbox_item.organization_id == self.organization.id
+        assert event.inbox_item.subject_type == "notebook"
+        assert event.inbox_item.subject_id == str(
+            NotebookWorkflowRun.objects.get(run_id=self.run_id).notebook_id
+        )
+        assert event.type == "notebook.participant_added"
+        assert event.data == {"investigation_run_uuid": self.run_id}
+        assert event.actor_type == InboxActorType.SYSTEM
+        assert event.actor_id is None
+
+        # Replaying a succeeded checkpoint must not recreate a pruned inbox event.
+        event.delete()
+        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
+            response = self.client.put(
+                self.url, {**update, "version": 2}, format="json", **self.system
+            )
+        assert response.status_code == 204, response.data
+        assert not InboxItemEvent.objects.exists()
 
     def test_unrelated_workflow_does_not_promise_hypotheses(self) -> None:
         self.leaf.update(

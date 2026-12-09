@@ -297,6 +297,9 @@ importers:
       '@types/gettext-parser':
         specifier: 8.0.0
         version: 8.0.0
+      '@types/grecaptcha':
+        specifier: ^3.0.9
+        version: 3.0.9
       '@types/node':
         specifier: 26.6.4
         version: 26.6.4
@@ -4844,6 +4847,9 @@ packages:
 
   '@types/gettext-parser@8.0.0':
     resolution: {integrity: sha512-oBBIahfWKqAC8LsIw+uFwhXfwlF8GhWDUhyEjoP7Pl9g5bFLhYA/2SiXPkE4oKhDX9fL091qCAyPVZtIkd5X6Q==}
+
+  '@types/grecaptcha@3.0.9':
+    resolution: {integrity: sha512-fFxMtjAvXXMYTzDFK5NpcVB7WHnrHVLl00QzEGpuFxSAC789io6M+vjcn+g5FTEamIJtJr/IHkCDsqvJxeWDyw==}
 
   '@types/gtag.js@0.0.12':
     resolution: {integrity: sha512-YQV9bUsemkzG81Ea295/nF/5GijnD2Af7QhEofh7xu+kvCN6RdodgNwwGWXB5GMI3NoyvQo0odNctoH/qLMIpg==}
@@ -12451,6 +12457,8 @@ snapshots:
     dependencies:
       '@types/node': 26.6.4
       '@types/readable-stream': 4.0.18
+
+  '@types/grecaptcha@3.0.9': {}
 
   '@types/gtag.js@0.0.12': {}
 

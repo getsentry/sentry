@@ -3,7 +3,7 @@ import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 import sentry_sdk
@@ -134,6 +134,28 @@ class TableQuery:
     extra_conditions: TraceItemFilter | None = None
     max_string_length: int | None = None
     limit_by: LimitBy | None = None
+
+
+TOP_EVENTS_REFERRER_SUFFIX = ".find-topn"
+
+
+def record_table_result_size(dataset: str, query: TableQuery, result: EAPResponse) -> None:
+    try:
+        result_bytes = len(json.dumps(result).encode())
+        sentry_sdk.set_attribute("query.table.result_bytes", result_bytes)
+        sentry_sdk.metrics.distribution(
+            "events.table.result_bytes",
+            result_bytes,
+            unit="byte",
+            attributes={
+                "dataset": dataset,
+                "first_page": query.offset == 0 and query.page_token is None,
+                "top_events": query.referrer.endswith(TOP_EVENTS_REFERRER_SUFFIX),
+                "referrer_source": query.referrer.split(".", 1)[0],
+            },
+        )
+    except Exception:
+        logger.exception("events.table.result_bytes")
 
 
 def ensure_flextime_query_orderby(query: TableQuery) -> None:
@@ -586,9 +608,11 @@ class RPCBase:
             "query.storage_meta.tier", rpc_response.meta.downsampled_storage_meta.tier
         )
 
-        return cls.process_table_response(
+        result = cls.process_table_response(
             rpc_response, table_request, debug=debug, context=cls.build_rpc_table_row_context(query)
         )
+        record_table_result_size(cls.__name__, query, result)
+        return result
 
     @classmethod
     def run_table_query(
@@ -839,6 +863,22 @@ class RPCBase:
             raise InvalidSearchQuery("start, end and interval are required")
 
     @classmethod
+    def refresh_params(
+        cls, params: SnubaParams, resolver: SearchResolver, refresh_start: datetime
+    ) -> SnubaParams:
+        """Params for a query that only reads the buckets a cached series needs refreshed.
+
+        Snuba picks a storage tier from the time window, so pass a routing hint with these to
+        read the tier the rest of the series came from.
+        """
+        cls.update_timestamps(params, resolver)
+        refreshed = params.copy()
+        refreshed.start = refresh_start
+        # Rounding leaves a naive end, which can't be compared with the aware start.
+        refreshed.end = refreshed.end_date.astimezone(UTC)
+        return refreshed
+
+    @classmethod
     def _run_timeseries_rpc(
         cls, debug: str | bool, rpc_request: TimeSeriesRequest
     ) -> TimeSeriesResponse:
@@ -958,6 +998,7 @@ class RPCBase:
         sampling_mode: SAMPLING_MODES | None,
         extra_conditions: TraceItemFilter | None = None,
         additional_queries: AdditionalQueries | None = None,
+        routing_hint: str | None = None,
     ) -> tuple[
         TimeSeriesRequest,
         list[ResolvedColumn],
@@ -1043,6 +1084,7 @@ class RPCBase:
                 ],
                 granularity_secs=params.timeseries_granularity_secs,
                 trace_filters=cross_trace_queries,
+                routing_hint=routing_hint or "",
             ),
             (functions + equations),
             groupbys,
@@ -1064,6 +1106,7 @@ class RPCBase:
         additional_queries: AdditionalQueries | None = None,
         transformations: Mapping[int, Sequence[Transformation]] | None = None,
         search_resolver: SearchResolver | None = None,
+        routing_hint: str | None = None,
     ) -> SnubaTSResult:
         """Make the query"""
         cls.validate_granularity(params)
@@ -1079,6 +1122,7 @@ class RPCBase:
             referrer=referrer,
             sampling_mode=sampling_mode,
             additional_queries=additional_queries,
+            routing_hint=routing_hint,
         )
 
         if comparison_delta is not None and (len(y_axes) != 1 or len(rpc_request.expressions) != 1):
@@ -1161,7 +1205,12 @@ class RPCBase:
 
         result.externally_scoped = externally_scoped
         return SnubaTSResult(
-            {"data": result.timeseries, "processed_timeseries": result, "meta": final_meta},
+            {
+                "data": result.timeseries,
+                "processed_timeseries": result,
+                "meta": final_meta,
+                "routing_hint": rpc_response.routing_hint,
+            },
             params.start,
             params.end,
             params.granularity_secs,
@@ -1259,7 +1308,7 @@ class RPCBase:
                 orderby=orderby,
                 offset=0,
                 limit=limit,
-                referrer=f"{referrer}.find-topn",
+                referrer=f"{referrer}{TOP_EVENTS_REFERRER_SUFFIX}",
                 sampling_mode=sampling_mode,
                 resolver=table_search_resolver,
                 equations=all_equations,
@@ -1287,7 +1336,7 @@ class RPCBase:
         additional_queries: AdditionalQueries | None = None,
         transformations: Mapping[int, Sequence[Transformation]] | None = None,
         top_events: EAPResponse | None = None,
-        timeseries_query_string: str | None = None,
+        timeseries_start: datetime | None = None,
     ) -> Any:
         """We intentionally duplicate run_timeseries_query code here to reduce the complexity of needing multiple helper
         functions that both would call
@@ -1295,7 +1344,7 @@ class RPCBase:
         change this
 
         Pass `top_events` from `run_top_events_table_query` to skip the table query, and
-        `timeseries_query_string` to narrow only the timeseries requests.
+        `timeseries_start` to narrow only the timeseries requests.
         This is mostly for caching since it needs to narrow the time window
         """
         if top_events is None:
@@ -1317,8 +1366,8 @@ class RPCBase:
         # There aren't any top events, just return an empty dict and save a query
         if len(top_events["data"]) == 0:
             return {}
-        if timeseries_query_string is None:
-            timeseries_query_string = query_string
+        if timeseries_start is not None:
+            params = cls.refresh_params(params, cls.get_resolver(params, config), timeseries_start)
 
         search_resolver = cls.get_resolver(params, config)
         # Need to change the project slug columns to project.id because timeseries requests don't take virtual_column_contexts
@@ -1336,7 +1385,7 @@ class RPCBase:
         rpc_request, aggregates, groupbys, _ = cls.get_timeseries_query(
             search_resolver=search_resolver,
             params=params,
-            query_string=timeseries_query_string,
+            query_string=query_string,
             y_axes=y_axes,
             groupby=groupby_columns_without_project,
             referrer=f"{referrer}.topn",
@@ -1349,7 +1398,7 @@ class RPCBase:
             other_request, _, _, _ = cls.get_timeseries_query(
                 search_resolver=cls.get_resolver(other_params, config),
                 params=other_params,
-                query_string=timeseries_query_string,
+                query_string=query_string,
                 y_axes=y_axes,
                 groupby=[],  # in the other series, we want eveything in a single group, so the group by is empty
                 referrer=f"{referrer}.query-other",

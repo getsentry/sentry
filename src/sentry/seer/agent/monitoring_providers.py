@@ -17,7 +17,11 @@ from sentry.identity.oauth2 import OAuth2Provider
 from sentry.identity.services.identity import identity_service
 from sentry.identity.services.identity.model import IdentityFilterArgs
 from sentry.integrations.services.integration import integration_service
-from sentry.integrations.types import MONITORING_PROVIDERS, IntegrationProviderSlug
+from sentry.integrations.types import (
+    MONITORING_PROVIDERS,
+    REFRESHABLE_ORG_MONITORING_PROVIDERS,
+    IntegrationProviderSlug,
+)
 from sentry.models.organization import Organization
 from sentry.seer.sentry_data_models import (
     HeaderAuthConnectionData,
@@ -213,10 +217,11 @@ def refresh_monitoring_provider_integration_token(
     integrations = integration_service.get_integrations(
         integration_ids=[integration_id],
         organization_id=organization_id,
+        # AWS is not backed by an OAuth grant, so it stays out of
+        # REFRESHABLE_ORG_MONITORING_PROVIDERS; it issues its own credentials below.
         providers=[
+            *sorted(REFRESHABLE_ORG_MONITORING_PROVIDERS),
             IntegrationProviderSlug.AWS.value,
-            IntegrationProviderSlug.LINEAR.value,
-            IntegrationProviderSlug.SUPABASE.value,
         ],
         status=ObjectStatus.ACTIVE,
         org_integration_status=ObjectStatus.ACTIVE,

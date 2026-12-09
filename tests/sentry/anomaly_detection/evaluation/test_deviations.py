@@ -1,13 +1,21 @@
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
-from sentry.anomaly_detection.contracts import ChangeType, Metric, SeriesKey, SeriesRow, Signal
+from sentry.anomaly_detection.contracts import (
+    ChangeType,
+    Metric,
+    Minute,
+    SeriesKey,
+    SeriesRow,
+    Signal,
+    utc_minute,
+)
 from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.deviations import DeviationTracker
-from sentry.anomaly_detection.evaluation.series import Series, build, samples_key
+from sentry.anomaly_detection.evaluation.series import MinuteSeries, build, samples_key
 
-START = datetime(2024, 1, 8, 12, tzinfo=UTC)
+START = utc_minute(2024, 1, 8, 12)
 ENDPOINT_P95 = SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "/checkout")
 USERS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT_UNIQUE_USER)
 ERRORS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT)
@@ -15,11 +23,11 @@ REQUESTS = SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT)
 ERROR_RATE = SeriesKey(1, "prod", Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST)
 
 
-def minute(i: int) -> datetime:
+def minute(i: int) -> Minute:
     return START + timedelta(minutes=i)
 
 
-def steady(value: float, end: int, changes: dict[int, float] | None = None) -> Series:
+def steady(value: float, end: int, changes: dict[int, float] | None = None) -> MinuteSeries:
     """An hour of history at `value` through minute `end`, overridden by `changes`."""
     return {minute(i): (changes or {}).get(i, value) for i in range(-60, end)}
 
@@ -36,7 +44,7 @@ def run_actions(
     ]
 
 
-def p95_tracker(p95: Series, samples: float = 50.0) -> DeviationTracker:
+def p95_tracker(p95: MinuteSeries, samples: float = 50.0) -> DeviationTracker:
     return DeviationTracker(
         {ENDPOINT_P95: p95, samples_key(ENDPOINT_P95): {t: samples for t in p95}}, Baseline({})
     )
@@ -133,7 +141,7 @@ def test_moderate_slowdown_is_never_sustained() -> None:
 
 
 def test_quality_exclusion_stops_watching_a_broken_series_until_it_recovers() -> None:
-    p95: Series = {minute(i): 0.0 for i in range(-60, 0)}
+    p95: MinuteSeries = {minute(i): 0.0 for i in range(-60, 0)}
     tracker = p95_tracker(p95)
     tracker.update_quality_exclusions(minute(-1), project_id=1)
     assert ENDPOINT_P95 in tracker.state.excluded_series
@@ -148,7 +156,7 @@ def test_quality_exclusion_stops_watching_a_broken_series_until_it_recovers() ->
 
 def test_excluded_series_finishes_its_open_episode_but_cannot_reopen() -> None:
     # A p95 stuck at 0ms rises to 400ms and opens before the hourly quality check runs.
-    p95: Series = {minute(i): 0.0 for i in range(-60, 60)}
+    p95: MinuteSeries = {minute(i): 0.0 for i in range(-60, 60)}
     p95 |= {minute(i): 400.0 for i in [*range(0, 10), *range(60, 70)]}
     tracker = p95_tracker(p95)
 
@@ -239,9 +247,9 @@ def test_episode_held_between_its_thresholds_expires_after_chronic_hours() -> No
     # 8ms jumps to 60ms, then settles at 18ms: still beyond the z threshold, so it never
     # recovers, but under the latency excess floor, so it never flags again either.
     end = 26 * 60
-    p95: Series = {minute(i): 8.0 for i in range(-120, 0)}
+    p95: MinuteSeries = {minute(i): 8.0 for i in range(-120, 0)}
     p95 |= {minute(i): 60.0 if i < 30 else 18.0 for i in range(0, end)}
-    samples: Series = {t: 50.0 for t in p95}
+    samples: MinuteSeries = {t: 50.0 for t in p95}
     tracker = DeviationTracker(
         {ENDPOINT_P95: p95, samples_key(ENDPOINT_P95): samples}, Baseline({})
     )

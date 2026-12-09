@@ -371,6 +371,14 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Maximum stalled operations to inspect per operation table per maintenance tick.
+register(
+    "issues.merge-recovery.batch-size",
+    default=0,
+    type=Int,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Idempotency guard for self-chaining tasks (e.g. merge_groups, unmerge): dedupe the chain-step
 # spawn keyed on the broker activation id so a broker re-pend cannot fork the chain.
 register(
@@ -855,6 +863,19 @@ register(
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Jira integrations that still have a Connect secret but take inbound issue changes from
+# Forge events instead of the Connect issue-updated webhook, which is ignored for them so
+# a change isn't applied twice while both feeds run. Forge-only integrations always do.
+# Only takes effect once an integration is keyed by its cloud ID, since Forge events can't
+# find it before then; listing and rekeying can happen in either order. Only list sites
+# whose installed Forge app sends issue-updated events, or a listed, rekeyed site gets no
+# inbound sync at all.
+register(
+    "jira.forge.issue-events-integration-ids",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
 
 # MsTeams Integration
 register(
@@ -1193,6 +1214,24 @@ register(
 # Killswitch for bounding Bigtable (nodestore) operations while saving events.
 register(
     "store.save-event.bigtable-operation-timeout.disabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Share of error events (by event id) whose failed nodestore write, from a transient
+# Bigtable error, is finished later in `retry_persist_error_event` instead of dropped.
+# 0 turns retries off.
+register(
+    "store.save-event-error.persist-retry.rollout",
+    type=Float,
+    default=0.0,
+    flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Killswitch for `retry_persist_error_event`: queued retries drop their event instead
+# of retrying the write. The rollout above only stops new retries from being queued.
+register(
+    "store.save-event-error.persist-retry.disabled",
     type=Bool,
     default=False,
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
@@ -1562,11 +1601,20 @@ register(
     default=2000,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-# The ratio of ASSIGNED / resolution activities that we sample for evaluation.
+# Unused: ASSIGNED / resolution activities no longer dispatch runs. Remove once
+# sentry-options-automator no longer sets it.
 register(
     "seer.smart_assignment.eval_sample_rate",
     type=Float,
     default=0.10,
+    flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Share of smart assignment runs that use Seer's Code Mode tools instead of the classic tools.
+# Each run is sampled at dispatch and records its mode, so accuracy can be compared by mode.
+register(
+    "seer.smart_assignment.code_mode_sample_rate",
+    type=Float,
+    default=0.0,
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
 )
 # Impact assessments equal to or above this score will trigger smart assignment

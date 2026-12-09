@@ -756,6 +756,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert response.status_code == 409, response.data
         assert response.data["code"] == "run_in_flight"
         assert response.data["run_id"] == 123
+        assert cache.get(f"autofix:new-run:{group.id}") is None
         mock_trigger_explorer.assert_not_called()
 
     @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state")
@@ -813,6 +814,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert response.data["code"] == "run_in_flight"
         assert response.data["run_id"] is None
         assert response.data["sentry_run_id"] is None
+        mock_agent_state.assert_not_called()
         mock_trigger_explorer.assert_not_called()
 
     @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state", return_value=None)

@@ -111,6 +111,7 @@ class IntegrationProviderSlug(StrEnum):
     AWS = "aws"
     LINEAR = "linear"
     SUPABASE = "supabase"
+    PLANETSCALE = "planetscale"
 
 
 MONITORING_PROVIDERS: frozenset[str] = frozenset(
@@ -118,6 +119,16 @@ MONITORING_PROVIDERS: frozenset[str] = frozenset(
         IntegrationProviderSlug.DATADOG,
         IntegrationProviderSlug.DATADOG_PAT,
         IntegrationProviderSlug.GCP,
+    }
+)
+
+# Org-level Seer monitoring providers backed by one shared OAuth grant, whose rejected token
+# Sentry replaces on Seer's request without a user identity.
+REFRESHABLE_ORG_MONITORING_PROVIDERS: frozenset[str] = frozenset(
+    {
+        IntegrationProviderSlug.LINEAR.value,
+        IntegrationProviderSlug.SUPABASE.value,
+        IntegrationProviderSlug.PLANETSCALE.value,
     }
 )
 

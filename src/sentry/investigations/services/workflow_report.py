@@ -8,8 +8,23 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
-from sentry.investigations.types import PARTICIPANTS_NODE, parse_participants_artifact
+from sentry.investigations.types import (
+    PARTICIPANTS_NODE,
+    InvestigationParticipant,
+    parse_participants_artifact,
+)
 from sentry.notebooks.models import Notebook, NotebookWorkflowRun
+
+
+def get_participants(run: WorkflowRun | None) -> list[InvestigationParticipant]:
+    """The people Seer found to tag for the run, strongest match first."""
+    if run is None:
+        return []
+    outputs = WorkflowNodeRun.objects.filter(
+        run_id=run.id, checkpoint__node_id=PARTICIPANTS_NODE, checkpoint__status="succeeded"
+    ).values_list("checkpoint__state__output", flat=True)[:1]
+    artifact = parse_participants_artifact(next(iter(outputs), None))
+    return artifact["participants"] if artifact else []
 
 
 def work_status(status: str) -> str:
