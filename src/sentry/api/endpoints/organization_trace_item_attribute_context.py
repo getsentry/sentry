@@ -225,7 +225,7 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         "DELETE": ApiPublishStatus.PUBLIC,
         "PUT": ApiPublishStatus.PUBLIC,
     }
-    idempotent_methods = frozenset({"PUT", "DELETE"})
+    idempotent_methods = frozenset()
     owner = ApiOwner.DATA_BROWSING
     permission_classes = (OrganizationTraceItemAttributeContextPermission,)
 
