@@ -155,6 +155,7 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
         # whose lease expired during the Snuba read must discard its results.
         if not owned.update(
             status=OperationStatus.COMPLETE,
+            retries_without_progress=0,
             worker_token=None,
             lease_expires_at=None,
             date_updated=Now(),
