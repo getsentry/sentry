@@ -17,6 +17,7 @@ export type KnownGetsentryApiUrls =
   | '/_admin/customers/search/'
   | '/_admin/instance-level-oauth/'
   | '/_admin/instance-level-oauth/$clientId/'
+  | '/_admin/onboarding-test-org/'
   | '/_admin/superuser-check/'
   | '/_admin/users/$userId/email-activity/'
   | '/_admin/users/$userId/email-bounces/'
