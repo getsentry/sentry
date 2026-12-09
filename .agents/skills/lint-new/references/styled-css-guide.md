@@ -13,14 +13,19 @@ const Box = styled.div`
 
 ## Theme Tokens: `createStyleVisitors`
 
-`createStyleVisitors(context, check)` in `ast/extractor/index.ts` returns a complete visitor object. It covers:
+`createStyleVisitors(context, checks)` in `ast/extractor/index.ts` returns a complete visitor object. It covers:
 
 - styled and `css` tagged templates (through `parseCssTemplate`, so `oxlint-disable` comments inside the CSS are honoured)
 - object styles passed to `styled(...)({...})` and `css({...})`
 - object literals in `style` props
 - object literals, arrays of object literals, and theme callbacks returning object literals in `css` props
 
-It calls `check(property, {node, tokenPath})` for each `theme.tokens.*` access in a value. It follows ternaries, logical expressions, template literals, and theme callbacks (`p => p.theme...`, `({theme}) => ...`, `useTheme()` bindings). `property` is normalized (`background-color`); `tokenPath` is the path after `tokens`.
+Pass the checks you need:
+
+- `token(property, {node, tokenPath})` runs for each `theme.tokens.*` access in a value. It follows ternaries, logical expressions, template literals, and theme callbacks (`p => p.theme...`, `({theme}) => ...`, `useTheme()` bindings). `tokenPath` is the path after `tokens`.
+- `staticValue(property, {kind, node, start, value})` runs for each value written as text: every declaration in a styled template, and string values in object styles. `kind` is the styled call kind (`element`, `component`, `css`) or `object`. `start` is the source offset of `value`, for precise report ranges. `splitCssValue` in `ast/utils/splitCssValue.ts` splits it into components.
+
+`property` is normalized (`background-color`).
 
 Return its visitors directly, or spread them next to your own:
 
@@ -29,8 +34,10 @@ create(context) {
   if (!shouldAnalyze(context)) {
     return {};
   }
-  return createStyleVisitors(context, (property, {node, tokenPath}) => {
-    // validate and report
+  return createStyleVisitors(context, {
+    token: (property, {node, tokenPath}) => {
+      // validate and report
+    },
   });
 }
 ```
