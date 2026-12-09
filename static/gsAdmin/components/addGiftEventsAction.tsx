@@ -101,7 +101,7 @@ export function AddGiftEventsAction({
       value={freeEvents ? freeEvents.toString() : ''}
       onChange={(value: string) => {
         const coercedValue = coerceValue(value);
-        disableConfirmButton(coercedValue === 0);
+        disableConfirmButton(!coercedValue);
         setFreeEvents(coercedValue);
       }}
     />

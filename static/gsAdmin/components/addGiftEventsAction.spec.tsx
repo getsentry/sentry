@@ -20,6 +20,7 @@ describe('AddGiftEventsAction', () => {
       ? getCategoryInfoFromPlural(categoryOverride)
       : BILLED_DATA_CATEGORY_INFO[DataCategoryExact.SPAN];
     openAdminConfirmModal({
+      disableConfirmButton: true,
       renderModalSpecificContent: deps => (
         <AddGiftEventsAction
           subscription={mockSub}
@@ -70,6 +71,49 @@ describe('AddGiftEventsAction', () => {
     await setNumEvents('5.');
     expect(input).toHaveValue('5');
     expect(input).toHaveAccessibleDescription('Total: 500,000');
+  });
+
+  it.each(['0', 'abc'])(
+    'renders a zero total and disables confirm button when %s is entered',
+    async numEvents => {
+      triggerGiftModal();
+      renderGlobalModal();
+
+      await setNumEvents(numEvents);
+
+      expect(getInput()).toHaveValue('');
+      expect(getInput()).toHaveAccessibleDescription('Total: 0');
+      expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+    }
+  );
+
+  it('enables confirm button when a number is entered', async () => {
+    triggerGiftModal();
+    renderGlobalModal();
+
+    await setNumEvents('5');
+
+    expect(screen.getByRole('button', {name: 'Confirm'})).toBeEnabled();
+  });
+
+  it('disables confirm button when the number is cleared', async () => {
+    triggerGiftModal();
+    renderGlobalModal();
+
+    await setNumEvents('5');
+    await userEvent.clear(getInput());
+
+    expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+  });
+
+  it('keeps confirm button disabled when the ticket URL is blurred without a number', async () => {
+    triggerGiftModal();
+    renderGlobalModal();
+
+    await userEvent.click(screen.getByRole('textbox', {name: 'TicketURL'}));
+    await userEvent.click(screen.getByRole('textbox', {name: 'Notes'}));
+
+    expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
   });
 
   it('allows gifts of any size', async () => {
