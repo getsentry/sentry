@@ -763,6 +763,7 @@ class OrganizationUpdateWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
             status_code=400,
         )
         assert "is not a valid workflow_trigger condition" in str(response.data)
+        assert response.data["code"] == "invalid_trigger_condition"
         assert self.workflow.when_condition_group is not None
         assert not self.workflow.when_condition_group.conditions.filter(
             type=Condition.GREATER

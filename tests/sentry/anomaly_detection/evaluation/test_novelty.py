@@ -1,18 +1,26 @@
 import math
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
-from sentry.anomaly_detection.contracts import ChangeType, Episode, Metric, SeriesKey, Signal
+from sentry.anomaly_detection.contracts import (
+    ChangeType,
+    Episode,
+    Metric,
+    Minute,
+    SeriesKey,
+    Signal,
+    utc_minute,
+)
 from sentry.anomaly_detection.evaluation.novelty import Novelty, mask_dim
 
-T0 = datetime(2024, 11, 4, 8, tzinfo=UTC)
+T0 = utc_minute(2024, 11, 4, 8)
 MINUTE = timedelta(minutes=1)
 FLAPPY = SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "/flappy")
 QUIET = SeriesKey(1, "prod", Signal.OUTBOUND_DB, Metric.P95_DURATION, "db")
 
 
-def _episode(key: SeriesKey, start: datetime, ratio: float) -> Episode:
+def _episode(key: SeriesKey, start: Minute, ratio: float) -> Episode:
     return Episode(
         key,
         ChangeType.SLOWDOWN,
@@ -26,7 +34,7 @@ def _episode(key: SeriesKey, start: datetime, ratio: float) -> Episode:
     )
 
 
-def observe_window(novelty: Novelty, key: SeriesKey, start: datetime, end: datetime) -> None:
+def observe_window(novelty: Novelty, key: SeriesKey, start: Minute, end: Minute) -> None:
     for offset in range((end - start) // MINUTE):
         novelty.observe(key, start + offset * MINUTE)
 

@@ -1037,4 +1037,5 @@ function IssueListOverviewInner({
 
 const IssueListOverview = registerLLMContext('issue-list', IssueListOverviewInner);
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default Sentry.withProfiler(IssueListOverview);

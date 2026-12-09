@@ -4,7 +4,10 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlencode
 
+from django.urls import reverse
+
 from sentry.integrations.types import ExternalProviders
+from sentry.models.organizationmember import OrganizationMember
 from sentry.notifications.class_manager import register
 from sentry.notifications.notifications.organization_request import OrganizationRequestNotification
 from sentry.notifications.notifications.strategies.owner_recipient_strategy import (
@@ -78,6 +81,7 @@ class IntegrationRequestNotification(OrganizationRequestNotification):
         provider_name: str | None,
         message: str | None = None,
         repo_name: str | None = None,
+        repo_access_url: str | None = None,
     ) -> None:
         """With no provider, the request is for any integration. With a category as the provider
         (`CATEGORY_PROVIDER_TYPE`), it's for any integration in that category."""
@@ -87,7 +91,8 @@ class IntegrationRequestNotification(OrganizationRequestNotification):
         self.provider_name = provider_name
         self.message = message
         self.repo_name = repo_name
-        self.integration_link = get_url(
+        self.repo_access_url = repo_access_url
+        self.integration_link = repo_access_url or get_url(
             self.organization,
             self.provider_type,
             self.provider_slug,
@@ -98,6 +103,8 @@ class IntegrationRequestNotification(OrganizationRequestNotification):
         return self.provider_name is not None and self.provider_type != CATEGORY_PROVIDER_TYPE
 
     def _install_label(self) -> str:
+        if self.repo_access_url is not None:
+            return "Give Sentry access"
         if self._is_one_provider():
             return f"Install {self.provider_name}"
         if self.repo_name is not None:
@@ -112,10 +119,28 @@ class IntegrationRequestNotification(OrganizationRequestNotification):
             return REQUESTABLE_CATEGORIES.get(self.provider_slug, "an integration")
         return "an integration"
 
+    def _requester_link(self) -> str:
+        """The requester's page in the members settings, where owners can change their role."""
+        member_id = (
+            OrganizationMember.objects.filter(
+                organization_id=self.organization.id, user_id=self.requester.id
+            )
+            .values_list("id", flat=True)
+            .get_or_none()
+        )
+        if member_id is None:
+            path = reverse("sentry-organization-members", args=[self.organization.slug])
+        else:
+            path = reverse(
+                "sentry-organization-member-settings", args=[self.organization.slug, member_id]
+            )
+        return str(self.organization.absolute_url(path))
+
     def get_context(self) -> MutableMapping[str, Any]:
         return {
             **self.get_base_context(),
             "requester_name": self.requester.get_display_name(),
+            "requester_link": self._requester_link(),
             "organization_name": self.organization.name,
             "integration_link": self.integration_link,
             "requested": (
@@ -125,9 +150,18 @@ class IntegrationRequestNotification(OrganizationRequestNotification):
             ),
             "install_label": self._install_label(),
             "message": self.message,
+            "repo_access": self.repo_access_url is not None,
+            "repo_name": self.repo_name,
         }
 
+    def _asked_about_repo(self) -> str:
+        requester_name = sanitize_outbound_name(self.requester.get_display_name())
+        repo_name = sanitize_outbound_name(self.repo_name or "")
+        return f"{requester_name} asked Seer about {repo_name}, but Sentry can't access it yet."
+
     def get_subject(self, context: Mapping[str, Any] | None = None) -> str:
+        if self.repo_access_url is not None:
+            return self._asked_about_repo().removesuffix(".")
         return f"Your team member requested {self._requested()} on Sentry"
 
     def get_notification_title(
@@ -139,6 +173,8 @@ class IntegrationRequestNotification(OrganizationRequestNotification):
         return "Request to Install"
 
     def get_message_description(self, recipient: Actor, provider: ExternalProviders) -> str:
+        if self.repo_access_url is not None:
+            return self._asked_about_repo()
         requester_name = sanitize_outbound_name(self.requester.get_display_name())
         optional_message = (
             f" They've included this message `{sanitize_outbound_name(self.message)}`"

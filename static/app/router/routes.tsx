@@ -213,7 +213,10 @@ function buildRoutes(): RouteObject[] {
     {path: '/user-feedback/', redirectTo: '/issues/feedback/'},
     {
       path: '/organizations/new/',
-      component: make(() => import('sentry/views/organizationCreate')),
+      component: make(() => import('sentry/views/organizationCreate/layout')),
+      children: [
+        {index: true, component: make(() => import('sentry/views/organizationCreate'))},
+      ],
     },
     {
       path: '/data-export/:dataExportId',
@@ -258,8 +261,13 @@ function buildRoutes(): RouteObject[] {
       customerDomainOnlyRoute: true,
       children: [
         {
-          index: true,
-          component: make(() => import('sentry/views/onboarding/onboarding')),
+          component: make(() => import('sentry/views/onboarding/layout')),
+          children: [
+            {
+              index: true,
+              component: make(() => import('sentry/views/onboarding/onboarding')),
+            },
+          ],
         },
       ],
     },
@@ -269,8 +277,13 @@ function buildRoutes(): RouteObject[] {
       component: withDomainRedirect(errorHandler(OrganizationContainerRoute)),
       children: [
         {
-          index: true,
-          component: make(() => import('sentry/views/onboarding/onboarding')),
+          component: make(() => import('sentry/views/onboarding/layout')),
+          children: [
+            {
+              index: true,
+              component: make(() => import('sentry/views/onboarding/onboarding')),
+            },
+          ],
         },
       ],
     },
@@ -1675,7 +1688,13 @@ function buildRoutes(): RouteObject[] {
     {index: true, component: make(() => import('sentry/views/projectsDashboard'))},
     {
       path: 'new/',
-      component: make(() => import('sentry/views/projectInstall/newProject')),
+      component: make(() => import('sentry/views/projectInstall/newProjectLayout')),
+      children: [
+        {
+          index: true,
+          component: make(() => import('sentry/views/projectInstall/newProject')),
+        },
+      ],
     },
     {path: ':projectId/', component: make(() => import('sentry/views/projectDetail'))},
     {path: ':projectId/events/:eventId/', component: errorHandler(ProjectEventRedirect)},

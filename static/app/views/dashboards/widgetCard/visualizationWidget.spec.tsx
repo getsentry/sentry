@@ -220,6 +220,78 @@ describe('VisualizationWidget breakdown series labels', () => {
   });
 });
 
+describe('VisualizationWidget breakdown sort indicator', () => {
+  const multiAggregateWidget = {
+    ...spansBreakdownWidget,
+    queries: [
+      {
+        ...spansBreakdownWidget.queries[0]!,
+        fields: ['transaction', 'count()', 'sum(span.duration)'],
+        aggregates: ['count()', 'sum(span.duration)'],
+        orderby: '-count()',
+      },
+    ],
+  };
+
+  it('shows what every series is sorted by', () => {
+    jest
+      .mocked(WidgetCardDataLoader)
+      .mockImplementation(({children}: any) =>
+        children({
+          timeseriesResults: [
+            makeResult('count()', [{key: 'transaction', value: 'my_transaction'}], 10),
+            makeResult(
+              'sum(span.duration)',
+              [{key: 'transaction', value: 'my_transaction'}],
+              300
+            ),
+          ],
+          tableResults: [
+            {
+              title: '',
+              data: [
+                {transaction: 'my_transaction', 'count()': 42, 'sum(span.duration)': 300},
+              ],
+              meta: {
+                fields: {
+                  transaction: 'string',
+                  'count()': 'integer',
+                  'sum(span.duration)': 'duration',
+                },
+                units: {'sum(span.duration)': 'millisecond'},
+              },
+            },
+          ],
+          loading: false,
+        })
+      );
+
+    render(<VisualizationWidget widget={multiAggregateWidget} selection={selection} />, {
+      organization: OrganizationFixture({features: []}),
+    });
+
+    expect(screen.getByText(/Sorted by count\(\)/)).toBeInTheDocument();
+    expect(screen.getByRole('img', {name: 'High to low'})).toBeInTheDocument();
+    // No extra column: count() appears once, in the count() series value
+    expect(screen.getAllByText('42')).toHaveLength(1);
+  });
+
+  it('does not show the sort when it is the only aggregate', () => {
+    render(
+      <VisualizationWidget
+        widget={{
+          ...spansBreakdownWidget,
+          queries: [{...spansBreakdownWidget.queries[0]!, orderby: '-count()'}],
+        }}
+        selection={selection}
+      />,
+      {organization: OrganizationFixture({features: []})}
+    );
+
+    expect(screen.queryByRole('img', {name: 'High to low'})).not.toBeInTheDocument();
+  });
+});
+
 describe('VisualizationWidget memoization', () => {
   function EditableWidget() {
     const [widget, setWidget] = useState(spansBreakdownWidget);
