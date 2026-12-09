@@ -227,6 +227,14 @@ class BitbucketRepositoryProviderTest(TestCase):
             self._on_delete_repository_with_scm(500)
         assert e.value.code == 500
 
+    @responses.activate
+    def test_on_delete_repository_without_webhook(self) -> None:
+        self.repo.update(status=ObjectStatus.PENDING_DELETION)
+
+        self.provider.on_delete_repository(self.repo)
+
+        assert len(responses.calls) == 0
+
     @cached_property
     def hooks_url(self) -> str:
         return f"{self.base_url}/2.0/repositories/sentryuser/newsdiffs/hooks"

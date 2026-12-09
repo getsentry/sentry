@@ -202,17 +202,16 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
             raise to_api_error(e) from e
 
     def on_delete_repository(self, repo: Repository) -> None:
+        webhook_id = repo.config.get("webhook_id")
+        if not webhook_id:
+            return
         installation = self.get_installation(repo.integration_id, repo.organization_id)
         organization = Organization.objects.get_from_cache(id=repo.organization_id)
         try:
             if uses_scm_platform(organization, self.repo_provider):
-                self._delete_webhook_with_scm(
-                    repo, installation.model.id, repo.config["webhook_id"]
-                )
+                self._delete_webhook_with_scm(repo, installation.model.id, webhook_id)
             else:
-                installation.get_client().delete_hook(
-                    repo.config["name"], repo.config["webhook_id"]
-                )
+                installation.get_client().delete_hook(repo.config["name"], webhook_id)
         except ApiError as exc:
             if exc.code == 404:
                 return
