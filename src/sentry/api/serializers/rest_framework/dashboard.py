@@ -6,6 +6,7 @@ from typing import Annotated, Any, TypedDict, cast
 
 import sentry_sdk
 from django.db.models import Max
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from sentry_sdk import traces
 
@@ -137,6 +138,32 @@ _DEFAULT_CHART_AND_TABLE_TYPES: frozenset[int] = frozenset(
         DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART,
     }
 )
+
+
+# Display types that only built-in widgets use. The API accepts them, but the
+# widget builder doesn't offer them, so the public API schema leaves them out.
+INTERNAL_DISPLAY_TYPES: frozenset[int] = frozenset(
+    {
+        DashboardWidgetDisplayTypes.WHEEL,
+        DashboardWidgetDisplayTypes.RAGE_AND_DEAD_CLICKS,
+        DashboardWidgetDisplayTypes.SERVER_TREE,
+        DashboardWidgetDisplayTypes.AGENTS_TRACES_TABLE,
+    }
+)
+
+
+@extend_schema_field(
+    {
+        "type": "string",
+        "enum": [
+            name
+            for type_id, name in DashboardWidgetDisplayTypes.TYPES
+            if type_id not in INTERNAL_DISPLAY_TYPES
+        ],
+    }
+)
+class DisplayTypeField(serializers.ChoiceField):
+    pass
 
 
 class DatasetConfig(TypedDict):
@@ -577,7 +604,7 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
     thresholds = serializers.JSONField(
         required=False, allow_null=True, help_text="Thresholds that color the widget's values."
     )
-    display_type = serializers.ChoiceField(
+    display_type = DisplayTypeField(
         choices=DashboardWidgetDisplayTypes.as_text_choices(),
         required=False,
         help_text="How the widget is displayed, such as line, area, bar, table or big_number.",
