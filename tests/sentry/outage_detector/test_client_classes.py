@@ -1,6 +1,6 @@
 import pytest
 
-from sentry.dependency_health.client_classes import (
+from sentry.outage_detector.client_classes import (
     BACKEND,
     BROWSER,
     CLIENT_CLASSES,

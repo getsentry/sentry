@@ -1,6 +1,6 @@
 import pytest
 
-from sentry.dependency_health.dependencies import match_dependency
+from sentry.outage_detector.dependencies import match_dependency
 
 
 @pytest.mark.parametrize(
