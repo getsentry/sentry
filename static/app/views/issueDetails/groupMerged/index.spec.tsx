@@ -66,13 +66,21 @@ describe('GroupMergedView', () => {
     }
   );
 
-  it('shows pending fingerprints after a reload, including one without an event', async () => {
+  it('restores both pending labels on visible fingerprints after reopening the view', async () => {
     const pending = [
       {...mergedFingerprints[0], pendingOperation: {kind: 'unmerge', id: '17'}},
-      {id: 'incoming', latestEvent: null, pendingOperation: {kind: 'merge', id: '18'}},
+      {
+        id: 'incoming',
+        latestEvent: events[1],
+        pendingOperation: {kind: 'merge', id: '18'},
+      },
       mergedFingerprints[1],
       {id: 'other', latestEvent: events[0]},
-      {id: 'no-retained-event', latestEvent: null},
+      {
+        id: 'no-retained-event',
+        latestEvent: null,
+        pendingOperation: {kind: 'merge', id: '18'},
+      },
     ];
     MockApiClient.addMockResponse({url: hashesUrl, body: pending});
     const view = () => render(<GroupMergedView project={project} groupId={group.id} />);

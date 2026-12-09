@@ -43,7 +43,9 @@ export function GroupMergedView({project, groupId}: Props) {
 
   // Preserve selection and locally busy checkboxes when a refetch returns the same rows.
   const contentKey = fingerprints
-    .map(row => `${row.id}:${row.pendingOperation?.id ?? ''}`)
+    .map(({id, pendingOperation}) =>
+      pendingOperation ? `${id}:${pendingOperation.kind}:${pendingOperation.id}` : id
+    )
     .join(',');
 
   return (
@@ -73,7 +75,7 @@ function GroupMergedContent({
 }: GroupMergedContentProps) {
   const {
     enableFingerprintCompare,
-    visibleFingerprints,
+    fingerprintsWithLatestEvent,
     selectedEventIds,
     state,
     toggleAllCollapsed,
@@ -129,7 +131,7 @@ function GroupMergedContent({
       {isLoadedSuccessfully && (
         <MergedList
           project={project}
-          fingerprints={visibleFingerprints}
+          fingerprints={fingerprintsWithLatestEvent}
           pageLinks={pageLinks}
           groupId={groupId}
           enableFingerprintCompare={enableFingerprintCompare}

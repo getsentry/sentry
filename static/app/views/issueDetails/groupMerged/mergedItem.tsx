@@ -14,11 +14,11 @@ import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {type Fingerprint, type GroupMergedState} from './useGroupMerged';
+import {type FingerprintWithLatestEvent, type GroupMergedState} from './useGroupMerged';
 
 interface Props {
   canSelect: boolean;
-  fingerprint: Fingerprint;
+  fingerprint: FingerprintWithLatestEvent;
   state: GroupMergedState;
   toggleCollapsed: (fingerprintId: string) => void;
   toggleSelected: (fingerprintId: string, eventId: string) => void;
@@ -45,7 +45,7 @@ export function MergedItem({
   function handleToggle() {
     const {latestEvent} = fingerprint;
 
-    if (busy || !latestEvent) {
+    if (busy) {
       return;
     }
 
@@ -57,7 +57,7 @@ export function MergedItem({
     ? undefined
     : t('To check, the list must contain 2 or more items');
   const checkboxDisabled = busy || checkboxDisabledReason !== undefined;
-  const latestEventTimestamp = latestEvent?.dateCreated ?? latestEvent?.dateReceived;
+  const latestEventTimestamp = latestEvent.dateCreated ?? latestEvent.dateReceived;
 
   return (
     <MergedGroup busy={busy && !fingerprint.pendingOperation}>
@@ -93,7 +93,7 @@ export function MergedItem({
 
           <Stack gap="xs" minWidth={0}>
             <Text size="md" data-issue-title-primary>
-              {latestEvent?.title ?? t('Fingerprint %s', id)}
+              {latestEvent.title}
             </Text>
             {fingerprint.pendingOperation && (
               <Text as="span" size="sm" variant="muted">
@@ -104,7 +104,7 @@ export function MergedItem({
             )}
             {(latestEventTimestamp || fingerprint.mergedBySeer) && (
               <Flex as="span" align="center" gap="sm">
-                {latestEvent && latestEventTimestamp && (
+                {latestEventTimestamp && (
                   <Fragment>
                     <Text as="span" size="sm" variant="muted">
                       <Link

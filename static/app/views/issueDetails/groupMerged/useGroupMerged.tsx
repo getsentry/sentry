@@ -19,6 +19,10 @@ export interface Fingerprint {
   pendingOperation?: {id: string; kind: 'merge' | 'unmerge'};
 }
 
+export interface FingerprintWithLatestEvent extends Fingerprint {
+  latestEvent: Event;
+}
+
 const MERGED_HASH_LIMIT = 20;
 
 // The merged hashes list lives in a drawer over the issue details page, so it
@@ -64,6 +68,12 @@ export function createInitialGroupMergedState(): GroupMergedState {
     unmergeLastCollapsed: true,
     unmergeList: new Map(),
   };
+}
+
+function hasLatestEvent(
+  fingerprint: Fingerprint
+): fingerprint is FingerprintWithLatestEvent {
+  return Boolean(fingerprint.latestEvent);
 }
 
 function setFingerprintState(
@@ -169,7 +179,7 @@ export function groupMergedReducer(
         fingerprintState: setFingerprintState(
           state.fingerprintState,
           action.fingerprintIds,
-          // Keep busy until the query refetches and the component remounts
+          // Legacy unmerges have no server-side label. Keep the submitted rows disabled.
           {checked: false, busy: true}
         ),
         unmergeList,
@@ -227,7 +237,9 @@ export function useGroupMergedHashes({
       }
     ),
     refetchInterval: query =>
-      query.state.data?.json.some(row => row.pendingOperation) ? 30_000 : false,
+      query.state.data?.json.some(row => row.latestEvent && row.pendingOperation)
+        ? 30_000
+        : false,
     retry: false,
     select: selectJsonWithHeaders,
   });
@@ -272,8 +284,8 @@ export function useGroupMergedState({
       }),
   });
 
-  const visibleFingerprints = useMemo(
-    () => fingerprints.filter(row => row.latestEvent || row.pendingOperation),
+  const fingerprintsWithLatestEvent = useMemo(
+    () => fingerprints.filter(hasLatestEvent),
     [fingerprints]
   );
   const selectedEventIds = useMemo(
@@ -283,14 +295,14 @@ export function useGroupMergedState({
   const allUnmergedSelected = isAllUnmergedSelected(state, fingerprints);
   const unmergeDisabled =
     isUnmerging ||
-    visibleFingerprints.length <= 1 ||
+    fingerprintsWithLatestEvent.length <= 1 ||
     state.unmergeList.size === 0 ||
     allUnmergedSelected;
   const enableFingerprintCompare = state.unmergeList.size === 2;
 
   return {
     enableFingerprintCompare,
-    visibleFingerprints,
+    fingerprintsWithLatestEvent,
     selectedEventIds,
     state,
     toggleAllCollapsed: () => {
