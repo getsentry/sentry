@@ -153,7 +153,7 @@ function AuthTokenDetailsForm({token}: {token: OrgAuthToken}) {
   );
 }
 
-function OrganizationAuthTokensDetails() {
+export default function OrganizationAuthTokensDetails() {
   const organization = useOrganization();
   const {tokenId} = useParams<{tokenId: string}>();
 
@@ -194,5 +194,3 @@ function OrganizationAuthTokensDetails() {
     </div>
   );
 }
-
-export default OrganizationAuthTokensDetails;

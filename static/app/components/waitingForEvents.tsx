@@ -29,7 +29,12 @@ type Props = {
   sampleIssueId?: string;
 };
 
-function WaitingForEvents({org, project, sampleIssueId: sampleIssueIdProp}: Props) {
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
+export default function WaitingForEvents({
+  org,
+  project,
+  sampleIssueId: sampleIssueIdProp,
+}: Props) {
   const {data, error, isPending} = useQuery(
     apiOptions.as<Array<{id: string}>>()(
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/issues/',
@@ -104,5 +109,3 @@ function WaitingForEvents({org, project, sampleIssueId: sampleIssueIdProp}: Prop
     />
   );
 }
-
-export default WaitingForEvents;

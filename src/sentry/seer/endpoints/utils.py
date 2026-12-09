@@ -34,13 +34,13 @@ SEER_OUT_OF_CREDITS_CODE: Final[SeerPaymentRequiredCode] = "seer_out_of_credits"
 SEER_OUT_OF_QUOTA_CODE: Final[SeerPaymentRequiredCode] = "seer_out_of_quota"
 
 SEER_AUTOFIX_START_OUT_OF_CREDITS_DETAIL = (
-    "Your organization does not have enough credits to start an Autofix run."
+    "Your organization does not have enough credit to start an Autofix run."
 )
 SEER_AUTOFIX_CONTINUE_OUT_OF_CREDITS_DETAIL = (
-    "Your organization does not have enough credits to continue your Autofix run."
+    "Your organization does not have enough credit to continue your Autofix run."
 )
 SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL = (
-    "Your organization does not have enough credits left for you to message Seer."
+    "Your organization does not have enough credit left for you to message Seer."
 )
 
 

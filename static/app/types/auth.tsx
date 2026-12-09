@@ -149,12 +149,20 @@ export type AuthConfig = {
   githubLoginLink?: string;
   googleLoginLink?: string;
   loginBannerMarkdown?: string;
+  signupCaptcha?: SignupCaptcha | null;
+  signupUrl?: string;
   singleOrganizationSlug?: string;
   vstsLoginLink?: string;
   warning?: string;
 };
 
 export type AuthConfigResponse = AuthConfig | {nextUri: string};
+
+export type SignupCaptcha = {v2SiteKey: string; v3SiteKey: string};
+
+export type SignupResult =
+  | {nextUrl: string}
+  | {pendingVerification: true; verifyUrl: string};
 
 // Users can have SSO providers of their own (social login with github)
 // and organizations can have SSO configuration for SAML/google domain/okta.

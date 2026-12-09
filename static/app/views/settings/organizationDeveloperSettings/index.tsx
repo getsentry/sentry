@@ -76,7 +76,7 @@ function IntegrationPanel({
   );
 }
 
-function OrganizationDeveloperSettings() {
+export default function OrganizationDeveloperSettings() {
   const organization = useOrganization();
   const api = useApi({persistInFlight: true});
 
@@ -185,5 +185,3 @@ function OrganizationDeveloperSettings() {
 const TabsContainer = styled('div')`
   margin-bottom: ${p => p.theme.space.xl};
 `;
-
-export default OrganizationDeveloperSettings;

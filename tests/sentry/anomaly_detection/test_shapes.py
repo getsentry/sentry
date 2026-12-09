@@ -1,12 +1,19 @@
 from collections.abc import Callable
-from datetime import UTC, datetime
 from typing import Any
 from unittest import mock
 
 import pytest
 
-from sentry.anomaly_detection.contracts import Metric, SeriesKey, SeriesRow, Service, Signal
-from sentry.anomaly_detection.evaluation.series import Series
+from sentry.anomaly_detection.contracts import (
+    Hour,
+    Metric,
+    SeriesKey,
+    SeriesRow,
+    Service,
+    Signal,
+    utc_hour,
+)
+from sentry.anomaly_detection.evaluation.series import HourSeries
 from sentry.anomaly_detection.inputs import shapes
 from sentry.anomaly_detection.inputs.shapes import (
     DAY,
@@ -21,13 +28,13 @@ from sentry.anomaly_detection.inputs.shapes import (
 from sentry.anomaly_detection.state import client
 from sentry.testutils.cases import TestCase
 
-DAY0 = datetime(2025, 10, 8, tzinfo=UTC)  # A Wednesday.
-SATURDAY = datetime(2025, 10, 11, tzinfo=UTC)
+DAY0 = utc_hour(2025, 10, 8)  # A Wednesday.
+SATURDAY = utc_hour(2025, 10, 11)
 REQUESTS = SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT)
 USERS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT_UNIQUE_USER)
 
 
-def _hourly(day: datetime, value_at: Callable[[datetime], float | None]) -> Series:
+def _hourly(day: Hour, value_at: Callable[[Hour], float | None]) -> HourSeries:
     start = day - LOOKBACK
     hours = (start + index * HOUR for index in range(int(LOOKBACK / HOUR)))
     return {hour: value_at(hour) for hour in hours}
@@ -139,7 +146,9 @@ class BuildShapesTest(TestCase):
     def test_shapes_each_project_alone_and_merges_them(self) -> None:
         other = self.create_project(organization=self.organization)
 
-        def history(organization: object, projects: list[Any], *args: object) -> list[SeriesRow]:
+        def history(
+            organization: object, projects: list[Any], *args: object
+        ) -> list[SeriesRow[Hour]]:
             (project,) = projects
             return [
                 row
@@ -175,7 +184,7 @@ class BuildShapesTest(TestCase):
         assert load(self.organization.id, DAY0) == built
 
     def test_a_build_already_running_is_skipped(self) -> None:
-        def history(*args: object) -> list[SeriesRow]:
+        def history(*args: object) -> list[SeriesRow[Hour]]:
             # Another request for the day while this build runs.
             assert build_shapes(self.organization, [self.project], DAY0) is None
             return []

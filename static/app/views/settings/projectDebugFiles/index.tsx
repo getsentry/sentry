@@ -6,13 +6,13 @@ import {parseAsString, useQueryStates} from 'nuqs';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {Grid} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
+import {Table} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SearchBar} from 'sentry/components/searchBar';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {BuiltinSymbolSource, CustomRepo, DebugFile} from 'sentry/types/debugFiles';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
@@ -189,22 +189,22 @@ export default function ProjectDebugSymbols() {
 
           <StyledSimpleTable
             header={
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell>{t('Debug ID')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Information')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>
+              <Table.HeaderRow>
+                <Table.HeaderCell>{t('Debug ID')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Information')}</Table.HeaderCell>
+                <Table.HeaderCell>
                   <Actions>{t('Actions')}</Actions>
-                </SimpleTable.HeaderCell>
-              </SimpleTable.HeaderRow>
+                </Table.HeaderCell>
+              </Table.HeaderRow>
             }
           >
-            {isLoadingDebugFiles && <SimpleTable.Loading />}
+            {isLoadingDebugFiles && <Table.Loading />}
             {!isLoadingDebugFiles && debugFiles?.length === 0 && (
-              <SimpleTable.Empty>
+              <Table.Empty>
                 {query
                   ? t('There are no debug symbols that match your search.')
                   : t('There are no debug symbols for this project.')}
-              </SimpleTable.Empty>
+              </Table.Empty>
             )}
             {debugFiles?.length
               ? debugFiles.map(debugFile => {
@@ -233,7 +233,7 @@ export default function ProjectDebugSymbols() {
   );
 }
 
-const StyledSimpleTable = styled(SimpleTable)`
+const StyledSimpleTable = styled(Table)`
   grid-template-columns: 37% 1fr auto;
 `;
 
