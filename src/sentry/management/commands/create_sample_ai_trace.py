@@ -29,14 +29,14 @@ class Command(BaseCommand):
         from django.conf import settings
         from django.utils import timezone
 
-        from sentry.ai_monitoring.sample_trace import (
-            CITY_COORDINATES,
-            build_sample_ai_trace,
-            store_sample_ai_trace,
-        )
         from sentry.ai_monitoring.utils import get_conversation_url
         from sentry.models.project import Project
         from sentry.receivers.core import DEFAULT_SENTRY_PROJECT_ID
+        from sentry.utils.samples import (
+            AI_TRACE_CITIES,
+            build_sample_ai_trace,
+            store_sample_ai_trace,
+        )
 
         project_option = cast(str | None, options["project"])
         if not project_option:
@@ -56,7 +56,7 @@ class Command(BaseCommand):
             raise CommandError("--count must be at least 1")
 
         city = cast(str | None, options["city"])
-        cities = [city] if city else list(CITY_COORDINATES)
+        cities = [city] if city else list(AI_TRACE_CITIES)
         organization = project.organization
         now = timezone.now()
 

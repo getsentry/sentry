@@ -8,14 +8,14 @@ from django.core.management.base import CommandError
 from django.urls import reverse
 from sentry_kafka_schemas.schema_types.ingest_spans_v1 import SpanEvent
 
-from sentry.ai_monitoring.sample_trace import (
-    AGENT_NAME,
-    build_sample_ai_trace,
-    process_sample_ai_trace,
-)
 from sentry.spans.consumers.process_segments.types import attribute_value
 from sentry.testutils.cases import APITestCase, SnubaTestCase, SpanTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
+from sentry.utils.samples import (
+    AI_TRACE_AGENT_NAME,
+    build_sample_ai_trace,
+    process_sample_ai_trace,
+)
 
 
 def _spans_by_op(spans: list[SpanEvent], op: str) -> list[SpanEvent]:
@@ -83,7 +83,7 @@ class BuildSampleAITraceTest(TestCase):
             assert attributes["sentry.segment.name"].string_value == "POST /api/chat"
             assert attributes["sentry.release"].string_value == "weather-agent@1.4.2"
             if attributes["sentry.op"].string_value.startswith("gen_ai."):
-                assert attributes["gen_ai.agent.name"].string_value == AGENT_NAME
+                assert attributes["gen_ai.agent.name"].string_value == AI_TRACE_AGENT_NAME
 
         self.project.refresh_from_db()
         assert self.project.flags.has_insights_agent_monitoring
@@ -120,7 +120,7 @@ class SampleAITraceConversationTest(APITestCase, SnubaTestCase, SpanTestCase):
             sum(attribute_value(chat, "gen_ai.cost.total_tokens") for chat in chats)
         )
         assert conversation["traceIds"] == [trace.trace_id]
-        assert conversation["flow"] == [AGENT_NAME]
+        assert conversation["flow"] == [AI_TRACE_AGENT_NAME]
         assert conversation["firstInput"] == "What's the weather in Vienna?"
         assert "Vienna" in conversation["lastOutput"]
         assert conversation["user"]["email"] == "user@example.com"
@@ -132,7 +132,7 @@ class CreateSampleAITraceCommandTest(TestCase):
         call_command("create_sample_ai_trace", "--project", str(self.project.id), *args, stdout=out)
         return out.getvalue()
 
-    @patch("sentry.ai_monitoring.sample_trace.store_sample_ai_trace", return_value=10)
+    @patch("sentry.utils.samples.store_sample_ai_trace", return_value=10)
     def test_stores_requested_traces(self, store: MagicMock) -> None:
         output = self.run_command("--count", "3")
 
@@ -149,7 +149,7 @@ class CreateSampleAITraceCommandTest(TestCase):
         assert "/explore/agents/conversations/conv_" in output
         assert f"/insights/ai-agents/?project={self.project.id}" in output
 
-    @patch("sentry.ai_monitoring.sample_trace.store_sample_ai_trace", return_value=10)
+    @patch("sentry.utils.samples.store_sample_ai_trace", return_value=10)
     def test_rejects_invalid_count(self, store: MagicMock) -> None:
         with pytest.raises(CommandError):
             self.run_command("--count", "0")
