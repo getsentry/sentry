@@ -151,14 +151,27 @@ const DEFINED_ENV_VARS = {
   'process.env.USE_TANSTACK_DEVTOOL': JSON.stringify(USE_TANSTACK_DEVTOOL),
 };
 
+// https://rspack.rs/guide/features/builtin-swc-loader#polyfill-injection
+const swcEnv: SwcLoaderOptions['env'] = {
+  mode: 'usage',
+  coreJs: '3.51.0',
+  targets: packageJson.browserslist.production,
+  shippedProposals: false,
+  // Native in every target browser. core-js only injects these to patch edge
+  // cases, or because usage mode matches on the method name.
+  exclude: [
+    'web.structured-clone',
+    'web.immediate',
+    'web.set-immediate',
+    'web.clear-immediate',
+    'web.dom-exception.stack',
+    'es.array.includes',
+    'es.typed-array.with',
+  ],
+};
+
 const swcReactLoaderConfig = (options: {reactCompiler: boolean}): SwcLoaderOptions => ({
-  env: {
-    mode: 'usage',
-    // https://rspack.rs/guide/features/builtin-swc-loader#polyfill-injection
-    coreJs: '3.51.0',
-    targets: packageJson.browserslist.production,
-    shippedProposals: true,
-  },
+  env: swcEnv,
   jsc: {
     experimental: {
       plugins: [
@@ -541,13 +554,7 @@ const workerConfig: Configuration = {
         exclude: /node_modules[\\/](core-js)/,
         loader: 'builtin:swc-loader',
         options: {
-          env: {
-            mode: 'usage',
-            // https://rspack.rs/guide/features/builtin-swc-loader#polyfill-injection
-            coreJs: '3.51.0',
-            targets: packageJson.browserslist.production,
-            shippedProposals: true,
-          },
+          env: swcEnv,
           jsc: {
             parser: {syntax: 'typescript', tsx: true},
             transform: {
