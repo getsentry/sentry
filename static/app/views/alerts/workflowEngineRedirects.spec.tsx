@@ -27,7 +27,6 @@ import {
   AutomationsListRedirect,
   DetectorDetailsRedirect,
   DetectorEditRedirect,
-  MetricIssueRedirect,
   MonitorCreateRedirect,
   OpenPeriodRedirect,
   UptimeMonitorCreateRedirect,
@@ -272,97 +271,6 @@ describe('workflowEngineRedirects', () => {
         <DetectorEditRedirect>
           <TestComponent />
         </DetectorEditRedirect>,
-        {organization, initialRouterConfig}
-      );
-
-      expect(await screen.findByText('Wrapped content')).toBeInTheDocument();
-    });
-  });
-
-  describe('MetricIssueRedirect', () => {
-    it('redirects metric issue notification links to issue details', async () => {
-      const organization = OrganizationFixture({slug: 'org-slug'});
-
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/incident-groupopenperiod/`,
-        body: {
-          groupId: 'group-1',
-          incidentId: null,
-          incidentIdentifier: 'alert-1',
-          openPeriodId: 'open-1',
-        },
-        match: [MockApiClient.matchQuery({incident_identifier: 'alert-1'})],
-      });
-
-      const initialRouterConfig: RouterConfig = {
-        location: {
-          pathname: `/organizations/${organization.slug}/alerts/`,
-          query: {alert: 'alert-1', notification_uuid: 'notification-uuid'},
-        },
-      };
-
-      const {router} = render(
-        <MetricIssueRedirect>
-          <TestComponent />
-        </MetricIssueRedirect>,
-        {organization, initialRouterConfig}
-      );
-
-      await waitFor(() => {
-        expect(router.location.pathname).toBe(
-          `/organizations/${organization.slug}/issues/group-1/`
-        );
-      });
-      expect(router.location.query).toMatchObject({
-        alert: 'alert-1',
-        notification_uuid: 'notification-uuid',
-      });
-    });
-
-    it('renders its children when the notification alert has no open period', async () => {
-      const organization = OrganizationFixture({slug: 'org-slug'});
-
-      const openPeriodRequest = MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/incident-groupopenperiod/`,
-        statusCode: 404,
-        body: {},
-      });
-
-      const initialRouterConfig: RouterConfig = {
-        location: {
-          pathname: `/organizations/${organization.slug}/alerts/`,
-          query: {alert: 'alert-3', notification_uuid: 'notification-uuid'},
-        },
-      };
-
-      render(
-        <MetricIssueRedirect>
-          <TestComponent />
-        </MetricIssueRedirect>,
-        {organization, initialRouterConfig}
-      );
-
-      expect(await screen.findByText('Wrapped content')).toBeInTheDocument();
-      expect(openPeriodRequest).toHaveBeenCalledWith(
-        `/organizations/${organization.slug}/incident-groupopenperiod/`,
-        expect.objectContaining({query: {incident_identifier: 'alert-3'}})
-      );
-    });
-
-    it('renders its children when the link is not from a notification', async () => {
-      const organization = OrganizationFixture({slug: 'org-slug'});
-
-      const initialRouterConfig: RouterConfig = {
-        route: '/organizations/:orgId/alerts/rules/details/:ruleId/',
-        location: {
-          pathname: `/organizations/${organization.slug}/alerts/rules/details/1/`,
-        },
-      };
-
-      render(
-        <MetricIssueRedirect>
-          <TestComponent />
-        </MetricIssueRedirect>,
         {organization, initialRouterConfig}
       );
 

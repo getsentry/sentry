@@ -142,19 +142,6 @@ export function AutomationEditRedirect({children}: RedirectProps) {
   );
 }
 
-export function MetricIssueRedirect({children}: RedirectProps) {
-  const [{alert: alertId, notification_uuid: notificationUuid}] = useQueryStates({
-    alert: parseAsString,
-    notification_uuid: parseAsString,
-  });
-
-  if (notificationUuid && alertId) {
-    return <RedirectToIssue alertId={alertId}>{children}</RedirectToIssue>;
-  }
-
-  return children;
-}
-
 export function DetectorDetailsRedirect({children}: RedirectProps) {
   const organization = useOrganization();
   const {ruleId, detectorId} = useParams();
