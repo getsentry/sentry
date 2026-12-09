@@ -690,7 +690,7 @@ export function SelectControl<TValue, TOption extends SelectValue<TValue>>(
       return;
     }
     event.preventDefault();
-    const key = delegate.getFirstKey();
+    const key = focusedKey ?? delegate.getFirstKey();
     if (key == null) {
       return;
     }

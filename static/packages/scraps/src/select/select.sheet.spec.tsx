@@ -91,6 +91,33 @@ it('moves focus from search to an option and keeps the sheet open for multiple c
   await waitFor(() => expect(trigger).toHaveFocus());
 });
 
+it('selects the highlighted choice when pressing Enter in an empty search', async () => {
+  const onChange = jest.fn();
+  render(
+    <Select aria-label="Fruit" options={options} value="cherry" onChange={onChange} />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.click(screen.getByRole('button', {name: 'Fruit'}));
+  await userEvent.click(screen.getByRole('searchbox', {name: 'Search options'}));
+  await userEvent.keyboard('{Enter}');
+
+  expect(onChange).toHaveBeenCalledWith(options[1]);
+});
+
+it('moves focus from an empty search to the highlighted choice on Arrow Down', async () => {
+  render(
+    <Select aria-label="Fruit" options={options} value="cherry" onChange={jest.fn()} />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.click(screen.getByRole('button', {name: 'Fruit'}));
+  await userEvent.click(screen.getByRole('searchbox', {name: 'Search options'}));
+  await userEvent.keyboard('{ArrowDown}');
+
+  expect(screen.getByRole('option', {name: 'Cherry', selected: true})).toHaveFocus();
+});
+
 it('supports controlled search and creates a choice with Enter', async () => {
   const onCreateOption = jest.fn();
   function FruitSelect() {
