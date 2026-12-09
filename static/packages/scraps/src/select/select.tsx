@@ -993,7 +993,6 @@ export function SelectControl<TValue, TOption extends SelectValue<TValue>>(
           id={sheetId}
           isOpen={isOpen}
           onOpenChange={overlayState.setOpen}
-          scrollContent={false}
           {...(props['aria-labelledby']
             ? {'aria-labelledby': props['aria-labelledby']}
             : {'aria-label': triggerLabel ?? t('Select options')})}

@@ -20,8 +20,6 @@ export type BottomSheetProps = {
   /** Called when the sheet asks to close, for example on Escape or a drag down. */
   onOpenChange: (isOpen: boolean) => void;
   id?: string;
-  /** Set to false when the content provides its own scroll area. */
-  scrollContent?: boolean;
 } & (
   | {'aria-label': string; 'aria-labelledby'?: never}
   | {'aria-labelledby': string; 'aria-label'?: never}
@@ -29,14 +27,12 @@ export type BottomSheetProps = {
 
 type BottomSheetPanelProps = StackProps & {
   onHandlePointerDown?: (event: PointerEvent<HTMLDivElement>) => void;
-  scrollContent?: boolean;
 };
 
 /** The sheet's visual surface, without positioning or dialog behavior. */
 export function BottomSheetPanel({
   children,
   onHandlePointerDown,
-  scrollContent = true,
   ...props
 }: BottomSheetPanelProps) {
   const theme = useTheme();
@@ -73,13 +69,9 @@ export function BottomSheetPanel({
       >
         <Container width="32px" height="4px" radius="full" background="tertiary" />
       </Flex>
-      {scrollContent ? (
-        <Container overflow="auto" overscrollBehavior="contain" minHeight="0">
-          {children}
-        </Container>
-      ) : (
-        children
-      )}
+      <Stack overflow="auto" overscrollBehavior="contain" minHeight="0">
+        {children}
+      </Stack>
     </Stack>
   );
 }
@@ -128,7 +120,7 @@ function SheetOverlay(props: SheetContentProps) {
   );
 }
 
-function SheetContent({children, id, scrollContent, state, ...label}: SheetContentProps) {
+function SheetContent({children, id, state, ...label}: SheetContentProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [sheet, setSheet] = useState<HTMLDivElement | null>(null);
   const theme = useTheme();
@@ -171,7 +163,6 @@ function SheetContent({children, id, scrollContent, state, ...label}: SheetConte
         role="dialog"
         aria-modal="true"
         tabIndex={-1}
-        scrollContent={scrollContent}
         position="fixed"
         bottom={`max(0px, calc(100% - ${height}px))`}
         left="0"
@@ -190,12 +181,7 @@ function SheetContent({children, id, scrollContent, state, ...label}: SheetConte
         dragListener={false}
         dragConstraints={{top: 0, bottom: 0}}
         dragElastic={{top: 0, bottom: 1}}
-        onHandlePointerDown={event => {
-          // Keep the browser from moving focus during the drag. The focus scope
-          // could otherwise move it to the first input and open the keyboard.
-          event.preventDefault();
-          dragControls.start(event);
-        }}
+        onHandlePointerDown={event => dragControls.start(event)}
         onDragEnd={(_event, {offset, velocity}) => {
           const sheetHeight = ref.current?.offsetHeight ?? 0;
           if (offset.y > sheetHeight / 4 || velocity.y > 500) {

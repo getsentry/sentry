@@ -11,17 +11,11 @@ const options = [
   {label: 'Archived', value: 'archived', disabled: true},
 ];
 
-function InlineSheet({children, isOpen, scrollContent}: BottomSheetProps) {
+function InlineSheet({children, isOpen}: BottomSheetProps) {
   return isOpen ? (
     <Fragment>
       <Container aria-hidden position="absolute" inset="0" background="backdrop" />
-      <BottomSheetPanel
-        position="absolute"
-        bottom="0"
-        width="100%"
-        maxHeight="320px"
-        scrollContent={scrollContent}
-      >
+      <BottomSheetPanel position="absolute" bottom="0" width="100%" maxHeight="320px">
         {children}
       </BottomSheetPanel>
     </Fragment>
