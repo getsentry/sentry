@@ -262,17 +262,21 @@ def ensure_performance_detectors(project: Project) -> dict[str, Detector]:
 def ensure_organization_activity_detector(organization_id: int) -> Detector:
     """Return the internal execution context for organization activity workflows."""
     db = router.db_for_write(Detector)
-    detectors = Detector.objects.using(db).filter(
-        type=DetectorType.ORGANIZATION_ACTIVITY,
-        project__isnull=True,
-        config__organization_id=organization_id,
+    detectors = (
+        Detector.objects.using(db)
+        .filter(
+            type=DetectorType.ORGANIZATION_ACTIVITY,
+            project__isnull=True,
+            config__organization_id=organization_id,
+        )
+        .order_by("id")
     )
-    if detector := detectors.get_or_none():
+    if detector := detectors.first():
         return detector
     with transaction.atomic(using=db):
         # Serialize first-time creation even before the lookup index is deployed.
         Organization.objects.using(db).select_for_update(no_key=True).get(id=organization_id)
-        if detector := detectors.get_or_none():
+        if detector := detectors.first():
             return detector
         return Detector.objects.using(db).create(
             type=DetectorType.ORGANIZATION_ACTIVITY,

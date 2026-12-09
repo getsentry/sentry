@@ -45,7 +45,13 @@ class OrganizationActivityDetectorSettings(DetectorSettings):
     api_availability = NO_API_OPERATIONS_AVAILABLE
     config_schema = {
         "type": "object",
-        "properties": {"organization_id": {"type": "integer", "minimum": 1}},
+        "properties": {
+            "organization_id": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "ID of the organization that owns the activity detector",
+            }
+        },
         "required": ["organization_id"],
         "additionalProperties": False,
     }
