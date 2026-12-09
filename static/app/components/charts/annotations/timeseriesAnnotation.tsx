@@ -8,7 +8,6 @@ export type TimeseriesAnnotationType =
   | 'inbound_filter_change'
   | 'infrastructure_change'
   | 'sdk_update'
-  | 'sentry_outage'
   | 'custom'
   | 'feature_flag_change';
 
@@ -72,6 +71,7 @@ export interface TimeseriesAnnotation {
   severity: TimeseriesAnnotationSeverity;
   startTimestamp: string;
   tags: Record<string, unknown> | null;
+  title: string;
 }
 
 function timeseriesAnnotationEnd({
@@ -84,31 +84,61 @@ function timeseriesAnnotationEnd({
   return intervalType === 'range' ? 'ongoing' : undefined;
 }
 
-export function timeseriesAnnotationToItem(
-  annotation: TimeseriesAnnotation
-): AnnotationItem {
-  const {id, annotationType, startTimestamp, description, tags} = annotation;
-  if (annotationType === 'feature_flag_change') {
-    return {
-      id: `flag:${id}`,
-      kind: 'flag',
-      category: annotationType,
-      start: new Date(startTimestamp).getTime(),
-      title: typeof tags?.flag === 'string' ? tags.flag : description,
-      action: typeof tags?.action === 'string' ? tags.action : undefined,
-      pinned: annotation.pinned,
-    };
-  }
+/**
+ * A release in the annotations list. Releases aren't stored annotations, so
+ * the list leaves out the fields they don't have.
+ */
+interface ReleaseAnnotation extends Pick<
+  TimeseriesAnnotation,
+  | 'dateAdded'
+  | 'description'
+  | 'endTimestamp'
+  | 'id'
+  | 'intervalType'
+  | 'organizationId'
+  | 'pinned'
+  | 'startTimestamp'
+  | 'title'
+> {
+  annotationType: 'releases';
+}
 
-  return {
-    id: `timeseriesAnnotation:${id}`,
-    kind: 'timeseriesAnnotation',
-    category: annotationType,
-    start: new Date(startTimestamp).getTime(),
-    end: timeseriesAnnotationEnd(annotation),
-    title: description,
-    environmentId: annotation.environmentId,
-    pinned: annotation.pinned,
-    severity: annotation.severity,
-  };
+/**
+ * A row of `/organizations/{org}/timeseries-annotations/`, which lists releases
+ * alongside the stored annotations.
+ */
+export type AnnotationListRow = TimeseriesAnnotation | ReleaseAnnotation;
+
+export function timeseriesAnnotationToItem(
+  annotation: AnnotationListRow
+): AnnotationItem {
+  const {id, startTimestamp, title, description} = annotation;
+  const text = title ? {title, description} : {title: description};
+  const start = new Date(startTimestamp).getTime();
+
+  switch (annotation.annotationType) {
+    case 'releases':
+      return {id: `release:${id}`, kind: 'release', category: 'release', start, ...text};
+    case 'feature_flag_change':
+      return {
+        id: `flag:${id}`,
+        kind: 'flag',
+        category: annotation.annotationType,
+        start,
+        ...text,
+        pinned: annotation.pinned,
+      };
+    default:
+      return {
+        id: `timeseriesAnnotation:${id}`,
+        kind: 'timeseriesAnnotation',
+        category: annotation.annotationType,
+        start,
+        end: timeseriesAnnotationEnd(annotation),
+        ...text,
+        environmentId: annotation.environmentId,
+        pinned: annotation.pinned,
+        severity: annotation.severity,
+      };
+  }
 }

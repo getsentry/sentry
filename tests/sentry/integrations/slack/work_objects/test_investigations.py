@@ -13,10 +13,10 @@ from sentry.integrations.slack.work_objects.investigations import (
     build_investigation_entity,
     get_breached_metric_query,
     get_notebook,
-    get_participants,
     get_status,
 )
 from sentry.investigations.models import WorkflowRun
+from sentry.investigations.services.workflow_report import get_participants
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.notebooks.models.action_request import NotebookActionRequestState
 from sentry.notebooks.models.notebook import Notebook, NotebookSourceType, NotebookStatus

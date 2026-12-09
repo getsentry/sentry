@@ -54,6 +54,7 @@ function ErrorsQueryChart({
   );
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function ErrorsQueryBlock({data}: {data: ErrorsQueryData}) {
   const organization = useOrganization();
   const eventView = buildErrorsEventView(data);

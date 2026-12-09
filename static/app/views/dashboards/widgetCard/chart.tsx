@@ -536,6 +536,7 @@ function shouldMemoizeWidgetCardChart(
   return isEqual(currentProps, props);
 }
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing wrapped default export.
 export default React.memo(WidgetCardChart, shouldMemoizeWidgetCardChart);
 
 const StyledTransparentLoadingMask = styled((props: any) => (

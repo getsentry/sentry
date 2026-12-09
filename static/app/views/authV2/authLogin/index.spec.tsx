@@ -1,5 +1,6 @@
 import {Fragment} from 'react';
 import {focusManager} from '@tanstack/react-query';
+import Cookies from 'js-cookie';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {
@@ -12,6 +13,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
+import {registerOverride} from 'sentry/overrideRegistry';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {AuthConfig} from 'sentry/types/auth';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -38,6 +40,7 @@ describe('AuthLogin', () => {
 
   afterEach(() => {
     focusManager.setFocused(undefined);
+    Cookies.remove('sentry-signup-preview');
   });
 
   afterAll(() => {
@@ -694,6 +697,34 @@ describe('AuthLogin', () => {
         .getAllByRole('button', {name: /^(GitHub|Example IdP)$/})
         .map(button => button.textContent)
     ).toEqual(['GitHub', 'Example IdP']);
+  });
+
+  it('links to registration when the SaaS signup preview is enabled', async () => {
+    registerOverride(
+      'component:signup-form',
+      () =>
+        function SignupPreview() {
+          return null;
+        }
+    );
+    Cookies.set('sentry-signup-preview', '1');
+    MockApiClient.addMockResponse({
+      url: '/auth/config/',
+      body: {
+        canRegister: false,
+        hasNewsletter: false,
+        pendingMfa: null,
+        serverHostname: 'sentry.example.com',
+        signupCaptcha: {v2SiteKey: 'v2-key', v3SiteKey: 'v3-key'},
+      } satisfies AuthConfig,
+    });
+
+    render(<AuthLogin />);
+
+    expect(await screen.findByRole('link', {name: 'Create an account'})).toHaveAttribute(
+      'href',
+      '/auth/register/'
+    );
   });
 
   it('renders warnings above the configured login banner', async () => {

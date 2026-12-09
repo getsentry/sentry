@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import timedelta, timezone
 from typing import Any
 from unittest import mock
 
@@ -20,6 +20,8 @@ from sentry.anomaly_detection.contracts import (
     SeriesRow,
     Service,
     Signal,
+    hour_of,
+    utc_minute,
 )
 from sentry.anomaly_detection.correlation.footprint import (
     FOOTPRINT_DEFERRED,
@@ -49,7 +51,7 @@ from sentry.testutils.cases import TestCase
 from sentry.utils import snuba_rpc
 from sentry.utils.snuba import SnubaError
 
-START = datetime(2025, 10, 1, tzinfo=UTC)
+START = utc_minute(2025, 10, 1)
 MINUTE = timedelta(minutes=1)
 RAW_SNQL = "sentry.anomaly_detection.inputs.query.raw_snql_query"
 
@@ -409,9 +411,11 @@ class TestCollection(TestCase):
             )
         project = self.project.id
         assert rows == [
-            SeriesRow(START, SeriesKey(project, "test", Signal.ERRORS, Metric.COUNT), 0.0),
+            SeriesRow(hour_of(START), SeriesKey(project, "test", Signal.ERRORS, Metric.COUNT), 0.0),
             SeriesRow(
-                START, SeriesKey(project, "test", Signal.ERRORS, Metric.COUNT_UNIQUE_USER), 0.0
+                hour_of(START),
+                SeriesKey(project, "test", Signal.ERRORS, Metric.COUNT_UNIQUE_USER),
+                0.0,
             ),
         ]
         assert raw.call_args.args[0].query.granularity.granularity == 3600

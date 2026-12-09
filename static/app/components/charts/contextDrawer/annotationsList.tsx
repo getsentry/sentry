@@ -3,23 +3,19 @@ import styled from '@emotion/styled';
 import {IconPin} from '@sentry/icons/pin';
 
 import {useTimezone} from '@sentry/scraps/dateTime';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {describeRelease} from 'sentry/components/charts/annotations/describeRelease';
 import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
 import {formatAnnotationTime} from 'sentry/components/charts/annotations/summarizeAnnotation';
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
-import {getFlagActionLabel} from 'sentry/components/featureFlags/utils';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
-import type {Release} from 'sentry/types/release';
 
 import type {AnnotationCategoryColors} from './annotationCategoryColors';
-import {useReleaseDetails} from './useReleaseDetails';
 
 const COLUMNS: TableColumnConfig[] = [
   {key: 'icon', width: 'max-content'},
@@ -46,7 +42,6 @@ export function AnnotationsList({
   const {selection} = usePageFilters();
   const userTimezone = useTimezone();
   const timezone = selection.datetime.utc ? 'UTC' : userTimezone;
-  const releasesByVersion = useReleaseDetails(rows);
 
   return (
     <Stack>
@@ -65,10 +60,7 @@ export function AnnotationsList({
                 </Tooltip>
               </Table.RowCell>
               <Table.RowCell>
-                <AnnotationDescription
-                  item={item}
-                  release={releasesByVersion.get(item.title)}
-                />
+                <AnnotationText item={item} />
               </Table.RowCell>
               <Table.RowCell>
                 <Text variant="muted">{formatAnnotationTime(item, timezone)}</Text>
@@ -93,26 +85,17 @@ export function AnnotationsList({
   );
 }
 
-function AnnotationDescription({
-  item,
-  release,
-}: {
-  item: AnnotationItem;
-  release?: Release;
-}) {
-  switch (item.kind) {
-    case 'release':
-      return <Text wordBreak="break-word">{describeRelease(item.title, release)}</Text>;
-    case 'flag':
-      return (
-        <Flex align="center" gap="sm" wrap="wrap">
-          <Text wordBreak="break-word">{item.title}</Text>
-          {item.action ? getFlagActionLabel(item.action) : null}
-        </Flex>
-      );
-    case 'timeseriesAnnotation':
-      return <Text wordBreak="break-word">{item.title}</Text>;
-  }
+function AnnotationText({item: {title, description}}: {item: AnnotationItem}) {
+  return (
+    <Stack gap="2xs">
+      <Text wordBreak="break-word">{title}</Text>
+      {description && description !== title ? (
+        <Text variant="muted" wordBreak="break-word">
+          {description}
+        </Text>
+      ) : null}
+    </Stack>
+  );
 }
 
 const AnnotationRow = styled(Table.Row, {shouldForwardProp: prop => prop !== 'pinned'})<{
