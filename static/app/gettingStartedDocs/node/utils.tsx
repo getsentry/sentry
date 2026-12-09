@@ -233,19 +233,6 @@ Sentry.init({
   }
 });${
                 params.profilingOptions?.defaultProfilingMode === 'continuous' &&
-                profilingLifecycle === 'trace'
-                  ? `
-
-// Profiling happens automatically after setting it up with \`Sentry.init()\`.
-// All spans (unless those discarded by sampling) will have profiling data attached to them.
-Sentry.startSpan({
-  name: "My Span",
-}, () => {
-  // The code executed here will be profiled
-});`
-                  : ''
-              }${
-                params.profilingOptions?.defaultProfilingMode === 'continuous' &&
                 profilingLifecycle === 'manual'
                   ? `
 
