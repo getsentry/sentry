@@ -1917,9 +1917,6 @@
   "views/insights/browser/webVitals/components/webVitalsDetailPanel.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "views/insights/browser/webVitals/utils/performanceScoreColors.tsx": {
-    "@sentry/scraps/no-legacy-colors": {"count": 4}
-  },
   "views/insights/common/components/chartPanel.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
