@@ -4425,29 +4425,28 @@ class OrganizationDashboardDetailsPutTest(OrganizationDashboardDetailsTestCase):
                 }
             ],
         }
-        with self.feature("organizations:on-demand-metrics-extraction-widgets"):
-            response = self.do_request(
-                "put", self.url(self.dashboard.id), data={"title": "Dashboard", "widgets": [widget]}
-            )
-            assert response.status_code == 200, response.data
-            saved_query = response.data["widgets"][0]["queries"][0]
-            assert saved_query["onDemand"] == []
+        response = self.do_request(
+            "put", self.url(self.dashboard.id), data={"title": "Dashboard", "widgets": [widget]}
+        )
+        assert response.status_code == 200, response.data
+        saved_query = response.data["widgets"][0]["queries"][0]
+        assert saved_query["onDemand"] == []
 
-            response = self.do_request(
-                "put",
-                self.url(self.dashboard.id),
-                data={
-                    "title": "Dashboard",
-                    "widgets": [
-                        {
-                            **widget,
-                            "queries": [
-                                {**saved_query, "conditions": "event.type:transaction release:v1"}
-                            ],
-                        }
-                    ],
-                },
-            )
+        response = self.do_request(
+            "put",
+            self.url(self.dashboard.id),
+            data={
+                "title": "Dashboard",
+                "widgets": [
+                    {
+                        **widget,
+                        "queries": [
+                            {**saved_query, "conditions": "event.type:transaction release:v1"}
+                        ],
+                    }
+                ],
+            },
+        )
         assert response.status_code == 200, response.data
         assert response.data["widgets"][0]["queries"][0]["conditions"] == (
             "event.type:transaction release:v1"
