@@ -1,12 +1,13 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {useTheme} from '@emotion/react';
-import {mergeProps, mergeRefs, useResizeObserver} from '@react-aria/utils';
+import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
+import {mergeProps, mergeRefs} from '@react-aria/utils';
+import {useDebouncedCallback} from '@tanstack/react-pacer';
 import {useQuery} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button, type ButtonProps} from '@sentry/scraps/button';
-import {Container, Flex, Grid, type FlexProps, Stack} from '@sentry/scraps/layout';
+import {Container, Grid, type FlexProps, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BarChart, type BarChartSeries} from 'sentry/components/charts/barChart';
 import {legend} from 'sentry/components/charts/components/legend';
@@ -22,34 +23,33 @@ import type {
 } from 'sentry/types/echarts';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
-import type {EventsStats, MultiSeriesEventsStats} from 'sentry/types/organization';
+import type {EventsStats} from 'sentry/types/organization';
 import type {ReleaseMetaBasic} from 'sentry/types/release';
-import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {EventView} from 'sentry/utils/discover/eventView';
-import {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
-import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useReleaseStats} from 'sentry/utils/useReleaseStats';
-import {getBucketSize} from 'sentry/views/dashboards/utils/getBucketSize';
 import {
   RELEASE_BUBBLE_SERIES_NAME,
   useReleaseBubbles,
 } from 'sentry/views/explore/releases/releaseBubbles/useReleaseBubbles';
 import {makeReleaseDrawerPathname} from 'sentry/views/explore/releases/utils/pathnames';
 
-import {useCurrentEventMarklineSeries} from './hooks/useEventMarkLineSeries';
 import {
-  useIssueDetailsDiscoverQuery,
+  getEventsStatsHashWithoutInterval,
+  issueDetailsEventsApiOptions,
+  issueDetailsEventsStatsApiOptions,
   useIssueDetailsEventView,
-} from './hooks/useIssueDetailsDiscoverQuery';
+} from './hooks/issueDetailsEventsQuery';
+import {useCurrentEventMarklineSeries} from './hooks/useEventMarkLineSeries';
 import {useReleaseMarkLineSeries} from './hooks/useReleaseMarkLineSeries';
 import {EVENT_GRAPH_WIDGET_ID} from './constants';
 import {useIssueDetails} from './context';
+import {getEventGraphInterval, getMaxBars} from './eventGraphInterval';
 import {Tab} from './types';
 import {useGroupDetailsRoute} from './useGroupDetailsRoute';
 
@@ -85,26 +85,11 @@ interface EventGraphProps {
   style?: React.CSSProperties;
 }
 
-function createSeriesAndCount(stats: EventsStats) {
-  return stats?.data?.reduce<{
-    count: number;
-    series: Array<{name: number; value: number}>;
-  }>(
-    (result, [timestamp, countData]) => {
-      const count = countData?.[0]?.count ?? 0;
-      return {
-        series: [
-          ...result.series,
-          {
-            name: timestamp * 1000, // ms -> s
-            value: count,
-          },
-        ],
-        count: result.count + count,
-      };
-    },
-    {series: [], count: 0}
-  );
+function createSeries(stats: EventsStats | undefined) {
+  return (stats?.data ?? []).map(([timestamp, countData]) => ({
+    name: timestamp * 1000, // s -> ms
+    value: countData?.[0]?.count ?? 0,
+  }));
 }
 
 export function EventGraph({
@@ -117,118 +102,135 @@ export function EventGraph({
   ref,
   ...styleProps
 }: EventGraphProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const organization = useOrganization();
   const navigate = useNavigate();
-  const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const location = useLocation();
   const [visibleSeries, setVisibleSeries] = useState(EventGraphSeries.EVENT);
-  const config = getConfigForIssueType(group, group.project);
   const {dispatch} = useIssueDetails();
   const {currentTab} = useGroupDetailsRoute();
-  const [isSmallContainer, setIsSmallContainer] = useState(false);
+  // Undefined until the chart is measured, so the stats aren't fetched at a
+  // guessed interval first.
+  const [maxBars, setMaxBars] = useState<number>();
 
-  const onResize = useCallback(() => {
-    if (!chartContainerRef.current) {
-      return;
-    }
+  // Wait for resizes (like a side panel animating open) to settle so only the
+  // final size is fetched.
+  const setMaxBarsAfterResize = useDebouncedCallback(setMaxBars, {wait: 150});
 
-    const {width} = chartContainerRef.current.getBoundingClientRect();
-    setIsSmallContainer(width < 450);
-  }, []);
+  // Measure as soon as the chart mounts, then whenever it resizes
+  const chartContainerRef = useCallback(
+    (element: HTMLDivElement) => {
+      setMaxBars(getMaxBars(element.clientWidth));
+      const observer = new ResizeObserver(() =>
+        setMaxBarsAfterResize(getMaxBars(element.clientWidth))
+      );
+      observer.observe(element);
+      return () => observer.disconnect();
+    },
+    [setMaxBarsAfterResize]
+  );
 
-  useResizeObserver({
-    ref: chartContainerRef,
-    onResize,
-  });
-  const eventViewHook = useIssueDetailsEventView({group, isSmallContainer});
+  const eventViewHook = useIssueDetailsEventView({group});
   const eventView = eventViewProps || eventViewHook;
 
+  // Size the bars to the chart. Only the stats queries use this interval, so
+  // resizing doesn't refetch anything else.
+  const interval = getEventGraphInterval(
+    {start: eventView.start, end: eventView.end, period: eventView.statsPeriod},
+    maxBars ?? 0
+  );
+  const graphEventView = eventView.clone();
+  graphEventView.interval = interval;
+
+  const statsOptions = issueDetailsEventsStatsApiOptions({
+    eventView: graphEventView,
+    group,
+    location,
+    organization,
+    referrer: 'issue_details.streamline_graph',
+  });
+  const statsHash = getEventsStatsHashWithoutInterval(statsOptions.queryKey);
   const {
-    data: groupStats = {},
+    data: groupStats,
     isPending: isLoadingStats,
     error,
-  } = useIssueDetailsDiscoverQuery<MultiSeriesEventsStats>({
-    params: {
-      route: 'events-stats',
-      eventView,
-      referrer: 'issue_details.streamline_graph',
-    },
+  } = useQuery({
+    ...statsOptions,
+    enabled: maxBars !== undefined,
+    // Keep the old bars while a resize refetches them at a new interval
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery &&
+      getEventsStatsHashWithoutInterval(previousQuery.queryKey) === statsHash
+        ? previousData
+        : undefined,
   });
 
   const shouldShowBubbles = showReleasesAs !== 'line';
 
-  const noQueryEventView = eventView.clone();
-  noQueryEventView.query = `issue:${group.shortId}`;
+  const noQueryEventView = graphEventView.clone();
+  noQueryEventView.query = `issue.id:${group.id}`;
   noQueryEventView.environment = [];
 
   const isUnfilteredStatsEnabled =
     eventView.query !== noQueryEventView.query || eventView.environment.length > 0;
-  const {data: unfilteredGroupStats} =
-    useIssueDetailsDiscoverQuery<MultiSeriesEventsStats>({
-      options: {
-        enabled: isUnfilteredStatsEnabled,
-      },
-      params: {
-        route: 'events-stats',
-        eventView: noQueryEventView,
-        referrer: 'issue_details.streamline_graph',
-      },
-    });
+  const unfilteredStatsOptions = issueDetailsEventsStatsApiOptions({
+    eventView: noQueryEventView,
+    group,
+    location,
+    organization,
+    referrer: 'issue_details.streamline_graph',
+  });
+  const unfilteredStatsHash = getEventsStatsHashWithoutInterval(
+    unfilteredStatsOptions.queryKey
+  );
+  const {data: unfilteredGroupStats} = useQuery({
+    ...unfilteredStatsOptions,
+    enabled: isUnfilteredStatsEnabled && maxBars !== undefined,
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery &&
+      getEventsStatsHashWithoutInterval(previousQuery.queryKey) === unfilteredStatsHash
+        ? previousData
+        : undefined,
+  });
 
+  // Unique users can't be summed across buckets, so the total is its own query
   const {data: uniqueUsersCount, isPending: isPendingUniqueUsersCount} = useQuery(
-    apiOptions.as<{
-      data: Array<{'count_unique(user)': number}>;
-    }>()('/organizations/$organizationIdOrSlug/events/', {
-      path: {organizationIdOrSlug: organization.slug},
-      query: {
-        ...eventView.getEventsAPIPayload(location),
-        dataset: config.usesIssuePlatform
-          ? DiscoverDatasets.ISSUE_PLATFORM
-          : DiscoverDatasets.ERRORS,
-        field: 'count_unique(user)',
-        per_page: 50,
-        project: group.project.id,
-        query: eventView.query,
-        referrer: 'issue_details.streamline_graph',
-      },
-      staleTime: 60_000,
+    issueDetailsEventsApiOptions<{data: Array<{'count_unique(user)': number}>}>({
+      eventView,
+      field: ['count_unique(user)'],
+      group,
+      location,
+      organization,
+      referrer: 'issue_details.streamline_graph',
     })
   );
   const userCount = uniqueUsersCount?.data[0]?.['count_unique(user)'] ?? 0;
 
-  const {series: eventSeries, count: eventCount} = useMemo(() => {
-    if (!groupStats['count()']) {
-      return {series: [], count: 0};
-    }
-    return createSeriesAndCount(groupStats['count()']);
+  const {eventSeries, eventCount, userSeries} = useMemo(() => {
+    const events = createSeries(groupStats?.['count()']);
+    return {
+      eventSeries: events,
+      eventCount: events.reduce((total, point) => total + point.value, 0),
+      userSeries: createSeries(groupStats?.['count_unique(user)']),
+    };
   }, [groupStats]);
 
-  // Ensure the dropdown can access the new filtered event count
+  const {unfilteredEventSeries, unfilteredUserSeries} = useMemo(
+    () => ({
+      unfilteredEventSeries: createSeries(unfilteredGroupStats?.['count()']),
+      unfilteredUserSeries: createSeries(unfilteredGroupStats?.['count_unique(user)']),
+    }),
+    [unfilteredGroupStats]
+  );
+
+  // Ensure the dropdown can access the new filtered event count. Wait for the
+  // stats so the count doesn't flash to zero while they load.
+  const hasGroupStats = groupStats !== undefined;
   useEffect(() => {
-    dispatch({type: 'UPDATE_EVENT_COUNT', count: eventCount});
-  }, [eventCount, dispatch]);
-
-  const {series: unfilteredEventSeries} = useMemo(() => {
-    if (!unfilteredGroupStats?.['count()']) {
-      return {series: []};
+    if (hasGroupStats) {
+      dispatch({type: 'UPDATE_EVENT_COUNT', count: eventCount});
     }
-
-    return createSeriesAndCount(unfilteredGroupStats['count()']);
-  }, [unfilteredGroupStats]);
-  const {series: unfilteredUserSeries} = useMemo(() => {
-    if (!unfilteredGroupStats?.['count_unique(user)']) {
-      return {series: []};
-    }
-    return createSeriesAndCount(unfilteredGroupStats['count_unique(user)']);
-  }, [unfilteredGroupStats]);
-  const userSeries = useMemo(() => {
-    if (!groupStats['count_unique(user)']) {
-      return [];
-    }
-
-    return createSeriesAndCount(groupStats['count_unique(user)']).series;
-  }, [groupStats]);
+  }, [hasGroupStats, eventCount, dispatch]);
 
   const chartZoomProps = useChartZoom({
     disabled: disableZoomNavigation,
@@ -246,10 +248,7 @@ export function EventGraph({
 
   const [legendSelected, setLegendSelected] = useLocalStorageState(
     'issue-details-graph-legend',
-    {
-      'Feature Flags': true,
-      Releases: false,
-    }
+    {'Feature Flags': true, Releases: false}
   );
 
   const {releases = []} = useReleaseStats(
@@ -262,9 +261,7 @@ export function EventGraph({
         period: eventView.statsPeriod,
       },
     },
-    {
-      staleTime: 0,
-    }
+    {staleTime: 0}
   );
   const {flags} = useFlagsInEvent({
     eventId: event?.id,
@@ -299,20 +296,14 @@ export function EventGraph({
   });
 
   // always show flag lines regardless of release line/bubble display
-  const flagSeries = useFlagSeries({
-    event,
-    flags,
-  });
+  const flagSeries = useFlagSeries({event, flags});
 
-  // Do some manipulation to make sure the release buckets match up to `eventSeries`
-  const lastEventSeries = eventSeries.at(-1);
-  const penultEventSeries = eventSeries.at(-2);
-  const lastEventSeriesTimestamp = lastEventSeries?.name;
-  const penultEventSeriesTimestamp = penultEventSeries?.name;
-  const eventSeriesInterval =
-    lastEventSeriesTimestamp &&
-    penultEventSeriesTimestamp &&
-    lastEventSeriesTimestamp - penultEventSeriesTimestamp;
+  // Read the bucket size off the bars on screen, which are still the previous
+  // interval's while a resize refetches. Release buckets and tooltips both
+  // line up to it.
+  const [firstBar, secondBar] = eventSeries;
+  const lastBar = eventSeries.at(-1);
+  const bucketSize = firstBar && secondBar ? secondBar.name - firstBar.name : undefined;
 
   const {
     connectReleaseBubbleChartRef,
@@ -326,20 +317,13 @@ export function EventGraph({
     alignInMiddle: true,
     legendSelected: legendSelected.Releases,
     desiredBuckets: eventSeries.length,
-    minTime: eventSeries.length && eventSeries.at(0)?.name,
-    maxTime:
-      lastEventSeriesTimestamp && eventSeriesInterval
-        ? lastEventSeriesTimestamp + eventSeriesInterval
-        : undefined,
+    minTime: firstBar?.name,
+    maxTime: lastBar && bucketSize ? lastBar.name + bucketSize : undefined,
     releases: shouldShowBubbles ? releases : [],
     flags: shouldShowBubbles ? flags : [],
     projects: eventView.project,
     environments: eventView.environment,
-    datetime: {
-      start: eventView.start,
-      end: eventView.end,
-      period: eventView.statsPeriod,
-    },
+    datetime: {start: eventView.start, end: eventView.end, period: eventView.statsPeriod},
   });
 
   const mergedChartRef = useMemo(
@@ -435,10 +419,6 @@ export function EventGraph({
     currentTab,
   ]);
 
-  const bucketSize = eventView.interval
-    ? intervalToMilliseconds(eventView.interval)
-    : getBucketSize(series);
-
   const legendConfig = legend({
     theme,
     orient: 'horizontal',
@@ -457,56 +437,49 @@ export function EventGraph({
     (params, instance) => {
       onReleaseBubbleLegendSelectChanged(params, instance);
       const newValue = params.selected[params.name];
-      setLegendSelected(prevState => ({
-        ...prevState,
-        [params.name]: newValue,
-      }));
+      setLegendSelected(prevState => ({...prevState, [params.name]: newValue}));
     },
     [onReleaseBubbleLegendSelectChanged, setLegendSelected]
   );
 
   if (error) {
+    const detail = error instanceof RequestError ? error.responseJSON?.detail : undefined;
+    const message =
+      (typeof detail === 'string' ? detail : detail?.message) ?? error.message;
     return (
       <Alert variant="danger" {...styleProps}>
-        {tct('Graph Query Error: [message]', {message: error.message})}
+        {tct('Graph Query Error: [message]', {message})}
       </Alert>
     );
   }
 
-  if (isLoadingStats || isPendingUniqueUsersCount) {
-    return (
-      <Grid columns="auto 1fr" {...styleProps}>
-        {showSummary ? (
-          <SummaryContainer>
-            <GraphButton disabled label={t('Events')} />
-            <GraphButton disabled label={t('Users')} />
-          </SummaryContainer>
-        ) : (
-          <div />
-        )}
-        <Flex ref={chartContainerRef} justify="center" align="center" margin="0 md 0 xs">
-          <Placeholder height="90px" testId="event-graph-loading" />
-        </Flex>
-      </Grid>
-    );
-  }
+  const isLoading = isLoadingStats || isPendingUniqueUsersCount;
 
   return (
     <Grid columns="auto 1fr" {...styleProps}>
       {showSummary ? (
         <SummaryContainer>
-          <GraphButton
-            onClick={() => setVisibleSeries(EventGraphSeries.EVENT)}
-            disabled={visibleSeries === EventGraphSeries.EVENT}
-            label={tn('Event', 'Events', eventCount)}
-            count={String(eventCount)}
-          />
-          <GraphButton
-            onClick={() => setVisibleSeries(EventGraphSeries.USER)}
-            disabled={visibleSeries === EventGraphSeries.USER}
-            label={tn('User', 'Users', userCount)}
-            count={String(userCount)}
-          />
+          {isLoading ? (
+            <Fragment>
+              <GraphButton disabled label={t('Events')} />
+              <GraphButton disabled label={t('Users')} />
+            </Fragment>
+          ) : (
+            <Fragment>
+              <GraphButton
+                onClick={() => setVisibleSeries(EventGraphSeries.EVENT)}
+                disabled={visibleSeries === EventGraphSeries.EVENT}
+                label={tn('Event', 'Events', eventCount)}
+                count={String(eventCount)}
+              />
+              <GraphButton
+                onClick={() => setVisibleSeries(EventGraphSeries.USER)}
+                disabled={visibleSeries === EventGraphSeries.USER}
+                label={tn('User', 'Users', userCount)}
+                count={String(userCount)}
+              />
+            </Fragment>
+          )}
         </SummaryContainer>
       ) : (
         <div />
@@ -518,64 +491,58 @@ export function EventGraph({
         padding={{zero: 'sm 0', '5xl': 'sm md sm 0'}}
         width="calc(100% + 2px)"
       >
-        <BarChart
-          ref={mergedChartRef}
-          height={100}
-          series={series}
-          additionalSeries={releaseBubbleSeries ? [releaseBubbleSeries] : []}
-          legend={legendConfig}
-          onLegendSelectChanged={onLegendSelectChanged}
-          showTimeInTooltip
-          utc={location.query.utc === 'true'}
-          grid={{
-            left: 8,
-            right: 8,
-            top: 20,
-            bottom: 0,
-            ...releaseBubbleGrid,
-          }}
-          tooltip={{
-            appendToBody: true,
-            formatAxisLabel: (
-              value,
-              isTimestamp,
-              utc,
-              showTimeInTooltip,
-              addSecondsToTimeFormat,
-              _bucketSize,
-              _seriesParamsOrParam
-            ) =>
-              String(
-                defaultFormatAxisLabel(
-                  value,
-                  isTimestamp,
-                  utc,
-                  showTimeInTooltip,
-                  addSecondsToTimeFormat,
-                  bucketSize
-                )
-              ),
-          }}
-          yAxis={{
-            splitNumber: 2,
-            minInterval: 1,
-            axisLabel: {
-              formatter: (value: number) => {
-                return formatAbbreviatedNumber(value);
+        {isLoading ? (
+          <Placeholder height="100px" testId="event-graph-loading" />
+        ) : (
+          <BarChart
+            ref={mergedChartRef}
+            height={100}
+            series={series}
+            additionalSeries={releaseBubbleSeries ? [releaseBubbleSeries] : []}
+            legend={legendConfig}
+            onLegendSelectChanged={onLegendSelectChanged}
+            showTimeInTooltip
+            utc={location.query.utc === 'true'}
+            grid={{left: 8, right: 8, top: 20, bottom: 0, ...releaseBubbleGrid}}
+            tooltip={{
+              appendToBody: true,
+              formatAxisLabel: (
+                value,
+                isTimestamp,
+                utc,
+                showTimeInTooltip,
+                addSecondsToTimeFormat,
+                _bucketSize,
+                _seriesParamsOrParam
+              ) =>
+                String(
+                  defaultFormatAxisLabel(
+                    value,
+                    isTimestamp,
+                    utc,
+                    showTimeInTooltip,
+                    addSecondsToTimeFormat,
+                    bucketSize
+                  )
+                ),
+            }}
+            yAxis={{
+              splitNumber: 2,
+              minInterval: 1,
+              axisLabel: {
+                formatter: (value: number) => {
+                  return formatAbbreviatedNumber(value);
+                },
               },
-            },
-          }}
-          xAxis={{
-            axisTick: {
-              show: false,
-            },
-            axisLabel: {
-              margin: 8,
-            },
-            ...releaseBubbleXAxis,
-          }}
-          {...chartZoomProps}
-        />
+            }}
+            xAxis={{
+              axisTick: {show: false},
+              axisLabel: {margin: 8},
+              ...releaseBubbleXAxis,
+            }}
+            {...chartZoomProps}
+          />
+        )}
       </Container>
     </Grid>
   );
@@ -585,12 +552,7 @@ function GraphButton({
   label,
   count,
   ...props
-}: {
-  label: string;
-  count?: string;
-} & Partial<ButtonProps>) {
-  const textVariant = undefined;
-
+}: {label: string; count?: string} & Partial<ButtonProps>) {
   return (
     <Container height="unset" padding="xs lg">
       {layoutProps => (
@@ -599,12 +561,8 @@ function GraphButton({
           {...mergeProps(props, layoutProps)}
         >
           <Stack gap="xs">
-            <Text size="sm" variant={textVariant}>
-              {label}
-            </Text>
-            <Text size="lg" variant={textVariant}>
-              {count ? formatAbbreviatedNumber(count) : '-'}
-            </Text>
+            <Text size="sm">{label}</Text>
+            <Text size="lg">{count ? formatAbbreviatedNumber(count) : '-'}</Text>
           </Stack>
         </Button>
       )}

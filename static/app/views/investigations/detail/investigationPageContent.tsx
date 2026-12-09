@@ -4,16 +4,15 @@ import {IconChat} from '@sentry/icons/chat';
 import {IconIssues} from '@sentry/icons/issues';
 import {useIsFetching, useQuery, useQueryClient} from '@tanstack/react-query';
 
-import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
+import {DateTime} from '@sentry/scraps/dateTime';
 import {Input} from '@sentry/scraps/input';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Separator} from '@sentry/scraps/separator';
 import {Heading, Text} from '@sentry/scraps/text';
 
-import {DateTime} from 'sentry/components/dateTime';
-import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
+import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {t, tct, tn} from 'sentry/locale';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
@@ -34,6 +33,7 @@ import {
   investigationCommentCountsQueryOptions,
   investigationOrchestrationQueryOptions,
   isFollowUpPending,
+  useLaunchInvestigationMutation,
 } from 'sentry/views/investigations/api';
 import {useBlockCommentsDrawer} from 'sentry/views/investigations/comments/useBlockCommentsDrawer';
 import {useInvestigationComments} from 'sentry/views/investigations/comments/useInvestigationComments';
@@ -41,6 +41,7 @@ import {
   InvestigationHypotheses,
   shouldPollInvestigationRun,
 } from 'sentry/views/investigations/hypotheses/investigationHypotheses';
+import {WorkflowInvestigationReport} from 'sentry/views/investigations/hypotheses/workflowInvestigationReport';
 import {
   getHypothesisLLMContext,
   getInvestigationLLMContext,
@@ -48,8 +49,14 @@ import {
   useInvestigationAskSeer,
 } from 'sentry/views/investigations/investigationLLMContext';
 import {InvestigationSummaryCard} from 'sentry/views/investigations/investigationSummaryCard';
-import {getInvestigationSource} from 'sentry/views/investigations/source';
-import {getSeerStatusBlock} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
+import {
+  getInvestigationSource,
+  parseMetricOpenPeriodSource,
+} from 'sentry/views/investigations/source';
+import {
+  getSeerStatusBlock,
+  getWorkflowStatusBlock,
+} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
 import type {
   InvestigationActionRequest,
   InvestigationBlock,
@@ -65,6 +72,7 @@ import {
   shouldDisplayInvestigationBlock,
 } from './block';
 import {InvestigationBlockPlaceholder} from './blockPlaceholder';
+import {InvestigationHighlight} from './investigationHighlight';
 import {
   ACTIVITY_ELEMENT_ID,
   getInvestigationOutline,
@@ -72,17 +80,13 @@ import {
   InvestigationOutline,
   SUMMARY_ELEMENT_ID,
 } from './outline';
-import {InvestigationViewers} from './presence';
-import {InvestigationRunTimer} from './runTimer';
+import {InvestigationPeople} from './presence';
+import {
+  InvestigationRunStatus,
+  InvestigationRunTimer,
+  WorkflowRunTimer,
+} from './runTimer';
 import type {InvestigationTitle} from './useInvestigationTitle';
-
-const STATUS_TAG_VARIANT = {
-  running: 'info',
-  awaitingInput: 'warning',
-  failed: 'danger',
-  complete: 'success',
-  cancelled: 'muted',
-} as const;
 
 /**
  * Action requests come with the investigation, which stops polling once the run is done
@@ -201,6 +205,8 @@ function isRunLive(orchestration: InvestigationOrchestration | undefined) {
   return orchestration !== undefined && shouldPollInvestigationRun(orchestration.status);
 }
 
+const NOTEBOOK_MAX_WIDTH = '768px';
+
 /**
  * The investigation notebook: its header, report, and activity. It reports to
  * the "investigation" node of the LLM context tree, which whoever renders it
@@ -269,27 +275,48 @@ export function InvestigationPageContent({
     orchestration,
     investigation.actionRequests
   );
+  const workflow = investigation.workflowReport;
+  const workflowStatus =
+    workflow &&
+    getWorkflowStatusBlock(
+      workflow,
+      queryClient.getQueryState(
+        getInvestigationDetailQueryOptions(organization.slug, investigation.id).queryKey
+      )?.dataUpdatedAt
+    );
   const runStatus =
-    investigation.orchestration && orchestration
+    workflowStatus ??
+    (investigation.orchestration && orchestration
       ? getSeerStatusBlock(orchestration)
-      : null;
+      : null);
 
-  const visibleBlocks = (investigation.blocks ?? []).filter(block =>
-    shouldDisplayInvestigationBlock(block)
+  const visibleBlocks = (investigation.blocks ?? []).filter(
+    block =>
+      shouldDisplayInvestigationBlock(block) &&
+      !(
+        block.version === 1 &&
+        block.producerKey &&
+        investigation.workflowReport?.hypothesisBlockKeys.includes(block.producerKey)
+      )
   );
   const awaitingReportBlock = isAwaitingReportBlock(investigation);
-  const runProcessing = isRunWorking(orchestration) || recheckRunWait.waiting;
+  const runProcessing =
+    Boolean(investigation.workflowReport?.active) ||
+    isRunWorking(orchestration) ||
+    recheckRunWait.waiting;
+  const reportHypotheses =
+    orchestration?.hypotheses ?? investigation.workflowReport?.hypotheses;
   const hypothesisStatements = new Map(
-    orchestration?.hypotheses.map(({id, statement}) => [id, statement])
+    reportHypotheses?.map(({id, statement}) => [id, statement])
   );
   const placedActionRequests = groupActionRequestsByPlacement(
     investigation.actionRequests ?? [],
     anchor => {
-      if (anchor?.type === 'hypothesis' && investigation.orchestration) {
-        if (orchestration) {
+      if (anchor?.type === 'hypothesis') {
+        if (reportHypotheses) {
           return hypothesisStatements.has(anchor.id) ? 'hypotheses' : 'unplaced';
         }
-        return orchestrationPending ? null : 'unplaced';
+        return investigation.orchestration && orchestrationPending ? null : 'unplaced';
       }
       if (
         anchor?.type === 'block' &&
@@ -301,8 +328,24 @@ export function InvestigationPageContent({
     }
   );
   const source = getInvestigationSource(investigation);
+  const launchSource =
+    investigation.workflowLaunch && parseMetricOpenPeriodSource(investigation.source);
+  const retryLaunch = useLaunchInvestigationMutation(
+    organization.slug,
+    {
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({
+          queryKey: getInvestigationDetailQueryOptions(
+            organization.slug,
+            investigation.id
+          ).queryKey,
+        });
+      },
+    },
+    2
+  );
   const hasDetails =
-    Boolean(investigation.orchestration) ||
+    Boolean(investigation.orchestration || investigation.workflowReport) ||
     visibleBlocks.length > 0 ||
     awaitingReportBlock;
   const hasSummary = Boolean(investigation.summary && investigation.summaryDescription);
@@ -325,7 +368,9 @@ export function InvestigationPageContent({
             investigation: getInvestigationReference(investigation),
             hypothesis: getHypothesisLLMContext(
               hypothesis,
-              hypothesis.id === orchestration?.report.primaryHypothesisId
+              hypothesis.id ===
+                (workflow?.primaryHypothesisId ??
+                  orchestration?.report.primaryHypothesisId)
             ),
           },
         })
@@ -339,7 +384,9 @@ export function InvestigationPageContent({
             hypotheses: hypotheses.map(hypothesis =>
               getHypothesisLLMContext(
                 hypothesis,
-                hypothesis.id === orchestration?.report.primaryHypothesisId
+                hypothesis.id ===
+                  (workflow?.primaryHypothesisId ??
+                    orchestration?.report.primaryHypothesisId)
               )
             ),
           },
@@ -348,16 +395,14 @@ export function InvestigationPageContent({
   const outline = getInvestigationOutline({
     blocks: visibleBlocks,
     hasActivity: showActivity,
-    hasHypotheses: Boolean(
-      investigation.orchestration && orchestration?.hypotheses.length
-    ),
+    hasHypotheses: Boolean(reportHypotheses?.length),
     hasSummary,
   });
 
   return (
     <Stack flex={1}>
       <Container as="header" width="100%" padding="xl xl 2xl">
-        <Stack gap="xs" width="100%" maxWidth="960px" margin="0 auto">
+        <Stack gap="xs" width="100%" maxWidth={NOTEBOOK_MAX_WIDTH} margin="0 auto">
           <Grid
             columns={runStatus ? 'minmax(0, 1fr) auto' : 'minmax(0, 1fr)'}
             align="center"
@@ -372,86 +417,71 @@ export function InvestigationPageContent({
               aria-busy={title.isSaving}
             />
             {runStatus ? (
-              <Flex align="center" gap="md" wrap="nowrap">
-                <Tag variant={STATUS_TAG_VARIANT[runStatus.variant]}>
-                  {runStatus.statusLabel}
-                </Tag>
-                {orchestration ? (
-                  <InvestigationRunTimer orchestration={orchestration} />
-                ) : null}
-              </Flex>
+              <InvestigationRunStatus
+                variant={runStatus.variant}
+                label={runStatus.statusLabel}
+              >
+                {workflow ? (
+                  <WorkflowRunTimer report={workflow} />
+                ) : (
+                  orchestration && <InvestigationRunTimer orchestration={orchestration} />
+                )}
+              </InvestigationRunStatus>
             ) : null}
           </Grid>
-          <Flex align="center" justify="between" gap="md">
-            <Flex flex="1" minWidth={0} align="center" gap="sm" wrap="wrap">
-              {source.groupId ? (
-                <Link
-                  to={normalizeUrl(
-                    `/organizations/${organization.slug}/issues/${source.groupId}/`
-                  )}
-                >
-                  <Flex as="span" align="center" gap="xs">
-                    <IconIssues size="xs" />
-                    {source.monitorName ?? t('View issue')}
-                  </Flex>
-                </Link>
-              ) : (
-                <Text variant="muted">{formatSourceType(investigation.sourceType)}</Text>
-              )}
-              <MetaDivider />
-              <Text variant="muted">
-                {tct('Last update: [date]', {
-                  date: <DateTime date={investigation.dateUpdated} year />,
-                })}
-              </Text>
-              {!showActivity ||
-              (investigation.status === 'archived' && commentCount === 0) ? null : (
-                <Fragment>
-                  <MetaDivider />
-                  <Button
-                    size="sm"
-                    variant="link"
-                    icon={<IconChat size="xs" />}
-                    aria-label={commentsLabel}
-                    onClick={() => {
-                      if (investigation.status === 'archived') {
-                        activityRef.current?.scrollIntoView?.({behavior: 'smooth'});
-                        return;
-                      }
-                      composerRef.current?.scrollIntoView?.({
-                        block: 'center',
-                        behavior: 'smooth',
-                      });
-                      composerRef.current?.focus({preventScroll: true});
-                    }}
-                  >
-                    <CommentCount>
-                      {hasMoreComments ? `${commentCount}+` : commentCount}
-                    </CommentCount>
-                  </Button>
-                </Fragment>
-              )}
-              <InvestigationViewers
-                investigationId={investigation.id}
-                separator={<MetaDivider />}
-              />
-            </Flex>
-            <Container flexShrink={0}>
-              <FeedbackButton
-                feedbackOptions={{
-                  formTitle: t('Give feedback on this investigation'),
-                  messagePlaceholder: t('What was useful, incorrect, or missing?'),
-                  tags: {
-                    'feedback.source': 'investigation',
-                    'feedback.owner': 'ml-ai',
-                    'investigation.id': investigation.id,
-                    'investigation.source_type': investigation.sourceType,
-                  },
-                }}
+          <Flex minWidth={0} align="center" gap="sm" wrap="wrap">
+            {source.groupId ? (
+              <Link
+                to={normalizeUrl(
+                  `/organizations/${organization.slug}/issues/${source.groupId}/`
+                )}
               >
-                {t('Give feedback')}
-              </FeedbackButton>
-            </Container>
+                <Flex as="span" align="center" gap="xs">
+                  <IconIssues size="xs" />
+                  {source.monitorName ?? t('View issue')}
+                </Flex>
+              </Link>
+            ) : (
+              <Text variant="muted">{formatSourceType(investigation.sourceType)}</Text>
+            )}
+            <MetaDivider />
+            <Text variant="muted">
+              {tct('Last update: [date]', {
+                date: <DateTime date={investigation.dateUpdated} year="always" />,
+              })}
+            </Text>
+            {!showActivity ||
+            (investigation.status === 'archived' && commentCount === 0) ? null : (
+              <Fragment>
+                <MetaDivider />
+                <Button
+                  size="sm"
+                  variant="link"
+                  icon={<IconChat size="xs" />}
+                  aria-label={commentsLabel}
+                  onClick={() => {
+                    if (investigation.status === 'archived') {
+                      activityRef.current?.scrollIntoView?.({behavior: 'smooth'});
+                      return;
+                    }
+                    composerRef.current?.scrollIntoView?.({
+                      block: 'center',
+                      behavior: 'smooth',
+                    });
+                    composerRef.current?.focus({preventScroll: true});
+                  }}
+                >
+                  <CommentCount>
+                    {hasMoreComments ? `${commentCount}+` : commentCount}
+                  </CommentCount>
+                </Button>
+              </Fragment>
+            )}
+            <InvestigationPeople
+              investigationId={investigation.id}
+              participants={workflow?.participants}
+              separator={<MetaDivider />}
+            />
           </Flex>
         </Stack>
       </Container>
@@ -461,7 +491,9 @@ export function InvestigationPageContent({
            * The report keeps to the middle column, as wide as the header above
            * it, which leaves the left one free for the outline.
            */}
-          <Grid columns="minmax(0, 1fr) min(960px, 100%) minmax(0, 1fr)">
+          <Grid
+            columns={`minmax(0, 1fr) min(${NOTEBOOK_MAX_WIDTH}, 100%) minmax(0, 1fr)`}
+          >
             {outline.length > 0 ? (
               <Container
                 column="1"
@@ -473,6 +505,44 @@ export function InvestigationPageContent({
               </Container>
             ) : null}
             <Stack column="2" minWidth={0} gap="3xl">
+              {investigation.workflowLaunch && investigation.status === 'active' && (
+                <Stack gap="sm" align="start">
+                  <Text role="status">
+                    {investigation.workflowLaunch.status === 'starting'
+                      ? t('Starting investigation…')
+                      : investigation.workflowLaunch.status === 'failed'
+                        ? tct('Investigation could not start. [reason]', {
+                            reason: investigation.workflowLaunch.detail,
+                          })
+                        : t('Waiting for confirmation that the investigation started.')}
+                  </Text>
+                  {investigation.workflowLaunch.status !== 'starting' && launchSource && (
+                    <Button
+                      size="sm"
+                      disabled={retryLaunch.isPending}
+                      onClick={() =>
+                        retryLaunch.mutate({
+                          type: launchSource.type,
+                          ref: launchSource.ref,
+                        })
+                      }
+                    >
+                      {t('Retry start')}
+                    </Button>
+                  )}
+                  {retryLaunch.isError && (
+                    <Text role="alert">{t('Unable to retry the investigation.')}</Text>
+                  )}
+                </Stack>
+              )}
+              {investigation.source?.highlightQuery && (
+                <ErrorBoundary customComponent={null}>
+                  <InvestigationHighlight
+                    query={investigation.source.highlightQuery}
+                    groupId={source.groupId}
+                  />
+                </ErrorBoundary>
+              )}
               <InvestigationSummaryCard
                 id={SUMMARY_ELEMENT_ID}
                 summary={investigation.summary}
@@ -487,10 +557,15 @@ export function InvestigationPageContent({
                 orchestrationLoading={
                   Boolean(investigation.orchestration) && orchestrationPending
                 }
-                waitingOnRun={recheckRunWait.waiting}
+                waitingOnRun={recheckRunWait.waiting || Boolean(workflow?.active)}
+                workflowNextStepStatus={workflow?.nextStepStatus}
               />
               <AnchoredActionRequests
                 actionRequests={placedActionRequests.get('unplaced')}
+                showRecommendationHeading={
+                  Boolean(workflow) &&
+                  !investigation.actionRequests?.some(action => action.primary)
+                }
                 investigationId={investigation.id}
                 runProcessing={runProcessing}
                 source={investigation.source}
@@ -506,13 +581,48 @@ export function InvestigationPageContent({
                     </Heading>
                   ) : null}
                   <DetailsBody gap="3xl">
+                    {workflow && workflowStatus && (
+                      <WorkflowInvestigationReport
+                        notebookId={investigation.id}
+                        report={workflow}
+                        statusBlock={workflowStatus}
+                        onAskSeerAboutHypotheses={askSeerAboutHypotheses}
+                        getActions={hypothesis => {
+                          const block =
+                            hypothesis.notebookBlockKey &&
+                            investigation.blocks?.find(
+                              item => item.producerKey === hypothesis.notebookBlockKey
+                            );
+                          return [
+                            ...(askSeerAboutHypothesis
+                              ? [
+                                  {
+                                    key: 'ask-seer',
+                                    label: t('Ask Seer'),
+                                    onAction: () => askSeerAboutHypothesis(hypothesis),
+                                  },
+                                ]
+                              : []),
+                            ...(block && (!isArchived || commentCounts?.[block.id])
+                              ? [
+                                  {
+                                    key: 'comments',
+                                    label: t('Comments'),
+                                    onAction: () => openBlockComments(block.id),
+                                  },
+                                ]
+                              : []),
+                          ];
+                        }}
+                      />
+                    )}
                     {/*
                      * Only an agentic investigation has hypotheses, and `orchestration`
                      * being present is the only thing that says one is: it is null for
                      * manual and template investigations, whose orchestration endpoint
                      * 404s.
                      */}
-                    {investigation.orchestration ? (
+                    {investigation.orchestration && !workflow ? (
                       <InvestigationHypotheses
                         id={HYPOTHESES_ELEMENT_ID}
                         investigationId={investigation.id}
@@ -607,7 +717,13 @@ function getBlockSpacing(block: InvestigationBlock, index: number) {
 // placeholder block, unless a block is already running — that one shows its own.
 function isAwaitingReportBlock(investigation: InvestigationDetail) {
   const {orchestration} = investigation;
-  if (orchestration?.status !== 'processing' || orchestration.phase !== 'reporting') {
+  if (
+    !(
+      investigation.workflowReport?.status === 'running' &&
+      investigation.workflowReport.phase === 'reporting'
+    ) &&
+    !(orchestration?.status === 'processing' && orchestration.phase === 'reporting')
+  ) {
     return false;
   }
   // Only a block Seer is working on rules this out, because that block is already
@@ -621,6 +737,9 @@ function isAwaitingReportBlock(investigation: InvestigationDetail) {
 // investigations have no run, so their feed always shows.
 function isInvestigationRunDone(investigation: InvestigationDetail) {
   const {orchestration} = investigation;
+  if (investigation.workflowReport) {
+    return !investigation.workflowReport.active;
+  }
   return !orchestration || RUN_DONE_STATUSES.has(orchestration.status);
 }
 

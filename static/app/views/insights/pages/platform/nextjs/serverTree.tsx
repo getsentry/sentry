@@ -7,22 +7,21 @@ import {IconCopy} from '@sentry/icons/copy';
 import {IconFile} from '@sentry/icons/file';
 import {IconProject} from '@sentry/icons/project';
 import {IconSearch} from '@sentry/icons/search';
+import {useQuery} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {Hovercard} from 'sentry/components/hovercard';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {t} from 'sentry/locale';
 import type {EventsStats} from 'sentry/types/organization';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {useApiQuery} from 'sentry/utils/queryClient';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {getExploreUrl} from 'sentry/views/explore/utils';
@@ -75,10 +74,7 @@ const COLUMNS: TableColumnConfig[] = [
 ];
 
 const getP95Threshold = (avg: number) => {
-  return {
-    danger: avg * 3,
-    warning: avg * 2,
-  };
+  return {danger: avg * 3, warning: avg * 2};
 };
 
 export function getFileAndFunctionName(componentType: string) {
@@ -92,10 +88,7 @@ export function getFileAndFunctionName(componentType: string) {
 
   const functionMatch = componentType.match(/^(.*)\.(.*)$/);
   if (functionMatch?.[1] && functionMatch?.[2]) {
-    return {
-      file: functionMatch[1].toLowerCase(),
-      functionName: functionMatch[2],
-    };
+    return {file: functionMatch[1].toLowerCase(), functionName: functionMatch[2]};
   }
 
   // Fallback if the component type doesn't match the expected pattern
@@ -104,11 +97,7 @@ export function getFileAndFunctionName(componentType: string) {
 }
 
 export function mapResponseToTree(response: TreeResponseItem[]): TreeContainer {
-  const root: TreeContainer = {
-    children: [],
-    name: 'root',
-    type: 'folder',
-  };
+  const root: TreeContainer = {children: [], name: 'root', type: 'folder'};
 
   // Each item of the response is a component in the tree with a path
   for (const item of response) {
@@ -175,30 +164,26 @@ export function BaseServerTree({query}: {query?: string}) {
     finalQuery += ` ${query}`;
   }
 
-  const treeRequest = useApiQuery<TreeResponse>(
-    [
-      getApiUrl('/organizations/$organizationIdOrSlug/insights/tree/', {
-        path: {organizationIdOrSlug: organization.slug},
-      }),
-      {
-        query: {
-          ...pageFilterChartParams,
-          interval: undefined,
-          noPagination: true,
-          useRpc: true,
-          dataset: 'spans',
-          query: finalQuery,
-          field: [
-            'count()',
-            'span.description',
-            'failure_rate()',
-            'avg(span.duration)',
-            'p95(span.duration)',
-          ],
-        },
+  const treeRequest = useQuery(
+    apiOptions.as<TreeResponse>()('/organizations/$organizationIdOrSlug/insights/tree/', {
+      path: {organizationIdOrSlug: organization.slug},
+      query: {
+        ...pageFilterChartParams,
+        interval: undefined,
+        noPagination: true,
+        useRpc: true,
+        dataset: 'spans',
+        query: finalQuery,
+        field: [
+          'count()',
+          'span.description',
+          'failure_rate()',
+          'avg(span.duration)',
+          'p95(span.duration)',
+        ],
       },
-    ],
-    {staleTime: 0}
+      staleTime: 0,
+    })
   );
 
   const treeData = useMemo(() => treeRequest.data?.data ?? [], [treeRequest.data]);
@@ -208,29 +193,29 @@ export function BaseServerTree({query}: {query?: string}) {
 
   return (
     <FlushTable columns={COLUMNS} customSections scrollable>
-      <SimpleTable.Head sticky>
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Path')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell align="right">{t('Error Rate')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell align="right">{t('Avg')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell align="right">{t('P95')}</SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
-      </SimpleTable.Head>
-      <SimpleTable.Body>
+      <Table.Head sticky>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Path')}</Table.HeaderCell>
+          <Table.HeaderCell align="right">{t('Error Rate')}</Table.HeaderCell>
+          <Table.HeaderCell align="right">{t('Avg')}</Table.HeaderCell>
+          <Table.HeaderCell align="right">{t('P95')}</Table.HeaderCell>
+        </Table.HeaderRow>
+      </Table.Head>
+      <Table.Body>
         {treeRequest.isLoading ? (
-          <SimpleTable.Loading />
+          <Table.Loading />
         ) : hasData ? (
           tree.children
             .toSorted(sortTreeChildren)
             .map((item, index) => <TreeNodeRenderer key={index} item={item} />)
         ) : (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <EmptyMessage size="lg" icon={<IconSearch />}>
               {t('No results found')}
             </EmptyMessage>
-          </SimpleTable.Empty>
+          </Table.Empty>
         )}
-      </SimpleTable.Body>
+      </Table.Body>
     </FlushTable>
   );
 }
@@ -263,12 +248,7 @@ function TreeNodeRenderer({
       organization,
       selection,
       mode: Mode.SAMPLES,
-      visualize: [
-        {
-          chartType: ChartType.LINE,
-          yAxes: ['avg(span.duration)'],
-        },
-      ],
+      visualize: [{chartType: ChartType.LINE, yAxes: ['avg(span.duration)']}],
       query: item.query,
     });
   }
@@ -276,26 +256,26 @@ function TreeNodeRenderer({
   if (item.type === 'component') {
     return (
       <TreeRow>
-        <SimpleTable.RowCell>
+        <Table.RowCell>
           <Flex align="center" gap="xs" minWidth={0} style={{paddingLeft: indent * 18}}>
             <IconCode variant="muted" size="xs" />
             <TextOverflow>
               {exploreLink ? <Link to={exploreLink}>{item.name}</Link> : item.name}
             </TextOverflow>
           </Flex>
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell justify="end">
+        </Table.RowCell>
+        <Table.RowCell justify="end">
           <ErrorRateCell errorRate={item['failure_rate()']} total={item['count()']} />
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell justify="end">
+        </Table.RowCell>
+        <Table.RowCell justify="end">
           <DurationCell milliseconds={item['avg(span.duration)']} />
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell justify="end">
+        </Table.RowCell>
+        <Table.RowCell justify="end">
           <DurationCell
             milliseconds={item['p95(span.duration)']}
             thresholds={getP95Threshold(item['avg(span.duration)'])}
           />
-        </SimpleTable.RowCell>
+        </Table.RowCell>
       </TreeRow>
     );
   }
@@ -303,7 +283,7 @@ function TreeNodeRenderer({
   return (
     <Fragment>
       <TreeRow>
-        <SimpleTable.RowCell>
+        <Table.RowCell>
           <Flex align="center" gap="xs" minWidth={0} style={{paddingLeft: indent * 18}}>
             <Button
               size="zero"
@@ -364,10 +344,10 @@ function TreeNodeRenderer({
               )}
             </ClassNames>
           </Flex>
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell />
-        <SimpleTable.RowCell />
-        <SimpleTable.RowCell />
+        </Table.RowCell>
+        <Table.RowCell />
+        <Table.RowCell />
+        <Table.RowCell />
       </TreeRow>
       {!isCollapsed &&
         'children' in item &&
@@ -385,7 +365,7 @@ function TreeNodeRenderer({
   );
 }
 
-const FlushTable = styled(SimpleTable)`
+const FlushTable = styled(Table)`
   border-width: 1px 0 0;
   border-radius: 0;
   margin-top: ${p => p.theme.space.lg};
@@ -395,7 +375,7 @@ const FlushTable = styled(SimpleTable)`
   }
 `;
 
-const TreeRow = styled(SimpleTable.Row)`
+const TreeRow = styled(Table.Row)`
   [role='cell'] {
     min-height: 28px;
     padding-block: ${p => p.theme.space.xs};

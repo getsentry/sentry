@@ -4,16 +4,16 @@ import {useQuery} from '@tanstack/react-query';
 
 import {Container} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
+import {getPaginationProps} from 'sentry/utils/pagination';
 
 import {UNLIMITED_RESERVED} from 'getsentry/constants';
 import {useProductBillingMetadata} from 'getsentry/hooks/useProductBillingMetadata';
@@ -73,7 +73,7 @@ export function BilledSeats({
 
   return (
     <Fragment>
-      <Table
+      <SeatsTable
         columns={BILLED_SEAT_COLUMNS}
         hasBorderTop={
           // add a top border if there is info above this component in the panel
@@ -88,45 +88,45 @@ export function BilledSeats({
               normalizedMetricHistory.prepaid === UNLIMITED_RESERVED))
         }
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell style={{textTransform: 'uppercase'}}>
+          <Table.HeaderRow>
+            <Table.HeaderCell style={{textTransform: 'uppercase'}}>
               {tct('Active Contributors ([count])', {count: billedSeats?.length ?? 0})}
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell style={{textTransform: 'uppercase'}}>
+            </Table.HeaderCell>
+            <Table.HeaderCell style={{textTransform: 'uppercase'}}>
               {t('Date Added')}
-            </SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+            </Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {seatsError ? (
-          <SimpleTable.Error onRetry={refetch} />
+          <Table.Error onRetry={refetch} />
         ) : seatsLoading ? (
-          <SimpleTable.Loading />
+          <Table.Loading />
         ) : billedSeats && billedSeats.length > 0 ? (
           billedSeats.map(seat => (
-            <SimpleTable.Row key={seat.id}>
-              <SimpleTable.RowCell>@{seat.displayName}</SimpleTable.RowCell>
-              <SimpleTable.RowCell>
+            <Table.Row key={seat.id}>
+              <Table.RowCell>@{seat.displayName}</Table.RowCell>
+              <Table.RowCell>
                 <TimeSince date={seat.created} />
-              </SimpleTable.RowCell>
-            </SimpleTable.Row>
+              </Table.RowCell>
+            </Table.Row>
           ))
         ) : (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <Text variant="muted">{t('No billed usage recorded yet.')}</Text>
-          </SimpleTable.Empty>
+          </Table.Empty>
         )}
-      </Table>
+      </SeatsTable>
       {billedSeats && billedSeats.length > 0 && (
-        <Container padding="0 lg lg" borderTop="primary">
-          <Pagination pageLinks={data?.headers.Link ?? null} />
+        <Container padding="0 lg lg" borderTopColor="primary">
+          <Pagination {...getPaginationProps(data?.headers.Link ?? null)} />
         </Container>
       )}
     </Fragment>
   );
 }
 
-const Table = styled(SimpleTable)<{hasBorderTop: boolean}>`
+const SeatsTable = styled(Table)<{hasBorderTop: boolean}>`
   border-radius: 0 0 ${p => p.theme.radius.md} ${p => p.theme.radius.md};
   border: none;
   border-top: ${p =>

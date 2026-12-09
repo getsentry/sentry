@@ -38,13 +38,17 @@ class NotificationLink(StrEnum):
     ISSUE_WITH_SEER = "issue_with_seer"
     """An issue opened with the Seer drawer."""
     ISSUE_LIST = "issue_list"
+    FEEDBACK = "feedback"
+    """A user feedback issue, which opens on the feedback page instead of issue details."""
     ALERT = "alert"
     RELEASE = "release"
     DATA_EXPORT = "data_export"
     SETTINGS = "settings"
     REPOSITORIES = "repositories"
     SEER_AGENT_RUN = "seer_agent_run"
+    SEER_AUTOMATION_RUNS = "seer_automation_runs"
     INVESTIGATION = "investigation"
+    INBOX_ITEM = "inbox_item"
     OTHER = "other"
 
 
@@ -92,61 +96,18 @@ _SOURCE_CATEGORIES: dict[str, NotificationCategory] = {
     source: category for category, sources in NOTIFICATION_SOURCE_MAP.items() for source in sources
 }
 
-# Legacy notifications built on `BaseNotification` give their links a referrer of
-# `<metrics_key>-<provider>`, sometimes followed by `-user` or `-team`, such as
-# `assigned_activity-email-user`. Maps each `metrics_key` to the notification platform source that
-# replaces it.
-_LEGACY_METRICS_KEY_SOURCES: dict[str, NotificationSource] = {
-    "issue_alert": NotificationSource.ISSUE,
-    "digest": NotificationSource.ISSUE,
-    "archived_activity": NotificationSource.ACTIVITY_SET_IGNORED,
-    "assigned_activity": NotificationSource.ACTIVITY_ASSIGNED,
-    "escalating_activity": NotificationSource.ACTIVITY_SET_ESCALATING,
-    "note_activity": NotificationSource.ACTIVITY_NOTE,
-    "regression_activity": NotificationSource.ACTIVITY_SET_REGRESSION,
-    "release_activity": NotificationSource.DEPLOY_RELEASE,
-    "resolved_activity": NotificationSource.ACTIVITY_SET_RESOLVED,
-    "resolved_in_commit_activity": NotificationSource.ACTIVITY_SET_RESOLVED_IN_COMMIT,
-    "resolved_in_release_activity": NotificationSource.ACTIVITY_SET_RESOLVED_IN_RELEASE,
-    "unassigned_activity": NotificationSource.ACTIVITY_UNASSIGNED,
-    "unresolved_activity": NotificationSource.ACTIVITY_SET_UNRESOLVED,
-}
-
-# Legacy alert referrers, which don't include a `metrics_key`, mapped to the notification platform
-# source that replaces them and their provider.
-_LEGACY_ALERT_REFERRERS: dict[str, tuple[NotificationSource, str]] = {
-    "slack": (NotificationSource.ISSUE, "slack"),
-    "msteams": (NotificationSource.ISSUE, "msteams"),
-    "discord": (NotificationSource.ISSUE, "discord"),
-    "alert_email": (NotificationSource.ISSUE, "email"),
-    "metric_alert_email": (NotificationSource.METRIC_ALERT, "email"),
-    "metric_alert_slack": (NotificationSource.METRIC_ALERT, "slack"),
-    "metric_alert_msteams": (NotificationSource.METRIC_ALERT, "msteams"),
-    "metric_alert_discord": (NotificationSource.METRIC_ALERT, "discord"),
-    "metric_alert_pagerduty": (NotificationSource.METRIC_ALERT, "pagerduty"),
-    "metric_alert_opsgenie": (NotificationSource.METRIC_ALERT, "opsgenie"),
-}
-
 
 def parse_referrer(referrer: str) -> NotificationReferrer | None:
     """
-    Identify a notification from a link's `referrer`: `<source>-<provider>` from the notification
-    platform, or one of the legacy referrers above. Referrers naming an unknown provider aren't
-    recognized.
+    Identify a notification from a link's `referrer` of `<source>-<provider>`, as set by
+    `NotificationLinkDecorator`. Referrers naming an unknown source or provider aren't recognized.
     """
-    prefix, _, provider = referrer.removesuffix("-user").removesuffix("-team").rpartition("-")
-    if prefix in _SOURCE_CATEGORIES:
-        source = NotificationSource(prefix)
-    elif prefix in _LEGACY_METRICS_KEY_SOURCES:
-        source = _LEGACY_METRICS_KEY_SOURCES[prefix]
-    elif referrer in _LEGACY_ALERT_REFERRERS:
-        source, provider = _LEGACY_ALERT_REFERRERS[referrer]
-    else:
+    source, _, provider = referrer.rpartition("-")
+    if source not in _SOURCE_CATEGORIES or provider not in ExternalProviderEnum:
         return None
-
-    if provider not in ExternalProviderEnum:
-        return None
-    return NotificationReferrer(source, _SOURCE_CATEGORIES[source], ExternalProviderEnum(provider))
+    return NotificationReferrer(
+        NotificationSource(source), _SOURCE_CATEGORIES[source], ExternalProviderEnum(provider)
+    )
 
 
 def is_tracking_enabled(
@@ -254,6 +215,8 @@ def classify_link(url: str) -> NotificationLink:
         )
     if path.startswith(("/monitors/", "/alerts/", "/issues/alerts/")):
         return NotificationLink.ALERT
+    if path.startswith(("/issues/feedback/", "/feedback/")):
+        return NotificationLink.FEEDBACK
     if path.startswith("/issues/"):
         return NotificationLink.ISSUE if "preview" in query else NotificationLink.ISSUE_LIST
     if path.startswith("/releases/"):
@@ -266,8 +229,12 @@ def classify_link(url: str) -> NotificationLink:
         return NotificationLink.REPOSITORIES
     if path.startswith("/explore/agents/conversations/"):
         return NotificationLink.SEER_AGENT_RUN
+    if re.fullmatch(r"/seer/automations/\d+/runs/?", path):
+        return NotificationLink.SEER_AUTOMATION_RUNS
     if path.startswith("/seer/investigations/"):
         return NotificationLink.INVESTIGATION
+    if path.startswith("/inbox/"):
+        return NotificationLink.INBOX_ITEM
     logger.error("notifications.tracking.unclassified_link", extra={"path": path})
     return NotificationLink.OTHER
 

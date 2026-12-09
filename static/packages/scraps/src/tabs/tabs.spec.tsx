@@ -1,4 +1,4 @@
-import type {ReactNode} from 'react';
+import {Fragment, type ReactNode} from 'react';
 import {ThemeProvider} from '@emotion/react';
 import {
   act,
@@ -8,8 +8,9 @@ import {
   within,
 } from '@testing-library/react';
 import {userEvent} from '@testing-library/user-event';
+import {expectTypeOf} from 'expect-type';
 
-import {TabList, TabPanels, Tabs} from '@sentry/scraps/tabs';
+import {LinkTabs, Tabs} from '@sentry/scraps/tabs';
 import {lightTheme} from '@sentry/scraps/theme';
 
 const TABS = [
@@ -33,25 +34,464 @@ const TABS = [
 ] as const;
 
 describe('Tabs', () => {
+  it('requires an accessible name for the tab list', () => {
+    const tabs = (
+      // @ts-expect-error The tab list requires aria-label or aria-labelledby.
+      <Tabs defaultValue="details">{() => null}</Tabs>
+    );
+    const linkTabs = (
+      // @ts-expect-error The tab list requires aria-label or aria-labelledby.
+      <LinkTabs value="details">{() => null}</LinkTabs>
+    );
+    expectTypeOf(tabs).not.toBeAny();
+    expectTypeOf(linkTabs).not.toBeAny();
+  });
+
+  it('requires destinations only for link tabs and infers their key union', () => {
+    const value = 'details' as 'details' | 'activity';
+    const linked = (
+      <LinkTabs
+        aria-label="Issue details"
+        value={value}
+        onChange={key => {
+          expectTypeOf(key).toEqualTypeOf<'details' | 'activity'>();
+        }}
+      >
+        {({TabList, TabPanels}) => (
+          <Fragment>
+            <TabList>
+              <TabList.Item key="details" to="/details/">
+                Details
+              </TabList.Item>
+              {/* @ts-expect-error Every link tab needs a destination. */}
+              <TabList.Item key="activity">Activity</TabList.Item>
+              {/* @ts-expect-error Item keys cannot widen the union from value. */}
+              <TabList.Item key="unknown" to="/unknown/">
+                Unknown
+              </TabList.Item>
+            </TabList>
+            <TabPanels>
+              <TabPanels.Item key="activity">Activity content</TabPanels.Item>
+              {/* @ts-expect-error Panel keys must belong to the value union. */}
+              <TabPanels.Item key="unknown">Unknown content</TabPanels.Item>
+            </TabPanels>
+          </Fragment>
+        )}
+      </LinkTabs>
+    );
+    const selection = (
+      <Tabs aria-label="Issue details" defaultValue="details">
+        {({TabList}) => (
+          <TabList>
+            {/* @ts-expect-error State tabs cannot navigate. */}
+            <TabList.Item key="details" to="/details/">
+              Details
+            </TabList.Item>
+          </TabList>
+        )}
+      </Tabs>
+    );
+    expectTypeOf(linked).not.toBeAny();
+    expectTypeOf(selection).not.toBeAny();
+  });
+
+  it('requires an observed value and keeps link callback keys narrow', () => {
+    // @ts-expect-error The URL controls selection; value is required.
+    const missingValue = <LinkTabs aria-label="Issue details">{() => null}</LinkTabs>;
+    const defaultValue = (
+      // @ts-expect-error Link tabs cannot have independent default selection.
+      <LinkTabs aria-label="Issue details" value="details" defaultValue="activity">
+        {() => null}
+      </LinkTabs>
+    );
+    const onChange = (
+      <LinkTabs
+        aria-label="Issue details"
+        value={'details' as 'details' | 'activity'}
+        // @ts-expect-error The callback must accept the whole inferred key union.
+        onChange={(_key: 'details') => {}}
+      >
+        {() => null}
+      </LinkTabs>
+    );
+    const automatic = (
+      // @ts-expect-error Keyboard focus cannot automatically select a URL-backed panel.
+      <LinkTabs aria-label="Issue details" value="details" keyboardActivation="automatic">
+        {() => null}
+      </LinkTabs>
+    );
+    const disabledKeys = (
+      <LinkTabs
+        aria-label="Issue details"
+        value={'details' as 'details' | 'activity'}
+        // @ts-expect-error Disabled keys cannot widen the inferred union.
+        disabledKeys={['unknown']}
+      >
+        {() => null}
+      </LinkTabs>
+    );
+    expectTypeOf(missingValue).not.toBeAny();
+    expectTypeOf(defaultValue).not.toBeAny();
+    expectTypeOf(onChange).not.toBeAny();
+    expectTypeOf(automatic).not.toBeAny();
+    expectTypeOf(disabledKeys).not.toBeAny();
+  });
+
+  it('infers the same key union for selection, list items, and panels', async () => {
+    const onChange = jest.fn();
+    render(
+      <Tabs
+        aria-label="Issue details"
+        value={'details' as 'details' | 'activity'}
+        onChange={key => {
+          expectTypeOf(key).toEqualTypeOf<'details' | 'activity'>();
+          onChange(key);
+        }}
+      >
+        {({TabList, TabPanels}) => {
+          expectTypeOf<Parameters<typeof TabList.Item>[0]['key']>().toEqualTypeOf<
+            'details' | 'activity'
+          >();
+          expectTypeOf<Parameters<typeof TabPanels.Item>[0]['key']>().toEqualTypeOf<
+            'details' | 'activity'
+          >();
+          return (
+            <Fragment>
+              <TabList>
+                <TabList.Item key="details">Details</TabList.Item>
+                <TabList.Item key="activity">Activity</TabList.Item>
+              </TabList>
+              <TabPanels>
+                <TabPanels.Item key="details">Details content</TabPanels.Item>
+                <TabPanels.Item key="activity">Activity content</TabPanels.Item>
+              </TabPanels>
+            </Fragment>
+          );
+        }}
+      </Tabs>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Activity'}));
+    expect(onChange).toHaveBeenCalledWith('activity');
+  });
+
+  it('checks keys without widening from a broad selection callback', () => {
+    const element = (
+      <Tabs
+        aria-label="Issue details"
+        value={'details' as 'details' | 'activity'}
+        onChange={(_key: string | number) => {}}
+        // @ts-expect-error Disabled keys must belong to the selected key type.
+        disabledKeys={['unknown']}
+      >
+        {({TabList, TabPanels}) => (
+          <Fragment>
+            <TabList>
+              {/* @ts-expect-error List keys must belong to the selected key type. */}
+              <TabList.Item key="unknown">Unknown</TabList.Item>
+            </TabList>
+            <TabPanels>
+              {/* @ts-expect-error Panel keys must belong to the selected key type. */}
+              <TabPanels.Item key="unknown">Unknown content</TabPanels.Item>
+            </TabPanels>
+          </Fragment>
+        )}
+      </Tabs>
+    );
+    expectTypeOf(element).not.toBeAny();
+
+    const narrowCallback = (
+      <Tabs
+        aria-label="Issue details"
+        value={'details' as 'details' | 'activity'}
+        // @ts-expect-error The callback must accept the whole selected key union.
+        onChange={(_key: 'details') => {}}
+      >
+        {() => null}
+      </Tabs>
+    );
+    expectTypeOf(narrowCallback).not.toBeAny();
+  });
+
+  it('keeps uncontrolled keys as strings regardless of the default', async () => {
+    const onChange = jest.fn();
+    render(
+      <Tabs
+        aria-label="Issue details"
+        defaultValue="activity"
+        onChange={key => {
+          expectTypeOf(key).toEqualTypeOf<string>();
+          onChange(key);
+        }}
+      >
+        {({TabList, TabPanels}) => {
+          expectTypeOf<
+            Parameters<typeof TabList.Item>[0]['key']
+          >().toEqualTypeOf<string>();
+          expectTypeOf<
+            Parameters<typeof TabPanels.Item>[0]['key']
+          >().toEqualTypeOf<string>();
+          return (
+            <Fragment>
+              <TabList>
+                <TabList.Item key="details">Details</TabList.Item>
+                <TabList.Item key="activity">Activity</TabList.Item>
+              </TabList>
+              <TabPanels>
+                <TabPanels.Item key="details">Details content</TabPanels.Item>
+                <TabPanels.Item key="activity">Activity content</TabPanels.Item>
+              </TabPanels>
+            </Fragment>
+          );
+        }}
+      </Tabs>,
+      {wrapper: ThemeWrapper}
+    );
+
+    expect(screen.getByRole('tab', {name: 'Activity'})).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Activity content');
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Details'}));
+
+    expect(onChange).toHaveBeenCalledWith('details');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Details content');
+  });
+
+  it('rejects numeric selection values and item keys', () => {
+    const element = (
+      <Tabs
+        aria-label="Issue details"
+        value={'details' as 'details' | 'activity'}
+        onChange={() => {}}
+      >
+        {({TabList, TabPanels}) => (
+          <Fragment>
+            <TabList>
+              {/* @ts-expect-error Tab keys must be strings. */}
+              <TabList.Item key={1}>Numeric key</TabList.Item>
+            </TabList>
+            <TabPanels>
+              {/* @ts-expect-error Panel keys must be strings. */}
+              <TabPanels.Item key={1}>Numeric content</TabPanels.Item>
+            </TabPanels>
+          </Fragment>
+        )}
+      </Tabs>
+    );
+    expectTypeOf(element).not.toBeAny();
+
+    const controlled = (
+      // @ts-expect-error Selected values must be strings.
+      <Tabs aria-label="Issue details" value={1} onChange={() => {}}>
+        {() => null}
+      </Tabs>
+    );
+    expectTypeOf(controlled).not.toBeAny();
+
+    const uncontrolled = (
+      // @ts-expect-error Default values must be strings.
+      <Tabs aria-label="Issue details" defaultValue={1}>
+        {() => null}
+      </Tabs>
+    );
+    expectTypeOf(uncontrolled).not.toBeAny();
+
+    const numericType = (
+      // @ts-expect-error The key type must extend string.
+      <Tabs<0 | 1> aria-label="Issue details" defaultValue="details">
+        {() => null}
+      </Tabs>
+    );
+    expectTypeOf(numericType).not.toBeAny();
+  });
+
+  it('requires exactly one selection mode and a controlled change handler', () => {
+    const missingSelection = (
+      // @ts-expect-error A selected value or default value is required.
+      <Tabs aria-label="Issue details">{() => null}</Tabs>
+    );
+    const mixedSelection = (
+      <Tabs
+        aria-label="Issue details"
+        value="details"
+        // @ts-expect-error Controlled tabs cannot also provide a default value.
+        defaultValue="activity"
+        onChange={() => {}}
+      >
+        {() => null}
+      </Tabs>
+    );
+    const missingControlledHandler = (
+      // @ts-expect-error Controlled tabs require a change handler.
+      <Tabs aria-label="Issue details" value="details">
+        {() => null}
+      </Tabs>
+    );
+    const undefinedSelection = (
+      // @ts-expect-error An undefined value does not supply a selection mode.
+      <Tabs aria-label="Issue details" value={undefined} onChange={() => {}}>
+        {() => null}
+      </Tabs>
+    );
+    expectTypeOf(missingSelection).not.toBeAny();
+    expectTypeOf(mixedSelection).not.toBeAny();
+    expectTypeOf(missingControlledHandler).not.toBeAny();
+    expectTypeOf(undefinedSelection).not.toBeAny();
+  });
+
+  it('does not infer a literal key type from an uncontrolled default', () => {
+    const element = (
+      <Tabs aria-label="Issue details" defaultValue="foo">
+        {({TabList, TabPanels}) => {
+          expectTypeOf<
+            Parameters<typeof TabList.Item>[0]['key']
+          >().toEqualTypeOf<string>();
+          expectTypeOf<
+            Parameters<typeof TabPanels.Item>[0]['key']
+          >().toEqualTypeOf<string>();
+          return (
+            <Fragment>
+              <TabList>
+                <TabList.Item key="bar">Bar</TabList.Item>
+              </TabList>
+              <TabPanels>
+                <TabPanels.Item key="bar">Bar content</TabPanels.Item>
+              </TabPanels>
+            </Fragment>
+          );
+        }}
+      </Tabs>
+    );
+    expectTypeOf(element).not.toBeAny();
+  });
+
+  it('infers uncontrolled item keys from a typed callback', () => {
+    const element = (
+      <Tabs
+        aria-label="Issue details"
+        defaultValue="foo"
+        onChange={(_key: 'foo' | 'bar') => {}}
+      >
+        {({TabList, TabPanels}) => {
+          expectTypeOf<Parameters<typeof TabList.Item>[0]['key']>().toEqualTypeOf<
+            'foo' | 'bar'
+          >();
+          expectTypeOf<Parameters<typeof TabPanels.Item>[0]['key']>().toEqualTypeOf<
+            'foo' | 'bar'
+          >();
+          return (
+            <Fragment>
+              <TabList>
+                <TabList.Item key="bar">Bar</TabList.Item>
+              </TabList>
+              <TabPanels>
+                <TabPanels.Item key="bar">Bar content</TabPanels.Item>
+              </TabPanels>
+            </Fragment>
+          );
+        }}
+      </Tabs>
+    );
+    expectTypeOf(element).not.toBeAny();
+  });
+
+  it('checks uncontrolled defaults and items against callback keys without widening', () => {
+    const element = (
+      <Tabs
+        aria-label="Issue details"
+        // @ts-expect-error The default must belong to the callback key union.
+        defaultValue="unknown"
+        onChange={(_key: 'foo' | 'bar') => {}}
+      >
+        {({TabList, TabPanels}) => (
+          <Fragment>
+            <TabList>
+              {/* @ts-expect-error List keys must belong to the callback key union. */}
+              <TabList.Item key="unknown">Unknown</TabList.Item>
+            </TabList>
+            <TabPanels>
+              {/* @ts-expect-error Panel keys must belong to the callback key union. */}
+              <TabPanels.Item key="unknown">Unknown content</TabPanels.Item>
+            </TabPanels>
+          </Fragment>
+        )}
+      </Tabs>
+    );
+    expectTypeOf(element).not.toBeAny();
+    const invalidDisabledKey = (
+      <Tabs
+        aria-label="Issue details"
+        defaultValue="foo"
+        onChange={(_key: 'foo' | 'bar') => {}}
+        // @ts-expect-error Disabled keys must belong to the callback key union.
+        disabledKeys={['unknown']}
+      >
+        {() => null}
+      </Tabs>
+    );
+    expectTypeOf(invalidDisabledKey).not.toBeAny();
+  });
+
+  it('does not restrict uncontrolled items to the default or disabled keys', () => {
+    const element = (
+      <Tabs
+        aria-label="Issue details"
+        defaultValue="activity"
+        disabledKeys={['disabled']}
+      >
+        {({TabList, TabPanels}) => {
+          expectTypeOf<
+            Parameters<typeof TabList.Item>[0]['key']
+          >().toEqualTypeOf<string>();
+          expectTypeOf<
+            Parameters<typeof TabPanels.Item>[0]['key']
+          >().toEqualTypeOf<string>();
+          return (
+            <Fragment>
+              <TabList>
+                <TabList.Item key="details">Details</TabList.Item>
+              </TabList>
+              <TabPanels>
+                <TabPanels.Item key="details">Details content</TabPanels.Item>
+              </TabPanels>
+            </Fragment>
+          );
+        }}
+      </Tabs>
+    );
+    expectTypeOf(element).not.toBeAny();
+  });
+
   it('renders tabs list', () => {
     render(
-      <Tabs>
-        <TabList>
-          {TABS.map(tab => (
-            <TabList.Item key={tab.key}>{tab.label}</TabList.Item>
-          ))}
-        </TabList>
-        <TabPanels>
-          {TABS.map(tab => (
-            <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
-          ))}
-        </TabPanels>
+      <Tabs aria-label="Issue details" defaultValue="details">
+        {({TabList, TabPanels}) => (
+          <Fragment>
+            <TabList>
+              {TABS.map(tab => (
+                <TabList.Item key={tab.key}>{tab.label}</TabList.Item>
+              ))}
+            </TabList>
+            <TabPanels>
+              {TABS.map(tab => (
+                <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
+              ))}
+            </TabPanels>
+          </Fragment>
+        )}
       </Tabs>,
       {wrapper: ThemeWrapper}
     );
 
     // The full tabs list is rendered
-    expect(screen.getByRole('tablist')).toHaveAttribute('aria-orientation', 'horizontal');
+    expect(screen.getByRole('tablist', {name: 'Issue details'})).toHaveAttribute(
+      'aria-orientation',
+      'horizontal'
+    );
     expect(screen.getAllByRole('tab')).toHaveLength(TABS.length);
     TABS.forEach(tab => {
       expect(screen.getByRole('tab', {name: tab.label})).toBeInTheDocument();
@@ -67,17 +507,21 @@ describe('Tabs', () => {
 
   it('renders tabs list when disabled', () => {
     render(
-      <Tabs disabled>
-        <TabList>
-          {TABS.map(tab => (
-            <TabList.Item key={tab.key}>{tab.label}</TabList.Item>
-          ))}
-        </TabList>
-        <TabPanels>
-          {TABS.map(tab => (
-            <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
-          ))}
-        </TabPanels>
+      <Tabs aria-label="Issue details" defaultValue="details" disabled>
+        {({TabList, TabPanels}) => (
+          <Fragment>
+            <TabList>
+              {TABS.map(tab => (
+                <TabList.Item key={tab.key}>{tab.label}</TabList.Item>
+              ))}
+            </TabList>
+            <TabPanels>
+              {TABS.map(tab => (
+                <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
+              ))}
+            </TabPanels>
+          </Fragment>
+        )}
       </Tabs>,
       {wrapper: ThemeWrapper}
     );
@@ -100,17 +544,21 @@ describe('Tabs', () => {
 
   it('changes tabs on click', async () => {
     render(
-      <Tabs>
-        <TabList>
-          {TABS.map(tab => (
-            <TabList.Item key={tab.key}>{tab.label}</TabList.Item>
-          ))}
-        </TabList>
-        <TabPanels>
-          {TABS.map(tab => (
-            <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
-          ))}
-        </TabPanels>
+      <Tabs aria-label="Issue details" defaultValue="details">
+        {({TabList, TabPanels}) => (
+          <Fragment>
+            <TabList>
+              {TABS.map(tab => (
+                <TabList.Item key={tab.key}>{tab.label}</TabList.Item>
+              ))}
+            </TabList>
+            <TabPanels>
+              {TABS.map(tab => (
+                <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
+              ))}
+            </TabPanels>
+          </Fragment>
+        )}
       </Tabs>,
       {wrapper: ThemeWrapper}
     );
@@ -128,15 +576,9 @@ describe('Tabs', () => {
 
   it('keeps local selection controlled by the consumer', async () => {
     const onChange = jest.fn();
-    const {rerender} = render(
-      <Tabs value="details" onChange={onChange}>
-        <TabList>
-          <TabList.Item key="details">Details</TabList.Item>
-          <TabList.Item key="activity">Activity</TabList.Item>
-        </TabList>
-      </Tabs>,
-      {wrapper: ThemeWrapper}
-    );
+    const {rerender} = render(<ControlledTabs value="details" onChange={onChange} />, {
+      wrapper: ThemeWrapper,
+    });
 
     await userEvent.click(screen.getByRole('tab', {name: 'Activity'}));
 
@@ -146,14 +588,7 @@ describe('Tabs', () => {
       'true'
     );
 
-    rerender(
-      <Tabs value="activity" onChange={onChange}>
-        <TabList>
-          <TabList.Item key="details">Details</TabList.Item>
-          <TabList.Item key="activity">Activity</TabList.Item>
-        </TabList>
-      </Tabs>
-    );
+    rerender(<ControlledTabs value="activity" onChange={onChange} />);
 
     expect(screen.getByRole('tab', {name: 'Activity'})).toHaveAttribute(
       'aria-selected',
@@ -169,17 +604,25 @@ describe('Tabs', () => {
     'changes tabs using $activation keyboard activation',
     async ({activation, keys}) => {
       render(
-        <Tabs keyboardActivation={activation}>
-          <TabList>
-            {TABS.map(tab => (
-              <TabList.Item key={tab.key}>{tab.label}</TabList.Item>
-            ))}
-          </TabList>
-          <TabPanels>
-            {TABS.map(tab => (
-              <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
-            ))}
-          </TabPanels>
+        <Tabs
+          aria-label="Issue details"
+          defaultValue="details"
+          keyboardActivation={activation}
+        >
+          {({TabList, TabPanels}) => (
+            <Fragment>
+              <TabList>
+                {TABS.map(tab => (
+                  <TabList.Item key={tab.key}>{tab.label}</TabList.Item>
+                ))}
+              </TabList>
+              <TabPanels>
+                {TABS.map(tab => (
+                  <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
+                ))}
+              </TabPanels>
+            </Fragment>
+          )}
         </Tabs>,
         {wrapper: ThemeWrapper}
       );
@@ -201,17 +644,21 @@ describe('Tabs', () => {
 
   it('changes tabs on key press in vertical orientation', async () => {
     render(
-      <Tabs orientation="vertical">
-        <TabList>
-          {TABS.map(tab => (
-            <TabList.Item key={tab.key}>{tab.label}</TabList.Item>
-          ))}
-        </TabList>
-        <TabPanels>
-          {TABS.map(tab => (
-            <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
-          ))}
-        </TabPanels>
+      <Tabs aria-label="Issue details" defaultValue="details" orientation="vertical">
+        {({TabList, TabPanels}) => (
+          <Fragment>
+            <TabList>
+              {TABS.map(tab => (
+                <TabList.Item key={tab.key}>{tab.label}</TabList.Item>
+              ))}
+            </TabList>
+            <TabPanels>
+              {TABS.map(tab => (
+                <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
+              ))}
+            </TabPanels>
+          </Fragment>
+        )}
       </Tabs>,
       {wrapper: ThemeWrapper}
     );
@@ -233,19 +680,23 @@ describe('Tabs', () => {
 
   it('renders disabled tabs', () => {
     render(
-      <Tabs>
-        <TabList>
-          {TABS.map(tab => (
-            <TabList.Item key={tab.key} disabled>
-              {tab.label}
-            </TabList.Item>
-          ))}
-        </TabList>
-        <TabPanels>
-          {TABS.map(tab => (
-            <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
-          ))}
-        </TabPanels>
+      <Tabs aria-label="Issue details" defaultValue="details">
+        {({TabList, TabPanels}) => (
+          <Fragment>
+            <TabList>
+              {TABS.map(tab => (
+                <TabList.Item key={tab.key} disabled>
+                  {tab.label}
+                </TabList.Item>
+              ))}
+            </TabList>
+            <TabPanels>
+              {TABS.map(tab => (
+                <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
+              ))}
+            </TabPanels>
+          </Fragment>
+        )}
       </Tabs>,
       {wrapper: ThemeWrapper}
     );
@@ -260,20 +711,27 @@ describe('Tabs', () => {
 
   it('renders tab links', async () => {
     render(
-      <Tabs>
-        <TabList>
-          {TABS.map(tab => (
-            <TabList.Item key={tab.key} to="/#some-link">
-              {tab.label}
-            </TabList.Item>
-          ))}
-        </TabList>
-        <TabPanels>
-          {TABS.map(tab => (
-            <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
-          ))}
-        </TabPanels>
-      </Tabs>,
+      <LinkTabs
+        aria-label="Issue details"
+        value={'details' as (typeof TABS)[number]['key']}
+      >
+        {({TabList, TabPanels}) => (
+          <Fragment>
+            <TabList>
+              {TABS.map(tab => (
+                <TabList.Item key={tab.key} to="/#some-link">
+                  {tab.label}
+                </TabList.Item>
+              ))}
+            </TabList>
+            <TabPanels>
+              {TABS.map(tab => (
+                <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
+              ))}
+            </TabPanels>
+          </Fragment>
+        )}
+      </LinkTabs>,
       {wrapper: ThemeWrapper}
     );
 
@@ -310,20 +768,27 @@ describe('Tabs', () => {
 
   it('should not allow disabled tabs to be links', () => {
     render(
-      <Tabs>
-        <TabList>
-          {TABS.map(tab => (
-            <TabList.Item key={tab.key} to="/#some-link" disabled>
-              {tab.label}
-            </TabList.Item>
-          ))}
-        </TabList>
-        <TabPanels>
-          {TABS.map(tab => (
-            <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
-          ))}
-        </TabPanels>
-      </Tabs>,
+      <LinkTabs
+        aria-label="Issue details"
+        value={'details' as (typeof TABS)[number]['key']}
+      >
+        {({TabList, TabPanels}) => (
+          <Fragment>
+            <TabList>
+              {TABS.map(tab => (
+                <TabList.Item key={tab.key} to="/#some-link" disabled>
+                  {tab.label}
+                </TabList.Item>
+              ))}
+            </TabList>
+            <TabPanels>
+              {TABS.map(tab => (
+                <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
+              ))}
+            </TabPanels>
+          </Fragment>
+        )}
+      </LinkTabs>,
       {wrapper: ThemeWrapper}
     );
 
@@ -406,27 +871,9 @@ describe('Tabs overflow', () => {
     });
   }
 
-  function renderTabs(orientation?: 'horizontal' | 'vertical') {
-    return render(
-      <Tabs orientation={orientation}>
-        <TabList>
-          {TABS.map(tab => (
-            <TabList.Item key={tab.key}>{tab.label}</TabList.Item>
-          ))}
-        </TabList>
-        <TabPanels>
-          {TABS.map(tab => (
-            <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
-          ))}
-        </TabPanels>
-      </Tabs>,
-      {wrapper: ThemeWrapper}
-    );
-  }
-
   it('does not render an overflow menu when all tabs fit', () => {
     containerWidth = 1000;
-    renderTabs();
+    render(<OverflowTabs />, {wrapper: ThemeWrapper});
 
     expect(screen.queryByRole('button', {name: 'More tabs'})).not.toBeInTheDocument();
   });
@@ -448,7 +895,7 @@ describe('Tabs overflow', () => {
     tabWidth = 100.125;
     const tabsWithGaps = TABS.length * tabWidth + (TABS.length - 1) * gap;
     containerWidth = tabsWithGaps;
-    renderTabs();
+    render(<OverflowTabs />, {wrapper: ThemeWrapper});
 
     expect(screen.queryByRole('button', {name: 'More tabs'})).not.toBeInTheDocument();
     expect(screen.getAllByRole('tab')).toHaveLength(TABS.length);
@@ -463,7 +910,7 @@ describe('Tabs overflow', () => {
   it('moves tabs that do not fit into an overflow menu', async () => {
     // Fits the first two tabs (budget = 260 - 48 = 212 => 2 * 100).
     containerWidth = 260;
-    renderTabs();
+    render(<OverflowTabs />, {wrapper: ThemeWrapper});
 
     await userEvent.click(screen.getByRole('button', {name: 'More tabs'}));
 
@@ -481,7 +928,7 @@ describe('Tabs overflow', () => {
 
   it('keeps the first tab visible when only it and the overflow trigger fit', async () => {
     containerWidth = 120;
-    renderTabs();
+    render(<OverflowTabs />, {wrapper: ThemeWrapper});
 
     expect(screen.getByRole('tab', {name: 'Details'})).toBeInTheDocument();
 
@@ -499,7 +946,7 @@ describe('Tabs overflow', () => {
 
   it('recomputes overflow when the container is resized', async () => {
     containerWidth = 1000;
-    renderTabs();
+    render(<OverflowTabs />, {wrapper: ThemeWrapper});
 
     expect(screen.queryByRole('button', {name: 'More tabs'})).not.toBeInTheDocument();
 
@@ -520,7 +967,7 @@ describe('Tabs overflow', () => {
     'activates an overflowing tab by %s and closes the menu',
     async interaction => {
       containerWidth = 260;
-      renderTabs();
+      render(<OverflowTabs />, {wrapper: ThemeWrapper});
 
       await userEvent.click(screen.getByRole('button', {name: 'More tabs'}));
       if (interaction === 'click') {
@@ -539,7 +986,7 @@ describe('Tabs overflow', () => {
 
   it('never overflows tabs in vertical orientation', () => {
     containerWidth = 260;
-    renderTabs('vertical');
+    render(<OverflowTabs orientation="vertical" />, {wrapper: ThemeWrapper});
 
     expect(screen.queryByRole('button', {name: 'More tabs'})).not.toBeInTheDocument();
   });
@@ -554,12 +1001,14 @@ describe('Tabs overflow', () => {
       items: ReadonlyArray<{key: string; label: string}>;
     }) {
       return (
-        <Tabs>
-          <TabList>
-            {items.map(tab => (
-              <TabList.Item key={tab.key}>{tab.label}</TabList.Item>
-            ))}
-          </TabList>
+        <Tabs aria-label="Issue details" defaultValue="details">
+          {({TabList}) => (
+            <TabList>
+              {items.map(tab => (
+                <TabList.Item key={tab.key}>{tab.label}</TabList.Item>
+              ))}
+            </TabList>
+          )}
         </Tabs>
       );
     }
@@ -596,4 +1045,44 @@ describe('Tabs overflow', () => {
 
 function ThemeWrapper({children}: {children: ReactNode}) {
   return <ThemeProvider theme={lightTheme}>{children}</ThemeProvider>;
+}
+
+function OverflowTabs({orientation}: {orientation?: 'horizontal' | 'vertical'}) {
+  return (
+    <Tabs aria-label="Issue details" defaultValue="details" orientation={orientation}>
+      {({TabList, TabPanels}) => (
+        <Fragment>
+          <TabList>
+            {TABS.map(tab => (
+              <TabList.Item key={tab.key}>{tab.label}</TabList.Item>
+            ))}
+          </TabList>
+          <TabPanels>
+            {TABS.map(tab => (
+              <TabPanels.Item key={tab.key}>{tab.content}</TabPanels.Item>
+            ))}
+          </TabPanels>
+        </Fragment>
+      )}
+    </Tabs>
+  );
+}
+
+function ControlledTabs({
+  value,
+  onChange,
+}: {
+  onChange: (key: 'details' | 'activity') => void;
+  value: 'details' | 'activity';
+}) {
+  return (
+    <Tabs aria-label="Issue details" value={value} onChange={onChange}>
+      {({TabList}) => (
+        <TabList>
+          <TabList.Item key="details">Details</TabList.Item>
+          <TabList.Item key="activity">Activity</TabList.Item>
+        </TabList>
+      )}
+    </Tabs>
+  );
 }

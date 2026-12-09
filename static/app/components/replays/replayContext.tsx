@@ -7,13 +7,14 @@ import {
   useRef,
   useState,
 } from 'react';
-import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 import {Replayer, ReplayerEvents} from '@sentry/rrweb';
-import type {Mirror} from '@sentry/rrweb-snapshot';
 import isEqual from 'lodash/isEqual';
 
+import {useResolvedTheme} from '@sentry/scraps/theme';
+
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import {clamp} from 'sentry/utils/number/clamp';
 import type {useInitialTimeOffsetMs} from 'sentry/utils/replays/hooks/useInitialTimeOffsetMs';
 import {useTouchEventsCheck} from 'sentry/utils/replays/playback/hooks/useTouchEventsCheck';
@@ -64,16 +65,6 @@ interface ReplayPlayerContextProps extends HighlightCallbacks {
   fastForwardSpeed: number;
 
   /**
-   * Returns the replay DOM mirror
-   */
-  getMirror: () => Mirror | null;
-
-  /**
-   * Set to true while the library is reconstructing the DOM
-   */
-  isBuffering: boolean;
-
-  /**
    * Is the data inside the `replay` complete, or are we waiting for more.
    */
   isFetching: any;
@@ -90,7 +81,7 @@ interface ReplayPlayerContextProps extends HighlightCallbacks {
 
   /**
    * Set to true while the current video is loading (this is used
-   * only for video replays and in lieu of `isBuffering`)
+   * only for video replays)
    */
   isVideoBuffering: boolean;
 
@@ -136,7 +127,6 @@ const ReplayPlayerContext = createContext<ReplayPlayerContextProps>({
   dimensions: {height: 0, width: 0},
   fastForwardSpeed: 0,
   addHighlight: () => {},
-  isBuffering: false,
   isVideoBuffering: false,
   isFetching: false,
   isFinished: false,
@@ -147,7 +137,6 @@ const ReplayPlayerContext = createContext<ReplayPlayerContextProps>({
   setCurrentTime: () => {},
   setRoot: () => {},
   togglePlayPause: () => {},
-  getMirror: () => null,
 });
 
 type Props = {
@@ -238,7 +227,7 @@ export function Provider({
   const [prefs] = useReplayPrefs();
   const initialPrefsRef = useRef(prefs); // don't re-mount the player when prefs change, instead there's a useEffect
 
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const oldEvents = usePrevious(events);
   // Note we have to check this outside of hooks, see `usePrevious` comments
   const hasNewEvents = !hasSameFrames(events, oldEvents);
@@ -405,6 +394,7 @@ export function Provider({
       const inst = new Replayer(events, {
         root,
         blockClass: 'sentry-block',
+        showWarning: false,
         mouseTail: {
           duration: 0.75 * 1000,
           lineCap: 'round',
@@ -416,14 +406,12 @@ export function Provider({
         speed: initialPrefsRef.current.playbackSpeed,
       });
 
-      // @ts-expect-error TS(2345): Argument of type '(dimension: Dimensions) => void'... Remove this comment to see the full error message
-      inst.on(ReplayerEvents.Resize, (dimension: Dimensions) => {
-        setDimensions(dimension);
+      inst.on(ReplayerEvents.Resize, dimension => {
+        setDimensions(dimension as Dimensions);
       });
       inst.on(ReplayerEvents.Finish, setReplayFinished);
-      // @ts-expect-error TS(2345): Argument of type '(e: {    speed: number;}) => voi... Remove this comment to see the full error message
-      inst.on(ReplayerEvents.SkipStart, (e: {speed: number}) => {
-        setFFSpeed(e.speed);
+      inst.on(ReplayerEvents.SkipStart, e => {
+        setFFSpeed((e as {speed: number}).speed);
       });
       inst.on(ReplayerEvents.SkipEnd, () => {
         setFFSpeed(0);
@@ -464,9 +452,9 @@ export function Provider({
       const inst = new VideoReplayerWithInteractions({
         // video specific
         videoEvents,
-        videoApiPrefix: `/api/0/projects/${
-          organization.slug
-        }/${projectSlug}/replays/${replay?.getReplay().id}/videos/`,
+        videoApiPrefix: resolveHostname(
+          `/api/0/projects/${organization.slug}/${projectSlug}/replays/${replay?.getReplay().id}/videos/`
+        ),
         start: startTimestampMs,
         onFinished: setReplayFinished,
         onLoaded: event => {
@@ -474,10 +462,7 @@ export function Provider({
           if (!videoHeight || !videoWidth) {
             return;
           }
-          setDimensions({
-            height: videoHeight,
-            width: videoWidth,
-          });
+          setDimensions({height: videoHeight, width: videoWidth});
         },
         onBuffer: buffering => {
           setVideoBuffering(buffering);
@@ -535,14 +520,9 @@ export function Provider({
   const projectId = replay?.getReplay().project_id;
 
   const onLoadAllEvents = useEffectEvent(() => {
-    const attributes = {
-      projectId: String(projectId),
-      replayId,
-    };
+    const attributes = {projectId: String(projectId), replayId};
 
-    Sentry.metrics.distribution('replay.eventCount', events?.length ?? 0, {
-      attributes,
-    });
+    Sentry.metrics.distribution('replay.eventCount', events?.length ?? 0, {attributes});
 
     Sentry.metrics.distribution('replay.videoEventCount', videoEvents?.length ?? 0, {
       attributes,
@@ -698,7 +678,6 @@ export function Provider({
           fastForwardSpeed,
           addHighlight,
           setRoot,
-          isBuffering: isBuffering && !isVideoReplay,
           isVideoBuffering,
           isFetching,
           isVideoReplay,
@@ -708,7 +687,6 @@ export function Provider({
           restart,
           setCurrentTime,
           togglePlayPause,
-          getMirror: () => replayerRef.current?.getMirror() ?? null,
         }}
       >
         {children}

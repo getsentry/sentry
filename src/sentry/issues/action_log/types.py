@@ -91,6 +91,8 @@ class GroupActionType(IntEnum):
     PULL_REQUEST_UNLINKED = 33
     FIRST_SEEN = 34
     IMPACT_ASSESSMENT = 35
+    INVESTIGATION_LINKED = 36
+    INVESTIGATION_STARTED = 37
 
     # Certain GroupActions are mirrors of Activity records.
     # (See ACTIVITY_TYPE_TO_GROUP_ACTION_TYPE for the mapping.)
@@ -134,6 +136,7 @@ class GroupActionType(IntEnum):
     SEER_ITERATION_COMPLETED = 1037
     SEER_PR_READY_FOR_REVIEW = 1038
     SMART_ASSIGNMENT_COMPLETED = 1043
+    SEER_STOPPED = 1045
 
 
 class ActionSource(StrEnum):
@@ -143,6 +146,7 @@ class ActionSource(StrEnum):
     SYSTEM = "system"
     MCP = "mcp"
     SEER_EXPLORER = "seer:explorer"
+    SEER_INVESTIGATION = "seer:investigation"
     SEER_SLACK = "seer:slack"
     SLACK = "slack"
     SLACK_STAGING = "slack_staging"
@@ -652,10 +656,53 @@ class ImpactAssessmentAction(GroupAction):
     description: str
     citations: list[ImpactCitation]
     source_event_id: str
+    # Null for assessments delivered before these were recorded.
+    run_uuid: str | None = None
+    prompt_version: str | None = None
 
     @classmethod
     def get_type(cls) -> GroupActionType:
         return GroupActionType.IMPACT_ASSESSMENT
+
+
+class InvestigationLinkedAction(GroupAction):
+    """A completed Seer investigation found this group relevant to what it investigated.
+
+    Published at most once per investigation and group. Links are never withdrawn, so a
+    later run that no longer links the group leaves this entry in place.
+    """
+
+    user_visible = True
+
+    notebook_id: int  # notebooks.Notebook ID; the notebook may since have been deleted
+    # Seer's ID for the hypothesis whose evidence named the group. Only meaningful within
+    # that investigation's projection.
+    hypothesis_id: str = Field(max_length=128)
+    # That hypothesis's statement. Seer derives hypothesis IDs from the statement, so it
+    # can't change for this ID.
+    hypothesis_statement: str = Field(max_length=2_000)
+    # Seer's one-sentence explanation of why the group is relevant, or None if it gave none.
+    reason: Optional[str] = Field(default=None, max_length=1_000)
+
+    @classmethod
+    def get_type(cls) -> GroupActionType:
+        return GroupActionType.INVESTIGATION_LINKED
+
+
+class InvestigationStartedAction(GroupAction):
+    """A Seer investigation started directly from this group.
+
+    Published once, when the investigation is created. The actor is whoever started it:
+    a user from the issue page or Slack, or the system for an automation.
+    """
+
+    user_visible = True
+
+    notebook_id: int  # notebooks.Notebook ID; the notebook may since have been deleted
+
+    @classmethod
+    def get_type(cls) -> GroupActionType:
+        return GroupActionType.INVESTIGATION_STARTED
 
 
 class GroupActionLogPayload(TypedDict):
@@ -903,6 +950,17 @@ class SeerPRReadyForReviewAction(GroupAction):
     @classmethod
     def get_type(cls) -> GroupActionType:
         return GroupActionType.SEER_PR_READY_FOR_REVIEW
+
+
+class SeerStoppedAction(GroupAction):
+    user_visible = True
+    run_id: Optional[int] = None
+    reason: Optional[str] = Field(None, description="Why Seer stopped instead of fixing the issue")
+    suggestion: Optional[str] = Field(None, description="What Seer suggests doing instead")
+
+    @classmethod
+    def get_type(cls) -> GroupActionType:
+        return GroupActionType.SEER_STOPPED
 
 
 class SeerIterationStartedAction(GroupAction):

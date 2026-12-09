@@ -1,9 +1,11 @@
 import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
+import {useQuery} from '@tanstack/react-query';
 import round from 'lodash/round';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {EmptyState} from '@sentry/scraps/emptyState';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {MiniBarChart} from 'sentry/components/charts/miniBarChart';
@@ -11,14 +13,12 @@ import type {DateTimeObject} from 'sentry/components/charts/utils';
 import {LoadingError} from 'sentry/components/loadingError';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Organization, SessionApiResponse} from 'sentry/types/organization';
 import {SessionFieldWithOperation, SessionStatus} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {formatFloat} from 'sentry/utils/number/formatFloat';
-import {useApiQuery} from 'sentry/utils/queryClient';
 import {getCountSeries, getCrashFreeRate, getSeriesSum} from 'sentry/utils/sessions';
 import {displayCrashFreePercent} from 'sentry/views/explore/releases/utils';
 
@@ -53,19 +53,15 @@ export function TeamStability({
     isPending: isPeriodSessionsLoading,
     isError: isPeriodSessionsError,
     refetch: refetchPeriodSessions,
-  } = useApiQuery<SessionApiResponse>(
-    [
-      getApiUrl('/organizations/$organizationIdOrSlug/sessions/', {
-        path: {organizationIdOrSlug: organization.slug},
-      }),
+  } = useQuery(
+    apiOptions.as<SessionApiResponse>()(
+      '/organizations/$organizationIdOrSlug/sessions/',
       {
-        query: {
-          ...commonQuery,
-          ...normalizeDateTimeParams(datetime),
-        },
-      },
-    ],
-    {staleTime: 5000}
+        path: {organizationIdOrSlug: organization.slug},
+        query: {...commonQuery, ...normalizeDateTimeParams(datetime)},
+        staleTime: 5000,
+      }
+    )
   );
 
   const {
@@ -73,19 +69,15 @@ export function TeamStability({
     isPending: isWeekSessionsLoading,
     isError: isWeekSessionsError,
     refetch: refetchWeekSessions,
-  } = useApiQuery<SessionApiResponse>(
-    [
-      getApiUrl('/organizations/$organizationIdOrSlug/sessions/', {
-        path: {organizationIdOrSlug: organization.slug},
-      }),
+  } = useQuery(
+    apiOptions.as<SessionApiResponse>()(
+      '/organizations/$organizationIdOrSlug/sessions/',
       {
-        query: {
-          ...commonQuery,
-          statsPeriod: '7d',
-        },
-      },
-    ],
-    {staleTime: 5000}
+        path: {organizationIdOrSlug: organization.slug},
+        query: {...commonQuery, statsPeriod: '7d'},
+        staleTime: 5000,
+      }
+    )
   );
 
   const isLoading = isPeriodSessionsLoading || isWeekSessionsLoading;
@@ -211,25 +203,25 @@ export function TeamStability({
   return (
     <StyledSimpleTable
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Project')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Project')}</Table.HeaderCell>
+          <Table.HeaderCell>
             <RightAligned>{tct('Last [period]', {period})}</RightAligned>
-          </SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>
+          </Table.HeaderCell>
+          <Table.HeaderCell>
             <RightAligned>{tct('[period] Avg', {period})}</RightAligned>
-          </SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>
+          </Table.HeaderCell>
+          <Table.HeaderCell>
             <RightAligned>{t('Last 7 Days')}</RightAligned>
-          </SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>
+          </Table.HeaderCell>
+          <Table.HeaderCell>
             <RightAligned>{t('Difference')}</RightAligned>
-          </SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+          </Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
       {projects.length === 0 ? (
-        <SimpleTable.Empty>
+        <Table.Empty>
           <EmptyState
             title={t('No projects with release health enabled')}
             action={
@@ -242,16 +234,16 @@ export function TeamStability({
               </LinkButton>
             }
           />
-        </SimpleTable.Empty>
+        </Table.Empty>
       ) : (
         groupedProjects.map(({project}) => (
-          <SimpleTable.Row key={project.id}>
-            <SimpleTable.RowCell>
+          <Table.Row key={project.id}>
+            <Table.RowCell>
               <ProjectBadgeContainer>
                 <ProjectBadge avatarSize={18} project={project} />
               </ProjectBadgeContainer>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               {periodSessions && weekSessions && !isLoading && (
                 <MiniBarChart
                   isGroupedByDate
@@ -265,17 +257,13 @@ export function TeamStability({
                   }}
                 />
               )}
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
+            </Table.RowCell>
+            <Table.RowCell justify="end">
               {renderScore(project.id, 'period')}
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
-              {renderScore(project.id, 'week')}
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
-              {renderTrend(project.id)}
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+            <Table.RowCell justify="end">{renderScore(project.id, 'week')}</Table.RowCell>
+            <Table.RowCell justify="end">{renderTrend(project.id)}</Table.RowCell>
+          </Table.Row>
         ))
       )}
     </StyledSimpleTable>

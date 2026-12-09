@@ -54,7 +54,7 @@ const schema = z.object({
   allowedOrigins: z.string(),
 });
 
-function ApiApplicationsDetails() {
+export default function ApiApplicationsDetails() {
   const {openModal} = useModal();
 
   const api = useApi();
@@ -105,9 +105,7 @@ function ApiApplicationsDetails() {
     return <LoadingError onRetry={refetch} />;
   }
 
-  const apiApplicationEndpoint = getApiUrl('/api-applications/$appId/', {
-    path: {appId},
-  });
+  const apiApplicationEndpoint = getApiUrl('/api-applications/$appId/', {path: {appId}});
 
   const onSaveError = () => toast.error(t('Unable to save change'));
   const onSaveSuccess = (updated: ApiApplication) => {
@@ -357,5 +355,3 @@ const ClientSecret = styled('div')`
   align-items: center;
   margin-right: 0;
 `;
-
-export default ApiApplicationsDetails;

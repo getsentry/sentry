@@ -19,6 +19,9 @@ import {Redirect} from 'sentry/components/redirect';
 import {t, tct} from 'sentry/locale';
 import type {Integration} from 'sentry/types/integrations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {useShowAutomationSteps} from 'sentry/utils/seer/automationSteps';
+import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
+import {orgHasNewSeerPlan} from 'sentry/utils/seer/orgHasNewSeerPlan';
 import {orgNeedsSeerTrial} from 'sentry/utils/seer/orgNeedsSeerTrial';
 import {showNewSeer} from 'sentry/utils/seer/showNewSeer';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
@@ -27,10 +30,18 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 
 export default function SeerAutomationSCMRequired() {
   const organization = useOrganization();
+  const showAutomationSteps = useShowAutomationSteps();
+  const subtitleLinks = {
+    autofix: (
+      <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/seer/autofix/" />
+    ),
+    docs: (
+      <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/seer/#seer-capabilities" />
+    ),
+  };
   const {hasFreeAutofixAccess, isLoading: isSetupLoading} = useOrganizationSeerSetup();
 
-  const hasSeatBasedSeer = organization.features.includes('seat-based-seer-enabled');
-  const hasCodeReviewBeta = organization.features.includes('code-review-beta');
+  const hasNewSeerPlan = orgHasNewSeerPlan(organization);
   const isSeerSupportedProvider = useIsSeerSupportedProvider();
 
   const {
@@ -56,11 +67,10 @@ export default function SeerAutomationSCMRequired() {
       ) ?? [],
   });
 
-  const isAutofixRoute = useMatches().some(
-    match =>
-      (match.handle as {seerSection?: string} | undefined)?.seerSection === 'autofix'
+  const seerSections = useMatches().map(
+    match => (match.handle as {seerSection?: string} | undefined)?.seerSection
   );
-  if (isAutofixRoute) {
+  if (seerSections.includes('autofix')) {
     if (isSetupLoading) {
       return <LoadingIndicator />;
     }
@@ -69,7 +79,7 @@ export default function SeerAutomationSCMRequired() {
     }
   }
 
-  if (!showNewSeer(organization) && !hasCodeReviewBeta) {
+  if (!showNewSeer(organization)) {
     return <Redirect to={normalizeUrl(`/settings/${organization.slug}/seer/`)} />;
   }
 
@@ -77,7 +87,7 @@ export default function SeerAutomationSCMRequired() {
     return <Redirect to={normalizeUrl(`/settings/${organization.slug}/seer/trial/`)} />;
   }
 
-  if (!hasSeatBasedSeer) {
+  if (!hasNewSeerPlan) {
     return <Outlet />;
   }
 
@@ -90,26 +100,29 @@ export default function SeerAutomationSCMRequired() {
   }
 
   if (!supportedIntegrations.length) {
+    // Token-billed orgs use Advanced settings without a repository, so we render the page
+    // and let it gate the settings that need one.
+    if (seerSections.includes('advanced') && isTokenBilledSeerEnabled(organization)) {
+      const context = {missingRepository: true} as const;
+      return <Outlet context={context} />;
+    }
     return (
       <Fragment>
         <SettingsPageHeader
           title={t('Connect a repository')}
-          subtitle={tct(
-            'Seer requires access to your source code. Seer includes [autofix:Autofix] and [code_review:Code Review]. Autofix will triage your Issues as they are created, and can automatically send them to a coding agent for Root Cause Analysis, Solution generation, and PR creation. Code Review will review your pull requests to detect issues before they happen. [docs:Read the docs] to learn what Seer can do.',
-            {
-              autofix: (
-                <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/seer/autofix/" />
-              ),
-              code_review: (
-                <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/seer/code-review/" />
-              ),
-              docs: (
-                <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/seer/#seer-capabilities" />
-              ),
-            }
-          )}
+          subtitle={
+            showAutomationSteps
+              ? tct(
+                  'Seer requires access to your source code. [autofix:Autofix] will triage your Issues as they are created, and can automatically send them to a coding agent for Root Cause Analysis, Solution generation, and PR creation. [docs:Read the docs] to learn what Seer can do.',
+                  subtitleLinks
+                )
+              : tct(
+                  'Seer requires access to your source code. [autofix:Autofix] uses your code to find the Root Cause of an issue, generate a Solution, and open a PR. [docs:Read the docs] to learn what Seer can do.',
+                  subtitleLinks
+                )
+          }
         />
-        <Container display="flex" padding="2xl" border="primary" radius="md">
+        <Container display="flex" padding="2xl" borderColor="primary" radius="md">
           <Flex flexGrow={1} justify="center">
             <Flex align="center" justify="center" gap="2xl">
               <Flex>

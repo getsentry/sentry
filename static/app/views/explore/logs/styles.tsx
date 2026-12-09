@@ -4,11 +4,11 @@ import styled from '@emotion/styled';
 
 import {Button} from '@sentry/scraps/button';
 import {Flex, type FlexProps, Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
 import {MultiHighlight} from 'sentry/components/highlight';
 import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
 import {Panel} from 'sentry/components/panels/panel';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import type {ColumnAlign} from 'sentry/components/tables/sortableHeaderCell';
 import {NumberContainer} from 'sentry/utils/discover/styles';
 import {unreachable} from 'sentry/utils/unreachable';
@@ -28,7 +28,7 @@ const StyledPanel = styled(Panel)`
   margin-bottom: 0;
 `;
 
-export const LogTableRow = styled(SimpleTable.Row)<LogTableRowProps>`
+export const LogTableRow = styled(Table.Row)<LogTableRowProps>`
   margin-right: -1rem;
   padding-right: 1rem;
 
@@ -153,9 +153,7 @@ export const LogAttributeTreeWrapper = styled('div')`
   border-bottom: 0px;
 `;
 
-export const LogTableBodyCell = styled(SimpleTable.RowCell)<{
-  reservePinGutter?: boolean;
-}>`
+export const LogTableBodyCell = styled(Table.RowCell)<{reservePinGutter?: boolean}>`
   /* Field renderers size their content to the cell, as in right-aligned numbers. */
   flex-direction: column;
   align-items: stretch;
@@ -195,7 +193,7 @@ export const LogErrorLabelCell = styled(LogTableBodyCell)`
   }
 `;
 
-export const LogTable = styled(SimpleTable, {
+export const LogTable = styled(Table, {
   shouldForwardProp: prop =>
     prop !== 'hideBorder' && prop !== 'minWidth' && prop !== 'timestampWidth',
 })<{minWidth: string; timestampWidth: number; hideBorder?: boolean}>`
@@ -213,7 +211,7 @@ export const LogTable = styled(SimpleTable, {
     `}
 `;
 
-export const LogTableBody = styled(SimpleTable.Body)<{
+export const LogTableBody = styled(Table.Body)<{
   disableBodyPadding?: boolean;
   showHeader?: boolean;
 }>`
@@ -237,7 +235,7 @@ export const LogTableBody = styled(SimpleTable.Body)<{
   min-height: 1px;
 `;
 
-export const LogDetailTableBodyCell = styled(SimpleTable.RowCell)`
+export const LogDetailTableBodyCell = styled(Table.RowCell)`
   flex-direction: column;
   align-items: stretch;
   padding: 0;
@@ -248,7 +246,7 @@ export const LogDetailTableBodyCell = styled(SimpleTable.RowCell)`
     padding: 0;
   }
 `;
-export const LogDetailTableActionsCell = styled(SimpleTable.RowCell)`
+export const LogDetailTableActionsCell = styled(Table.RowCell)`
   padding: ${p => p.theme.space.xs} ${p => p.theme.space.xl};
   min-height: 0px;
 
@@ -384,9 +382,7 @@ export const WrappingText = styled('div')<{wrapText?: boolean}>`
   text-overflow: ellipsis;
 `;
 
-export const AlignedCellContent = styled('div')<{
-  align?: 'left' | 'center' | 'right';
-}>`
+export const AlignedCellContent = styled('div')<{align?: 'left' | 'center' | 'right'}>`
   display: flex;
   align-items: center;
   flex-direction: row;
@@ -395,14 +391,12 @@ export const AlignedCellContent = styled('div')<{
   font-size: ${p => p.theme.font.size.sm};
 `;
 
-export const FirstTableHeadCell = styled(SimpleTable.HeaderCell)`
+export const FirstTableHeadCell = styled(Table.HeaderCell)`
   padding-right: ${p => p.theme.space.md};
   padding-left: ${p => p.theme.space.xl};
 `;
 
-export const LogTableHeadCell = styled(SimpleTable.HeaderCell)<{
-  reservePinGutter?: boolean;
-}>`
+export const LogTableHeadCell = styled(Table.HeaderCell)<{reservePinGutter?: boolean}>`
   ${p =>
     p.reservePinGutter &&
     css`
@@ -518,22 +512,6 @@ export function getLogColors(level: SeverityLevel, theme: Theme) {
   }
 }
 
-export const LogsSidebarCollapseButton = styled(Button)<{sidebarOpen: boolean}>`
-  ${p =>
-    p.sidebarOpen &&
-    css`
-      margin-left: -17px;
-      border-top-left-radius: 0;
-      border-bottom-left-radius: 0;
-
-      &::after {
-        border-left-color: ${p.theme.tokens.border.primary};
-        border-top-left-radius: 0;
-        border-bottom-left-radius: 0;
-      }
-    `}
-`;
-
 export const FloatingBackToTopContainer = styled('div')<{
   inReplay?: boolean;
   position?: 'absolute' | 'fixed';
@@ -557,9 +535,7 @@ export const FloatingBackToTopContainer = styled('div')<{
   }
 `;
 
-export const FloatingBottomContainer = styled('div')<{
-  tableWidth?: number;
-}>`
+export const FloatingBottomContainer = styled('div')<{tableWidth?: number}>`
   position: absolute;
   bottom: 0;
   width: ${p => (p.tableWidth ? `${p.tableWidth}px` : '100%')};

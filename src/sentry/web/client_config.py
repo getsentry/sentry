@@ -38,9 +38,14 @@ from sentry.types.cell import (
     find_all_multitenant_locality_names,
     find_all_signup_locality_names,
     get_cell_by_name,
-    get_global_directory,
     get_locality_by_name,
     get_locality_name_for_cell,
+)
+from sentry.users.api.parsers.display_preference import (
+    Theme,
+    ThemeVariantDark,
+    coerce_theme,
+    coerce_theme_variant_dark,
 )
 from sentry.users.models.user import User
 from sentry.users.services.user import UserSerializeType
@@ -68,7 +73,9 @@ def _get_support_mail() -> str | None:
 def _get_version_info() -> dict[str, str | bool]:
     current = sentry.VERSION
 
-    latest = options.get("sentry:latest_version") or current
+    latest = current
+    if settings.SENTRY_SELF_HOSTED:
+        latest = options.get("sentry:latest_version") or current
     upgrade_available = parse_version(latest) > parse_version(current)
     build = sentry.__build__ or current
 
@@ -81,6 +88,9 @@ def _get_version_info() -> dict[str, str | bool]:
 
 
 def _needs_upgrade() -> bool:
+    if not settings.SENTRY_SELF_HOSTED:
+        return False
+
     version_configured = options.get("sentry:version-configured")
     if not version_configured:
         # If we were never previously upgraded (being a new install)
@@ -163,12 +173,11 @@ def _resolve_last_org(
             return None
 
         if user_is_authenticated and user is not None:
-            org_context = organization_service.get_organization_by_slug(
+            org_context = organization_service.get_access_context_by_slug(
                 slug=last_org_slug,
                 only_visible=False,
                 user_id=user.id,
-                include_projects=False,
-                include_teams=False,
+                include_resource_ids=False,
             )
 
     has_org_access = bool(org_context and org_context.member)
@@ -196,6 +205,7 @@ class _ClientConfig:
             self.user = None
             self.session = None
 
+        self.org_context = org_context
         self.last_org = _resolve_last_org(request, self.session, self.user, org_context)
 
     @property
@@ -203,6 +213,37 @@ class _ClientConfig:
         if self.last_org is None:
             return None
         return self.last_org.slug
+
+    @cached_property
+    def _theme_variants_enabled(self) -> bool:
+        """Whether the page's organization has theme variants, as ThemeAndStyleProvider checks.
+
+        Django pages use the organization they render for, and the SPA's
+        `/api/client-config/` uses the last active one, which is the organization the SPA
+        preloads.
+        """
+        organization = self.org_context.organization if self.org_context else self.last_org
+        if organization is None:
+            return False
+        return features.has("organizations:theme-variants", organization, actor=self.user)
+
+    @cached_property
+    def color_scheme(self) -> Theme | None:
+        """The color scheme for `data-color-scheme` on <html>, or None to render no attribute."""
+        if not self._theme_variants_enabled:
+            return None
+        options = self.user_details["options"] if self.user_details else {}
+        return coerce_theme(options.get("theme"))
+
+    @cached_property
+    def theme_dark(self) -> ThemeVariantDark | None:
+        """The dark palette for `data-theme-dark` on <html>, or None for the default dark theme."""
+        if not self.user_details or not self._theme_variants_enabled:
+            return None
+        variant = coerce_theme_variant_dark(self.user_details["options"].get("themeVariantDark"))
+        if variant == "default":
+            return None
+        return variant
 
     @cached_property
     def customer_domain(self) -> Mapping[str, str] | None:
@@ -290,8 +331,8 @@ class _ClientConfig:
         region_url = None
         if self.last_org:
             if SiloMode.get_current_mode() == SiloMode.CONTROL:
-                organization_mapping = OrganizationMapping.objects.get(
-                    organization_id=self.last_org.id
+                organization_mapping = OrganizationMapping.objects.get_from_cache(
+                    organization_id=self.last_org.id, use_replica=True
                 )
                 region_url = generate_locality_url(
                     get_locality_name_for_cell(organization_mapping.cell_name)
@@ -304,14 +345,9 @@ class _ClientConfig:
         yield "sentryUrl", options.get("system.url-prefix")
 
         if self._is_superuser() and superuser.SUPERUSER_ORG_ID is not None:
-            org_context = organization_service.get_organization_by_id(
-                id=superuser.SUPERUSER_ORG_ID,
-                user_id=None,
-                include_projects=False,
-                include_teams=False,
-            )
-            if org_context and org_context.organization:
-                yield "superuserUrl", generate_organization_url(org_context.organization.slug)
+            organization = organization_service.get_org_by_id(id=superuser.SUPERUSER_ORG_ID)
+            if organization:
+                yield "superuserUrl", generate_organization_url(organization.slug)
 
     @cached_property
     def user_details(self) -> Mapping[str, Any] | None:
@@ -335,20 +371,6 @@ class _ClientConfig:
         if self._is_superuser():
             user_details["isSuperuser"] = self.user.is_superuser
         return user_details
-
-    @cached_property
-    def _member_locality_names(self) -> frozenset[str]:
-        # If the user is not authenticated they have no region membership
-        if not self.user or not self.user.id:
-            return frozenset()
-
-        cell_names = user_service.get_member_cell_names(user_id=self.user.id)
-        directory = get_global_directory()
-        return frozenset(
-            loc.name
-            for name in cell_names
-            if (loc := directory.get_locality_for_cell(name)) is not None
-        )
 
     @property
     def localities(self) -> list[Mapping[str, Any]]:
@@ -475,6 +497,8 @@ class _ClientConfig:
             # It should only be used on a fresh browser nav to a path where an
             # organization is not in context
             "lastOrganization": self.last_org_slug,
+            "colorScheme": self.color_scheme,
+            "themeDark": self.theme_dark,
             "languageCode": self.language_code,
             "cells": self.cells,
             "localities": self.localities,

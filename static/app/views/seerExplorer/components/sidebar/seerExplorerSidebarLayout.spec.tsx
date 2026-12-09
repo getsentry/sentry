@@ -27,14 +27,14 @@ const seerFeatures = ['seer-explorer'];
 const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer> = {
   sessionData: null,
   featureId: null,
+  billingFeature: null,
+  ownerOnly: true,
   isPolling: false,
   isError: false,
   hasSessionLoadError: false,
   errorStatusCode: undefined,
   isTimedOut: false,
   runId: null,
-  overrideBashModeEnabled: false,
-  overrideCodeModeEnable: 'off',
   hasSentInterrupt: false,
   sendMessage: jest.fn(),
   requestError: null,
@@ -42,8 +42,7 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   startNewSession: jest.fn(),
   interruptRun: jest.fn(),
   respondToUserInput: jest.fn(),
-  setOverrideBashModeEnabled: jest.fn(),
-  setOverrideCodeModeEnable: jest.fn(),
+  chatModelSelection: null,
 };
 
 // Non-zero size so the SplitPanel isn't gated out (jsdom reports 0×0). Wide
@@ -51,23 +50,29 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
 const CONTAINER_SIZE = {width: 1200, height: 800};
 // Too narrow for the app and Seer minimums side by side, so `auto` docks bottom.
 const NARROW_CONTAINER_SIZE = {width: 700, height: 800};
+// Narrower than the app's minimum width, like a phone in portrait.
+const PHONE_CONTAINER_SIZE = {width: 393, height: 615};
 
 function mockContainerSize(size: {height: number; width: number}) {
-  return jest.spyOn(useDimensionsModule, 'useDimensions').mockReturnValue(size);
+  return jest
+    .spyOn(useDimensionsModule, 'useDimensions')
+    .mockReturnValue({ref: jest.fn(), ...size});
 }
 
 // Drive matchMedia per-query so the short-landscape check can be toggled.
 function mockMatchMedia(matches: (query: string) => boolean) {
-  window.matchMedia = jest.fn().mockImplementation((query: string) => ({
-    matches: matches(query),
-    media: query,
-    onchange: null,
-    addListener: jest.fn(),
-    removeListener: jest.fn(),
-    addEventListener: jest.fn(),
-    removeEventListener: jest.fn(),
-    dispatchEvent: jest.fn(),
-  }));
+  window.matchMedia = jest
+    .fn()
+    .mockImplementation((query: string) => ({
+      matches: matches(query),
+      media: query,
+      onchange: null,
+      addListener: jest.fn(),
+      removeListener: jest.fn(),
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+      dispatchEvent: jest.fn(),
+    }));
 }
 
 // Orientation is driven by the measured split container width, so a "wide
@@ -171,8 +176,7 @@ describe('SeerExplorerSidebarLayout', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
-    // @ts-expect-error - cleaning up the PiP stub
-    delete window.documentPictureInPicture;
+    delete (window as {documentPictureInPicture?: unknown}).documentPictureInPicture;
   });
 
   it('renders content untouched (no split panel) when Seer Explorer is disabled', async () => {
@@ -202,7 +206,7 @@ describe('SeerExplorerSidebarLayout', () => {
     // jsdom reports 0×0 until measured; the routed app must still be in the tree.
     jest
       .spyOn(useDimensionsModule, 'useDimensions')
-      .mockReturnValue({width: 0, height: 0});
+      .mockReturnValue({ref: jest.fn(), width: 0, height: 0});
 
     renderSidebar(orgWithSidebar);
 
@@ -216,12 +220,12 @@ describe('SeerExplorerSidebarLayout', () => {
     // be preserved (the SplitPanel is always rendered, never swapped in).
     const dims = jest
       .spyOn(useDimensionsModule, 'useDimensions')
-      .mockReturnValue({width: 0, height: 0});
+      .mockReturnValue({ref: jest.fn(), width: 0, height: 0});
 
     const {rerender} = render(sidebarTree(), {organization: orgWithSidebar});
     const before = await screen.findByText('main app content');
 
-    dims.mockReturnValue(CONTAINER_SIZE);
+    dims.mockReturnValue({ref: jest.fn(), ...CONTAINER_SIZE});
     rerender(sidebarTree());
 
     expect(screen.getByText('main app content')).toBe(before);
@@ -292,7 +296,47 @@ describe('SeerExplorerSidebarLayout', () => {
     expect(splitOrientation()).toBe('horizontal');
   });
 
-  it('changes and persists the dock position via the dropdown', async () => {
+  it('docks Seer to the bottom on a phone-width viewport even when right is persisted', async () => {
+    // Narrower than the app's 480px minimum: a right dock would push Seer off-screen.
+    localStorage.setItem(POSITION_KEY, JSON.stringify('right'));
+    mockContainerSize(PHONE_CONTAINER_SIZE);
+
+    renderSidebar(orgWithSidebar);
+    await userEvent.click(screen.getByText('open-seer'));
+
+    expect(await screen.findByTestId('seer-explorer-input')).toBeInTheDocument();
+    expect(splitOrientation()).toBe('vertical');
+  });
+
+  it('opens Seer over the whole pane on a phone-width viewport', async () => {
+    mockContainerSize(PHONE_CONTAINER_SIZE);
+
+    renderSidebar(orgWithSidebar);
+    await userEvent.click(screen.getByText('open-seer'));
+    expect(await screen.findByTestId('seer-explorer-input')).toBeInTheDocument();
+
+    // The divider's value is the app pane's size.
+    expect(Number(screen.getByRole('separator').getAttribute('aria-valuenow'))).toBe(0);
+  });
+
+  it('does not persist Seer size from a resize on a phone-width viewport', async () => {
+    mockContainerSize(PHONE_CONTAINER_SIZE);
+    renderSidebar(orgWithSidebar);
+    await userEvent.click(screen.getByText('open-seer'));
+    const input = await screen.findByTestId('seer-explorer-input');
+    await waitFor(() => expect(input).toHaveFocus());
+
+    const separator = screen.getByRole('separator');
+    separator.focus();
+    await userEvent.keyboard('{ArrowDown}');
+
+    // The drag lands (the app pane grows), but the size saved for wider
+    // screens is left alone.
+    await waitFor(() => expect(Number(separator.getAttribute('aria-valuenow'))).toBe(10));
+    expect(localStorage.getItem('seer-explorer-sidebar-seer-size:bottom')).toBeNull();
+  });
+
+  it('changes and persists the dock position via Seer settings', async () => {
     const trackAnalyticsSpy = jest.spyOn(analytics, 'trackAnalytics');
     mockWideScreen(false); // auto → bottom
     renderSidebar(orgWithSidebar);
@@ -305,8 +349,8 @@ describe('SeerExplorerSidebarLayout', () => {
     // menu mid-interaction, dropping the selection.
     await waitFor(() => expect(input).toHaveFocus());
 
-    await userEvent.click(screen.getByRole('button', {name: 'Dock position'}));
-    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Right'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Seer settings'}));
+    await userEvent.click(await screen.findByRole('option', {name: 'Right'}));
 
     await waitFor(() => expect(splitOrientation()).toBe('horizontal'));
     await waitFor(() =>
@@ -407,10 +451,7 @@ describe('SeerExplorerSidebarLayout', () => {
 
     expect(await screen.findByTestId('seer-explorer-input')).toBeInTheDocument();
     await waitFor(() =>
-      expect(defaultHookReturn.sendMessage).toHaveBeenCalledWith(
-        'find the bug',
-        expect.any(Number)
-      )
+      expect(defaultHookReturn.sendMessage).toHaveBeenCalledWith('find the bug')
     );
   });
 
@@ -468,14 +509,16 @@ describe('SeerExplorerSidebarLayout', () => {
 
   it('tracks picture-in-picture open analytics when selecting Windowed', async () => {
     const trackAnalyticsSpy = jest.spyOn(analytics, 'trackAnalytics');
-    const requestWindow = jest.fn().mockResolvedValue({
-      document: document.implementation.createHTMLDocument('pip'),
-      close: jest.fn(),
-      focus: jest.fn(),
-      addEventListener: jest.fn(),
-      removeEventListener: jest.fn(),
-      closed: false,
-    });
+    const requestWindow = jest
+      .fn()
+      .mockResolvedValue({
+        document: document.implementation.createHTMLDocument('pip'),
+        close: jest.fn(),
+        focus: jest.fn(),
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+        closed: false,
+      });
     Object.defineProperty(window, 'documentPictureInPicture', {
       configurable: true,
       writable: true,
@@ -488,8 +531,8 @@ describe('SeerExplorerSidebarLayout', () => {
     const input = await screen.findByTestId('seer-explorer-input');
     await waitFor(() => expect(input).toHaveFocus());
 
-    await userEvent.click(screen.getByRole('button', {name: 'Dock position'}));
-    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Windowed'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Seer settings'}));
+    await userEvent.click(await screen.findByRole('option', {name: 'Windowed'}));
 
     await waitFor(() => expect(requestWindow).toHaveBeenCalled());
     await waitFor(() =>
@@ -686,8 +729,8 @@ describe('SeerExplorerSidebarLayout', () => {
       // Opening focuses the input; wait for it so the focus move can't close the menu below.
       await waitFor(() => expect(input).toHaveFocus());
 
-      await userEvent.click(screen.getByRole('button', {name: 'Dock position'}));
-      await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Windowed'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Seer settings'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'Windowed'}));
       await waitFor(() => expect(splitOrientation()).toBeUndefined());
       expect(router.location.query.explorerRunId).toBe('99');
 

@@ -1,13 +1,12 @@
-import {Fragment} from 'react';
-import styled from '@emotion/styled';
 import {IconInfo} from '@sentry/icons/info';
+import {IconPause} from '@sentry/icons/pause';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
-import {Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -15,6 +14,7 @@ import {Placeholder} from 'sentry/components/placeholder';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 
+import {displayPrice, displayPriceWithCents} from 'getsentry/utils/billing';
 import {SubscriptionHeaderCard} from 'getsentry/views/subscriptionPage/headerCards/subscriptionHeaderCard';
 import {openSeerAutoTopUpModal} from 'getsentry/views/subscriptionPage/seerWallet/autoTopUpModal';
 import {
@@ -23,6 +23,14 @@ import {
   type SeerWalletAutoTopUp,
   type SeerWalletBalance,
 } from 'getsentry/views/subscriptionPage/seerWallet/seerWalletOptions';
+
+/**
+ * The card shows credits as dollars at one cent per credit. Members without
+ * `org:billing` don't get the credit price, so it can't come from the wallet.
+ */
+function creditsToCents(credits: number) {
+  return credits;
+}
 
 export function SeerWalletCard({organization}: {organization: Organization}) {
   const balanceQuery = useQuery(seerWalletBalanceOptions(organization));
@@ -39,69 +47,86 @@ export function SeerWalletCard({organization}: {organization: Organization}) {
   const wallet = balanceQuery.data;
   const autoTopUp = autoTopUpQuery.data;
   const isPaused = wallet.balance <= 0;
-  const totalCredits = wallet.included.total + wallet.purchased.total;
-  const {creditPriceCents} = wallet;
-  // The wallet only includes credit pricing for billing roles, and this card is only
-  // rendered for them.
-  if (creditPriceCents === undefined) {
-    return <SeerWalletError />;
-  }
+  // Once purchased credits are gone and nothing will buy more, the balance is
+  // just the month's included credits, so the card counts against those.
+  const hasPurchasedCredits = wallet.purchased.remaining > 0 || autoTopUp.enabled;
 
   const openModal = () =>
-    openSeerAutoTopUpModal({
-      organization,
-      autoTopUp,
-      creditPriceCents,
-      purchasedExpiresAt: wallet.purchased.expiresAt,
-    });
+    openSeerAutoTopUpModal({organization, source: 'subscription_page'});
 
   return (
     <SubscriptionHeaderCard
       sections={[
-        <Flex key="title" justify="between" align="center" width="100%" gap="sm">
+        <Flex key="title" justify="between" align="center" width="100%" gap="xs">
           <SeerTitle />
-          <AutoTopUpStatus isPaused={isPaused} autoTopUpEnabled={autoTopUp.enabled} />
+          {isPaused && <PausedTag wallet={wallet} autoTopUp={autoTopUp} />}
         </Flex>,
-        <Stack key="balance" gap="sm">
-          <Text size="xl" bold>
-            {wallet.balance.toLocaleString()}
+        <Stack key="balance" gap="xs">
+          <Text size="xl" density="compressed" bold>
+            {displayPriceWithCents({cents: creditsToCents(wallet.balance)})}
           </Text>
-          <Flex align="center" gap="xs">
-            <Text variant="muted">
-              {tct('of [totalCredits] credits available', {
-                totalCredits: totalCredits.toLocaleString(),
-              })}
+          {hasPurchasedCredits ? (
+            <Flex align="center" gap="xs">
+              <Text size="sm" variant="muted">
+                {t('remaining')}
+              </Text>
+              <Tooltip maxWidth={240} title={<CreditBreakdown wallet={wallet} />}>
+                <Flex align="center" aria-label={t('Credit breakdown')}>
+                  <IconInfo size="xs" variant="muted" />
+                </Flex>
+              </Tooltip>
+            </Flex>
+          ) : (
+            <Text size="sm" variant="muted">
+              {wallet.included.resetsAt
+                ? tct('of [total] remaining • Resets [date]', {
+                    total: displayPrice({cents: creditsToCents(wallet.included.total)}),
+                    date: moment(wallet.included.resetsAt).format('MMM D'),
+                  })
+                : tct('of [total] remaining', {
+                    total: displayPrice({cents: creditsToCents(wallet.included.total)}),
+                  })}
             </Text>
-            <Tooltip
-              maxWidth={240}
-              title={
-                <CreditBreakdown
-                  wallet={wallet}
-                  autoTopUp={autoTopUp}
-                  creditPriceCents={creditPriceCents}
-                />
-              }
-            >
-              <Flex align="center" aria-label={t('Credit breakdown')}>
-                <IconInfo size="xs" variant="muted" />
-              </Flex>
-            </Tooltip>
-          </Flex>
+          )}
         </Stack>,
-        autoTopUp.enabled ? (
-          <Button key="action" size="xs" onClick={openModal}>
-            {t('Edit')}
-          </Button>
-        ) : (
-          <Button
-            key="action"
-            size="xs"
-            variant={isPaused ? 'primary' : 'secondary'}
-            onClick={openModal}
-          >
-            {t('Turn on auto-reload')}
-          </Button>
-        ),
+        <Flex
+          key="auto-load"
+          justify="between"
+          align="center"
+          gap="lg"
+          width="100%"
+          paddingTop="lg"
+          borderTopColor="secondary"
+        >
+          <Stack gap="2xs">
+            <Text size="xs" bold>
+              {autoTopUp.enabled ? t('Auto-reload • On') : t('Auto-reload • Off')}
+            </Text>
+            <Text size="xs" variant="muted">
+              {autoTopUp.enabled
+                ? tct('Adds [amount] when at or below [threshold]', {
+                    amount: displayPrice({cents: creditsToCents(autoTopUp.topUpCredits)}),
+                    threshold: displayPrice({
+                      cents: creditsToCents(autoTopUp.thresholdCredits),
+                    }),
+                  })
+                : t('Buy more credit when you run low')}
+            </Text>
+          </Stack>
+          {autoTopUp.enabled ? (
+            <Button size="xs" onClick={openModal}>
+              {t('Manage')}
+            </Button>
+          ) : (
+            <Button
+              size="xs"
+              variant={isPaused ? 'primary' : 'secondary'}
+              onClick={openModal}
+            >
+              {t('Set up')}
+            </Button>
+          )}
+        </Flex>,
       ]}
     />
   );
@@ -113,7 +138,7 @@ function SeerWalletError() {
       sections={[
         <SeerTitle key="title" />,
         <Text key="error" variant="muted">
-          {t('Unable to load your Seer credits.')}
+          {t('Unable to load your Seer credit.')}
         </Text>,
       ]}
     />
@@ -123,139 +148,70 @@ function SeerWalletError() {
 function SeerTitle() {
   return (
     <Flex align="center" gap="sm">
-      <IconSeer />
-      <Heading as="h2" size="lg">
+      <IconSeer size="sm" />
+      <Heading as="h2" size="md">
         {t('Seer')}
       </Heading>
     </Flex>
   );
 }
 
-function AutoTopUpStatus({
-  isPaused,
-  autoTopUpEnabled,
-}: {
-  autoTopUpEnabled: boolean;
-  isPaused: boolean;
-}) {
-  if (isPaused) {
-    return <Tag variant="warning">{t('Paused')}</Tag>;
-  }
-  if (autoTopUpEnabled) {
-    return <Tag variant="success">{t('Auto-reload on')}</Tag>;
-  }
-  return <Tag variant="muted">{t('Auto-reload off')}</Tag>;
-}
-
-function CreditBreakdown({
+function PausedTag({
   wallet,
   autoTopUp,
-  creditPriceCents,
 }: {
   autoTopUp: SeerWalletAutoTopUp;
-  creditPriceCents: number;
   wallet: SeerWalletBalance;
 }) {
-  const {included, purchased} = wallet;
-  const showPurchased = purchased.total > 0 || autoTopUp.enabled;
+  // With auto-reload on, an empty wallet means the daily usage limit stopped the
+  // auto-reloads, so Seer resumes the next day rather than when included credits reset.
+  const resumesAt = autoTopUp.enabled ? null : wallet.included.resetsAt;
 
   return (
-    <Stack gap="md" width="216px" align="stretch">
-      <Flex justify="between" gap="md">
-        <Text size="sm" bold>
-          {t('Included')}
+    <Tag variant="danger" icon={<IconPause />}>
+      {resumesAt
+        ? tct('Paused until [date]', {date: moment(resumesAt).format('MMM D')})
+        : t('Paused')}
+    </Tag>
+  );
+}
+
+function CreditBreakdown({wallet}: {wallet: SeerWalletBalance}) {
+  const {included, purchased} = wallet;
+
+  return (
+    <Stack gap="lg">
+      <Stack gap="xs">
+        <Text size="sm" align="left" bold>
+          {tct('[remaining] of included credit remaining', {
+            remaining: displayPriceWithCents({cents: creditsToCents(included.remaining)}),
+          })}
         </Text>
         {included.resetsAt && (
-          <Text size="sm" variant="muted">
-            {tct('Resets [date]', {date: moment(included.resetsAt).format('MMM D')})}
+          <Text size="sm" align="left" variant="muted">
+            {tct('Resets to [total] on [date]', {
+              total: displayPrice({cents: creditsToCents(included.total)}),
+              date: moment(included.resetsAt).format('MMM D'),
+            })}
           </Text>
         )}
-      </Flex>
-      <Stack gap="sm">
-        <CreditMeter remaining={included.remaining} total={included.total} />
-        <Flex justify="between" gap="md">
-          <Text size="sm">
-            {tct('[remaining] remaining', {
-              remaining: Math.max(included.remaining, 0).toLocaleString(),
-            })}
-          </Text>
-          <Text size="sm">{included.total.toLocaleString()}</Text>
-        </Flex>
       </Stack>
-      {showPurchased && (
-        <Fragment>
-          <Flex justify="between" gap="md" paddingTop="lg" borderTop="muted">
-            <Text size="sm" bold>
-              {t('Purchased')}
-            </Text>
-            {purchased.expiresAt && (
-              <Text size="sm" variant="muted">
-                {tct('Expires [date]', {
-                  date: moment(purchased.expiresAt).format('MMM D, YYYY'),
-                })}
-              </Text>
-            )}
-          </Flex>
-          <Text size="sm" align="left">
-            {tct('[remaining] remaining', {
-              remaining: purchased.remaining.toLocaleString(),
+      <Stack gap="xs">
+        <Text size="sm" align="left" bold>
+          {tct('[remaining] of purchased credit remaining', {
+            remaining: displayPriceWithCents({
+              cents: creditsToCents(purchased.remaining),
+            }),
+          })}
+        </Text>
+        {purchased.expiresAt && (
+          <Text size="sm" align="left" variant="muted">
+            {tct('Expires on [date]', {
+              date: moment(purchased.expiresAt).format('MMM D, YYYY'),
             })}
           </Text>
-          {autoTopUp.enabled && (
-            <Grid columns="1fr auto" gap="sm md" paddingLeft="md" borderLeft="primary">
-              <Text size="sm" align="left">
-                {t('If credits fall below')}
-              </Text>
-              <Text size="sm" align="right">
-                {autoTopUp.thresholdCredits.toLocaleString()}
-              </Text>
-              <Text size="sm" align="left">
-                {t('Reload amount')}
-              </Text>
-              <Text size="sm" align="right">
-                {autoTopUp.topUpCredits.toLocaleString()}
-              </Text>
-              <Text size="sm" align="left">
-                {t('Up to a maximum of')}
-              </Text>
-              <Text size="sm" align="right">
-                {tct('[credits] / day', {
-                  credits: Math.floor(
-                    autoTopUp.dailySpendCapCents / creditPriceCents
-                  ).toLocaleString(),
-                })}
-              </Text>
-            </Grid>
-          )}
-        </Fragment>
-      )}
+        )}
+      </Stack>
     </Stack>
   );
 }
-
-function CreditMeter({remaining, total}: {remaining: number; total: number}) {
-  const percent = total > 0 ? Math.min(Math.max(remaining / total, 0), 1) * 100 : 0;
-  return (
-    <MeterTrack
-      role="meter"
-      aria-valuenow={Math.max(remaining, 0)}
-      aria-valuemin={0}
-      aria-valuemax={total}
-    >
-      <MeterFill percent={percent} />
-    </MeterTrack>
-  );
-}
-
-const MeterTrack = styled('div')`
-  height: 5px;
-  border-radius: 100px;
-  overflow: hidden;
-  background: ${p => p.theme.tokens.graphics.neutral.muted};
-`;
-
-const MeterFill = styled('div')<{percent: number}>`
-  height: 100%;
-  width: ${p => p.percent}%;
-  background: ${p => p.theme.tokens.graphics.success.vibrant};
-`;

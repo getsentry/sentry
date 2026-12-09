@@ -27,13 +27,16 @@ from sentry.notifications.platform.types import (
     ParagraphSection,
     PlainTextBlock,
 )
+from sentry.sentry_apps.services.app import app_service
 from sentry.types.activity import SEER_ACTIVITY_TYPES, ActivityType
+from sentry.users.services.user.model import RpcUser
 from sentry.users.services.user.service import user_service
 from sentry.utils import metrics
 from sentry.utils.email import group_id_to_email
 from sentry.utils.email.address import get_from_email_domain
 from sentry.utils.http import absolute_uri
 from sentry.utils.strings import is_valid_dot_atom
+from sentry.utils.urls import add_params_to_url
 from sentry.workflow_engine.models import Workflow
 
 logger = logging.getLogger(__name__)
@@ -139,6 +142,17 @@ class AssignedNotificationData(ActivityNotificationData):
     assignee_label: str
     assignee_url: str | None = None
     is_automated: bool = False
+
+
+def get_activity_user_name(user: RpcUser, organization_id: int) -> str | None:
+    if not user.is_sentry_app:
+        return user.get_display_name()
+    # A Sentry App acts through a proxy user whose display name is a long generated
+    # email, so name the app instead.
+    installation = app_service.find_installation_by_proxy_user(
+        proxy_user_id=user.id, organization_id=organization_id
+    )
+    return installation.sentry_app.name if installation else None
 
 
 def build_subject_prefix(data: ActivityNotificationData) -> NotificationTextBlock:
@@ -249,8 +263,16 @@ def build_activity_email_headers(
 
 
 def build_activity_notification_data(
-    activity: Activity, *, target: NotificationTarget, workflow_id: int | None = None
+    activity: Activity,
+    *,
+    target: NotificationTarget,
+    workflow_id: int | None = None,
+    inbox_url: str | None = None,
 ) -> ActivityNotificationData:
+    """
+    With an inbox URL, the notification links to the event in the inbox and to inbox
+    notification settings instead of to the issue and workflow notification settings.
+    """
     from sentry.integrations.messaging.message_builder import (
         build_attachment_text,
         build_attachment_title,
@@ -300,6 +322,8 @@ def build_activity_notification_data(
                     }
                 ),
             )
+    if inbox_url is not None:
+        issue_url = add_params_to_url(inbox_url, {"referrer": ACTIVITY_NOTIFICATION_REFERRER})
 
     action_data = dict(
         source=source,
@@ -339,7 +363,7 @@ def build_activity_notification_data(
     }:
         # Note: This is NOT backwards, a Workflow model comes from the workflow engine, powering alerts
         # The category of 'workflow' refers to subscribers to issues, which don't come from alerts.
-        notification_category = "alerts" if workflow else "workflow"
+        notification_category = "inbox" if inbox_url else ("alerts" if workflow else "workflow")
         action_data.update(
             {
                 "user_settings_url": organization.absolute_url(
@@ -349,10 +373,11 @@ def build_activity_notification_data(
             }
         )
 
-    if activity.user_id:
-        user = user_service.get_user(user_id=activity.user_id)
-        if user:
-            action_data["activity_user_name"] = user.get_display_name()
+    user = user_service.get_user(user_id=activity.user_id) if activity.user_id else None
+    if user:
+        action_data["activity_user_name"] = get_activity_user_name(
+            user=user, organization_id=organization.id
+        )
 
     match activity.type:
         case ActivityType.SET_RESOLVED_IN_COMMIT.value:
@@ -389,21 +414,11 @@ def build_activity_notification_data(
             if assignee_email:
                 assignee_url = f"mailto:{assignee_email}"
 
-            # Check if this is an automated assignment from a Sentry App
-            if activity.user_id:
-                user = user_service.get_user(user_id=activity.user_id)
-                if user and user.is_sentry_app:
-                    return AssignedNotificationData(
-                        **action_data,
-                        assignee_label=assignee_label,
-                        assignee_url=assignee_url,
-                        is_automated=True,
-                    )
-
             return AssignedNotificationData(
                 **action_data,
                 assignee_label=assignee_label,
                 assignee_url=assignee_url,
+                is_automated=bool(user and user.is_sentry_app),
             )
         case _:
             return ActivityNotificationData(**action_data)

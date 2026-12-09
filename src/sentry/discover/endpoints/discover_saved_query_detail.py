@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import READ_ONLY_METHODS, cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.serializers import serialize
@@ -75,6 +75,7 @@ class DiscoverSavedQueryDetailEndpoint(DiscoverSavedQueryBase):
         "GET": ApiPublishStatus.PUBLIC,
         "PUT": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset({"PUT"})
 
     def has_feature(self, organization: Organization, request: Request) -> bool:
@@ -201,12 +202,21 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 
+class DiscoverSavedQueryVisitPermission(DiscoverSavedQueryPermission):
+    # Anyone who can read a saved query can record a visit to it. A visit only updates
+    # metadata (visit count and last visited times), not the query itself. Only the UI
+    # records visits, so the endpoint accepts saved_query:read alone; every role grants it.
+    scope_map = {"POST": ["saved_query:read"]}
+
+
 @extend_schema(tags=["Discover"])
 @cell_silo_endpoint
 class DiscoverSavedQueryVisitEndpoint(DiscoverSavedQueryBase):
     publish_status = {
         "POST": ApiPublishStatus.PRIVATE,
     }
+    permission_classes = (DiscoverSavedQueryVisitPermission,)
+    read_only_methods = READ_ONLY_METHODS | {"POST"}
 
     def has_feature(self, organization: Organization, request: Request) -> bool:
         return features.has("organizations:discover-query", organization, actor=request.user)
@@ -235,7 +245,7 @@ class DiscoverSavedQueryVisitEndpoint(DiscoverSavedQueryBase):
 
         self.check_object_permissions(request, query)
 
-        query.visits = cast(int, F("visits") + 1)
+        query.visits = F("visits") + 1
         query.last_visited = timezone.now()
         query.save(update_fields=["visits", "last_visited"])
 

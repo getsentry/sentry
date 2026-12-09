@@ -128,12 +128,6 @@ describe('Discover > ChartFooter', () => {
           onIntervalChange={() => {}}
           topEvents="5"
           eventView={queryEventView}
-          droppedDataLayer={{
-            dataset: DiscoverDatasets.ERRORS,
-            hasDroppedData: true,
-            showDroppedData: hasFilterNote,
-            onChange: () => {},
-          }}
           droppedDataFilterNote={
             hasFilterNote ? {dataset: DiscoverDatasets.ERRORS} : undefined
           }
@@ -144,15 +138,13 @@ describe('Discover > ChartFooter', () => {
     it('notes that dropped errors ignore the search', () => {
       renderFooter(true);
 
-      expect(
-        screen.getByText('Dropped errors are not filtered by search')
-      ).toBeInTheDocument();
+      expect(screen.getByText('Dropped errors ignore filters')).toBeInTheDocument();
     });
 
     it('omits the note without a filter note', () => {
       renderFooter(false);
 
-      expect(screen.queryByText(/are not filtered by/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Dropped errors ignore/)).not.toBeInTheDocument();
     });
   });
 });

@@ -18,7 +18,7 @@ import {
 import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {
@@ -28,12 +28,12 @@ import {
 import {joinTeamPromise, leaveTeamPromise} from 'sentry/actionCreators/teams';
 import {hasEveryAccess} from 'sentry/components/acl/access';
 import {EmptyMessage} from 'sentry/components/emptyMessage';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TeamRoleColumnLabel} from 'sentry/components/teamRoleUtils';
 import {t} from 'sentry/locale';
 import type {Member, Organization, Team, TeamMember} from 'sentry/types/organization';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
@@ -66,10 +66,7 @@ function getTeamMembersApiOptions({
     '/teams/$organizationIdOrSlug/$teamIdOrSlug/members/',
     {
       path: {organizationIdOrSlug: organization.slug, teamIdOrSlug: teamId},
-      query: {
-        cursor: cursor ?? undefined,
-        query: query ?? undefined,
-      },
+      query: {cursor: cursor ?? undefined, query: query ?? undefined},
       staleTime: 30_000,
     }
   );
@@ -202,10 +199,7 @@ export default function TeamMembers() {
   const api = useApi({persistInFlight: true});
   const queryClient = useQueryClient();
   const organization = useOrganization();
-  const [{cursor, query}] = useQueryStates({
-    cursor: parseAsString,
-    query: parseAsString,
-  });
+  const [{cursor, query}] = useQueryStates({cursor: parseAsString, query: parseAsString});
   const {team} = useTeamDetailsOutlet();
 
   const {
@@ -267,10 +261,7 @@ export default function TeamMembers() {
             },
           }
         ),
-        {
-          method: 'PUT',
-          data: {teamRole: newRole},
-        }
+        {method: 'PUT', data: {teamRole: newRole}}
       );
     },
     onSuccess: (_data, variables) => {
@@ -287,10 +278,7 @@ export default function TeamMembers() {
             ...existingData,
             json: existingData.json.map(member => {
               if (member.id === variables.memberId) {
-                return {
-                  ...member,
-                  teamRole: variables.newRole,
-                };
+                return {...member, teamRole: variables.newRole};
               }
 
               return member;
@@ -322,10 +310,7 @@ export default function TeamMembers() {
           if (!existingData) {
             return existingData;
           }
-          return {
-            ...existingData,
-            json: existingData.json.concat([orgMember]),
-          };
+          return {...existingData, json: existingData.json.concat([orgMember])};
         }
       );
       toast.success(t('Successfully added member to team.'));
@@ -354,10 +339,10 @@ export default function TeamMembers() {
 
   const renderMembers = () => {
     if (isTeamMembersError) {
-      return <SimpleTable.Error onRetry={refetchTeamMembers} />;
+      return <Table.Error onRetry={refetchTeamMembers} />;
     }
     if (isTeamMembersLoading) {
-      return <SimpleTable.Loading />;
+      return <Table.Loading />;
     }
     if (teamMembers.length) {
       return teamMembers.map(member => {
@@ -376,11 +361,11 @@ export default function TeamMembers() {
       });
     }
     return (
-      <SimpleTable.Empty>
+      <Table.Empty>
         <EmptyMessage icon={<IconUser />} size="lg">
           {t('This team has no members')}
         </EmptyMessage>
-      </SimpleTable.Empty>
+      </Table.Empty>
     );
   };
 
@@ -394,16 +379,16 @@ export default function TeamMembers() {
         team={team}
       />
 
-      <SimpleTable
+      <Table
         aria-label={t('Members')}
         columns={COLUMNS}
         scrollable
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Members')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Members')}</Table.HeaderCell>
+            <Table.HeaderCell>
               <TeamRoleColumnLabel />
-            </SimpleTable.HeaderCell>
+            </Table.HeaderCell>
             <Flex as="th" role="columnheader" align="center" justify="end" padding="0 xl">
               <AddMemberDropdown
                 teamMembers={teamMembers}
@@ -415,12 +400,12 @@ export default function TeamMembers() {
                 onAddMember={handleAddTeamMember}
               />
             </Flex>
-          </SimpleTable.HeaderRow>
+          </Table.HeaderRow>
         }
       >
         {renderMembers()}
-      </SimpleTable>
-      <Pagination pageLinks={teamMembersPageLinks} />
+      </Table>
+      <Pagination {...getPaginationProps(teamMembersPageLinks)} />
     </Fragment>
   );
 }

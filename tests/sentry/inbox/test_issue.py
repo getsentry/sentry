@@ -1,29 +1,39 @@
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from django.db import IntegrityError, router, transaction
 
+from sentry.auth.access import from_member
+from sentry.inbox.event_data import InboxEventData
 from sentry.inbox.issue import (
     ISSUE,
+    ISSUE_USER_ASSIGNED,
     IssueAssignedData,
     IssueMentionedData,
     IssuePRReadyForReviewData,
+    IssueSubject,
 )
 from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_type_registry
-from sentry.inbox.types import InboxEventData
+from sentry.inbox.types import InboxActor
 from sentry.issues.comments import create_comment, update_comment
 from sentry.models.activity import Activity, ActivityIntegration
+from sentry.models.group import Group
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.grouphistory import GroupHistory, GroupHistoryStatus
 from sentry.models.groupowner import GroupOwnerType
+from sentry.models.organizationmember import OrganizationMember
 from sentry.notifications.models.inboxitem import InboxItem
 from sentry.notifications.models.inboxitemevent import InboxActorType, InboxItemEvent
+from sentry.notifications.platform.inbox import create_inbox_items
 from sentry.notifications.types import NotificationSettingEnum
 from sentry.seer.entrypoints.operator import record_seer_activity
 from sentry.sentry_apps.event_types import SentryAppEventType
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.types.activity import ActivityType
+from sentry.workflow_engine.models import Action
+from sentry.workflow_engine.types import UnsupportedActionEvent, WorkflowEventData
 
 
 class IssueItemTypeTest(TestCase):
@@ -34,9 +44,9 @@ class IssueItemTypeTest(TestCase):
         assert ISSUE.get_subject_id(group) == str(group.id)
         assert ISSUE.get_organization_id(group) == self.organization.id
 
-    def test_titles(self) -> None:
-        first = self.create_group(project=self.project, data={"title": "First issue"})
-        second = self.create_group(project=self.project, data={"title": "Second issue"})
+    def test_subjects(self) -> None:
+        project = self.create_project(slug="test-project")
+        first = self.create_group(project=project, short_id=1, data={"title": "First issue"})
         other = self.create_group(
             project=self.create_project(organization=self.create_organization()),
             data={"title": "Other organization"},
@@ -46,19 +56,89 @@ class IssueItemTypeTest(TestCase):
         deleted.delete()
 
         with self.assertNumQueries(1):
-            titles = ISSUE.get_titles(
+            subjects = ISSUE.get_subjects(
                 organization=self.organization,
-                subject_ids=[str(first.id), str(second.id), str(other.id), deleted_id, "invalid"],
+                subject_ids=[str(first.id), str(other.id), deleted_id, "invalid"],
             )
 
-        assert titles == {str(first.id): "First issue", str(second.id): "Second issue"}
+        assert subjects == {
+            str(first.id): IssueSubject(
+                id=first.id,
+                title="First issue",
+                short_id="TEST-PROJECT-1",
+                project_id=project.id,
+                project_slug="test-project",
+            ),
+        }
+
+    def test_subject_serialize(self) -> None:
+        subject = IssueSubject(
+            id=1, title="First issue", short_id="WEB-1", project_id=2, project_slug="web"
+        )
+
+        assert subject.serialize() == {
+            "id": "1",
+            "type": "issue",
+            "title": "First issue",
+            "metadata": {"shortId": "WEB-1", "project": {"id": "2", "slug": "web"}},
+        }
 
     def test_url(self) -> None:
         organization = self.organization
-        expected = organization.absolute_url(f"/organizations/{organization.slug}/issues/123/")
+        expected = organization.absolute_url(f"/organizations/{organization.slug}/inbox/issue/123/")
 
         with self.assertNumQueries(0):
             assert ISSUE.get_url(organization=organization, subject_id="123") == expected
+
+    def test_filter_recipients_matches_project_access(self) -> None:
+        team_member = self.create_user()
+        self.create_member(organization=self.organization, user=team_member, teams=[self.team])
+        manager = self.create_user()
+        self.create_member(organization=self.organization, user=manager, role="manager")
+        outsider = self.create_user()
+        self.create_member(organization=self.organization, user=outsider)
+        other_team_member = self.create_user()
+        self.create_member(
+            organization=self.organization,
+            user=other_team_member,
+            teams=[self.create_team(organization=self.organization)],
+        )
+        users = [team_member, manager, outsider, other_team_member]
+        group = self.create_group(project=self.project)
+
+        for open_membership in (False, True):
+            self.organization.flags.allow_joinleave = open_membership
+            self.organization.save()
+            group = Group.objects.get(id=group.id)
+            with self.subTest(open_membership=open_membership):
+                expected = {
+                    user.id
+                    for user in users
+                    if from_member(
+                        OrganizationMember.objects.get(
+                            organization=self.organization, user_id=user.id
+                        )
+                    ).has_project_access(group.project)
+                }
+                assert (
+                    set(
+                        ISSUE.filter_recipients(subject=group, user_ids=[user.id for user in users])
+                    )
+                    == expected
+                )
+                assert expected == (
+                    {user.id for user in users} if open_membership else {team_member.id, manager.id}
+                )
+
+    def test_event_urls_link_to_activity(self) -> None:
+        subject_url = ISSUE.get_url(organization=self.organization, subject_id="123")
+
+        for data in (
+            IssueAssignedData(assignment_source=None, activity_id=456),
+            IssueMentionedData(comment_id=456),
+            IssuePRReadyForReviewData(activity_id=456, pr_urls=[], seer_run_id=1),
+        ):
+            assert data.get_url(subject_url) == f"{subject_url}#activity-456"
 
 
 @pytest.mark.parametrize(
@@ -103,7 +183,11 @@ class IssueProducerRecordingTest(TestCase):
         assert event.inbox_item.user_id == assignee.id
         assert event.inbox_item.organization_id == self.organization.id
         assert event.inbox_item.subject_id == str(self.group.id)
-        assert event.data == {"summary": "Assigned to you", "assignment_source": None}
+        activity = Activity.objects.get(group=self.group, type=ActivityType.ASSIGNED.value)
+        assert event.data == {
+            "activity_id": activity.id,
+            "assignment_source": None,
+        }
         assert event.actor_type == InboxActorType.USER
         assert event.actor_id == self.user.id
         assert (
@@ -125,7 +209,45 @@ class IssueProducerRecordingTest(TestCase):
         event = InboxItemEvent.objects.get()
         assert event.type == "issue.team_assigned"
         assert event.inbox_item.user_id == teammate.id
-        assert event.data == {"summary": "Assigned to your team", "assignment_source": None}
+        activity = Activity.objects.get(group=self.group, type=ActivityType.ASSIGNED.value)
+        assert event.data == {
+            "activity_id": activity.id,
+            "assignment_source": None,
+        }
+
+    def test_reassignment_records_a_new_event(self) -> None:
+        assignee = self.create_user()
+        self.create_member(organization=self.organization, user=assignee)
+        GroupAssignee.objects.assign(self.group, assignee, acting_user=self.user)
+        GroupAssignee.objects.deassign(self.group, acting_user=self.user)
+        GroupAssignee.objects.assign(self.group, assignee, acting_user=self.user)
+
+        events = list(InboxItemEvent.objects.order_by("id"))
+        activities = list(
+            Activity.objects.filter(group=self.group, type=ActivityType.ASSIGNED.value).order_by(
+                "id"
+            )
+        )
+        assert len(events) == 2
+        assert [event.data["activity_id"] for event in events] == [
+            activity.id for activity in activities
+        ]
+
+    def test_replaying_assignment_does_not_record_another_event(self) -> None:
+        assignee = self.create_user()
+        self.create_member(organization=self.organization, user=assignee)
+        GroupAssignee.objects.assign(self.group, assignee, acting_user=self.user)
+        activity = Activity.objects.get(group=self.group, type=ActivityType.ASSIGNED.value)
+
+        create_inbox_items(
+            event_type=ISSUE_USER_ASSIGNED,
+            subject=self.group,
+            data=IssueAssignedData(activity_id=activity.id, assignment_source=None),
+            user_ids=[assignee.id],
+            actor=InboxActor.user(self.user.id),
+        )
+
+        assert InboxItemEvent.objects.count() == 1
 
     def test_assignment_integrations(self) -> None:
         for integration in ActivityIntegration:
@@ -179,12 +301,11 @@ class IssueProducerRecordingTest(TestCase):
         assert note is not None
         event = InboxItemEvent.objects.get(type="issue.user_mentioned")
         assert event.inbox_item.user_id == mentioned.id
-        assert event.data == {"summary": "Mentioned you in a comment", "comment_id": note.id}
+        assert event.data == {"comment_id": note.id}
         assert event.actor_id == self.user.id
         team_event = InboxItemEvent.objects.get(type="issue.team_mentioned")
         assert team_event.inbox_item_id == event.inbox_item_id
         assert team_event.data == {
-            "summary": "Mentioned your team in a comment",
             "comment_id": note.id,
         }
         assert team_event.actor_id == self.user.id
@@ -294,8 +415,10 @@ class IssueProducerRecordingTest(TestCase):
         assert event.inbox_item.user_id == self.user.id
         assert event.type == "issue.pr_ready_for_review"
         assert event.data == {
-            "summary": "Pull request ready for review",
-            "pr_url": "https://github.com/example/repo/pull/1",
+            "activity_id": Activity.objects.get(
+                group=self.group, type=ActivityType.SEER_PR_READY_FOR_REVIEW.value
+            ).id,
+            "pr_urls": ["https://github.com/example/repo/pull/1"],
             "seer_run_id": 123,
         }
         assert event.actor_type == InboxActorType.SYSTEM
@@ -324,14 +447,32 @@ class IssueProducerRecordingTest(TestCase):
                 },
             )
 
-        events = InboxItemEvent.objects.values_list("inbox_item__user_id", "data__pr_url")
-        assert len(events) == 4
-        assert set(events) == {
-            (self.user.id, "https://github.com/example/repo/pull/1"),
-            (self.user.id, "https://github.com/example/repo/pull/2"),
-            (teammate.id, "https://github.com/example/repo/pull/1"),
-            (teammate.id, "https://github.com/example/repo/pull/2"),
-        }
+        pr_urls = [
+            "https://github.com/example/repo/pull/1",
+            "https://github.com/example/repo/pull/2",
+        ]
+        events = InboxItemEvent.objects.values_list("inbox_item__user_id", "data__pr_urls")
+        assert sorted(events) == sorted([(self.user.id, pr_urls), (teammate.id, pr_urls)])
+
+    def test_pr_ready_records_each_run(self) -> None:
+        self.create_group_owner(
+            group=self.group, type=GroupOwnerType.SEER_SUGGESTED.value, user_id=self.user.id
+        )
+        with self.options({"issues.record-seer-actions-as-activities": True}):
+            for run_id in (123, 456):
+                record_seer_activity(
+                    group=self.group,
+                    event_type=SentryAppEventType.SEER_PR_READY_FOR_REVIEW,
+                    event_payload={
+                        "run_id": run_id,
+                        "pull_requests": [
+                            {"pull_request": {"pr_url": "https://github.com/example/repo/pull/1"}}
+                        ],
+                    },
+                )
+
+        item = InboxItem.objects.get()
+        assert sorted(item.events.values_list("data__seer_run_id", flat=True)) == [123, 456]
 
     def test_pr_ready_skips_missing_pull_request_urls(self) -> None:
         self.create_group_owner(
@@ -340,7 +481,10 @@ class IssueProducerRecordingTest(TestCase):
 
         with (
             self.options({"issues.record-seer-actions-as-activities": True}),
-            patch("sentry.seer.entrypoints.operator.Activity.objects.create_group_activity"),
+            patch(
+                "sentry.seer.entrypoints.operator.Activity.objects.create_group_activity",
+                return_value=Activity(id=456, type=ActivityType.SEER_PR_READY_FOR_REVIEW.value),
+            ),
         ):
             record_seer_activity(
                 group=self.group,
@@ -359,7 +503,7 @@ class IssueProducerRecordingTest(TestCase):
             )
 
         event = InboxItemEvent.objects.get()
-        assert event.data["pr_url"] == "https://github.com/example/repo/pull/1"
+        assert event.data["pr_urls"] == ["https://github.com/example/repo/pull/1"]
 
     def test_pr_ready_without_pull_request_list(self) -> None:
         with (
@@ -421,11 +565,17 @@ class IssueProducerRecordingTest(TestCase):
         assert not InboxItem.objects.exists()
 
     def test_recording_failure_does_not_fail_assignment(self) -> None:
-        with patch(
-            "sentry.inbox.issue.InboxEventType.record", side_effect=RuntimeError("write failed")
+        with (
+            patch(
+                "sentry.inbox.issue.InboxEventType.record", side_effect=RuntimeError("write failed")
+            ),
+            self.assertLogs("sentry.safe.function", level="ERROR") as logs,
         ):
             GroupAssignee.objects.assign(self.group, self.user)
 
+        assert [record.getMessage() for record in logs.records] == [
+            "create_inbox_items.process_error"
+        ]
         assert GroupAssignee.objects.get(group=self.group).user_id == self.user.id
         assert Activity.objects.filter(group=self.group, type=ActivityType.ASSIGNED.value).exists()
 
@@ -434,7 +584,7 @@ class IssueProducerRecordingTest(TestCase):
         self.create_member(organization=self.organization, user=mentioned)
 
         with patch(
-            "sentry.inbox.types.InboxItemEvent.objects.bulk_create",
+            "sentry.inbox.types.InboxItemEvent.objects.get_or_create",
             side_effect=IntegrityError("write failed"),
         ):
             note = create_comment(
@@ -450,3 +600,55 @@ class IssueProducerRecordingTest(TestCase):
         assert note is not None
         assert Activity.objects.filter(id=note.id).exists()
         assert not InboxItem.objects.exists()
+
+
+@with_feature("organizations:universal-inbox-recording")
+class AddToInboxActionTest(TestCase):
+    def test_replaying_mention_activity_records_each_type_once(self) -> None:
+        recipient = self.create_user()
+        self.create_member(organization=self.organization, user=recipient, teams=[self.team])
+        note = Activity.objects.create_without_group_action(
+            type=ActivityType.NOTE.value,
+            group=self.group,
+            project=self.project,
+            user_id=self.user.id,
+            data={
+                "mentions": [
+                    {"actor_type": "User", "id": recipient.id},
+                    {"actor_type": "Team", "id": self.team.id},
+                    {"actor_type": "User", "id": "invalid"},
+                ]
+            },
+        )
+        event = WorkflowEventData(event=note, group=self.group)
+        action = self.create_action(type=Action.Type.ADD_TO_INBOX)
+        with patch(
+            "sentry.workflow_engine.processors.detector.get_preferred_detector",
+            return_value=self.create_detector(project=self.project),
+        ):
+            for _ in range(2):
+                action.trigger(event, notification_uuid=str(uuid4()), workflow_id=1)
+
+        assert list(
+            InboxItemEvent.objects.order_by("type").values_list(
+                "type", "inbox_item__user_id", "inbox_item__subject_id", "actor_id", "data"
+            )
+        ) == [
+            (kind, recipient.id, str(self.group.id), self.user.id, {"comment_id": note.id})
+            for kind in ("issue.team_mentioned", "issue.user_mentioned")
+        ]
+
+    def test_excludes_unsupported_activities_and_mismatched_groups(self) -> None:
+        action = self.create_action(type=Action.Type.ADD_TO_INBOX)
+        validate = action.get_handler().validate_event_data
+        note = Activity(
+            id=1, type=ActivityType.NOTE.value, group=self.group, project=self.project, data={}
+        )
+        with pytest.raises(UnsupportedActionEvent):
+            validate(WorkflowEventData(event=note, group=self.group))
+
+        note.type = ActivityType.ASSIGNED.value
+        note.data = {"assigneeType": "user", "assignee": str(self.user.id)}
+        validate(WorkflowEventData(event=note, group=self.group))
+        with pytest.raises(UnsupportedActionEvent):
+            validate(WorkflowEventData(event=note, group=self.create_group(project=self.project)))

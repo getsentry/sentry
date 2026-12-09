@@ -52,7 +52,11 @@ from sentry.issues.action_log import (
     publish_action,
 )
 from sentry.issues.action_log.read_metrics import activity_read_endpoint
-from sentry.issues.action_log.request import resolve_action_actor, resolve_action_source
+from sentry.issues.action_log.request import (
+    has_recent_view,
+    resolve_action_actor,
+    resolve_action_source,
+)
 from sentry.issues.action_log.types import ViewAction
 from sentry.issues.constants import (
     ISSUE_VIEW_CACHE_KEY_TTL,
@@ -68,7 +72,6 @@ from sentry.issues.models.groupderiveddata import GroupDerivedData
 from sentry.models.activity import Activity
 from sentry.models.eventattachment import EventAttachment
 from sentry.models.group import Group
-from sentry.models.groupinbox import get_inbox_details
 from sentry.models.grouplink import GroupLink
 from sentry.models.groupowner import get_owner_details
 from sentry.models.groupseen import GroupSeen
@@ -87,6 +90,9 @@ from sentry.utils import metrics
 from sentry.utils.http import is_mcp_request
 
 logger = logging.getLogger(__name__)
+
+# A ViewAction is published at most once per group/source/actor in this interval.
+VIEW_ACTION_PUBLISH_INTERVAL = timedelta(hours=4)
 
 
 def get_group_global_count(group: Group) -> str:
@@ -113,6 +119,7 @@ class GroupDetailsEndpoint(GroupEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "PUT": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "response:/project/id"}
     idempotent_methods = frozenset()
     enforce_rate_limit = True
     rate_limits = RateLimitConfig(
@@ -170,7 +177,7 @@ class GroupDetailsEndpoint(GroupEndpoint):
         if not derived_should_be_correct(group.project):
             return
 
-        derived = GroupDerivedData.objects.filter(group_id=group.id).first()
+        derived = GroupDerivedData.objects.get_or_none(group_id=group.id)
         if derived is None:
             return
 
@@ -307,11 +314,6 @@ class GroupDetailsEndpoint(GroupEndpoint):
                 )
             )
 
-            if "inbox" in expand:
-                inbox_map = get_inbox_details([group])
-                inbox_reason = inbox_map.get(group.id)
-                data.update({"inbox": inbox_reason})
-
             if "owners" in expand:
                 owner_details = get_owner_details([group])
                 owners = owner_details.get(group.id)
@@ -376,7 +378,10 @@ class GroupDetailsEndpoint(GroupEndpoint):
                     data.update({"latestEventHasAttachments": num_attachments > 0})
 
             activity_items = get_serialized_activity_items(
-                group, request.user, endpoint=activity_read_endpoint(request)
+                group,
+                request.user,
+                access=request.access,
+                endpoint=activity_read_endpoint(request),
             )
             if activity_items is None:
                 activity = Activity.objects.get_activities_for_group(group, 100)
@@ -396,13 +401,27 @@ class GroupDetailsEndpoint(GroupEndpoint):
                 hourly_stats, daily_stats = self.__group_hourly_daily_stats(group, environment_ids)
                 data["stats"] = {"24h": hourly_stats, "30d": daily_stats}
 
-            publish_action(
-                ViewAction(),
-                source=resolve_action_source(request),
-                group_id=group.id,
-                project=group.project,
-                actor=resolve_action_actor(request),
-            )
+            view_source = resolve_action_source(request)
+            view_actor = resolve_action_actor(request)
+            if not options.get("issues.action_log.view_rate_limit.killswitch") and has_recent_view(
+                group.id, source=view_source, actor=view_actor, within=VIEW_ACTION_PUBLISH_INTERVAL
+            ):
+                metrics.incr(
+                    "issues.action_log.view_rate_limited",
+                    sample_rate=1.0,
+                    tags={
+                        "source": view_source,
+                        "actor_type": view_actor.actor_type.name.lower(),
+                    },
+                )
+            else:
+                publish_action(
+                    ViewAction(),
+                    source=view_source,
+                    group_id=group.id,
+                    project=group.project,
+                    actor=view_actor,
+                )
 
             try:
                 self._report_status_inconsistency(group)
@@ -580,7 +599,6 @@ def send_issue_view_attribution(request: Request, response: Response, group: Any
                 user_id=acting_user_id(request.user),
             )
         )
-        if features.has("organizations:mcp-issue-view-attribution", group.project.organization):
-            cache.set(
-                cache_key_for_issue_view(group.id, "mcp"), client_family, ISSUE_VIEW_CACHE_KEY_TTL
-            )
+        cache.set(
+            cache_key_for_issue_view(group.id, "mcp"), client_family, ISSUE_VIEW_CACHE_KEY_TTL
+        )

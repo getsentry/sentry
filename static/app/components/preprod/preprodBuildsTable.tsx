@@ -2,10 +2,11 @@ import React, {Fragment, useMemo} from 'react';
 
 import {ExternalLink} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import type {BuildDetailsApiResponse} from 'sentry/views/preprod/types/buildDetailsTypes';
 import {getLabels} from 'sentry/views/preprod/utils/labelUtils';
@@ -69,9 +70,9 @@ export function PreprodBuildsTable({
   );
   let tableContent: React.ReactNode | undefined;
   if (isLoading) {
-    tableContent = <SimpleTable.Loading />;
+    tableContent = <Table.Loading />;
   } else if (error) {
-    tableContent = <SimpleTable.Empty>{getErrorMessage(error)}</SimpleTable.Empty>;
+    tableContent = <Table.Empty>{getErrorMessage(error)}</Table.Empty>;
   } else if (builds.length === 0) {
     const isSnapshot = display === PreprodBuildsDisplay.SNAPSHOT;
     let emptyText: React.ReactNode;
@@ -88,9 +89,9 @@ export function PreprodBuildsTable({
           });
     }
     tableContent = (
-      <SimpleTable.Empty>
+      <Table.Empty>
         <Text as="p">{emptyText}</Text>
-      </SimpleTable.Empty>
+      </Table.Empty>
     );
   }
 
@@ -122,7 +123,7 @@ export function PreprodBuildsTable({
           showProjectColumn={showProjectColumn}
         />
       )}
-      {pageLinks && <Pagination pageLinks={pageLinks} />}
+      {pageLinks && <Pagination {...getPaginationProps(pageLinks)} />}
     </Fragment>
   );
 }

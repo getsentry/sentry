@@ -236,18 +236,13 @@ function calculateNextFocusForFilter(
     part = 'key';
   }
 
-  return {
-    itemKey: `${Token.FILTER}:${numPreviousFilterItems}`,
-    part,
-  };
+  return {itemKey: `${Token.FILTER}:${numPreviousFilterItems}`, part};
 }
 
 function calculateNextFocusForInsertedToken(item: Node<ParseResultToken>): FocusOverride {
   const {index} = parseTokenKey(item.key.toString());
 
-  return {
-    itemKey: `${Token.FREE_TEXT}:${index + 1}`,
-  };
+  return {itemKey: `${Token.FREE_TEXT}:${index + 1}`};
 }
 
 function calculateNextFocusForCommittedCustomValue({
@@ -272,9 +267,7 @@ function calculateNextFocusForCommittedCustomValue({
     return undefined;
   }
 
-  return {
-    itemKey: `${tokenType}:${index + diff}`,
-  };
+  return {itemKey: `${tokenType}:${index + diff}`};
 }
 
 function shouldHideInvalidTooltip({
@@ -384,7 +377,7 @@ function SearchQueryBuilderInputInternal({
 
   const filterValue = getWordAtCursorPosition(inputValue, selectionIndex);
 
-  const {query, dispatch, handleSearch} = useSearchQueryBuilderState();
+  const {committedQuery, query, dispatch, handleSearch} = useSearchQueryBuilderState();
   const {
     filterKeys,
     getFieldDefinition,
@@ -413,11 +406,7 @@ function SearchQueryBuilderInputInternal({
     filterValue,
   });
   const {items: sortedFilteredItems, isLoading: isLoadingFilterKeys} =
-    useSortedFilterKeyItems({
-      filterValue,
-      inputValue,
-      includeSuggestions: true,
-    });
+    useSortedFilterKeyItems({filterValue, inputValue, includeSuggestions: true});
 
   const humanizedEsqSuggestion = useHumanizedEsqSuggestion(filterKeys, inputValue);
 
@@ -754,7 +743,11 @@ function SearchQueryBuilderInputInternal({
 
           // if we haven't changed anything, just search
           if (value.trim() === trimmedTokenValue) {
-            handleSearch(query);
+            if (query === committedQuery) {
+              handleSearch(query);
+            } else {
+              dispatch({type: 'COMMIT_QUERY'});
+            }
             return;
           }
 

@@ -1,4 +1,5 @@
 import {Fragment, useContext} from 'react';
+import {parseAsString, useQueryStates} from 'nuqs';
 
 import {Container} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
@@ -14,6 +15,7 @@ import {t} from 'sentry/locale';
 import type {Repository} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {routeTitleGen} from 'sentry/utils/routeTitle';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -42,10 +44,14 @@ interface CommitsProps {
 function CommitsList({organization, releaseRepos, projectSlug}: CommitsProps) {
   const location = useLocation();
   const params = useParams<{release: string}>();
+  const [{activeRepo, cursor}, setQueryParams] = useQueryStates({
+    activeRepo: parseAsString,
+    cursor: parseAsString,
+  });
   const activeReleaseRepo =
-    releaseRepos.find(repo => repo.name === location.query.activeRepo) ?? releaseRepos[0];
+    releaseRepos.find(repo => repo.name === activeRepo) ?? releaseRepos[0];
 
-  const query = getQuery({location});
+  const query = {...getQuery({location}), cursor: cursor ?? undefined};
   const {
     data,
     isPending: isLoadingCommitList,
@@ -94,7 +100,12 @@ function CommitsList({organization, releaseRepos, projectSlug}: CommitsProps) {
                 ))}
               </PanelBody>
             </Panel>
-            <Pagination pageLinks={data?.headers.Link} />
+            <Pagination
+              {...getPaginationProps(data?.headers.Link)}
+              onCursor={newCursor =>
+                setQueryParams({cursor: newCursor ?? null}, {history: 'push'})
+              }
+            />
           </Fragment>
         ) : (
           <EmptyState>
@@ -111,7 +122,7 @@ function CommitsList({organization, releaseRepos, projectSlug}: CommitsProps) {
   );
 }
 
-function Commits() {
+export default function Commits() {
   const organization = useOrganization();
   const params = useParams<{release: string}>();
   const releaseContext = useContext(ReleaseContext);
@@ -120,9 +131,7 @@ function Commits() {
     isLoading: isLoadingRepositories,
     isError: isRepositoriesError,
     refetch: refetchRepositories,
-  } = useRepositories({
-    orgSlug: organization.slug,
-  });
+  } = useRepositories({orgSlug: organization.slug});
   const {
     data: releaseRepos,
     isLoading: isLoadingReleaseRepos,
@@ -132,9 +141,7 @@ function Commits() {
     orgSlug: organization.slug,
     projectSlug: releaseContext.project.slug,
     release: params.release,
-    options: {
-      enabled: !!releaseContext.project.slug,
-    },
+    options: {enabled: !!releaseContext.project.slug},
   });
 
   if (isLoadingReleaseRepos || isLoadingRepositories) {
@@ -170,5 +177,3 @@ function Commits() {
     />
   );
 }
-
-export default Commits;

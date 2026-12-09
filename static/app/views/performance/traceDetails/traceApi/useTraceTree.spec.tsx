@@ -30,11 +30,7 @@ const contextWrapper = () => {
 describe('useTraceTree', () => {
   it('returns tree for error case', async () => {
     const {result} = renderHookWithProviders(
-      () =>
-        useTraceTree({
-          trace: getMockedTraceResults('error'),
-          replay: null,
-        }),
+      () => useTraceTree({trace: getMockedTraceResults('error'), replay: null}),
       {additionalWrapper: contextWrapper()}
     );
 
@@ -45,11 +41,7 @@ describe('useTraceTree', () => {
 
   it('returns tree for loading case', async () => {
     const {result} = renderHookWithProviders(
-      () =>
-        useTraceTree({
-          trace: getMockedTraceResults('pending'),
-          replay: null,
-        }),
+      () => useTraceTree({trace: getMockedTraceResults('pending'), replay: null}),
       {additionalWrapper: contextWrapper()}
     );
 
@@ -60,11 +52,7 @@ describe('useTraceTree', () => {
 
   it('returns tree for empty success case', async () => {
     const {result} = renderHookWithProviders(
-      () =>
-        useTraceTree({
-          trace: getMockedTraceResults('success', []),
-          replay: null,
-        }),
+      () => useTraceTree({trace: getMockedTraceResults('success', []), replay: null}),
       {additionalWrapper: contextWrapper()}
     );
 
@@ -98,5 +86,31 @@ describe('useTraceTree', () => {
       expect(result.current.type).toBe('trace');
     });
     expect(result.current.list.length).toBeGreaterThan(0);
+  });
+
+  it('waits for the web vital metrics before building the tree', async () => {
+    const mockedTrace = makeEAPTrace([
+      makeEAPSpan({event_id: 'span-1', is_transaction: true, children: []}),
+    ]);
+
+    const {result, rerender} = renderHookWithProviders(
+      ({isPending}: {isPending: boolean}) =>
+        useTraceTree({
+          trace: getMockedTraceResults('success', mockedTrace),
+          replay: null,
+          webVitalMetrics: {data: undefined, isPending},
+        }),
+      {additionalWrapper: contextWrapper(), initialProps: {isPending: true}}
+    );
+
+    await waitFor(() => {
+      expect(result.current.type).toBe('loading');
+    });
+
+    rerender({isPending: false});
+
+    await waitFor(() => {
+      expect(result.current.type).toBe('trace');
+    });
   });
 });

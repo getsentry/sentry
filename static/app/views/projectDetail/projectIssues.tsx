@@ -7,7 +7,7 @@ import {parseAsStringLiteral, useQueryState} from 'nuqs';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex, Grid} from '@sentry/scraps/layout';
-import {Pagination} from '@sentry/scraps/pagination';
+import {Pagination, type CursorHandler} from '@sentry/scraps/pagination';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 
 import {DiscoverButton} from 'sentry/components/discoverButton';
@@ -17,16 +17,18 @@ import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {QueryCount} from 'sentry/components/queryCount';
-import {DEFAULT_RELATIVE_PERIODS, DEFAULT_STATS_PERIOD} from 'sentry/constants';
+import {getDefaultRelativePeriodLabel} from 'sentry/components/timeRangeSelector/utils';
+import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {SavedQueryDatasets} from 'sentry/utils/discover/types';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {appendQueryDatasetParam} from 'sentry/views/dashboards/utils';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
 import {NoGroupsHandler} from 'sentry/views/issueList/noGroupsHandler';
 
 enum IssuesType {
@@ -38,7 +40,7 @@ enum IssuesType {
 }
 
 const ISSUE_QUERIES = {
-  [IssuesType.NEW]: 'is:unresolved is:for_review',
+  [IssuesType.NEW]: 'is:new',
   [IssuesType.UNHANDLED]: 'error.unhandled:true is:unresolved',
   [IssuesType.REGRESSED]: 'regressed_in_release:latest',
   [IssuesType.RESOLVED]: 'is:resolved',
@@ -54,7 +56,7 @@ type Props = {
 
 export function ProjectIssues({organization, location, projectId, query = ''}: Props) {
   const [pageLinks, setPageLinks] = useState<string | undefined>();
-  const [onCursor, setOnCursor] = useState<(() => void) | undefined>();
+  const [onCursor, setOnCursor] = useState<CursorHandler | undefined>();
   const [issuesType, setIssuesType] = useQueryState('issuesType', {
     ...parseAsStringLiteral(Object.values(IssuesType)),
     defaultValue: IssuesType.UNHANDLED,
@@ -110,10 +112,7 @@ export function ProjectIssues({organization, location, projectId, query = ''}: P
 
   function getDiscoverUrl() {
     return {
-      pathname: makeDiscoverPathname({
-        path: '/results/',
-        organization,
-      }),
+      pathname: makeDiscoverPathname({path: '/results/', organization}),
       query: {
         name: t('Frequent Unhandled Issues'),
         field: ['issue', 'title', 'count()', 'count_unique(user)', 'project'],
@@ -139,16 +138,12 @@ export function ProjectIssues({organization, location, projectId, query = ''}: P
     sort: 'freq',
   };
 
-  const issueSearch = {
-    pathname: endpointPath,
-    query: queryParams,
-  };
+  const issueSearch = {pathname: endpointPath, query: queryParams};
 
   function renderEmptyMessage() {
     const selectedTimePeriod = start
       ? null
-      : // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        DEFAULT_RELATIVE_PERIODS[statsPeriod || DEFAULT_STATS_PERIOD];
+      : getDefaultRelativePeriodLabel(statsPeriod || DEFAULT_STATS_PERIOD);
     const displayedPeriod = selectedTimePeriod
       ? selectedTimePeriod.toLowerCase()
       : t('given timeframe');
@@ -225,7 +220,11 @@ export function ProjectIssues({organization, location, projectId, query = ''}: P
           >
             {t('Open in Explore')}
           </DiscoverButton>
-          <StyledPagination pageLinks={pageLinks} onCursor={onCursor} size="xs" />
+          <StyledPagination
+            {...getPaginationProps(pageLinks)}
+            onCursor={onCursor}
+            size="xs"
+          />
         </Grid>
       </Flex>
 

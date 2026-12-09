@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {useDebouncedValue} from '@tanstack/react-pacer';
@@ -23,11 +23,9 @@ import {
   GridLineOverlay,
 } from 'sentry/components/checkInTimeline/gridLines';
 import {useTimeWindowConfig} from 'sentry/components/checkInTimeline/hooks/useTimeWindowConfig';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import {fadeIn} from 'sentry/styles/animations';
 import {getNextCheckInEnv} from 'sentry/utils/monitor/cron';
-import {setApiQueryData} from 'sentry/utils/queryClient';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {useApi} from 'sentry/utils/useApi';
 import {useDimensions} from 'sentry/utils/useDimensions';
@@ -36,7 +34,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {Monitor, MonitorBucket} from 'sentry/views/insights/crons/types';
 import {
   checkInStatusPrecedent,
-  makeMonitorDetailsQueryKey,
+  monitorDetailsApiOptions,
   statusToText,
   tickStyle,
 } from 'sentry/views/insights/crons/utils';
@@ -76,8 +74,7 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
   const api = useApi();
   const queryClient = useQueryClient();
 
-  const elementRef = useRef<HTMLTableCellElement>(null);
-  const {width: containerWidth} = useDimensions({elementRef});
+  const {ref: elementRef, width: containerWidth} = useDimensions();
   const [timelineWidth] = useDebouncedValue(containerWidth, {wait: 500});
 
   // Use the nextCheckIn timestamp from the earliest scheduled environment as a
@@ -92,12 +89,12 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
     recomputeOnWindowFocus: true,
   });
 
-  const monitorDetailsQueryKey = makeMonitorDetailsQueryKey(
+  const monitorDetailsQueryKey = monitorDetailsApiOptions(
     organization,
     monitor.project.slug,
     monitor.slug,
     {environment}
-  );
+  ).queryKey;
 
   const {data: monitorStats, isPending} = useMonitorStats({
     monitors: [monitor.id],
@@ -123,14 +120,17 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
       return;
     }
 
-    setApiQueryData<Monitor>(queryClient, monitorDetailsQueryKey, oldMonitorDetails => {
-      return oldMonitorDetails
+    queryClient.setQueryData(monitorDetailsQueryKey, previous =>
+      previous
         ? {
-            ...oldMonitorDetails,
-            environments: oldMonitorDetails.environments.filter(e => e.name !== env),
+            ...previous,
+            json: {
+              ...previous.json,
+              environments: previous.json.environments.filter(e => e.name !== env),
+            },
           }
-        : undefined;
-    });
+        : undefined
+    );
 
     onEnvironmentUpdated?.();
   };
@@ -155,16 +155,16 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
   };
 
   return (
-    <SimpleTable
+    <Table
       aria-label={t('Check-in timeline')}
       columns={COLUMNS}
       density="comfortable"
       header={
         <TimelineHeaderRow>
-          <SimpleTable.HeaderCell>
+          <Table.HeaderCell>
             <Text bold>{t('Check-Ins')}</Text>
-          </SimpleTable.HeaderCell>
-          <TimelineHeaderCell ref={elementRef} scope="col" aria-label={t('Timeline')}>
+          </Table.HeaderCell>
+          <TimelineHeaderCell ref={elementRef} aria-label={t('Timeline')}>
             <GridLineLabels timeWindowConfig={timeWindowConfig} />
             <TimelineOverlay
               allowZoom
@@ -180,11 +180,11 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
       }
     >
       {environments.map(env => (
-        <SimpleTable.Row
+        <Table.Row
           key={env.name}
           variant={monitor.status === 'disabled' ? 'faded' : 'default'}
         >
-          <SimpleTable.RowCell justify="between" gap="xs">
+          <Table.RowCell justify="between" gap="xs">
             <MonitorEnvironmentLabel monitorEnv={env} />
             <DropdownMenu
               size="sm"
@@ -231,8 +231,8 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
                 },
               ]}
             />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell padding="lg 0">
+          </Table.RowCell>
+          <Table.RowCell padding="lg 0">
             {isPending ? (
               <CheckInPlaceholder />
             ) : (
@@ -249,31 +249,31 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
                 />
               </TimelineFadeIn>
             )}
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       ))}
       {!isExpanded && (
-        <SimpleTable.Row>
-          <SimpleTable.RowCell>
+        <Table.Row>
+          <Table.RowCell>
             <Button size="xs" onClick={() => setExpanded(true)}>
               {tct('Show [num] More', {
                 num: monitor.environments.length - MAX_SHOWN_ENVIRONMENTS,
               })}
             </Button>
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       )}
-    </SimpleTable>
+    </Table>
   );
 }
 
 // The overlay spans the timeline column of every row, so it positions against
 // the table rather than the header row or cell it is rendered in.
-const TimelineHeaderRow = styled(SimpleTable.HeaderRow)`
+const TimelineHeaderRow = styled(Table.HeaderRow)`
   position: static;
 `;
 
-const TimelineHeaderCell = styled(Table.HeadCell)`
+const TimelineHeaderCell = styled(Table.CustomHeaderCell)`
   position: static;
   flex-direction: column;
   font-weight: ${p => p.theme.font.weight.sans.regular};

@@ -4,23 +4,33 @@ import styled from '@emotion/styled';
 
 import {AvatarList, TeamAvatar, UserAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
-import {Flex} from '@sentry/scraps/layout';
+import {DateTime} from '@sentry/scraps/dateTime';
+import {Container, Flex} from '@sentry/scraps/layout';
 import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
+import {Text} from '@sentry/scraps/text';
 import {useOverlay} from '@sentry/scraps/useOverlay';
 
-import {DateTime} from 'sentry/components/dateTime';
 import {t, tn} from 'sentry/locale';
+import type {Actor} from 'sentry/types/core';
 import type {Team} from 'sentry/types/organization';
-import type {AvatarUser, User} from 'sentry/types/user';
+import type {AvatarUser} from 'sentry/types/user';
 import {userDisplayName} from 'sentry/utils/formatters';
 
 interface DropdownListProps {
-  users: User[];
+  users: Array<AvatarUser | Actor>;
   hideTimestamp?: boolean;
+  label?: string;
   teams?: Team[];
+  totalUsers?: number;
 }
 
-export function ParticipantList({users, teams, hideTimestamp}: DropdownListProps) {
+export function ParticipantList({
+  users,
+  teams,
+  hideTimestamp,
+  label,
+  totalUsers,
+}: DropdownListProps) {
   const {overlayProps, isOpen, triggerProps} = useOverlay({
     position: 'bottom-start',
     shouldCloseOnBlur: true,
@@ -31,26 +41,31 @@ export function ParticipantList({users, teams, hideTimestamp}: DropdownListProps
   const showHeaders = users.length > 0 && teams && teams.length > 0;
 
   return (
-    <Flex>
-      <Button variant="transparent" size="zero" {...triggerProps}>
+    <Flex align="center" gap="xs">
+      <Button aria-label={label} variant="transparent" size="zero" {...triggerProps}>
         <StyledAvatarList
           teams={teams}
           users={users}
+          totalUsers={totalUsers}
           avatarSize={24}
           maxVisibleAvatars={3}
-          renderTooltip={user => (
-            <Fragment>
-              {userDisplayName(user)}
-              {!hideTimestamp && (
-                <Fragment>
-                  <br />
-                  <LastSeen date={(user as AvatarUser).lastSeen} />
-                </Fragment>
-              )}
-            </Fragment>
-          )}
+          renderTooltip={user => {
+            const lastSeen = 'lastSeen' in user ? user.lastSeen : undefined;
+            return (
+              <Fragment>
+                {userDisplayName(user)}
+                {!hideTimestamp && lastSeen && (
+                  <Fragment>
+                    <br />
+                    <LastSeen date={lastSeen} />
+                  </Fragment>
+                )}
+              </Fragment>
+            );
+          }}
         />
       </Button>
+      {label}
       {isOpen && (
         <PositionWrapper zIndex={theme.zIndex.dropdown} {...overlayProps}>
           <StyledOverlay>
@@ -72,18 +87,28 @@ export function ParticipantList({users, teams, hideTimestamp}: DropdownListProps
               {showHeaders && (
                 <ListTitle>{t('Individuals (%s)', users.length)}</ListTitle>
               )}
-              {users.map(user => (
-                <UserRow key={user.id}>
-                  <UserAvatar user={user} size={20} />
-                  <NameWrapper>
-                    <div>{user.name}</div>
-                    {user.email === user.name ? null : (
-                      <SmallText>{user.email}</SmallText>
-                    )}
-                    {!hideTimestamp && <LastSeen date={(user as AvatarUser).lastSeen} />}
-                  </NameWrapper>
-                </UserRow>
-              ))}
+              {users.map(user => {
+                const lastSeen = 'lastSeen' in user ? user.lastSeen : undefined;
+                return (
+                  <UserRow key={user.id}>
+                    <UserAvatar user={user} size={20} />
+                    <NameWrapper>
+                      <div>{user.name}</div>
+                      {user.email && user.email !== user.name && (
+                        <SmallText>{user.email}</SmallText>
+                      )}
+                      {!hideTimestamp && lastSeen && <LastSeen date={lastSeen} />}
+                    </NameWrapper>
+                  </UserRow>
+                );
+              })}
+              {totalUsers !== undefined && totalUsers > users.length && (
+                <Container padding="md lg">
+                  <Text size="sm" variant="muted">
+                    {t('Showing %s of %s', users.length, totalUsers)}
+                  </Text>
+                </Container>
+              )}
             </ParticipantListWrapper>
           </StyledOverlay>
         </PositionWrapper>

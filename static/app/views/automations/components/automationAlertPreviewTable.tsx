@@ -2,19 +2,19 @@ import {Fragment, useState} from 'react';
 import {skipToken, useQuery} from '@tanstack/react-query';
 import {PlatformIcon} from 'platformicons';
 
+import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import {Pagination, useGetPaginationCaption} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Pagination} from '@sentry/scraps/pagination';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {DateTime} from 'sentry/components/dateTime';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import type {AlertPreviewResponse} from 'sentry/types/workflowEngine/automations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {getPaginationProps, useGetPaginationCaption} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getPaginationPageLink} from 'sentry/views/organizationStats/utils';
 
@@ -62,13 +62,13 @@ function PreviewSkeletons() {
   return (
     <Fragment>
       {Array.from({length: 3}).map((_, index) => (
-        <SimpleTable.Row key={index}>
+        <Table.Row key={index}>
           {PREVIEW_COLUMNS.map(column => (
-            <SimpleTable.RowCell key={column.key}>
+            <Table.RowCell key={column.key}>
               <Placeholder height="20px" />
-            </SimpleTable.RowCell>
+            </Table.RowCell>
           ))}
-        </SimpleTable.Row>
+        </Table.Row>
       ))}
     </Fragment>
   );
@@ -101,11 +101,7 @@ export function AutomationAlertPreviewTable({
       '/organizations/$organizationIdOrSlug/issues/',
       {
         path: groupIds.length ? {organizationIdOrSlug: organization.slug} : skipToken,
-        query: {
-          group: groupIds,
-          project: projectIds,
-          collapse: ['stats', 'unhandled'],
-        },
+        query: {group: groupIds, project: projectIds, collapse: ['stats', 'unhandled']},
         staleTime: 30_000,
       }
     )
@@ -116,31 +112,31 @@ export function AutomationAlertPreviewTable({
 
   return (
     <Fragment>
-      <SimpleTable
+      <Table
         columns={PREVIEW_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Last Triggered')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Issue')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell align="right">{t('Alerts')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Last Triggered')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Issue')}</Table.HeaderCell>
+            <Table.HeaderCell align="right">{t('Alerts')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {isLoading && <PreviewSkeletons />}
-        {!isLoading && isGroupsError && <SimpleTable.Error />}
+        {!isLoading && isGroupsError && <Table.Error />}
         {!isLoading && !isGroupsError && rows.length === 0 && (
-          <SimpleTable.Empty>{t('No matching alerts found')}</SimpleTable.Empty>
+          <Table.Empty>{t('No matching alerts found')}</Table.Empty>
         )}
         {!isLoading &&
           !isGroupsError &&
           pageRows.map(row => {
             const group = groupsById.get(row.groupId);
             return (
-              <SimpleTable.Row key={row.groupId}>
-                <SimpleTable.RowCell>
-                  <DateTime date={row.lastTriggered} timeZone />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
+              <Table.Row key={row.groupId}>
+                <Table.RowCell>
+                  <DateTime date={row.lastTriggered} showTimezone />
+                </Table.RowCell>
+                <Table.RowCell>
                   <Link
                     to={{
                       pathname: `/organizations/${organization.slug}/issues/${row.groupId}/`,
@@ -158,27 +154,29 @@ export function AutomationAlertPreviewTable({
                       <Text ellipsis>{group?.title ?? `#${row.groupId}`}</Text>
                     </Flex>
                   </Link>
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell justify="end">{row.alertCount}</SimpleTable.RowCell>
-              </SimpleTable.Row>
+                </Table.RowCell>
+                <Table.RowCell justify="end">{row.alertCount}</Table.RowCell>
+              </Table.Row>
             );
           })}
-      </SimpleTable>
+      </Table>
       {rows.length > PREVIEW_PAGE_SIZE && (
         <Pagination
           disabled={isLoading || isGroupsError}
-          pageLinks={getPaginationPageLink({
-            numRows: rows.length,
-            pageSize: PREVIEW_PAGE_SIZE,
-            offset,
-          })}
+          {...getPaginationProps(
+            getPaginationPageLink({
+              numRows: rows.length,
+              pageSize: PREVIEW_PAGE_SIZE,
+              offset,
+            })
+          )}
           caption={getPaginationCaption({
             cursor: `0:${page}:0`,
             limit: PREVIEW_PAGE_SIZE,
             pageLength: pageRows.length,
             total: rows.length,
           })}
-          onCursor={(_cursor, _path, _query, delta) => setPage(page + delta)}
+          onCursor={(_cursor, delta) => setPage(page + delta)}
         />
       )}
     </Fragment>

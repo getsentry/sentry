@@ -18,10 +18,31 @@ from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.services.integration.model import RpcIntegration
 from sentry.integrations.utils.atlassian_connect import AtlassianConnectValidationError
 from sentry.models.repository import Repository
-from sentry.shared_integrations.exceptions import IntegrationError
+from sentry.shared_integrations.exceptions import (
+    ApiPaginationTruncated,
+    ApiUnauthorized,
+    IntegrationError,
+)
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
+
+REPOSITORY_LIST_FIELDS = (
+    "next,values.uuid,values.full_name,values.mainbranch.name,values.is_private,values.size,"
+    "values.description"
+)
+
+
+def bitbucket_repo(full_name: str, uuid: str) -> dict[str, Any]:
+    return {
+        "uuid": uuid,
+        "full_name": full_name,
+        "mainbranch": {"name": "main"},
+        "is_private": True,
+        "size": 1000,
+        "description": "",
+    }
 
 
 @control_silo_test
@@ -128,6 +149,61 @@ class BitbucketIntegrationTest(APITestCase):
             {"identifier": "sentryuser/repo-1", "name": "sentryuser/repo-1", "external_id": "{r1}"},
         ]
         assert len(responses.calls) == 1
+
+    @responses.activate
+    def test_get_repositories_raises_when_page_limit_cuts_off_pages(self) -> None:
+        base_url = "https://api.bitbucket.org/2.0/repositories/sentryuser"
+        responses.add(
+            responses.GET,
+            base_url,
+            json={
+                "values": [{"full_name": "sentryuser/repo-1", "uuid": "{r1}"}],
+                "next": f"{base_url}?pagelen=100&page=2",
+            },
+        )
+        responses.add(
+            responses.GET,
+            f"{base_url}?pagelen=100&page=2",
+            json={
+                "values": [{"full_name": "sentryuser/repo-2", "uuid": "{r2}"}],
+                "next": f"{base_url}?pagelen=100&page=3",
+            },
+        )
+
+        installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
+        with pytest.raises(ApiPaginationTruncated) as exc_info:
+            installation.get_repositories(page_number_limit=2, raise_on_page_limit=True)
+        assert exc_info.value.partial_data == [
+            {"identifier": "sentryuser/repo-1", "name": "sentryuser/repo-1", "external_id": "{r1}"},
+            {"identifier": "sentryuser/repo-2", "name": "sentryuser/repo-2", "external_id": "{r2}"},
+        ]
+        assert len(responses.calls) == 2
+
+    @responses.activate
+    def test_get_repositories_no_raise_when_last_page_at_limit(self) -> None:
+        base_url = "https://api.bitbucket.org/2.0/repositories/sentryuser"
+        responses.add(
+            responses.GET,
+            base_url,
+            json={
+                "values": [{"full_name": "sentryuser/repo-1", "uuid": "{r1}"}],
+                "next": f"{base_url}?pagelen=100&page=2",
+            },
+        )
+        responses.add(
+            responses.GET,
+            f"{base_url}?pagelen=100&page=2",
+            json={"values": [{"full_name": "sentryuser/repo-2", "uuid": "{r2}"}]},
+        )
+
+        installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
+        result = installation.get_repositories(page_number_limit=2, raise_on_page_limit=True)
+        assert result == [
+            {"identifier": "sentryuser/repo-1", "name": "sentryuser/repo-1", "external_id": "{r1}"},
+            {"identifier": "sentryuser/repo-2", "name": "sentryuser/repo-2", "external_id": "{r2}"},
+        ]
 
     @responses.activate
     def test_get_repositories_zero_page_limit_returns_first_page(self) -> None:
@@ -362,6 +438,140 @@ class BitbucketIntegrationTest(APITestCase):
                 "external_id": "{abc-012}",
             },
         ]
+
+    def add_scm_search_response(self, query: str, repos: list[dict[str, Any]]) -> None:
+        responses.add(
+            responses.GET,
+            "https://api.bitbucket.org/2.0/repositories/sentryuser",
+            match=[
+                responses.matchers.query_param_matcher(
+                    {"q": f'name~"{query}"', "pagelen": "100", "fields": REPOSITORY_LIST_FIELDS}
+                )
+            ],
+            json={
+                "values": repos,
+                "next": "https://api.bitbucket.org/2.0/repositories/sentryuser?page=2",
+            },
+        )
+
+    def add_scm_repo_response(self, full_name: str, uuid: str | None) -> None:
+        url = f"https://api.bitbucket.org/2.0/repositories/{full_name}"
+        if uuid is None:
+            responses.add(responses.GET, url, status=404, json={"type": "error"})
+            return
+        responses.add(
+            responses.GET,
+            url,
+            json={
+                **bitbucket_repo(full_name, uuid),
+                "workspace": {"slug": "sentryuser", "uuid": "{c0ffee00}"},
+            },
+        )
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_get_repositories_search_with_scm_puts_the_exact_match_first(self) -> None:
+        self.add_scm_repo_response("sentryuser/stuf", "{abc-001}")
+        self.add_scm_search_response(
+            "stuf",
+            [
+                bitbucket_repo("sentryuser/stuff", "{abc-002}"),
+                bitbucket_repo("sentryuser/stuf", "{abc-001}"),
+                bitbucket_repo("sentryuser/stuff-2010", "{abc-003}"),
+            ],
+        )
+
+        installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
+        result = installation.get_repositories("stuf")
+
+        assert result == [
+            {
+                "identifier": "sentryuser/stuf",
+                "name": "sentryuser/stuf",
+                "external_id": "{abc-001}",
+            },
+            {
+                "identifier": "sentryuser/stuff",
+                "name": "sentryuser/stuff",
+                "external_id": "{abc-002}",
+            },
+            {
+                "identifier": "sentryuser/stuff-2010",
+                "name": "sentryuser/stuff-2010",
+                "external_id": "{abc-003}",
+            },
+        ]
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_get_repositories_search_with_scm_finds_an_exact_match_past_the_first_page(
+        self,
+    ) -> None:
+        self.add_scm_repo_response("sentryuser/stuf", "{exact}")
+        self.add_scm_search_response(
+            "stuf", [bitbucket_repo(f"sentryuser/stuf-{i}", f"{{fuzzy-{i}}}") for i in range(100)]
+        )
+
+        installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
+        result = installation.get_repositories("stuf")
+
+        assert len(result) == 101
+        assert result[0] == {
+            "identifier": "sentryuser/stuf",
+            "name": "sentryuser/stuf",
+            "external_id": "{exact}",
+        }
+        assert result[1]["external_id"] == "{fuzzy-0}"
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_get_repositories_search_with_scm_without_an_exact_match(self) -> None:
+        self.add_scm_repo_response("sentryuser/stuf", None)
+        self.add_scm_search_response(
+            "stuf",
+            [
+                bitbucket_repo("sentryuser/stuff", "{abc-002}"),
+                bitbucket_repo("sentryuser/stuff-2010", "{abc-003}"),
+            ],
+        )
+
+        installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
+        result = installation.get_repositories("stuf")
+
+        assert [repo["external_id"] for repo in result] == ["{abc-002}", "{abc-003}"]
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_get_repositories_search_with_scm_skips_the_exact_lookup_for_a_non_slug(
+        self,
+    ) -> None:
+        self.add_scm_search_response("my stuff", [bitbucket_repo("sentryuser/stuff", "{abc-002}")])
+
+        installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
+        result = installation.get_repositories("my stuff")
+
+        assert [repo["external_id"] for repo in result] == ["{abc-002}"]
+        assert len(responses.calls) == 1
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_get_repositories_search_with_scm_raises_the_clients_error(self) -> None:
+        responses.add(
+            responses.GET,
+            "https://api.bitbucket.org/2.0/repositories/sentryuser/stuf",
+            status=401,
+            json={"type": "error", "error": {"message": "Unauthorized"}},
+        )
+
+        installation = self.integration.get_installation(self.organization.id)
+        assert isinstance(installation, BitbucketIntegration)
+        with pytest.raises(ApiUnauthorized) as e:
+            installation.get_repositories("stuf")
+        assert installation.is_broken_integration_error(e.value) == "unauthorized"
 
     @responses.activate
     def test_source_url_matches(self) -> None:

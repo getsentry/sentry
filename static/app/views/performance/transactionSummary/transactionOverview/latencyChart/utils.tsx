@@ -1,7 +1,7 @@
 import type {Location} from 'history';
 import {createParser, parseAsInteger} from 'nuqs';
 
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 
 export const ZOOM_START = 'startDuration';
 export const ZOOM_END = 'endDuration';
@@ -18,8 +18,5 @@ const histogramZoomParsers = {
 export function decodeHistogramZoom(location: Location) {
   const zoom = loadQueryParamsFromLocation(histogramZoomParsers, location);
 
-  return {
-    min: zoom[ZOOM_START] ?? undefined,
-    max: zoom[ZOOM_END] ?? undefined,
-  };
+  return {min: zoom[ZOOM_START] ?? undefined, max: zoom[ZOOM_END] ?? undefined};
 }

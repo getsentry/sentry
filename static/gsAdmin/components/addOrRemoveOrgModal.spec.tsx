@@ -34,17 +34,14 @@ describe('AddToOrgModal', () => {
       screen.getByRole('textbox', {name: 'Organization Slug'}),
       'org-slug'
     );
-    await userEvent.click(screen.getByRole('textbox', {name: 'Role'}));
-    await userEvent.click(screen.getByRole('menuitemradio', {name: 'Member'}));
+    await userEvent.click(screen.getByRole('combobox', {name: 'Role'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Member'}));
     await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
 
     await waitFor(() => {
       expect(request).toHaveBeenCalledWith(
         '/customers/org-slug/users/123/members/',
-        expect.objectContaining({
-          method: 'POST',
-          data: {orgRole: 'member'},
-        })
+        expect.objectContaining({method: 'POST', data: {orgRole: 'member'}})
       );
       expect(closeModal).toHaveBeenCalled();
       expect(testableWindowLocation.reload).toHaveBeenCalled();

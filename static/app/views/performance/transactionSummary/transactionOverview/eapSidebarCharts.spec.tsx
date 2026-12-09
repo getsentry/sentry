@@ -1,4 +1,12 @@
-import {render, screen} from 'sentry-test/reactTestingLibrary';
+import {OrganizationFixture} from 'sentry-fixture/organization';
+
+import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
+
+import {
+  webVitalScoreCountField,
+  webVitalScoreField,
+} from 'sentry/views/dashboards/utils/webVitalTraceMetricFields';
+import {ORDER} from 'sentry/views/insights/browser/webVitals/types';
 
 import {EAPSidebarCharts} from './eapSidebarCharts';
 
@@ -72,9 +80,7 @@ describe('EAPSidebarCharts', () => {
 
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {
-        data: [{'failure_rate()': 0.05}],
-      },
+      body: {data: [{'failure_rate()': 0.05}]},
       match: [
         (_url: string, options: Record<string, any>) =>
           Array.isArray(options.query?.field) &&
@@ -91,5 +97,42 @@ describe('EAPSidebarCharts', () => {
 
     // The wheel widget renders with the total score (0.87 * 100 = 87)
     expect(await screen.findByText('87')).toBeInTheDocument();
+  });
+
+  it('queries trace metrics for the score wheel when the flag is on', async () => {
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/dashboards/', body: []});
+    const eventsMock = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {
+        data: [
+          Object.fromEntries(
+            ORDER.flatMap(vital => [
+              [webVitalScoreField(vital), 0.9],
+              [webVitalScoreCountField(vital), 100],
+            ])
+          ),
+        ],
+      },
+    });
+
+    render(<EAPSidebarCharts transactionName="test-txn" hasWebVitals />, {
+      organization: OrganizationFixture({
+        features: ['dashboards-web-vitals-trace-metrics'],
+      }),
+    });
+
+    await waitFor(() => {
+      expect(eventsMock).toHaveBeenCalledWith(
+        '/organizations/org-slug/events/',
+        expect.objectContaining({
+          query: expect.objectContaining({
+            dataset: 'tracemetrics',
+            field: expect.arrayContaining([webVitalScoreField('lcp')]),
+            query: 'transaction:test-txn',
+          }),
+        })
+      );
+    });
+    expect(await screen.findByText('90')).toBeInTheDocument();
   });
 });

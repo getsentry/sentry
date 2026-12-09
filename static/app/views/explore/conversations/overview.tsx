@@ -17,6 +17,7 @@ import {
 import {SearchQueryBuilderProvider} from 'sentry/components/searchQueryBuilder/context';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import type {ConversationsEventParameters} from 'sentry/utils/analytics/conversationsAnalyticsEvents';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -39,6 +40,8 @@ import {AgentsChartIntervalSelector} from './components/agentsChartsControls';
 import {
   AGENTS_TABLE_TABS,
   AgentsTable,
+  LLM_CALLS_DEFAULT_SEARCH,
+  useOtherProjectIdsWithAgentData,
   type AgentsTableTab,
 } from './components/agentsTable';
 import {ConversationMissingMessagesAlert} from './components/conversationMissingMessagesAlert';
@@ -81,7 +84,7 @@ function MissingMessagesAlert({conversations}: {conversations: Conversation[]}) 
   );
 }
 
-function ConversationsOverviewPage() {
+export default function ConversationsOverviewPage() {
   const theme = useTheme();
   const organization = useOrganization();
   const datePageFilterProps = useDatePageFilterProps({
@@ -155,31 +158,51 @@ function ConversationsOverviewPage() {
   );
 
   useEffect(() => {
-    trackAnalytics('conversations.page-view', {
-      organization,
-    });
+    trackAnalytics('conversations.page-view', {organization});
   }, [organization]);
 
+  // Without agentic spans, onboarding replaces every tab, so it is tracked
+  // regardless of which tab is selected.
+  let onboardingEmptyState:
+    | ConversationsEventParameters['conversations.onboarding.page-view']['empty_state']
+    | null = null;
+  if (showOnboarding && !hasAgenticSpans) {
+    onboardingEmptyState = 'no_agent_spans';
+  } else if (showOnboarding && isConversationsTab) {
+    onboardingEmptyState = 'no_conversations';
+  }
+
+  const otherProjectsWithData = useOtherProjectIdsWithAgentData().length;
   useEffect(() => {
-    if (isOnboardingLoading || !isConversationsTab) {
+    if (isOnboardingLoading) {
       return;
     }
-    if (showOnboarding) {
+    if (onboardingEmptyState) {
       trackAnalytics('conversations.onboarding.page-view', {
         organization,
+        empty_state: onboardingEmptyState,
+        other_projects_with_data: otherProjectsWithData,
       });
     } else {
-      trackAnalytics('conversations.table.page-view', {
-        organization,
-      });
+      trackAnalytics('conversations.table.page-view', {organization, tab: activeTab});
     }
-  }, [isConversationsTab, showOnboarding, isOnboardingLoading, organization]);
+  }, [
+    activeTab,
+    onboardingEmptyState,
+    isOnboardingLoading,
+    organization,
+    otherProjectsWithData,
+  ]);
 
+  const initialQuery =
+    searchQuery ?? (activeTab === 'spans' ? LLM_CALLS_DEFAULT_SEARCH : '');
   const searchQueryBuilderProps: UseSpanSearchQueryBuilderProps = useMemo(
     () => ({
-      initialQuery: searchQuery ?? '',
+      initialQuery,
       onSearch: (newQuery, {queryIsValid}) => {
-        if (!queryIsValid) {
+        // The builder also calls this when a tab change swaps the default
+        // query. Writing that to the URL would replace the LLM Calls default.
+        if (!queryIsValid || newQuery === initialQuery) {
           return;
         }
         setSearchQuery(newQuery);
@@ -189,7 +212,7 @@ function ConversationsOverviewPage() {
       searchSource: isConversationsTab ? 'conversations' : 'agents',
       ...(isConversationsTab ? CONVERSATION_SEARCH_QUERY_BUILDER_PROPS : {}),
     }),
-    [isConversationsTab, searchQuery, setSearchQuery, setSpansCursor, unsetCursor]
+    [initialQuery, isConversationsTab, setSearchQuery, setSpansCursor, unsetCursor]
   );
 
   const {spanSearchQueryBuilderProviderProps, spanSearchQueryBuilderProps} =
@@ -284,5 +307,3 @@ function ConversationsOverviewPage() {
     </SearchQueryBuilderProvider>
   );
 }
-
-export default ConversationsOverviewPage;

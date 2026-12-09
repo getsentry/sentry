@@ -10,19 +10,23 @@ from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from sentry.investigations.contracts import ActionRequestItem
+from sentry.api.serializers import serialize
 from sentry.investigations.models import (
     InvestigationOrchestrationCommand,
     InvestigationOrchestrationCommandStatus,
     InvestigationOrchestrationRerun,
+    WorkflowRun,
 )
 from sentry.investigations.services.action_kinds.connect_telemetry import telemetry_available
-from sentry.investigations.services.action_requests import upsert_action_request
+from sentry.notebooks.contracts import ActionRequestItem
+from sentry.notebooks.endpoints.serializers.notebook import NotebookDetailsSerializer
 from sentry.notebooks.models import (
     NotebookActionRequest,
     NotebookActionRequestState,
     NotebookStatus,
 )
+from sentry.notebooks.services.action_requests import upsert_action_request
+from sentry.notebooks.services.workflow import content_revision, deliver_finalizer, link_writer_run
 from sentry.seer.models.run import SeerRunMirrorStatus, SeerRunType
 from sentry.signals import integration_added
 from sentry.tasks.seer.investigation import (
@@ -80,9 +84,34 @@ class TelemetryFixtures(TestCase):
             oi_params={"config": config},
         )
 
+    def create_grafana(self, **config: Any) -> None:
+        self.create_integration(
+            organization=self.organization,
+            provider="grafana",
+            external_id="my-stack.grafana.net",
+            name="Grafana (my-stack.grafana.net)",
+            metadata={"token": "glsa_token"},
+            oi_params={"config": {"url": "https://my-stack.grafana.net", **config}},
+        )
+
 
 @override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY)
 class TelemetryAvailableTest(TelemetryFixtures):
+    @with_feature(FEATURE)
+    def test_an_installed_grafana_integration_is_available(self) -> None:
+        assert not telemetry_available(self.organization, "grafana")
+
+        self.create_grafana()
+
+        assert telemetry_available(self.organization, "grafana")
+        assert not telemetry_available(self.organization, "datadog")
+
+    @with_feature(FEATURE)
+    def test_a_grafana_integration_without_a_url_is_not_available(self) -> None:
+        self.create_grafana(url="")
+
+        assert not telemetry_available(self.organization, "grafana")
+
     @with_feature(FEATURE)
     def test_an_installed_datadog_integration_is_available(self) -> None:
         assert not telemetry_available(self.organization, "datadog")
@@ -167,7 +196,7 @@ class ConnectTelemetryApplyTest(APITestCase, TelemetryFixtures):
             "sentry-api-0-organization-notebook-action-request-apply",
             kwargs={
                 "organization_id_or_slug": self.organization.slug,
-                "investigation_id": self.investigation.id,
+                "notebook_id": self.investigation.id,
                 "action_request_id": self.action_request.id,
             },
         )
@@ -182,7 +211,7 @@ class ConnectTelemetryApplyTest(APITestCase, TelemetryFixtures):
             "sentry-api-0-organization-notebook-action-request-retry-follow-up",
             kwargs={
                 "organization_id_or_slug": self.organization.slug,
-                "investigation_id": self.investigation.id,
+                "notebook_id": self.investigation.id,
                 "action_request_id": self.action_request.id,
             },
         )
@@ -518,6 +547,17 @@ class ConnectionHookTest(TelemetryFixtures):
             request.refresh_from_db()
             assert request.followup_request_id == reruns[0].request_id
 
+    def test_saving_a_suggestion_rechecks_only_that_request(self) -> None:
+        first = self.connect_request()
+        second = self.connect_request(key="another-request")
+        mark_investigation_telemetry_connected(
+            self.organization.id, "datadog", retry=False, action_request_id=second.id
+        )
+        first.refresh_from_db()
+        second.refresh_from_db()
+        assert first.state == NotebookActionRequestState.SUGGESTED
+        assert second.state == NotebookActionRequestState.APPLIED
+
     def test_a_second_hook_for_the_same_connection_does_nothing(self) -> None:
         self.connect_request()
         self.connected(self.user.id)
@@ -591,6 +631,85 @@ class ConnectionHookTest(TelemetryFixtures):
 
         request.refresh_from_db()
         assert request.state == NotebookActionRequestState.SUGGESTED
+
+
+@with_feature(FEATURE)
+@override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY)
+class WorkflowTelemetrySuggestionTest(TelemetryFixtures):
+    def setUp(self) -> None:
+        super().setUp()
+        self.notebook = self.create_notebook(organization=self.organization)
+        self.create_notebook_block(self.notebook, content="Missing proxy timing.")
+
+    def publish_suggestions(self, writer_id: int) -> WorkflowRun:
+        run = self.create_workflow_run(self.organization, self.user, status="succeeded")
+        self.create_workflow_node_run(run, "notebook/write", {})
+        binding = self.create_notebook_workflow_run(self.notebook, run)
+        link_writer_run(self.organization, run.uuid, writer_id, self.user.id)
+        suggestions = [
+            {
+                "key": f"connect-{provider}-{writer_id}",
+                "title": f"Connect {provider}",
+                "rationale": "Check proxy timing.",
+                "primary": provider == "gcp",
+                "anchor": None,
+                "impact": None,
+                "action": {"kind": "connect_telemetry", "provider": provider},
+            }
+            for provider in ("gcp", "datadog")
+        ]
+        deliver_finalizer(
+            binding,
+            writer_id,
+            content_revision(self.notebook),
+            "nextSteps",
+            {"suggestions": suggestions},
+        )
+        return run
+
+    def test_connected_suggestions_cannot_restart_the_next_workflow(self) -> None:
+        self.create_gcp("connected")
+        run = self.publish_suggestions(1)
+        request = self.notebook.action_requests.get()
+        assert request.action_payload == CONNECT
+        assert request.primary
+        assert request.state == NotebookActionRequestState.SUGGESTED
+        run.refresh_from_db()
+        assert not run.checkpoint.get("followups")
+
+        # Read between the installation and delivery of its background task.
+        with mock.patch("sentry.receivers.seer.mark_investigation_telemetry_connected.delay"):
+            self.create_datadog()
+        detail = serialize(self.notebook, self.user, NotebookDetailsSerializer())
+        assert detail["actionRequests"] == []
+        mark_investigation_telemetry_connected(self.organization.id, "datadog")
+        mark_investigation_telemetry_connected(self.organization.id, "datadog")
+        request.refresh_from_db()
+        run.refresh_from_db()
+        assert request.state == NotebookActionRequestState.APPLIED
+        assert list(run.checkpoint["followups"]) == [str(request.followup_request_id)]
+
+        # Same notebook, new workflow and suggestion keys, same verified connections.
+        followup = self.publish_suggestions(2)
+        assert list(self.notebook.action_requests.all()) == [request]
+        detail = serialize(self.notebook, self.user, NotebookDetailsSerializer())
+        assert [r["state"] for r in detail["actionRequests"]] == ["applied"]
+        followup.refresh_from_db()
+        assert not followup.checkpoint.get("followups")
+
+    def test_two_new_connections_share_one_pending_workflow_rerun(self) -> None:
+        run = self.publish_suggestions(1)
+        with mock.patch("sentry.receivers.seer.mark_investigation_telemetry_connected.delay"):
+            self.create_datadog()
+            self.create_gcp("connected")
+        mark_investigation_telemetry_connected(self.organization.id, "datadog")
+        mark_investigation_telemetry_connected(self.organization.id, "gcp")
+
+        run.refresh_from_db()
+        (key,) = run.checkpoint["followups"]
+        applied = self.notebook.action_requests.filter(state=NotebookActionRequestState.APPLIED)
+        assert applied.count() == 2
+        assert {str(row.followup_request_id) for row in applied} == {key}
 
 
 @override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY)
@@ -669,11 +788,31 @@ class MarkInvestigationTelemetryConnectedTaskTest(TelemetryFixtures):
             organization_id=self.organization.id, provider="datadog", user_id=self.user.id
         )
 
+    @mock.patch("sentry.receivers.seer.mark_investigation_telemetry_connected.delay")
+    def test_an_installed_grafana_integration_triggers_the_check(
+        self, delay: mock.MagicMock
+    ) -> None:
+        grafana = self.create_integration(
+            organization=self.organization, provider="grafana", external_id="my-stack"
+        )
+        delay.reset_mock()
+
+        integration_added.send_robust(
+            sender=None,
+            integration_id=grafana.id,
+            organization_id=self.organization.id,
+            user_id=self.user.id,
+        )
+
+        delay.assert_called_once_with(
+            organization_id=self.organization.id, provider="grafana", user_id=self.user.id
+        )
+
     @mock.patch("sentry.tasks.seer.investigation.mark_investigation_telemetry_connected.delay")
     def test_a_new_connect_request_schedules_one_check(self, delay: mock.MagicMock) -> None:
         with self.capture_on_commit_callbacks(execute=True):
-            upsert_action_request(
-                self.orchestration_run,
+            row = upsert_action_request(
+                self.investigation,
                 {
                     "key": "connect-telemetry-gcp-r0",
                     "reportRevision": 0,
@@ -687,7 +826,10 @@ class MarkInvestigationTelemetryConnectedTaskTest(TelemetryFixtures):
             )
 
         delay.assert_called_once_with(
-            organization_id=self.organization.id, provider="gcp", user_id=None, retry=False
+            organization_id=self.organization.id,
+            provider="gcp",
+            retry=False,
+            action_request_id=row.id,
         )
 
     @mock.patch("sentry.tasks.seer.investigation.mark_investigation_telemetry_connected.delay")
@@ -706,8 +848,10 @@ class MarkInvestigationTelemetryConnectedTaskTest(TelemetryFixtures):
             "action": {"kind": "connect_telemetry", "provider": "gcp"},
         }
 
-        upsert_action_request(self.orchestration_run, item)
-        upsert_action_request(self.orchestration_run, {**item, "title": "Connect GCP"})
+        upsert_action_request(self.orchestration_run.investigation, item)
+        upsert_action_request(
+            self.orchestration_run.investigation, {**item, "title": "Connect GCP"}
+        )
 
         suggested = [
             call

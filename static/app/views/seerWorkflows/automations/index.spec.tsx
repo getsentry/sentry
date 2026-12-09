@@ -1,13 +1,20 @@
 import {Outlet} from 'react-router';
+import {MetricDetectorFixture} from 'sentry-fixture/detectors';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {SeerWorkflowConfigFixture} from 'sentry-fixture/seerWorkflowConfig';
 import {UserFixture} from 'sentry-fixture/user';
 
-import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import AutomationsList, {getNextUpdate} from 'sentry/views/seerWorkflows/automations';
+import AutomationsList from 'sentry/views/seerWorkflows/automations';
 import type {SeerWorkflowConfigResponse} from 'sentry/views/seerWorkflows/types';
 
 import AutomationRuns from './detail/runs';
@@ -58,7 +65,7 @@ describe('AutomationsList', () => {
       await screen.findByRole('heading', {name: 'custom_strategy'})
     ).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.getByRole('heading', {name: 'Agentic triage'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Agentic Triage'})).toBeInTheDocument();
     expect(
       screen.getByText('Automatically triage and fix the most fixable Issues.')
     ).toBeInTheDocument();
@@ -77,12 +84,14 @@ describe('AutomationsList', () => {
           {
             id: '17',
             configId: '42',
+            configName: null,
             strategy: 'breached_metric_investigation',
             dateAdded: '2025-04-20T00:00:00Z',
             dateUpdated: '2025-04-20T00:01:00Z',
             dateCompleted: '2025-04-20T00:01:00Z',
             executions: [],
             status: 'complete',
+            trigger: null,
           },
         ],
       },
@@ -103,14 +112,13 @@ describe('AutomationsList', () => {
       },
     });
 
-    await userEvent.click(await screen.findByRole('link', {name: /Breached metrics/}));
+    await userEvent.click(await screen.findByRole('link', {name: /Breached Metrics/}));
     await userEvent.click(await screen.findByRole('tab', {name: 'Runs'}));
 
     expect(router.location.pathname).toBe(
       '/organizations/org-slug/seer/automations/42/runs/'
     );
-    expect(await screen.findByText('17')).toBeInTheDocument();
-    expect(screen.getByRole('img', {name: 'Succeeded'})).toBeInTheDocument();
+    expect(await screen.findByRole('img', {name: 'Succeeded'})).toBeInTheDocument();
   });
 
   it('shows an empty state when there are no automations', async () => {
@@ -150,21 +158,27 @@ describe('AutomationsList', () => {
     expect(getCard('some_strategy').getByText('backend, frontend')).toBeInTheDocument();
   });
 
-  it('shows a next run tag only for daily configs', async () => {
+  it('shows a next run tag only for configs with a next run', async () => {
     mockConfigs([
-      SeerWorkflowConfigFixture({id: '1', strategy: 'daily_strategy', schedule: 'daily'}),
+      SeerWorkflowConfigFixture({
+        id: '1',
+        strategy: 'scheduled_strategy',
+        nextFireAt: '2026-10-23T10:00:00Z',
+      }),
       SeerWorkflowConfigFixture({
         id: '2',
-        strategy: 'weekly_strategy',
-        schedule: 'weekly',
+        strategy: 'unscheduled_strategy',
+        nextFireAt: null,
       }),
     ]);
 
     render(<AutomationsList />, {organization});
 
-    await screen.findByRole('heading', {name: 'daily_strategy'});
-    expect(getCard('daily_strategy').getByText(/Next run/)).toBeInTheDocument();
-    expect(getCard('weekly_strategy').queryByText(/Next run/)).not.toBeInTheDocument();
+    await screen.findByRole('heading', {name: 'scheduled_strategy'});
+    expect(getCard('scheduled_strategy').getByText(/Next run/)).toBeInTheDocument();
+    expect(
+      getCard('unscheduled_strategy').queryByText(/Next run/)
+    ).not.toBeInTheDocument();
   });
 
   it('shows a paused tag in place of the schedule for disabled configs', async () => {
@@ -172,7 +186,7 @@ describe('AutomationsList', () => {
       SeerWorkflowConfigFixture({
         id: '1',
         strategy: 'paused_strategy',
-        schedule: 'daily',
+        nextFireAt: '2026-10-23T10:00:00Z',
         enabled: false,
       }),
     ]);
@@ -204,48 +218,116 @@ describe('AutomationsList', () => {
 
     render(<AutomationsList />, {organization});
 
-    const heading = await screen.findByRole('heading', {name: 'Agentic triage'});
+    const heading = await screen.findByRole('heading', {name: 'Agentic Triage'});
     expect(screen.queryByTestId('letter_avatar-avatar')).not.toBeInTheDocument();
-    await userEvent.hover(heading.nextElementSibling!);
+    await userEvent.hover(heading.nextElementSibling!.lastElementChild!);
     expect(await screen.findByText('Built and maintained by Sentry')).toBeInTheDocument();
   });
-});
 
-describe('getNextUpdate', () => {
-  afterEach(() => {
-    try {
-      jest.runOnlyPendingTimers();
-    } finally {
-      jest.useRealTimers();
+  describe('metric automations', () => {
+    const detectorsUrl = `/organizations/${organization.slug}/detectors/`;
+
+    function metricConfig(id: string, name: string, monitorIds: number[]) {
+      return SeerWorkflowConfigFixture({
+        id,
+        name,
+        strategy: 'breached_metric_investigation',
+        monitorIds,
+      });
     }
-  });
 
-  it('returns undefined for schedules other than daily', () => {
-    jest.useFakeTimers({now: new Date('2026-10-23T09:00:00Z')});
+    // The tooltip stays disabled until monitors load, and enabling it remounts
+    // the trigger, so query the trigger fresh once it is enabled
+    async function hoverMonitors(text: string) {
+      await waitFor(() =>
+        expect(screen.getByText(text).closest('[aria-describedby]')).not.toBeNull()
+      );
+      await userEvent.hover(screen.getByText(text));
+    }
 
-    expect(getNextUpdate('weekly')).toBeUndefined();
-    expect(getNextUpdate('')).toBeUndefined();
-  });
+    it('shows a monitor count in place of projects', async () => {
+      mockConfigs([metricConfig('1', 'none', []), metricConfig('2', 'some', [1, 2, 3])]);
+      MockApiClient.addMockResponse({url: detectorsUrl, body: []});
 
-  it.each([
-    ['before 10:00', '2026-10-23T09:59:59Z', '2026-10-23T10:00:00.000Z'],
-    ['at 10:00', '2026-10-23T10:00:00Z', '2026-10-23T22:00:00.000Z'],
-    ['between 10:00 and 22:00', '2026-10-23T15:30:00Z', '2026-10-23T22:00:00.000Z'],
-    ['at 22:00', '2026-10-23T22:00:00Z', '2026-10-24T10:00:00.000Z'],
-    ['after 22:00', '2026-10-23T23:15:00Z', '2026-10-24T10:00:00.000Z'],
-    [
-      'after 22:00 at the end of a month',
-      '2026-10-31T23:00:00Z',
-      '2026-11-01T10:00:00.000Z',
-    ],
-    [
-      'after 22:00 at the end of a year',
-      '2026-12-31T23:00:00Z',
-      '2027-01-01T10:00:00.000Z',
-    ],
-  ])('picks the next daily run %s UTC', (_, now, expected) => {
-    jest.useFakeTimers({now: new Date(now)});
+      render(<AutomationsList />, {organization});
 
-    expect(getNextUpdate('daily')?.toISOString()).toBe(expected);
+      await screen.findByRole('heading', {name: 'some'});
+      expect(getCard('none').getByText('No monitors')).toBeInTheDocument();
+      expect(getCard('some').getByText('3 monitors')).toBeInTheDocument();
+      expect(getCard('some').queryByText(/projects/)).not.toBeInTheDocument();
+    });
+
+    it('fetches the monitors of every card in one request', async () => {
+      mockConfigs([
+        metricConfig('1', 'first', [2, 1]),
+        metricConfig('2', 'second', [1, 3]),
+      ]);
+      const request = MockApiClient.addMockResponse({
+        url: detectorsUrl,
+        match: [MockApiClient.matchQuery({id: ['1', '2', '3']})],
+        body: [],
+      });
+
+      render(<AutomationsList />, {organization});
+
+      await screen.findByRole('heading', {name: 'second'});
+      expect(request).toHaveBeenCalledTimes(1);
+    });
+
+    it('lists monitor names as links on hover', async () => {
+      mockConfigs([metricConfig('1', 'metrics', [1, 2])]);
+      MockApiClient.addMockResponse({
+        url: detectorsUrl,
+        body: [
+          MetricDetectorFixture({id: '1', name: 'Error rate'}),
+          MetricDetectorFixture({id: '2', name: 'Latency'}),
+        ],
+      });
+
+      render(<AutomationsList />, {organization});
+
+      await hoverMonitors('2 monitors');
+      expect((await screen.findByText('Error rate')).closest('a')).toHaveAttribute(
+        'href',
+        '/organizations/org-slug/monitors/1/'
+      );
+      expect(screen.getByText('Latency').closest('a')).toHaveAttribute(
+        'href',
+        '/organizations/org-slug/monitors/2/'
+      );
+    });
+
+    it('shows five monitors and a remainder count for six or more', async () => {
+      const ids = [1, 2, 3, 4, 5, 6, 7];
+      mockConfigs([metricConfig('1', 'metrics', ids)]);
+      MockApiClient.addMockResponse({
+        url: detectorsUrl,
+        body: ids.map(id =>
+          MetricDetectorFixture({id: String(id), name: `Monitor ${id}`})
+        ),
+      });
+
+      render(<AutomationsList />, {organization});
+
+      await hoverMonitors('7 monitors');
+      expect(await screen.findByText('Monitor 5')).toBeInTheDocument();
+      expect(screen.queryByText('Monitor 6')).not.toBeInTheDocument();
+      expect(screen.getByText('+2 more')).toBeInTheDocument();
+    });
+
+    it('does not show the tooltip until monitors load', async () => {
+      mockConfigs([metricConfig('1', 'metrics', [1])]);
+      MockApiClient.addMockResponse({
+        url: detectorsUrl,
+        body: [MetricDetectorFixture({id: '1', name: 'Error rate'})],
+        asyncDelay: new Promise(() => {}),
+      });
+
+      render(<AutomationsList />, {organization});
+
+      await userEvent.hover(await screen.findByText('1 monitor'));
+      expect(screen.queryByText('Error rate')).not.toBeInTheDocument();
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
   });
 });

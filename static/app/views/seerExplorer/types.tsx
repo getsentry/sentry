@@ -2,6 +2,9 @@ import {z} from 'zod';
 
 import {isFilePatch, type FilePatch} from 'sentry/components/events/autofix/types';
 import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
+import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
+
+import type {SeerModelSelection} from './chatModels';
 
 /**
  * Where the Seer Explorer sidebar docks. `auto` picks right/bottom based on
@@ -29,6 +32,10 @@ const explorerFilePatchSchema = z.object({
 const repoPRStateSchema = z.object({
   branch_name: z.string().nullable(),
   commit_sha: z.string().nullable(),
+  credit_denial_reason: zLooseEnum([
+    'not_enough_credits',
+    'daily_cap_exceeded',
+  ]).nullish(),
   pr_creation_error: z.string().nullable(),
   pr_creation_error_code: z.string().nullish(),
   pr_creation_status: zLooseEnum(['creating', 'completed', 'error']).nullable(),
@@ -247,8 +254,18 @@ export type PendingUserInput = {
     | 'file_change_approval'
     | 'agent_write_approval'
     | 'ask_user_question'
-    | 'reauth_monitoring_provider';
+    | 'reauth_monitoring_provider'
+    | 'connect_scm';
 };
+
+export interface ConnectScmData {
+  failure_reason: string;
+  /**
+   * The repo a call couldn't open. Null when a list of repos came back empty because no source
+   * control is connected.
+   */
+  repo_name: string | null;
+}
 
 export interface ReauthMonitoringProviderData {
   auth_method: 'oauth' | 'pat';
@@ -258,17 +275,59 @@ export interface ReauthMonitoringProviderData {
 
 export type SeerExplorerRunId = number | string;
 
+/**
+ * Why a run ended with `status: 'error'`, when Seer knows. `out_of_credits`
+ * runs keep the blocks they produced before stopping.
+ */
+export type ExplorerFailureReason = 'timeout' | 'stalled' | 'out_of_credits';
+
+/**
+ * Seer's id prefix for the assistant block it appends when a run fails, whose
+ * content is its plain-text error message.
+ */
+const SEER_ERROR_BLOCK_ID_PREFIX = 'error-';
+
+export function isSeerErrorBlock(block: Block): boolean {
+  return (
+    block.message.role === 'assistant' && block.id.startsWith(SEER_ERROR_BLOCK_ID_PREFIX)
+  );
+}
+
+/**
+ * A PR create or push that failed because the organization ran out of Seer
+ * credits.
+ */
+export function isOutOfCreditsPRState(state: RepoPRState): boolean {
+  return (
+    state.pr_creation_status === 'error' &&
+    state.pr_creation_error_code === 'out_of_credits'
+  );
+}
+
 export type SeerExplorerResponse = {
   session: {
     status: 'processing' | 'completed' | 'error' | 'awaiting_user_input';
     updated_at: string;
     blocks?: Block[];
-    failure_reason?: 'timeout' | 'stalled' | 'out_of_credits' | null;
+    credit_denial_reason?: SeerCreditDenialReason | null;
+    failure_reason?: ExplorerFailureReason | null;
+    input_revision?: number | null;
+    /** The model and effort the chat runs on, set by the latest message that carried one. */
+    model_selection?: SeerModelSelection | null;
     owner_user_id?: number | null;
     pending_user_input?: PendingUserInput | null;
     repo_pr_states?: Record<string, RepoPRState>;
   } | null;
+  billing_feature?: number | null;
   feature_id?: string | null;
+  /** Whether the run is a chat, the only kind of run the user picks the model for. */
+  is_chat?: boolean;
+  /**
+   * Whether session.model_selection shows the model that replaced the chat's retired one.
+   * Seer runs the chat on the retired model until a message carries the new selection.
+   */
+  model_selection_replaced?: boolean;
+  owner_only?: boolean;
   sentry_run_id?: string | null;
 };
 

@@ -116,8 +116,7 @@ function isBetweenCalls(toolActivity: SeerStatusActivity[], index: number) {
  * What the agent is doing, drawn as the Seer agent's own thinking block: the
  * latest call is the live title, the agent's reasoning and every call behind the
  * current phase are listed inside in the order they happened, and the run's clock
- * sits on the right. It opens while the run works, as the agent's does, and the
- * viewer can fold it away.
+ * sits on the right. The viewer can expand the block to see its activity.
  *
  * Before any call has landed the title is "Thinking", as the agent's is before
  * its first tool runs, so the block holds its place through phases that make no
@@ -145,6 +144,7 @@ function SeerThinking({
       <ThinkingBlock
         title={latestCall?.title ?? t('Thinking')}
         startTime={startTime ?? appearedAt}
+        defaultExpanded={false}
         showIcon={false}
       >
         {toolActivity?.length
@@ -202,6 +202,8 @@ type SeerStatusBlockProps = {
    * something to count.
    */
   meta?: string;
+  /** The worker has not started the queued run yet. */
+  showThinking?: boolean;
   /**
    * When the run started working, on this browser's clock. A running block's
    * thinking block counts up from it, so its clock is the run's rather than how
@@ -243,6 +245,7 @@ export function SeerStatusBlock({
   elapsed,
   meta,
   startTime,
+  showThinking = true,
   title,
   toolActivity,
   trailing,
@@ -251,7 +254,7 @@ export function SeerStatusBlock({
   return (
     <Container
       className={className}
-      border="primary"
+      borderColor="primary"
       radius="md"
       background="primary"
       padding="lg"
@@ -300,7 +303,7 @@ export function SeerStatusBlock({
                 </Text>
               ) : null}
 
-              {variant === 'running' ? (
+              {variant === 'running' && showThinking ? (
                 <SeerThinking startTime={startTime} toolActivity={toolActivity} />
               ) : null}
             </Stack>

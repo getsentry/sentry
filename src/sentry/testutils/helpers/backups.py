@@ -129,9 +129,9 @@ from sentry.services.nodestore.django.models import Node
 from sentry.silo.base import SiloMode
 from sentry.silo.safety import unguarded_write
 from sentry.snuba.models import QuerySubscriptionDataSourceHandler
-from sentry.telemetry_classifiers.models import (
-    TelemetryClassifier,
-    TelemetryClassifierDataset,
+from sentry.telemetry_classifiers.models import TelemetryClassifier
+from sentry.telemetry_classifiers.types import (
+    Dataset,
     TelemetryClassifierOutputType,
     TelemetryClassifierStatus,
 )
@@ -140,6 +140,7 @@ from sentry.testutils.cases import TestCase, TransactionTestCase
 from sentry.testutils.factories import Factories, get_fixture_path
 from sentry.testutils.fixtures import Fixtures
 from sentry.testutils.silo import assume_test_silo_mode
+from sentry.timeseries_annotations.models import AnnotationType, TimeseriesAnnotation
 from sentry.types.token import AuthTokenType
 from sentry.users.models.authenticator import Authenticator
 from sentry.users.models.user import User
@@ -520,11 +521,45 @@ class ExhaustiveFixtures(Fixtures):
             sdk_version="2.41.0",
         )
         self.create_notification_action(organization=org, projects=[project])
+        TelemetryClassifier.objects.create(
+            project=project,
+            name=f"conversation-classifier-{slug}",
+            result_attribute="result",
+            dataset=Dataset.CONVERSATION,
+            filter_query="",
+            status=TelemetryClassifierStatus.ENABLED,
+            natural_language_prompt="Is this conversation useful?",
+            compiled_prompt={
+                "runner": "seer_decision",
+                "version": 1,
+                "question": {
+                    "type": "predicate",
+                    "instructions": "Return yes when this conversation is useful.",
+                },
+            },
+            output_type=TelemetryClassifierOutputType.BINARY,
+            created_by_id=owner_id,
+        )
+        TimeseriesAnnotation.objects.create(
+            organization=org,
+            project=project,
+            start_timestamp=timezone.now(),
+            annotation_type=AnnotationType.INBOUND_FILTER_CHANGE,
+            description=f"inbound filter changed in {slug}",
+            created_by_id=owner_id,
+        )
+
+        # Auth*
+        service_account = self.create_exhaustive_organization_auth(owner, org, project)
+
+        # CustomInboundFilter: one edited by a user, one legacy list.
         CustomInboundFilter.objects.create(
             project=project,
             name=f"custom-inbound-filter-{slug}",
             data_type=DataType.ALL,
             conditions=[{"type": "release", "value": ["1.0.0"]}],
+            notes=f"Notes for custom-inbound-filter-{slug}",
+            updated_by_id=owner_id,
         )
         CustomInboundFilter.objects.create(
             project=project,
@@ -533,21 +568,6 @@ class ExhaustiveFixtures(Fixtures):
             conditions=[{"type": "release", "value": ["2.0.0"]}],
             legacy_filter=LegacyFilter.RELEASE_VERSION,
         )
-        TelemetryClassifier.objects.create(
-            project=project,
-            name=f"conversation-classifier-{slug}",
-            result_attribute="sentry.classifier.result",
-            dataset=TelemetryClassifierDataset.CONVERSATION,
-            filter_query="",
-            status=TelemetryClassifierStatus.ENABLED,
-            natural_language_prompt="Is this conversation useful?",
-            compiled_prompt="Return yes when this conversation is useful.",
-            output_type=TelemetryClassifierOutputType.BINARY,
-            created_by_id=owner_id,
-        )
-
-        # Auth*
-        service_account = self.create_exhaustive_organization_auth(owner, org, project)
 
         # Integration*
         org_integration = self.create_exhaustive_organization_integration(org)
@@ -564,6 +584,7 @@ class ExhaustiveFixtures(Fixtures):
             project_id=project.id,
             config={"schedule": "* * * * *", "schedule_type": ScheduleType.CRONTAB},
             owner_user_id=owner_id,
+            created_by_service_account_id=service_account.id,
         )
 
         # AlertRule*
@@ -673,7 +694,7 @@ class ExhaustiveFixtures(Fixtures):
         seer_workflow_config = Factories.create_seer_workflow_config(
             org,
             service_account_id=service_account.id,
-            strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
             filters={"environments": ["production"]},
         )
         Factories.create_seer_workflow_config_project(seer_workflow_config, project)
@@ -710,6 +731,13 @@ class ExhaustiveFixtures(Fixtures):
             group_search_view=group_search_view,
             project=project,
         )
+        GroupSearchView.objects.create(
+            name=f"View 2 for {slug}",
+            created_by_service_account_id=service_account.id,
+            organization=org,
+            query=f"some other query for {slug}",
+            query_sort="date",
+        )
         GroupSearchViewLastVisited.objects.create(
             organization=org,
             user_id=owner_id,
@@ -737,7 +765,9 @@ class ExhaustiveFixtures(Fixtures):
             )
 
         # Setup a test 'Issue Rule' and 'Automation'
-        workflow = self.create_workflow(organization=org)
+        workflow = self.create_workflow(
+            organization=org, created_by_service_account_id=service_account.id
+        )
         seer_workflow_config.update(backing_workflow=workflow)
         detector = self.create_detector(project=project, type=MetricIssue.slug)
         self.create_detector_workflow(detector=detector, workflow=workflow)
@@ -854,7 +884,7 @@ class ExhaustiveFixtures(Fixtures):
             attribute_type=TraceItemAttributeTypes.STRING,
             brief="The HTTP method of the request",
             examples=["GET", "POST"],
-            created_by_id=owner_id,
+            created_by_service_account_id=service_account.id,
             updated_by_id=owner_id,
         )
 
@@ -865,7 +895,7 @@ class ExhaustiveFixtures(Fixtures):
             attribute_type=TraceMetricTypes.COUNTER,
             item_type=TraceItemTypes.TRACEMETRICS,
             brief="Total number of widgets processed",
-            created_by_id=owner_id,
+            created_by_service_account_id=service_account.id,
             updated_by_id=owner_id,
         )
 

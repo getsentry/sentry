@@ -9,7 +9,6 @@ from sentry.analytics.events.issue_unresolved import IssueUnresolvedEvent
 from sentry.models.groupassignee import GroupAssignee
 from sentry.signals import (
     issue_assigned,
-    issue_mark_reviewed,
     issue_resolved,
     issue_unignored,
     issue_unresolved,
@@ -47,13 +46,6 @@ class SignalsTest(TestCase, SnubaTestCase):
             user_id=None,
             transition_type="automatic",
             sender="clear_expired_snoozes",
-        )
-        assert mock_record.called
-
-    @patch("sentry.analytics.record")
-    def test_mark_reviewed(self, mock_record: MagicMock) -> None:
-        issue_mark_reviewed.send(
-            project=self.project, group=self.group, user=None, sender="test_mark_reviewed"
         )
         assert mock_record.called
 

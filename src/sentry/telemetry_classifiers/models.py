@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from typing import Any
+
+import pydantic
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from sentry.backup.scopes import RelocationScope
@@ -10,27 +14,12 @@ from sentry.db.models import (
 )
 from sentry.db.models.base import DefaultFieldsModel
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
-
-
-class TelemetryClassifierDataset(models.TextChoices):
-    CONVERSATION = "conversation", "Conversation"
-    TRACE_SPANS = "trace_spans", "Trace spans"
-
-
-class TelemetryClassifierOutputType(models.TextChoices):
-    # Binary question. Returns the probability of a "yes" response.
-    BINARY = "binary", "Binary"
-
-    # Selects a named option. Returns the winner, option probabilities, and confidence.
-    CHOICE = "choice", "Multiple choice"
-
-    # Rates input against an ordered rubric. Returns a probability-weighted score.
-    SCORE = "score", "Score"
-
-
-class TelemetryClassifierStatus(models.TextChoices):
-    DISABLED = "disabled", "Disabled"
-    ENABLED = "enabled", "Enabled"
+from sentry.telemetry_classifiers.compiled_prompt import SeerDecisionPrompt
+from sentry.telemetry_classifiers.types import (
+    Dataset,
+    TelemetryClassifierOutputType,
+    TelemetryClassifierStatus,
+)
 
 
 @cell_silo_model
@@ -41,10 +30,10 @@ class TelemetryClassifier(DefaultFieldsModel):
 
     name = models.CharField(max_length=256)
 
-    # Attribute used to store classifier results.
+    # Attribute used to store classifier results, without RESULT_ATTRIBUTE_PREFIX.
     result_attribute = models.CharField(max_length=256)
 
-    dataset = models.CharField(max_length=32, choices=TelemetryClassifierDataset.choices)
+    dataset = models.CharField(max_length=32, choices=Dataset.choices)
     filter_query = models.TextField()
     status = models.CharField(
         max_length=16,
@@ -57,7 +46,7 @@ class TelemetryClassifier(DefaultFieldsModel):
 
     # Custom classifier fields.
     natural_language_prompt = models.TextField(null=True)
-    compiled_prompt = models.TextField(null=True)
+    compiled_prompt = models.JSONField(null=True)
     output_type = models.CharField(
         max_length=16,
         choices=TelemetryClassifierOutputType.choices,
@@ -94,6 +83,18 @@ class TelemetryClassifier(DefaultFieldsModel):
                 ),
                 name="telemetry_classifier_enabled_definition_ready",
             ),
+            models.UniqueConstraint(
+                fields=["project", "result_attribute"],
+                name="telemetry_classifier_unique_result_attribute",
+            ),
         ]
 
     __repr__ = sane_repr("project_id", "name", "status")
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if self.compiled_prompt is not None:
+            try:
+                SeerDecisionPrompt.parse_obj(self.compiled_prompt)
+            except pydantic.ValidationError as error:
+                raise ValidationError({"compiled_prompt": str(error)})
+        super().save(*args, **kwargs)

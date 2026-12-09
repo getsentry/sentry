@@ -4,12 +4,10 @@ import styled from '@emotion/styled';
 import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import {Flex, Stack} from '@sentry/scraps/layout';
-import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {SimilarSpectrum} from 'sentry/components/similarSpectrum';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tn} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 
@@ -41,7 +39,6 @@ type Props = {
   onMerge: () => void;
   onRetry: () => void;
   onToggle: (id: string) => void;
-  pageLinks: string | null;
   project: Project;
 };
 
@@ -50,7 +47,6 @@ export function List({
   project,
   items,
   filteredItems,
-  pageLinks,
   onMerge,
   onToggle,
   checkedIds,
@@ -81,14 +77,14 @@ export function List({
         />
       </Flex>
 
-      <SimpleTable
+      <Table
         columns={
           hasSimilarityEmbeddingsFeature
             ? SIMILAR_ISSUE_COLUMNS_WITHOUT_MESSAGE
             : SIMILAR_ISSUE_COLUMNS
         }
         header={
-          <SimpleTable.HeaderRow>
+          <Table.HeaderRow>
             <MergeHeaderCell>
               <Confirm
                 disabled={mergeCount === 0}
@@ -104,17 +100,13 @@ export function List({
                 </Button>
               </Confirm>
             </MergeHeaderCell>
-            <SimpleTable.HeaderCell align="center">{t('Events')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell align="center">
-              {t('Exception')}
-            </SimpleTable.HeaderCell>
+            <Table.HeaderCell align="center">{t('Events')}</Table.HeaderCell>
+            <Table.HeaderCell align="center">{t('Exception')}</Table.HeaderCell>
             {!hasSimilarityEmbeddingsFeature && (
-              <SimpleTable.HeaderCell align="center">
-                {t('Message')}
-              </SimpleTable.HeaderCell>
+              <Table.HeaderCell align="center">{t('Message')}</Table.HeaderCell>
             )}
-            <SimpleTable.HeaderCell />
-          </SimpleTable.HeaderRow>
+            <Table.HeaderCell />
+          </Table.HeaderRow>
         }
       >
         {loading &&
@@ -125,16 +117,16 @@ export function List({
             />
           ))}
         {isError && (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <Stack align="center" gap="sm">
               <Text>{t("Couldn't load similar issues.")}</Text>
               <Button size="xs" onClick={onRetry}>
                 {t('Retry')}
               </Button>
             </Stack>
-          </SimpleTable.Empty>
+          </Table.Empty>
         )}
-        {isEmpty && <SimpleTable.Empty>{emptyMessage}</SimpleTable.Empty>}
+        {isEmpty && <Table.Empty>{emptyMessage}</Table.Empty>}
         {!loading &&
           !isError &&
           itemsWithFiltered.map(item => (
@@ -149,7 +141,7 @@ export function List({
               {...item}
             />
           ))}
-      </SimpleTable>
+      </Table>
 
       {hasHiddenItems && !showAllItems && !hasSimilarityEmbeddingsFeature && (
         <Flex justify="center" padding="lg">
@@ -162,12 +154,10 @@ export function List({
           </Button>
         </Flex>
       )}
-
-      <Pagination pageLinks={pageLinks} />
     </Fragment>
   );
 }
 
-const MergeHeaderCell = styled(SimpleTable.HeaderCell)`
+const MergeHeaderCell = styled(Table.HeaderCell)`
   padding-left: ${p => p.theme.space.md};
 `;

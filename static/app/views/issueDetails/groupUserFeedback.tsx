@@ -12,6 +12,7 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {FeedbackEmptyState} from 'sentry/views/feedback/feedbackEmptyState';
 
@@ -19,7 +20,7 @@ import {useGroupId} from './groupIdContext';
 import {groupUserFeedbackApiOptions} from './groupUserFeedbackApiOptions';
 import {useGroup} from './useGroup';
 
-function GroupUserFeedback() {
+export default function GroupUserFeedback() {
   const organization = useOrganization();
   const [cursor] = useQueryState('cursor', parseAsString);
   const groupId = useGroupId();
@@ -29,16 +30,12 @@ function GroupUserFeedback() {
     isPending: isPendingGroup,
     isError: isErrorGroup,
     refetch: refetchGroup,
-  } = useGroup({
-    groupId,
-  });
+  } = useGroup({groupId});
 
   const {data, isPending, isError, refetch} = useQuery({
     ...groupUserFeedbackApiOptions(organization, {
       groupId,
-      query: {
-        cursor: cursor ?? undefined,
-      },
+      query: {cursor: cursor ?? undefined},
     }),
     select: selectJsonWithHeaders,
   });
@@ -56,7 +53,11 @@ function GroupUserFeedback() {
 
   if (isPending || isPendingGroup) {
     return (
-      <Layout.Body border="primary" radius="md" padding={{zero: 'lg 0', '3xs': 'lg'}}>
+      <Layout.Body
+        borderColor="primary"
+        radius="md"
+        padding={{zero: 'lg 0', '3xs': 'lg'}}
+      >
         <Layout.Main width="full">
           <LoadingIndicator />
         </Layout.Main>
@@ -69,7 +70,7 @@ function GroupUserFeedback() {
   const hasUserFeedback = group.project.hasUserReports;
 
   return (
-    <Layout.Body border="primary" radius="md" padding={{zero: 'lg 0', '3xs': 'lg'}}>
+    <Layout.Body borderColor="primary" radius="md" padding={{zero: 'lg 0', '3xs': 'lg'}}>
       <Layout.Main width="full">
         {hasUserFeedback && (
           <Text as="div" variant="muted">
@@ -88,12 +89,10 @@ function GroupUserFeedback() {
                 eventLink={`/organizations/${organization.slug}/issues/${groupId}/events/${item.eventID}/?referrer=user-feedback`}
               />
             ))}
-            <Pagination pageLinks={pageLinks} />
+            <Pagination {...getPaginationProps(pageLinks)} />
           </Stack>
         )}
       </Layout.Main>
     </Layout.Body>
   );
 }
-
-export default GroupUserFeedback;

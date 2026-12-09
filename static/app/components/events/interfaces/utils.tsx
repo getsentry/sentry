@@ -1,5 +1,4 @@
-import * as qs from 'query-string';
-
+import {getThreadException} from 'sentry/components/stackTrace/issueThreadStackTrace/threadSelector/getThreadException';
 import {FILTER_MASK} from 'sentry/constants';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Image} from 'sentry/types/debugImage';
@@ -9,8 +8,7 @@ import type {PlatformKey} from 'sentry/types/platform';
 import type {StacktraceType} from 'sentry/types/stacktrace';
 import {StacktraceOrder, type AvatarUser} from 'sentry/types/user';
 import {defined} from 'sentry/utils/defined';
-
-import {getThreadException} from './threads/threadSelector/getThreadException';
+import * as qs from 'sentry/utils/url/qs';
 
 /**
  * Attempts to escape a string from any bash double quote special characters.
@@ -24,13 +22,11 @@ interface ImageForAddressProps {
   event: Event;
 }
 
-interface HiddenFrameIndicesProps {
-  data: StacktraceType;
-  frameCountMap: Record<number, number>;
-  toggleFrameMap: Record<number, boolean>;
-}
-
-export function findImageForAddress({event, addrMode, address}: ImageForAddressProps) {
+export function findImageForAddress({
+  event,
+  addrMode,
+  address,
+}: ImageForAddressProps): Image | null {
   const images = event.entries.find(entry => entry.type === 'debugmeta')?.data?.images;
 
   if (!images || !address) {
@@ -46,7 +42,16 @@ export function findImageForAddress({event, addrMode, address}: ImageForAddressP
     return addrMode === `rel:${idx}`;
   });
 
-  return image;
+  return image ?? null;
+}
+
+/**
+ * Binary name of a debug image, used for frames that have no `package`.
+ * MetricKit images can lack `code_file`, in which case Symbolicator fills in
+ * the dSYM name on `debug_file`.
+ */
+export function getImageName(image: Image | null | undefined): string | undefined {
+  return image?.code_file ?? image?.debug_file ?? undefined;
 }
 
 export function isRepeatedFrame(frame: Frame, nextFrame?: Frame) {
@@ -60,46 +65,6 @@ export function isRepeatedFrame(frame: Frame, nextFrame?: Frame) {
     frame.module === nextFrame.module &&
     frame.function === nextFrame.function
   );
-}
-
-function getRepeatedFrameIndices(data: StacktraceType) {
-  const repeats: number[] = [];
-  (data.frames ?? []).forEach((frame, frameIdx) => {
-    const nextFrame = (data.frames ?? [])[frameIdx + 1];
-    const repeatedFrame = isRepeatedFrame(frame, nextFrame);
-
-    if (repeatedFrame) {
-      repeats.push(frameIdx);
-    }
-  });
-  return repeats;
-}
-
-export function getHiddenFrameIndices({
-  data,
-  toggleFrameMap,
-  frameCountMap,
-}: HiddenFrameIndicesProps) {
-  const repeatedIndeces = getRepeatedFrameIndices(data);
-  let hiddenFrameIndices: number[] = [];
-  Object.keys(toggleFrameMap)
-    // @ts-expect-error TS(7015): Element implicitly has an 'any' type because index... Remove this comment to see the full error message
-    .filter(frameIndex => toggleFrameMap[frameIndex] === true)
-    .forEach(indexString => {
-      const index = parseInt(indexString, 10);
-      const indicesToBeAdded: number[] = [];
-      let i = 1;
-      let numHidden = frameCountMap[index]!;
-      while (numHidden > 0) {
-        if (!repeatedIndeces.includes(index - i)) {
-          indicesToBeAdded.push(index - i);
-          numHidden -= 1;
-        }
-        i += 1;
-      }
-      hiddenFrameIndices = [...hiddenFrameIndices, ...indicesToBeAdded];
-    });
-  return hiddenFrameIndices;
 }
 
 export function getLastFrameIndex(frames: Frame[]) {
@@ -181,7 +146,7 @@ export function stringifyQueryList(
 
   const queryObj: Record<string, string[]> = {};
   for (const kv of query) {
-    if (kv !== null && kv.length === 2) {
+    if (kv?.length === 2) {
       const [key, value] = kv;
       if (value !== null) {
         if (Array.isArray(queryObj[key])) {
@@ -317,6 +282,12 @@ export function isStacktraceNewestFirst() {
   }
 }
 
+export function isAndroidAnrMechanism(mechanism: string | undefined): boolean {
+  return (
+    mechanism === 'ANR' || mechanism === 'AppExitInfo' || mechanism === 'NonFatalANR'
+  );
+}
+
 export function getCurrentThread(event: Event) {
   const threads = event.entries?.find(entry => entry.type === EntryType.THREADS) as
     | EntryThreads
@@ -344,7 +315,7 @@ export function getStacktracePlatform(
 
 export function inferPlatform(event: Event, thread?: Thread): PlatformKey {
   const exception = getThreadException(event, thread);
-  let exceptionFramePlatform: Frame | undefined = undefined;
+  let exceptionFramePlatform: Frame | undefined;
 
   for (const value of exception?.values ?? []) {
     exceptionFramePlatform = value.stacktrace?.frames?.find(frame => !!frame.platform);

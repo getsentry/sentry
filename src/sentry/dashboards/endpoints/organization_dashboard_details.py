@@ -1,19 +1,20 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, cast
+from typing import Any
 
 from django.db import IntegrityError, router, transaction
 from django.db.models import F
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import audit_log, features
+from sentry import audit_log
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import READ_ONLY_METHODS, cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.serializers import serialize
@@ -22,11 +23,13 @@ from sentry.api.serializers.models.dashboard import (
     DashboardDetailsResponse,
 )
 from sentry.api.serializers.rest_framework import DashboardDetailsSerializer
+from sentry.api.utils import to_valid_int_id
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
     RESPONSE_FORBIDDEN,
     RESPONSE_NO_CONTENT,
     RESPONSE_NOT_FOUND,
+    RESPONSE_UNAUTHORIZED,
 )
 from sentry.apidocs.examples.dashboard_examples import DashboardExamples
 from sentry.apidocs.parameters import DashboardParams, GlobalParams
@@ -85,11 +88,12 @@ class OrganizationDashboardBase(OrganizationEndpoint):
     ) -> tuple[tuple[Any, ...], dict[str, Any]]:
         args, kwargs = super().convert_args(request, organization_id_or_slug, *args, **kwargs)
 
+        dashboard_id = to_valid_int_id("dashboard_id", dashboard_id, raise_404=True)
         try:
             kwargs["dashboard"] = Dashboard.objects.get(
                 id=dashboard_id, organization_id=kwargs["organization"].id
             )
-        except (Dashboard.DoesNotExist, ValueError):
+        except Dashboard.DoesNotExist:
             raise ResourceDoesNotExist
 
         return (args, kwargs)
@@ -103,6 +107,7 @@ class OrganizationDashboardDetailsEndpoint(OrganizationDashboardBase):
         "GET": ApiPublishStatus.PUBLIC,
         "PUT": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
 
     @extend_schema(
@@ -252,28 +257,46 @@ class OrganizationDashboardDetailsEndpoint(OrganizationDashboardBase):
         return self.respond(body, status=200)
 
 
+class OrganizationDashboardVisitPermission(OrganizationDashboardsPermission):
+    # Anyone who can read a dashboard can record a visit to it. A visit only updates
+    # metadata (visit count and last visited times), not the dashboard itself. Only the
+    # UI records visits, so the endpoint accepts dashboard:read alone; every role grants it.
+    scope_map = {"POST": ["dashboard:read"]}
+
+
+@extend_schema(tags=["Dashboards"])
 @cell_silo_endpoint
 class OrganizationDashboardVisitEndpoint(OrganizationDashboardBase):
     publish_status = {
         "POST": ApiPublishStatus.PRIVATE,
     }
+    permission_classes = (OrganizationDashboardVisitPermission,)
+    read_only_methods = READ_ONLY_METHODS | {"POST"}
 
-    def post(self, request: Request, organization: Organization, dashboard: Dashboard) -> Response:
+    @extend_schema(
+        operation_id="visitOrganizationDashboard",
+        summary="Record a Visit to an Organization's Custom Dashboard",
+        parameters=[GlobalParams.ORG_ID_OR_SLUG, DashboardParams.DASHBOARD_ID],
+        request=None,
+        responses={
+            204: RESPONSE_NO_CONTENT,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+        },
+    )
+    def post(
+        self, request: Request, organization: Organization, dashboard: Dashboard
+    ) -> Response[None]:
         """
-        Update last_visited and increment visits counter
+        Record that the requesting user visited a custom dashboard. Increments the dashboard's
+        visit count and updates its last visited time.
         """
-        dashboard.visits = cast(int, F("visits") + 1)
+        dashboard.visits = F("visits") + 1
         dashboard.last_visited = timezone.now()
         dashboard.save(update_fields=["visits", "last_visited"])
 
-        # TODO: Only keep the last_visited per user logic once `dashboards-user-last-visited` is fully rolled out
         user_id = acting_user_id(request.user)
-        if (
-            features.has(
-                "organizations:dashboards-user-last-visited", organization, actor=request.user
-            )
-            and user_id is not None
-        ):
+        if user_id is not None:
             DashboardLastVisited.objects.update_or_create(
                 user_id=user_id,
                 dashboard=dashboard,
@@ -287,10 +310,11 @@ class OrganizationDashboardFavoritePermission(OrganizationDashboardsPermission):
     # Favoriting only changes the requesting user's starred dashboards.
     scope_map = {
         **OrganizationDashboardsPermission.scope_map,
-        "PUT": [*OrganizationDashboardsPermission.scope_map["PUT"], "user_preference:write"],
+        "PUT": ["user_preference:write"],
     }
 
 
+@extend_schema(tags=["Dashboards"])
 @cell_silo_endpoint
 class OrganizationDashboardFavoriteEndpoint(OrganizationDashboardBase):
     """
@@ -302,10 +326,32 @@ class OrganizationDashboardFavoriteEndpoint(OrganizationDashboardBase):
     }
     permission_classes = (OrganizationDashboardFavoritePermission,)
 
-    def put(self, request: Request, organization: Organization, dashboard: Dashboard) -> Response:
+    @extend_schema(
+        operation_id="favoriteOrganizationDashboard",
+        summary="Star or Unstar an Organization's Custom Dashboard",
+        parameters=[GlobalParams.ORG_ID_OR_SLUG, DashboardParams.DASHBOARD_ID],
+        request=inline_serializer(
+            name="DashboardFavoriteRequest",
+            fields={
+                "shouldFavorite": serializers.BooleanField(
+                    help_text="`true` to star the dashboard for the requesting user, `false` to unstar it.",
+                ),
+            },
+        ),
+        responses={
+            204: RESPONSE_NO_CONTENT,
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+        },
+    )
+    def put(
+        self, request: Request, organization: Organization, dashboard: Dashboard
+    ) -> Response[None]:
         """
-        Toggle favorite status for current user by adding or removing
-        current user from dashboard favorites
+        Star or unstar a custom dashboard for the requesting user. Starred dashboards are
+        added to the end of the user's starred list. Returns 401 if the request is not made
+        on behalf of a user.
         """
         if not request.user.is_authenticated:
             return Response(status=401)
@@ -313,30 +359,17 @@ class OrganizationDashboardFavoriteEndpoint(OrganizationDashboardBase):
         should_favorite = request.data.get("shouldFavorite", request.data.get("isFavorited"))
         user_id = require_user(request).id
 
-        if features.has("organizations:dashboards-starred", organization, actor=request.user):
-            if should_favorite:
-                DashboardFavoriteUser.objects.insert_favorite_dashboard(
-                    organization=organization,
-                    user_id=user_id,
-                    dashboard=dashboard,
-                )
-            else:
-                DashboardFavoriteUser.objects.unfavorite_dashboard(
-                    organization=organization,
-                    user_id=user_id,
-                    dashboard=dashboard,
-                )
-            return Response(status=204)
-
-        current_favorites = set(dashboard.favorited_by)
-
-        if should_favorite and user_id not in current_favorites:
-            current_favorites.add(user_id)
-        elif not should_favorite and user_id in current_favorites:
-            current_favorites.remove(user_id)
+        if should_favorite:
+            DashboardFavoriteUser.objects.insert_favorite_dashboard(
+                organization=organization,
+                user_id=user_id,
+                dashboard=dashboard,
+            )
         else:
-            return Response(status=204)
-
-        dashboard.favorited_by = current_favorites
+            DashboardFavoriteUser.objects.unfavorite_dashboard(
+                organization=organization,
+                user_id=user_id,
+                dashboard=dashboard,
+            )
 
         return Response(status=204)

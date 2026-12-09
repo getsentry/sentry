@@ -33,7 +33,6 @@ import {
   OnboardingDrawerStore,
   useIsOnboardingDrawerOpen,
 } from 'sentry/stores/onboardingDrawerStore';
-import {useLegacyStore} from 'sentry/stores/useLegacyStore';
 import {pulsingIndicatorStyles} from 'sentry/styles/pulsingIndicator';
 import type {Project} from 'sentry/types/project';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
@@ -82,7 +81,10 @@ function SidebarContent() {
 
   const [currentProject, setCurrentProject] = useState<Project | undefined>(undefined);
 
-  const {selection} = useLegacyStore(PageFiltersStore);
+  const selectedProjectIds = useStore(
+    PageFiltersStore,
+    state => state.selection.projects
+  );
 
   const {projectsWithoutFirstTransactionEvent, projectsForOnboarding} =
     filterProjects(projects);
@@ -100,8 +102,7 @@ function SidebarContent() {
 
     // Establish current project
     if (priorityProjectIds.size > 0) {
-      const projectMap: Record<string, Project> = projects.reduce((acc, project) => {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+      const projectMap = projects.reduce<Record<string, Project>>((acc, project) => {
         acc[project.id] = project;
         return acc;
       }, {});
@@ -143,7 +144,7 @@ function SidebarContent() {
     setCurrentProject(projectsWithoutFirstTransactionEvent[0]);
   }, [
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-    selection.projects,
+    selectedProjectIds,
     projects,
     projectsForOnboarding,
     projectsWithoutFirstTransactionEvent,
@@ -308,10 +309,7 @@ function OnboardingContent({currentProject}: {currentProject: Project}) {
     isPerformanceSelected: true,
     isProfilingSelected: false,
     isReplaySelected: false,
-    sourcePackageRegistries: {
-      isLoading: isLoadingRegistry,
-      data: registryData,
-    },
+    sourcePackageRegistries: {isLoading: isLoadingRegistry, data: registryData},
     platformOptions: [ProductSolution.PERFORMANCE_MONITORING],
     feedbackOptions: {},
     urlPrefix,

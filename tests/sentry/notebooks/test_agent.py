@@ -3,27 +3,20 @@ from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import pytest
 from django.utils import timezone
 
+from sentry.api.serializers import serialize
 from sentry.notebooks.agent import (
     InvestigationAgentCompletionHook,
-    _maybe_start_title_generation,
-    _parse_completion_metadata,
     sanitize_state,
     start_execution_run,
     synchronize_execution,
-    synchronize_title,
-    title_generation_preview,
 )
+from sentry.notebooks.endpoints.serializers.notebook import NotebookDetailsSerializer
 from sentry.notebooks.models import NotebookBlockExecutionStatus
-from sentry.notebooks.services.notebooks import (
-    DEFAULT_INVESTIGATION_TITLE,
-    default_investigation_title,
-)
+from sentry.notebooks.services.workflow import content_revision
 from sentry.notebooks.telemetry import (
     record_execution_completed,
-    record_investigation_completed,
 )
 from sentry.seer.agent.client_models import (
     MemoryBlock,
@@ -47,74 +40,22 @@ def state(*, blocks: list[MemoryBlock], status: str = "completed") -> SeerRunSta
     )
 
 
-def completion_metadata(
-    *,
-    title: str = "Daily error volume spike",
-    summary: str = "Error volume crossed threshold",
-    description: str = "One endpoint drove most errors.\nRoll back the latest endpoint change.",
-) -> str:
-    return json.dumps(
-        {
-            "title": title,
-            "summary": summary,
-            "summary_description": description,
-        }
-    )
-
-
-def test_completion_metadata_accepts_concise_variable_summary_lengths() -> None:
-    assert (
-        _parse_completion_metadata(completion_metadata(summary="Error threshold exceeded"))
-        is not None
-    )
-
-
-def test_completion_metadata_accepts_single_line_description() -> None:
-    assert (
-        _parse_completion_metadata(
-            completion_metadata(description="Checkout errors came from one endpoint.")
-        )
-        is not None
-    )
-
-
-def test_completion_metadata_ignores_extra_keys() -> None:
-    payload = json.loads(completion_metadata())
-    payload["confidence"] = 0.9
-
-    metadata = _parse_completion_metadata(json.dumps(payload))
-
-    assert metadata == {
-        "title": "Daily error volume spike",
-        "summary": "Error volume crossed threshold",
-        "summary_description": (
-            "One endpoint drove most errors.\nRoll back the latest endpoint change."
-        ),
-    }
-    assert (
-        _parse_completion_metadata(
-            completion_metadata(summary="Error volume crossed the configured alert threshold")
-        )
-        is not None
-    )
-
-
 def test_completion_hook_path_resolves_to_the_hook() -> None:
     module_name, class_name = InvestigationAgentCompletionHook.get_module_path().rsplit(".", 1)
     module = importlib.import_module(module_name)
     assert getattr(module, class_name) is InvestigationAgentCompletionHook
 
 
-class InvestigationAgentTest(TestCase):
+class NotebookAgentTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.investigation = self.create_notebook(
+        self.notebook = self.create_notebook(
             organization=self.organization,
             created_by=self.user,
             title="Already titled",
         )
         self.block = self.create_notebook_block(
-            notebook=self.investigation,
+            notebook=self.notebook,
             kind="query",
             prompt="Count errors",
         )
@@ -138,6 +79,7 @@ class InvestigationAgentTest(TestCase):
         self.block.save(update_fields=["current_execution"])
 
     def test_completed_query_keeps_result_and_source_projects(self) -> None:
+        before = content_revision(self.notebook)
         run_state = state(
             blocks=[
                 MemoryBlock(
@@ -204,6 +146,11 @@ class InvestigationAgentTest(TestCase):
         assert "stats_period" not in params
         assert list(self.execution.data_projects.all()) == [self.project]
         assert self.block.result_execution == self.execution
+        revision = serialize(self.notebook, self.user, NotebookDetailsSerializer())[
+            "contentRevision"
+        ]
+        assert revision == content_revision(self.notebook)
+        assert revision != before
 
     def test_completed_text_keeps_snapshotted_context_projects(self) -> None:
         self.block.kind = "text"
@@ -228,6 +175,36 @@ class InvestigationAgentTest(TestCase):
         self.execution.refresh_from_db()
         assert self.execution.status == NotebookBlockExecutionStatus.COMPLETED
         assert list(self.execution.data_projects.all()) == [self.project]
+
+    def test_completion_does_not_start_other_blocks(self) -> None:
+        self.create_notebook_project(notebook=self.notebook, project=self.project)
+        other = self.create_notebook_block(
+            notebook=self.notebook,
+            position=1,
+            kind="query",
+            prompt="Count releases",
+            config={"autoRun": True},
+        )
+        self.block.update(kind="text")
+        self.execution.update(triggered_by_id=self.user.id)
+
+        synchronize_execution(
+            self.execution,
+            state(
+                blocks=[
+                    MemoryBlock(
+                        id="result",
+                        timestamp="2026-08-03T00:00:00Z",
+                        message=Message(role="assistant", content="Checkout errors increased."),
+                    )
+                ]
+            ),
+        )
+
+        self.execution.refresh_from_db()
+        other.refresh_from_db()
+        assert self.execution.status == NotebookBlockExecutionStatus.COMPLETED
+        assert other.current_execution is None
 
     def test_completed_query_keeps_reused_result_projects(self) -> None:
         original_links = [
@@ -281,7 +258,7 @@ class InvestigationAgentTest(TestCase):
             }
         }
 
-        start_execution_run(self.execution, self.organization, self.user, client)
+        start_execution_run(self.execution, self.organization, client)
 
         prompt = client.start_run.call_args.args[0]
         options = client.start_run.call_args.kwargs
@@ -326,7 +303,7 @@ class InvestigationAgentTest(TestCase):
         self.execution.save(update_fields=["input_snapshot"])
         client = MagicMock()
 
-        start_execution_run(self.execution, self.organization, self.user, client)
+        start_execution_run(self.execution, self.organization, client)
 
         prompt = client.start_run.call_args.args[0]
         serialized_context = prompt.split("<investigation_context>\n", 1)[1].split(
@@ -343,13 +320,13 @@ class InvestigationAgentTest(TestCase):
             "2026-08-14T23:56:02+00:00"
         )
 
-    def test_start_run_categorizes_the_run_as_an_investigation(self) -> None:
+    def test_start_run_categorizes_the_run_as_an_notebook(self) -> None:
         client = MagicMock()
 
-        start_execution_run(self.execution, self.organization, self.user, client)
+        start_execution_run(self.execution, self.organization, client)
 
         assert client.category_key == "investigation"
-        assert client.category_value == str(self.investigation.id)
+        assert client.category_value == str(self.notebook.id)
 
     def test_start_run_passes_parameter_changes_separately_from_saved_settings(self) -> None:
         saved_context = {
@@ -368,7 +345,7 @@ class InvestigationAgentTest(TestCase):
         )
         client = MagicMock()
 
-        start_execution_run(self.execution, self.organization, self.user, client)
+        start_execution_run(self.execution, self.organization, client)
 
         prompt = client.start_run.call_args.args[0]
         serialized_context = prompt.split("<investigation_context>\n", 1)[1].split(
@@ -395,7 +372,7 @@ class InvestigationAgentTest(TestCase):
 
         client.start_run.side_effect = start_run
 
-        start_execution_run(pending_execution, self.organization, self.user, client)
+        start_execution_run(pending_execution, self.organization, client)
 
         record_started.assert_called_once_with(pending_execution)
 
@@ -420,7 +397,7 @@ class InvestigationAgentTest(TestCase):
 
         client.start_run.side_effect = start_run
 
-        start_execution_run(pending_execution, self.organization, self.user, client)
+        start_execution_run(pending_execution, self.organization, client)
 
         pending_execution.refresh_from_db()
         assert pending_execution.status == NotebookBlockExecutionStatus.CANCELLED
@@ -547,17 +524,17 @@ class InvestigationAgentTest(TestCase):
             "message": "The agent returned malformed or unsupported result JSON.",
         }
 
-    @patch("sentry.notebooks.agent.record_investigation_failed")
+    @patch("sentry.notebooks.agent.record_notebook_failed")
     @patch("sentry.notebooks.agent.record_execution_cancelled")
     @patch("sentry.notebooks.agent.interrupt_run")
     def test_failed_execution_cancels_other_active_cells(
         self,
         interrupt_run: MagicMock,
         record_cancelled: MagicMock,
-        record_investigation_failed: MagicMock,
+        record_notebook_failed: MagicMock,
     ) -> None:
         sibling_block = self.create_notebook_block(
-            notebook=self.investigation,
+            notebook=self.notebook,
             kind="text",
             prompt="Explain the spike",
             position=1,
@@ -592,8 +569,8 @@ class InvestigationAgentTest(TestCase):
         record_cancelled.assert_called_once_with(
             sibling_execution, reason="investigation_execution_failed"
         )
-        record_investigation_failed.assert_called_once_with(
-            self.investigation, reason="seer_execution_failed"
+        record_notebook_failed.assert_called_once_with(
+            self.notebook, reason="seer_execution_failed"
         )
         interrupt_run.assert_called_once_with(self.organization, 43)
 
@@ -624,14 +601,14 @@ class InvestigationAgentTest(TestCase):
             "block_kind": "query",
             "executor": "code_mode",
         }
-        investigation_attributes = {
+        notebook_attributes = {
             "reason": "seer_execution_failed",
             "source_type": "manual",
             "template": "manual",
         }
         assert metrics_count.call_args_list == [
             (("investigations.execution.failed", 1), {"attributes": execution_attributes}),
-            (("investigations.failed", 1), {"attributes": investigation_attributes}),
+            (("investigations.failed", 1), {"attributes": notebook_attributes}),
         ]
         assert metrics_incr.call_args_list == [
             (
@@ -640,7 +617,7 @@ class InvestigationAgentTest(TestCase):
             ),
             (
                 ("investigations.failed",),
-                {"tags": investigation_attributes, "sample_rate": 1.0},
+                {"tags": notebook_attributes, "sample_rate": 1.0},
             ),
         ]
         duration_attributes = {
@@ -664,10 +641,10 @@ class InvestigationAgentTest(TestCase):
             sample_rate=1.0,
         )
 
-    @patch("sentry.notebooks.agent.record_investigation_failed")
+    @patch("sentry.notebooks.agent.record_notebook_failed")
     @patch("sentry.notebooks.agent.interrupt_run")
     def test_superseded_execution_failure_does_not_cancel_current_run(
-        self, interrupt_run: MagicMock, record_investigation_failed: MagicMock
+        self, interrupt_run: MagicMock, record_notebook_failed: MagicMock
     ) -> None:
         current_run = self.create_seer_run(
             organization=self.organization,
@@ -691,7 +668,7 @@ class InvestigationAgentTest(TestCase):
         current_execution.refresh_from_db()
         assert self.execution.status == NotebookBlockExecutionStatus.FAILED
         assert current_execution.status == NotebookBlockExecutionStatus.RUNNING
-        record_investigation_failed.assert_not_called()
+        record_notebook_failed.assert_not_called()
         interrupt_run.assert_not_called()
 
     @patch("sentry.notebooks.agent.interrupt_run")
@@ -699,7 +676,7 @@ class InvestigationAgentTest(TestCase):
         self, interrupt_run: MagicMock
     ) -> None:
         sibling_block = self.create_notebook_block(
-            notebook=self.investigation,
+            notebook=self.notebook,
             kind="text",
             prompt="Explain the spike",
             position=1,
@@ -913,6 +890,45 @@ class InvestigationAgentTest(TestCase):
 
         assert off_policy is False
         assert "policyError" not in blocks[0]
+
+    def test_harness_code_mode_tool_names_get_the_same_policy(self) -> None:
+        run_state = state(
+            status="processing",
+            blocks=[
+                MemoryBlock(
+                    id="search",
+                    timestamp="2026-08-03T00:00:00Z",
+                    message=Message(
+                        role="tool_use",
+                        tool_calls=[
+                            ToolCall(id="search", function="search", args='{"code":"skills"}')
+                        ],
+                    ),
+                ),
+                MemoryBlock(
+                    id="execute",
+                    timestamp="2026-08-03T00:00:01Z",
+                    message=Message(
+                        role="tool_use",
+                        tool_calls=[
+                            ToolCall(
+                                id="execute",
+                                function="execute",
+                                args='{"code":"sentry.write_investigation_query_result()"}',
+                            )
+                        ],
+                    ),
+                ),
+            ],
+        )
+
+        blocks, _, off_policy = sanitize_state(run_state)
+
+        assert "policyError" not in blocks[0]
+        assert off_policy is True
+        assert blocks[1]["policyError"] == (
+            "Unsupported Sentry API call: sentry.write_investigation_query_result."
+        )
 
     def test_result_writer_is_not_an_allowed_sentry_api(self) -> None:
         run_state = state(
@@ -1199,306 +1215,3 @@ class InvestigationAgentTest(TestCase):
         assert set(link) == {"kind", "params"}
         assert set(link["params"]) == {"dataset", "query", "project_slugs"}
         assert len(link["params"]["query"]) == 2000
-
-    @patch("sentry.notebooks.agent.record_investigation_completed")
-    @patch("sentry.notebooks.agent.record_title_generation_completed")
-    def test_title_uses_the_final_assistant_message(
-        self, record_title_completed: MagicMock, record_investigation_completed: MagicMock
-    ) -> None:
-        self.investigation.title = "Untitled investigation"
-        self.investigation.title_generation_status = "running"
-        self.investigation.save(update_fields=["title", "title_generation_status"])
-        run_state = state(
-            blocks=[
-                MemoryBlock(
-                    id="title",
-                    timestamp="2026-08-03T00:00:00Z",
-                    message=Message(role="assistant", content=completion_metadata()),
-                )
-            ]
-        )
-
-        synchronize_title(self.investigation, run_state)
-
-        self.investigation.refresh_from_db()
-        assert self.investigation.title == "Daily error volume spike"
-        assert self.investigation.summary == "Error volume crossed threshold"
-        assert self.investigation.summary_description == (
-            "One endpoint drove most errors.\nRoll back the latest endpoint change."
-        )
-        assert self.investigation.title_generation_status == "completed"
-        record_title_completed.assert_called_once_with(self.investigation)
-        record_investigation_completed.assert_called_once_with(self.investigation)
-
-    def test_title_replaces_a_derived_default_title(self) -> None:
-        self.investigation.title = default_investigation_title(self.investigation.source_type)
-        self.investigation.title_generation_status = "running"
-        self.investigation.save(update_fields=["title", "title_generation_status"])
-        run_state = state(
-            blocks=[
-                MemoryBlock(
-                    id="title",
-                    timestamp="2026-08-03T00:00:00Z",
-                    message=Message(role="assistant", content=completion_metadata()),
-                )
-            ]
-        )
-
-        synchronize_title(self.investigation, run_state)
-
-        self.investigation.refresh_from_db()
-        assert self.investigation.title == "Daily error volume spike"
-
-    def test_title_keeps_a_user_chosen_title(self) -> None:
-        self.investigation.title_generation_status = "running"
-        self.investigation.save(update_fields=["title_generation_status"])
-        run_state = state(
-            blocks=[
-                MemoryBlock(
-                    id="title",
-                    timestamp="2026-08-03T00:00:00Z",
-                    message=Message(role="assistant", content=completion_metadata()),
-                )
-            ]
-        )
-
-        synchronize_title(self.investigation, run_state)
-
-        self.investigation.refresh_from_db()
-        assert self.investigation.title == "Already titled"
-        assert self.investigation.summary == "Error volume crossed threshold"
-
-    @patch("sentry.notebooks.telemetry.metrics.distribution")
-    @patch("sentry.notebooks.telemetry.sentry_sdk.metrics.distribution")
-    def test_completed_investigation_records_duration_metrics(
-        self, sdk_distribution: MagicMock, metrics_distribution: MagicMock
-    ) -> None:
-        completed_at = timezone.now()
-        self.investigation.date_added = completed_at - timedelta(seconds=90)
-
-        with patch("sentry.notebooks.telemetry.timezone.now", return_value=completed_at):
-            record_investigation_completed(self.investigation)
-
-        attributes = {"source_type": "manual", "template": "manual"}
-        sdk_distribution.assert_called_once_with(
-            "investigations.duration",
-            90.0,
-            unit="second",
-            attributes=attributes,
-        )
-        metrics_distribution.assert_called_once_with(
-            "investigations.duration",
-            90.0,
-            unit="second",
-            tags=attributes,
-            sample_rate=1.0,
-        )
-
-    def test_title_accepts_metadata_in_a_json_code_fence(self) -> None:
-        self.investigation.update(
-            title=DEFAULT_INVESTIGATION_TITLE, title_generation_status="running"
-        )
-        run_state = state(
-            blocks=[
-                MemoryBlock(
-                    id="title",
-                    timestamp="2026-08-03T00:00:00Z",
-                    message=Message(
-                        role="assistant",
-                        content=f"```json\n{completion_metadata()}\n```",
-                    ),
-                )
-            ]
-        )
-
-        synchronize_title(self.investigation, run_state)
-
-        self.investigation.refresh_from_db()
-        assert self.investigation.title == "Daily error volume spike"
-        assert self.investigation.summary == "Error volume crossed threshold"
-        assert self.investigation.title_generation_status == "completed"
-
-    @patch("sentry.notebooks.telemetry.metrics.incr")
-    @patch("sentry.notebooks.telemetry.sentry_sdk.metrics.count")
-    def test_invalid_title_records_failure_metrics(
-        self, metrics_count: MagicMock, metrics_incr: MagicMock
-    ) -> None:
-        self.investigation.update(
-            title=DEFAULT_INVESTIGATION_TITLE, title_generation_status="running"
-        )
-        run_state = state(
-            blocks=[
-                MemoryBlock(
-                    id="title",
-                    timestamp="2026-08-03T00:00:00Z",
-                    message=Message(role="assistant", content="not json"),
-                )
-            ]
-        )
-
-        synchronize_title(self.investigation, run_state)
-
-        attributes = {
-            "source_type": "manual",
-            "template": "manual",
-            "reason": "invalid_result",
-        }
-        assert metrics_count.call_args_list == [
-            (("investigations.title_generation.failed", 1), {"attributes": attributes}),
-            (("investigations.failed", 1), {"attributes": attributes}),
-        ]
-        assert metrics_incr.call_args_list == [
-            (
-                ("investigations.title_generation.failed",),
-                {"tags": attributes, "sample_rate": 1.0},
-            ),
-            (("investigations.failed",), {"tags": attributes, "sample_rate": 1.0}),
-        ]
-
-    @patch("sentry.notebooks.agent.SeerAgentClient")
-    def test_title_prompt_uses_specific_incident_source_context(
-        self, mock_client: MagicMock
-    ) -> None:
-        self.investigation.title = "Untitled investigation"
-        self.investigation.source = {
-            "type": "metric_open_period",
-            "ref": {},
-            "snapshot": {
-                "groupTitle": "Checkout errors breached 100 events",
-                "project": {"slug": "checkout-api"},
-                "monitor": {"name": "Checkout errors", "direction": "above"},
-            },
-        }
-        self.investigation.save(update_fields=["title", "source"])
-
-        _maybe_start_title_generation(self.investigation, None)
-
-        prompt = mock_client.return_value.start_run.call_args.args[0]
-        assert "Checkout errors breached 100 events" in prompt
-        assert "checkout-api" in prompt
-        assert "at most 5 words" in prompt
-        assert "summary_description" in prompt
-        assert "casual, plain language" in prompt
-        assert "1 or 2 short" in prompt
-        assert "Avoid headings and jargon" in prompt
-
-    @patch("sentry.notebooks.agent.SeerAgentClient")
-    def test_title_generation_categorizes_the_run_as_an_investigation(
-        self, mock_client: MagicMock
-    ) -> None:
-        self.investigation.update(title=DEFAULT_INVESTIGATION_TITLE)
-
-        _maybe_start_title_generation(self.investigation, None)
-
-        kwargs = mock_client.call_args.kwargs
-        assert kwargs["category_key"] == "investigation"
-        assert kwargs["category_value"] == str(self.investigation.id)
-
-    @patch("sentry.notebooks.agent.record_investigation_completed")
-    @patch("sentry.notebooks.agent.SeerAgentClient")
-    def test_title_generation_waits_for_every_auto_run_block(
-        self, mock_client: MagicMock, record_completed: MagicMock
-    ) -> None:
-        self.investigation.update(title=DEFAULT_INVESTIGATION_TITLE)
-        self.block.update(config={"autoRun": True})
-
-        _maybe_start_title_generation(self.investigation, None)
-
-        mock_client.return_value.start_run.assert_not_called()
-
-        self.execution.update(
-            status=NotebookBlockExecutionStatus.COMPLETED,
-            result={"schemaVersion": 1},
-        )
-        self.block.update(result_execution=self.execution, stale_at=None)
-
-        _maybe_start_title_generation(self.investigation, None)
-
-        mock_client.return_value.start_run.assert_called_once()
-        record_completed.assert_not_called()
-
-    @patch("sentry.notebooks.agent.SeerAgentClient")
-    def test_title_generation_skips_an_in_flight_run(self, mock_client: MagicMock) -> None:
-        self.investigation.update(
-            title=DEFAULT_INVESTIGATION_TITLE, title_generation_status="running"
-        )
-
-        _maybe_start_title_generation(self.investigation, None)
-
-        assert mock_client.return_value.start_run.call_count == 0
-        self.investigation.refresh_from_db()
-        assert self.investigation.title_generation_status == "running"
-
-    @patch("sentry.notebooks.agent.SeerAgentClient")
-    def test_title_generation_does_not_retry_a_failed_run(self, mock_client: MagicMock) -> None:
-        self.investigation.update(
-            title=DEFAULT_INVESTIGATION_TITLE, title_generation_status="failed"
-        )
-
-        _maybe_start_title_generation(self.investigation, None)
-
-        mock_client.assert_not_called()
-        self.investigation.refresh_from_db()
-        assert self.investigation.title_generation_status == "failed"
-
-    @patch("sentry.notebooks.agent.SeerAgentClient")
-    def test_title_generation_does_not_retry_a_legacy_completed_run(
-        self, mock_client: MagicMock
-    ) -> None:
-        self.investigation.update(
-            title=DEFAULT_INVESTIGATION_TITLE,
-            title_generation_status="completed",
-            summary=None,
-            summary_description=None,
-        )
-
-        _maybe_start_title_generation(self.investigation, None)
-
-        mock_client.assert_not_called()
-
-    @patch("sentry.notebooks.agent.SeerAgentClient")
-    def test_title_dispatch_failure_releases_the_in_flight_status(
-        self, mock_client: MagicMock
-    ) -> None:
-        self.investigation.update(title=DEFAULT_INVESTIGATION_TITLE)
-
-        def start_run(prompt: str, **kwargs: Any) -> None:
-            kwargs["on_run_created"](self.seer_run)
-            raise RuntimeError("Seer is unavailable")
-
-        mock_client.return_value.start_run.side_effect = start_run
-
-        with pytest.raises(RuntimeError):
-            _maybe_start_title_generation(self.investigation, None)
-
-        self.investigation.refresh_from_db()
-        assert self.investigation.title_seer_run_id == self.seer_run.id
-        assert self.investigation.title_generation_status == "failed"
-
-    def test_title_increments_the_investigation_version(self) -> None:
-        self.investigation.update(
-            title=DEFAULT_INVESTIGATION_TITLE, title_generation_status="running"
-        )
-        version = self.investigation.version
-        run_state = state(
-            blocks=[
-                MemoryBlock(
-                    id="title",
-                    timestamp="2026-08-03T00:00:00Z",
-                    message=Message(role="assistant", content=completion_metadata()),
-                )
-            ]
-        )
-
-        synchronize_title(self.investigation, run_state)
-        assert self.investigation.version == version + 1
-        self.investigation.refresh_from_db()
-        assert self.investigation.version == version + 1
-
-    def test_title_preview_streams_partial_metadata(self) -> None:
-        assert title_generation_preview('{"title":"Checkout errors above') == (
-            "Checkout errors above"
-        )
-        assert title_generation_preview(
-            '{"title":"Checkout errors above threshold today extra'
-        ) == ("Checkout errors above threshold today")

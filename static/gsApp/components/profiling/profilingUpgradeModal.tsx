@@ -41,7 +41,7 @@ type Props = ModalRenderProps &
     subscription: Subscription;
   };
 
-function UpsellModal(props: Props) {
+export function UpsellModal(props: Props) {
   const {organization, subscription} = props;
   const hasBillingAccess = organization.access?.includes('org:billing');
 
@@ -168,8 +168,6 @@ export const modalCss = css`
   }
 `;
 
-export default UpsellModal;
-
 type ActionButtonsProps = {
   hasPriceChange: boolean;
   organization: Organization;
@@ -193,11 +191,7 @@ function ActionButtons({
           path: {organizationIdOrSlug: organization.slug},
         }),
         method: 'PUT',
-        data: {
-          ...reservations,
-          plan: plan?.id,
-          referrer: 'profiling-am2-update-modal',
-        },
+        data: {...reservations, plan: plan?.id, referrer: 'profiling-am2-update-modal'},
       }),
   });
 

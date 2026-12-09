@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from copy import deepcopy
 from dataclasses import replace
 from datetime import timedelta
@@ -8,45 +9,48 @@ from unittest import mock
 from uuid import uuid4
 
 import pytest
-from django.db import connections, router
+from django.db import connections, router, transaction
 from django.test.utils import CaptureQueriesContext
 from pydantic import ValidationError
+from rest_framework.response import Response
+from taskbroker_client.retry import RetryTaskError
 
 from sentry.constants import ObjectStatus
 from sentry.eventstream.base import GroupState
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
-from sentry.investigations.models import InvestigationOrchestrationStatus
+from sentry.investigations.models import WorkflowRun
+from sentry.investigations.services.workflow_runtime import (
+    claim_workflow_launch,
+    update_checkpoint,
+)
+from sentry.issues.action_log.types import SYSTEM_ACTOR, ActionSource, InvestigationStartedAction
 from sentry.models.groupopenperiod import get_latest_open_period
 from sentry.models.project import Project
-from sentry.notebooks.models import Notebook, NotebookSourceType
+from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
+from sentry.notebooks.services.notebooks import archive_notebook_row
+from sentry.seer.entrypoints.operator import process_investigation_updates
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
-    SeerWorkflowConfigExtras,
     SeerWorkflowExecutionStatus,
     SeerWorkflowRun,
     SeerWorkflowRunExecution,
     SeerWorkflowRunStatus,
-    SeerWorkflowSchedule,
     SeerWorkflowStrategy,
-    SeerWorkflowTriggerBinding,
 )
-from sentry.seer.workflows.breached_metrics import (
-    AcceptedMetricBreach,
-    BreachedMetricConfigUpdate,
-    BreachedMetricWorkflow,
-    IgnoredMetricBreach,
-    MetricBreachRunExtras,
-    MetricBreachTrigger,
-    get_config_monitors_bulk,
-)
-from sentry.seer.workflows.workflow import (
+from sentry.seer.workflows.actions import SeerInvestigationActionHandler
+from sentry.seer.workflows.base import (
+    AdmittedRunExtras,
     AllProjects,
     SeerServiceAccountGrant,
-    SeerWorkflow,
+    SelectedMonitors,
     SelectedProjects,
 )
+from sentry.seer.workflows.breached_metrics import MetricBreachInputs, get_config_monitors_bulk
+from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
+from sentry.seer.workflows.slack import announce_workflow_run
+from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
 from sentry.service_accounts.models import ServiceAccountReplica
@@ -54,11 +58,13 @@ from sentry.services.eventstore.models import GroupEvent
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQuery
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
+from sentry.tasks.seer.investigation import dispatch_metric_workflow
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
+from sentry.testutils.helpers.action_log import capture_action_log
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
-from sentry.viewer_context import ActorId, ActorType
+from sentry.viewer_context import ActorId, ActorType, get_viewer_context
 from sentry.workflow_engine.buffer.batch_client import DelayedWorkflowClient
 from sentry.workflow_engine.models import (
     Action,
@@ -70,10 +76,27 @@ from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.processors.action import is_action_permitted
 from sentry.workflow_engine.processors.evaluations import ProcessWorkflowsResult
 from sentry.workflow_engine.processors.workflow import process_workflows
-from sentry.workflow_engine.types import DetectorPriorityLevel, WorkflowEventData
+from sentry.workflow_engine.types import (
+    ActionInvocation,
+    DetectorPriorityLevel,
+    WorkflowEventData,
+    WorkflowType,
+)
 from tests.sentry.issues.test_utils import OccurrenceTestMixin
 
 GRANT = SeerServiceAccountGrant(scopes=["event:read"])
+PROMPT = {"prompt": "Check checkout latency"}
+
+
+def create_metric_workflow(
+    organization_id: int, *, monitor_ids: Sequence[int] = (), **kwargs: Any
+) -> SeerWorkflow:
+    return SeerWorkflow.create(
+        organization_id=organization_id,
+        strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+        scope=SelectedMonitors(tuple(monitor_ids)),
+        **kwargs,
+    )
 
 
 class BreachedMetricWorkflowTestCase(OccurrenceTestMixin, TestCase):
@@ -85,8 +108,8 @@ class BreachedMetricWorkflowTestCase(OccurrenceTestMixin, TestCase):
             type=MetricIssue.type_id,
             message="Example error spike",
         )
-        self.action = self.create_action(type=Action.Type.SEER_WORKFLOW)
-        self.config = self.create_metric_config(trigger_actions=[self.action])
+        self.action = self.create_action(type=Action.Type.SEER_INVESTIGATION)
+        self.config = self.create_metric_config()
 
     def create_metric_config(self, **kwargs: Any) -> SeerWorkflowConfig:
         return Factories.create_seer_workflow_config(
@@ -95,6 +118,27 @@ class BreachedMetricWorkflowTestCase(OccurrenceTestMixin, TestCase):
             enabled=True,
             monitors=[self.create_detector(project=self.project, type=MetricIssue.slug)],
             **kwargs,
+        )
+
+    def execute(self, event: GroupEvent) -> None:
+        assert self.config.backing_workflow_id is not None
+        SeerInvestigationActionHandler.execute(
+            ActionInvocation(
+                event_data=WorkflowEventData(event=event, group=event.group),
+                action=self.action,
+                detector=self.create_detector(project=self.project, type=MetricIssue.slug),
+                notification_uuid=str(uuid4()),
+                workflow_id=self.config.backing_workflow_id,
+            )
+        )
+
+    def assert_ignored(self, incr: mock.MagicMock, reason: str) -> None:
+        assert not SeerWorkflowRun.objects.exists()
+        assert not SeerWorkflowRunExecution.objects.exists()
+        incr.assert_any_call(
+            "seer.workflow.trigger",
+            tags={"outcome": "ignored", "reason": reason, "deduplicated": "false"},
+            sample_rate=1.0,
         )
 
     def breach_event(self, *, detector_id: int, value: int = 180) -> GroupEvent:
@@ -127,7 +171,7 @@ class BreachedMetricWorkflowTestCase(OccurrenceTestMixin, TestCase):
 @with_feature("organizations:seer-automations")
 class BreachedMetricWorkflowAdmissionTest(BreachedMetricWorkflowTestCase):
     def test_creates_config_without_projects_preserving_environment_filter(self) -> None:
-        workflow = BreachedMetricWorkflow.create_with_monitors(
+        workflow = create_metric_workflow(
             self.organization.id, environments=["production"], service_account_grant=GRANT
         )
 
@@ -135,7 +179,8 @@ class BreachedMetricWorkflowAdmissionTest(BreachedMetricWorkflowTestCase):
         assert config.strategy == SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION
         assert config.enabled is False
         assert config.filters == {"all_projects": False, "environments": ["production"]}
-        assert config.backing_workflow is None
+        assert config.backing_workflow is not None
+        assert not config.backing_workflow.detectorworkflow_set.exists()
         assert workflow.get_project_ids() == []
 
     def test_project_selection_is_managed_by_connected_monitors(self) -> None:
@@ -147,20 +192,14 @@ class BreachedMetricWorkflowAdmissionTest(BreachedMetricWorkflowTestCase):
                 pytest.raises(ValueError, match="selected by connecting monitors"),
                 workflow.update_config() as update,
             ):
-                update.set_project_selection(selection)
+                update.set_scope(selection)
 
         assert workflow.get_config().version == self.config.version
 
     def test_replaying_old_metadata_logs_validation_error_without_replacing_run(self) -> None:
         event = self.breach_event(detector_id=1)
-        workflow = BreachedMetricWorkflow(
-            config_id=self.config.id, organization_id=self.config.organization_id
-        )
-        result = workflow.accept(
-            self.group, event, binding=self.action.seer_workflow_binding, workflow_id=1
-        )
-        assert isinstance(result, AcceptedMetricBreach)
-        run = result.run
+        self.execute(event)
+        run = SeerWorkflowRun.objects.get()
         old_extras = {
             "status": "complete",
             "config_version": run.extras["snapshot"]["config_version"],
@@ -173,9 +212,7 @@ class BreachedMetricWorkflowAdmissionTest(BreachedMetricWorkflowTestCase):
             mock.patch("sentry.seer.workflows.runs.logger.exception") as capture_error,
             pytest.raises(ValidationError, match="snapshot"),
         ):
-            workflow.accept(
-                self.group, event, binding=self.action.seer_workflow_binding, workflow_id=1
-            )
+            self.execute(event)
 
         capture_error.assert_called_once_with(
             "seer.workflow.invalid_run_extras",
@@ -187,9 +224,6 @@ class BreachedMetricWorkflowAdmissionTest(BreachedMetricWorkflowTestCase):
 
     def test_failed_execution_creation_rolls_back_admission(self) -> None:
         event = self.breach_event(detector_id=1)
-        workflow = BreachedMetricWorkflow(
-            config_id=self.config.id, organization_id=self.config.organization_id
-        )
         with (
             mock.patch(
                 "sentry.seer.workflows.runs.SeerWorkflowRunExecution.objects.bulk_create",
@@ -197,36 +231,12 @@ class BreachedMetricWorkflowAdmissionTest(BreachedMetricWorkflowTestCase):
             ),
             pytest.raises(RuntimeError, match="Cannot create execution"),
         ):
-            workflow.accept(
-                self.group, event, binding=self.action.seer_workflow_binding, workflow_id=1
-            )
+            self.execute(event)
         assert not SeerWorkflowRun.objects.exists()
         assert not SeerWorkflowRunExecution.objects.exists()
 
-    def test_accept_uses_latest_scope_from_the_locked_config(self) -> None:
-        workflow = BreachedMetricWorkflow(
-            config_id=self.config.id, organization_id=self.config.organization_id
-        )
-        SeerWorkflowConfig.objects.filter(id=self.config.id).update(
-            filters={"all_projects": True, "environments": ["staging"]}
-        )
-
-        result = workflow.accept(
-            self.group,
-            self.breach_event(detector_id=1),
-            binding=self.action.seer_workflow_binding,
-            workflow_id=1,
-        )
-
-        assert result == IgnoredMetricBreach("out_of_scope")
-        assert not SeerWorkflowRun.objects.exists()
-
     def test_admission_and_run_creation_lock_current_config(self) -> None:
-        workflow = BreachedMetricWorkflow(
-            config_id=self.config.id, organization_id=self.organization.id
-        )
         event = self.breach_event(detector_id=1)
-        binding = self.action.seer_workflow_binding
         SeerWorkflowConfig.objects.filter(id=self.config.id).update(
             version=3,
             filters={"all_projects": True, "environments": ["production"]},
@@ -234,74 +244,37 @@ class BreachedMetricWorkflowAdmissionTest(BreachedMetricWorkflowTestCase):
         )
 
         with CaptureQueriesContext(connections[router.db_for_write(SeerWorkflowConfig)]) as queries:
-            result = workflow.accept(self.group, event, binding=binding, workflow_id=1)
+            self.execute(event)
 
-        assert isinstance(result, AcceptedMetricBreach)
-        assert result.created is True
-        snapshot = MetricBreachRunExtras.parse_obj(result.run.extras).snapshot
+        snapshot = AdmittedRunExtras.parse_obj(SeerWorkflowRun.objects.get().extras).snapshot
         assert snapshot.config_version == 3
         assert snapshot.filters == {"all_projects": True, "environments": ["production"]}
         assert snapshot.output_policy == {"review_required": True}
-        config_reads = [
-            query["sql"] for query in queries if 'FROM "seer_workflowconfig"' in query["sql"]
+        locked_reads = [
+            query["sql"]
+            for query in queries
+            if 'FROM "seer_workflowconfig"' in query["sql"] and "FOR UPDATE" in query["sql"]
         ]
-        assert len(config_reads) == 2
-        assert all("FOR UPDATE" in query for query in config_reads)
+        assert len(locked_reads) == 1
 
     def test_ignored_configuration_reports_reason_without_starting_work(self) -> None:
-        self.config.update(enabled=False)
+        assert self.config.backing_workflow is not None
+        self.config.backing_workflow.update(enabled=False)
 
-        rejected = BreachedMetricWorkflow(
-            config_id=self.config.id, organization_id=self.config.organization_id
-        ).accept(
-            self.group,
-            self.breach_event(detector_id=1),
-            binding=self.action.seer_workflow_binding,
-            workflow_id=1,
-        )
+        with mock.patch("sentry.seer.workflows.actions.metrics.incr") as incr:
+            self.execute(self.breach_event(detector_id=1))
 
-        assert rejected == IgnoredMetricBreach("configuration_unavailable")
-        assert not SeerWorkflowRun.objects.exists()
-        assert not SeerWorkflowRunExecution.objects.exists()
+        self.assert_ignored(incr, "config_disabled")
 
     def test_ignored_malformed_source_reports_reason(self) -> None:
         event = self.breach_event(detector_id=1)
         assert event.occurrence is not None
         event.occurrence = replace(event.occurrence, evidence_data={})
 
-        rejected = BreachedMetricWorkflow(
-            config_id=self.config.id, organization_id=self.config.organization_id
-        ).accept(
-            self.group,
-            event,
-            binding=self.action.seer_workflow_binding,
-            workflow_id=1,
-        )
+        with mock.patch("sentry.seer.workflows.actions.metrics.incr") as incr:
+            self.execute(event)
 
-        assert rejected == IgnoredMetricBreach("invalid_source")
-        assert not SeerWorkflowRun.objects.exists()
-
-    def test_other_organization_configuration_does_not_accept_the_breach(self) -> None:
-        other_action = self.create_action(type=Action.Type.SEER_WORKFLOW)
-        other = Factories.create_seer_workflow_config(
-            self.create_organization(),
-            strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
-            enabled=True,
-            filters={"all_projects": True},
-            trigger_actions=[other_action],
-        )
-
-        result = BreachedMetricWorkflow(
-            config_id=other.id, organization_id=other.organization_id
-        ).accept(
-            self.group,
-            self.breach_event(detector_id=1),
-            binding=other_action.seer_workflow_binding,
-            workflow_id=1,
-        )
-
-        assert result == IgnoredMetricBreach("configuration_unavailable")
-        assert not SeerWorkflowRun.objects.exists()
+        self.assert_ignored(incr, "invalid_source")
 
 
 @with_feature("organizations:seer-automations")
@@ -371,8 +344,8 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         self.config.update(filters={"all_projects": True, "environments": ["production"]})
         event = self.breach_event(detector_id=self.detector.id)
         with (
-            mock.patch("sentry.seer.workflows.action.metrics.incr") as incr,
-            mock.patch("sentry.seer.workflows.action.logger") as logger,
+            mock.patch("sentry.seer.workflows.actions.metrics.incr") as incr,
+            mock.patch("sentry.seer.workflows.actions.logger") as logger,
         ):
             self.process_breach_workflow(event)
             run = SeerWorkflowRun.objects.get(workflow_config=self.config)
@@ -409,11 +382,10 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
                 "message": "The automation has no service account.",
             }
         }
-        stored = MetricBreachRunExtras.parse_obj(run.extras)
+        stored = AdmittedRunExtras.parse_obj(run.extras)
         assert event.occurrence is not None
-        stored_trigger = MetricBreachTrigger.parse_obj(stored.snapshot.inputs)
+        stored_trigger = MetricBreachInputs.parse_obj(stored.snapshot.inputs)
         assert stored_trigger.observed_at == event.occurrence.detection_time
-        assert stored_trigger.binding_id == self.action.seer_workflow_binding.id
         assert stored.admission.status == "accepted"
         assert stored.admission.reason is None
         assert stored.admission.decided_at <= run.date_completed
@@ -434,18 +406,20 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         assert later.kwargs["extra"]["deduplicated"] is True
 
     def test_distinct_actions_dispatch_but_shared_config_creates_one_run(self) -> None:
-        shared_action = self.create_action(type=Action.Type.SEER_WORKFLOW)
-        Factories.create_seer_workflow_trigger_binding(self.config, shared_action)
-        other_action = self.create_action(type=Action.Type.SEER_WORKFLOW)
-        other_config = self.create_metric_config(trigger_actions=[other_action])
+        shared_action = self.create_action(type=Action.Type.SEER_INVESTIGATION)
         self.create_data_condition_group_action(
             action=shared_action, condition_group=self.action_conditions
         )
-        self.create_data_condition_group_action(
-            action=other_action, condition_group=self.action_conditions
+        other_config = self.create_metric_config()
+        assert other_config.backing_workflow is not None
+        self.create_detector_workflow(
+            detector=self.detector, workflow=other_config.backing_workflow
+        )
+        other_action = Action.objects.get(
+            dataconditiongroupaction__condition_group__workflowdataconditiongroup__workflow=other_config.backing_workflow
         )
 
-        with mock.patch("sentry.seer.workflows.action.logger") as logger:
+        with mock.patch("sentry.seer.workflows.actions.logger") as logger:
             self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
 
         assert set(SeerWorkflowRun.objects.values_list("workflow_config_id", flat=True)) == {
@@ -485,9 +459,9 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         event = self.breach_event(detector_id=self.detector.id)
         with (
             self.feature({"organizations:seer-automations": False}),
-            mock.patch("sentry.seer.workflows.action.metrics.incr") as incr,
+            mock.patch("sentry.seer.workflows.actions.metrics.incr") as incr,
         ):
-            assert not is_action_permitted(Action.Type.SEER_WORKFLOW, self.organization)
+            assert not is_action_permitted(Action.Type.SEER_INVESTIGATION, self.organization)
             self.process_breach_workflow(event)
 
         assert not SeerWorkflowRun.objects.exists()
@@ -496,21 +470,25 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
             tags={"outcome": "ignored", "reason": "feature_disabled", "deduplicated": "false"},
             sample_rate=1.0,
         )
-        assert is_action_permitted(Action.Type.SEER_WORKFLOW, self.organization)
+        assert is_action_permitted(Action.Type.SEER_INVESTIGATION, self.organization)
         self.process_breach_workflow(event)
         assert SeerWorkflowRun.objects.get().workflow_config_id == self.config.id
 
-    def test_cross_organization_binding_is_ignored_before_admission(self) -> None:
+    def test_cross_organization_config_is_ignored_before_admission(self) -> None:
         self.config.update(organization=self.create_organization())
 
-        with mock.patch("sentry.seer.workflows.action.metrics.incr") as incr:
+        with mock.patch("sentry.seer.workflows.actions.metrics.incr") as incr:
             self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
 
         assert not SeerWorkflowRun.objects.exists()
         assert not SeerWorkflowRunExecution.objects.exists()
         incr.assert_any_call(
             "seer.workflow.trigger",
-            tags={"outcome": "ignored", "reason": "missing_binding", "deduplicated": "false"},
+            tags={
+                "outcome": "ignored",
+                "reason": "configuration_unavailable",
+                "deduplicated": "false",
+            },
             sample_rate=1.0,
         )
 
@@ -532,13 +510,13 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
         assert not SeerWorkflowRun.objects.exists()
 
-    @mock.patch("sentry.seer.workflows.workflow.SeerWorkflow.has_quota_available")
+    @mock.patch("sentry.seer.workflows.base.AutomationDefinition.has_quota_available")
     def test_wfe_action_ignores_environment_mismatch_without_history(
         self, admission: mock.MagicMock
     ) -> None:
         self.config.update(filters={"all_projects": True, "environments": ["staging"]})
 
-        with mock.patch("sentry.seer.workflows.action.metrics.incr") as incr:
+        with mock.patch("sentry.seer.workflows.actions.metrics.incr") as incr:
             self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
 
         assert not SeerWorkflowRun.objects.exists()
@@ -554,13 +532,13 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         event = self.breach_event(detector_id=self.detector.id)
         with (
             mock.patch(
-                "sentry.seer.workflows.workflow.SeerWorkflow.has_quota_available",
+                "sentry.seer.workflows.base.AutomationDefinition.has_quota_available",
                 return_value=False,
             ) as quota,
-            mock.patch("sentry.seer.workflows.action.metrics.incr") as incr,
+            mock.patch("sentry.seer.workflows.actions.metrics.incr") as incr,
         ):
             self.process_breach_workflow(event)
-            quota.assert_called_once_with()
+            quota.assert_called_once()
             run = SeerWorkflowRun.objects.get(workflow_config=self.config)
             extras = deepcopy(run.extras)
 
@@ -576,7 +554,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         assert run.status == SeerWorkflowRunStatus.REJECTED
         assert run.date_completed is not None
         assert run.extras["error"]["code"] == "quota_exceeded"
-        stored = MetricBreachRunExtras.parse_obj(run.extras)
+        stored = AdmittedRunExtras.parse_obj(run.extras)
         assert stored.admission.status == "rejected"
         assert stored.admission.reason == "quota_exceeded"
         assert stored.admission.decided_at <= run.date_completed
@@ -613,7 +591,7 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         assert not SeerWorkflowOutputLink.objects.exists()
 
     @with_feature(["organizations:investigations", "organizations:service-accounts"])
-    @mock.patch("sentry.tasks.seer.investigation.dispatch_investigation_orchestration_create.delay")
+    @mock.patch("sentry.tasks.seer.investigation.dispatch_metric_workflow.delay")
     def test_breach_runs_an_investigation_to_completion(self, dispatch: mock.Mock) -> None:
         self.attach_service_account()
         event = self.breach_event(detector_id=self.detector.id)
@@ -627,7 +605,8 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
             ActorType.SERVICE_ACCOUNT, self.config.service_account_id
         )
         assert notebook.created_by_id is None
-        dispatch.assert_called_once_with(notebook.orchestration_run.id)
+        assert notebook.workflow_launch is not None
+        dispatch.assert_called_once_with(notebook.id, notebook.workflow_launch["attempt"])
         run = SeerWorkflowRun.objects.get(workflow_config=self.config)
         assert run.status == SeerWorkflowRunStatus.RUNNING
         execution = SeerWorkflowRunExecution.objects.get(run=run)
@@ -636,50 +615,217 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
             (execution.id, notebook.id)
         ]
 
-        notebook.orchestration_run.update(status=InvestigationOrchestrationStatus.COMPLETED)
-        finish_investigation_executions(investigation_id=notebook.id)
+        def accept(*args: Any, **kwargs: Any) -> Response:
+            viewer = get_viewer_context()
+            assert viewer and viewer.actor.type == ActorType.SERVICE_ACCOUNT
+            assert viewer.actor.actor_id == self.config.service_account_id
+            self.bind_workflow(notebook, "running")
+            return Response(status=201)
+
+        with mock.patch(
+            "sentry.investigations.services.workflow_client.forward_workflow_request",
+            side_effect=accept,
+        ):
+            dispatch_metric_workflow(*dispatch.call_args.args)
+        workflow = WorkflowRun.objects.get()
+        self.bind_workflow(notebook, "failed")  # A later recheck must not fail this automation.
+        with (
+            mock.patch.object(
+                finish_investigation_executions,
+                "delay",
+                side_effect=finish_investigation_executions,
+            ),
+            mock.patch.object(process_investigation_updates, "delay"),
+            mock.patch.object(
+                SeerWorkflowRunLifecycle,
+                "complete_execution",
+                autospec=True,
+                side_effect=SeerWorkflowRunLifecycle.complete_execution,
+            ) as complete_execution,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            update_checkpoint(
+                workflow, {"version": workflow.version, "run": {"status": "succeeded"}, "nodes": []}
+            )
 
         run.refresh_from_db()
         execution.refresh_from_db()
         assert run.status == SeerWorkflowRunStatus.COMPLETE
         assert execution.status == SeerWorkflowExecutionStatus.COMPLETE
+        # Only one path completes a breached-metric execution.
+        complete_execution.assert_called_once()
 
     @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    def test_archiving_before_dispatch_finishes_the_automation(self) -> None:
+        self.attach_service_account()
+        notebook = self.create_active_investigation()
+        with transaction.atomic(using=router.db_for_write(Notebook)):
+            foreground = claim_workflow_launch(notebook)
+        assert foreground is not None
+        with mock.patch.object(dispatch_metric_workflow, "delay") as enqueue:
+            self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
+        notebook.refresh_from_db()
+        assert notebook.workflow_launch is not None
+        assert notebook.workflow_launch["requestId"] == foreground["requestId"]
+        assert notebook.workflow_launch["attempt"] != foreground["attempt"]
+        with (
+            mock.patch.object(
+                finish_investigation_executions,
+                "delay",
+                side_effect=finish_investigation_executions,
+            ),
+            mock.patch.object(process_investigation_updates, "delay"),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            archive_notebook_row(notebook=notebook, expected_version=notebook.version)
+        with mock.patch(
+            "sentry.investigations.services.workflow_client.forward_workflow_request"
+        ) as submit:
+            dispatch_metric_workflow(*enqueue.call_args.args)
+        submit.assert_not_called()
+        execution = SeerWorkflowRunExecution.objects.get(run__workflow_config=self.config)
+        assert execution.extras["error"]["code"] == "investigation_cancelled"
+
+    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    def test_queue_failure_finishes_the_automation(self) -> None:
+        self.attach_service_account()
+        with (
+            mock.patch.object(
+                dispatch_metric_workflow, "delay", side_effect=RuntimeError("broker unavailable")
+            ),
+            mock.patch.object(process_investigation_updates, "delay"),
+            pytest.raises(RetryTaskError),
+        ):
+            self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
+        execution = SeerWorkflowRunExecution.objects.get(run__workflow_config=self.config)
+        assert execution.status == SeerWorkflowExecutionStatus.FAILED
+        assert execution.extras["error"]["code"] == "investigation_failed"
+
+    @with_feature(
+        [
+            "organizations:investigations",
+            "organizations:investigations-issue-links",
+            "organizations:service-accounts",
+        ]
+    )
+    @mock.patch("sentry.tasks.seer.investigation.dispatch_metric_workflow.delay")
+    def test_breach_records_the_investigation_on_the_issue(self, dispatch: mock.Mock) -> None:
+        self.attach_service_account()
+        event = self.breach_event(detector_id=self.detector.id)
+
+        with capture_action_log() as action_log:
+            self.process_breach_workflow(event)
+            self.process_breach_workflow(event)
+
+        notebook = Notebook.objects.get()
+        action_log.assert_logged(
+            InvestigationStartedAction,
+            group_id=self.group.id,
+            source=ActionSource.SYSTEM,
+            actor=SYSTEM_ACTOR,
+            notebook_id=notebook.id,
+        )
+
+    @with_feature(
+        [
+            "organizations:investigations",
+            "organizations:investigations-slack",
+            "organizations:service-accounts",
+        ]
+    )
     def test_breach_completes_at_once_when_the_linked_investigation_already_finished(
         self,
     ) -> None:
         self.attach_service_account()
-        notebook = self.create_active_investigation(InvestigationOrchestrationStatus.COMPLETED)
-
-        self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
+        notebook = self.create_active_investigation("succeeded")
+        notebook.update(summary="A deployment slowed checkout.")
+        install = self.create_integration(self.organization, provider="slack", external_id="T123")
+        self.config.update(
+            extras={
+                "slack_destination": {
+                    "integration_id": install.id,
+                    "channel_id": "U123",
+                    "channel_name": "alex",
+                }
+            }
+        )
+        with (
+            mock.patch(
+                "sentry.integrations.slack.integration.SlackIntegration.send_notification",
+                return_value={"ts": "20.0", "channel": "D123"},
+            ) as parent,
+            mock.patch(
+                "sentry.integrations.slack.integration.SlackIntegration.send_threaded_message",
+                return_value={"ts": "30.0"},
+            ) as reply,
+            mock.patch.object(announce_workflow_run, "delay", side_effect=announce_workflow_run),
+            mock.patch.object(
+                process_investigation_updates, "delay", side_effect=process_investigation_updates
+            ),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
+        parent.assert_called_once()
+        assert parent.call_args.args[0].resource_id == "U123"
+        reply.assert_called_once()
+        assert reply.call_args.kwargs["channel_id"] == "D123"
+        assert reply.call_args.kwargs["thread_ts"] == "20.0"
+        assert reply.call_args.kwargs["renderable"]["text"] == "Seer finished the investigation"
 
         run = SeerWorkflowRun.objects.get(workflow_config=self.config)
         assert run.status == SeerWorkflowRunStatus.COMPLETE
         execution = SeerWorkflowRunExecution.objects.get(run=run)
-        assert execution.extras == {"error": None}
+        assert execution.extras == {}
         assert SeerWorkflowOutputLink.objects.filter(
             execution=execution, notebook=notebook
         ).exists()
 
-    def create_active_investigation(self, status: InvestigationOrchestrationStatus) -> Notebook:
+    def create_active_investigation(self, status: str | None = None) -> Notebook:
         open_period = get_latest_open_period(self.group)
         assert open_period is not None
         notebook = self.create_notebook(
             self.organization,
             title="Example error spike",
             source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
-            source_key=f"metric_open_period:{self.group.id}:{open_period.id}",
+            source={
+                "type": "metric_open_period",
+                "snapshot": {"project": {"id": str(self.project.id)}},
+            },
+            source_key=f"v2:metric_open_period:{self.group.id}:{open_period.id}",
             source_revision=1,
         )
-        Factories.create_investigation_orchestration_run(notebook, status=status)
+        notebook.projects.add(self.project)
+        if status:
+            self.bind_workflow(notebook, status)
         return notebook
+
+    def bind_workflow(self, notebook: Notebook, status: str) -> WorkflowRun:
+        workflow = WorkflowRun.objects.create(
+            uuid=uuid4(),
+            organization=self.organization,
+            service_account_id=self.config.service_account_id,
+            request_id=uuid4(),
+            definition={"name": "breached_metrics"},
+            checkpoint={
+                "status": status,
+                "notebook_id": notebook.id,
+                "input": {"type": "breached_metric"},
+            },
+        )
+        NotebookWorkflowRun.objects.create(
+            organization=self.organization, notebook=notebook, run_id=workflow.uuid
+        )
+        notebook.update(workflow_launch=None)
+        return workflow
 
     def attach_service_account(self) -> None:
         self.organization.flags.allow_joinleave = True
         self.organization.save()
         with outbox_runner():
             account = self.create_service_account(
-                organization=self.organization, project_ids=[self.project.id]
+                organization=self.organization,
+                project_ids=[self.project.id],
+                scope_list=["org:read", "seer:write"],
             )
         self.config.update(service_account_id=account.id)
 
@@ -756,16 +902,16 @@ class GetConfigMonitorsBulkTest(TestCase):
             self.create_detector(project=second_project, type=MetricIssue.slug),
         ]
         hidden = self.create_detector(project=hidden_project, type=MetricIssue.slug)
-        connected = BreachedMetricWorkflow.create_with_monitors(
+        connected = create_metric_workflow(
             self.organization.id,
             monitor_ids=[*(m.id for m in monitors), hidden.id],
             service_account_grant=GRANT,
         ).get_config()
-        unconnected = BreachedMetricWorkflow.create_with_monitors(
+        unconnected = create_metric_workflow(
             self.organization.id, service_account_grant=GRANT
         ).get_config()
         triage = Factories.create_seer_workflow_config(
-            self.organization, strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
         )
 
         result = get_config_monitors_bulk(
@@ -792,19 +938,18 @@ class MetricMonitorSelectionTest(OccurrenceTestMixin, TestCase):
             filters={"all_projects": False, "environments": ["production"]},
         )
 
-    def test_update_config_yields_metric_update(self) -> None:
-        workflow = BreachedMetricWorkflow(
-            config_id=self.config.id, organization_id=self.organization.id
-        )
-        with workflow.update_config() as update:
-            assert isinstance(update, BreachedMetricConfigUpdate)
-
     def test_connects_selected_monitors(self) -> None:
         updated = self.select_monitors([*self.monitor_ids, self.monitor_ids[0]])
 
         workflow = updated.backing_workflow
         assert workflow is not None
         assert workflow.name == "Seer automation"
+        assert workflow.type == WorkflowType.SEER_INVESTIGATION
+        assert list(
+            Action.objects.filter(
+                dataconditiongroupaction__condition_group__workflowdataconditiongroup__workflow=workflow
+            ).values_list("type", flat=True)
+        ) == [Action.Type.SEER_INVESTIGATION]
         assert list(
             workflow.detectorworkflow_set.order_by("detector_id").values_list(
                 "detector_id", flat=True
@@ -816,7 +961,6 @@ class MetricMonitorSelectionTest(OccurrenceTestMixin, TestCase):
     def test_replaces_selection_idempotently_preserving_other_alerts(self) -> None:
         self.select_monitors(self.monitor_ids[:2])
         backing = Workflow.objects.get(organization=self.organization)
-        binding = SeerWorkflowTriggerBinding.objects.get(workflow_config=self.config)
         unrelated = self.create_detector_workflow(
             detector=self.monitors[0], workflow=self.create_workflow(organization=self.organization)
         )
@@ -837,7 +981,6 @@ class MetricMonitorSelectionTest(OccurrenceTestMixin, TestCase):
 
         assert self.select_monitors(self.monitor_ids).version == 5
         assert Workflow.objects.filter(organization=self.organization).count() == 2
-        assert SeerWorkflowTriggerBinding.objects.get(workflow_config=self.config).id == binding.id
         assert set(backing.detectorworkflow_set.values_list("detector_id", flat=True)) == set(
             self.monitor_ids
         )
@@ -850,26 +993,15 @@ class MetricMonitorSelectionTest(OccurrenceTestMixin, TestCase):
 
         assert self.project_ids() == {self.monitors[2].project_id}
 
-    def test_deleted_backing_workflow_empties_scope_and_is_replaced(self) -> None:
+    def test_deleted_backing_workflow_empties_scope_and_blocks_monitor_changes(self) -> None:
         original = self.select_monitors(self.monitor_ids)
         backing = original.backing_workflow
         assert backing is not None
         backing.update(status=ObjectStatus.PENDING_DELETION)
         assert self.project_ids() == set()
 
-        replaced = self.select_monitors(self.monitor_ids[:1])
-
-        assert replaced.backing_workflow is not None
-        assert replaced.backing_workflow_id != backing.id
-        assert replaced.backing_workflow.status == ObjectStatus.ACTIVE
-        assert replaced.version == original.version + 1
-        assert self.project_ids() == {self.monitors[0].project_id}
-        assert SeerWorkflowTriggerBinding.objects.filter(workflow_config=self.config).count() == 2
-
-        Workflow.objects_for_deletion.filter(id=replaced.backing_workflow_id).delete()
-        self.config.refresh_from_db()
-        assert self.config.backing_workflow is None
-        assert self.project_ids() == set()
+        with pytest.raises(ValueError, match="alert workflow was deleted"):
+            self.select_monitors(self.monitor_ids[:1])
 
     def test_has_all_projects_with_monitors_in_some_projects(self) -> None:
         assert self.has_all_projects() is False
@@ -886,22 +1018,22 @@ class MetricMonitorSelectionTest(OccurrenceTestMixin, TestCase):
         assert self.has_all_projects() is False
 
     def test_create_with_monitors_connects_monitors(self) -> None:
-        workflow = BreachedMetricWorkflow.create_with_monitors(
+        workflow = create_metric_workflow(
             self.organization.id,
             enabled=True,
             environments=["production"],
             monitor_ids=self.monitor_ids,
-            extras=SeerWorkflowConfigExtras(name="Latency breaches"),
+            name="Latency breaches",
             service_account_grant=GRANT,
         )
 
         config = workflow.get_config()
         assert config.strategy == SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION
-        assert config.enabled is True
         assert config.filters == {"all_projects": False, "environments": ["production"]}
-        assert workflow.extras.name == "Latency breaches"
         assert config.version == 1
         assert config.backing_workflow is not None
+        assert config.backing_workflow.enabled is True
+        assert config.backing_workflow.name == "Latency breaches"
         assert set(
             config.backing_workflow.detectorworkflow_set.values_list("detector_id", flat=True)
         ) == set(self.monitor_ids)
@@ -914,7 +1046,7 @@ class MetricMonitorSelectionTest(OccurrenceTestMixin, TestCase):
         )
 
         with pytest.raises(ValueError, match="active metric monitors in this organization"):
-            BreachedMetricWorkflow.create_with_monitors(
+            create_metric_workflow(
                 self.organization.id,
                 monitor_ids=[self.monitor_ids[0], foreign.id],
                 service_account_grant=GRANT,
@@ -923,7 +1055,7 @@ class MetricMonitorSelectionTest(OccurrenceTestMixin, TestCase):
         assert list(SeerWorkflowConfig.objects.filter(organization=self.organization)) == [
             self.config
         ]
-        assert not Workflow.objects.exists()
+        assert list(Workflow.objects.all()) == [self.config.backing_workflow]
 
     @mock.patch("sentry.seer.workflows.workflow.MAX_WORKFLOW_CONFIGS_PER_ORG", 2)
     def test_create_with_monitors_caps_configs_per_organization(self) -> None:
@@ -933,26 +1065,26 @@ class MetricMonitorSelectionTest(OccurrenceTestMixin, TestCase):
         )
 
         with pytest.raises(ValueError, match="at most 2 automations"):
-            BreachedMetricWorkflow.create_with_monitors(
+            create_metric_workflow(
                 self.organization.id, monitor_ids=self.monitor_ids, service_account_grant=GRANT
             )
 
         assert SeerWorkflowConfig.objects.filter(organization=self.organization).count() == 2
-        assert not Workflow.objects.exists()
+        assert Workflow.objects.count() == 2
 
     @mock.patch("sentry.seer.workflows.workflow.MAX_WORKFLOW_CONFIGS_PER_ORG", 3)
     def test_metric_and_triage_automations_share_the_org_limit(self) -> None:
         def create_triage() -> SeerWorkflow:
             return SeerWorkflow.create(
                 organization_id=self.organization.id,
-                strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2,
-                schedule=SeerWorkflowSchedule.DAILY,
-                project_ids=[],
+                strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+                action_settings=PROMPT,
+                scope=SelectedProjects(()),
                 service_account_grant=GRANT,
             )
 
-        def create_metric() -> BreachedMetricWorkflow:
-            return BreachedMetricWorkflow.create_with_monitors(
+        def create_metric() -> SeerWorkflow:
+            return create_metric_workflow(
                 self.organization.id, monitor_ids=self.monitor_ids, service_account_grant=GRANT
             )
 
@@ -991,21 +1123,20 @@ class MetricMonitorSelectionTest(OccurrenceTestMixin, TestCase):
 
         self.config.refresh_from_db()
         assert self.config.version == 1
-        assert not Workflow.objects.exists()
-        assert not SeerWorkflowTriggerBinding.objects.exists()
+        assert not DetectorWorkflow.objects.exists()
 
     def test_rejects_foreign_config_and_non_metric_strategy(self) -> None:
         other = Factories.create_seer_workflow_config(
             self.create_organization(), strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION
         )
-        foreign = BreachedMetricWorkflow(config_id=other.id, organization_id=self.organization.id)
+        foreign = SeerWorkflow(config_id=other.id, organization_id=self.organization.id)
         with pytest.raises(SeerWorkflowConfig.DoesNotExist), foreign.update_config() as update:
-            update.set_monitor_selection(self.monitor_ids)
+            update.set_scope(SelectedMonitors(tuple(self.monitor_ids)))
 
-        self.config.update(strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2)
-        with pytest.raises(ValueError, match="Only metric automations"):
+        self.config.update(strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION)
+        with pytest.raises(ValueError, match="does not support monitor selection"):
             self.select_monitors(self.monitor_ids)
-        assert not Workflow.objects.exists()
+        assert not DetectorWorkflow.objects.exists()
 
     def test_connected_breach_starts_run_and_disconnect_stops_it(self) -> None:
         self.create_project()
@@ -1026,21 +1157,19 @@ class MetricMonitorSelectionTest(OccurrenceTestMixin, TestCase):
         assert SeerWorkflowRun.objects.filter(workflow_config=self.config).count() == 3
 
     def select_monitors(self, monitor_ids: list[int]) -> SeerWorkflowConfig:
-        workflow = BreachedMetricWorkflow(
-            config_id=self.config.id, organization_id=self.organization.id
-        )
+        workflow = SeerWorkflow(config_id=self.config.id, organization_id=self.organization.id)
         with workflow.update_config() as update:
-            update.set_monitor_selection(monitor_ids)
+            update.set_scope(SelectedMonitors(tuple(monitor_ids)))
         return workflow.get_config()
 
     def has_all_projects(self) -> bool:
-        return BreachedMetricWorkflow(
+        return SeerWorkflow(
             config_id=self.config.id, organization_id=self.organization.id
         ).has_all_projects()
 
     def project_ids(self) -> set[int]:
         return set(
-            BreachedMetricWorkflow(
+            SeerWorkflow(
                 config_id=self.config.id, organization_id=self.organization.id
             ).get_project_ids()
         )

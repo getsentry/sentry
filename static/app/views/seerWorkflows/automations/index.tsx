@@ -4,6 +4,7 @@ import {IconAllProjects} from '@sentry/icons/allProjects';
 import {IconClock} from '@sentry/icons/clock';
 import {IconFire} from '@sentry/icons/fire';
 import {IconSentry} from '@sentry/icons/sentry';
+import {IconSiren} from '@sentry/icons/siren';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
@@ -21,21 +22,25 @@ import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {ProjectList} from 'sentry/components/projectList';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
-import {formatAbbreviatedNumber, userDisplayName} from 'sentry/utils/formatters';
+import type {Detector} from 'sentry/types/workflowEngine/detectors';
+import {userDisplayName} from 'sentry/utils/formatters';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
+import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 import {STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
 import type {
   SeerWorkflowConfigResponse,
   WorkflowStrategy,
 } from 'sentry/views/seerWorkflows/types';
 import {
+  AUTO_REFRESH_INTERVAL,
   getAutomationDetailPath,
   useAutomationsEnabled,
 } from 'sentry/views/seerWorkflows/utils';
 
 import {useFetchConfigs} from './hooks/configs';
+import {useMonitorsById} from './hooks/useMonitorsById';
 
 /**
  * The narrowest a card may get before the grid drops to fewer columns per row.
@@ -43,26 +48,18 @@ import {useFetchConfigs} from './hooks/configs';
 const MIN_CARD_WIDTH = '280px';
 
 /**
- * "daily" configs are picked up by the seer-night-shift cron, which fires at 10:00
- * and 22:00 UTC (see TASKWORKER_SCHEDULES in src/sentry/conf/server.py).
- */
-const DAILY_SCHEDULE_HOURS = [10, 22];
-
-/**
  * How many project avatars/slugs a card shows before collapsing the rest.
  */
 const MAX_VISIBLE_PROJECTS = 3;
 
+/**
+ * The most bullets the monitor tooltip shows. Lists that reach it show one
+ * fewer monitor and end with a "+N more" bullet.
+ */
+const MAX_TOOLTIP_MONITORS = 6;
+
 // TODO: Missing fields from backend - to add to configs API
 type AdditionalConfig = {
-  /**
-   * Estimated cost of a single run, in US dollars
-   */
-  costPerRun?: number;
-  /**
-   * Estimated tokens used per month
-   */
-  tokensPerMonth?: number;
   /**
    * What triggers the automation, shown in place of its schedule
    */
@@ -75,9 +72,16 @@ export type AutomationConfig = SeerWorkflowConfigResponse & AdditionalConfig;
 export default function AutomationsList() {
   const automationsEnabled = useAutomationsEnabled();
 
-  const {data, isPending, isLoadingError, refetch} = useFetchConfigs();
+  const {data, isPending, isLoadingError, refetch} = useFetchConfigs(
+    {},
+    {refetchInterval: AUTO_REFRESH_INTERVAL}
+  );
 
   const configs = data ?? [];
+  const {data: monitorsById} = useMonitorsById(
+    configs.flatMap(config => config.monitorIds),
+    {refetchInterval: AUTO_REFRESH_INTERVAL}
+  );
 
   if (!automationsEnabled) {
     return <NotFound />;
@@ -104,13 +108,19 @@ export default function AutomationsList() {
       padding="0"
     >
       {configs.map(config => (
-        <AutomationCard key={config.id} config={config} />
+        <AutomationCard key={config.id} config={config} monitorsById={monitorsById} />
       ))}
     </Grid>
   );
 }
 
-function AutomationCard({config}: {config: AutomationConfig}) {
+function AutomationCard({
+  config,
+  monitorsById,
+}: {
+  config: AutomationConfig;
+  monitorsById: Map<string, Detector> | undefined;
+}) {
   const organization = useOrganization();
   const {projects} = useProjects();
   const {data: createdByUser} = useUserFromId({
@@ -120,11 +130,9 @@ function AutomationCard({config}: {config: AutomationConfig}) {
     ? STRATEGY_META[config.strategy as WorkflowStrategy]
     : undefined;
 
-  const {enabled, tokensPerMonth, costPerRun} = config;
-  const trigger =
-    config.strategy === 'breached_metric_investigation'
-      ? t('Triggered by metric monitors')
-      : config.trigger;
+  const {enabled} = config;
+  const isMetricStrategy = config.strategy === 'breached_metric_investigation';
+  const trigger = isMetricStrategy ? t('Triggered by metric monitors') : config.trigger;
   const title = config.name ?? strategyMeta?.label ?? config.strategy;
   const description = strategyMeta?.description ?? t('No description');
   const projectSlugs = config.projects.includes(ALL_ACCESS_PROJECTS)
@@ -132,25 +140,6 @@ function AutomationCard({config}: {config: AutomationConfig}) {
     : config.projects
         .map(id => projects.find(p => p.id === String(id))?.slug)
         .filter((slug): slug is string => slug !== undefined);
-  const nextUpdate = getNextUpdate(config.schedule);
-
-  const usage = [
-    tokensPerMonth === undefined
-      ? null
-      : tct('[tokens] tokens/month', {
-          tokens: formatAbbreviatedNumber(tokensPerMonth, undefined, true),
-        }),
-    costPerRun === undefined
-      ? null
-      : tct('[cost]/run', {
-          cost: costPerRun.toLocaleString(undefined, {
-            style: 'currency',
-            currency: 'USD',
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 3,
-          }),
-        }),
-  ].filter(part => part !== null);
 
   return (
     <Container as="li" display="grid">
@@ -158,16 +147,41 @@ function AutomationCard({config}: {config: AutomationConfig}) {
         <CardStack
           gap="lg"
           height="100%"
+          minWidth="0"
           padding="xl"
-          border="primary"
+          borderColor="primary"
           radius="md"
           background="primary"
         >
           <Stack gap="lg" flex="1">
-            <Flex align="center" gap="lg">
-              <Heading as="h3" size="md">
+            <Tooltip title={title} showOnlyOnOverflow skipWrapper>
+              <Heading as="h3" size="md" ellipsis>
                 {title}
               </Heading>
+            </Tooltip>
+            <Flex align="center" gap="sm">
+              {enabled ? (
+                trigger ? (
+                  <Tag variant="muted" icon={<IconFire />}>
+                    {trigger}
+                  </Tag>
+                ) : (
+                  config.nextFireAt && (
+                    <Tag variant="muted" icon={<IconClock />}>
+                      {tct('Next run [time]', {
+                        time: (
+                          <TimeSince
+                            date={config.nextFireAt}
+                            tooltipPrefix={t('Next run')}
+                          />
+                        ),
+                      })}
+                    </Tag>
+                  )
+                )
+              ) : (
+                <Tag variant="warning">{t('Paused')}</Tag>
+              )}
               {config.createdBy ? (
                 createdByUser && (
                   <UserAvatar
@@ -183,44 +197,58 @@ function AutomationCard({config}: {config: AutomationConfig}) {
                 </Tooltip>
               )}
             </Flex>
-            {enabled ? (
-              trigger ? (
-                <Flex>
-                  <Tag variant="muted" icon={<IconFire />}>
-                    {trigger}
-                  </Tag>
-                </Flex>
-              ) : (
-                nextUpdate && (
-                  <Flex>
-                    <Tag variant="muted" icon={<IconClock />}>
-                      {tct('Next run [time]', {
-                        time: (
-                          <TimeSince date={nextUpdate} tooltipPrefix={t('Next run')} />
-                        ),
-                      })}
-                    </Tag>
-                  </Flex>
-                )
-              )
-            ) : (
-              <Flex>
-                <Tag variant="warning">{t('Paused')}</Tag>
-              </Flex>
-            )}
             {description && <Text as="p">{description}</Text>}
-            {usage.length > 0 && (
-              <Text size="sm" variant="muted">
-                {usage.map((part, index) => (
-                  <Fragment key={index}>
-                    {index > 0 && ' | '}
-                    {part}
-                  </Fragment>
-                ))}
-              </Text>
-            )}
           </Stack>
-          {projectSlugs[0] === 'all' ? (
+          {/* TODO: Replace mock values with real usage totals */}
+          <Text size="sm" variant="muted">
+            {t('Total cost: $(mock) | (mock)m tokens')}
+          </Text>
+          {isMetricStrategy ? (
+            <Tooltip
+              skipWrapper
+              disabled={!monitorsById || config.monitorIds.length === 0}
+              title={
+                <Text as="div" align="left">
+                  <Stack gap="xs" align="start">
+                    {(config.monitorIds.length >= MAX_TOOLTIP_MONITORS
+                      ? config.monitorIds.slice(0, MAX_TOOLTIP_MONITORS - 1)
+                      : config.monitorIds
+                    ).map(monitorId => {
+                      const id = String(monitorId);
+                      return (
+                        <Container key={id}>
+                          <MonitorLink
+                            to={makeMonitorDetailsPathname(organization.slug, id)}
+                            onClick={event => event.stopPropagation()}
+                          >
+                            {monitorsById?.get(id)?.name ?? id}
+                          </MonitorLink>
+                        </Container>
+                      );
+                    })}
+                    {config.monitorIds.length >= MAX_TOOLTIP_MONITORS && (
+                      <Container>
+                        {tn(
+                          '+%s more',
+                          '+%s more',
+                          config.monitorIds.length - (MAX_TOOLTIP_MONITORS - 1)
+                        )}
+                      </Container>
+                    )}
+                  </Stack>
+                </Text>
+              }
+            >
+              <Flex align="center" gap="sm" alignSelf="start">
+                <IconSiren size="sm" variant="muted" />
+                <Text size="sm" variant="muted">
+                  {config.monitorIds.length === 0
+                    ? t('No monitors')
+                    : tn('%s monitor', '%s monitors', config.monitorIds.length)}
+                </Text>
+              </Flex>
+            </Tooltip>
+          ) : projectSlugs[0] === 'all' ? (
             <Flex align="center" gap="sm">
               <IconAllProjects size="sm" variant="muted" />
               <Text size="sm" variant="muted">
@@ -265,8 +293,15 @@ function AutomationCard({config}: {config: AutomationConfig}) {
   );
 }
 
+const MonitorLink = styled(Link)`
+  &:hover {
+    text-decoration: underline;
+  }
+`;
+
 const CardLink = styled(Link)`
   display: grid;
+  min-width: 0;
   color: inherit;
 
   &:hover {
@@ -279,25 +314,3 @@ const CardStack = styled(Stack)`
     background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
   }
 `;
-
-/**
- * When an automation with this schedule next runs. "daily" is the only supported
- * schedule for now.
- */
-export function getNextUpdate(schedule: string): Date | undefined {
-  if (schedule !== 'daily') {
-    return undefined;
-  }
-  const now = new Date();
-  for (const hour of DAILY_SCHEDULE_HOURS) {
-    const next = new Date(now);
-    next.setUTCHours(hour, 0, 0, 0);
-    if (next > now) {
-      return next;
-    }
-  }
-  const tomorrow = new Date(now);
-  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-  tomorrow.setUTCHours(10, 0, 0, 0);
-  return tomorrow;
-}

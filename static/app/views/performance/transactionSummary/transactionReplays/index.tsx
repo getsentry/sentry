@@ -19,7 +19,7 @@ function renderNoAccess() {
   );
 }
 
-function TransactionReplaysContainer() {
+export default function TransactionReplaysContainer() {
   const organization = useOrganization();
 
   return (
@@ -32,5 +32,3 @@ function TransactionReplaysContainer() {
     </Feature>
   );
 }
-
-export default TransactionReplaysContainer;

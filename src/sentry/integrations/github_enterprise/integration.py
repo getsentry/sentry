@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable, Mapping, MutableMapping
 from typing import Any, cast
 from urllib.parse import urlparse
@@ -37,10 +38,15 @@ from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.services.repository import RpcRepository
 from sentry.integrations.source_code_management.commit_context import CommitContextIntegration
+from sentry.integrations.source_code_management.repo_sync_status import (
+    RepoSyncTrigger,
+    record_sync_requested,
+)
 from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
 )
+from sentry.integrations.source_code_management.sync_repos import sync_repos_for_org
 from sentry.integrations.source_code_management.url import url_is_under
 from sentry.integrations.types import HaltReason, IntegrationProviderSlug
 from sentry.models.repository import Repository
@@ -60,6 +66,8 @@ from sentry.utils.http import absolute_uri
 
 from .client import GitHubEnterpriseApiClient
 from .repository import GitHubEnterpriseRepositoryProvider
+
+logger = logging.getLogger("sentry.integrations.github_enterprise")
 
 
 def _api_base_url(url: str) -> str:
@@ -229,6 +237,24 @@ class GitHubEnterpriseIntegration(
         return False
 
     def is_broken_integration_error(self, exc: Exception) -> HaltReason | None:
+        # The app was uninstalled on GitHub's side, so the installation token
+        # can't be minted anymore.
+        if (
+            isinstance(exc, ApiError)
+            and exc.code == 404
+            and exc.url
+            and exc.url.endswith("/access_tokens")
+        ):
+            return "installation_not_found"
+        # The configured host isn't a GitHub Enterprise API (e.g. a bare nginx
+        # rejecting the POST), so the token can never be minted.
+        if (
+            isinstance(exc, ApiError)
+            and exc.code == 405
+            and exc.url
+            and exc.url.endswith("/access_tokens")
+        ):
+            return "configuration_error"
         if isinstance(exc, ApiForbiddenError):
             if self.is_rate_limited_error(exc):
                 return "rate_limited"
@@ -684,7 +710,21 @@ class GitHubEnterpriseIntegrationProvider(GitHubIntegrationProvider):
         *,
         extra: dict[str, Any],
     ) -> None:
-        pass
+        """Link repositories now; the sweep that would otherwise do it runs daily."""
+        org_integration = integration_service.get_organization_integration(
+            integration_id=integration.id, organization_id=organization.id
+        )
+        if org_integration is None:
+            logger.warning(
+                "github_enterprise.post_install.no_org_integration",
+                extra={"integration_id": integration.id, "organization_id": organization.id},
+            )
+            return
+
+        record_sync_requested(organization.id, integration.id, RepoSyncTrigger.INSTALL)
+        sync_repos_for_org.apply_async(
+            kwargs={"organization_integration_id": org_integration.id, "track_status": True}
+        )
 
     def _get_ghe_installation_info(
         self,

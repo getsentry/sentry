@@ -123,7 +123,10 @@ function getTransformationTooltipDetails(
       const note = notesBySeries.get(name)?.get(timestamp);
       return note ? [`<div>${escape(note)}</div>`] : [];
     });
-    return lines.length > 0 ? `<div style="${style}">${lines.join('')}</div>` : '';
+    // `.tooltip-series > div` is a flex row, so nest the lines to stack them.
+    return lines.length > 0
+      ? `<div style="${style}"><div>${lines.join('')}</div></div>`
+      : '';
   };
 }
 
@@ -155,9 +158,7 @@ export function ChartContent({
               value: normalizeValue(point.y, yAxisUnit),
             })),
           };
-          return new CategoricalBars(categoricalSeries, {
-            alias: getSeriesLabel(item),
-          });
+          return new CategoricalBars(categoricalSeries, {alias: getSeriesLabel(item)});
         })}
       />
     ) : (
@@ -200,10 +201,7 @@ export function ChartContent({
             return createPlottableFromTimeSeries(
               DISPLAY_TYPES[visualization],
               timeSeries,
-              {
-                alias: getSeriesLabel(item),
-                name: `seer-chart-series-${index}`,
-              }
+              {alias: getSeriesLabel(item), name: `seer-chart-series-${index}`}
             );
           })
           .filter((plottable): plottable is Plottable => plottable !== null)}

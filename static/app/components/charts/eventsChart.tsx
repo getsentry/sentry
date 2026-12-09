@@ -1,6 +1,4 @@
 import {isValidElement, memo, useRef, useState} from 'react';
-import type {Theme} from '@emotion/react';
-import {withTheme} from '@emotion/react';
 import {IconWarning} from '@sentry/icons/warning';
 import type {
   EChartsOption,
@@ -11,9 +9,11 @@ import type {
 } from 'echarts';
 import type {Location, Query} from 'history';
 import isEqual from 'lodash/isEqual';
+import {parseAsString, useQueryState} from 'nuqs';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {Client} from 'sentry/api';
-import {mergeDroppedDataBand} from 'sentry/components/droppedData/band/mergeDroppedDataBand';
 import {useDroppedDataBand} from 'sentry/components/droppedData/band/useDroppedDataBand';
 import type {DroppedDataProps} from 'sentry/components/droppedData/types';
 import {t} from 'sentry/locale';
@@ -34,15 +34,17 @@ import {
   isEquation,
 } from 'sentry/utils/discover/fields';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {decodeList, decodeScalar} from 'sentry/utils/queryString';
+import {decodeList} from 'sentry/utils/queryString';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
 
+import {useBandTooltips} from './bands/bandTooltip';
+import {mergeChartBands} from './bands/mergeChartBands';
 import type {AreaChartProps} from './areaChart';
 import {AreaChart} from './areaChart';
 import type {BarChartProps} from './barChart';
 import {BarChart} from './barChart';
 import type {ZoomRenderProps} from './chartZoom';
-import ChartZoom from './chartZoom';
+import {ChartZoom} from './chartZoom';
 import {ErrorPanel} from './errorPanel';
 import {EventsRequest} from './eventsRequest';
 import type {LineChartProps} from './lineChart';
@@ -63,7 +65,6 @@ type ChartProps = {
   previousSeriesNames: string[];
   reloading: boolean;
   stacked: boolean;
-  theme: Theme;
   timeseriesData: Series[];
   yAxis: string;
   zoomRenderProps: ZoomRenderProps;
@@ -103,7 +104,6 @@ type ChartProps = {
 };
 
 function Chart({
-  theme,
   loading: _loading,
   reloading: _reloading,
   yAxis,
@@ -131,13 +131,11 @@ function Chart({
   droppedData,
   ...props
 }: ChartProps) {
+  const theme = useResolvedTheme();
   const [seriesSelection, setSeriesSelection] = useState<Record<string, boolean>>({});
   const chartRef = useRef<ReactEchartsRef>(null);
-  const droppedDataBand = useDroppedDataBand({
-    chartRef,
-    droppedData,
-    utc: zoomRenderProps.utc,
-  });
+  const droppedDataBand = useDroppedDataBand({droppedData});
+  const bands = useBandTooltips([droppedDataBand], {chartRef, utc: zoomRenderProps.utc});
 
   function handleLegendSelectChanged(legendChange: any) {
     const {selected} = legendChange;
@@ -203,13 +201,7 @@ function Chart({
     : seriesSelection;
 
   const legend = showLegend
-    ? {
-        right: 16,
-        top: 12,
-        data,
-        selected,
-        ...legendOptions,
-      }
+    ? {right: 16, top: 12, data, selected, ...legendOptions}
     : undefined;
 
   let series = Array.isArray(releaseSeries)
@@ -250,23 +242,20 @@ function Chart({
     },
   };
 
-  const band = mergeDroppedDataBand(
+  const band = mergeChartBands(
     {
       grid: {left: '24px', right: '24px', top: '32px', bottom: 12},
       xAxis: timeframeXAxis,
       yAxes: [chartOptionsProp?.yAxis ?? defaultYAxis],
       series: additionalSeries,
     },
-    droppedDataBand,
-    droppedData?.onClick
+    bands
   );
 
   const chartOptions = {
     colors: chartColors,
     grid: band.grid,
-    seriesOptions: {
-      showSymbol: false,
-    },
+    seriesOptions: {showSymbol: false},
     tooltip: {
       trigger: 'axis' as const,
       truncate: 80,
@@ -308,7 +297,7 @@ function Chart({
   );
 }
 
-const ThemedChart = memo(withTheme(Chart), (prevProps, nextProps) => {
+const MemoizedChart = memo(Chart, (prevProps, nextProps) => {
   if (nextProps.reloading || !nextProps.timeseriesData) {
     return true;
   }
@@ -501,7 +490,7 @@ export function EventsChart(props: EventsChartProps) {
   // Include previous only on relative dates (defaults to relative if no start and end)
   const includePrevious = !disablePrevious && !start && !end;
 
-  const forceChartType = decodeScalar(location.query.forceChartType);
+  const [forceChartType] = useQueryState('forceChartType', parseAsString.withDefault(''));
   const yAxisArray = decodeList(yAxis);
   const yAxisSeriesNames = yAxisArray.map(name => {
     const yAxisLabel = name && isEquation(name) ? getEquation(name) : name;
@@ -585,7 +574,7 @@ export function EventsChart(props: EventsChartProps) {
 
               return (
                 <TransitionChart
-                  loading={loading}
+                  loading={loading || !!loadingAdditionalSeries}
                   reloading={reloading || !!reloadingAdditionalSeries}
                   height={height ? `${height}px` : undefined}
                 >
@@ -595,7 +584,7 @@ export function EventsChart(props: EventsChartProps) {
 
                   {isValidElement(chartHeader) && chartHeader}
 
-                  <ThemedChart
+                  <MemoizedChart
                     forceChartType={forceChartType}
                     zoomRenderProps={zoomRenderProps}
                     loading={loading || !!loadingAdditionalSeries}

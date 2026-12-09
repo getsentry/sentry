@@ -67,7 +67,6 @@ export function SortableWidget(props: Props) {
     onDuplicate,
     isEmbedded,
     isPreview,
-    isMobile,
     windowWidth,
     index,
     dashboardFilters,
@@ -97,9 +96,7 @@ export function SortableWidget(props: Props) {
     disabled: props.isGeneratedDashboard,
   });
 
-  const disableTransactionWidget =
-    organization.features.includes('discover-saved-queries-deprecation') &&
-    widget.widgetType === WidgetType.TRANSACTIONS;
+  const disableTransactionWidget = widget.widgetType === WidgetType.TRANSACTIONS;
 
   const disableEdit = !isWidgetEditable(widget.displayType);
 
@@ -141,7 +138,6 @@ export function SortableWidget(props: Props) {
     index,
     dashboardFilters,
     widgetLegendState,
-    isMobile,
     windowWidth,
     tableItemLimit:
       widget.displayType === DisplayType.TABLE
