@@ -112,17 +112,19 @@ describe('CustomerAuditLog', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows the credit applied when the entry has no balance after it', async () => {
+  it('shows only the notes of a credit entry written before amounts were stored', async () => {
+    // Entries from May to September 2024 stored only these two fields.
     const entry = AdminAuditLogFixture({
       eventType: 'Org: Apply or remove credit',
-      data: {balance_change: -1187},
+      data: {notes: 'Seer refund', org_slug: 'org-slug'},
     });
 
     mockAuditLogsEndpoint([entry]);
 
     render(<CustomerAuditLog orgSlug={org.slug} targetId={String(org.id)} />);
 
-    expect(await screen.findByText('Applied $11.87 credit')).toBeInTheDocument();
+    expect(await screen.findByText('Seer refund')).toBeInTheDocument();
+    expect(screen.queryByText(/\$0\.00/)).not.toBeInTheDocument();
   });
 
   it('shows the amount of a ledger credit grant', async () => {

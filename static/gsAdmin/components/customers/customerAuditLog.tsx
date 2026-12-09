@@ -29,18 +29,19 @@ function eventSummary(row: AuditEntry): string | null {
     case SIMULATE_LLM_USAGE_EVENT:
       return `Simulated $${Number(data.cost_usd).toFixed(2)} of ${data.feature} usage in project ${data.project_id} (call ${data.litellm_call_id})`;
     case BALANCE_CHANGE_EVENT: {
+      // Entries written before September 2024 store neither amount.
+      if (data.balance_change === undefined || data.new_balance === undefined) {
+        return null;
+      }
       // A negative balance change is a credit for the organization.
-      const balanceChange = data.balance_change ?? 0;
-      const action = balanceChange < 0 ? 'Applied' : 'Removed';
-      const amount = displayPriceWithCents({cents: Math.abs(balanceChange)});
-      const change = `${action} ${amount} credit`;
-      // Entries written before September 2024 have no new_balance.
-      return data.new_balance === undefined
-        ? change
-        : `${change}, balance now ${formatBalance(data.new_balance)}`;
+      const action = data.balance_change < 0 ? 'Applied' : 'Removed';
+      const amount = displayPriceWithCents({cents: Math.abs(data.balance_change)});
+      return `${action} ${amount} credit, balance now ${formatBalance(data.new_balance)}`;
     }
     case LEDGER_GRANT_EVENT:
-      return `Granted ${displayPriceWithCents({cents: data.amount ?? 0})} credit`;
+      return data.amount === undefined
+        ? null
+        : `Granted ${displayPriceWithCents({cents: data.amount})} credit`;
     default:
       return null;
   }
