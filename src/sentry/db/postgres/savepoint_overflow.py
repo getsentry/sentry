@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import functools
+import threading
 from typing import Any
 
 import sentry_sdk
@@ -8,10 +9,17 @@ from django.conf import settings
 from sentry_sdk.scope import Scope, use_scope
 
 OVERFLOW_MESSAGE = "Transaction overflowed the Postgres savepoint cache"
+_OVERFLOW_SCOPE_LOCK = threading.Lock()
+
+
+def _overflow_scope() -> Scope | None:
+    # Two threads building at once would each start a client and leak one's transport thread.
+    with _OVERFLOW_SCOPE_LOCK:
+        return _build_overflow_scope()
 
 
 @functools.cache
-def _overflow_scope() -> Scope | None:
+def _build_overflow_scope() -> Scope | None:
     dsn = settings.SENTRY_SAVEPOINT_OVERFLOW_DSN
     if not dsn:
         return None
@@ -52,7 +60,7 @@ def report_savepoint_overflow(tags: dict[str, str]) -> None:
         "tags": event_tags,
         "contexts": {"trace": trace_ids},
     }
-    # The client captures with no scope: merging the active ones would copy the request, user and SQL breadcrumbs in.
-    # use_scope is still needed so stack frames are serialized under this client's data_collection, not the main one's.
+    # Capturing with no scope keeps the active request, user and breadcrumbs out of the event.
+    # use_scope only makes stack frames follow this client's data_collection, so no local variables are sent.
     with use_scope(overflow_scope):
         overflow_scope.client.capture_event(event)

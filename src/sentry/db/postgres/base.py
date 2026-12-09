@@ -114,17 +114,6 @@ def _savepoint_metric_tags(alias: str) -> dict[str, str]:
     return {"taskname": taskname, "view": view, "alias": alias}
 
 
-def _record_savepoint_overflow(tags: dict[str, str]) -> None:
-    try:
-        metrics.incr("db.transaction.savepoint_overflow", tags=tags, sample_rate=1.0)
-    except Exception:
-        logger.exception("db.savepoint_metrics.failed")
-    try:
-        report_savepoint_overflow(tags)
-    except Exception:
-        logger.exception("db.savepoint_metrics.failed")
-
-
 class CursorWrapper:
     """
     A wrapper around the postgresql_psycopg2 backend which handles various events
@@ -186,7 +175,13 @@ class DatabaseWrapper(DjangoDatabaseWrapper):
                 self.savepoints_peak = self.savepoints_alive
                 if self.savepoints_peak == FIRST_OVERFLOWING_SAVEPOINT:
                     tags = _savepoint_metric_tags(self.alias)
-                    _record_savepoint_overflow(tags)
+                    try:
+                        metrics.incr(
+                            "db.transaction.savepoint_overflow", tags=tags, sample_rate=1.0
+                        )
+                    except Exception:
+                        logger.exception("db.savepoint_metrics.failed")
+                    report_savepoint_overflow(tags)
         except Exception:
             logger.exception("db.savepoint_metrics.failed")
 

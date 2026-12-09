@@ -88,8 +88,8 @@ def _request_resolved_to(path: str) -> HttpRequest:
 class SavepointMetricsTest(TransactionTestCase):
     def setUp(self) -> None:
         super().setUp()
-        savepoint_overflow._overflow_scope.cache_clear()
-        self.addCleanup(savepoint_overflow._overflow_scope.cache_clear)
+        savepoint_overflow._build_overflow_scope.cache_clear()
+        self.addCleanup(savepoint_overflow._build_overflow_scope.cache_clear)
 
     @override_settings(
         SENTRY_SAVEPOINT_OVERFLOW_DSN="https://public@o1.ingest.example.com/1",
