@@ -230,7 +230,7 @@ export function getMetricDetectorThresholdSeries({
         lineColor: getThresholdColor(theme, priority),
       })),
       ...(resolutionLine && isResolutionManual
-        ? [{series: resolutionLine, lineColor: theme.colors.green400}]
+        ? [{series: resolutionLine, lineColor: theme.tokens.graphics.success.vibrant}]
         : []),
     ];
 
@@ -287,7 +287,10 @@ export function getMetricDetectorThresholdSeries({
       const displayResolution = resolution.value;
       const resolutionSeries: LineSeriesOption = {
         type: 'line',
-        markLine: createThresholdMarkLine(theme.colors.green400, displayResolution),
+        markLine: createThresholdMarkLine(
+          theme.tokens.graphics.success.vibrant,
+          displayResolution
+        ),
         data: [],
       };
       additional.push(resolutionSeries);
