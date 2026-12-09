@@ -21,7 +21,7 @@ class Migration(CheckedMigration):
     is_post_deployment = False
 
     dependencies = [
-        ("sentry", "1279_add_jiraconnectclientkey"),
+        ("sentry", "1280_add_has_ai_conversations_project_flag"),
     ]
 
     operations = [
