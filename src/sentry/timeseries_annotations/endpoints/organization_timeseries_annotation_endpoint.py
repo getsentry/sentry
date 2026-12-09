@@ -3,11 +3,11 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Sequence
 from datetime import UTC, datetime
 from functools import cmp_to_key
-from typing import Any
+from typing import Annotated, Any, NotRequired, TypedDict
 
 from django.db.models import Q
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -21,6 +21,16 @@ from sentry.api.exceptions import ConflictError, ResourceDoesNotExist
 from sentry.api.paginator import SequencePaginator
 from sentry.api.serializers import serialize
 from sentry.api.utils import get_date_range_from_params
+from sentry.apidocs.constants import (
+    RESPONSE_BAD_REQUEST,
+    RESPONSE_FORBIDDEN,
+    RESPONSE_NOT_FOUND,
+    RESPONSE_UNAUTHORIZED,
+)
+from sentry.apidocs.descriptions import ApiDescription
+from sentry.apidocs.formats import JsonValue
+from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, VisibilityParams
+from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import resolve_actor
 from sentry.db.models.manager.base_query_set import BaseQuerySet
 from sentry.models.organization import Organization
@@ -70,18 +80,206 @@ def _external_writes_enabled(request: Request, organization: Organization) -> bo
     )
 
 
+class TimeseriesAnnotationResponse(TypedDict):
+    """One list row: a stored annotation, or a release marker without the stored-only fields."""
+
+    id: Annotated[str, ApiDescription("The annotation ID, or the release ID for a release row.")]
+    organizationId: Annotated[str, ApiDescription("The organization ID.")]
+    startTimestamp: Annotated[
+        datetime,
+        ApiDescription("When the annotation starts. For a release, the release date."),
+    ]
+    endTimestamp: Annotated[
+        datetime | None,
+        ApiDescription("When a range annotation ends. Null for a point annotation or a release."),
+    ]
+    intervalType: Annotated[
+        str, ApiDescription("point for one timestamp, or range when endTimestamp is set.")
+    ]
+    annotationType: Annotated[
+        str, ApiDescription("The annotation type, or releases for a release row.")
+    ]
+    pinned: Annotated[bool, ApiDescription("Whether the annotation is pinned. Releases are not.")]
+    title: Annotated[str, ApiDescription("Short label for the annotation or release.")]
+    description: Annotated[str, ApiDescription("Longer text for the annotation or release.")]
+    dateAdded: Annotated[
+        datetime, ApiDescription("When the annotation was created, or the release date.")
+    ]
+    projectId: NotRequired[
+        Annotated[
+            str | None,
+            ApiDescription("The project, or null when the annotation applies to the organization."),
+        ]
+    ]
+    environmentId: NotRequired[
+        Annotated[str | None, ApiDescription("The environment, or null when it is not limited.")]
+    ]
+    scope: NotRequired[
+        Annotated[str, ApiDescription("The telemetry scope the annotation applies to.")]
+    ]
+    severity: NotRequired[Annotated[str, ApiDescription("low, medium, or high.")]]
+    tags: NotRequired[
+        Annotated[
+            JsonValue | None, ApiDescription("Caller-defined tags, or null when it has none.")
+        ]
+    ]
+    createdBy: NotRequired[
+        Annotated[
+            JsonValue | None,
+            ApiDescription("The user or service account that created it, or null."),
+        ]
+    ]
+    createdByLabel: NotRequired[
+        Annotated[str | None, ApiDescription("Display name stored for the creator, or null.")]
+    ]
+    dateUpdated: NotRequired[
+        Annotated[datetime, ApiDescription("When the annotation was last updated.")]
+    ]
+    rarityScore: NotRequired[
+        Annotated[float, ApiDescription("How rare this annotation type is, in the range (0, 1].")]
+    ]
+    rarityWindowDays: NotRequired[
+        Annotated[int, ApiDescription("Days in the window used to compute rarityScore.")]
+    ]
+
+
+class TimeseriesAnnotationKeysetPage(TypedDict):
+    """The response shape when pageSize or a per-source cursor is sent."""
+
+    data: Annotated[
+        list[TimeseriesAnnotationResponse],
+        ApiDescription("Annotations and releases on this page, in list order."),
+    ]
+    annotationCursor: NotRequired[
+        Annotated[
+            str,
+            ApiDescription(
+                "Pass back as annotationCursor, with the same sort and pin, for the next page of "
+                "stored annotations. Omitted when that source is finished."
+            ),
+        ]
+    ]
+    releaseCursor: NotRequired[
+        Annotated[
+            str,
+            ApiDescription(
+                "Pass back as releaseCursor, with the same sort and pin, for the next page of "
+                "releases. Omitted when that source is finished."
+            ),
+        ]
+    ]
+
+
+TimeseriesAnnotationListResponse = (
+    list[TimeseriesAnnotationResponse] | TimeseriesAnnotationKeysetPage
+)
+
+
 @extend_schema(tags=["Timeseries Annotations"])
 @cell_silo_endpoint
 class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
     owner = ApiOwner.DATA_BROWSING
     publish_status = {
-        "GET": ApiPublishStatus.EXPERIMENTAL,
+        "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
         "POST": ApiPublishStatus.EXPERIMENTAL,
         "PUT": ApiPublishStatus.EXPERIMENTAL,
     }
     permission_classes = (TimeseriesAnnotationPermission,)
 
-    def get(self, request: Request, organization: Organization) -> Response:
+    @extend_schema(
+        operation_id="List an Organization's Timeseries Annotations",
+        summary="List an Organization's Timeseries Annotations",
+        parameters=[
+            GlobalParams.ORG_ID_OR_SLUG,
+            GlobalParams.START,
+            GlobalParams.END,
+            GlobalParams.STATS_PERIOD,
+            GlobalParams.ENVIRONMENT,
+            VisibilityParams.PER_PAGE,
+            CursorQueryParam,
+            OpenApiParameter(
+                name="project",
+                location="query",
+                required=False,
+                many=True,
+                type=int,
+                description="Limit stored annotations to these projects. Org-wide annotations always show. Does not filter releases.",
+            ),
+            OpenApiParameter(
+                name="scope",
+                location="query",
+                required=False,
+                many=True,
+                type=str,
+                description="Limit stored annotations to these scopes. Does not filter releases.",
+            ),
+            OpenApiParameter(
+                name="annotationType",
+                location="query",
+                required=False,
+                many=True,
+                type=str,
+                description="Limit the list to these types. Include releases to add release markers. Omit to return every stored type and releases.",
+            ),
+            OpenApiParameter(
+                name="severity",
+                location="query",
+                required=False,
+                many=True,
+                type=str,
+                description="Limit stored annotations to these severities. Does not filter releases.",
+            ),
+            OpenApiParameter(
+                name="sort",
+                location="query",
+                required=False,
+                type=str,
+                enum=("timestamp", "-timestamp", "annotationType", "-annotationType"),
+                description="Order by this attribute, with a leading - for descending. Defaults to timestamp. Send the same value with the cursors.",
+            ),
+            OpenApiParameter(
+                name="pin",
+                location="query",
+                required=False,
+                type=str,
+                enum=("pinned",),
+                description="Send pin=pinned to list pinned annotations first. Send the same value with the cursors.",
+            ),
+            OpenApiParameter(
+                name="pageSize",
+                location="query",
+                required=False,
+                type=int,
+                description="Read one merged page of at most this many rows, instead of the single keyset cursor. Returns per-source cursors.",
+            ),
+            OpenApiParameter(
+                name="annotationCursor",
+                location="query",
+                required=False,
+                type=str,
+                description="From a previous page. Reads the next page of stored annotations.",
+            ),
+            OpenApiParameter(
+                name="releaseCursor",
+                location="query",
+                required=False,
+                type=str,
+                description="From a previous page. Reads the next page of releases.",
+            ),
+        ],
+        responses={
+            200: inline_sentry_response_serializer(
+                "TimeseriesAnnotationListResponse", TimeseriesAnnotationListResponse
+            ),
+            400: RESPONSE_BAD_REQUEST,
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+        },
+    )
+    def get(
+        self, request: Request, organization: Organization
+    ) -> Response[TimeseriesAnnotationListResponse]:
         """
         List an organization's timeseries annotations overlapping a time window.
 
