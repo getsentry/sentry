@@ -63,13 +63,21 @@ def delete_group_list(
             status__in=[GroupStatus.PENDING_DELETION, GroupStatus.DELETION_IN_PROGRESS]
         ).update(status=GroupStatus.PENDING_DELETION, substatus=None)
 
+    # A retry skips issues already pending deletion. Audit every project before
+    # an enqueue failure can interrupt the request.
+    deletions = []
     for project_id in sorted(by_project):
-        schedule_project_deletion(request, projects_by_id[project_id], by_project[project_id])
+        project = projects_by_id[project_id]
+        groups = by_project[project_id]
+        transaction_id = uuid4().hex
+        create_audit_entries(request, project, groups, "delete", transaction_id)
+        deletions.append((project, [g.id for g in groups], transaction_id))
+
+    for project, group_ids, transaction_id in deletions:
+        schedule_project_deletion(project, group_ids, transaction_id)
 
 
-def schedule_project_deletion(request: Request, project: Project, groups: list[Group]) -> None:
-    group_ids = [g.id for g in groups]
-    transaction_id = uuid4().hex
+def schedule_project_deletion(project: Project, group_ids: list[int], transaction_id: str) -> None:
     delete_logger.info(
         "object.delete.api",
         extra={
@@ -87,8 +95,6 @@ def schedule_project_deletion(request: Request, project: Project, groups: list[G
             "group_deletion_group_ids": str(group_ids),
         },
     )
-
-    create_audit_entries(request, project, groups, "delete", transaction_id)
 
     # Schedule a task per GROUP_CHUNK_SIZE batch of groups
     with project_viewer_context(project):
