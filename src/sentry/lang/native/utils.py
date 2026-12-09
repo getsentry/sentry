@@ -4,7 +4,10 @@ from collections.abc import Mapping
 from typing import Any, overload
 
 from sentry.attachments import CachedAttachment, get_attachments_for_event
-from sentry.lang.native.gpu import GPU_CRASH_DUMP_ATTACHMENT_TYPE
+from sentry.lang.native.gpu import (
+    CUDA_CORE_DUMP_ATTACHMENT_TYPE,
+    GPU_CRASH_DUMP_ATTACHMENT_TYPE,
+)
 from sentry.stacktraces.processing import StacktraceInfo
 from sentry.utils.safe import get_path
 
@@ -172,13 +175,18 @@ def is_applecrashreport_event(data: Mapping[str, object]) -> bool:
     return get_path(exceptions, 0, "mechanism", "type") == "applecrashreport"
 
 
-def find_gpu_crash_dump_attachment(data: Any) -> CachedAttachment | None:
-    """Return the `.nv-gpudmp` GPU crash dump attachment for this event, or None.
+# The dumps teapot decodes: Aftermath `.nv-gpudmp` and CUDA `.nvcudmp`.
+_GPU_CRASH_DUMP_TYPES = (GPU_CRASH_DUMP_ATTACHMENT_TYPE, CUDA_CORE_DUMP_ATTACHMENT_TYPE)
 
-    Relay classifies it as `event.nv_gpudmp` when it splits the GPU crash onto
-    its own event, so matching that type alone is enough.
+
+def find_gpu_crash_dump_attachment(data: Any) -> CachedAttachment | None:
+    """Return the GPU crash dump attachment for this event, or None.
+
+    Relay or the SDK sets the attachment type, so matching the type alone is enough.
     """
-    return get_event_attachment(data, GPU_CRASH_DUMP_ATTACHMENT_TYPE)
+    return next(
+        (a for a in get_attachments_for_event(data) if a.type in _GPU_CRASH_DUMP_TYPES), None
+    )
 
 
 # CPU crash-report attachment types. Their presence means the event is the CPU
@@ -189,7 +197,7 @@ _CPU_CRASH_REPORT_TYPES = ("event.minidump", "event.applecrashreport", "playstat
 def is_gpu_crash_event(data: Any) -> bool:
     """True for a GPU crash event that teapot should symbolicate.
 
-    Relay splits a GPU dump onto its own event — a `.nv-gpudmp` and no CPU crash
+    Relay splits a GPU dump onto its own event — the dump and no CPU crash
     report — for opted-in orgs. When an org hasn't opted in, Relay leaves the dump
     on the CPU crash event; a crash report on the same event means "leave it to
     CPU symbolication", so we must not route it to teapot.

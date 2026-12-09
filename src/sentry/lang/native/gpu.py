@@ -15,6 +15,7 @@ from sentry.utils.strings import truncatechars
 logger = logging.getLogger(__name__)
 
 GPU_CRASH_DUMP_ATTACHMENT_TYPE = "event.nv_gpudmp"
+CUDA_CORE_DUMP_ATTACHMENT_TYPE = "event.nv_cudmp"
 
 # Curated, non-PII subset of UE FGenericCrashContext (no CommandLine/MachineId/LoginId/UserName).
 _UNREAL_FIELDS: dict[str, str] = {
