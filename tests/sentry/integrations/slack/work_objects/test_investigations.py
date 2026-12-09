@@ -194,9 +194,9 @@ class BuildInvestigationEntityTest(TestCase):
                     {
                         "key": "participants",
                         "label": "Participants",
-                        "type": "array",
-                        "item_type": "slack#/types/user",
-                        "value": [{"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}}],
+                        "type": "string",
+                        "format": "markdown",
+                        "value": "<@UXXXXXXX1>",
                     },
                 ],
                 "display_order": ["summary", "next_step", "status", "participants"],
@@ -268,12 +268,7 @@ class BuildInvestigationEntityTest(TestCase):
             ],
         )
         participants = self.payload()["custom_fields"][-1]["value"]
-        assert [participant["user"] for participant in participants] == [
-            {"text": "Helly R."},
-            {"user_id": "UXXXXXXX1"},
-            {"text": "Mark S."},
-            {"text": "+1 more"},
-        ]
+        assert participants == "Helly R., <@UXXXXXXX1>, Mark S., +1 more"
 
     def test_malformed_participants_are_dropped(self) -> None:
         run = self.start_run(status="succeeded")
@@ -559,7 +554,6 @@ class BuildInvestigationDetailsTest(TestCase):
             rationale="It's the only change in the window.",
         )
         tag_participants(self, run, [{"name": "Helly R.", "email": self.user.email}])
-        slack_user = {"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}}
 
         details = build_investigation_details(
             notebook=self.notebook, integration=self.integration
@@ -599,7 +593,7 @@ class BuildInvestigationDetailsTest(TestCase):
             "value": "Manual",
             "tag_color": "gray",
         }
-        assert custom["participants"]["value"] == [slack_user]
+        assert custom["participants"]["value"] == "<@UXXXXXXX1>"
         assert payload["display_order"] == [
             "description",
             "status",
