@@ -23,12 +23,10 @@ type Props = AdminConfirmRenderProps & {
   subscription: Subscription;
 };
 
-const WHOLE_NUMBER = /^(\d+|\d{1,3}(,\d{3})+)$/;
+function coerceValue(value: string) {
+  const intValue = parseInt(value, 10);
 
-function parseAmount(value: string) {
-  const amount = value.trim();
-
-  return WHOLE_NUMBER.test(amount) ? Number(amount.replaceAll(',', '')) : 0;
+  return isNaN(intValue) || intValue < 0 ? undefined : intValue;
 }
 
 function getLabel(dataCategory: DataCategory, categoryName: string, multiplier: number) {
@@ -71,10 +69,10 @@ export function AddGiftEventsAction({
   setConfirmCallback,
   disableConfirmButton,
 }: Props) {
-  const [amount, setAmount] = useState('');
+  const [freeEvents, setFreeEvents] = useState<number>();
 
   const multiplier = billedCategoryInfo?.freeEventsMultiple ?? 0;
-  const total = parseAmount(amount) * multiplier;
+  const total = (freeEvents ?? 0) * multiplier;
 
   useEffect(() => {
     setConfirmCallback(params =>
@@ -100,10 +98,11 @@ export function AddGiftEventsAction({
       name={dataCategory}
       inputMode="numeric"
       pattern="[0-9]*"
-      value={amount}
+      value={freeEvents ? freeEvents.toString() : ''}
       onChange={(value: string) => {
-        disableConfirmButton(parseAmount(value) === 0);
-        setAmount(value);
+        const coercedValue = coerceValue(value);
+        disableConfirmButton(!coercedValue);
+        setFreeEvents(coercedValue);
       }}
     />
   );

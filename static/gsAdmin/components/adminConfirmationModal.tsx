@@ -196,7 +196,6 @@ function AdminConfirmMessage({
   const [invalidTicketURL, setInvalidTicketURL] = useState(false);
   const [contentDisabled, setContentDisabled] = useState(initiallyDisabled);
 
-  // Layout effect so a click that blurs an invalid Ticket URL finds Confirm already disabled.
   useLayoutEffect(() => {
     disableConfirmButton(contentDisabled || invalidTicketURL);
   }, [disableConfirmButton, contentDisabled, invalidTicketURL]);

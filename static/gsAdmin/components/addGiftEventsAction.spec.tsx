@@ -60,12 +60,20 @@ describe('AddGiftEventsAction', () => {
     expect(input).toHaveValue('1');
     expect(input).toHaveAccessibleDescription('Total: 100,000');
 
-    await setNumEvents('1,000');
-    expect(input).toHaveValue('1,000');
-    expect(input).toHaveAccessibleDescription('Total: 100,000,000');
+    await setNumEvents('-5');
+    expect(input).toHaveValue('5');
+    expect(input).toHaveAccessibleDescription('Total: 500,000');
+
+    await setNumEvents('10,');
+    expect(input).toHaveValue('10');
+    expect(input).toHaveAccessibleDescription('Total: 1,000,000');
+
+    await setNumEvents('5.');
+    expect(input).toHaveValue('5');
+    expect(input).toHaveAccessibleDescription('Total: 500,000');
   });
 
-  it.each(['0', '-5', '10,', '5.', '1.5', '1,5', 'abc'])(
+  it.each(['0', 'abc'])(
     'renders a zero total and disables confirm button when %s is entered',
     async numEvents => {
       triggerGiftModal();
@@ -73,7 +81,7 @@ describe('AddGiftEventsAction', () => {
 
       await setNumEvents(numEvents);
 
-      expect(getInput()).toHaveValue(numEvents);
+      expect(getInput()).toHaveValue('');
       expect(getInput()).toHaveAccessibleDescription('Total: 0');
       expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
     }
@@ -106,16 +114,6 @@ describe('AddGiftEventsAction', () => {
     await userEvent.click(screen.getByRole('textbox', {name: 'Notes'}));
 
     expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
-  });
-
-  it('reads thousands separators and surrounding spaces in a pasted number', async () => {
-    triggerGiftModal();
-    renderGlobalModal();
-
-    await userEvent.click(getInput());
-    await userEvent.paste(' 1,000 ');
-
-    expect(getInput()).toHaveAccessibleDescription('Total: 100,000,000');
   });
 
   it('allows gifts of any size', async () => {

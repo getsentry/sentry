@@ -220,6 +220,24 @@ describe('Admin confirmation modal', () => {
     expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
   });
 
+  it('enables confirm button when a URL error is fixed', async () => {
+    render(
+      <AdminConfirmationModal onConfirm={mockOnConfirm} onCancel={mockOnCancel}>
+        <button>Open Modal</button>
+      </AdminConfirmationModal>
+    );
+
+    await userEvent.click(screen.getByRole('button'));
+    renderGlobalModal();
+
+    await setTicketURL('1invalid');
+    await userEvent.click(screen.getByRole('textbox', {name: 'Notes'}));
+    await setTicketURL('http://www.goodwebsite.com');
+    await userEvent.click(screen.getByRole('textbox', {name: 'Notes'}));
+
+    expect(screen.getByRole('button', {name: 'Confirm'})).toBeEnabled();
+  });
+
   it('keeps confirm button disabled on URL error when content enables it', async () => {
     render(
       <AdminConfirmationModal
